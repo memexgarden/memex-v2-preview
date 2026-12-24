@@ -23,6 +23,8 @@ type DraftKey = Omit<
   "remove"
 >;
 
+type ImportJob = GlobalUICachedBulkImportProgressState["jobs"][number];
+
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
@@ -57,6 +59,32 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
     userId?: string,
   ): Effect.Effect<void, unknown> {
     return attempt(() => this.deps.storage.remove(progressKey(userId)));
+  }
+
+  /** Reads and stores the jobs in one step, so that no tab loses a job. */
+  updateSaveContentBulkImportProgressCache(
+    userId: string | undefined,
+    change: (stored: ImportJob[]) => ImportJob[],
+  ): Effect.Effect<void, unknown> {
+    const { storage } = this.deps;
+    const key = progressKey(userId);
+    return this.withLock(
+      key,
+      Effect.gen({ self: this }, function* () {
+        const values = yield* attempt(() => storage.get(key));
+        const stored = values[
+          key
+        ] as GlobalUICachedBulkImportProgressState | null;
+        const jobs = change(stored?.version === 1 ? stored.jobs : []);
+        yield* jobs.length
+          ? this.setSaveContentBulkImportProgressCache({
+              version: 1,
+              userId,
+              jobs,
+            })
+          : this.clearSaveContentBulkImportProgressCache(userId);
+      }),
+    );
   }
 
   async getAskAiDebugPreference(): Promise<boolean> {
@@ -160,21 +188,25 @@ export class GlobalUIStorage implements GlobalUIStorageInterface {
   }
 
   private withDraftLock(work: Effect.Effect<void, unknown>) {
+    return this.withLock(UNSAVED_ANNOTATION_SAVES_STORAGE_KEY, work);
+  }
+
+  private withLock(name: string, work: Effect.Effect<void, unknown>) {
     return Effect.acquireUseRelease(
-      this.lockDrafts(),
+      this.lock(name),
       () => Effect.uninterruptible(work),
       (release) => Effect.sync(release),
     );
   }
 
   /** Waits for the lock that all tabs share and returns its release. */
-  private lockDrafts(): Effect.Effect<() => void, unknown> {
+  private lock(name: string): Effect.Effect<() => void, unknown> {
     return attempt(
       () =>
         new Promise<() => void>((resolve, reject) => {
           this.deps.locks
             .request(
-              UNSAVED_ANNOTATION_SAVES_STORAGE_KEY,
+              name,
               () => new Promise<void>((release) => resolve(release)),
             )
             .catch(reject);

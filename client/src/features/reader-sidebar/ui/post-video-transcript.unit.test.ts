@@ -166,6 +166,8 @@ function createRealHarness(options: { signal: AbortSignal }) {
   });
 
   const errorHandlingEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
+  const reports: ErrorHandlingBackgroundEvent[] = [];
+  errorHandlingEvents.listen((event) => void reports.push(event));
   const unregisterServer = createRpcServer(transport, {
     pageInteractions: pageInteractionsBg,
     errorHandling: { events: errorHandlingEvents, remoteInterface: {} },
@@ -230,6 +232,7 @@ function createRealHarness(options: { signal: AbortSignal }) {
     saveDeferred,
     createdEntities,
     savedEventReceived,
+    reports,
   };
 }
 
@@ -346,5 +349,35 @@ describe("showPostVideoTranscriptEffect", () => {
     expect(harness.createdEntities).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(harness.jobLookups).toHaveLength(1);
+  });
+
+  it.each([
+    { name: "while the reader is open", closes: false },
+    { name: "after the reader closes", closes: true },
+  ])("reports a failed save of the post once, $name", async ({ closes }) => {
+    const viewer = new AbortController();
+    const harness = createRealHarness({ signal: viewer.signal });
+    const showing = Effect.runPromiseExit(
+      showPostVideoTranscriptEffect(
+        harness.deps,
+        { type: "twitter-video-transcript", sourceUrl: TWEET_URL },
+        `twitter-video-transcript:${TWEET_URL}`,
+      ),
+      { signal: viewer.signal },
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    expect(harness.savePayloads).toHaveLength(1);
+
+    if (closes) viewer.abort();
+    harness.saveDeferred.reject(new Error("post is private"));
+    await showing;
+    await vi.advanceTimersByTimeAsync(100);
+
+    const saveReports = harness.reports.filter(
+      (report) =>
+        report.type === "captureError" &&
+        report.options.context === "reader-sidebar:save-post-for-transcript",
+    );
+    expect(saveReports).toHaveLength(1);
   });
 });

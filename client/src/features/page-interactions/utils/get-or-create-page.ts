@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   detectContentType,
   getContentIdForUrl,
@@ -69,13 +70,15 @@ async function getOrCreatePage(
   }
 
   let input: Partial<ContentEntity> = {};
-  const contentEntityId = await resolveClientContentEntityId(ctx.deps, {
-    contentType,
-    externalId,
-    requestedId: pageData.id,
-    publicWebScope:
-      contentType === "web" ? pageData.public_web_scope : undefined,
-  });
+  const contentEntityId = await runBoundaryEffect(
+    resolveClientContentEntityId(ctx.deps, {
+      contentType,
+      externalId,
+      requestedId: pageData.id,
+      publicWebScope:
+        contentType === "web" ? pageData.public_web_scope : undefined,
+    }),
+  );
 
   if (contentType === "twitter") {
     input = {

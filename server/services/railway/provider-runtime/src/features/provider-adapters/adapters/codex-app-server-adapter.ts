@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { Effect } from "effect";
 import {
   getRecord,
   getString,
   getStringPreservingWhitespace,
 } from "../../core/utils/record-fields";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { isProviderWebSearchEnabled } from "./provider-runtime-adapter";
 import type {
   AiExecutionApprovalDecision,
@@ -21,6 +23,7 @@ import {
   codexThreadMessage,
   codexTurnMessage,
 } from "../utils/codex-messages";
+import { CodexSteering } from "../utils/codex-steering";
 import type { ProcessLaunchSpec } from "../../provider-execution/types";
 import type {
   ProviderFrameResult,
@@ -28,8 +31,6 @@ import type {
   ProviderProtocolSession,
   ProviderProcessAdapter,
 } from "../types";
-
-const STEERING_RESPONSE_TIMEOUT_MS = 10_000;
 
 type CodexNativeApproval = {
   requestId: string | number;
@@ -53,15 +54,7 @@ export class CodexProtocolSession implements ProviderProtocolSession {
     "commentary" | "final_answer"
   >();
   private readonly nativeApprovals = new Map<string, CodexNativeApproval>();
-  private steeringReady = Promise.withResolvers<void>();
-  private readonly pendingSteeringResponses = new Map<
-    string,
-    {
-      resolve: () => void;
-      reject: (error: Error) => void;
-      timeout: ReturnType<typeof setTimeout>;
-    }
-  >();
+  private readonly steering = new CodexSteering();
 
   constructor(private readonly context: ProviderLaunchContext) {
     this.turnInput = buildCurrentTurn(context.execution.request);
@@ -100,22 +93,14 @@ export class CodexProtocolSession implements ProviderProtocolSession {
     const responseError = getRecord(record.error);
 
     const responseId = typeof record.id === "string" ? record.id : undefined;
-    const pendingSteer = responseId
-      ? this.pendingSteeringResponses.get(responseId)
-      : undefined;
-    if (responseId && pendingSteer) {
-      clearTimeout(pendingSteer.timeout);
-      this.pendingSteeringResponses.delete(responseId);
-      if (Object.keys(responseError).length > 0) {
-        pendingSteer.reject(
-          new Error(
+    const steeringError =
+      Object.keys(responseError).length > 0
+        ? new Error(
             getString(responseError, "message") ??
               "Codex rejected the steering message",
-          ),
-        );
-      } else {
-        pendingSteer.resolve();
-      }
+          )
+        : undefined;
+    if (responseId && this.steering.settleResponse(responseId, steeringError)) {
       return { events: [] };
     }
     if (responseId && Object.keys(responseError).length > 0) {
@@ -154,7 +139,7 @@ export class CodexProtocolSession implements ProviderProtocolSession {
       if (!this.turnId) {
         return this.error("Codex did not return a turn id");
       }
-      this.steeringReady.resolve();
+      this.steering.startTurn();
       return {
         events: [],
         nativeExecutionId: this.turnId,
@@ -386,60 +371,39 @@ export class CodexProtocolSession implements ProviderProtocolSession {
     };
   }
 
-  async prepareSteer(text: string) {
-    await this.waitUntilSteeringReady();
-    if (!this.threadId || !this.turnId) {
-      throw new Error("Codex steering is not ready");
-    }
-    const requestId = `steer:${this.turnId}:${randomUUID()}`;
-    const {
-      promise: accepted,
-      resolve,
-      reject,
-    } = Promise.withResolvers<void>();
-    const timeout = setTimeout(() => {
-      this.pendingSteeringResponses.delete(requestId);
-      reject(new Error("Codex did not acknowledge the steering message"));
-    }, STEERING_RESPONSE_TIMEOUT_MS);
-    timeout.unref();
-    this.pendingSteeringResponses.set(requestId, {
-      resolve,
-      reject,
-      timeout,
-    });
-    void accepted.catch(() => undefined);
-    return {
-      command: {
-        jsonrpc: "2.0",
-        id: requestId,
-        method: "turn/steer",
-        params: {
-          threadId: this.threadId,
-          expectedTurnId: this.turnId,
-          input: [{ type: "text", text }],
-        },
-      },
-      accepted,
-    };
+  prepareSteer(text: string) {
+    return runRuntimeEffect(this.prepareSteerEffect(text));
   }
 
-  private async waitUntilSteeringReady(): Promise<void> {
-    if (this.turnId) return;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        this.steeringReady.promise,
-        new Promise<void>((_resolve, reject) => {
-          timeout = setTimeout(
-            () => reject(new Error("Codex did not become ready for steering")),
-            STEERING_RESPONSE_TIMEOUT_MS,
-          );
-          timeout.unref();
-        }),
-      ]);
-    } finally {
-      if (timeout) clearTimeout(timeout);
-    }
+  private prepareSteerEffect(text: string) {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.turnId) yield* this.steering.waitForTurn();
+      if (!this.threadId || !this.turnId) {
+        return yield* Effect.fail(new Error("Codex steering is not ready"));
+      }
+      const requestId = `steer:${this.turnId}:${randomUUID()}`;
+      const accepted = runRuntimeEffect(
+        this.steering.waitForResponse(requestId),
+      );
+      void accepted.catch(() => undefined);
+      return {
+        command: {
+          jsonrpc: "2.0",
+          id: requestId,
+          method: "turn/steer",
+          params: {
+            threadId: this.threadId,
+            expectedTurnId: this.turnId,
+            input: [{ type: "text", text }],
+          },
+        },
+        accepted,
+      };
+    });
+  }
+
+  close(): void {
+    this.steering.close();
   }
 
   encodeCancel(_execution: AiExecution): unknown | undefined {
@@ -453,7 +417,7 @@ export class CodexProtocolSession implements ProviderProtocolSession {
   prepareFollowUpTurn(text: string): unknown | undefined {
     if (!this.threadId) return undefined;
     this.turnId = undefined;
-    this.steeringReady = Promise.withResolvers<void>();
+    this.steering.expectTurn();
     return this.startTurnMessage(this.threadId, text);
   }
 

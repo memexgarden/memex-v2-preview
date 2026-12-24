@@ -1,205 +1,206 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
-import type { SharedResourceGrantRole } from "@app/common/features/sharing/types";
+import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import type {
+  SharedResourceGrantRole,
+  SharedResourceType,
+} from "@app/common/features/sharing/types";
 import type { SharedResourceRow, SharedResourceGrantRow } from "../types";
 import type { GrantedSharedResource } from "./types";
 
-export async function listGrantedLibraryEntryResourcesForContent(
+export function listGrantedLibraryEntryResourcesForContent(
   db: BackendDatabaseClient,
   params: {
     granteeUserId: string;
     contentId: string;
   },
-): Promise<GrantedSharedResource[]> {
-  const { data, error } = await db
-    .from("shared_resource_grants")
-    .select("*, shared_resources!inner(*)")
-    .eq("grantee_user_id", params.granteeUserId)
-    .is("revoked_at", null)
-    .eq("shared_resources.resource_type", "library_entry")
-    .eq("shared_resources.resource_id", params.contentId)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? [])
-    .map((row) => {
-      const sharedResource = Array.isArray(row.shared_resources)
-        ? row.shared_resources[0]
-        : row.shared_resources;
-
-      if (!sharedResource) {
-        return null;
-      }
-
-      const { shared_resources: _sharedResources, ...grant } = row;
-      return {
-        grant: grant as SharedResourceGrantRow,
-        sharedResource: sharedResource as SharedResourceRow,
-      };
-    })
-    .filter((item): item is GrantedSharedResource => item != null);
-}
-
-export async function listGrantedLibraryEntryResourcesForExternalId(
-  db: BackendDatabaseClient,
-  params: {
-    granteeUserId: string;
-    externalId: string;
-  },
-): Promise<GrantedSharedResource[]> {
-  const { data, error } = await db
-    .from("shared_resources")
-    .select("*, shared_resource_grants!inner(*)")
-    .eq("resource_type", "library_entry")
-    .eq("external_id", params.externalId)
-    .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
-    .is("shared_resource_grants.revoked_at", null)
-    .in("shared_resource_grants.role", ["viewer", "writer"]);
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? [])
-    .map((row) => {
-      const grants = Array.isArray(row.shared_resource_grants)
-        ? row.shared_resource_grants
-        : [row.shared_resource_grants];
-      const grant = grants.find(
-        (candidate): candidate is SharedResourceGrantRow => candidate != null,
-      );
-
-      if (!grant) {
-        return null;
-      }
-
-      const {
-        shared_resource_grants: _sharedResourceGrants,
-        ...sharedResource
-      } = row;
-
-      return {
-        grant,
-        sharedResource: sharedResource as SharedResourceRow,
-      };
-    })
-    .filter((item): item is GrantedSharedResource => item != null)
-    .sort(
-      (left, right) =>
-        Date.parse(right.grant.created_at) - Date.parse(left.grant.created_at),
+): Effect.Effect<GrantedSharedResource[], unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("shared_resource_grants")
+        .select("*, shared_resources!inner(*)")
+        .eq("grantee_user_id", params.granteeUserId)
+        .is("revoked_at", null)
+        .eq("shared_resources.resource_type", "library_entry")
+        .eq("shared_resources.resource_id", params.contentId)
+        .order("created_at", { ascending: false })
+        .abortSignal(signal),
     );
+
+    return (data ?? [])
+      .map((row) => {
+        const sharedResource = Array.isArray(row.shared_resources)
+          ? row.shared_resources[0]
+          : row.shared_resources;
+
+        if (!sharedResource) {
+          return null;
+        }
+
+        const { shared_resources: _sharedResources, ...grant } = row;
+        return {
+          grant: grant as SharedResourceGrantRow,
+          sharedResource: sharedResource as SharedResourceRow,
+        };
+      })
+      .filter((item): item is GrantedSharedResource => item != null);
+  });
 }
 
-export async function listOwnedLibraryEntryResourcesForContent(
+export function listGrantedLibraryEntryResourcesForExternalId(
+  db: BackendDatabaseClient,
+  params: {
+    granteeUserId: string;
+    externalId: string;
+  },
+): Effect.Effect<GrantedSharedResource[], unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("shared_resources")
+        .select("*, shared_resource_grants!inner(*)")
+        .eq("resource_type", "library_entry")
+        .eq("external_id", params.externalId)
+        .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
+        .is("shared_resource_grants.revoked_at", null)
+        .in("shared_resource_grants.role", ["viewer", "writer"])
+        .abortSignal(signal),
+    );
+
+    return (data ?? [])
+      .map((row) => {
+        const grants = Array.isArray(row.shared_resource_grants)
+          ? row.shared_resource_grants
+          : [row.shared_resource_grants];
+        const grant = grants.find(
+          (candidate): candidate is SharedResourceGrantRow => candidate != null,
+        );
+
+        if (!grant) {
+          return null;
+        }
+
+        const {
+          shared_resource_grants: _sharedResourceGrants,
+          ...sharedResource
+        } = row;
+
+        return {
+          grant,
+          sharedResource: sharedResource as SharedResourceRow,
+        };
+      })
+      .filter((item): item is GrantedSharedResource => item != null)
+      .sort(
+        (left, right) =>
+          Date.parse(right.grant.created_at) -
+          Date.parse(left.grant.created_at),
+      );
+  });
+}
+
+export function listOwnedLibraryEntryResourcesForContent(
   db: BackendDatabaseClient,
   params: {
     ownerUserId: string;
     contentId: string;
   },
-): Promise<SharedResourceRow[]> {
-  const { data, error } = await db
-    .from("shared_resources")
-    .select("*")
-    .eq("owner_user_id", params.ownerUserId)
-    .eq("resource_type", "library_entry")
-    .eq("resource_id", params.contentId)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return data ?? [];
+): Effect.Effect<SharedResourceRow[], unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("shared_resources")
+      .select("*")
+      .eq("owner_user_id", params.ownerUserId)
+      .eq("resource_type", "library_entry")
+      .eq("resource_id", params.contentId)
+      .order("created_at", { ascending: false })
+      .abortSignal(signal),
+  ).pipe(Effect.map((rows) => rows ?? []));
 }
 
-export async function listOwnedLibraryEntryResourcesForExternalId(
+export function listOwnedLibraryEntryResourcesForExternalId(
   db: BackendDatabaseClient,
   params: {
     ownerUserId: string;
     externalId: string;
   },
-): Promise<SharedResourceRow[]> {
-  const { data, error } = await db
-    .from("shared_resources")
-    .select("*")
-    .eq("owner_user_id", params.ownerUserId)
-    .eq("resource_type", "library_entry")
-    .eq("external_id", params.externalId)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return data ?? [];
+): Effect.Effect<SharedResourceRow[], unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("shared_resources")
+      .select("*")
+      .eq("owner_user_id", params.ownerUserId)
+      .eq("resource_type", "library_entry")
+      .eq("external_id", params.externalId)
+      .order("created_at", { ascending: false })
+      .abortSignal(signal),
+  ).pipe(Effect.map((rows) => rows ?? []));
 }
 
-export async function listOwnedViewResources(
+export function listOwnedViewResources(
   db: BackendDatabaseClient,
   params: {
     ownerUserId: string;
   },
-): Promise<SharedResourceRow[]> {
-  const { data, error } = await db
-    .from("shared_resources")
-    .select("*")
-    .eq("owner_user_id", params.ownerUserId)
-    .eq("resource_type", "view")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return data ?? [];
+): Effect.Effect<SharedResourceRow[], unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("shared_resources")
+      .select("*")
+      .eq("owner_user_id", params.ownerUserId)
+      .eq("resource_type", "view")
+      .order("created_at", { ascending: false })
+      .abortSignal(signal),
+  ).pipe(Effect.map((rows) => rows ?? []));
 }
 
-export async function listGrantedViewResources(
+export function listGrantedViewResources(
   db: BackendDatabaseClient,
   params: { granteeUserId: string },
-): Promise<GrantedSharedResource[]> {
-  const { data, error } = await db
-    .from("shared_resources")
-    .select("*, shared_resource_grants!inner(*)")
-    .eq("resource_type", "view")
-    .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
-    .is("shared_resource_grants.revoked_at", null)
-    .in("shared_resource_grants.role", ["viewer", "writer"]);
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? [])
-    .map((row) => {
-      const grants = Array.isArray(row.shared_resource_grants)
-        ? row.shared_resource_grants
-        : [row.shared_resource_grants];
-      const grant = grants.find(
-        (candidate): candidate is SharedResourceGrantRow => candidate != null,
-      );
-
-      if (!grant) {
-        return null;
-      }
-
-      const {
-        shared_resource_grants: _sharedResourceGrants,
-        ...sharedResource
-      } = row;
-
-      return {
-        grant,
-        sharedResource: sharedResource as SharedResourceRow,
-      };
-    })
-    .filter((item): item is GrantedSharedResource => item != null)
-    .sort(
-      (left, right) =>
-        Date.parse(right.grant.created_at) - Date.parse(left.grant.created_at),
+): Effect.Effect<GrantedSharedResource[], unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("shared_resources")
+        .select("*, shared_resource_grants!inner(*)")
+        .eq("resource_type", "view")
+        .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
+        .is("shared_resource_grants.revoked_at", null)
+        .in("shared_resource_grants.role", ["viewer", "writer"])
+        .abortSignal(signal),
     );
+
+    return (data ?? [])
+      .map((row) => {
+        const grants = Array.isArray(row.shared_resource_grants)
+          ? row.shared_resource_grants
+          : [row.shared_resource_grants];
+        const grant = grants.find(
+          (candidate): candidate is SharedResourceGrantRow => candidate != null,
+        );
+
+        if (!grant) {
+          return null;
+        }
+
+        const {
+          shared_resource_grants: _sharedResourceGrants,
+          ...sharedResource
+        } = row;
+
+        return {
+          grant,
+          sharedResource: sharedResource as SharedResourceRow,
+        };
+      })
+      .filter((item): item is GrantedSharedResource => item != null)
+      .sort(
+        (left, right) =>
+          Date.parse(right.grant.created_at) -
+          Date.parse(left.grant.created_at),
+      );
+  });
 }
 
 export async function getActiveGrantForLibraryEntryResource(
@@ -258,4 +259,71 @@ export async function getActiveGrantForLibraryEntryResource(
       resource_id: string;
     },
   };
+}
+
+export function listOwnedPublicSharedResources(
+  db: BackendDatabaseClient,
+  params: {
+    ownerUserId: string;
+    resourceType?: SharedResourceType;
+    includeGranted?: boolean;
+  },
+): Effect.Effect<SharedResourceRow[], unknown> {
+  return Effect.gen(function* () {
+    const accessModes = params.includeGranted
+      ? (["granted", "public_link", "public_link_contribute"] as const)
+      : (["public_link", "public_link_contribute"] as const);
+    let query = db
+      .from("shared_resources")
+      .select("*")
+      .eq("owner_user_id", params.ownerUserId)
+      .in("access_mode", accessModes)
+      .order("created_at", { ascending: false });
+
+    if (params.resourceType != null) {
+      query = query.eq("resource_type", params.resourceType);
+    }
+
+    return yield* readPostgrestEffect((signal) => query.abortSignal(signal));
+  });
+}
+
+export function getOwnedPublicSharedLibraryEntryResourceByContentId(
+  db: BackendDatabaseClient,
+  params: {
+    ownerUserId: string;
+    contentEntityId: string;
+  },
+): Effect.Effect<SharedResourceRow | null, unknown> {
+  return Effect.gen(function* () {
+    const data = yield* readPostgrestEffect((signal) =>
+      db
+        .from("shared_resources")
+        .select("*")
+        .eq("owner_user_id", params.ownerUserId)
+        .eq("resource_type", "library_entry")
+        .eq("resource_id", params.contentEntityId)
+        .in("access_mode", ["granted", "public_link", "public_link_contribute"])
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .abortSignal(signal),
+    );
+
+    return data[0] ?? null;
+  });
+}
+
+export function listSharedResourcesByIds(
+  db: BackendDatabaseClient,
+  ids: string[],
+): Effect.Effect<SharedResourceRow[], unknown> {
+  return Effect.gen(function* () {
+    if (!ids.length) {
+      return [];
+    }
+
+    return yield* readPostgrestEffect((signal) =>
+      db.from("shared_resources").select("*").in("id", ids).abortSignal(signal),
+    );
+  });
 }

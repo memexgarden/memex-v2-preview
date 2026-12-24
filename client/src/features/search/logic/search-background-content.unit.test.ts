@@ -216,7 +216,10 @@ describe("search content", () => {
       raw: true,
       enableExperimentalCoverageRanking: false,
     });
-    expect(callOptions).toEqual({ skipJwtCheck: true });
+    expect(callOptions).toEqual({
+      signal: expect.any(AbortSignal),
+      skipJwtCheck: true,
+    });
     expect(answer).toMatchObject({
       results: [{ id: first.id }],
       extraEntities: [],

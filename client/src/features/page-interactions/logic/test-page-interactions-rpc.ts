@@ -28,7 +28,8 @@ export function makePageInteractionsRpc(
   const getCurrentUser = vi.fn(async (): Promise<typeof user | null> => user);
   const session = { accessToken: "t" };
   const getCurrentSession = vi.fn(
-    async (): Promise<typeof session | null> => session,
+    async (_account?: { userId: string }): Promise<typeof session | null> =>
+      session,
   );
   const captureError = vi.fn();
   const outbox = createOutbox();

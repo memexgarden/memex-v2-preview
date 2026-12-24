@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   type ContentEntity,
@@ -13,6 +14,7 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type { AvailablePlansOutput } from "@app/common/features/entitlements/types";
 import { getPublicImageUrl } from "~/features/core/utils/image-url";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type { SearchRemainingUsageBalance } from "@app/common/features/search/utils/stream-search";
 import type {
   FunctionHandlerDeps,
@@ -93,6 +95,47 @@ function emptyResponse(
       : {}),
   };
 }
+
+/** Loads what the response needs after the search. It stops with the request. */
+const loadResponseEntities = (params: {
+  deps: FunctionHandlerDeps;
+  userId: string;
+  output: SearchContentRawOutput;
+  withTranscripts: boolean;
+  includeHtml: boolean;
+}) =>
+  Effect.gen(function* () {
+    const { deps, userId, output, withTranscripts, includeHtml } = params;
+    const normalize = <T extends ContentEntity>(
+      entities: T[],
+      options: { includeHtml: boolean },
+    ) =>
+      Effect.tryPromise({
+        try: () =>
+          deps.searchRuntimeWorkflow.normalizeWebContentEntitiesForResponse(
+            entities,
+            options,
+          ),
+        catch: (error) => error,
+      });
+    const pagedResults = withTranscripts
+      ? yield* attachStoredTranscripts({
+          deps,
+          userId,
+          results: output.results,
+        })
+      : output.results;
+    return {
+      normalizedPagedResults: yield* normalize(pagedResults, { includeHtml }),
+      normalizedExtraEntities: yield* normalize(output.extraEntities, {
+        includeHtml,
+      }),
+      normalizedReferencedEntities: yield* normalize(
+        output.referencedEntities,
+        { includeHtml: false },
+      ),
+    };
+  });
 
 async function searchContentApi(
   payload: SearchContentApiInput,
@@ -248,17 +291,7 @@ async function searchContentApi(
     );
   }
 
-  const pagedResults =
-    responseMode === "full"
-      ? await attachStoredTranscripts({
-          deps,
-          userId,
-          results: rawSearchOutput.results,
-        })
-      : rawSearchOutput.results;
-  const extraEntities = rawSearchOutput.extraEntities;
   const referencesByResultId = rawSearchOutput.referencesByResultId;
-  const referencedEntities = rawSearchOutput.referencedEntities;
   const compactTagOwnerUserId =
     !options?.isPublicSharedSearch &&
     !isDemoSearch &&
@@ -277,25 +310,20 @@ async function searchContentApi(
     responseMode === "compact" ||
     (responseMode === "full" &&
       shouldIncludeHtmlInProjection(payloadProjection));
-  const normalizedPagedResults =
-    await deps.searchRuntimeWorkflow.normalizeWebContentEntitiesForResponse(
-      pagedResults,
-      { includeHtml },
-    );
-  const normalizedExtraEntities =
-    await deps.searchRuntimeWorkflow.normalizeWebContentEntitiesForResponse(
-      extraEntities,
-      {
-        includeHtml,
-      },
-    );
-  const normalizedReferencedEntities =
-    await deps.searchRuntimeWorkflow.normalizeWebContentEntitiesForResponse(
-      referencedEntities,
-      {
-        includeHtml: false,
-      },
-    );
+  const {
+    normalizedPagedResults,
+    normalizedExtraEntities,
+    normalizedReferencedEntities,
+  } = await runBoundaryEffect(
+    loadResponseEntities({
+      deps,
+      userId,
+      output: rawSearchOutput,
+      withTranscripts: responseMode === "full",
+      includeHtml,
+    }),
+    { signal: deps.request?.signal },
+  );
   const urlHydratedEntities = addContentEntityUrls(
     [
       ...normalizedPagedResults,

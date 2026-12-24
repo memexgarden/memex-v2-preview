@@ -6,6 +6,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 
 export interface SearchNamedEntityFilterOptionsPayload {
   query?: string;
@@ -24,17 +25,20 @@ export async function searchNamedEntityFilterOptions(
 
   const filterOptions =
     await deps.namedEntityFilterOptionsWorkflow.createLogic(deps);
-  return filterOptions.execute({
-    userId,
-    query: typeof payload?.query === "string" ? payload.query : undefined,
-    limit: typeof payload?.limit === "number" ? payload.limit : undefined,
-    cursor:
-      payload?.cursor &&
-      typeof payload.cursor.associationCount === "number" &&
-      typeof payload.cursor.namedEntityId === "string"
-        ? payload.cursor
-        : undefined,
-  });
+  return runHandlerEffect(
+    filterOptions.execute({
+      userId,
+      query: typeof payload?.query === "string" ? payload.query : undefined,
+      limit: typeof payload?.limit === "number" ? payload.limit : undefined,
+      cursor:
+        payload?.cursor &&
+        typeof payload.cursor.associationCount === "number" &&
+        typeof payload.cursor.namedEntityId === "string"
+          ? payload.cursor
+          : undefined,
+    }),
+    deps.request,
+  );
 }
 
 export const searchNamedEntityFilterOptionsOptions: FunctionHandlerOptions = {

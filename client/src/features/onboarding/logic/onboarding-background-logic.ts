@@ -25,14 +25,10 @@ import type {
 import type { OnboardingStorage } from "../storage/onboarding-storage";
 import { applyAnnotationSaveProgress } from "../utils/annotation-save-progress";
 import {
-  createSelectionContextMenus,
-  runContextMenuAction,
-} from "../utils/context-menu-actions";
-import {
   updateCurrentOnboardingPath,
   type CurrentPathUpdate,
 } from "../utils/current-path-update";
-import { openFromExtensionAction } from "../utils/extension-action-navigation";
+import { listenForExtensionClicks } from "../utils/extension-click-listeners";
 import {
   injectMissingContentScript,
   replaceContentScripts,
@@ -608,40 +604,12 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       backgroundEvent1.removeListener(backgroundListener1),
     );
 
-    const backgroundEvent2 = webExtAPIs.action.onClicked;
-    const backgroundListener2: Parameters<
-      NonNullable<typeof backgroundEvent2>["addListener"]
-    >[0] = (tab) =>
-      openFromExtensionAction({
-        tab,
+    this.registerCleanup(
+      listenForExtensionClicks({
+        ...this.deps,
         onboardingUrl,
         auth: this.deps.services.auth,
-        webExtAPIs,
-        contentScriptRpcClient: this.deps.contentScriptRpcClient,
-      });
-    backgroundEvent2.addListener(backgroundListener2);
-    this.registerCleanup(() =>
-      backgroundEvent2.removeListener(backgroundListener2),
-    );
-
-    createSelectionContextMenus(webExtAPIs.contextMenus);
-
-    const backgroundEvent3 = webExtAPIs.contextMenus.onClicked;
-    const backgroundListener3: Parameters<
-      NonNullable<typeof backgroundEvent3>["addListener"]
-    >[0] = (info, tab) => {
-      if (!tab?.id) {
-        return;
-      }
-      runContextMenuAction({
-        info,
-        contextMenu: this.deps.contentScriptRpcClient({ tabId: tab.id })
-          .contextMenu,
-      });
-    };
-    backgroundEvent3.addListener(backgroundListener3);
-    this.registerCleanup(() =>
-      backgroundEvent3.removeListener(backgroundListener3),
+      }),
     );
   }
 }

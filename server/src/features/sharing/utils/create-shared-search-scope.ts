@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type {
   CreateSharedSearchScopeInput,
   CreateSharedSearchScopeOutput,
@@ -69,11 +70,12 @@ export async function createSharedSearchScope({
   const definition = normalizeSharedSearchDefinition(input.definition);
 
   if (isPublicLinkAccessMode(input.accessMode)) {
-    const existingPublicResources =
-      await sharing.listOwnedPublicSharedResources({
+    const existingPublicResources = await runBoundaryEffect(
+      sharing.listOwnedPublicSharedResources({
         ownerUserId: userId,
         resourceType: "search_scope",
-      });
+      }),
+    );
 
     const hasDuplicatePublicLink = existingPublicResources.some((resource) =>
       areNormalizedDefinitionsEqual(

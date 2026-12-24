@@ -1,3 +1,4 @@
+import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
 import type {
   ListSharedResourceGrantsInput,
   ListSharedResourceGrantsOutput,
@@ -9,6 +10,7 @@ import type {
 
 export const listSharedResourceGrantsOptions: FunctionHandlerOptions = {
   requiresAuth: true,
+  cancelOnDisconnect: true,
 };
 
 export async function listSharedResourceGrants(
@@ -16,5 +18,8 @@ export async function listSharedResourceGrants(
   deps: FunctionHandlerDeps,
 ): Promise<ListSharedResourceGrantsOutput> {
   const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.listSharedResourceGrants(input);
+  return runHandlerEffect(
+    sharing.listSharedResourceGrants(input),
+    deps.request,
+  );
 }

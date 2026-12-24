@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type {
   ContentEntity,
   PageEntity,
@@ -12,13 +14,52 @@ import {
 } from "./resolve-client-content-entity-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
 
-export async function savePageData(
+export function savePageData(
   ctx: OperationContext,
   content: ContentEntity & { url: string },
-  options: { skipFetchHydration?: boolean } = {},
-): Promise<SavedContentEntityWithJob> {
+  options: { userId: string; skipFetchHydration?: boolean },
+): Effect.Effect<SavedContentEntityWithJob, unknown> {
+  const { auth, cloudFunctions } = ctx.deps.services;
+  return Effect.gen(function* () {
+    const pageData = yield* Effect.try({
+      try: () => buildPageSaveData(content),
+      catch: (error) => error,
+    });
+    pageData.id =
+      pageData.external_id != null
+        ? yield* resolveClientContentEntityId(ctx.deps, {
+            contentType: pageData.type,
+            externalId: pageData.external_id,
+            requestedId: pageData.id,
+            publicWebScope: pageData.public_web_scope,
+            userId: options.userId,
+          })
+        : ensureContentEntityUuid(pageData.id);
+    const accessToken = yield* readAccountAccessToken(auth, options.userId);
+    const result = yield* Effect.tryPromise({
+      try: () =>
+        cloudFunctions.callFunction(
+          "save-content-entity",
+          {
+            data: pageData as ContentEntity,
+            ...(options.skipFetchHydration && {
+              skipFetchHydration: true,
+            }),
+          },
+          { accessToken },
+        ),
+      catch: (error) => error,
+    });
+    return yield* Effect.try({
+      try: () => normalizeSaveContentOutputForClient(result),
+      catch: (error) => error,
+    });
+  });
+}
+
+function buildPageSaveData(content: ContentEntity & { url: string }) {
   const pageLikeContent = content as Partial<PageEntity | SubstackPostEntity>;
-  const pageData = {
+  return {
     title: pageLikeContent.title ?? "",
     url: content.url,
     type: content.type,
@@ -46,24 +87,4 @@ export async function savePageData(
         pageLikeContent.public_web_detection_evidence,
     }),
   };
-  pageData.id =
-    pageData.external_id != null
-      ? await resolveClientContentEntityId(ctx.deps, {
-          contentType: pageData.type,
-          externalId: pageData.external_id,
-          requestedId: pageData.id,
-          publicWebScope: pageData.public_web_scope,
-        })
-      : ensureContentEntityUuid(pageData.id);
-
-  const result = await ctx.deps.services.cloudFunctions.callFunction(
-    "save-content-entity",
-    {
-      data: pageData as ContentEntity,
-      ...(options.skipFetchHydration && {
-        skipFetchHydration: true,
-      }),
-    },
-  );
-  return normalizeSaveContentOutputForClient(result);
 }

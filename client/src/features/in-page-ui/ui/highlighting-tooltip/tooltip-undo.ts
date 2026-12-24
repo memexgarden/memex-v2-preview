@@ -1,3 +1,5 @@
+import { Cause, Effect, Exit, Fiber } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
 import { getSelectorEntitiesFromContentEntities } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { HighlightHistoryItem } from "./floating-style-types";
@@ -45,12 +47,16 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     highlightHistory.push(item);
   };
 
-  const deleteHighlightPermanently = async (item: HighlightHistoryItem) => {
-    const { noteId } = item;
-    await ctx.deps.bgModules.pageInteractions.deleteAnnotation({
-      annotationContentId: noteId,
-    });
+  const deleteNoteEffect = (noteId: string): Effect.Effect<void, unknown> =>
+    Effect.tryPromise({
+      try: () =>
+        ctx.deps.bgModules.pageInteractions.deleteAnnotation({
+          annotationContentId: noteId,
+        }),
+      catch: (error) => error,
+    }).pipe(Effect.asVoid);
 
+  const removeNoteFromCache = (noteId: string): void => {
     const contentEntities = {
       ...(ctx.deps.globalLogic.state.contentEntities ?? {}),
     };
@@ -70,12 +76,38 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
       };
     }
 
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deleted note leaves the global cache also after the tooltip closes.
     ctx.deps.globalLogic.replaceContentEntityCache(
       contentEntities,
       referencesByContentEntityId,
     );
   };
+
+  const reportDeleteFailures = (failures: unknown[]): AggregateError => {
+    const error = new AggregateError(failures, "Could not delete highlights.");
+    reportHighlightError(ctx, {
+      error,
+      context: "highlighting-tooltip:delete-pending-highlights",
+      message: "Could not delete highlights.",
+    });
+    return error;
+  };
+
+  /** Rule W: the notes of the undone highlights are deleted when the tooltip closes. */
+  const flushPendingDeletesEffect = (): Effect.Effect<void, unknown> =>
+    Effect.uninterruptible(
+      Effect.gen(function* () {
+        const failures: unknown[] = [];
+        for (const item of ctx.getState().pendingDeletes) {
+          const exit = yield* Effect.exit(deleteNoteEffect(item.noteId));
+          if (Exit.isFailure(exit)) {
+            failures.push(Cause.squash(exit.cause));
+          }
+        }
+        if (failures.length > 0) {
+          yield* Effect.fail(reportDeleteFailures(failures));
+        }
+      }),
+    );
 
   const executePendingDeletes = async () => {
     const { pendingDeletes } = ctx.getState();
@@ -92,36 +124,37 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     });
 
     const signal = ctx.getSignal();
-    await ctx.executeTask("deletePendingHighlights", async () => {
-      const failures: unknown[] = [];
-      for (
-        let item = highlightsToDelete.shift();
-        item;
-        item = highlightsToDelete.shift()
-      ) {
-        try {
-          await deleteHighlightPermanently(item);
-        } catch (error) {
-          failures.push(error);
-          if (!signal.aborted) {
-            restoreHighlight(item);
+    // Rule W: the started deletes and their report finish also after the
+    // tooltip closes.
+    await ctx.executeTask("deletePendingHighlights", () =>
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          const failures: unknown[] = [];
+          for (
+            let item = highlightsToDelete.shift();
+            item;
+            item = highlightsToDelete.shift()
+          ) {
+            const { noteId } = item;
+            const exit = yield* Effect.exit(
+              deleteNoteEffect(noteId).pipe(
+                Effect.andThen(Effect.sync(() => removeNoteFromCache(noteId))),
+              ),
+            );
+            if (Exit.isFailure(exit)) {
+              failures.push(Cause.squash(exit.cause));
+              if (!signal.aborted) {
+                restoreHighlight(item);
+              }
+            }
           }
-        }
-      }
 
-      if (failures.length > 0) {
-        const error = new AggregateError(
-          failures,
-          "Could not delete highlights.",
-        );
-        reportHighlightError(ctx, {
-          error,
-          context: "highlighting-tooltip:delete-pending-highlights",
-          message: "Could not delete highlights.",
-        });
-        throw error;
-      }
-    });
+          if (failures.length > 0) {
+            yield* Effect.fail(reportDeleteFailures(failures));
+          }
+        }),
+      ),
+    );
   };
 
   const startCountdown = () => {
@@ -208,24 +241,22 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
       executePendingDeletes();
     },
     /** Deletes the pending highlights at once, without the countdown. */
-    flushPendingDeletes: async () => {
-      const flushPendingHighlights = (async () => {
-        const { pendingDeletes } = ctx.getState();
-
-        if (pendingDeletes.length === 0) {
-          return;
-        }
-
-        for (const item of pendingDeletes) {
-          await ctx.deps.bgModules.pageInteractions.deleteAnnotation({
-            annotationContentId: item.noteId,
-          });
-        }
-      })();
-      await ctx.executeTask("flushPendingHighlights", async () => {
-        await flushPendingHighlights;
-      });
-      await flushPendingHighlights;
-    },
+    flushPendingDeletes: () =>
+      runBoundaryEffect(
+        Effect.gen(function* () {
+          // A closed Logic starts no Effect task, so the deletes have their own
+          // fiber. The task only shows their state.
+          const deleting = yield* Effect.forkDetach(
+            flushPendingDeletesEffect(),
+            { startImmediately: true },
+          );
+          yield* Effect.promise(() =>
+            ctx.executeTask("flushPendingHighlights", () =>
+              Fiber.join(deleting),
+            ),
+          );
+          yield* Fiber.await(deleting);
+        }),
+      ),
   };
 }

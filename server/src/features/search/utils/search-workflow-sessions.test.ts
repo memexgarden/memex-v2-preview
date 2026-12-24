@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SearchFlowInput } from "../logic/types";
 import { runSearchFlow } from "./search-workflow";
@@ -111,10 +112,11 @@ test("a tag filter reads the scope of the ranked list only", async () => {
     documents: testDocuments(4),
     services: {
       search: {
-        executeSearchRpc: async () => ({
-          content_ids: [contentIdOf("doc-3")],
-          named_entity_content_ids: [],
-        }),
+        executeSearchRpc: () =>
+          Effect.succeed({
+            content_ids: [contentIdOf("doc-3")],
+            named_entity_content_ids: [],
+          }),
       },
     },
   });

@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type { GetContentReferencesInput } from "@app/common/features/page-interactions/handlers/types";
 import type { ContentReferenceSharedNoteSource } from "@app/common/features/page-interactions/types";
 import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
@@ -23,8 +24,9 @@ export async function resolveReadContext(params: {
   const publicToken = params.input.publicToken?.trim();
   const publicNoteId = params.input.publicNoteId?.trim();
   if (publicNoteId) {
-    const publicNote =
-      await params.deps.storage.sharing.getPublicAnnotationById(publicNoteId);
+    const publicNote = await runBoundaryEffect(
+      params.deps.storage.sharing.getPublicAnnotationById(publicNoteId),
+    );
     if (!publicNote) {
       throw new Error("Public note not found");
     }
@@ -46,10 +48,9 @@ export async function resolveReadContext(params: {
 
   if (!publicToken) {
     if (sharedResourceId) {
-      const sharedResource =
-        await params.deps.storage.sharing.getSharedResourceById(
-          sharedResourceId,
-        );
+      const sharedResource = await runBoundaryEffect(
+        params.deps.storage.sharing.getSharedResourceById(sharedResourceId),
+      );
       if (
         !sharedResource ||
         sharedResource.resource_type !== "library_entry" ||
@@ -62,10 +63,12 @@ export async function resolveReadContext(params: {
       const activeGrant =
         !params.deps.userId || isOwner
           ? null
-          : await params.deps.storage.sharing.getActiveGrant({
-              sharedResourceId,
-              granteeUserId: params.deps.userId,
-            });
+          : await runBoundaryEffect(
+              params.deps.storage.sharing.getActiveGrant({
+                sharedResourceId,
+                granteeUserId: params.deps.userId,
+              }),
+            );
       if (
         !isOwner &&
         !activeGrant &&
@@ -129,10 +132,11 @@ export async function resolveReadContext(params: {
   if (sharedResourceId && sharedResourceId !== sharedAccess.sharedResourceId) {
     throw new Error("Requested content is outside the shared scope");
   }
-  const sharedResource =
-    await params.deps.storage.sharing.getSharedResourceById(
+  const sharedResource = await runBoundaryEffect(
+    params.deps.storage.sharing.getSharedResourceById(
       sharedAccess.sharedResourceId,
-    );
+    ),
+  );
   if (
     !sharedResource ||
     sharedResource.resource_type !== "library_entry" ||
@@ -145,10 +149,12 @@ export async function resolveReadContext(params: {
     sharedResource.owner_user_id === params.deps.userId;
   const activeGrant =
     params.deps.userId != null && !isOwner
-      ? await params.deps.storage.sharing.getActiveGrant({
-          sharedResourceId: sharedAccess.sharedResourceId,
-          granteeUserId: params.deps.userId,
-        })
+      ? await runBoundaryEffect(
+          params.deps.storage.sharing.getActiveGrant({
+            sharedResourceId: sharedAccess.sharedResourceId,
+            granteeUserId: params.deps.userId,
+          }),
+        )
       : null;
   const writerGrants = await listEffectiveWriterGrants({
     deps: params.deps,

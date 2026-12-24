@@ -1,6 +1,6 @@
 import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { Effect, Result } from "effect";
-import { requireCurrentAccountAccessToken } from "@/features/core/utils/require-current-account";
+import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type {
   SaveContentBatchInput,
   SaveContentBatchOutput,
@@ -21,6 +21,7 @@ import type {
 import type {
   CurrentWindowTabImportOutput,
   PageInteractionsEvent,
+  SaveContentBatchForCurrentAccount,
   SaveContentForCurrentAccount,
   SavedContentEntityWithJob,
 } from "../logic/types";
@@ -58,14 +59,10 @@ function submitSave<Input extends SaveContentFunctionInput>(
         try: () => requireCurrentUserId(deps),
         catch: (error) => error,
       }));
-    const session = yield* Effect.tryPromise({
-      try: () => deps.services.auth.getCurrentSession({ userId }),
-      catch: (error) => error,
-    });
-    const accessToken = yield* Effect.try({
-      try: () => requireCurrentAccountAccessToken(session),
-      catch: (error) => error,
-    });
+    const accessToken = yield* readAccountAccessToken(
+      deps.services.auth,
+      userId,
+    );
     const reply = yield* Effect.result(
       Effect.tryPromise({
         try: () =>
@@ -152,12 +149,15 @@ function isSaveContentReceiptInput(
 
 export function saveContentEntityBatch(
   ctx: OperationContext,
-  params: SaveContentBatchInput,
+  input: SaveContentBatchForCurrentAccount,
 ): Promise<SaveContentBatchOutput> {
   const signal = ctx.getRunSignal();
+  const { expectedUserId, ...params } = input;
   return Effect.runPromise(
     Effect.gen(function* () {
-      const { result, userId } = yield* submitSave(ctx, params);
+      const { result, userId } = yield* submitSave(ctx, params, {
+        expectedUserId,
+      });
       const results: SaveContentBatchOutput["results"] = [];
       const events: PageInteractionsEvent[] = [];
       for (const [index, item] of result.results.entries()) {
