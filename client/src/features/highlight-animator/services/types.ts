@@ -1,8 +1,11 @@
 import type { Effect } from "effect";
 
 export interface HighlightProxyServiceInterface {
-  fetchResource(url: string, signal?: AbortSignal): Promise<Response>;
-  fetchFrameHtml(url: string, signal: AbortSignal): Promise<Response>;
+  /** Gives null when the proxy refuses the resource. */
+  fetchResource(url: string): Effect.Effect<Blob | null, unknown>;
+  fetchFrameHtml(
+    url: string,
+  ): Effect.Effect<{ ok: boolean; status: number; text: string }, unknown>;
 }
 
 export interface HighlightExportMediaServiceInterface {

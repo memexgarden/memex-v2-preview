@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { HighlightProxyServiceInterface } from "../services/types";
-import { download } from "../utils/download";
 import {
   buildProxyResourceFetchUrl,
   resolveExportResourceUrl,
@@ -25,53 +24,33 @@ function blobToDataUrl(blob: Blob): Effect.Effect<string, Error> {
   });
 }
 
-/** Reads a resource through the proxy. Gives null when the proxy refuses it. */
-function fetchResource<A>({
-  resourceUrl,
-  proxy,
-  read,
-}: {
-  resourceUrl: string;
-  proxy: HighlightProxyServiceInterface;
-  read: (response: Response) => Promise<A>;
-}): Effect.Effect<A | null, unknown> {
-  return download({
-    request: (signal) =>
-      proxy.fetchResource(buildProxyResourceFetchUrl(resourceUrl), signal),
-    read: (response) =>
-      response.ok
-        ? Effect.tryPromise({
-            try: () => read(response),
-            catch: (error) => error,
-          })
-        : Effect.succeed(null),
-  });
-}
-
 function fetchResourceAsDataUrl(
   resourceUrl: string,
   proxy: HighlightProxyServiceInterface,
 ): Effect.Effect<string | null, unknown> {
-  return fetchResource({
-    resourceUrl,
-    proxy,
-    read: (response) => response.blob(),
-  }).pipe(
-    Effect.flatMap((blob) =>
-      blob ? blobToDataUrl(blob) : Effect.succeed(null),
-    ),
-  );
+  return proxy
+    .fetchResource(buildProxyResourceFetchUrl(resourceUrl))
+    .pipe(
+      Effect.flatMap((blob) =>
+        blob ? blobToDataUrl(blob) : Effect.succeed(null),
+      ),
+    );
 }
 
 function fetchResourceText(
   resourceUrl: string,
   proxy: HighlightProxyServiceInterface,
 ): Effect.Effect<string | null, unknown> {
-  return fetchResource({
-    resourceUrl,
-    proxy,
-    read: (response) => response.text(),
-  });
+  return proxy.fetchResource(buildProxyResourceFetchUrl(resourceUrl)).pipe(
+    Effect.flatMap((blob) =>
+      blob
+        ? Effect.tryPromise({
+            try: () => blob.text(),
+            catch: (error) => error,
+          })
+        : Effect.succeed(null),
+    ),
+  );
 }
 
 function inlineResourceAttribute(params: {

@@ -35,7 +35,6 @@ import {
   normalizeHexColor,
   normalizeWebsiteUrl,
 } from "./animator-utils";
-import { download } from "../utils/download";
 import { exportFrameEffect, loadExportModule } from "./export-frame-effect";
 import { captureFrameFromSameOriginIframe } from "./frame-capture";
 import {
@@ -481,21 +480,7 @@ export class HighlightAnimatorLogic extends Logic<
   }
   private loadProxyFrameEffect(url: string): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const page = yield* download({
-        request: (signal) =>
-          this.currentInputs.proxy.fetchFrameHtml(url, signal),
-        read: (response) =>
-          Effect.tryPromise({
-            try: () => response.text(),
-            catch: (error) => error,
-          }).pipe(
-            Effect.map((text) => ({
-              text,
-              ok: response.ok,
-              status: response.status,
-            })),
-          ),
-      });
+      const page = yield* this.currentInputs.proxy.fetchFrameHtml(url);
       if (!page.ok)
         return yield* Effect.fail(
           new Error(page.text || `Reader proxy returned ${page.status}.`),
