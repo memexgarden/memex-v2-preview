@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { attempt, attemptSync } from "../../core/utils/attempt";
+import { runFetchEffect } from "../../core/utils/run-fetch-effect";
 import type {
   TypeSafeEvaluateOptions,
   TypeSafeEvaluation,
@@ -11,6 +14,8 @@ import {
 import { DEFAULT_TYPESAFE_MODEL } from "../types";
 
 import { TypeSafeApiError } from "../utils/type-safe-api-error";
+
+const EVALUATION_URL = "https://api.typesafe.ai/v1/systemone";
 
 export interface TypeSafeServiceConfig {
   apiKey: string;
@@ -38,21 +43,6 @@ function retryAfterMs(value: string | null): number | undefined {
     ? seconds * 1000
     : Date.parse(value) - Date.now();
   return Number.isFinite(delay) ? Math.max(0, delay) : undefined;
-}
-
-function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
 }
 
 /** Thin transport for https://docs.typesafe.ai/api; callers own decision policy. */
@@ -92,65 +82,78 @@ export class TypeSafeService implements TypeSafeServiceInterface {
     );
     // Serialize once and use the same snapshot for every retry and validation.
     const body = JSON.stringify(request.data);
-    const controller = new AbortController();
-    const onAbort = () => controller.abort(options.signal?.reason);
-    options.signal?.addEventListener("abort", onAbort, { once: true });
     const deadline = Date.now() + timeoutMs;
-    const timer = setTimeout(
-      () =>
-        controller.abort(
-          new Error(`TypeSafe evaluation timed out after ${timeoutMs}ms`),
-        ),
-      timeoutMs,
-    );
-    try {
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        controller.signal.throwIfAborted();
-        const response = await this.fetch(
-          "https://api.typesafe.ai/v1/systemone",
-          {
+    const send = Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: (signal) =>
+          this.fetch(EVALUATION_URL, {
             method: "POST",
             headers: {
               Authorization: `Bearer ${this.deps.apiKey.trim()}`,
               "Content-Type": "application/json",
             },
             body,
-            signal: controller.signal,
+            signal,
             redirect: "error",
-          },
+          }),
+        catch: (error) => error,
+      });
+      if (response.ok) {
+        const payload = yield* attempt((): Promise<unknown> => response.json());
+        return yield* attemptSync(
+          () =>
+            parseTypeSafeResponse(
+              payload,
+              request.data.questions,
+            ) as TypeSafeEvaluation<Q>,
         );
-        if (response.ok) {
-          const payload: unknown = await response.json();
-          controller.signal.throwIfAborted();
-          return parseTypeSafeResponse(
-            payload,
-            request.data.questions,
-          ) as TypeSafeEvaluation<Q>;
-        }
-        const error = new TypeSafeApiError(
+      }
+      // Do not retain provider error bodies: they may echo input content.
+      yield* attempt(() => response.body?.cancel() ?? Promise.resolve());
+      return yield* Effect.fail(
+        new TypeSafeApiError(
           response.status,
           retryAfterMs(response.headers.get("Retry-After")),
-        );
-        // Do not retain provider error bodies: they may echo input content.
-        await response.body?.cancel();
-        if (![429, 529].includes(error.status) || attempt === maxAttempts) {
-          throw error;
-        }
-        const backoff = Math.min(500 * 2 ** (attempt - 1), 5_000);
-        const delay = Math.max(
-          error.retryAfterMs ?? 0,
-          backoff + Math.random() * 250,
-        );
-        if (delay >= deadline - Date.now()) {
-          throw error;
-        }
-        this.deps.onRetry?.(error, attempt);
-        await waitForRetry(delay, controller.signal);
-      }
-      throw new Error("TypeSafe evaluation exhausted its attempts");
-    } finally {
-      clearTimeout(timer);
-      options.signal?.removeEventListener("abort", onAbort);
-    }
+        ),
+      );
+    });
+    const sendAttempt = (
+      attemptNumber: number,
+    ): Effect.Effect<TypeSafeEvaluation<Q>, unknown> =>
+      send.pipe(
+        Effect.catch((error) => {
+          if (
+            !(error instanceof TypeSafeApiError) ||
+            ![429, 529].includes(error.status) ||
+            attemptNumber === maxAttempts
+          ) {
+            return Effect.fail(error);
+          }
+          const backoff = Math.min(500 * 2 ** (attemptNumber - 1), 5_000);
+          const delay = Math.max(
+            error.retryAfterMs ?? 0,
+            backoff + Math.random() * 250,
+          );
+          if (delay >= deadline - Date.now()) {
+            return Effect.fail(error);
+          }
+          this.deps.onRetry?.(error, attemptNumber);
+          return Effect.delay(sendAttempt(attemptNumber + 1), delay);
+        }),
+      );
+
+    return runFetchEffect(
+      sendAttempt(1).pipe(
+        Effect.timeoutOrElse({
+          duration: timeoutMs,
+          orElse: () =>
+            Effect.fail(
+              new Error(`TypeSafe evaluation timed out after ${timeoutMs}ms`),
+            ),
+        }),
+      ),
+      EVALUATION_URL,
+      { signal: options.signal },
+    );
   }
 }
