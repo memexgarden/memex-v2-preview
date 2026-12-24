@@ -138,7 +138,8 @@ export class EnrichYoutubeContentLogic extends Logic<
       this.prepare({ payload, deps, entityId }).pipe(
         Effect.tapError((error) => this.recordFailure(deps, entityId, error)),
         Effect.map((plan) => {
-          if (!("required" in plan)) return plan;
+          // The caller that waits reports a failed part itself.
+          if (!("required" in plan) || payload.waitForEnrichment) return plan;
           const recorded = <A>(part: Effect.Effect<A, unknown>) =>
             part.pipe(
               Effect.tapError((error) =>
@@ -147,11 +148,8 @@ export class EnrichYoutubeContentLogic extends Logic<
             );
           return {
             required: recorded(plan.required),
-            // The caller that waits reports a failed background part itself.
-            background: payload.waitForEnrichment
-              ? plan.background
-              : (output: EnrichContentOutput) =>
-                  recorded(plan.background(output)),
+            background: (output: EnrichContentOutput) =>
+              recorded(plan.background(output)),
           };
         }),
       ),
