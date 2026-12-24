@@ -10,7 +10,7 @@ import {
 } from "./website-context-logic";
 
 type Inputs = WebsiteContextLogicInputs<string>;
-type Report = [error: unknown, context: string];
+type Report = [error: unknown, context?: string];
 
 const SETUP = "web-app:website-context-setup";
 const ROUTE_MODULE = "web-app:route-module-load";
@@ -26,13 +26,15 @@ function openRoute(inputs: Partial<Inputs>) {
   const errorHandling = new ErrorHandlingBackgroundLogic({
     services: {
       errorHandling: {
-        captureError: (error, options) =>
+        captureError: (error: unknown, options: { context?: string }) =>
           appReports.push([error, options.context]),
       },
     },
-  } as ErrorHandlingDeps);
+  } as unknown as ErrorHandlingDeps);
   errorHandling.attachErrorListener();
-  const context = { bgModules: { errorHandling } } as OptionsContextType;
+  const context = {
+    bgModules: { errorHandling },
+  } as unknown as OptionsContextType;
   const initialInputs: Inputs = {
     setupKey: "route",
     setup: async () => context,
