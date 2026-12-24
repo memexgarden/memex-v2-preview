@@ -17,7 +17,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 async function setupReader() {
   const app = await setupSharedReadApp();
   const { page } = await seedOwnNote(app);
-  // Both accounts have the page in their library, each with an own entry.
+  // The save gives both accounts the same answer, so a wrong entry shows a read of the wrong account.
   await app.sql.query(
     "insert into public.user_content_entities (user_id, content_id) values ($1, $2)",
     [app.secondUser.id, page],
@@ -36,7 +36,6 @@ async function setupReader() {
     app.cloud,
     "save-content-entity",
   );
-  /** The server answers with a page that it already has. */
   const finishSave = async (index: number, contentId = page) => {
     const entity = buildSavedPage(contentId);
     const { reply } = await saves.next(index);
