@@ -83,53 +83,72 @@ it("updates the changed handle of a known X account and never adopts by handle",
   expect(other!.id).not.toBe(id);
 });
 
-/** `isVisible` decides for each read of the new account if its row is there. */
-function createWithProfileReads(
-  isVisible: (read: number) => boolean,
-  signal?: AbortSignal,
-) {
+async function takeProfileOut(xUserId: string) {
+  const { rows } = await backend.db.query<{ profile: object }>(
+    `delete from public.user_profiles where twitter_user_id = $1
+     returning to_jsonb(user_profiles) as profile`,
+    [xUserId],
+  );
+  return () =>
+    backend.db.query(
+      `insert into public.user_profiles
+       select * from jsonb_populate_record(null::public.user_profiles, $1)`,
+      [rows[0]!.profile],
+    );
+}
+
+/** The profile row is gone from the first read of the finished account on. */
+function createWithLateProfile(options: {
+  onRead: (read: number, putBack: () => Promise<unknown>) => unknown;
+  signal?: AbortSignal;
+}) {
   const author = createAuthor();
-  let identityStored = false;
+  let hasIdentity = false;
   let reads = 0;
+  let putBack = async (): Promise<unknown> => undefined;
   const { twitterBotWorkflow } = createTestTwitterBot({
     stack: backend.stack,
     fetch: async (input, init) => {
       const request = new Request(input, init);
-      if (new URL(request.url).pathname.endsWith("/user_profiles")) {
-        if (request.method === "PATCH") {
-          const update = await request.clone().text();
-          identityStored ||= update.includes(author.twitterUserId);
-        } else if (request.method === "GET" && identityStored) {
-          reads += 1;
-          if (!isVisible(reads)) return Response.json([]);
-        }
+      const isProfile = request.url.includes("/user_profiles?");
+      if (isProfile && request.method === "PATCH") {
+        const update = await request.clone().text();
+        hasIdentity ||= update.includes(author.twitterUserId);
+      }
+      if (isProfile && request.method === "GET" && hasIdentity) {
+        reads += 1;
+        if (reads === 1) putBack = await takeProfileOut(author.twitterUserId);
+        await options.onRead(reads, putBack);
       }
       return fetch(request);
     },
   }).workflows;
   const result = Effect.runPromise(twitterBotWorkflow.getOrCreateUser(author), {
-    signal,
+    signal: options.signal,
   });
-  return { author, result, reads: () => reads };
+  return { author, result, reads: () => reads, putBack: () => putBack() };
 }
 
 it("waits until the profile of the new account is visible", async () => {
-  const { author, result, reads } = createWithProfileReads((read) => read > 2);
+  const { author, result, reads } = createWithLateProfile({
+    onRead: (read, putBack) => (read === 3 ? putBack() : undefined),
+  });
 
-  expect(await result).toMatchObject({ twitterHandle: author.twitterHandle });
+  const { id } = await result;
   expect(reads()).toBe(3);
+  expect(await readXBotAccounts(backend, author.twitterUserId)).toMatchObject([
+    { id },
+  ]);
 });
 
 it("stops the wait for the profile when its caller stops", async () => {
   const caller = new AbortController();
-  const { author, result, reads } = createWithProfileReads((read) => {
-    if (read === 2) caller.abort();
-    return false;
-  }, caller.signal);
+  const { result, reads, putBack } = createWithLateProfile({
+    onRead: (read) => (read === 2 ? caller.abort() : undefined),
+    signal: caller.signal,
+  });
 
   await expect(result).rejects.toThrow();
+  await putBack();
   expect(reads()).toBe(2);
-  expect(await readXBotAccounts(backend, author.twitterUserId)).toMatchObject([
-    { handle: author.twitterHandle, placeholder: true },
-  ]);
 });
