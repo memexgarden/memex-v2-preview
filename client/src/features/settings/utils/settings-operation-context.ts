@@ -9,15 +9,23 @@ export interface PendingSettingConfigMutation {
   previousValues: Record<string, unknown>;
 }
 
+/** One restore of an App Store purchase, for the account that asked for it. */
+export interface PurchaseRestore {
+  userId: string | undefined;
+  hasReportedFailure: boolean;
+}
+
 /**
  * Per-Logic mutable values that are not render state: the saved message
- * timer, the profile edit load counter and the pending setting changes.
+ * timer, the profile edit load counter, the pending setting changes and the
+ * newest purchase restore, which is the only one that the page shows.
  * `SettingsLogic` owns one instance and gives it to the operation functions.
  */
 export interface SettingsRuntime {
   savedMessageTimeout: ReturnType<typeof setTimeout> | null;
   profileEditLoadRequestId: number;
   pendingSettingConfigMutations: PendingSettingConfigMutation[];
+  purchaseRestore: PurchaseRestore | null;
 }
 
 /**
@@ -146,5 +154,6 @@ export function createSettingsRuntime(): SettingsRuntime {
     savedMessageTimeout: null,
     profileEditLoadRequestId: 0,
     pendingSettingConfigMutations: [],
+    purchaseRestore: null,
   };
 }

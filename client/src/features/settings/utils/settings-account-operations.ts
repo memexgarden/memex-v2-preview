@@ -1,11 +1,14 @@
-import { Effect, Exit } from "effect";
+import { Effect, Exit, Fiber } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import {
   getErrorMessage,
   reportActionFailure,
   request,
   showToSameAccount,
+  type PurchaseRestore,
   type SettingsOperationContext,
 } from "./settings-operation-context";
+import type { MobileRestorePurchaseBridgeResult } from "@/features/entitlements/types";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { RESTORE_PURCHASE_SOURCE } from "../ui/logic-types";
 import {
@@ -14,6 +17,10 @@ import {
   readSensitiveSettingHints,
 } from "./settings-route-operations";
 
+/**
+ * `signal` belongs to the newest check. The access opens only on the answer of
+ * the server for the account that is still signed in.
+ */
 export async function checkInstanceAdminAccess(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "getInputs">,
   signal: AbortSignal,
@@ -24,31 +31,52 @@ export async function checkInstanceAdminAccess(
     instanceAdminAccessError: false,
   });
   if (!context) return;
-  try {
-    const session = await ctx.deps.bgModules.auth.refreshIdToken();
-    if (signal.aborted) return;
-    const status = await ctx.deps.services.adminUpdate.status({
-      publicOrigin: context.publicOrigin,
-      accessToken: session.accessToken,
-      signal,
-    });
-    if (signal.aborted) return;
-    ctx.setState({ instanceAdminAccess: status != null });
-  } catch (error) {
-    if (signal.aborted) return;
-    ctx.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "settings-instance-admin-access",
-        errorClass: "yellow",
-      },
-    });
-    ctx.setState({
-      instanceAdminAccess: false,
-      instanceAdminAccessError: true,
-    });
-  }
+  await runTask({
+    name: "instanceAdminAccess",
+    deps: ctx.deps,
+    signal,
+    task: () => readInstanceAdminAccess(ctx, context),
+  });
+}
+
+function readInstanceAdminAccess(
+  { deps, setState }: Pick<SettingsOperationContext, "deps" | "setState">,
+  { publicOrigin }: { publicOrigin: string },
+): Effect.Effect<void> {
+  const { bgModules, globalLogic, services } = deps;
+  return Effect.suspend(() => {
+    const userId = globalLogic.state.user?.id;
+    const isSameAccount = () => globalLogic.state.user?.id === userId;
+    return Effect.gen(function* () {
+      const { accessToken } = yield* request(() =>
+        bgModules.auth.refreshIdToken(),
+      );
+      const status = yield* Effect.tryPromise({
+        try: (signal) =>
+          services.adminUpdate.status({ publicOrigin, accessToken, signal }),
+        catch: (error) => error,
+      });
+      if (isSameAccount()) setState({ instanceAdminAccess: status != null });
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "settings-instance-admin-access",
+              errorClass: "yellow",
+            },
+          });
+          if (!isSameAccount()) return;
+          setState({
+            instanceAdminAccess: false,
+            instanceAdminAccessError: true,
+          });
+        }),
+      ),
+    );
+  });
 }
 
 export function openBillingPortal(
@@ -346,55 +374,132 @@ function runKindleTask(
     });
 }
 
+/** The app can stay silent, so the page does not wait longer for its answer. */
+const RESTORE_PURCHASE_WAIT_MS = 60_000;
+
+type RestoreContext = Pick<
+  SettingsOperationContext,
+  "deps" | "runtime" | "setState" | "getInputs"
+>;
+
+/**
+ * A started restore has no time limit and finishes for its account, also after
+ * the page closes. Only the page stops its wait, so the user can start again.
+ */
 export function restorePurchase(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "setState" | "executeTask" | "getInputs"
-  >,
+  ctx: RestoreContext & Pick<SettingsOperationContext, "executeTask">,
 ): Promise<void> {
-  return ctx.executeTask("restorePurchase", () => {
-    ctx.setState({ restorePurchaseResult: null });
-    return Effect.uninterruptible(restorePurchaseEffect(ctx));
+  return ctx.executeTask("restorePurchase", () =>
+    Effect.gen(function* () {
+      const restore: PurchaseRestore = {
+        userId: ctx.deps.globalLogic.state.user?.id,
+        hasReportedFailure: false,
+      };
+      ctx.runtime.purchaseRestore = restore;
+      ctx.setState({ restorePurchaseResult: null });
+      const work = yield* requestRestore(ctx, restore).pipe(
+        Effect.flatMap((result) => endRestore(ctx, restore, result)),
+        Effect.forkDetach({ startImmediately: true }),
+      );
+      yield* Fiber.await(work).pipe(
+        Effect.asVoid,
+        Effect.timeoutOrElse({
+          duration: RESTORE_PURCHASE_WAIT_MS,
+          orElse: () => endRestore(ctx, restore, failedRestore()),
+        }),
+      );
+    }),
+  );
+}
+
+/** The next account starts without the restore of the previous one. */
+export function clearRestoreOfEarlierAccount(
+  ctx: Pick<SettingsOperationContext, "deps" | "runtime" | "setState">,
+): void {
+  const { purchaseRestore } = ctx.runtime;
+  if (
+    !purchaseRestore ||
+    purchaseRestore.userId === ctx.deps.globalLogic.state.user?.id
+  ) {
+    return;
+  }
+  ctx.runtime.purchaseRestore = null;
+  ctx.setState({
+    restorePurchaseState: "pristine",
+    restorePurchaseError: null,
+    restorePurchaseResult: null,
   });
 }
 
-function restorePurchaseEffect(
-  ctx: Pick<SettingsOperationContext, "deps" | "setState" | "getInputs">,
-): Effect.Effect<void, unknown> {
-  const { globalLogic, bgModules } = ctx.deps;
-  const userId = globalLogic.state.user?.id;
-  const restore = Effect.gen(function* () {
+function failedRestore(error?: string): MobileRestorePurchaseBridgeResult {
+  return {
+    requestId: "restore-purchase-error",
+    source: RESTORE_PURCHASE_SOURCE,
+    outcome: "error",
+    error,
+  };
+}
+
+function requestRestore(
+  { deps, getInputs }: RestoreContext,
+  { userId }: PurchaseRestore,
+): Effect.Effect<MobileRestorePurchaseBridgeResult> {
+  return Effect.gen(function* () {
     const nativeResult = yield* request(() =>
-      ctx.getInputs().uiCapabilities.entitlements.requestRestorePurchase({
+      getInputs().uiCapabilities.entitlements.requestRestorePurchase({
         source: RESTORE_PURCHASE_SOURCE,
       }),
     );
     if (nativeResult.outcome === "error") return nativeResult;
+    // The server restores for the account that is signed in now.
+    if (deps.globalLogic.state.user?.id !== userId) {
+      return failedRestore(
+        "Another account signed in before the purchase was restored",
+      );
+    }
     const restored = yield* request(() =>
-      bgModules.entitlements.restoreIOSPurchase(),
+      deps.bgModules.entitlements.restoreIOSPurchase(),
     );
     return { ...nativeResult, ...restored };
   }).pipe(
     Effect.catch((error) =>
-      Effect.succeed({
-        requestId: "restore-purchase-error",
-        source: RESTORE_PURCHASE_SOURCE,
-        outcome: "error" as const,
-        error: getErrorMessage(error),
-      }),
+      Effect.succeed(failedRestore(getErrorMessage(error))),
     ),
   );
-  return Effect.gen(function* () {
-    const result = yield* restore;
-    if (globalLogic.state.user?.id === userId) {
-      ctx.setState({ restorePurchaseResult: result });
+}
+
+/** Reports a failure one time and shows the result of the newest restore. */
+function endRestore(
+  ctx: RestoreContext,
+  restore: PurchaseRestore,
+  result: MobileRestorePurchaseBridgeResult,
+): Effect.Effect<void> {
+  return Effect.sync(() => {
+    const error =
+      result.outcome === "error"
+        ? new Error(result.error ?? "Could not restore purchase.")
+        : null;
+    if (error && !restore.hasReportedFailure) {
+      restore.hasReportedFailure = true;
+      ctx.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: {
+          context: "settings-restore-purchase",
+          errorClass: "yellow",
+        },
+      });
     }
-    if (result.outcome === "error") {
-      yield* Effect.fail(
-        new Error(result.error ?? "Could not restore purchase."),
-      );
+    if (
+      ctx.runtime.purchaseRestore !== restore ||
+      ctx.deps.globalLogic.state.user?.id !== restore.userId
+    ) {
+      return;
     }
-  }).pipe(
-    reportActionFailure(ctx, { context: "settings-restore-purchase", userId }),
-  );
+    ctx.setState({
+      restorePurchaseResult: result,
+      restorePurchaseState: error ? "error" : "success",
+      restorePurchaseError: error?.message ?? null,
+    });
+  });
 }

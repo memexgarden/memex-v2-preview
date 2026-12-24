@@ -12,6 +12,7 @@ import type { SettingsLogicDeps, SettingsLogicProps } from "./logic-types";
 import { createSettingsInitialState } from "../utils/settings-initial-state";
 import {
   checkInstanceAdminAccess,
+  clearRestoreOfEarlierAccount,
   confirmDeleteAccount,
   deleteAccount,
   focusDeleteAccountConfirmationInput,
@@ -266,6 +267,12 @@ export class SettingsLogic<
     this.stopUIEventListener = this.listen(
       this.currentInputs.events,
       this.handleUIEvent,
+    );
+    clearRestoreOfEarlierAccount(this.ctx);
+    this.registerCleanup(
+      this.deps.globalLogic.subscribe(() =>
+        clearRestoreOfEarlierAccount(this.ctx),
+      ),
     );
     await Promise.all([
       this.checkInstanceAdminAccess(),
