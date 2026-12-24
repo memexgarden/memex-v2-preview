@@ -11,6 +11,7 @@ import { attachMemexAuthClient } from "./data-client-auth";
 import { createInstanceAuthRequest } from "./instance-api";
 import {
   createAuthBackground,
+  session,
   settle,
   type AuthBackgroundTestOptions,
 } from "./test-auth-background";
@@ -270,3 +271,9 @@ export const holdProfileRead = (t: AuthAccounts) =>
 /** The result or the failure, so that a test can check the accounts first. */
 export const settled = (work: Promise<unknown>) =>
   work.catch((error: unknown) => error);
+/** The tokens of an account, as a provider's page or a callback sends them. */
+export const tokensOf = (account: Session) =>
+  session({
+    accessToken: account.access_token,
+    refreshToken: account.refresh_token,
+  });

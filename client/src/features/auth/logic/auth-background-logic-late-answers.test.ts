@@ -1,5 +1,5 @@
-import type { Session } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
+import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import {
   holdProfileRead,
@@ -7,20 +7,16 @@ import {
   PASSWORD,
   settled,
   setupAuthAccounts,
+  tokensOf,
   type AuthAccounts,
 } from "../utils/test-auth-accounts";
-import { session, settle } from "../utils/test-auth-background";
+import { settle } from "../utils/test-auth-background";
 
 // The first test starts the database.
 const TIMEOUT = { timeout: 30_000 };
 const FAILED_STORE =
   "log.error Failed to store the current user on this device";
 
-const tokensOf = (account: Session) =>
-  session({
-    accessToken: account.access_token,
-    refreshToken: account.refresh_token,
-  });
 const signedOut = { session: undefined, memory: undefined, stored: undefined };
 /** Work that waits for the older request cannot end before its answer. */
 const giveTime = (work: Promise<unknown>) =>
@@ -189,6 +185,44 @@ describe("AuthBackgroundLogic with a late sign-in link", TIMEOUT, () => {
     await settle();
     expect(t.server.hasLink).toBe(false);
     expect(await t.usedAccounts()).toMatchObject(signedOut);
+  });
+});
+
+describe("AuthBackgroundLogic onboarding tabs", TIMEOUT, () => {
+  it("does not move the tabs of an account that left", async () => {
+    const t = await setupAuthAccounts({
+      outside: {
+        sessionLink: true,
+        tabs: [
+          { id: 1, windowId: 1, url: `${ORIGIN}/auth?extensionOnboarding=1` },
+        ],
+      },
+    });
+    await t.switchTo(t.first);
+    await t.storage.user.updateUser(t.first.user.id, {
+      onboardingPath: {
+        ...createInitialOnboardingPath(),
+        progress: { questionnaire: "2026-01-01" },
+      },
+    });
+    const link = t.holdNext("link");
+    await t.signIn(t.first);
+    await link.reached;
+    await settle();
+    const progress = t.holdProfileRow("user_profiles");
+    link.release();
+    expect((await progress.reached).method).toBe("PATCH");
+    await t.signIn(t.second);
+    progress.release();
+    await vi.waitFor(() => expect(t.logic.state.syncState).toBe("success"));
+    await t.expectAccount(t.second.user.id);
+    // The one move is that of the second account, which starts its onboarding.
+    const moves = () =>
+      t.outside.trace.filter((line) => line.startsWith("tabs.update"));
+    await vi.waitFor(() => expect(moves()).not.toEqual([]));
+    expect(moves()).toEqual([
+      `tabs.update 1 {"url":"${ORIGIN}/get-started?extensionOnboarding=1"}`,
+    ]);
   });
 });
 
