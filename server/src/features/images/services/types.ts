@@ -73,7 +73,4 @@ export interface RemoteImageServiceInterface {
     { bytesBase64: string; mimeType: string } | undefined,
     never
   >;
-  downloadAsBase64(
-    url: string,
-  ): Promise<{ bytesBase64: string; mimeType: string } | undefined>;
 }

@@ -5,6 +5,7 @@ import type {
 } from "@app/common/features/images/types";
 import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { BackendServicesModules } from "../../core/types";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import {
@@ -212,10 +213,11 @@ export class UploadImageLogic extends Logic<
       let analyzedContent: string | undefined;
 
       try {
-        analyzedContent =
-          await this.plugins.analysis.analyzeTransformedStorageImage({
+        analyzedContent = await runBoundaryEffect(
+          this.plugins.analysis.analyzeTransformedStorageImage({
             path: storagePath,
-          });
+          }),
+        );
       } catch (transformedImageError) {
         if (!isTransformedImageFetchError(transformedImageError)) {
           throw transformedImageError;

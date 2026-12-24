@@ -1,11 +1,11 @@
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
+import { Effect } from "effect";
 import {
   getPublicAssetUrl,
   type ImageRenderProfileId,
 } from "~/features/core/utils/image-url";
 import type { BackendServicesModules } from "../../core/types";
-import type { ImagesFetchAttempt } from "../services/types";
 import { createOpenRouterChatModelConfig } from "~/features/core/utils/open-router-model-config";
 import { getContentProcessingBillingContext } from "../../core/utils/content-processing-billing-context";
 import type { ImageAnalysisInput, ImageAnalysisResult } from "../types";
@@ -166,72 +166,81 @@ Description: [Brief comma-separated keywords or short phrases]`;
     };
   }
 
-  async downloadTransformedStorageImage(params: {
+  downloadTransformedStorageImage(params: {
     path: string;
     profile?: ImageRenderProfileId;
-  }): Promise<ImageAnalysisInput> {
-    const profile = params.profile ?? "analysis";
-    const candidateUrls = buildImageCandidateUrls({
-      path: params.path,
-      profile,
-      runtimeConfig: this.deps.services.runtimeConfig,
-    });
-    let lastFailedStatus: number | null = null;
-    const { storage } = this.deps;
-    // When direct storage download is available, keep URL fetch probes short so
-    // unreachable transform endpoints do not stall the indexing/upload flow.
-    const fetchTimeoutMs = storage ? 300 : 2_000;
+  }): Effect.Effect<ImageAnalysisInput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const candidateUrls = yield* Effect.try({
+        try: () =>
+          buildImageCandidateUrls({
+            path: params.path,
+            profile: params.profile ?? "analysis",
+            runtimeConfig: this.deps.services.runtimeConfig,
+          }),
+        catch: (error) => error,
+      });
+      let lastFailedStatus: number | null = null;
+      const { storage } = this.deps;
+      // When direct storage download is available, keep URL fetch probes short so
+      // unreachable transform endpoints do not stall the indexing/upload flow.
+      const timeoutMs = storage ? 300 : 2_000;
 
-    for (const url of candidateUrls) {
-      let result: ImagesFetchAttempt;
-      try {
-        result = await this.deps.services.images.tryFetchTransformedImageAsset({
-          sourceUrl: url,
-          timeoutMs: fetchTimeoutMs,
-        });
-      } catch {
-        continue;
+      for (const sourceUrl of candidateUrls) {
+        const result = yield* Effect.tryPromise({
+          try: () =>
+            this.deps.services.images.tryFetchTransformedImageAsset({
+              sourceUrl,
+              timeoutMs,
+            }),
+          catch: (error) => error,
+        }).pipe(Effect.catch(() => Effect.succeed(null)));
+        if (!result) continue;
+        if (!result.ok) {
+          lastFailedStatus = result.status;
+          continue;
+        }
+
+        return { bytesBase64: result.bytesBase64, mimeType: result.mimeType };
       }
 
-      if (!result.ok) {
-        lastFailedStatus = result.status;
-        continue;
-      }
-
-      return {
-        bytesBase64: result.bytesBase64,
-        mimeType: result.mimeType,
-      };
-    }
-
-    if (storage) {
-      for (const pathVariant of getPathVariants(params.path)) {
-        const data = await storage.downloadImageAsset({
-          storagePath: pathVariant,
-        });
-        if (data) {
-          return {
-            bytesBase64: arrayBufferToBase64(await data.arrayBuffer()),
-            mimeType: normalizeMimeType(data.type),
-          };
+      if (storage) {
+        for (const storagePath of getPathVariants(params.path)) {
+          const data = yield* storage.downloadImageAssetEffect({ storagePath });
+          if (data) {
+            const bytes = yield* Effect.tryPromise({
+              try: () => data.arrayBuffer(),
+              catch: (error) => error,
+            });
+            return {
+              bytesBase64: arrayBufferToBase64(bytes),
+              mimeType: normalizeMimeType(data.type),
+            };
+          }
         }
       }
-    }
 
-    throw new Error(
-      `Failed to fetch transformed storage image (status ${lastFailedStatus ?? "unknown"})`,
-    );
+      return yield* Effect.fail(
+        new Error(
+          `Failed to fetch transformed storage image (status ${lastFailedStatus ?? "unknown"})`,
+        ),
+      );
+    });
   }
 
-  async analyzeTransformedStorageImage(params: {
+  analyzeTransformedStorageImage(params: {
     path: string;
     profile?: ImageRenderProfileId;
-  }): Promise<string | undefined> {
-    const { content } = await this.analyzeImage(
-      await this.downloadTransformedStorageImage(params),
-    );
-    const normalized = content.trim();
-    return normalized.length > 0 ? normalized : undefined;
+  }): Effect.Effect<string | undefined, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const image = yield* this.downloadTransformedStorageImage(params);
+      const { content } = yield* Effect.tryPromise({
+        try: () => this.analyzeImage(image),
+        catch: (error) => error,
+      });
+      const normalized = content.trim();
+      return normalized.length > 0 ? normalized : undefined;
+    });
   }
 
   async analyzeRemoteImageForIndexing(params: {

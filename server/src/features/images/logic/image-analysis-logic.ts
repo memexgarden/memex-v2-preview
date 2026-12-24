@@ -1,4 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ImageAnalysisWorkflow } from "../types";
 import {
   ImageAnalysisPlugin,
@@ -41,7 +42,9 @@ export class ImageAnalysisLogic
       ImageAnalysisWorkflow["analyzeTransformedStorageImage"]
     >[0],
   ) {
-    return this.plugins.analysis.analyzeTransformedStorageImage(input);
+    return runBoundaryEffect(
+      this.plugins.analysis.analyzeTransformedStorageImage(input),
+    );
   }
 
   downloadTransformedStorageImage(
@@ -49,6 +52,8 @@ export class ImageAnalysisLogic
       ImageAnalysisWorkflow["downloadTransformedStorageImage"]
     >[0],
   ) {
-    return this.plugins.analysis.downloadTransformedStorageImage(input);
+    return runBoundaryEffect(
+      this.plugins.analysis.downloadTransformedStorageImage(input),
+    );
   }
 }
