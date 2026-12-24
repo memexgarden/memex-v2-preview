@@ -123,9 +123,9 @@ export class ThreadPersistencePlugin extends LogicPlugin<
     super({ deps, initialState: {} });
   }
 
-  private async normalizeReferenceContentIds(
+  private normalizeReferenceContentIds(
     referenceIds: string[],
-  ): Promise<string[]> {
+  ): Effect.Effect<string[], unknown> {
     const uniqueReferenceIds = [
       ...new Set(
         referenceIds.filter(
@@ -133,30 +133,34 @@ export class ThreadPersistencePlugin extends LogicPlugin<
         ),
       ),
     ];
-    const normalizedIds = await Promise.all(
-      uniqueReferenceIds.map(
-        async (referenceId) =>
-          (await this.deps.storage.resolveContentEntityId(referenceId)) ??
-          referenceId,
-      ),
-    );
-    return [...new Set(normalizedIds)];
+    return Effect.forEach(
+      uniqueReferenceIds,
+      (referenceId) =>
+        step(() => this.deps.storage.resolveContentEntityId(referenceId)).pipe(
+          Effect.map((contentId) => contentId ?? referenceId),
+        ),
+      { concurrency: "unbounded" },
+    ).pipe(Effect.map((contentIds) => [...new Set(contentIds)]));
   }
 
-  private async resolveSummaryExternalId(params: {
+  private resolveSummaryExternalId(params: {
     userId: string;
     referenceContentIds: string[];
-  }): Promise<string | null> {
+  }): Effect.Effect<string | null, unknown> {
     if (params.referenceContentIds.length !== 1) {
-      return null;
+      return Effect.succeed(null);
     }
-    const [referenceEntity] =
-      await this.deps.storage.getContentEntitiesByAnyIds(
+    return step(() =>
+      this.deps.storage.getContentEntitiesByAnyIds(
         params.userId,
         params.referenceContentIds,
-      );
-    const externalId = referenceEntity?.external_id?.trim();
-    return externalId?.length ? externalId : null;
+      ),
+    ).pipe(
+      Effect.map(([referenceEntity]) => {
+        const externalId = referenceEntity?.external_id?.trim();
+        return externalId?.length ? externalId : null;
+      }),
+    );
   }
 
   // Rule W: the save of the chat must finish also after cleanup, so it runs
@@ -183,21 +187,18 @@ export class ThreadPersistencePlugin extends LogicPlugin<
       };
       const now = getNowIso();
       const sanitizedData = sanitizeThreadMetadataForStorage(data);
-      const normalizedReferenceContentIds = yield* step(() =>
-        this.normalizeReferenceContentIds(
+      const normalizedReferenceContentIds =
+        yield* this.normalizeReferenceContentIds(
           [
             ...(data.referenceContentIds ?? []),
             ...extractStoredThreadReferenceIds(sanitizedData),
           ].filter(isContentEntityLookupId),
-        ),
-      );
+        );
       const selectorQuote = extractChatThreadSelectorText(sanitizedData);
-      const summaryExternalId = yield* step(() =>
-        this.resolveSummaryExternalId({
-          userId,
-          referenceContentIds: normalizedReferenceContentIds,
-        }),
-      );
+      const summaryExternalId = yield* this.resolveSummaryExternalId({
+        userId,
+        referenceContentIds: normalizedReferenceContentIds,
+      });
       const selectorContentId =
         selectorQuote.length > 0 && summaryExternalId
           ? yield* step(() =>
@@ -281,21 +282,29 @@ export class ThreadPersistencePlugin extends LogicPlugin<
     });
   }
 
-  async deleteThread(threadId: string): Promise<void> {
-    await this.deps.getCurrentUserId();
-    try {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the deletion of the chat must finish also after cleanup.
-      await this.deps.cloudFunctions.callFunction("delete-content-entity", {
-        kind: "chatThread",
-        threadId,
-      });
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: a failed deletion of the chat is reported also after cleanup.
-      this.deps.errorHandling.captureError(error, {
-        context: "agent-chat:delete-thread",
-        errorClass: "red",
-      });
-      throw error;
-    }
+  // Rule W: the deletion of the chat must finish also after cleanup, so it
+  // runs without the page signal.
+  deleteThread(threadId: string): Promise<void> {
+    const { cloudFunctions, errorHandling, getCurrentUserId } = this.deps;
+    return runCacheRead(
+      Effect.gen(function* () {
+        yield* step(() => getCurrentUserId());
+        yield* step(() =>
+          cloudFunctions.callFunction("delete-content-entity", {
+            kind: "chatThread",
+            threadId,
+          }),
+        ).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              errorHandling.captureError(error, {
+                context: "agent-chat:delete-thread",
+                errorClass: "red",
+              }),
+            ),
+          ),
+        );
+      }),
+    );
   }
 }
