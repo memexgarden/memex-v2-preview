@@ -13,7 +13,8 @@ export type SettingsPageName =
   | "Account"
   | "Billing"
   | "Search & activity"
-  | "Beta Features";
+  | "Beta Features"
+  | "Admin";
 
 /** The Settings dialog of the dashboard, opened from the account menu. */
 export class SettingsPageObject {
@@ -153,6 +154,16 @@ export class SettingsPageObject {
   /** An option of the open drop-down list. */
   listOption(name: string): Locator {
     return this.#screen.getByRole("option", { name, exact: true });
+  }
+
+  // Integrations
+
+  get xSyncFailure(): Locator {
+    return this.section("X Integration").getByText("Failed to fetch");
+  }
+
+  get xFullSyncTitle(): Locator {
+    return this.section("X Integration").getByText("Full sync + 50% cheaper");
   }
 
   // Account

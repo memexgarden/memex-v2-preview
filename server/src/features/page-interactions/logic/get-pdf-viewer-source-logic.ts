@@ -61,9 +61,8 @@ function resolvePdfViewerSourceReadContext(
     }
 
     if (sharedResourceId) {
-      const sharedResource = yield* read(() =>
-        sharing.getSharedResourceById(sharedResourceId),
-      );
+      const sharedResource =
+        yield* sharing.getSharedResourceById(sharedResourceId);
       if (
         !sharedResource ||
         sharedResource.resource_type !== "library_entry" ||
@@ -78,12 +77,10 @@ function resolvePdfViewerSourceReadContext(
       const activeGrant =
         !userId || isOwner
           ? null
-          : yield* read(() =>
-              sharing.getActiveGrant({
-                sharedResourceId,
-                granteeUserId: userId,
-              }),
-            );
+          : yield* sharing.getActiveGrant({
+              sharedResourceId,
+              granteeUserId: userId,
+            });
       if (
         !isOwner &&
         !activeGrant &&
@@ -91,12 +88,10 @@ function resolvePdfViewerSourceReadContext(
       ) {
         return yield* Effect.fail(new Error("Shared library entry not found"));
       }
-      const contentEntity = yield* read(() =>
-        sharing.getShareableContentEntityById({
-          ownerUserId: sharedResource.owner_user_id,
-          contentEntityId: resourceId,
-        }),
-      );
+      const contentEntity = yield* sharing.getShareableContentEntityById({
+        ownerUserId: sharedResource.owner_user_id,
+        contentEntityId: resourceId,
+      });
       if (
         !contentEntity ||
         !(yield* read(() =>

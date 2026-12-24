@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   getMcpSetupProvider,
@@ -7,7 +8,9 @@ import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { getClientPublicEndpoints } from "@/features/core/utils/api-url";
 
 export interface McpSetupStepLogicDependencies {
-  bgModules: Pick<ExtUIContextType["bgModules"], "settings">;
+  bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling" | "settings">;
+  /** The account that opened this step. Another account gets its own Logic. */
+  initialInputs: { userId: string | undefined };
 }
 
 export type McpSetupTab = "prompt" | "details";
@@ -21,10 +24,10 @@ export interface McpSetupStepLogicState {
 }
 
 export class McpSetupStepLogic extends Logic<
-  Pick<McpSetupStepLogicDependencies, "bgModules">,
+  McpSetupStepLogicDependencies,
   McpSetupStepLogicState
 > {
-  constructor(deps: Pick<McpSetupStepLogicDependencies, "bgModules">) {
+  constructor(deps: McpSetupStepLogicDependencies) {
     super({
       deps,
       initialState: {
@@ -89,30 +92,59 @@ export class McpSetupStepLogic extends Logic<
     void this.loadApiKey();
   };
 
-  private async loadApiKey(): Promise<void> {
-    await this.executeTask("apiKey", async () => {
-      try {
-        const { apiKey } = await this.deps.bgModules.settings.getMcpApiKey();
-        // Generating rotates the key, so only do it when the user has none yet.
-        if (apiKey != null) {
-          this.setState({ apiKey });
-          return;
-        }
-      } catch (error) {
-        console.error("Failed to load the MCP API key for onboarding", error);
-        throw error;
-      }
-      await this.requestNewApiKey();
+  private loadApiKey(): Promise<void> {
+    return this.executeTask("apiKey", () => this.apiKeyEffect());
+  }
+
+  private apiKeyEffect(): Effect.Effect<void, unknown> {
+    const { signal } = this;
+    const { settings } = this.deps.bgModules;
+    const { userId } = this.currentInputs;
+    return Effect.gen({ self: this }, function* () {
+      const stored = yield* Effect.tryPromise({
+        try: () => settings.getMcpApiKey(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted) this.reportKeyError(error);
+          }),
+        ),
+      );
+      if (signal.aborted) return;
+      // Generating rotates the key, so only do it when the user has none yet.
+      const apiKey = stored.apiKey ?? (yield* this.newApiKeyEffect(userId));
+      if (signal.aborted) return;
+      this.setState({ apiKey });
     });
   }
 
-  private async requestNewApiKey(): Promise<void> {
-    try {
-      const { apiKey } = await this.deps.bgModules.settings.generateMcpApiKey();
-      this.setState({ apiKey });
-    } catch (error) {
-      console.error("Failed to generate the MCP API key for onboarding", error);
-      throw error;
-    }
+  /** The new key replaces the stored one, so it and its failure report finish also after the page closes. */
+  private newApiKeyEffect(
+    userId: string | undefined,
+  ): Effect.Effect<string, unknown> {
+    const { settings } = this.deps.bgModules;
+    return Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () =>
+          settings.generateMcpApiKey(
+            userId ? { expectedUserId: userId } : undefined,
+          ),
+        catch: (error) => error,
+      }).pipe(
+        Effect.map(({ apiKey }) => apiKey),
+        Effect.tapError((error) =>
+          Effect.sync(() => this.reportKeyError(error)),
+        ),
+      ),
+    );
+  }
+
+  private reportKeyError(error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "onboarding-mcp-api-key", errorClass: "yellow" },
+    });
   }
 }

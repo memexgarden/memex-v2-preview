@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import {
   createExternalHttpReplay,
@@ -273,13 +274,15 @@ describe("mention matching", () => {
       reply: ({ path }) =>
         path === "/points/query/batch" ? { body: { result: [] } } : undefined,
     });
-    await storage.matchQueryMentions({
-      mentions: [
-        { key: "m1", text: "Ada Lovelace", kind: "person" },
-        { key: "m2", text: "AI", kind: "other" },
-      ],
-      permittedEntityIds: ["e1", "e1", "e2"],
-    });
+    await Effect.runPromise(
+      storage.matchQueryMentions({
+        mentions: [
+          { key: "m1", text: "Ada Lovelace", kind: "person" },
+          { key: "m2", text: "AI", kind: "other" },
+        ],
+        permittedEntityIds: ["e1", "e1", "e2"],
+      }),
+    );
     const [{ body }] = dataRequests();
     const scope = [
       { key: "named_entity_id", match: { any: ["e1", "e2"] } },
@@ -352,11 +355,13 @@ describe("mention matching", () => {
             }
           : undefined,
     });
-    const matches = await storage.matchQueryMentions({
-      mentions: [{ key: "m1", text: "Lovelace" }],
-      permittedEntityIds: ["e1"],
-      maxCandidatesPerMention: 3,
-    });
+    const matches = await Effect.runPromise(
+      storage.matchQueryMentions({
+        mentions: [{ key: "m1", text: "Lovelace" }],
+        permittedEntityIds: ["e1"],
+        maxCandidatesPerMention: 3,
+      }),
+    );
     expect(
       matches.map(({ namedEntityId, matchedAlias, matchMethod }) => [
         namedEntityId,
@@ -389,11 +394,13 @@ describe("mention matching", () => {
           : undefined,
     });
     expect(
-      await storage.matchQueryMentions({
-        mentions: [{ key: "m1", text: "Ada" }],
-        permittedEntityIds: ["a", "b"],
-        maxCandidatesPerMention: 1,
-      }),
+      await Effect.runPromise(
+        storage.matchQueryMentions({
+          mentions: [{ key: "m1", text: "Ada" }],
+          permittedEntityIds: ["a", "b"],
+          maxCandidatesPerMention: 1,
+        }),
+      ),
     ).toMatchObject([{ namedEntityId: "a" }]);
   });
 
@@ -401,13 +408,17 @@ describe("mention matching", () => {
     const { storage, requests } = createStorage({});
     const mentions = [{ key: "m1", text: "Ada" }];
     expect(
-      await storage.matchQueryMentions({ mentions, permittedEntityIds: [""] }),
+      await Effect.runPromise(
+        storage.matchQueryMentions({ mentions, permittedEntityIds: [""] }),
+      ),
     ).toEqual([]);
     expect(
-      await storage.matchQueryMentions({
-        mentions: [{ key: "m1", text: " " }],
-        permittedEntityIds: ["e1"],
-      }),
+      await Effect.runPromise(
+        storage.matchQueryMentions({
+          mentions: [{ key: "m1", text: " " }],
+          permittedEntityIds: ["e1"],
+        }),
+      ),
     ).toEqual([]);
     expect(requests).toEqual([]);
   });
@@ -433,11 +444,13 @@ test("filters by prefix and by close spelling", async () => {
         : undefined,
   });
   expect(
-    await storage.matchFilterQuery({
-      query: "Lovelace",
-      permittedEntityIds: ["e1"],
-      limit: 10,
-    }),
+    await Effect.runPromise(
+      storage.matchFilterQuery({
+        query: "Lovelace",
+        permittedEntityIds: ["e1"],
+        limit: 10,
+      }),
+    ),
   ).toEqual(["prefix", "close"]);
   const [{ body }] = dataRequests();
   expect(body.searches).toMatchObject([
