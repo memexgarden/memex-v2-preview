@@ -14,6 +14,7 @@ import { builtInConfig, LINT_ROOTS, lintScope } from "./lint-scope.ts";
 const root = path.join(import.meta.dirname, "../..");
 // Its file patterns are relative to its folder, so it must be in the root.
 const BUILT_IN_CONFIG = ".oxlintrc.built-in.json";
+const TARGET = process.env.MEMEX_PUBLISH_BASE || "origin/main";
 
 function git(...args: string[]) {
   const result = spawnSync("git", args, {
@@ -27,8 +28,7 @@ function git(...args: string[]) {
 const lines = (text: string) => text.split("\0").filter(Boolean);
 
 function changedFiles() {
-  const target = process.env.MEMEX_PUBLISH_BASE || "origin/main";
-  const base = git("merge-base", target, "HEAD")?.trim();
+  const base = git("merge-base", TARGET, "HEAD")?.trim();
   const tracked = base
     ? git("diff", "--name-only", "--no-renames", "-z", base)
     : undefined;
@@ -66,16 +66,20 @@ function lintBuiltIn() {
 
 function run() {
   const changed = changedFiles();
-  const scope = changed
-    ? lintScope({
-        root,
-        changed,
-        sources: [
-          ...lines(git("ls-files", "-z", "--", ...LINT_ROOTS) ?? ""),
-          ...changed,
-        ],
-      })
-    : { all: "Git found no base to compare with" };
+  if (!changed) {
+    console.error(
+      `Git cannot compare this branch with ${TARGET}. Fetch it, or run \`pnpm run lint all\`.`,
+    );
+    return false;
+  }
+  const scope = lintScope({
+    root,
+    changed,
+    sources: [
+      ...lines(git("ls-files", "-z", "--", ...LINT_ROOTS) ?? ""),
+      ...changed,
+    ],
+  });
   if ("all" in scope) {
     console.log(`Lint checks every file: ${scope.all}.`);
     return lintAll();

@@ -11,6 +11,7 @@ export const LINT_ROOTS = [
   "scripts",
   "testing",
   "lint",
+  ".agents/hooks",
 ];
 
 // More files than this take about as long as all of them.
@@ -30,7 +31,10 @@ const SHARED_INPUTS = [
 
 const IMPORT =
   /(import|export)\b[^;'"`]*?\bfrom\s*["']([^"'\n]+)["']|\bimport\s*\(?\s*["']([^"'\n]+)["']/g;
-const SUBCLASS = /\bclass\s+[\w$]+[^{]*\bextends\s/;
+// `class A extends B`, `export { B }` and `export default B` can hand on a class
+// that the file imports.
+const HANDS_ON =
+  /\bclass\s+[\w$]+[^{]*\bextends\s|\bexport\s*\{|\bexport\s+default\s+[\w$]+\s*;/;
 
 interface Importer {
   file: string;
@@ -47,7 +51,7 @@ function readImporters(root: string, files: readonly string[]) {
   for (const file of files) {
     const absolute = path.join(root, file);
     const text = readFileSync(absolute, "utf8");
-    const subclass = SUBCLASS.test(text);
+    const handsOn = HANDS_ON.test(text);
     for (const [, keyword, from, bare] of text.matchAll(IMPORT)) {
       const target = resolveImport(absolute, from ?? bare);
       if (!target) {
@@ -55,7 +59,7 @@ function readImporters(root: string, files: readonly string[]) {
       }
       const key = moduleKey(target);
       const known = importers.get(key) ?? [];
-      known.push({ file, passesOn: subclass || keyword === "export" });
+      known.push({ file, passesOn: handsOn || keyword === "export" });
       importers.set(key, known);
     }
   }
@@ -84,7 +88,8 @@ export function lintScope({
     return { all: `${shared} changed` };
   }
   const isLinted = (file: string) =>
-    SOURCE.test(file) && LINT_ROOTS.includes(file.split("/")[0] ?? "");
+    SOURCE.test(file) &&
+    LINT_ROOTS.some((folder) => file.startsWith(`${folder}/`));
   const present = sources.filter(
     (file) => isLinted(file) && existsSync(path.join(root, file)),
   );

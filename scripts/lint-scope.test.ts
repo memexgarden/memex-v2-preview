@@ -37,6 +37,9 @@ test("follows a base class through re-exports and subclasses", (context) => {
     scopeOf(context, ["client/src/base.ts"], {
       "client/src/base.ts": "export class Base extends Logic {}",
       "client/src/index.ts": 'export { Base } from "./base";',
+      "client/src/local.ts": 'import { Base } from "./base";\nexport { Base };',
+      "client/src/list.ts":
+        'import { Base } from "./local";\nclass List extends Base {}',
       "client/src/panel.ts":
         'import { Base } from ".";\nexport class Panel extends Base {}',
       "client/src/settings.ts":
@@ -46,6 +49,8 @@ test("follows a base class through re-exports and subclasses", (context) => {
       files: [
         "client/src/base.ts",
         "client/src/index.ts",
+        "client/src/list.ts",
+        "client/src/local.ts",
         "client/src/panel.ts",
         "client/src/settings.ts",
       ],
@@ -59,6 +64,15 @@ test("keeps the importers of a deleted file", (context) => {
       "client/src/user.ts": 'import { gone } from "./gone";',
     }),
     { files: ["client/src/user.ts"] },
+  );
+});
+
+test("checks a changed agent hook", (context) => {
+  assert.deepEqual(
+    scopeOf(context, [".agents/hooks/guard.ts"], {
+      ".agents/hooks/guard.ts": "",
+    }),
+    { files: [".agents/hooks/guard.ts"] },
   );
 });
 
