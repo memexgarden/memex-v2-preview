@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   LANDING_DEMO_DEFAULT_SLUG,
   parseLandingDemoSessionResponse,
@@ -47,6 +48,18 @@ function isInitialBrowse(input: Record<string, unknown>): boolean {
       ].includes(key),
     )
   );
+}
+
+/** The function itself answers a body that is no JSON object. */
+function parseBody(body: string): Record<string, unknown> | null {
+  try {
+    const input: unknown = JSON.parse(body);
+    return input && typeof input === "object"
+      ? (input as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 async function cacheKey(url: URL, release: string, value: string) {
@@ -127,81 +140,88 @@ async function storeBrowse(cache: Cache, key: Request, response: Response) {
   }
 }
 
-export async function cachedInitialSearch(
+const attempt = <Value>(run: () => Promise<Value>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+/** The cached first page of a session that this edge knows, if it has one. */
+function findBrowse(url: URL, release: string, token: string, body: string) {
+  return Effect.gen(function* () {
+    const cache = yield* attempt(() => caches.open("landing-demo"));
+    const proof = yield* attempt(() =>
+      cacheKey(url, release, "session:" + token),
+    );
+    if (!(yield* attempt(() => cache.match(proof)))) return null;
+    const key = yield* attempt(() => cacheKey(url, release, "browse:" + body));
+    return { cache, key, hit: yield* attempt(() => cache.match(key)) };
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        // The cache only saves time. The backend has the same results.
+        console.error("Landing demo cache is unavailable", error);
+        return null;
+      }),
+    ),
+  );
+}
+
+export function cachedInitialSearch(
   request: Request,
   release: string,
   forward: () => Promise<Response>,
   ctx: { waitUntil(task: Promise<void>): void },
-): Promise<Response> {
-  const url = new URL(request.url);
-  if (
-    !release ||
-    request.method !== "POST" ||
-    url.search ||
-    (url.pathname !== sessionPath && url.pathname !== searchPath) ||
-    request.headers.has("content-encoding") ||
-    !request.headers.get("content-type")?.startsWith("application/json")
-  )
-    return forward();
+): Effect.Effect<Response, unknown> {
+  return Effect.gen(function* () {
+    const url = new URL(request.url);
+    if (
+      !release ||
+      request.method !== "POST" ||
+      url.search ||
+      (url.pathname !== sessionPath && url.pathname !== searchPath) ||
+      request.headers.has("content-encoding") ||
+      !request.headers.get("content-type")?.startsWith("application/json") ||
+      Number(request.headers.get("content-length")) > 4096
+    )
+      return yield* attempt(forward);
 
-  if (Number(request.headers.get("content-length")) > 4096) return forward();
-  const body = await request.clone().text();
-  let input: Record<string, unknown>;
-  try {
-    input = JSON.parse(body);
-  } catch {
-    // Leave malformed request handling to the function.
-    return forward();
-  }
-  if (!input || typeof input !== "object") return forward();
+    const body = yield* attempt(() => request.clone().text());
+    const input = parseBody(body);
+    if (!input) return yield* attempt(forward);
 
-  if (url.pathname === sessionPath) {
-    const response = await forward();
-    if (response.status === 200 && input.slug === LANDING_DEMO_DEFAULT_SLUG) {
-      const copy = response.clone();
-      ctx.waitUntil(
-        caches
-          .open("landing-demo")
-          .then((cache) => rememberSession(cache, url, release, copy)),
-      );
+    if (url.pathname === sessionPath) {
+      const response = yield* attempt(forward);
+      if (response.status === 200 && input.slug === LANDING_DEMO_DEFAULT_SLUG) {
+        const copy = response.clone();
+        ctx.waitUntil(
+          caches
+            .open("landing-demo")
+            .then((cache) => rememberSession(cache, url, release, copy)),
+        );
+      }
+      return response;
+    }
+    const token = request.headers
+      .get("authorization")
+      ?.match(/^Bearer (\S+)$/i)?.[1];
+    if (!token || !isInitialBrowse(input)) return yield* attempt(forward);
+    const browse = yield* findBrowse(url, release, token, body);
+    if (browse?.hit) {
+      return new Response(browse.hit.body, {
+        headers: {
+          "content-type": streamType,
+          "cache-control": "no-store",
+        },
+      });
+    }
+
+    const response = yield* attempt(forward);
+    if (
+      browse &&
+      response.status === 200 &&
+      !response.headers.has("set-cookie") &&
+      response.headers.get("content-type")?.startsWith(streamType)
+    ) {
+      ctx.waitUntil(storeBrowse(browse.cache, browse.key, response.clone()));
     }
     return response;
-  }
-  const token = request.headers
-    .get("authorization")
-    ?.match(/^Bearer (\S+)$/i)?.[1];
-  if (!token || !isInitialBrowse(input)) return forward();
-  let cache: Cache;
-  let hit: Response | undefined;
-  let isKnownSession = false;
-  const key = await cacheKey(url, release, "browse:" + body);
-  try {
-    cache = await caches.open("landing-demo");
-    const proof = await cacheKey(url, release, "session:" + token);
-    isKnownSession = Boolean(await cache.match(proof));
-    if (isKnownSession) hit = await cache.match(key);
-  } catch (error) {
-    // The cache only saves time. The backend has the same results.
-    console.error("Landing demo cache is unavailable", error);
-    return forward();
-  }
-  if (!isKnownSession) return forward();
-  if (hit) {
-    return new Response(hit.body, {
-      headers: {
-        "content-type": streamType,
-        "cache-control": "no-store",
-      },
-    });
-  }
-
-  const response = await forward();
-  if (
-    response.status === 200 &&
-    !response.headers.has("set-cookie") &&
-    response.headers.get("content-type")?.startsWith(streamType)
-  ) {
-    ctx.waitUntil(storeBrowse(cache, key, response.clone()));
-  }
-  return response;
+  });
 }
