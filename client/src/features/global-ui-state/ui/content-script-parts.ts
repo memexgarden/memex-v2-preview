@@ -35,7 +35,7 @@ export type ContentScriptHost = {
   removePendingSearchEntry: HostLogic["removePendingSearchEntry"];
   checkExtensionValidity: HostLogic["checkExtensionValidity"];
   runContentEntitySaveProcess: HostLogic["runContentEntitySaveProcess"];
-  withTabBlocking: HostLogic["withTabBlocking"];
+  withTabBlockingEffect: HostLogic["withTabBlockingEffect"];
   refreshEntitlementsOnce: HostLogic["refreshEntitlementsOnce"];
   hasInFlightSourceContentSave: HostLogic["hasInFlightSourceContentSave"];
   loadNotesForContentId: HostLogic["loadNotesForContentId"];

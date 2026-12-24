@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import {
   buildSavedPage,
@@ -15,7 +15,7 @@ const DELETED = {
 };
 
 /** A saved page with an own note. The server answers each write in the test. */
-async function setup(options?: { signedOut: boolean }) {
+async function setup(options?: Parameters<typeof setupSharedReadApp>[0]) {
   const app = await setupSharedReadApp(options);
   const { cloud, globalLogic } = app;
   const { note, page, externalId } = await seedOwnNote(app);
@@ -408,4 +408,76 @@ it("stores a tag that was chosen before the user finished loading", async () => 
 
   await expect.poll(app.shownTags).toEqual([app.tags[0].id]);
   expect(app.reports()).toEqual([]);
+});
+
+/** Collects the messages that the page shows: it shows only red errors. */
+async function setupThemeSave(options?: Parameters<typeof setup>[0]) {
+  const app = await setup(options);
+  const { local } = app.webExtAPIs.storage;
+  const shown: string[] = [];
+  app.globalLogic.events.listen((event) => {
+    if (event.type === "showError" && event.errorCategory === "red")
+      shown.push(event.message);
+  });
+  return {
+    ...app,
+    shown,
+    write: vi.spyOn(local, "set"),
+    storedTheme: async () => (await local.get("ui-theme"))["ui-theme"],
+  };
+}
+
+const THEME_NOT_SAVED =
+  "Could not save your theme. Your earlier theme may return at your next visit. Choose the theme again to retry.";
+
+it("tells the user one time that the chosen theme was not stored", async () => {
+  const { globalLogic, reports, shown, storedTheme, write } =
+    await setupThemeSave();
+  write.mockRejectedValueOnce(new Error("Storage is full") as never);
+
+  await globalLogic.setColorThemePreference("light");
+
+  expect(globalLogic.state.colorTheme).toBe("light");
+  await expect.poll(reports).toEqual(["save-theme-preference"]);
+  expect(shown).toEqual([THEME_NOT_SAVED]);
+
+  await globalLogic.setColorThemePreference("light");
+
+  await expect(storedTheme()).resolves.toBe("light");
+  expect(reports()).toHaveLength(1);
+  expect(shown).toHaveLength(1);
+});
+
+it("shows no message for a theme that a newer choice replaced", async () => {
+  const { globalLogic, reports, shown, storedTheme, write } =
+    await setupThemeSave();
+  const older = Promise.withResolvers<void>();
+  write.mockReturnValueOnce(older.promise as never);
+
+  const olderChoice = globalLogic.setColorThemePreference("light");
+  await globalLogic.setColorThemePreference("dark");
+  older.reject(new Error("Storage is full"));
+  await olderChoice;
+
+  await expect.poll(reports).toEqual(["save-theme-preference"]);
+  expect(shown).toEqual([]);
+  await expect(storedTheme()).resolves.toBe("dark");
+});
+
+it("shows a failed save of the system theme after a toggle that stores nothing", async () => {
+  const { globalLogic, shown, storedTheme, write } = await setupThemeSave({
+    initialInputs: { disableSystemThemeDetection: false },
+  });
+  await globalLogic.setColorThemePreference("light");
+  const save = Promise.withResolvers<void>();
+  write.mockReturnValueOnce(save.promise as never);
+
+  const choice = globalLogic.setColorThemePreference("system");
+  await globalLogic.toggleColorTheme();
+  save.reject(new Error("Storage is full"));
+  await choice;
+
+  expect(globalLogic.state.colorThemePreference).toBe("system");
+  await expect(storedTheme()).resolves.toBe("light");
+  expect(shown).toEqual([THEME_NOT_SAVED]);
 });

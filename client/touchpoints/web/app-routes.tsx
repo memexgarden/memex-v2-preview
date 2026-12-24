@@ -20,7 +20,11 @@ import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import { ScrollToTop } from "@/features/core/ui/scroll-to-top";
-import { getInitialWebsiteTheme } from "./app-routes-helpers";
+import { ResponsiveToastProvider } from "@/features/core/ui/components/responsive-toast-provider";
+import {
+  getInitialWebsiteTheme,
+  getRouteToastLayout,
+} from "./app-routes-helpers";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { buildAuthRedirectPath } from "@/features/auth/types";
 import { getLandingDemoContentConfigForOrigin } from "@/features/landing-page/utils/demo-content";
@@ -293,12 +297,19 @@ const WebsiteProviders: FC<{
     </FrontendAppProvider>
   );
 };
+const RouteToastProvider: FC<{ children: ReactNode }> = ({ children }) => (
+  <ResponsiveToastProvider {...getRouteToastLayout(useLocation())}>
+    {children}
+  </ResponsiveToastProvider>
+);
 const WebsiteApp: FC<{ dashboardBoot?: DashboardBoot }> = ({
   dashboardBoot,
 }) => (
   <WebsiteProviders>
     <BrowserRouter>
-      <AppRoutes dashboardBoot={dashboardBoot} />
+      <RouteToastProvider>
+        <AppRoutes dashboardBoot={dashboardBoot} />
+      </RouteToastProvider>
     </BrowserRouter>
   </WebsiteProviders>
 );

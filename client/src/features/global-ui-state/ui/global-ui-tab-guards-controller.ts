@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { GlobalUIPartDeps } from "./global-ui-host";
@@ -128,15 +129,6 @@ export class GlobalUITabGuardsController {
     }
   }
 
-  withTabBlocking = async <T>(process: () => Promise<T>): Promise<T> => {
-    this.beginTabBlocking();
-    try {
-      return await process();
-    } finally {
-      this.endTabBlocking();
-    }
-  };
-
   withTabBlockingEffect = <A, E>(
     work: Effect.Effect<A, E>,
   ): Effect.Effect<A, E> =>
@@ -146,7 +138,11 @@ export class GlobalUITabGuardsController {
       () => Effect.sync(() => this.endTabBlocking()),
     );
 
-  runWithTabBlocking = async <T>(process: () => Promise<T>): Promise<T> => {
-    return this.withTabBlocking(process);
-  };
+  /** The Promise form for the plugins and pages that use the global Logic. */
+  runWithTabBlocking = <T>(process: () => Promise<T>): Promise<T> =>
+    runBoundaryEffect(
+      this.withTabBlockingEffect(
+        Effect.tryPromise({ try: process, catch: (error) => error }),
+      ),
+    );
 }

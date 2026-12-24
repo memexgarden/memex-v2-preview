@@ -31,7 +31,7 @@ type GlobalUINoteActionsControllerDeps = Pick<
   | "reportContentProcessingError"
   | "services"
   | "setSharedState"
-  | "withTabBlocking"
+  | "withTabBlockingEffect"
 >;
 
 /**
@@ -69,8 +69,8 @@ export class GlobalUINoteActionsController {
       return;
     }
 
-    return this.deps.withTabBlocking(() =>
-      Effect.runPromise(
+    return Effect.runPromise(
+      this.deps.withTabBlockingEffect(
         Effect.gen({ self: this }, function* () {
           const annotation = this.state.contentEntities[noteId];
           if (annotation?.type !== "annotation")
@@ -171,8 +171,8 @@ export class GlobalUINoteActionsController {
     if (!this.deps.ensureValidContext()) {
       return;
     }
-    return this.deps.withTabBlocking(() =>
-      Effect.runPromise(this.deleteCachedAnnotation(id)),
+    return Effect.runPromise(
+      this.deps.withTabBlockingEffect(this.deleteCachedAnnotation(id)),
     );
   };
 
