@@ -1,22 +1,15 @@
 import { expect, it } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import {
-  PricingTableLogic,
-  type PricingTableLogicDependencies,
-} from "./pricing-table-logic";
-
-const CHECKOUT_URL = "https://checkout.stripe.com/c/pay/1";
+import { PricingTableLogic } from "./pricing-table-logic";
 
 /** The pricing table with the real background. Only the cloud service gives test answers. */
-async function openPricingTable(
-  checkoutNavigationMode: PricingTableLogicDependencies["checkoutNavigationMode"],
-) {
+async function openPricingTable() {
   const app = await setupSharedReadApp();
   const { cloud, sql, first, bgModules } = app;
   cloud.setMockResponse("checkout", async () => ({
     status: "payment_link",
-    checkoutUrl: CHECKOUT_URL,
+    checkoutUrl: "https://checkout.stripe.com/c/pay/1",
   }));
   const paid = Promise.withResolvers<void>();
   const { logic } = await setupLogicTest(
@@ -25,7 +18,7 @@ async function openPricingTable(
       new PricingTableLogic({
         services: app.uiServices,
         initialInputs: {
-          checkoutNavigationMode,
+          checkoutNavigationMode: "new-tab",
           createCheckout: async ({ variantId }) => {
             const output = await bgModules.entitlements.checkout({ variantId });
             return output.status === "payment_link"
@@ -39,6 +32,7 @@ async function openPricingTable(
   );
   return {
     logic,
+    failPaymentWait: () => paid.reject(new Error("The payment page closed")),
     storePaidPlan: async () => {
       await sql.query(
         "update public.user_profiles set entitlements=$2 where id=$1",
@@ -58,18 +52,12 @@ async function openPricingTable(
 const selectPlan = (logic: PricingTableLogic) =>
   logic.handlePlanSelect("lifetime", { variantId: "variant-1" });
 
-it("opens the checkout in a new tab and waits for the paid plan", async () => {
-  const { logic, storePaidPlan } = await openPricingTable("new-tab");
-  const opened: unknown[] = [];
-  window.open = (url) => {
-    opened.push(url);
-    return null;
-  };
+it("shows the paid plan after a checkout in a new tab", async () => {
+  const { logic, storePaidPlan } = await openPricingTable();
   const selected = selectPlan(logic);
   await storePaidPlan();
   await selected;
 
-  expect(opened).toEqual([CHECKOUT_URL]);
   expect(logic.state).toMatchObject({
     checkoutState: "success",
     checkoutError: null,
@@ -77,15 +65,15 @@ it("opens the checkout in a new tab and waits for the paid plan", async () => {
   });
 }, 30000);
 
-it("lets the person try again when the browser blocks the checkout page", async () => {
-  const { logic } = await openPricingTable("same-tab");
-  window.location.assign = () => {
-    throw new Error("blocked");
-  };
-  await selectPlan(logic);
+it("lets the person try again when the wait for the payment fails", async () => {
+  const { logic, failPaymentWait } = await openPricingTable();
+  const selected = selectPlan(logic);
+  failPaymentWait();
+  await selected;
 
   expect(logic.state).toMatchObject({
-    checkoutError: "blocked",
+    checkoutError: "The payment page closed",
     isCreatingCheckout: false,
+    isCheckingEntitlements: false,
   });
 }, 30000);

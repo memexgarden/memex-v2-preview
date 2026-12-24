@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -262,6 +263,7 @@ export class PricingTableLogic extends Logic<
 
   private openCheckoutEffect(checkoutUrl: string): Effect.Effect<void> {
     const { logger } = this.deps.services;
+    const signal = this.signal;
     return Effect.gen({ self: this }, function* () {
       if (this.currentInputs.checkoutNavigationMode === "same-tab") {
         this.setState({ isCreatingCheckout: true });
@@ -275,6 +277,7 @@ export class PricingTableLogic extends Logic<
         try: () => window.open(checkoutUrl, "_blank"),
         catch: (error) => error,
       });
+      if (signal.aborted) return;
       yield* Effect.tryPromise({
         try: () =>
           Promise.resolve(this.currentInputs.waitForCheckoutSuccess?.()),
@@ -301,7 +304,7 @@ export class PricingTableLogic extends Logic<
     work: Effect.Effect<void>,
     signal: AbortSignal,
   ): Promise<void> {
-    return Effect.runPromise(work, { signal }).catch((error) => {
+    return runBoundaryEffect(work, { signal }).catch((error) => {
       if (!signal.aborted) throw error;
     });
   }
@@ -311,6 +314,7 @@ export class PricingTableLogic extends Logic<
 
   private checkEntitlementsEffect(): Effect.Effect<void> {
     const { logger } = this.deps.services;
+    const signal = this.signal;
     return Effect.gen({ self: this }, function* () {
       const startTime = Date.now();
       this.setState({ isCheckingEntitlements: true });
@@ -334,6 +338,7 @@ export class PricingTableLogic extends Logic<
           return;
         }
         yield* Effect.sleep(ENTITLEMENTS_POLL_INTERVAL_MS);
+        if (signal.aborted) return;
       }
       this.setState({
         isCheckingEntitlements: false,
