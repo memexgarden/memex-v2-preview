@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ErrorHandlingReport } from "@/features/error-handling/services/callback-error-handling-service";
 import {
   MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
@@ -116,50 +117,53 @@ export const waitForDocumentBody = (): Promise<void> => {
   });
 };
 
+const request = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
 /**
  * Runs a runtime entry once per page: a new runtime version reloads the page,
  * a repeated injection of the mounted runtime only reports the URL.
  */
-export async function runSidebarRuntimeEntry(
+export function runSidebarRuntimeEntry(
   bootOnce: (global: MobileRuntimeGlobal) => Promise<void>,
-): Promise<void> {
-  const global = globalThis as MobileRuntimeGlobal;
-  // Back can restore a page from the back/forward cache before the runtime
-  // that closed on `pagehide` is done, because the browser froze it halfway.
-  // It still counts as mounted, but takes its UI out of the page at the end.
-  if (global.__memexSidebarRuntimeClosing) {
-    await global.__memexSidebarRuntimeClosing.catch(() => undefined);
-  }
-  const requestedRuntimeVersion =
-    global.__memexSidebarRuntimeConfig?.runtimeVersion;
-  const shouldRestartForRuntimeVersion =
-    requestedRuntimeVersion != null &&
-    global.__memexSidebarRuntimeMounted === true &&
-    global.__memexSidebarRuntimeMountedVersion !== requestedRuntimeVersion;
-  if (shouldRestartForRuntimeVersion) {
-    try {
-      await global["__memex_cleanup"]?.();
-    } catch {
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const global = globalThis as MobileRuntimeGlobal;
+    // Back can restore a page from the back/forward cache before the runtime
+    // that closed on `pagehide` is done, because the browser froze it halfway.
+    // It still counts as mounted, but takes its UI out of the page at the end.
+    // Its own owner reports a failed cleanup.
+    const closing = global.__memexSidebarRuntimeClosing;
+    if (closing) yield* Effect.ignore(request(() => closing));
+    const requestedRuntimeVersion =
+      global.__memexSidebarRuntimeConfig?.runtimeVersion;
+    const shouldRestartForRuntimeVersion =
+      requestedRuntimeVersion != null &&
+      global.__memexSidebarRuntimeMounted === true &&
+      global.__memexSidebarRuntimeMountedVersion !== requestedRuntimeVersion;
+    if (shouldRestartForRuntimeVersion) {
       // Reloading clears any listeners orphaned by a legacy runtime.
+      yield* Effect.ignore(request(async () => global["__memex_cleanup"]?.()));
+      window.location.reload();
+      return;
     }
-    window.location.reload();
-    return;
-  }
-  if (global.__memexSidebarRuntimeMounted) {
-    global.__memexSidebarRuntimeStage1?.handleUrlChanged(window.location.href);
-    postMobileBridgeMessage({
-      type: MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
-    });
-    postMobileBridgeMessage({
-      type: MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
-    });
-    return;
-  }
-  if (global.__memexSidebarRuntimeBootPromise) {
-    return global.__memexSidebarRuntimeBootPromise;
-  }
-  global.__memexSidebarRuntimeBootPromise = bootOnce(global).finally(() => {
-    global.__memexSidebarRuntimeBootPromise = undefined;
+    if (global.__memexSidebarRuntimeMounted) {
+      global.__memexSidebarRuntimeStage1?.handleUrlChanged(
+        window.location.href,
+      );
+      postMobileBridgeMessage({
+        type: MOBILE_CONTENT_SCRIPT_BRIDGE_READY_MESSAGE_TYPE,
+      });
+      postMobileBridgeMessage({
+        type: MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
+      });
+      return;
+    }
+    const boot = (global.__memexSidebarRuntimeBootPromise ??= bootOnce(
+      global,
+    ).finally(() => {
+      global.__memexSidebarRuntimeBootPromise = undefined;
+    }));
+    yield* request(() => boot);
   });
-  return global.__memexSidebarRuntimeBootPromise;
 }

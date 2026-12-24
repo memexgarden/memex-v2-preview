@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE,
-  MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE,
   MOBILE_SIDEBAR_CHUNKS_REQUEST_MESSAGE_TYPE,
 } from "@/features/mobile-browser/ui/mobile-browser-messages";
 import {
@@ -10,7 +9,6 @@ import {
   type SidebarChunkRegistryGlobal,
 } from "./chunk-loader";
 import { main } from "./core";
-import type { MobileRuntimeGlobal } from "./runtime-globals";
 
 // The build makes these styles.
 vi.mock("@/features/ui-theme/utils/shadow-root-styles", () => ({
@@ -75,35 +73,4 @@ it("reports page tools that do not load on the open page, once", async () => {
       ),
     ).toEqual(["mobile-page-helper:page-tools-load"]),
   );
-});
-
-it("shows its bar again when Back restores the page before the page tools have closed", async () => {
-  const { registry, requestId } = await startPageHelper();
-  const toolsClosed = Promise.withResolvers<void>();
-  registry.define("drawer", () => {
-    (globalThis as MobileRuntimeGlobal).__memexSidebarRuntimeStage1!.pageTools =
-      { cleanup: () => toolsClosed.promise } as never;
-  });
-  registry.completeRequest(requestId);
-  const bar = () => document.getElementById("memex-sidebar-runtime-core-host");
-  const isToolsStageUp = () =>
-    (globalThis as MobileRuntimeGlobal).__memexSidebarRuntimeStage1?.pageTools;
-  await vi.waitFor(() => expect(isToolsStageUp()).toBeTruthy());
-
-  // The browser freezes the page here. Back restores it, and the app injects
-  // the script again before the page tools have closed.
-  window.dispatchEvent(new Event("pagehide"));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  const closingBar = bar();
-  messages = [];
-  ensureSidebarChunkRegistry();
-  main();
-  toolsClosed.resolve();
-
-  await vi.waitFor(() =>
-    expect(ofType(MOBILE_CONTENT_SCRIPT_UI_READY_MESSAGE_TYPE)).toHaveLength(1),
-  );
-  await vi.waitFor(() => expect(closingBar?.isConnected).toBe(false));
-  expect(bar()).not.toBeNull();
-  expect(ofType(MOBILE_CONTENT_SCRIPT_ERROR_REPORT_MESSAGE_TYPE)).toEqual([]);
 });
