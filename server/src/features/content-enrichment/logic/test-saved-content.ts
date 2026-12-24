@@ -14,7 +14,10 @@ import {
   loadLinkedInDimaDurahProfileHtmlFixture,
   loadLinkedInIvoBetkeVideoObjectHtmlFixture,
 } from "../../linkedIn/testing/fixtures";
-import { loadRedditVideoFixture } from "../../reddit/testing/fixtures";
+import {
+  loadRedditFixture,
+  loadRedditVideoFixture,
+} from "../../reddit/testing/fixtures";
 import { mapReddit3PostToEntity } from "../../reddit/utils/reddit-post-mapping";
 import { loadTiktokFixture } from "../../tiktok/testing/fixtures";
 import {
@@ -67,6 +70,11 @@ export const savedContent = {
 
   async reddit(): Promise<SavedContent> {
     const post = mapReddit3PostToEntity(loadRedditVideoFixture().rawBody);
+    return { type: "reddit", metadata: toMetadata(post) };
+  },
+
+  async redditImage(): Promise<SavedContent> {
+    const post = mapReddit3PostToEntity(loadRedditFixture().rawBody);
     return { type: "reddit", metadata: toMetadata(post) };
   },
 

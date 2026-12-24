@@ -13,6 +13,7 @@ const NOTHING = { descriptions: 0, transcripts: 0, summaries: 0 };
 const results = {
   facebook: { descriptions: 1, transcripts: 1, summaries: 1 },
   reddit: { descriptions: 1, transcripts: 1, summaries: 1 },
+  redditImage: { ...NOTHING, descriptions: 1 },
   instagram: { ...NOTHING, descriptions: 4 },
   instagramProfile: { ...NOTHING, descriptions: 1 },
   linkedInImage: { ...NOTHING, descriptions: 1 },
@@ -66,7 +67,9 @@ describe.each(providers)("the paid results of %s", (provider) => {
 
 it.each([
   ["facebook", ["facebook:upload-avatar", "facebook:upload-image"]],
-  ["reddit", ["reddit:upload-image", "reddit:upload-video"]],
+  // The thumbnail of a video that is not stored is not tried.
+  ["reddit", ["reddit:upload-video"]],
+  ["redditImage", ["reddit:upload-image"]],
   ["instagram", Array(4).fill("instagram:upload-image")],
   ["instagramProfile", ["instagramProfile:upload-image"]],
   ["linkedInVideo", ["linkedin:download-linkedin-video-thumbnail"]],
