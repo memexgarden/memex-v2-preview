@@ -14,8 +14,7 @@ drop function public.enqueue_chat_thread_indexing_on_title_change();
 drop function public.enqueue_chat_thread_indexing(uuid);
 drop function public.claim_chat_thread_indexing_jobs(integer, interval);
 drop function public.finish_chat_thread_indexing_job(uuid, uuid, boolean, text, interval);
--- It held only which chat revision was indexed, no chat content.
-drop table public.chat_thread_indexing_queue;
+-- The table chat_thread_indexing_queue stays, and nothing writes to it now.
 
 -- Notices that woke the workers.
 drop trigger ai_runtime_connection_connected_on_insert on public.ai_runtime_connections;

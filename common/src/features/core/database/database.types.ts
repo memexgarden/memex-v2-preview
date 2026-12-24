@@ -836,6 +836,66 @@ export type Database = {
           },
         ];
       };
+      chat_thread_indexing_queue: {
+        Row: {
+          attempts: number;
+          available_at: string;
+          claim_id: string | null;
+          claim_revision: number | null;
+          claimed_at: string | null;
+          created_at: string;
+          indexed_revision: number;
+          last_error: string | null;
+          lease_expires_at: string | null;
+          revision: number;
+          thread_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          attempts?: number;
+          available_at?: string;
+          claim_id?: string | null;
+          claim_revision?: number | null;
+          claimed_at?: string | null;
+          created_at?: string;
+          indexed_revision?: number;
+          last_error?: string | null;
+          lease_expires_at?: string | null;
+          revision?: number;
+          thread_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          attempts?: number;
+          available_at?: string;
+          claim_id?: string | null;
+          claim_revision?: number | null;
+          claimed_at?: string | null;
+          created_at?: string;
+          indexed_revision?: number;
+          last_error?: string | null;
+          lease_expires_at?: string | null;
+          revision?: number;
+          thread_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "chat_thread_indexing_queue_thread_id_fkey";
+            columns: ["thread_id"];
+            isOneToOne: true;
+            referencedRelation: "content_entities";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "chat_thread_indexing_queue_thread_id_fkey";
+            columns: ["thread_id"];
+            isOneToOne: true;
+            referencedRelation: "ui_e2e_image_enrichment_readiness";
+            referencedColumns: ["content_entity_id"];
+          },
+        ];
+      };
       chat_thread_messages: {
         Row: {
           agent_event_index: number | null;
