@@ -13,6 +13,10 @@ affected checks before handing over the change and again after relevant
 edits. A blocked check leaves the outcome unverified. No separate scenario
 approval is required. Publishing covers the local shipping checks.
 
+[Fast mode](../../.agents/core/development/fast-mode.md) postpones new tests,
+black box runs, coverage entries and `pnpm run check` for a prototype until
+hardening. This includes the regression test for a fault in the prototype.
+
 ## Gate
 
 1. Choose the tests [by risk](#choose-the-test-by-risk) as part of the change,

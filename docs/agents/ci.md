@@ -5,7 +5,8 @@ starts from the one of the template, and its comments say what each step does.
 
 ## When it runs
 
-Ready pull requests and pushes to `main` and `develop` run `ci.yml`.
+Ready pull requests, groups of the [merge queue](#merge-queue) and pushes to
+`main` and `develop` run `ci.yml`.
 A draft runs it only with the `remote-babysit` label. Adding the label starts
 "Draft CI" on the current commit. Later pushes run it again. Other labels
 cannot cancel the active run or replace the "CI passed" result.
@@ -18,7 +19,8 @@ the same command after it passes. The project check and agent review still
 run locally. The command checks the result again before it posts the sign-off
 and marks the pull request ready. Wait for the ready checks before merging.
 
-In local mode, `pr:ship` and `pr:push` run checks and review in parallel.
+Without `--remote`, `pr:ship` and `pr:push` run local checks and review in
+parallel. `pnpm run pr:ready mode` reports this default as `local`.
 `scripts/ci-inputs.project.json` sets `hostedOnly` for `appTests`, `browser`
 and `liveStart`. GitHub runs these checks on the ready pull request.
 The fast checks include `check:effect`. Drafts also have a separate
@@ -88,7 +90,7 @@ extension locations.
   than the Apple Silicon baseline. The job keeps
   the evidence as an artifact.
 - **CI passed** fails unless each job passed, or was skipped for files that
-  already passed. The benchmark has no marker, and skips only on `main`.
+  already passed. The benchmark has no marker, and runs only on pull requests.
 
 Each job except "Checks" and "Rendering benchmark" has a hash of the files
 that it reads. When a job
@@ -128,7 +130,9 @@ with own models.
 Two rulesets protect `main`. "main: checks" requires a pull request, and the
 checks "CI passed" and "Gitleaks" from GitHub Actions on its last commit. The
 branch does not have to be up to date with `main`, so pull requests do not wait
-for each other. It blocks force pushes and deletion. Nobody can bypass it.
+for each other. `pr:ship` and `pr:push` merge `main` only when the branch
+conflicts with it, because each merge voids the review and the checks of the
+head. It blocks force pushes and deletion. Nobody can bypass it.
 
 "main: review" requires the approval of a person who can write to the
 repository. Only the organization owners, the maintainers, can write to it. A
@@ -144,6 +148,21 @@ of a returning contributor run with no approval, and a pull request can change
 a workflow so that a job with the name of a required check passes. A
 maintainer reads each workflow change of an external pull request before
 approving it.
+
+## Merge queue
+
+The merge queue of GitHub tests a pull request together with the latest `main`
+and the pull requests ahead of it, on a temporary branch. `ci.yml` and
+`secret-scan.yml` run there on `merge_group`. A failed pull request leaves the
+queue, and the others continue. The agent review does not run again, so it does
+not see a problem that exists only in the combination.
+
+The queue waits for each required check of `main`. A new required check needs
+`merge_group` in the triggers of its workflow first. `merge-queue.yml` comes
+from the template and reports the checks that judge only the pull request.
+
+The queue works only after a maintainer adds the rule "Require merge queue" to
+the ruleset "main: checks". Until then the push to `main` tests the combination.
 
 ## File sizes
 

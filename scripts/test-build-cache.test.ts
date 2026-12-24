@@ -299,15 +299,20 @@ describe("the workflow and the action of the test build", () => {
     label?: string;
   }) {
     const push = action === "push";
+    const queue = action === "checks_requested";
     const github = {
-      event_name: push ? "push" : "pull_request",
+      event_name: push ? "push" : queue ? "merge_group" : "pull_request",
       event: {
         action: push ? undefined : action,
-        pull_request: { draft: push ? undefined : draft, labels },
+        pull_request: { draft: push || queue ? undefined : draft, labels },
         label: { name: label },
       },
       workflow: "CI",
-      ref: push ? "refs/heads/main" : "refs/pull/1/merge",
+      ref: push
+        ? "refs/heads/main"
+        : queue
+          ? "refs/heads/gh-readonly-queue/main/pr-1"
+          : "refs/pull/1/merge",
       run_id: 123,
     };
     const needs: Record<
@@ -408,6 +413,12 @@ describe("the workflow and the action of the test build", () => {
       ready.jobs.filter((name) => name !== "performance"),
     );
     assert.equal(push.check, "CI passed");
+    const queued = runCi({ action: "checks_requested" });
+    assert.match(workflow, /merge_group:\s+types:\s*\[checks_requested\]/);
+    assert.deepEqual(queued.jobs, push.jobs);
+    assert.equal(queued.check, "CI passed");
+    assert.notEqual(queued.group, selected.group);
+    assert.notEqual(queued.group, ready.group);
   });
 
   test("ignored labels cannot cancel CI or replace its required result", () => {
