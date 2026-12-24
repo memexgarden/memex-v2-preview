@@ -269,19 +269,6 @@ class AppShellBackground {
     return [...urls];
   }
 
-  /** Without a readable cache, the network answers. */
-  async readCache(read) {
-    try {
-      return await read();
-    } catch (error) {
-      console.error("App shell cache is unreadable", error);
-    }
-  }
-
-  matchCache(request, options) {
-    return this.readCache(() => this.storage.match(request, options));
-  }
-
   async cacheSavedPageResponse(response) {
     const contentType = response.headers.get("Content-Type") ?? "";
     if (!response.ok || !contentType.includes("text/html")) {
@@ -317,7 +304,7 @@ class AppShellBackground {
 
   async handleSavedPageNavigation(request, waitUntil) {
     const cacheRequest = this.getSavedPageRequest();
-    const cached = await this.matchCache(cacheRequest, {
+    const cached = await this.storage.match(cacheRequest, {
       cacheName: SAVED_PAGE_CACHE,
     });
     const network = this.network
@@ -338,7 +325,7 @@ class AppShellBackground {
     if (url.searchParams.has("swBypass")) {
       return this.network.fetch(request);
     }
-    const cached = await this.readCache(() => this.storage.readShell());
+    const cached = await this.storage.readShell();
     const isFresh =
       cached != null && this.now() - cached.meta.cachedAt < SHELL_MAX_AGE_MS;
     if (isFresh) {
@@ -519,7 +506,7 @@ class AppShellBackground {
   }
 
   async handleHashedAsset(request, waitUntil) {
-    const cached = await this.matchCache(request);
+    const cached = await this.storage.match(request);
     if (cached) {
       return cached;
     }
@@ -533,7 +520,7 @@ class AppShellBackground {
   }
 
   async handleStaticFile(request, waitUntil) {
-    const cached = await this.matchCache(request);
+    const cached = await this.storage.match(request);
     const network = this.network.fetch(request).then((response) => {
       if (response.ok && response.type === "basic") {
         waitUntil(this.storage.put(STATIC_CACHE, request, response.clone()));
@@ -549,7 +536,7 @@ class AppShellBackground {
 
   async handleRuntimeConfig(request, waitUntil) {
     const cacheRequest = new Request(new URL(RUNTIME_CONFIG_URL, this.origin));
-    const cached = await this.matchCache(cacheRequest, {
+    const cached = await this.storage.match(cacheRequest, {
       cacheName: RUNTIME_CONFIG_CACHE,
     });
     const network = this.network

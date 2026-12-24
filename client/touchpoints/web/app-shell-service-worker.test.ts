@@ -100,14 +100,11 @@ function loadWorker(
     fetchMock,
   );
 
-  const dispatchFetch = (url: string, mode?: "navigate") => {
-    const request = new Request(url);
-    // Only a browser can make a navigation request.
-    if (mode) Object.defineProperty(request, "mode", { value: mode });
+  const dispatchFetch = (url: string) => {
     let response: Promise<Response> | undefined;
     const waits: Promise<unknown>[] = [];
     listeners.get("fetch")?.({
-      request,
+      request: new Request(url),
       respondWith: (value) => {
         response = value;
       },
@@ -213,37 +210,5 @@ describe("app-shell service worker /runtime-config.js", () => {
     );
 
     expect(response).toBeUndefined();
-  });
-});
-
-describe("app-shell service worker with a cache that the browser cannot read", () => {
-  it.each([
-    { path: "/dashboard", mode: "navigate" as const },
-    { path: "/mobile-saved-page/", mode: "navigate" as const },
-    { path: "/assets/app-1.js" },
-    { path: "/runtime-config.js" },
-    { path: "/public/files/logo.svg" },
-  ])("loads $path from the network", async ({ path, mode }) => {
-    const report = vi.spyOn(console, "error").mockReturnValue();
-    const cacheStorage = new FakeCacheStorage();
-    const unreadable = async () => {
-      throw new DOMException("Internal error", "UnknownError");
-    };
-    cacheStorage.match = unreadable;
-    cacheStorage.open = unreadable;
-    const { dispatchFetch } = loadWorker(
-      async () => sameOriginResponse("from the network"),
-      cacheStorage,
-    );
-
-    const { response, waits } = dispatchFetch(`${ORIGIN}${path}`, mode);
-
-    expect(await (await response)?.text()).toBe("from the network");
-    await Promise.allSettled(waits);
-    expect(report).toHaveBeenCalledWith(
-      "App shell cache is unreadable",
-      expect.any(DOMException),
-    );
-    report.mockRestore();
   });
 });
