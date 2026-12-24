@@ -151,11 +151,20 @@ async function remaining(owner: Account): Promise<string[]> {
 }
 
 async function storedToken(owner: Account) {
-  const stored = await storage.getConnectionCredential(
-    owner.userId,
-    owner.connectionId,
+  const [row] = await database.query<{
+    credential_ciphertext: string;
+    credential_iv: string;
+  }>(
+    "select credential_ciphertext, credential_iv from public.ai_runtime_connections where id = $1",
+    [owner.connectionId],
   );
-  return readSubscriptionRefreshToken("claude", stored.credential);
+  return readSubscriptionRefreshToken(
+    "claude",
+    encryption.decryptText({
+      ciphertext: row.credential_ciphertext,
+      iv: row.credential_iv,
+    }),
+  );
 }
 
 it("deletes the file of an account that the user disconnected", async () => {
