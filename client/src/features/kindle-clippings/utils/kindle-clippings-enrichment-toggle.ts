@@ -49,7 +49,7 @@ export function enrichImportEffect(
   ctx: KindleClippingsLandingOperationContext,
   options: {
     parsed: KindleClippingsParseResult;
-    save: (changes: StoreLastImportStateOverrides) => void;
+    save: (changes: StoreLastImportStateOverrides) => Effect.Effect<void>;
   },
 ): Effect.Effect<void, unknown> {
   const { inputs } = ctx;
@@ -79,7 +79,7 @@ export function enrichImportEffect(
       status: "success" as const,
     };
     ctx.setState(enriched);
-    save(enriched);
+    yield* save(enriched);
   });
 }
 
@@ -93,15 +93,15 @@ export function enrichParsedImportEffect(
 ): Effect.Effect<void, unknown> {
   return enrichImportEffect(ctx, options).pipe(
     Effect.tapError((error) =>
-      Effect.sync(() => {
+      Effect.suspend(() => {
         logEnrichmentFailure(ctx, error);
-        if (!isCurrentEnrichment(ctx, options.parsed)) return;
+        if (!isCurrentEnrichment(ctx, options.parsed)) return Effect.void;
         const failed = {
           notice: ENRICHMENT_UNAVAILABLE_NOTICE,
           status: "success" as const,
         };
         ctx.setState(failed);
-        options.save(failed);
+        return options.save(failed);
       }),
     ),
     Effect.uninterruptible,

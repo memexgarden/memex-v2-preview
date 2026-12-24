@@ -16,7 +16,9 @@ export function saveAndSearchEffect(options: {
   > & { now: () => Date };
   getState: () => KindleClippingsToolLandingLogicState;
   signal: AbortSignal;
-  saveImport: (startTimes: StoreLastImportStateOverrides) => Promise<void>;
+  saveImport: (
+    startTimes: StoreLastImportStateOverrides,
+  ) => Effect.Effect<void, unknown>;
   openDashboard: () => void;
   reportError: (error: unknown) => void;
 }): Effect.Effect<void, unknown> {
@@ -38,11 +40,7 @@ export function saveAndSearchEffect(options: {
       try: () => persistence.getLastManualImportStartedAt(),
       catch: (error) => error,
     });
-    yield* Effect.tryPromise({
-      try: () =>
-        saveImport({ manualImportStartedAt, previousManualImportStartedAt }),
-      catch: (error) => error,
-    });
+    yield* saveImport({ manualImportStartedAt, previousManualImportStartedAt });
     yield* Effect.try({
       try: () => {
         if (!signal.aborted) options.openDashboard();

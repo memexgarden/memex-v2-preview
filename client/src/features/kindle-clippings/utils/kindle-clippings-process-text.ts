@@ -91,7 +91,10 @@ function enrichBooksEffect(
  */
 export function processKindleClippingsTextEffect(
   ctx: ProcessContext,
-  options: { text: string; save: (processed: ProcessedImport) => void },
+  options: {
+    text: string;
+    save: (processed: ProcessedImport) => Effect.Effect<void>;
+  },
 ): Effect.Effect<void, unknown> {
   const { inputs } = ctx;
   const { text, save } = options;
@@ -146,7 +149,7 @@ export function processKindleClippingsTextEffect(
       status: "success",
       bookMetadataEnrichmentStatus: result.enrichmentStatus,
     });
-    save({
+    yield* save({
       sourceText: text,
       parsed,
       ...result.books,
