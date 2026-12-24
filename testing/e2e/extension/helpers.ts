@@ -240,6 +240,67 @@ export class ExtensionHarness {
   }
 
   /**
+   * Unloads the extension under the open tabs, as an update does
+   * (prerequisite for the update notice). Chrome for Testing does not load it
+   * again, so nothing of the extension runs until the next browser start.
+   */
+  async unloadFromOpenTabs(): Promise<void> {
+    const { webSocketDebuggerUrl } = await this.serviceWorker();
+    // The delay lets the worker answer before it ends.
+    await cdpSend(webSocketDebuggerUrl, "Runtime.evaluate", {
+      expression: "setTimeout(() => chrome.runtime.reload(), 100)",
+    });
+    const port = await this.devToolsPort();
+    await waitFor(
+      "the extension to unload",
+      async () =>
+        (await listTargets(port)).some(
+          (target) => target.webSocketDebuggerUrl === webSocketDebuggerUrl,
+        )
+          ? null
+          : true,
+      15_000,
+    );
+  }
+
+  /**
+   * The state after a person turned on auto mode in an old tab: the next page
+   * asks for the update permission (prerequisite).
+   */
+  async askForUpdatePermissionOnNextPage(): Promise<void> {
+    const worker = await this.serviceWorker();
+    await cdpSend(worker.webSocketDebuggerUrl, "Runtime.evaluate", {
+      expression:
+        'chrome.storage.local.set({ "memex-enable-auto-mode": "true" })',
+      awaitPromise: true,
+    });
+  }
+
+  /**
+   * Makes Chrome refuse each window that the extension opens (prerequisite
+   * for the failure case), until `restore()`.
+   */
+  async refuseNewWindows(): Promise<{ restore(): Promise<void> }> {
+    const worker = await this.serviceWorker();
+    const session = await CdpConnection.open(worker.webSocketDebuggerUrl);
+    await session.send("Runtime.evaluate", {
+      expression: `
+        globalThis.memexE2eCreateWindow = chrome.windows.create;
+        chrome.windows.create = async () => {
+          throw new Error("Chrome refused the window");
+        };`,
+    });
+    return {
+      async restore() {
+        await session.send("Runtime.evaluate", {
+          expression: "chrome.windows.create = globalThis.memexE2eCreateWindow",
+        });
+        session.close();
+      },
+    };
+  }
+
+  /**
    * The addresses of every open tab of the browser, including tabs the
    * extension opened on its own (on install, after a sign-in), which the
    * engine's `browser.tabs()` lists only once it has seen them load.

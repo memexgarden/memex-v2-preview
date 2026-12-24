@@ -155,6 +155,18 @@ export class ExtensionRibbonPageObject {
     await this.deactivateAutoHighlighter.waitFor({ state: "visible" });
   }
 
+  /** Opens the colors of the auto-highlighter, beside its switch. */
+  get autoHighlighterColors(): Locator {
+    return this.inPage.getByRole("button", "Open highlight colors");
+  }
+
+  /** A color of the open list by its label. The chosen one is pressed. */
+  autoHighlighterColor(label: string): Locator {
+    return this.inPage.getByRole("button", {
+      name: new RegExp(`^${label}\\b`),
+    });
+  }
+
   /** Whether `first` is left of `second` in the ribbon. */
   async isBefore(first: Locator, second: Locator): Promise<boolean> {
     const [a, b] = await this.actionBoxes(first, second);
