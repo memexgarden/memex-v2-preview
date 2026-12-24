@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -244,28 +245,33 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
     }
   }
 
-  async listAfter(
+  listAfter(
     userId: string,
     executionId: string,
     sequence: number,
-  ): Promise<AiExecutionEvent[]> {
-    const persisted = await this.storage.listEvents(
-      userId,
-      executionId,
-      sequence,
-    );
-    const persistedSequences = new Set(
-      persisted.map((event) => event.sequence),
-    );
-    const live = Array.from(this.liveEvents.get(executionId)?.values() ?? [])
-      .filter(
+  ): Effect.Effect<AiExecutionEvent[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // Taken before the read, because an event leaves the live events as
+      // soon as the database has it.
+      const unsaved = Array.from(
+        this.liveEvents.get(executionId)?.values() ?? [],
+      );
+      const persisted = yield* this.storage.listEvents(
+        userId,
+        executionId,
+        sequence,
+      );
+      const persistedSequences = new Set(
+        persisted.map((event) => event.sequence),
+      );
+      const live = unsaved.filter(
         (event) =>
           event.sequence > sequence && !persistedSequences.has(event.sequence),
-      )
-      .sort((left, right) => left.sequence - right.sequence);
-    return [...persisted, ...live].sort(
-      (left, right) => left.sequence - right.sequence,
-    );
+      );
+      return [...persisted, ...live].sort(
+        (left, right) => left.sequence - right.sequence,
+      );
+    });
   }
 
   subscribe(executionId: string, listener: EventListener): () => void {

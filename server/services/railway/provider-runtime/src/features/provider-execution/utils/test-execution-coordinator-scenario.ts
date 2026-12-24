@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { Scope } from "effect";
+import { Effect, type Scope } from "effect";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -261,7 +261,7 @@ export function setupCoordinator(
       const name = String(property);
       // The credential is decrypted in process: the one synchronous call.
       if (name === "decryptConnectionCredential") return () => credential;
-      return async (...args: never[]) => {
+      const call = async (...args: never[]) => {
         const params = (
           args[0] && typeof args[0] === "object" ? args[0] : { args }
         ) as Params;
@@ -269,6 +269,13 @@ export function setupCoordinator(
         log.push(describeCall(name, params));
         return answers[name]?.(...args);
       };
+      return name === "getExecution" || name === "listEvents"
+        ? (...args: never[]) =>
+            Effect.tryPromise({
+              try: () => call(...args),
+              catch: (error) => error,
+            })
+        : call;
     },
   });
   const events = new DurableEventPublisher(storage);

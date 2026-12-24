@@ -7,6 +7,7 @@ import {
 } from "../../../../../../../../testing/e2e/pglite/database";
 
 const ORIGIN = "http://127.0.0.1:54321";
+type Send = (request: Request) => Promise<Response>;
 
 /**
  * An in-process database with every migration. `db` is the client of the
@@ -28,12 +29,27 @@ export async function openIsolatedDatabase() {
     options: { server: { disableFallback: true } },
   });
   await app.init();
-  const db: SupabaseClient = createClient(ORIGIN, secretKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: async (input, init) => app.fetch(new Request(input, init)),
-    },
-  });
+  const answer: Send = async (request) => {
+    const url = new URL(request.url);
+    const select = url.searchParams.get("select");
+    // PostgREST follows the only direct foreign key. This server also counts
+    // join tables, so name the key for it.
+    if (select)
+      url.searchParams.set(
+        "select",
+        select.replace(
+          "ai_runtime_connections(",
+          "ai_runtime_connections!connection_id(",
+        ),
+      );
+    return app.fetch(new Request(url, request));
+  };
+  /** A client of the runtime. A test can hold a request in `send`. */
+  const connect = (send: Send = answer): SupabaseClient =>
+    createClient(ORIGIN, secretKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: (input, init) => send(new Request(input, init)) },
+    });
   const query = async <Row>(sql: string, values: unknown[]): Promise<Row[]> =>
     (await connection.driver.query<Row>(sql, values)).rows;
   const createUser = async (): Promise<string> => {
@@ -49,5 +65,18 @@ export async function openIsolatedDatabase() {
     );
     return userId;
   };
-  return { db, query, createUser, close: () => connection.close() };
+  const db = connect();
+  // The first write and the first read take seconds on a slow machine. Here
+  // they count toward the time limit of the setup, not of the first test.
+  await createUser();
+  const { error } = await db.from("ai_runtime_connections").select("id");
+  if (error) throw new Error(error.message);
+  return {
+    db,
+    connect,
+    answer,
+    query,
+    createUser,
+    close: () => connection.close(),
+  };
 }
