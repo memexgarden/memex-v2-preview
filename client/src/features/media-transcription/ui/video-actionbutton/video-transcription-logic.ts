@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { CSContextType } from "@/features/core/live/content-script/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { VideoMetadata } from "@app/common/features/media-transcription/types";
@@ -25,6 +27,9 @@ const VIDEO_OVERLAY_INSET_PX = 10;
 const VIDEO_OVERLAY_ICON_SIZE_PX = 18;
 const VIDEO_SCAN_INTERVAL_MS = 2000;
 const IN_PAGE_UI_HOST_ID = "memex-in-page-ui-host";
+
+const attempt = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (error) => error });
 
 type SelectorReferenceRouting = "new-note" | "last-active-editor";
 
@@ -354,73 +359,136 @@ export class VideoTranscriptionLogic extends Logic<
     });
   }
 
-  private async resolvePostEntity(
+  /** Finds the saved post of a video, or makes an unsaved one. */
+  private resolvePostEntity(
     entry: VideoOverlay,
     signal: AbortSignal,
-  ): Promise<ContentEntity | null> {
-    const url = this.resolvePostUrl(entry);
-    const type = this.postType;
-    if (!url || !type) {
-      this.showError("yellow", "Could not find the post for this video.");
-      return null;
-    }
-    const externalId = getContentIdForUrl(url);
-    const { page } =
-      await this.deps.bgModules.pageInteractions.getContentInfoByExternalId({
-        externalId,
-        normalizedUrl: normalizeUrl(url),
-      });
-    if (signal.aborted) return null;
-
-    let entity: ContentEntity;
-    if (page?.type === type) {
-      entity = { ...page, unsaved: false };
-    } else {
-      const now = Date.now();
-      const id = await mapSharedContentIdDeterministic({
-        type,
-        externalId,
+  ): Effect.Effect<ContentEntity | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const type = this.postType;
+      const post = yield* attempt(() => {
+        const url = this.resolvePostUrl(entry);
+        return url
+          ? {
+              url,
+              externalId: getContentIdForUrl(url),
+              normalizedUrl: normalizeUrl(url),
+            }
+          : null;
       });
       if (signal.aborted) return null;
-      // The server fills in the remaining fields when a note or chat
-      // saves a reference to this post.
-      const provisional: Pick<
-        ContentEntity,
-        | "id"
-        | "external_id"
-        | "type"
-        | "url"
-        | "tag_ids"
-        | "created_at"
-        | "updated_at"
-        | "unsaved"
-      > & { type: SocialVideoPostType } = {
-        id,
-        external_id: externalId,
-        type,
-        url,
-        tag_ids: [],
-        created_at: now,
-        updated_at: now,
-        unsaved: true,
-      };
-      entity = provisional as Extract<
-        ContentEntity,
-        { type: SocialVideoPostType }
-      >;
-    }
-    this.deps.globalLogic.addContentEntitiesToCache([entity]);
-    this.deps.events.emitDetached({ type: "entityCreated", entity });
-    return entity;
+      if (!post || !type) {
+        this.showError("yellow", "Could not find the post for this video.");
+        return null;
+      }
+      const { url, externalId, normalizedUrl } = post;
+      const { page } = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.pageInteractions.getContentInfoByExternalId({
+            externalId,
+            normalizedUrl,
+          }),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return null;
+
+      let entity: ContentEntity;
+      if (page?.type === type) {
+        entity = { ...page, unsaved: false };
+      } else {
+        const now = Date.now();
+        const id = yield* Effect.tryPromise({
+          try: () => mapSharedContentIdDeterministic({ type, externalId }),
+          catch: (error) => error,
+        });
+        if (signal.aborted) return null;
+        // The server fills in the remaining fields when a note or chat
+        // saves a reference to this post.
+        const provisional: Pick<
+          ContentEntity,
+          | "id"
+          | "external_id"
+          | "type"
+          | "url"
+          | "tag_ids"
+          | "created_at"
+          | "updated_at"
+          | "unsaved"
+        > & { type: SocialVideoPostType } = {
+          id,
+          external_id: externalId,
+          type,
+          url,
+          tag_ids: [],
+          created_at: now,
+          updated_at: now,
+          unsaved: true,
+        };
+        entity = provisional as Extract<
+          ContentEntity,
+          { type: SocialVideoPostType }
+        >;
+      }
+      yield* attempt(() => {
+        this.deps.globalLogic.addContentEntitiesToCache([entity]);
+        this.deps.events.emitDetached({ type: "entityCreated", entity });
+      });
+      return entity;
+    });
   }
 
-  private async ask(entry: VideoOverlay, shiftKey: boolean) {
+  /** Runs an action of the video menu. It ends when this Logic closes. */
+  private async runVideoAction({
+    name,
+    failureMessage,
+    action,
+  }: {
+    name: string;
+    failureMessage: string;
+    action: (signal: AbortSignal) => Effect.Effect<void, unknown>;
+  }): Promise<void> {
     const signal = this.signal;
-    try {
-      const entity = await this.resolvePostEntity(entry, signal);
-      if (!entity || signal.aborted) {
-        return;
-      }
+    const outcome = await runTask({
+      name,
+      signal,
+      deps: this.deps,
+      task: () => action(signal),
+    });
+    if (signal.aborted) return;
+    if (outcome.kind !== "error" && outcome.kind !== "defect") {
+      return;
+    }
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error: outcome.error,
+      options: {
+        context: `video-transcription:${name}`,
+        errorClass: "red",
+      },
+    });
+    this.showError("red", `${failureMessage}: ${outcome.message}`);
+  }
+
+  private ask(entry: VideoOverlay, shiftKey: boolean) {
+    return this.runVideoAction({
+      name: "ask",
+      failureMessage: "Failed to open the video in chat",
+      action: (signal) => this.askEffect({ entry, shiftKey, signal }),
+    });
+  }
+
+  private askEffect({
+    entry,
+    shiftKey,
+    signal,
+  }: {
+    entry: VideoOverlay;
+    shiftKey: boolean;
+    signal: AbortSignal;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const entity = yield* this.resolvePostEntity(entry, signal);
+      if (signal.aborted || !entity) return;
       this.deps.events.emitDetached({
         type: "sidebarOpen",
         tab: "summarize",
@@ -431,54 +499,69 @@ export class VideoTranscriptionLogic extends Logic<
         },
         instantExecute: !shiftKey,
       });
-    } catch (error) {
-      this.showError(
-        "red",
-        "Failed to open the video in chat: " + (error as Error).message,
-      );
-    }
+    });
   }
 
-  private async addTimestampNote(
+  private addTimestampNote(
     entry: VideoOverlay,
     startTime: number,
     routing: SelectorReferenceRouting,
   ) {
-    const signal = this.signal;
-    try {
-      if (!this.deps.globalLogic.state.user?.id) {
-        throw new Error("You need to be logged in to add notes");
+    return this.runVideoAction({
+      name: "addTimestampNote",
+      failureMessage: "Failed to add video timestamp",
+      action: (signal) =>
+        this.addTimestampNoteEffect({ entry, startTime, routing, signal }),
+    });
+  }
+
+  private addTimestampNoteEffect({
+    entry,
+    startTime,
+    routing,
+    signal,
+  }: {
+    entry: VideoOverlay;
+    startTime: number;
+    routing: SelectorReferenceRouting;
+    signal: AbortSignal;
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { globalLogic } = this.deps;
+      if (!globalLogic.state.user?.id) {
+        return yield* Effect.fail(
+          new Error("You need to be logged in to add notes"),
+        );
       }
-      const entity = await this.resolvePostEntity(entry, signal);
-      if (!entity || signal.aborted) {
-        return;
-      }
-      const selector = await buildVideoTimestampSelector({
-        target: entity,
-        externalId: entity.external_id ?? entity.id,
-        startTime,
-        color:
-          this.deps.globalLogic.plugins.settings.state.settings?.highlightColors
-            .localConfig.defaultColor ?? 1,
+      const entity = yield* this.resolvePostEntity(entry, signal);
+      if (signal.aborted || !entity) return;
+      const selector = yield* Effect.tryPromise({
+        try: () =>
+          buildVideoTimestampSelector({
+            target: entity,
+            externalId: entity.external_id ?? entity.id,
+            startTime,
+            color:
+              globalLogic.plugins.settings.state.settings?.highlightColors
+                .localConfig.defaultColor ?? 1,
+          }),
+        catch: (error) => error,
       });
       if (signal.aborted) return;
-      this.deps.globalLogic.addContentEntitiesToCache([selector]);
-      this.deps.events.emitDetached({
-        type: "sidebarOpen",
-        tab: "notes",
-        selectorReferenceRouting: routing,
-        initEditor: {
-          "memex-reference": {
-            contentId: selector.id,
+      yield* attempt(() => {
+        globalLogic.addContentEntitiesToCache([selector]);
+        this.deps.events.emitDetached({
+          type: "sidebarOpen",
+          tab: "notes",
+          selectorReferenceRouting: routing,
+          initEditor: {
+            "memex-reference": {
+              contentId: selector.id,
+            },
           },
-        },
+        });
       });
-    } catch (error) {
-      this.showError(
-        "red",
-        "Failed to add video timestamp: " + (error as Error).message,
-      );
-    }
+    });
   }
 
   private showError(errorCategory: "yellow" | "red", message: string) {

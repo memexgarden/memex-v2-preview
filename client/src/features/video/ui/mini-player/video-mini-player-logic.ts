@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { GlobalUIReader } from "@/features/global-ui-state/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
@@ -139,12 +141,10 @@ export class VideoMiniPlayerLogic extends Logic<
     this.deps.globalReader.hideFullScreenOverlay();
   };
 
-  addCurrentTimestampToLastActiveEditorForPlayer = async () => {
-    await this.addCurrentTimestampToLastActiveEditor(
-      this.state.player?.getCurrentTime?.(),
-      this.getPlayerMetadata(),
+  addCurrentTimestampToLastActiveEditorForPlayer = (): Promise<void> =>
+    this.executeTask("addTimestamp", () =>
+      this.addCurrentTimestampEffect(this.signal),
     );
-  };
 
   openTranscriptForPlayer = () => {
     this.openTranscript(this.getPlayerMetadata());
@@ -154,27 +154,37 @@ export class VideoMiniPlayerLogic extends Logic<
     this.openNotes(this.getPlayerMetadata());
   };
 
-  addCurrentTimestampToLastActiveEditor = async (
-    currentTime: number | undefined,
-    metadata?: VideoMiniPlayerVideoMetadata,
-  ) => {
-    if (currentTime == null || Number.isNaN(currentTime)) {
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not read the current video timestamp.",
+  private addCurrentTimestampEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { currentTime, metadata } = yield* Effect.try({
+        try: () => ({
+          currentTime: this.state.player?.getCurrentTime?.(),
+          metadata: this.getPlayerMetadata(),
+        }),
+        catch: (error) => error,
       });
-      return;
-    }
+      if (signal.aborted) return;
+      if (currentTime == null || Number.isNaN(currentTime)) {
+        this.currentInputs.events.emitDetached({
+          type: "showError",
+          errorCategory: "yellow",
+          message: "Could not read the current video timestamp.",
+        });
+        return;
+      }
 
-    const signal = this.signal;
-    const addTimestamp = (async () => {
-      const selector = await this.createTimestampSelector({
+      const selector = yield* this.createTimestampSelector({
         startTime: currentTime,
         metadata,
-        signal,
       });
-      if (!selector || signal.aborted) return;
+      if (signal.aborted) return;
+      yield* Effect.try({
+        try: () => this.deps.globalReader.addContentEntitiesToCache([selector]),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
       this.currentInputs.events.emitDetached({
         type: "editorCommandRequested",
         target: "editor",
@@ -192,12 +202,39 @@ export class VideoMiniPlayerLogic extends Logic<
           },
         ],
       });
-    })();
-    await this.executeTask("addTimestamp", async () => {
-      await addTimestamp;
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          this.reportFailure({
+            error,
+            context: "video-mini-player:add-timestamp",
+            message: "Could not add the video timestamp.",
+          }),
+        ),
+      ),
+    );
+  }
+
+  private reportFailure({
+    error,
+    context,
+    message,
+  }: {
+    error: unknown;
+    context: string;
+    message: string;
+  }): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context, errorClass: "red" },
     });
-    await addTimestamp;
-  };
+    this.currentInputs.events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message,
+    });
+  }
 
   openTranscript = (metadata?: VideoMiniPlayerVideoMetadata) => {
     this.currentInputs.events.emitDetached({
@@ -221,45 +258,57 @@ export class VideoMiniPlayerLogic extends Logic<
     });
   };
 
-  private async createTimestampSelector(params: {
+  private createTimestampSelector({
+    startTime,
+    metadata,
+  }: {
     startTime: number;
     metadata?: VideoMiniPlayerVideoMetadata;
-    signal: AbortSignal;
-  }): Promise<(SelectorEntity & { unsaved: true }) | undefined> {
-    const { startTime, metadata, signal } = params;
-    const youtubeId = this.currentInputs.youtubeId;
-    const videoEntity = this.cacheVideoLocally(metadata);
-    const userId = this.deps.globalReader.state.user?.id;
-    if (!userId) {
-      throw new Error(
-        "User must be authenticated to create video timestamp selectors",
-      );
-    }
+  }): Effect.Effect<SelectorEntity & { unsaved: true }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const youtubeId = this.currentInputs.youtubeId;
+      const { videoEntity, userId, color } = yield* Effect.try({
+        try: () => ({
+          videoEntity: this.cacheVideoLocally(metadata),
+          userId: this.deps.globalReader.state.user?.id,
+          color: this.deps.globalReader.getDefaultHighlightColor() ?? 1,
+        }),
+        catch: (error) => error,
+      });
+      if (!userId) {
+        return yield* Effect.fail(
+          new Error(
+            "User must be authenticated to create video timestamp selectors",
+          ),
+        );
+      }
 
-    const color = this.deps.globalReader.getDefaultHighlightColor() ?? 1;
-    const selectorId = await mapUserTimedSelectorContentIdDeterministic({
-      externalId: youtubeId,
-      selectorType: "media_range",
-      startTime,
+      const selectorId = yield* Effect.tryPromise({
+        try: () =>
+          mapUserTimedSelectorContentIdDeterministic({
+            externalId: youtubeId,
+            selectorType: "media_range",
+            startTime,
+          }),
+        catch: (error) => error,
+      });
+      const now = Date.now();
+      const selector: SelectorEntity & { unsaved: true } = {
+        id: selectorId,
+        type: "selector",
+        selector_type: "media_range",
+        target_id: videoEntity.id,
+        external_id: youtubeId,
+        start_time: startTime,
+        color,
+        text: "",
+        created_at: now,
+        updated_at: now,
+        unsaved: true,
+      };
+
+      return selector;
     });
-    if (signal.aborted) return;
-    const now = Date.now();
-    const selector: SelectorEntity & { unsaved: true } = {
-      id: selectorId,
-      type: "selector",
-      selector_type: "media_range",
-      target_id: videoEntity.id,
-      external_id: youtubeId,
-      start_time: startTime,
-      color,
-      text: "",
-      created_at: now,
-      updated_at: now,
-      unsaved: true,
-    };
-
-    this.deps.globalReader.addContentEntitiesToCache([selector]);
-    return selector;
   }
 
   private cacheVideoLocally(
@@ -319,50 +368,55 @@ export class VideoMiniPlayerLogic extends Logic<
     const element = this.playerRef.current;
     if (signal.aborted || element == null) return;
 
-    const { youtubeId, startTime } = this.currentInputs;
-    try {
-      const player =
-        await this.deps.services.video.createYoutubeIframeApiPlayer({
-          element,
-          signal,
-          options: {
-            height: "100%",
-            width: "100%",
-            videoId: youtubeId,
-            playerVars: {
-              autoplay: 1,
-              start: Math.floor(startTime ?? 0),
-            },
-            events: {
-              onReady: ({ target }) => {
-                if (!signal.aborted) {
-                  this.handlePlayerReady(target, youtubeId);
-                }
-              },
-            },
-          },
-        });
-      if (signal.aborted) {
-        player.destroy();
-        return;
-      }
-      this.internalPlayer = player;
-    } catch (error) {
-      if (signal.aborted) return;
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "video-mini-player:load-player",
-          errorClass: "red",
-        },
-      });
-      this.currentInputs.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
+    const outcome = await runTask({
+      name: "loadPlayer",
+      signal,
+      deps: this.deps,
+      task: () => this.createPlayer(element, signal),
+    });
+    if (outcome.kind === "error" || outcome.kind === "defect") {
+      this.reportFailure({
+        error: outcome.error,
+        context: "video-mini-player:load-player",
         message: "Could not load the YouTube player.",
       });
     }
+  }
+
+  private createPlayer(
+    element: HTMLDivElement,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
+    const { youtubeId, startTime } = this.currentInputs;
+    return Effect.tryPromise({
+      try: async () => {
+        const player =
+          await this.deps.services.video.createYoutubeIframeApiPlayer({
+            element,
+            signal,
+            options: {
+              height: "100%",
+              width: "100%",
+              videoId: youtubeId,
+              playerVars: {
+                autoplay: 1,
+                start: Math.floor(startTime ?? 0),
+              },
+              events: {
+                onReady: ({ target }) => {
+                  if (!signal.aborted) {
+                    this.handlePlayerReady(target, youtubeId);
+                  }
+                },
+              },
+            },
+          });
+        // A closed Logic no longer owns a late player.
+        if (signal.aborted) player.destroy();
+        else this.internalPlayer = player;
+      },
+      catch: (error) => error,
+    });
   }
 
   private handlePlayerReady(

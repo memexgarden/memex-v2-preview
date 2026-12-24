@@ -343,9 +343,7 @@ function savePostEffect(
   }).pipe(
     Effect.tapError((error) =>
       Effect.sync(() => {
-        if (signal.aborted) {
-          return;
-        }
+        // The save finishes after the reader closes, so report it also then.
         errorHandling.events.emitDetached({
           type: "captureError",
           error,
@@ -354,7 +352,7 @@ function savePostEffect(
             errorClass: "red",
           },
         });
-        if (!isFailureShownInPanel()) {
+        if (!signal.aborted && !isFailureShownInPanel()) {
           getEvents().emitDetached({
             type: "showError",
             errorCategory: "red",
