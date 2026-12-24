@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createTestBackend } from "../../../core/tests/api";
-import { resolveTestStack } from "../../../core/tests/index";
 import { PostgresWorkOwnershipService } from "../../../core/services/postgres-work-ownership-service";
 import { RequestCancelledError } from "../../../core/utils/boundary-effect";
 import {
@@ -52,7 +51,7 @@ async function setUpSweep(answers: Record<string, unknown>) {
     connection: { auth_mode: "own_keys" },
     answers,
   });
-  const { databaseUrl } = await resolveTestStack();
+  const { databaseUrl } = world;
   const connection = { url: databaseUrl };
   const lock = new BackgroundWorkerLockService({
     createClient: () => new Client({ connectionString: connection.url }),
@@ -145,7 +144,7 @@ async function setUpImport() {
       },
     },
   });
-  const { databaseUrl } = await resolveTestStack();
+  const { databaseUrl } = world;
   const { reports, sentry } = recordReports();
   /** Each runner has a database session of its own, as each process has. */
   const createRunner = () => {

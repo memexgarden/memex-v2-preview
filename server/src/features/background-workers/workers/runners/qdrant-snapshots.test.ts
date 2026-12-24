@@ -1,3 +1,4 @@
+import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../../auto-tagging/testing/test-ai-prompt-rules";
 import { createTestBackend } from "../../../core/tests/api";
@@ -8,19 +9,17 @@ const MINUTE = 60_000;
 
 /**
  * The runner on the real database and Logic, with snapshots kept once a minute.
- * Qdrant is an outside service: reads go to the test server, snapshots stay
- * here, and nothing changes the collection that other tests use.
+ * Qdrant is an outside service, so its answers come from the test. A real
+ * snapshot would also hold the collections that other tests use.
  */
 async function setUp({ beforeAnswer }: { beforeAnswer?: () => Promise<void> }) {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
   pointBackendCodeAtNamespace(backend);
-  vi.stubEnv("QDRANT_SNAPSHOTS_ENABLED", "true");
-  vi.stubEnv("QDRANT_SNAPSHOT_INTERVAL_MS", String(MINUTE));
-  vi.stubEnv("QDRANT_SNAPSHOT_RETENTION", "1");
-  onTestFinished(() => void vi.unstubAllEnvs());
-  const log = vi.spyOn(console, "info").mockImplementation(() => {});
-  onTestFinished(() => log.mockRestore());
+  const logLines = installExpectedConsoleCallTracker([
+    { method: "info", messageIncludes: "[qdrant-search-snapshots]" },
+  ]);
+  onTestFinished(() => logLines.restore());
 
   const snapshot = (name: string, ageMs: number) => ({
     name,
@@ -41,29 +40,36 @@ async function setUp({ beforeAnswer }: { beforeAnswer?: () => Promise<void> }) {
     snapshots = [...snapshots, created];
     return created;
   };
-  const realFetch = globalThis.fetch;
-  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (!url.startsWith(backend.stack.qdrantUrl)) return realFetch(input, init);
-    await beforeAnswer?.();
-    const method = init?.method ?? "GET";
-    const { pathname } = new URL(url);
-    if (pathname.includes("/snapshots")) {
-      return Response.json({
-        status: "ok",
-        result: answerSnapshots(method, pathname),
-      });
-    }
-    if (method === "GET") return realFetch(input, init);
-    return Response.json({
-      status: "ok",
-      result: method === "PATCH" ? true : { status: "completed" },
+  const collections = new Map<string, unknown>();
+  const answerRequest = (method: string, path: string, body: unknown) => {
+    if (path.includes("/snapshots")) return answerSnapshots(method, path);
+    if (path.endsWith("/exists")) return { exists: false };
+    if (method === "GET") return collections.get(path);
+    if (path.endsWith("/index")) return { status: "completed" };
+    const created = body as Record<string, unknown>;
+    collections.set(path, {
+      status: "green",
+      config: { ...created, params: created },
+      payload_schema: {},
     });
-  });
-  onTestFinished(() => void vi.unstubAllGlobals());
+    return true;
+  };
+  const fetchQdrant: typeof fetch = async (input, init) => {
+    await beforeAnswer?.();
+    const { pathname } = new URL(String(input));
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const result = answerRequest(init?.method ?? "GET", pathname, body);
+    return Response.json({ status: "ok", result });
+  };
 
   const outcomes: unknown[] = [];
   const runner = createQdrantSearchSyncRunner({
+    env: {
+      QDRANT_SNAPSHOTS_ENABLED: "true",
+      QDRANT_SNAPSHOT_INTERVAL_MS: String(MINUTE),
+      QDRANT_SNAPSHOT_RETENTION: "1",
+    },
+    fetch: fetchQdrant,
     activity: {
       beginWorkCheck: (name) => (outcome) => {
         if (name.endsWith(":snapshots")) outcomes.push(outcome);

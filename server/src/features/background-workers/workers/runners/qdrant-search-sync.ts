@@ -31,7 +31,13 @@ function parseOptionalNumber(value: unknown): number | undefined {
 
 export function createQdrantSearchSyncRunner({
   activity,
-}: BackgroundWorkerRunnerOptions = {}) {
+  env = process.env,
+  fetch: fetchQdrant,
+}: BackgroundWorkerRunnerOptions & {
+  /** The settings of the sync and its snapshots. */
+  env?: NodeJS.ProcessEnv;
+  fetch?: typeof fetch;
+} = {}) {
   const db = createWorkerDatabaseClient();
   const endpoint = required("QDRANT_URL");
   const apiKey = required("QDRANT_API_KEY");
@@ -56,6 +62,7 @@ export function createQdrantSearchSyncRunner({
         apiKey,
         collection: required("QDRANT_COLLECTION"),
         timeoutMs: 120_000,
+        fetch: fetchQdrant,
       }),
     },
   });
@@ -65,14 +72,15 @@ export function createQdrantSearchSyncRunner({
       endpoint,
       apiKey,
       collection:
-        process.env.QDRANT_NAMED_ENTITIES_COLLECTION?.trim() ||
+        env.QDRANT_NAMED_ENTITIES_COLLECTION?.trim() ||
         DEFAULT_QDRANT_NAMED_ENTITIES_COLLECTION,
       timeoutMs: 120_000,
+      fetchImpl: fetchQdrant,
     }),
     captureBackendSentryException,
   });
-  const batchSize = Number(process.env.QDRANT_SYNC_BATCH_SIZE ?? 10);
-  const concurrency = Number(process.env.QDRANT_SYNC_CONCURRENCY ?? 10);
+  const batchSize = Number(env.QDRANT_SYNC_BATCH_SIZE ?? 10);
+  const concurrency = Number(env.QDRANT_SYNC_CONCURRENCY ?? 10);
   if (
     !Number.isInteger(batchSize) ||
     batchSize < 1 ||
@@ -85,11 +93,11 @@ export function createQdrantSearchSyncRunner({
       "QDRANT_SYNC_BATCH_SIZE and QDRANT_SYNC_CONCURRENCY must be 1-100",
     );
   }
-  const snapshotsEnabled = process.env.QDRANT_SNAPSHOTS_ENABLED === "true";
+  const snapshotsEnabled = env.QDRANT_SNAPSHOTS_ENABLED === "true";
   const snapshotIntervalMs = Number(
-    process.env.QDRANT_SNAPSHOT_INTERVAL_MS ?? 86_400_000,
+    env.QDRANT_SNAPSHOT_INTERVAL_MS ?? 86_400_000,
   );
-  const snapshotRetention = Number(process.env.QDRANT_SNAPSHOT_RETENTION ?? 7);
+  const snapshotRetention = Number(env.QDRANT_SNAPSHOT_RETENTION ?? 7);
   if (
     !Number.isFinite(snapshotIntervalMs) ||
     snapshotIntervalMs < 60_000 ||

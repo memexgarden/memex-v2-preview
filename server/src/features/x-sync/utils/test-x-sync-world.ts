@@ -398,6 +398,7 @@ export async function createXSyncWorld({
     },
     /** The Logic itself, for a caller that runs its Effects. */
     syncLogic: logic,
+    databaseUrl: backend.stack.databaseUrl,
     save,
     batches,
     /** The X IDs of each saved batch, in the order of the save. */
