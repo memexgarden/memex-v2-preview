@@ -424,7 +424,8 @@ export class AddCreditsLogic extends Logic<
   }
 
   // Rule W: the user bought these credits, so the new balance is stored also
-  // when the view closes during the read.
+  // when the view closes during the read. Only the wait for the store ends with
+  // the view. From then on the global Logic takes care of the purchase.
   private mobilePurchaseEffect(): Effect.Effect<void, unknown> {
     const signal = this.signal;
     const buyerId = this.accountId;
@@ -434,19 +435,33 @@ export class AddCreditsLogic extends Logic<
         "add-credits-mobile-purchase-sync",
         "Your purchase went through, but we could not load your new credits. They will appear shortly.",
       );
-    return Effect.uninterruptible(
+    return Effect.uninterruptibleMask((restore) =>
       Effect.gen({ self: this }, function* () {
         this.setState({ step: "waiting", waitingFor: "payment" });
         const previousMicros = this.shownBalanceMicros;
-        const result = yield* Effect.tryPromise({
-          try: () =>
-            this.deps.globalLogic.requestUpgradeFlow({
-              source: UPGRADE_SOURCE,
-              showResultOverlay: false,
-            }),
-          catch: (error) => error,
-        });
+        const result = yield* restore(
+          Effect.tryPromise({
+            try: (viewSignal) =>
+              this.deps.globalLogic.requestUpgradeFlow({
+                source: UPGRADE_SOURCE,
+                showResultOverlay: false,
+                signal: viewSignal,
+              }),
+            catch: (error) => error,
+          }),
+        );
         if (signal.aborted) return;
+        // The account that signed in later does not see how the purchase ended.
+        if (this.accountId !== buyerId) {
+          if (result.status === "error") {
+            this.captureError(
+              new Error(result.error ?? "The purchase did not complete"),
+              "add-credits-mobile-purchase",
+            );
+          }
+          this.setState({ step: "packs" });
+          return;
+        }
         if (result.status === "cancelled") {
           this.setState({ step: "packs" });
           return;
