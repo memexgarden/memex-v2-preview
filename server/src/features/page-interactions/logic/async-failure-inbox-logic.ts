@@ -64,7 +64,6 @@ export class AsyncFailureInboxLogic extends Logic<
     });
   }
 
-  /** The type and the address of an item, or null for an item without an address. */
   private resolveAddress(params: FailureInboxTarget) {
     return this.resolveEntity(params).pipe(
       Effect.flatMap((entity) =>

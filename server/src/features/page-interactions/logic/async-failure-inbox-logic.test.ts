@@ -6,7 +6,6 @@ import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import type { BackendSentryServiceInterface } from "../../error-handling/types";
 
-/** The inbox of the server with one stored page. */
 async function createInbox({ failDelete = false } = {}) {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
