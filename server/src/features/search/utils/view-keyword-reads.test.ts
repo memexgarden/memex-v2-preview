@@ -1,7 +1,9 @@
 import { DEFAULT_SEARCH_FILTERS } from "@app/common/features/search/utils/search-constants";
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
+import type { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import annaKarenina from "../../books/services/testing/fixtures/openlibrary-query-anna-karenina.json";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
@@ -193,39 +195,64 @@ it("reads a library and its tags over all pages and tag batches", async () => {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
   const user = await backend.createUser();
-  // One more than a page of rows and one more than a batch of tags.
-  const contentIds = Array.from({ length: 1_001 }, () => crypto.randomUUID());
-  const tagIds = Array.from({ length: 51 }, () => crypto.randomUUID());
+  // The recorded answer lists 1,337 editions and 108 subjects. A page of rows
+  // holds 1,000 and a batch of tags holds 50.
+  const subjects = [
+    ...new Set(annaKarenina.docs.flatMap(({ subject = [] }) => subject)),
+  ];
+  const tags = subjects.map((name) => ({ id: crypto.randomUUID(), name }));
+  const editions = annaKarenina.docs.flatMap(
+    ({ title, edition_key, subject }) =>
+      edition_key.map((edition) => ({
+        id: crypto.randomUUID(),
+        metadata: { title, edition },
+        tagId: tags.find(({ name }) => name === subject?.[0])?.id,
+      })),
+  );
   await backend.db.query(
     `insert into public.content_entities (id, type, user_id, metadata)
-     select unnest($1::uuid[]), 'web', $2, '{}'::jsonb`,
-    [contentIds, user.id],
+     select id, 'book', $2, metadata
+       from jsonb_to_recordset($1::jsonb) as edition (id uuid, metadata jsonb)`,
+    [JSON.stringify(editions), user.id],
   );
   await backend.db.query(
     `insert into public.user_content_entities (user_id, content_id)
-     select $2, unnest($1::uuid[]) on conflict do nothing`,
-    [contentIds, user.id],
+     select $2, id from jsonb_to_recordset($1::jsonb) as edition (id uuid)
+     on conflict do nothing`,
+    [JSON.stringify(editions), user.id],
   );
   await backend.db.query(
     `insert into public.user_tags (id, user_id, name)
-     select id, $2, id::text from unnest($1::uuid[]) as id`,
-    [tagIds, user.id],
+     select id, $2, name
+       from jsonb_to_recordset($1::jsonb) as tag (id uuid, name text)`,
+    [JSON.stringify(tags), user.id],
   );
   await backend.db.query(
     `insert into public.user_content_entity_tags
        (user_id, content_entity_id, tag_id)
-     select $1, content_id, ($3::uuid[])[case when position = 1 then 51 else 1 end]
-       from unnest($2::uuid[]) with ordinality as page (content_id, position)`,
-    [user.id, contentIds, tagIds],
+     select $2, id, "tagId"
+       from jsonb_to_recordset($1::jsonb) as edition (id uuid, "tagId" uuid)
+      where "tagId" is not null`,
+    [JSON.stringify(editions), user.id],
   );
 
   const storage = new SearchViewKeywordsStorage({ db: backend.serviceClient });
-  const library = await runBoundaryEffect(
-    storage.listUserLibraryContentIds(user.id),
+  const editionById = new Map<string, string>(
+    editions.map(({ id, metadata }) => [id, metadata.edition]),
   );
-  expect(library.toSorted()).toEqual(contentIds.toSorted());
-  const tagged = await runBoundaryEffect(
-    storage.listContentIdsByPositiveTagIds(tagIds),
+  const editionsOf = async (read: Effect.Effect<string[], unknown>) =>
+    (await runBoundaryEffect(read)).map((id) => editionById.get(id)).sort();
+
+  expect(await editionsOf(storage.listUserLibraryContentIds(user.id))).toEqual(
+    annaKarenina.docs.flatMap(({ edition_key }) => edition_key).sort(),
   );
-  expect(tagged.toSorted()).toEqual(contentIds.toSorted());
+  expect(
+    await editionsOf(
+      storage.listContentIdsByPositiveTagIds(tags.map(({ id }) => id)),
+    ),
+  ).toEqual(
+    annaKarenina.docs
+      .flatMap(({ edition_key, subject }) => (subject ? edition_key : []))
+      .sort(),
+  );
 });
