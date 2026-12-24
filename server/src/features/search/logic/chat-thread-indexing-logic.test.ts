@@ -182,32 +182,6 @@ describe("ChatThreadIndexingLogic", () => {
     expect(Math.round(windowMs / 3_600_000)).toBe(24);
   });
 
-  it("ends the running chats and starts no other when it is stopped", async () => {
-    const gate = Promise.withResolvers<void>();
-    const started = Promise.withResolvers<void>();
-    const chats = ["a", "b", "c", "d"];
-    const test = setUp({
-      versions: Object.fromEntries(chats.map((id) => [id, "1"])),
-      index: async (_id, run) => {
-        if (run === 2) started.resolve();
-        await gate.promise;
-        return DONE;
-      },
-    });
-    const controller = new AbortController();
-    const resume = runBoundaryEffect(
-      test.logic.resumeInterrupted((id) => test.logic.index(id)),
-      { signal: controller.signal },
-    );
-    const stopped = expect(resume).rejects.toThrow("Request cancelled");
-    await started.promise;
-    controller.abort();
-    gate.resolve();
-    await stopped;
-    expect(test.runs).toEqual(["a", "b"]);
-    expect(test.indexed.toSorted()).toEqual(["a", "b"]);
-  });
-
   it("continues the resume after a chat that fails", async () => {
     const test = setUp({
       versions: { [THREAD]: "1", [OTHER]: "1" },

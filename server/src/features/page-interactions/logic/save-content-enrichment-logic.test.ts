@@ -1,15 +1,24 @@
 /**
  * The enrichment of an accepted save when a write to its processing request
- * fails. Logic, Storage and the database are real. The only double is the call
- * to the enrich-content function, which does the paid work.
+ * or the indexing after it fails. Logic, Storage and the database are real. The
+ * only double is the call to the enrich-content function, which does the paid
+ * work. The last test makes the real call and only counts it.
  */
+import { loadFacebookPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
+import type {
+  EnrichContentInput,
+  EnrichContentOutput,
+} from "@app/common/features/cloud-functions/services/types";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import { enrichContent } from "../../content-enrichment/handlers/enrich-content";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { indexContent } from "../../search/handlers/index-content";
 
 let backend: TestBackend;
 
@@ -22,15 +31,19 @@ afterAll(() => backend.close());
 
 type RequestWrite = Record<string, unknown>;
 
-/** A saved web page whose request waits for its enrichment. */
-async function setup(failWrite: (write: RequestWrite) => boolean) {
+/** Saved content whose request waits for its enrichment. */
+async function setup(
+  failWrite: (write: RequestWrite) => boolean,
+  content: { type: string; metadata: object } = { type: "web", metadata: {} },
+  failedPath?: string,
+) {
   const user = await backend.createUser({ initialize: false });
-  const content = await backend.db.query<{ id: string }>(
-    `insert into public.content_entities (type, user_id, external_id)
-     values ('web', $1, $2) returning id`,
-    [user.id, crypto.randomUUID()],
+  const saved = await backend.db.query<{ id: string }>(
+    `insert into public.content_entities (type, user_id, external_id, metadata)
+     values ($1, $2, gen_random_uuid(), $3::jsonb) returning id`,
+    [content.type, user.id, JSON.stringify(content.metadata)],
   );
-  const contentEntityId = content.rows[0]!.id;
+  const contentEntityId = saved.rows[0]!.id;
   const request = await backend.db.query<{ id: string }>(
     `insert into public.content_processing_requests
        (user_id, content_entity_id, original_payload, current_stage,
@@ -40,13 +53,17 @@ async function setup(failWrite: (write: RequestWrite) => boolean) {
   );
   const processingRequestId = request.rows[0]!.id;
 
-  const { pageInteractionsRuntimeWorkflow } = setupDatabaseDeps({
-    services: {
-      ...createTestBackendServices(),
-      logger: new MemoryLoggerService(),
-    },
+  const services = {
+    ...createTestBackendServices(),
+    logger: new MemoryLoggerService(),
+  };
+  const context = setupDatabaseDeps({
+    services,
     fetch: async (input, init) => {
       const sent = new Request(input, init);
+      if (failedPath && sent.url.includes(failedPath)) {
+        return Response.json({ message: "connection lost" }, { status: 500 });
+      }
       const isRequestWrite =
         sent.url.includes("/rpc/memex_update_content_processing_request") ||
         (sent.method === "PATCH" &&
@@ -68,26 +85,41 @@ async function setup(failWrite: (write: RequestWrite) => boolean) {
   const provider = {
     calls: 0,
     /** The answer to each call; the last one repeats. */
-    answers: [async () => enriched] as (() => Promise<EnrichContentOutput>)[],
+    answers: [async () => enriched] as ((
+      payload: EnrichContentInput,
+    ) => Promise<EnrichContentOutput>)[],
+  };
+  const deps: FunctionHandlerDeps = {
+    ...context,
+    userId: user.id,
+    isServiceRequest: true,
+    request: new Request(backend.stack.apiUrl),
+    getApiUrl: () => backend.stack.apiUrl,
   };
 
   return {
+    deps,
     enriched,
     provider,
-    processingRequestId,
-    enrich: (options: { bestEffort: boolean; waitForIndexing?: boolean }) =>
-      pageInteractionsRuntimeWorkflow.enrichment.invokeEnrichContentFunction({
-        ...options,
-        invokeEnrichment: () => {
-          const answer = provider.answers[provider.calls];
-          provider.calls += 1;
-          return (answer ?? provider.answers.at(-1)!)();
+    enrich: (options: {
+      bestEffort: boolean;
+      waitForIndexing?: boolean;
+      skipBilling?: boolean;
+    }) =>
+      context.pageInteractionsRuntimeWorkflow.enrichment.invokeEnrichContentFunction(
+        {
+          ...options,
+          invokeEnrichment: (payload) => {
+            const answer = provider.answers[provider.calls];
+            provider.calls += 1;
+            return (answer ?? provider.answers.at(-1)!)(payload);
+          },
+          contentEntityId,
+          contentType: content.type,
+          reason: "insert",
+          processingRequestId,
         },
-        contentEntityId,
-        contentType: "web",
-        reason: "insert",
-        processingRequestId,
-      }),
+      ),
     async readRequest() {
       const { rows } = await backend.db.query(
         `select current_stage, overall_status, enrichment_status,
@@ -181,29 +213,44 @@ it("still tries a failed enrichment three times", async () => {
 }, 60_000);
 
 it("does not repeat a finished enrichment when the indexing after it failed", async () => {
-  const save = await setup(() => false);
-  save.provider.answers = [
-    async () => {
-      await backend.db.query(
-        `update public.content_processing_requests
-         set current_stage = 'indexing', overall_status = 'failed',
-             indexing_status = 'failed', last_error_stage = 'indexing',
-             last_error_message = 'vector store is away' where id = $1`,
-        [save.processingRequestId],
-      );
-      throw new Error("vector store is away");
+  const post = loadFacebookPostFixture();
+  const content = {
+    type: "facebook",
+    metadata: {
+      text: post.expected.text,
+      post_id: post.expected.postId,
+      media: post.expected.imageUrls.map((url) => ({
+        type: "image",
+        original_url: url,
+        description: post.derived.imageDescriptionsByUrl[url],
+      })),
     },
+  };
+  const save = await setup(
+    () => false,
+    content,
+    "/persist_content_index_chunk_batch",
+  );
+  const { deps } = save;
+  deps.invokeFunction = ((_name: string, payload: never) =>
+    indexContent(payload, deps)) as never;
+  save.provider.answers = [
+    (payload) => runBoundaryEffect(enrichContent(payload, deps)),
   ];
 
   await expect(
-    save.enrich({ bestEffort: false, waitForIndexing: true }),
-  ).rejects.toThrow("vector store is away");
+    save.enrich({
+      bestEffort: false,
+      waitForIndexing: true,
+      skipBilling: true,
+    }),
+  ).rejects.toMatchObject({ message: "connection lost" });
 
   expect(save.provider.calls).toBe(1);
   expect(await save.readRequest()).toMatchObject({
     current_stage: "indexing",
     overall_status: "failed",
     last_error_stage: "indexing",
-    last_error_message: "vector store is away",
+    last_error_message: "connection lost",
   });
 }, 60_000);
