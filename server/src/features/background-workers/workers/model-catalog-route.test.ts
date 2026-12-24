@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { HttpModelCatalogWorkerService } from "../../ai-model-catalog/services/http-model-catalog-worker-service";
 import type { ModelCatalogRefreshParams } from "../../ai-model-catalog/types";
+import { attempt } from "../../core/utils/attempt";
 import { createModelCatalogRefreshRoute } from "./model-catalog-route";
 import {
   listen,
@@ -19,9 +20,16 @@ async function setup(
   ) => Promise<{ acquired: boolean }>,
 ) {
   const captureException = vi.fn(async () => {});
+  const lifetime = new AbortController();
+  const refreshSignals: AbortSignal[] = [];
   const route = createModelCatalogRefreshRoute({
     captureException,
-    loadRefresh: async () => refresh,
+    signal: lifetime.signal,
+    loadRefresh: async () => (params) =>
+      attempt((signal) => {
+        refreshSignals.push(signal);
+        return refresh(params);
+      }),
   });
   let requests = 0;
   const origin = await listen(
@@ -38,6 +46,8 @@ async function setup(
   return {
     origin,
     captureException,
+    refreshSignals,
+    stop: () => lifetime.abort(),
     requestCount: () => requests,
     refresh: () => Effect.runPromise(service.refresh({ userId: "user-1" })),
     refreshClasses: () =>
@@ -97,6 +107,24 @@ describe("model catalog refresh route", () => {
     expect(captureException).toHaveBeenCalledWith(failure, {
       context: "background-workers.model-catalog-refresh",
     });
+  });
+
+  it("ends a refresh and answers 503 when the workers stop", async () => {
+    const work = vi.fn(() => new Promise<never>(() => {}));
+    const { origin, stop, refreshSignals, captureException } =
+      await setup(work);
+    const request = { token: RUN_TOKEN, body: '{"userId":"user-1"}' };
+    const answer = post(origin, request);
+    await vi.waitFor(() => expect(work).toHaveBeenCalledTimes(1));
+
+    stop();
+
+    // The caller tries again after a 503 and so reaches the next process.
+    expect((await answer).status).toBe(503);
+    expect(refreshSignals.map((signal) => signal.aborted)).toEqual([true]);
+    expect((await post(origin, request)).status).toBe(503);
+    expect(work).toHaveBeenCalledTimes(1);
+    expect(captureException).not.toHaveBeenCalled();
   });
 
   it("refuses a call without the worker token or a user", async () => {

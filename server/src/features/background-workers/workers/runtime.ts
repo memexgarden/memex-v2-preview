@@ -113,8 +113,10 @@ export async function startBackgroundWorkersRuntime(
   installBackgroundWorkerProcessErrorHandlers({ captureException });
   const handleTranscriptionRequest = await loadTranscriptionHandler();
   const imageRenderLogic = createImageRenderLogic();
+  const lifetime = new AbortController();
   const handleModelCatalogRefresh = createModelCatalogRefreshRoute({
     captureException,
+    signal: lifetime.signal,
   });
   const availableRunnerNames = getAvailableBackgroundRunnerNames();
   const enabledRunnerNames = parseEnabledRunnerNames();
@@ -141,7 +143,6 @@ export async function startBackgroundWorkersRuntime(
   let stopping = false;
   let shutdownPromise: Promise<void> | null = null;
   let startup: Promise<void> | null = null;
-  const startupLifetime = new AbortController();
   const processLock = Scope.makeUnsafe();
 
   const idleSleepMinutes = parseIdleSleepMinutes(
@@ -450,7 +451,7 @@ export async function startBackgroundWorkersRuntime(
   const shutdown = (signal: string): Promise<void> => {
     stopping = true;
     idleSleep.stop();
-    startupLifetime.abort();
+    lifetime.abort();
     shutdownPromise ??= runBoundaryEffect(stopRuntime(signal)).catch(
       (error) => {
         backendLogger.error("[background-workers] runtime stop failed", {
@@ -555,7 +556,7 @@ export async function startBackgroundWorkersRuntime(
 
   idleSleep.start();
   startup = runBoundaryEffect(startRunners, {
-    signal: startupLifetime.signal,
+    signal: lifetime.signal,
   }).catch((error) => {
     if (!isWorkerStop(error)) throw error;
   });
