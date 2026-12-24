@@ -15,6 +15,7 @@ import {
 import {
   saveSelectorWorkflow,
   updateSelectorWorkflow,
+  type SelectorPersistence,
 } from "../utils/selector-workflows";
 import { saveUserLibraryEntryWorkflow } from "../utils/user-library-workflows";
 import type {
@@ -379,68 +380,20 @@ export class PageInteractionsLogic extends Logic<
   saveSelector = async (params: {
     userId: string;
     selector: SelectorEntity;
-  }): Promise<void> => {
-    const userId = assertAuthenticatedUserId(params.userId);
-    await saveSelectorWorkflow({
-      selector: params.selector,
-      userId,
-      metadata: this.deps.storage.selectorToMetadata(params.selector),
-      persistence: {
-        upsertSelector: (input) =>
-          this.deps.storage.upsertSelectorRecord(input),
-        updateSelector: (input) =>
-          this.deps.storage.updateSelectorRecord(input),
-        setUserSelectorColor: (input) =>
-          this.deps.storage.setUserSelectorColor(input),
-        saveUserLibraryEntry: async (input) => {
-          await this.saveUserLibraryEntry({
-            userId: input.userId,
-            contentEntityId: input.contentEntityId,
-            userLibraryId: input.userLibraryId,
-          });
-        },
-        deleteOutgoingRelationships: (selectorId) =>
-          this.deps.storage.deleteSelectorOutgoingRelationships(selectorId),
-        resolveContentEntityIdForUser: (input) =>
-          this.deps.storage.resolveContentEntityIdForUser(input),
-        writeTargetRelationship: (input) =>
-          this.deps.storage.writeSelectorTargetRelationship(input),
-      },
-    });
-  };
+  }): Promise<void> =>
+    runBoundaryEffect(
+      Effect.suspend(() => saveSelectorWorkflow(this.selectorWorkflow(params))),
+    );
 
   updateSelector = async (params: {
     userId: string;
     selector: SelectorEntity;
-  }): Promise<void> => {
-    const userId = assertAuthenticatedUserId(params.userId);
-    await updateSelectorWorkflow({
-      selector: params.selector,
-      userId,
-      metadata: this.deps.storage.selectorToMetadata(params.selector),
-      persistence: {
-        upsertSelector: (input) =>
-          this.deps.storage.upsertSelectorRecord(input),
-        updateSelector: (input) =>
-          this.deps.storage.updateSelectorRecord(input),
-        setUserSelectorColor: (input) =>
-          this.deps.storage.setUserSelectorColor(input),
-        saveUserLibraryEntry: async (input) => {
-          await this.saveUserLibraryEntry({
-            userId: input.userId,
-            contentEntityId: input.contentEntityId,
-            userLibraryId: input.userLibraryId,
-          });
-        },
-        deleteOutgoingRelationships: (selectorId) =>
-          this.deps.storage.deleteSelectorOutgoingRelationships(selectorId),
-        resolveContentEntityIdForUser: (input) =>
-          this.deps.storage.resolveContentEntityIdForUser(input),
-        writeTargetRelationship: (input) =>
-          this.deps.storage.writeSelectorTargetRelationship(input),
-      },
-    });
-  };
+  }): Promise<void> =>
+    runBoundaryEffect(
+      Effect.suspend(() =>
+        updateSelectorWorkflow(this.selectorWorkflow(params)),
+      ),
+    );
 
   patchContentEntityMetadata = async (params: {
     contentEntityId: string;
@@ -537,6 +490,33 @@ export class PageInteractionsLogic extends Logic<
         ),
       ),
     );
+  }
+
+  private selectorWorkflow(params: {
+    userId: string;
+    selector: SelectorEntity;
+  }) {
+    const { storage } = this.deps;
+    const persistence: SelectorPersistence = {
+      upsertSelector: (input) => storage.upsertSelectorRecord(input),
+      updateSelector: (input) => storage.updateSelectorRecord(input),
+      setUserSelectorColor: (input) => storage.setUserSelectorColor(input),
+      saveUserLibraryEntry: async (input) => {
+        await this.saveUserLibraryEntry(input);
+      },
+      deleteOutgoingRelationships: (input) =>
+        storage.deleteSelectorOutgoingRelationships(input),
+      resolveContentEntityIdForUser: (input) =>
+        storage.resolveContentEntityIdForUser(input),
+      writeTargetRelationship: (input) =>
+        storage.writeSelectorTargetRelationship(input),
+    };
+    return {
+      selector: params.selector,
+      userId: assertAuthenticatedUserId(params.userId),
+      metadata: storage.selectorToMetadata(params.selector),
+      persistence,
+    };
   }
 
   private relationshipPersistence() {

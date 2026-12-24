@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import {
@@ -25,21 +26,29 @@ export async function upsertSelectorRecord(
   if (error) throw error;
 }
 
-export async function updateSelectorRecord(
+/**
+ * Writes the given fields and keeps the others. The server can add a field,
+ * such as an image description, that the copy of the client does not have yet.
+ */
+export function updateSelectorRecord(
   db: CommonDataClient,
   params: {
     selectorId: string;
     metadata: Record<string, unknown>;
   },
-): Promise<void> {
-  const { error } = await db
-    .from("content_entities")
-    .update({
-      metadata: toCommonJson(params.metadata),
-      updated_at: getNowIso(),
-    })
-    .eq("id", params.selectorId);
-  if (error) throw error;
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const { error } = yield* Effect.promise(() =>
+      db.rpc("memex_write_content_entity_metadata", {
+        p_content_entity_id: params.selectorId,
+        p_previous_metadata: {},
+        p_metadata: toCommonJson(params.metadata),
+        p_write_keys: Object.keys(params.metadata),
+        p_updated_at: getNowIso(),
+      }),
+    );
+    if (error) return yield* Effect.die(error);
+  });
 }
 
 /** Stores the colour a user gave a shared selector on their own library row. */
@@ -65,39 +74,54 @@ export async function setUserSelectorColor(
   }
 }
 
-export async function deleteSelectorOutgoingRelationships(
+export function deleteSelectorOutgoingRelationships(
   db: CommonDataClient,
-  selectorId: string,
-): Promise<void> {
-  const { error } = await db
-    .from("content_entities_relationships")
-    .delete()
-    .eq("source_id", selectorId);
-  if (error) throw error;
+  params: {
+    selectorId: string;
+    except?: {
+      targetContentId: string;
+      relationshipType: "chunks" | "selector";
+    };
+  },
+): Effect.Effect<void> {
+  const { selectorId, except } = params;
+  return Effect.gen(function* () {
+    const { error } = yield* Effect.promise(() => {
+      const query = db
+        .from("content_entities_relationships")
+        .delete()
+        .eq("source_id", selectorId);
+      return except
+        ? query.or(
+            `target_id.neq.${except.targetContentId},relationship_type.is.null,relationship_type.neq.${except.relationshipType}`,
+          )
+        : query;
+    });
+    if (error) return yield* Effect.die(error);
+  });
 }
 
-export async function writeSelectorTargetRelationship(
+export function writeSelectorTargetRelationship(
   db: CommonDataClient,
   params: {
     selectorId: string;
     targetContentId: string;
     relationshipType: "chunks" | "selector";
-    mode: "upsert" | "insert";
   },
-): Promise<void> {
-  const query = db.from("content_entities_relationships");
-  const row = {
-    source_id: params.selectorId,
-    target_id: params.targetContentId,
-    relationship_type: params.relationshipType,
-  };
-  const { error } =
-    params.mode === "upsert"
-      ? await query.upsert(row, {
-          onConflict: "source_id,target_id,relationship_type",
-        })
-      : await query.insert(row);
-  if (error) throw error;
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const { error } = yield* Effect.promise(() =>
+      db.from("content_entities_relationships").upsert(
+        {
+          source_id: params.selectorId,
+          target_id: params.targetContentId,
+          relationship_type: params.relationshipType,
+        },
+        { onConflict: "source_id,target_id,relationship_type" },
+      ),
+    );
+    if (error) return yield* Effect.die(error);
+  });
 }
 
 export function selectorToMetadata(
