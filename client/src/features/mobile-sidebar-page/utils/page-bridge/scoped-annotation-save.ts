@@ -124,12 +124,9 @@ export function saveScopedAnnotationEffect(deps: SaveDeps, params: unknown) {
     });
     // A new highlight's id must be the one this page's external id gives.
     for (const selector of note.newSelectors) {
-      yield* Effect.tryPromise({
-        try: async () => {
-          if (!(await isSelectorIdOfPage(selector, note.pageExternalId))) {
-            reject("a highlight of another page");
-          }
-        },
+      const isOfPage = yield* isSelectorIdOfPage(selector, note.pageExternalId);
+      yield* Effect.try({
+        try: () => isOfPage || reject("a highlight of another page"),
         catch: (error) => error,
       });
     }

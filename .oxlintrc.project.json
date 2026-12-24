@@ -62,7 +62,6 @@
           "client/src/features/in-page-ui/ui/highlighting-tooltip/logic.ts",
           "client/src/features/landing-page/utils/card-preview.ts",
           "client/src/features/linkedin/ui/post-tag-picker-bridge-logic.ts",
-          "client/src/features/mobile-sidebar-page/utils/page-bridge/scoped-settings-module.ts",
           "client/src/features/notes-list/ui/notes-list-logic.ts",
           "client/src/features/onboarding/logic/onboarding-background-logic.ts",
           "client/src/features/onboarding/ui/get-started/logic.ts",

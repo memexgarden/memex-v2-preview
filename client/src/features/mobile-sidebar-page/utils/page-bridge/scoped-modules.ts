@@ -32,7 +32,7 @@ import {
 } from "./page-scope";
 import { saveScopedAnnotationEffect } from "./scoped-annotation-save";
 import { createScopedSettingsModule } from "./scoped-settings-module";
-import { createPageWrites, readPageAccount } from "./scoped-page-write";
+import { createPageCalls, readPageAccount } from "./scoped-page-write";
 import {
   boundedHtml,
   hasAliasFields,
@@ -77,6 +77,34 @@ export function readPageContent(value: unknown): {
   };
 }
 
+/** The library item of the page's own site that the page asks about. */
+function readLibraryLookup(
+  scope: ResolvedMobileSidebarPageScope,
+  params: unknown,
+): { externalId: string; normalizedUrl?: string } {
+  const request = requireObject(params, "params");
+  const externalId = requireString(request.externalId, "externalId");
+  if (request.normalizedUrl == null) {
+    if (!isOwnSiteExternalId(externalId, scope.pageUrl)) {
+      reject("an item of another site");
+    }
+    return { externalId };
+  }
+  const normalizedUrl = requireString(request.normalizedUrl, "normalizedUrl");
+  const url = PROTOCOL_PATTERN.test(normalizedUrl)
+    ? normalizedUrl
+    : `https://${normalizedUrl}`;
+  if (!isSameSiteUrl(url, scope.pageUrl)) {
+    reject("the URL is not of this site");
+  }
+  // The id is derived here, so the page cannot ask about others.
+  const identity = getPageIdentity(url);
+  if (!identity) {
+    reject("this URL");
+  }
+  return { externalId: identity.externalId, normalizedUrl };
+}
+
 /**
  * The background calls the sidebar view serves the page helper, one module
  * per entry of `PAGE_HELPER_ALLOWED_CALLS`, each checked against the page
@@ -114,7 +142,10 @@ export function createPageHelperScopedModules(deps: {
     globalLogic,
     getPageUserId: () => deps.getPageUserId(),
   };
-  const pageWrite = createPageWrites({ ...pageAccountDeps, scopeAccess });
+  const { pageCall, pageWrite, pageAccountRead } = createPageCalls({
+    ...pageAccountDeps,
+    scopeAccess,
+  });
 
   /** Reads the save of a post of the page's own site from its feed. */
   const readFeedSave = <SaveType = never>(
@@ -251,35 +282,35 @@ export function createPageHelperScopedModules(deps: {
         return answer(scope, undefined);
       },
     }),
-    generateContentId: async () => {
-      const scope = await scopeAccess.requireScope();
-      const id = await pageInteractions.generateContentId();
-      if (scope.mintedIds.size >= MAX_MINTED_IDS) {
-        const [oldestId] = scope.mintedIds;
-        scope.mintedIds.delete(oldestId);
-      }
-      scope.mintedIds.add(id);
-      return answer(scope, id);
-    },
-    getUserProfilesByIds: async (params: unknown) => {
-      const scope = await scopeAccess.requireScope();
-      const userIds = requireStringList(
-        requireObject(params, "params").userIds,
-        "userIds",
-      );
-      const authorIds = new Set(
-        getPageAnnotations(globalLogic.state, scope).flatMap((annotation) =>
-          annotation.user_id ? [annotation.user_id] : [],
-        ),
-      );
-      if (!userIds.every((userId) => authorIds.has(userId))) {
-        reject("people without notes on this page");
-      }
-      return answer(
-        scope,
-        await pageInteractions.getUserProfilesByIds({ userIds }),
-      );
-    },
+    generateContentId: pageCall({
+      check: () => () => pageInteractions.generateContentId(),
+      finish: (scope, id) => {
+        if (scope.mintedIds.size >= MAX_MINTED_IDS) {
+          const [oldestId] = scope.mintedIds;
+          scope.mintedIds.delete(oldestId);
+        }
+        scope.mintedIds.add(id);
+        return answer(scope, id);
+      },
+    }),
+    getUserProfilesByIds: pageCall({
+      check: (scope, params) => {
+        const userIds = requireStringList(
+          requireObject(params, "params").userIds,
+          "userIds",
+        );
+        const authorIds = new Set(
+          getPageAnnotations(globalLogic.state, scope).flatMap((annotation) =>
+            annotation.user_id ? [annotation.user_id] : [],
+          ),
+        );
+        if (!userIds.every((userId) => authorIds.has(userId))) {
+          reject("people without notes on this page");
+        }
+        return () => pageInteractions.getUserProfilesByIds({ userIds });
+      },
+      finish: (scope, sent) => answer(scope, sent),
+    }),
     saveContentEntity: pageWrite({
       check: (scope, params) => {
         const request = requireObject(params, "params");
@@ -354,42 +385,20 @@ export function createPageHelperScopedModules(deps: {
       finish: (scope, { url, entity }) =>
         answer(scope, limitSavedEntity(entity, url)),
     }),
-    getContentInfoByExternalId: async (params: unknown) => {
-      const scope = await scopeAccess.requireScope();
-      const request = requireObject(params, "params");
-      const externalId = requireString(request.externalId, "externalId");
-      let lookup: { externalId: string; normalizedUrl?: string };
-      if (request.normalizedUrl != null) {
-        const normalizedUrl = requireString(
-          request.normalizedUrl,
-          "normalizedUrl",
-        );
-        const url = PROTOCOL_PATTERN.test(normalizedUrl)
-          ? normalizedUrl
-          : `https://${normalizedUrl}`;
-        if (!isSameSiteUrl(url, scope.pageUrl)) {
-          reject("the URL is not of this site");
-        }
-        // The id is derived here, so the page cannot ask about others.
-        const identity = getPageIdentity(url);
-        if (!identity) {
-          reject("this URL");
-        }
-        lookup = { externalId: identity.externalId, normalizedUrl };
-      } else if (isOwnSiteExternalId(externalId, scope.pageUrl)) {
-        lookup = { externalId };
-      } else {
-        reject("an item of another site");
-      }
-      const info = await pageInteractions.getContentInfoByExternalId(lookup);
+    getContentInfoByExternalId: pageAccountRead({
+      check: (scope, params) => {
+        const lookup = readLibraryLookup(scope, params);
+        return () => pageInteractions.getContentInfoByExternalId(lookup);
+      },
       // Only an item of the page's own site is reported.
-      return answer(
-        scope,
-        info.page && isEntityOfPage(info.page, scope.pageUrl)
-          ? { page: limitSavedEntity(info.page), unsaved: false }
-          : { page: null, unsaved: true },
-      );
-    },
+      finish: (scope, { page }) =>
+        answer(
+          scope,
+          page && isEntityOfPage(page, scope.pageUrl)
+            ? { page: limitSavedEntity(page), unsaved: false }
+            : { page: null, unsaved: true },
+        ),
+    }),
   };
 
   return {
@@ -472,22 +481,22 @@ export function createPageHelperScopedModules(deps: {
       answer,
     }),
     youtubeTranscripts: toModule({
-      fetchTranscript: async (videoId: unknown, language: unknown) => {
-        const scope = await scopeAccess.requireScope();
-        if (
-          getSiteButtonSite(scope.pageUrl) !== "youtube" ||
-          typeof videoId !== "string" ||
-          videoId !== extractYoutubeIdFromUrl(scope.pageUrl) ||
-          typeof language !== "string" ||
-          language.length > 16
-        ) {
-          reject("a transcript of another video");
-        }
-        return answer(
-          scope,
-          await bgModules.youtubeTranscripts.fetchTranscript(videoId, language),
-        );
-      },
+      fetchTranscript: pageCall({
+        check: (scope, videoId, language) => {
+          if (
+            getSiteButtonSite(scope.pageUrl) !== "youtube" ||
+            typeof videoId !== "string" ||
+            videoId !== extractYoutubeIdFromUrl(scope.pageUrl) ||
+            typeof language !== "string" ||
+            language.length > 16
+          ) {
+            reject("a transcript of another video");
+          }
+          return () =>
+            bgModules.youtubeTranscripts.fetchTranscript(videoId, language);
+        },
+        finish: (scope, sent) => answer(scope, sent),
+      }),
       // The rate applies in the page's own player; this view has none.
       setPagePlaybackRate: async (rate: unknown) => {
         if (typeof rate !== "number" || !Number.isFinite(rate)) {

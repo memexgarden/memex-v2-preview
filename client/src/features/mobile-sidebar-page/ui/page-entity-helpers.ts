@@ -1,7 +1,9 @@
+import { Effect } from "effect";
 import {
   getTweetIdFromUrl,
   getTwitterHandleFromUrl,
 } from "@app/common/features/social-media/utils/twitter-url";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { normalizeCurrentPageTitle } from "@/features/core/utils/current-page-title";
 import { isMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
@@ -49,30 +51,45 @@ export function isLibraryPageUrl(url: string): boolean {
   return true;
 }
 
-export async function buildUnsavedPageEntity(params: {
+type UnsavedPageEntity = ContentEntity & { unsaved: true };
+
+export function buildUnsavedPageEntity(params: {
   url: string;
   contentType: WebContentType;
   title: string;
   externalId: string;
   userId: string;
-}): Promise<ContentEntity & { unsaved: true }> {
-  const { contentType } = params;
-  const id = isSharedContentType(contentType)
-    ? await mapSharedContentIdDeterministic({
-        type: contentType,
-        externalId: params.externalId,
-      })
-    : isDeterministicUserOwnedContentType(contentType)
-      ? await mapUserOwnedContentIdDeterministic({
-          userId: params.userId,
+}): Effect.Effect<UnsavedPageEntity, unknown> {
+  const { contentType, externalId, userId } = params;
+  return cacheRead(async () => {
+    if (isSharedContentType(contentType)) {
+      return mapSharedContentIdDeterministic({ type: contentType, externalId });
+    }
+    return isDeterministicUserOwnedContentType(contentType)
+      ? mapUserOwnedContentIdDeterministic({
+          userId,
           type: contentType,
-          externalId: params.externalId,
+          externalId,
         })
       : generateUUID();
+  }).pipe(
+    Effect.flatMap((id) =>
+      Effect.try({
+        try: () => withPageFields(id, params),
+        catch: (error) => error,
+      }),
+    ),
+  );
+}
+
+function withPageFields(
+  id: string,
+  params: Parameters<typeof buildUnsavedPageEntity>[0],
+): UnsavedPageEntity {
   const now = Date.now();
   return {
     id,
-    type: contentType,
+    type: params.contentType,
     external_id: params.externalId,
     url: params.url,
     normalized_url: normalizeUrl(params.url),
@@ -83,7 +100,7 @@ export async function buildUnsavedPageEntity(params: {
     created_at: now,
     updated_at: now,
     unsaved: true,
-  } as unknown as ContentEntity & { unsaved: true };
+  } as unknown as UnsavedPageEntity;
 }
 
 export function buildSavePageEntity(params: {

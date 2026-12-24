@@ -41,24 +41,30 @@ export function readPageAccount({
   };
 }
 
-interface PageWrite<Sent, Answer> {
-  /** Reads and checks the request. The returned function sends the write. */
+interface PageCall<Sent, Answer> {
+  /** Reads and checks the request. The returned function sends it. */
   check(
     scope: ResolvedMobileSidebarPageScope,
-    params: unknown,
+    ...params: unknown[]
   ): () => Promise<Sent>;
-  /** Makes the answer for the page after the write. */
+  /** Makes the answer for the page. */
   finish(scope: ResolvedMobileSidebarPageScope, sent: Sent): Answer;
 }
 
-/** Makes a write that the page can ask for, only for the account it had then. */
-export function createPageWrites(
+/**
+ * Makes the calls that the page can ask for. A write goes only to the account
+ * that the page had then, and finishes for it. An account read also has no
+ * answer after another account signed in.
+ */
+export function createPageCalls(
   deps: PageAccountDeps & {
     scopeAccess: Pick<PageHelperScopeAccess, "requireScope">;
   },
 ) {
-  return <Sent, Answer>({ check, finish }: PageWrite<Sent, Answer>) =>
-    (params: unknown): Promise<Answer> => {
+  const createCall =
+    (kind: "any-account" | "write" | "account-read") =>
+    <Sent, Answer>({ check, finish }: PageCall<Sent, Answer>) =>
+    (...params: unknown[]): Promise<Answer> => {
       const account = readPageAccount(deps);
       return runCacheRead(
         Effect.gen(function* () {
@@ -68,8 +74,8 @@ export function createPageWrites(
           });
           const send = yield* Effect.try({
             try: () => {
-              account.require();
-              return check(scope, params);
+              if (kind !== "any-account") account.require();
+              return check(scope, ...params);
             },
             catch: (error) => error,
           });
@@ -78,10 +84,18 @@ export function createPageWrites(
             catch: (error) => error,
           });
           return yield* Effect.try({
-            try: () => finish(scope, sent),
+            try: () => {
+              if (kind === "account-read") account.require();
+              return finish(scope, sent);
+            },
             catch: (error) => error,
           });
         }),
       );
     };
+  return {
+    pageCall: createCall("any-account"),
+    pageWrite: createCall("write"),
+    pageAccountRead: createCall("account-read"),
+  };
 }

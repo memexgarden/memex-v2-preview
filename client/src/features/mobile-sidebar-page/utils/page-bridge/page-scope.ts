@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
 import { getContentEntityIdentityIds } from "@/features/core/utils/content-entity-cache";
 import {
@@ -191,48 +193,52 @@ function optionalNumber(value: unknown): number | undefined {
  * screenshots have ids derived that way, so such an id cannot name a
  * highlight of another page.
  */
-export async function isSelectorIdOfPage(
+export function isSelectorIdOfPage(
   selector: Record<string, unknown>,
   pageExternalId: string,
-): Promise<boolean> {
-  if (typeof selector.id !== "string") {
-    return false;
-  }
-  let expectedId: string;
-  try {
-    if (
-      selector.selector_type === "text_selector" &&
-      typeof selector.quote === "string"
-    ) {
-      expectedId = await mapUserTextSelectorContentIdDeterministic({
-        externalId: pageExternalId,
-        quote: selector.quote,
-        prefix: optionalString(selector.prefix),
-        suffix: optionalString(selector.suffix),
-        pageNumber: optionalNumber(selector.page_number),
-        start: optionalNumber(selector.start),
-        end: optionalNumber(selector.end),
-      });
-    } else if (
-      (selector.selector_type === "media_range" ||
-        selector.selector_type === "video_screenshot") &&
-      typeof selector.start_time === "number"
-    ) {
-      const endTime = optionalNumber(selector.end_time);
-      expectedId = await mapUserTimedSelectorContentIdDeterministic({
-        externalId: pageExternalId,
-        selectorType: selector.selector_type,
-        startTime: selector.start_time,
-        ...(endTime != null ? { endTime } : {}),
-      });
-    } else {
-      return false;
-    }
-  } catch {
+): Effect.Effect<boolean> {
+  return cacheRead(async () =>
+    getPageSelectorId(selector, pageExternalId),
+  ).pipe(
     // The id policy rejects empty quotes and invalid times: no match.
-    return false;
+    Effect.orElseSucceed(() => undefined),
+    Effect.map((id) => id !== undefined && id === selector.id),
+  );
+}
+
+/** The id that the page gives the highlight, if its kind has a derived id. */
+function getPageSelectorId(
+  selector: Record<string, unknown>,
+  externalId: string,
+): Promise<string> | undefined {
+  if (
+    selector.selector_type === "text_selector" &&
+    typeof selector.quote === "string"
+  ) {
+    return mapUserTextSelectorContentIdDeterministic({
+      externalId,
+      quote: selector.quote,
+      prefix: optionalString(selector.prefix),
+      suffix: optionalString(selector.suffix),
+      pageNumber: optionalNumber(selector.page_number),
+      start: optionalNumber(selector.start),
+      end: optionalNumber(selector.end),
+    });
   }
-  return expectedId === selector.id;
+  if (
+    (selector.selector_type === "media_range" ||
+      selector.selector_type === "video_screenshot") &&
+    typeof selector.start_time === "number"
+  ) {
+    const endTime = optionalNumber(selector.end_time);
+    return mapUserTimedSelectorContentIdDeterministic({
+      externalId,
+      selectorType: selector.selector_type,
+      startTime: selector.start_time,
+      ...(endTime != null ? { endTime } : {}),
+    });
+  }
+  return undefined;
 }
 
 /**
