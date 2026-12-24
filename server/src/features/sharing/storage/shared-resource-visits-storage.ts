@@ -1,86 +1,96 @@
+import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
+import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import type { SharedResourceVisitRow } from "../types";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 
-export async function getSharedResourceVisit(
+type VisitKey = { userId: string; sharedResourceId: string };
+
+export function getSharedResourceVisit(
   db: BackendDatabaseClient,
-  params: {
-    userId: string;
-    sharedResourceId: string;
-  },
-): Promise<SharedResourceVisitRow | null> {
-  const { data, error } = await db
-    .from("shared_resource_visits")
-    .select("*")
-    .eq("user_id", params.userId)
-    .eq("shared_resource_id", params.sharedResourceId)
-    .maybeSingle();
-
-  if (error) {
-    throw error;
-  }
-
-  return data;
+  params: VisitKey,
+): Effect.Effect<SharedResourceVisitRow | null, unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("shared_resource_visits")
+      .select("*")
+      .eq("user_id", params.userId)
+      .eq("shared_resource_id", params.sharedResourceId)
+      .abortSignal(signal)
+      .maybeSingle(),
+  );
 }
 
-export async function recordSharedResourceVisit(
+export function recordSharedResourceVisit(
   db: BackendDatabaseClient,
-  params: {
-    userId: string;
-    sharedResourceId: string;
-  },
-): Promise<void> {
-  const existingVisit = await getSharedResourceVisit(db, params);
-
-  if (existingVisit == null) {
-    const { error } = await db.from("shared_resource_visits").insert({
-      user_id: params.userId,
-      shared_resource_id: params.sharedResourceId,
-      view_count: 1,
-    });
-
-    if (error) {
-      throw error;
+  params: VisitKey,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    let isCounted = false;
+    // A write stores nothing only when another request changed the visit after
+    // the read. That request made progress, so the repetition ends.
+    while (!isCounted) {
+      const visit = yield* getSharedResourceVisit(db, params);
+      isCounted = yield* visit
+        ? countVisit(db, visit)
+        : createFirstVisit(db, params);
     }
-
-    return;
-  }
-
-  const { error } = await db
-    .from("shared_resource_visits")
-    .update({
-      last_viewed_at: new Date().toISOString(),
-      view_count: existingVisit.view_count + 1,
-    })
-    .eq("id", existingVisit.id);
-
-  if (error) {
-    throw error;
-  }
+  }).pipe(Effect.uninterruptible);
 }
 
-export async function listSharedResourceVisitsForUser(
+function createFirstVisit(
+  db: BackendDatabaseClient,
+  params: VisitKey,
+): Effect.Effect<boolean, unknown> {
+  return writePostgrestEffect(() =>
+    db
+      .from("shared_resource_visits")
+      .upsert(
+        {
+          user_id: params.userId,
+          shared_resource_id: params.sharedResourceId,
+          view_count: 1,
+        },
+        { onConflict: "user_id,shared_resource_id", ignoreDuplicates: true },
+      )
+      .select("id"),
+  ).pipe(Effect.map((rows) => rows.length > 0));
+}
+
+function countVisit(
+  db: BackendDatabaseClient,
+  visit: SharedResourceVisitRow,
+): Effect.Effect<boolean, unknown> {
+  return writePostgrestEffect(() =>
+    db
+      .from("shared_resource_visits")
+      .update({
+        last_viewed_at: new Date().toISOString(),
+        view_count: visit.view_count + 1,
+      })
+      .eq("id", visit.id)
+      .eq("view_count", visit.view_count)
+      .select("id"),
+  ).pipe(Effect.map((rows) => rows.length > 0));
+}
+
+export function listSharedResourceVisitsForUser(
   db: BackendDatabaseClient,
   userId: string,
-): Promise<SharedResourceVisitRow[]> {
-  const { data, error } = await db
-    .from("shared_resource_visits")
-    .select("*")
-    .eq("user_id", userId)
-    .order("last_viewed_at", { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return data;
+): Effect.Effect<SharedResourceVisitRow[], unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("shared_resource_visits")
+      .select("*")
+      .eq("user_id", userId)
+      .order("last_viewed_at", { ascending: false })
+      .abortSignal(signal),
+  );
 }
 
 export async function deleteSharedResourceVisit(
   db: BackendDatabaseClient,
-  params: {
-    userId: string;
-    sharedResourceId: string;
-  },
+  params: VisitKey,
 ): Promise<boolean> {
   const { data, error } = await db
     .from("shared_resource_visits")
@@ -98,11 +108,7 @@ export async function deleteSharedResourceVisit(
 
 export async function updateSharedResourceVisitAlias(
   db: BackendDatabaseClient,
-  params: {
-    userId: string;
-    sharedResourceId: string;
-    alias?: string;
-  },
+  params: VisitKey & { alias?: string },
 ): Promise<boolean> {
   const normalizedAlias = params.alias?.trim() || null;
   const { data, error } = await db

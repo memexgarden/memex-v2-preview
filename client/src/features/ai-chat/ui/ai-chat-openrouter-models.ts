@@ -184,9 +184,13 @@ function mergeAvailableModels(
 
 function loadAvailableModels(
   ctx: Pick<AIChatOperationContext, "deps" | "fields" | "setState">,
+  options: { refresh?: boolean } = {},
 ): Promise<void> {
   return runBoundaryEffect(
-    readAvailableModels(ctx, ctx.fields.availableModelsRequest.start()),
+    readAvailableModels(ctx, {
+      ...options,
+      signal: ctx.fields.availableModelsRequest.start(),
+    }),
   );
 }
 
@@ -211,13 +215,22 @@ function fetchCatalogModels(
 
 function readAvailableModels(
   ctx: Pick<AIChatOperationContext, "deps" | "setState">,
-  signal: AbortSignal,
+  { signal, refresh }: { signal: AbortSignal; refresh?: boolean },
 ): Effect.Effect<void> {
   return Effect.gen(function* () {
     ctx.setState({
       availableModelsLoadState: "running",
       availableModelsLoadError: null,
     });
+    if (refresh) {
+      // All accounts share the list on the server, so a refresh that started
+      // also finishes for a reader that left.
+      yield* Effect.tryPromise({
+        try: () => ctx.deps.bgModules.settings.refreshOpenRouterModels(),
+        catch: (error) => error,
+      });
+      if (signal.aborted) return;
+    }
     // The shortlist editor and chat picker use this catalog of
     // tool-capable OpenRouter models.
     const availableModels = yield* fetchCatalogModels(ctx, {
@@ -225,7 +238,6 @@ function readAvailableModels(
       signal,
     });
     if (signal.aborted) return;
-
     ctx.setState({
       availableModels,
       availableModelsLoadState: "success",
@@ -288,7 +300,7 @@ function readSelectedModelMetadata(
         signal,
       );
     }
-    // The picker's OpenRouter entry lists the whole daily catalog.
+    // The picker's OpenRouter entry lists the whole shared catalog.
     if (
       ctx.getState().availableModelsLoadState === "pristine" ||
       ctx.getState().availableModelsLoadState === "error"
@@ -314,8 +326,9 @@ type ModelRefreshContext = Pick<
 
 /**
  * The picker's Refresh: rediscovers the model lists of the active rail
- * entry's provider accounts (all of them for favourites). OpenRouter
- * reloads the daily catalog. The current lists stay shown meanwhile.
+ * entry's provider accounts (all of them for favourites). For OpenRouter
+ * the server refreshes the shared catalog. The current lists stay shown
+ * meanwhile.
  */
 export function refreshSelectedModelMetadata(
   ctx: ModelRefreshContext,
@@ -330,14 +343,14 @@ function refreshModelLists(
 ): Effect.Effect<void> {
   return Effect.suspend(() => {
     if (!AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR) {
-      return readAvailableModels(
-        ctx,
-        ctx.fields.availableModelsRequest.start(),
-      );
+      return readAvailableModels(ctx, {
+        refresh: true,
+        signal: ctx.fields.availableModelsRequest.start(),
+      });
     }
     const refreshesAll = railId === AI_CHAT_MODEL_PICKER_FAVORITES_ID;
     if (refreshesAll || railId === "openrouter") {
-      void loadAvailableModels(ctx);
+      void loadAvailableModels(ctx, { refresh: true });
       if (!refreshesAll) return Effect.void;
     }
     if (ctx.getState().providerRuntimeModelsLoadState === "running") {

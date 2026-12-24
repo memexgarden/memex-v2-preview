@@ -3,6 +3,7 @@ import type {
   AnnotationEntity,
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import type { NotesListOperationCore } from "./notes-list-operation-core";
 
@@ -32,6 +33,7 @@ const submit = <A>(write: () => Promise<A>) =>
  * Saves the content of the active editor as a new or edited note: as a
  * reply of an annotation, into the writable shared source, or as the
  * user's own note. Returns the note id, or nothing when no note is saved.
+ * Rule W: the save and its failure report finish also after the list closes.
  */
 export function saveNotesListNote(
   core: Pick<
@@ -109,6 +111,13 @@ export function saveNotesListNote(
         : sharedReferenceCacheKeyForSave != null
           ? sharedReferenceCacheKeyForSave
           : undefined;
+    // The list can close while the new note waits for its id.
+    const { globalLogic, bgModules } = core.deps;
+    const { events } = core.getInputs();
+    const activeEditor = globalLogic.getActiveEditor();
+    const userId = globalLogic.state.user?.id;
+    let content = activeEditor?.getEditorJSONState();
+    let isEmpty = activeEditor?.isEmpty();
     let existingId: string | undefined;
     let noteId = props.id;
     if (props.id) {
@@ -118,12 +127,31 @@ export function saveNotesListNote(
       noteId = yield* submit(() =>
         core.deps.globalLogic.generateContentId("annotation"),
       );
+      if (globalLogic.state.user?.id !== userId) {
+        // The text stays in the editor. It must not go to the next account.
+        const error = new AccountChangedError();
+        bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: { context: "notes-list:save-note", errorClass: "yellow" },
+        });
+        events.emitDetached({
+          type: "showError",
+          errorCategory: "red",
+          message: "Error saving note: " + error.message,
+        });
+        return;
+      }
       props.onNewNoteId?.(noteId);
     }
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note save reads the editor content also after the notes list closes.
-    const activeEditorId = core.deps.globalLogic.getActiveEditor();
-    const content = activeEditorId?.getEditorJSONState();
-    const isEmpty = activeEditorId?.isEmpty();
+    const isEditorOpen =
+      activeEditor != null &&
+      globalLogic.getEditor(activeEditor.getEditorId()) === activeEditor;
+    if (isEditorOpen) {
+      // The reader can add text during the wait.
+      content = activeEditor.getEditorJSONState();
+      isEmpty = activeEditor.isEmpty();
+    }
     if (isEmpty) {
       return;
     }
@@ -131,14 +159,16 @@ export function saveNotesListNote(
       return;
     }
 
-    if (activeEditorId?.getEditorId() === DEFAULT_NOTES_EDITOR_ID) {
-      activeEditorId?.clearContent();
+    if (
+      isEditorOpen &&
+      activeEditor.getEditorId() === DEFAULT_NOTES_EDITOR_ID
+    ) {
+      activeEditor.clearContent();
     }
 
     const isAnnotationReply = contentEntity.type === "annotation";
 
     if (isAnnotationReply) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's reply is saved also after the notes list closes.
       yield* submit(() =>
         core.deps.globalLogic.saveNoteToPage(
           content,
@@ -156,7 +186,6 @@ export function saveNotesListNote(
       sharedResourceIdForSave != null ||
       referenceCacheKeyForSave != null
     ) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
       yield* submit(() =>
         core.deps.globalLogic.saveNoteToPage(
           content,
@@ -171,7 +200,6 @@ export function saveNotesListNote(
         ),
       );
     } else {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's note is saved also after the notes list closes.
       yield* submit(() =>
         core.deps.globalLogic.saveNoteToPage(
           content,
@@ -219,7 +247,7 @@ export function saveNotesListNote(
       editor.focus();
     }
     return noteId;
-  });
+  }).pipe(Effect.uninterruptible);
 }
 
 /**

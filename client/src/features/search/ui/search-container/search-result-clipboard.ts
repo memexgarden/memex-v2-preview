@@ -1,3 +1,7 @@
+import { Effect, Semaphore } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runSearch } from "./run-search";
+import { searchWrite } from "./search-write";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchResultSelection } from "./search-result-selection";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -5,14 +9,19 @@ import { getCurrentLocationSearch } from "@/features/search/ui/result-cards/util
 import {
   isResultTemplateContentType,
   getResultTemplateSetting,
+  type ResultTemplateSettings,
 } from "@app/common/features/result-templates/types";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { lazyResultCardTransfer } from "@/features/core/live/ui/lazy-ui-modules";
 
+type ResultCardTransferModule = Awaited<
+  ReturnType<typeof lazyResultCardTransfer.load>
+>;
+
 /** What the result copy reads from the SearchLogic. */
 export interface SearchResultClipboardContext extends Pick<
   SearchLogicCore,
-  "deps" | "executeTask" | "getInputs" | "getState"
+  "deps" | "getInputs" | "getSignal" | "getState"
 > {
   readonly selection: () => Pick<
     SearchResultSelection,
@@ -23,159 +32,203 @@ export interface SearchResultClipboardContext extends Pick<
 
 /** Copies the URLs or the formatted cards of the selected results to the clipboard. */
 export function createSearchResultClipboard(ctx: SearchResultClipboardContext) {
-  let pendingSelectedResultsCopy: Promise<void> = Promise.resolve();
+  /** A copy starts after the one before it, so the last copy stays. */
+  const copyLock = Semaphore.makeUnsafe(1);
 
-  const copySelectedUrls = () => {
-    const urls = ctx
-      .selection()
-      .getSelectionState()
-      .selectedContentIds.flatMap((id) => {
-        const entity = ctx.selection().findSelectedContentEntity(id);
-        const url = entity ? ctx.getEntityUrl(entity) : undefined;
-        return url ? [url] : [];
-      });
+  /** The copy finishes, and its failure shows, also after a close. */
+  const runCopy = (copy: Effect.Effect<void, unknown>): Promise<void> =>
+    runSearch(
+      searchWrite({
+        deps: ctx.deps,
+        context: "search:copy-selection-failed",
+        message: "Could not copy the selected items.",
+        write: copyLock.withPermit(copy),
+      }).pipe(Effect.asVoid),
+      ctx.getSignal(),
+      undefined,
+    );
 
-    if (urls.length === 0) {
-      return;
-    }
-
-    void ctx.deps.services.clipboard.copyText(urls.join("\n"));
-  };
-
-  const copySelectedResults = async () => {
-    const selectedEntities = ctx
+  const getSelectedEntities = (): ContentEntity[] =>
+    ctx
       .selection()
       .getSelectionState()
       .selectedContentIds.flatMap((id) => {
         const entity = ctx.selection().findSelectedContentEntity(id);
         return entity ? [entity] : [];
       });
-    const copyPromise = pendingSelectedResultsCopy.then(async () => {
-      const copy = copySelectedResultsToClipboard(selectedEntities);
-      await ctx.executeTask("copySelectedResults", () => copy);
-      await copy;
+
+  const copySelectedUrls = (): void => {
+    const urls = getSelectedEntities().flatMap((entity) => {
+      const url = ctx.getEntityUrl(entity);
+      return url ? [url] : [];
     });
-    pendingSelectedResultsCopy = copyPromise.catch(() => undefined);
-    await copyPromise;
-  };
-
-  const copySelectedResultsToClipboard = async (
-    selectedEntities: ContentEntity[],
-  ): Promise<void> => {
-    if (selectedEntities.length === 0) {
+    if (urls.length === 0) {
       return;
     }
+    void runCopy(
+      Effect.tryPromise({
+        try: () => ctx.deps.services.clipboard.copyText(urls.join("\n")),
+        catch: (error) => error,
+      }),
+    );
+  };
 
-    const globalState = ctx.deps.globalLogic.state;
-    const resultTemplateSettings =
-      ctx.deps.globalLogic.plugins.settings.state.settings?.resultTemplates
-        ?.config.templates ?? {};
-    const useObsidianFormatting = ctx
-      .getInputs()
-      .uiCapabilities.obsidian.isObsidianHostedDashboard(
-        getCurrentLocationSearch(),
-      );
-    const entitiesForFormattedCopy = useObsidianFormatting
-      ? selectedEntities
-      : selectedEntities.filter((entity) => {
-          if (!isResultTemplateContentType(entity.type)) {
-            return false;
-          }
-          const setting = getResultTemplateSetting(
-            resultTemplateSettings,
-            entity.type,
-          );
-          return (
-            setting.mode === "custom" && setting.template.trim().length > 0
-          );
-        });
+  const copySelectedResults = async (): Promise<void> => {
+    const selectedEntities = getSelectedEntities();
+    if (selectedEntities.length > 0) {
+      await runCopy(copyResults(selectedEntities));
+    }
+  };
 
-    const {
-      hydrateResultCardEntitiesForCopy,
-      buildObsidianResultCardTransferData,
-    } = await lazyResultCardTransfer.load();
-    let copyEntities = selectedEntities;
-    try {
-      const hydratedEntities = await hydrateResultCardEntitiesForCopy({
-        entities: entitiesForFormattedCopy,
-        resultTemplateSettings,
+  /** Loads the fields that a template needs. Without them, the copy uses the known fields. */
+  const loadFieldsForCopy = (params: {
+    selectedEntities: ContentEntity[];
+    entitiesForFormattedCopy: ContentEntity[];
+    resultTemplateSettings: ResultTemplateSettings;
+    hydrate: ResultCardTransferModule["hydrateResultCardEntitiesForCopy"];
+    isSameAccount: () => boolean;
+  }): Effect.Effect<ContentEntity[]> => {
+    const { selectedEntities, isSameAccount } = params;
+    const { bgModules, globalLogic } = ctx.deps;
+    const { errorHandling } = bgModules;
+    return cacheRead((signal) =>
+      params.hydrate({
+        entities: params.entitiesForFormattedCopy,
+        resultTemplateSettings: params.resultTemplateSettings,
         loadEntities: ({ contentIds, fields }) =>
-          ctx.deps.bgModules.pageInteractions.getContentEntities({
-            contentIds,
-            includeTranscript: fields.includes("transcript"),
-          }),
-      });
-      const hydratedEntitiesById = new Map(
-        hydratedEntities.map((entity) => [entity.id, entity]),
-      );
-      copyEntities = selectedEntities.map(
-        (entity) => hydratedEntitiesById.get(entity.id) ?? entity,
-      );
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the copy that the user started finishes also when the page has closed, so its missing fields are still reported.
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-copy-hydration-failed",
-          errorClass: "yellow",
-        },
-      });
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user must learn that the copy is not complete, also when the page has closed.
-      ctx.getInputs().events.emitDetached({
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not load all fields for the copy.",
-      });
-    }
-
-    const contentEntitiesById = {
-      ...globalState.contentEntities,
-      ...Object.fromEntries(copyEntities.map((entity) => [entity.id, entity])),
-    };
-    const referencesByContentEntityId = {
-      ...globalState.referencesByContentEntityId,
-      ...ctx.getState().searchResultReferencesByContentEntityId,
-    };
-    const clipboardItems = copyEntities
-      .map((entity) => {
-        const transferData = buildObsidianResultCardTransferData(
-          {
-            entity,
-            userId: globalState.user?.id,
-            tagEntitiesById:
-              ctx.deps.globalLogic.plugins.tags.state.tagEntities,
-            contentEntitiesById,
-            referencesByContentEntityId,
-            resultTemplateSettings,
-          },
-          ctx.deps.services.runtimeConfig,
+          bgModules.pageInteractions.getContentEntities(
+            {
+              contentIds,
+              includeTranscript: fields.includes("transcript"),
+            },
+            { signal },
+          ),
+      }),
+    ).pipe(
+      Effect.map((hydratedEntities) => {
+        const hydratedEntitiesById = new Map(
+          hydratedEntities.map((entity) => [entity.id, entity]),
         );
-
-        return (
-          useObsidianFormatting ? transferData.markdown : transferData.plainText
-        ).trim();
-      })
-      .filter((value) => value.length > 0);
-    if (clipboardItems.length === 0) {
-      return;
-    }
-    try {
-      await copyTextToClipboard(
-        ctx.deps.services.clipboard,
-        clipboardItems.join("\n\n"),
-        {
-          allowPermissionPrompt: true,
-        },
-      );
-    } catch (error) {
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the copy that the user started finishes also when the page has closed, so its failure is still logged.
-      ctx.deps.services.logger.error("Failed to copy selected results", {
-        error,
-      });
-      throw error;
-    }
+        return selectedEntities.map(
+          (entity) => hydratedEntitiesById.get(entity.id) ?? entity,
+        );
+      }),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "search-copy-hydration-failed",
+              errorClass: "yellow",
+            },
+          });
+          if (isSameAccount()) {
+            globalLogic.events.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message: "Could not load all fields for the copy.",
+            });
+          }
+          return selectedEntities;
+        }),
+      ),
+    );
   };
+
+  const copyResults = (
+    selectedEntities: ContentEntity[],
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      const { globalLogic } = ctx.deps;
+      const userId = globalLogic.state.user?.id;
+      const isSameAccount = () => globalLogic.state.user?.id === userId;
+      const resultTemplateSettings =
+        ctx.deps.globalLogic.plugins.settings.state.settings?.resultTemplates
+          ?.config.templates ?? {};
+      const useObsidianFormatting = ctx
+        .getInputs()
+        .uiCapabilities.obsidian.isObsidianHostedDashboard(
+          getCurrentLocationSearch(),
+        );
+      const entitiesForFormattedCopy = useObsidianFormatting
+        ? selectedEntities
+        : selectedEntities.filter((entity) => {
+            if (!isResultTemplateContentType(entity.type)) {
+              return false;
+            }
+            const setting = getResultTemplateSetting(
+              resultTemplateSettings,
+              entity.type,
+            );
+            return (
+              setting.mode === "custom" && setting.template.trim().length > 0
+            );
+          });
+
+      const {
+        hydrateResultCardEntitiesForCopy,
+        buildObsidianResultCardTransferData,
+      } = yield* cacheRead(() => lazyResultCardTransfer.load());
+      const copyEntities = yield* loadFieldsForCopy({
+        selectedEntities,
+        entitiesForFormattedCopy,
+        resultTemplateSettings,
+        hydrate: hydrateResultCardEntitiesForCopy,
+        isSameAccount,
+      });
+      if (!isSameAccount()) return;
+
+      const globalState = globalLogic.state;
+      const contentEntitiesById = {
+        ...globalState.contentEntities,
+        ...Object.fromEntries(
+          copyEntities.map((entity) => [entity.id, entity]),
+        ),
+      };
+      const referencesByContentEntityId = {
+        ...globalState.referencesByContentEntityId,
+        ...ctx.getState().searchResultReferencesByContentEntityId,
+      };
+      const clipboardItems = yield* Effect.try({
+        try: () =>
+          copyEntities
+            .map((entity) => {
+              const transferData = buildObsidianResultCardTransferData(
+                {
+                  entity,
+                  userId: globalState.user?.id,
+                  tagEntitiesById:
+                    ctx.deps.globalLogic.plugins.tags.state.tagEntities,
+                  contentEntitiesById,
+                  referencesByContentEntityId,
+                  resultTemplateSettings,
+                },
+                ctx.deps.services.runtimeConfig,
+              );
+
+              return (
+                useObsidianFormatting
+                  ? transferData.markdown
+                  : transferData.plainText
+              ).trim();
+            })
+            .filter((value) => value.length > 0),
+        catch: (error) => error,
+      });
+      if (clipboardItems.length === 0) {
+        return;
+      }
+      yield* Effect.tryPromise({
+        try: () =>
+          copyTextToClipboard(
+            ctx.deps.services.clipboard,
+            clipboardItems.join("\n\n"),
+            { allowPermissionPrompt: true },
+          ),
+        catch: (error) => error,
+      });
+    });
 
   return { copySelectedUrls, copySelectedResults };
 }

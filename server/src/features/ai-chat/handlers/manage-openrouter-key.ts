@@ -1,3 +1,4 @@
+import { fillMissingModelCatalogs } from "../../core/handlers/fill-missing-model-catalogs";
 import type { UserSettings } from "@app/common/features/users/types";
 import type {
   FunctionHandlerDeps,
@@ -53,6 +54,8 @@ export async function manageOpenRouterKey(
       },
     );
   }
+
+  if (input.action === "save") fillMissingModelCatalogs(deps, userId);
 
   return result;
 }

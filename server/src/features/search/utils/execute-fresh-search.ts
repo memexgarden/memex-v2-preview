@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   SearchContentRawOutput,
   SearchQualityWarning,
@@ -24,7 +25,7 @@ import { rankAndHydrateSearchPage } from "./rank-and-hydrate-search-page";
 import { publishRerankedBlock } from "./publish-reranked-block";
 import {
   mergeSocialBacklinks,
-  requestSocialBacklinks,
+  prepareSocialBacklinks,
   toReferencesByResultId,
 } from "./search-page-references";
 import {
@@ -33,10 +34,10 @@ import {
 } from "./search-page-chunk-contexts";
 import { publishFreshSearchSession } from "./publish-fresh-search-session";
 import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
-import type { MemorySearchSession } from "./types";
+import type { MemorySearchSession, SearchFlowOutput } from "./types";
 
 /** Searches again for a page that no stored session answers. */
-export async function executeFreshSearch(
+export const executeFreshSearch = Effect.fnUntraced(function* (
   context: SearchFlowContext,
   options: SearchFlowOptions,
   effectiveDeps: FunctionHandlerDeps,
@@ -49,7 +50,7 @@ export async function executeFreshSearch(
     searchSessionListExists: boolean;
     lookupMs: number;
   },
-): Promise<SearchContentRawOutput> {
+): Effect.fn.Return<SearchFlowOutput, unknown> {
   const { searchSessionStore } = effectiveDeps.searchWorkflow;
   const {
     input,
@@ -80,7 +81,7 @@ export async function executeFreshSearch(
     !options.isDemoSearch &&
     !options.isTwitterBotPreview;
   const compactCards = options.compactCards === true;
-  const search = await retrieveFreshSearchCandidates({
+  const search = yield* retrieveFreshSearchCandidates({
     context,
     deps: effectiveDeps,
     searchSessionListExists,
@@ -88,7 +89,7 @@ export async function executeFreshSearch(
     executionTimings,
   });
   const { prepared, executedSearch, searchSessionList } = search;
-  const candidates = await selectSearchPageCandidates({
+  const candidates = yield* selectSearchPageCandidates({
     context,
     deps: effectiveDeps,
     compactCards,
@@ -100,7 +101,7 @@ export async function executeFreshSearch(
   });
   const { baseResults, basePagedResults, savedLibraryPage } = candidates;
   const pageOffsetInBlock = requestedOffset - candidateBlockStart;
-  const page = await rankAndHydrateSearchPage({
+  const page = yield* rankAndHydrateSearchPage({
     context,
     deps: effectiveDeps,
     includeSocialBacklinks,
@@ -156,7 +157,7 @@ export async function executeFreshSearch(
   const referencesByResultId = toReferencesByResultId(
     hydratedPageSearch.referencesByContentEntityId,
   );
-  const { pagedResults, backlinks } = requestSocialBacklinks({
+  const { pagedResults, loadBacklinks } = prepareSocialBacklinks({
     deps: effectiveDeps,
     userId,
     includeSocialBacklinks,
@@ -176,28 +177,37 @@ export async function executeFreshSearch(
     rerankChunkMatchContextsByResultId:
       rerankedPage.chunkMatchContextsByResultId,
   };
+  const loadChunkContexts = options.onDeferredChunkContexts
+    ? Effect.succeed(
+        streamSearchPageChunkContexts({
+          ...pageChunkInput,
+          flowStartedAt,
+          preloadedChunkMatchContextsTracked:
+            page.preloadedChunkMatchContextsTracked,
+          onDeferredChunkContexts: options.onDeferredChunkContexts,
+        }),
+      )
+    : loadSearchPageChunkContexts({
+        ...pageChunkInput,
+        preloadedChunkMatchContexts: page.preloadedChunkMatchContexts,
+      }).pipe(
+        Effect.map((contexts) => ({
+          ...contexts,
+          deferredPageChunks: undefined,
+        })),
+      );
+  const [chunkContexts, related] = yield* Effect.all(
+    [loadChunkContexts, loadBacklinks],
+    { concurrency: "unbounded" },
+  );
   const {
     chunkMatchContextsByResultId,
     chunkContextsByResultId,
     deferredPageChunks,
-  } = options.onDeferredChunkContexts
-    ? streamSearchPageChunkContexts({
-        ...pageChunkInput,
-        flowStartedAt,
-        preloadedChunkMatchContextsTracked:
-          page.preloadedChunkMatchContextsTracked,
-        onDeferredChunkContexts: options.onDeferredChunkContexts,
-      })
-    : {
-        ...(await loadSearchPageChunkContexts({
-          ...pageChunkInput,
-          preloadedChunkMatchContexts: page.preloadedChunkMatchContexts,
-        })),
-        deferredPageChunks: undefined,
-      };
-  if (backlinks) {
+  } = chunkContexts;
+  if (related) {
     mergeSocialBacklinks({
-      related: await backlinks,
+      related,
       referencedEntities: responseReferencedEntities,
       referencesByResultId,
     });
@@ -255,7 +265,7 @@ export async function executeFreshSearch(
       ? page.pageHydrationMs
       : undefined,
   });
-  const listSession = await publishFreshSearchSession({
+  const listSession = yield* publishFreshSearchSession({
     context,
     deps: effectiveDeps,
     onSearchSessionBuild: options.onSearchSessionBuild,
@@ -317,4 +327,4 @@ export async function executeFreshSearch(
         : {}),
     },
   };
-}
+});

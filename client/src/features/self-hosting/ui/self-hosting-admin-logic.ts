@@ -112,6 +112,9 @@ export class SelfHostingAdminLogic extends Logic<
     return this.currentInputs.runtime;
   }
   private refreshRequest = new LatestRequest(this.signal);
+  private readonly instanceScope = new LatestRequest(() => this.signal);
+  /** Aborts when the page closes or shows another instance. */
+  private instanceSignal = this.signal;
   private stopPolling: (() => void) | null = null;
   private runningRefreshTimer: number | null = null;
   private releaseBackupsHold: (() => void) | null = null;
@@ -193,6 +196,7 @@ export class SelfHostingAdminLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     this.refreshRequest = new LatestRequest(this.signal);
+    this.instanceSignal = this.instanceScope.start();
     this.registerCleanup(() => {
       this.clearRunningRefreshTimer();
       this.releaseBackupsHold?.();
@@ -212,7 +216,14 @@ export class SelfHostingAdminLogic extends Logic<
       previous.runtime.publicOrigin !== this.runtime.publicOrigin
     ) {
       if (previous.runtime.publicOrigin !== this.runtime.publicOrigin) {
+        this.instanceSignal = this.instanceScope.start();
+        // A running action of the previous instance must not block this one.
         this.setState({
+          updateCheckState: "pristine",
+          updateState: "pristine",
+          backupState: "pristine",
+          recoveryKeyState: "pristine",
+          diagnosticsState: "pristine",
           status: null,
           loading: true,
           editingBackups: false,
@@ -286,13 +297,12 @@ export class SelfHostingAdminLogic extends Logic<
   ): Effect.Effect<T, unknown> {
     const method = init?.method?.toUpperCase() ?? "GET";
     const isRead = method === "GET" || method === "HEAD";
+    const readSignal = !isRead
+      ? undefined
+      : init?.signal
+        ? combineSignals(this.signal, init.signal)
+        : this.signal;
     const effect = Effect.gen({ self: this }, function* () {
-      const ownerSignal = this.signal;
-      const readSignal = !isRead
-        ? undefined
-        : init?.signal
-          ? combineSignals(ownerSignal, init.signal)
-          : ownerSignal;
       // Read before the wait, so an accepted write stays with its instance.
       const { auth, runtime } = this.currentInputs;
       const session = yield* Effect.tryPromise({
@@ -330,45 +340,47 @@ export class SelfHostingAdminLogic extends Logic<
       }
       return body as T;
     });
-    return isRead ? effect : Effect.uninterruptible(effect);
+    return readSignal
+      ? effect.pipe(
+          Effect.catch((error) =>
+            readSignal.aborted ? Effect.interrupt : Effect.fail(error),
+          ),
+        )
+      : Effect.uninterruptible(effect);
   }
 
   // One task per action, so an action does not wait for another one to end.
+  // An accepted action and its failure report finish after the page closes. A
+  // download is a read, so it stops with the signal that it gets.
   runAction = (
     task: "updateCheck" | "update" | "backup" | "recoveryKey" | "diagnostics",
     action: string,
-    operation: () => Effect.Effect<string, unknown>,
+    operation: (signal: AbortSignal) => Effect.Effect<string, unknown>,
   ): Promise<void> => {
-    const signal = this.signal;
-    const publicOrigin = this.runtime.publicOrigin;
+    const signal = this.instanceSignal;
     return this.executeTask(task, () =>
       Effect.gen({ self: this }, function* () {
         this.setActiveAction(action);
         this.setError(null);
         this.setNotice(null);
-        const notice = yield* operation();
-        if (signal.aborted || this.runtime.publicOrigin !== publicOrigin) {
-          return;
-        }
+        const notice = yield* operation(signal);
+        if (signal.aborted) return;
         this.setNotice({ action, message: notice });
         yield* Effect.promise(() => this.refresh());
       }).pipe(
         Effect.tapError((caught) =>
           Effect.sync(() => {
-            if (signal.aborted || this.runtime.publicOrigin !== publicOrigin) {
-              return;
-            }
             const message = this.captureError(caught, action);
+            if (signal.aborted) return;
             this.setError({ action, message });
           }),
         ),
         Effect.ensuring(
           Effect.sync(() => {
-            if (!signal.aborted && this.runtime.publicOrigin === publicOrigin) {
-              this.setActiveAction(null);
-            }
+            if (!signal.aborted) this.setActiveAction(null);
           }),
         ),
+        Effect.uninterruptible,
       ),
     );
   };
@@ -426,15 +438,18 @@ export class SelfHostingAdminLogic extends Logic<
   }
 
   downloadRecoveryKey = (): Promise<void> =>
-    this.runAction("recoveryKey", "backup", () =>
-      this.downloadRecoveryKeyEffect(),
+    this.runAction("recoveryKey", "backup", (signal) =>
+      this.downloadRecoveryKeyEffect(signal),
     );
 
-  private downloadRecoveryKeyEffect(): Effect.Effect<string, unknown> {
+  private downloadRecoveryKeyEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<string, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { recoveryKey } = yield* this.requestEffect<{
         recoveryKey: string;
-      }>("/api/admin/backups/recovery-key");
+      }>("/api/admin/backups/recovery-key", { signal });
+      if (signal.aborted) return yield* Effect.interrupt;
       yield* Effect.try({
         try: () => this.download("memex-recovery-key.txt", `${recoveryKey}\n`),
         catch: (error) => error,
@@ -456,15 +471,19 @@ export class SelfHostingAdminLogic extends Logic<
   }
 
   downloadDiagnostics = (): Promise<void> =>
-    this.runAction("diagnostics", "diagnostics", () =>
-      this.downloadDiagnosticsEffect(),
+    this.runAction("diagnostics", "diagnostics", (signal) =>
+      this.downloadDiagnosticsEffect(signal),
     );
 
-  private downloadDiagnosticsEffect(): Effect.Effect<string, unknown> {
+  private downloadDiagnosticsEffect(
+    signal: AbortSignal,
+  ): Effect.Effect<string, unknown> {
     return Effect.gen({ self: this }, function* () {
       const diagnostics = yield* this.requestEffect<Record<string, unknown>>(
         "/api/admin/diagnostics",
+        { signal },
       );
+      if (signal.aborted) return yield* Effect.interrupt;
       yield* Effect.try({
         try: () =>
           this.download(

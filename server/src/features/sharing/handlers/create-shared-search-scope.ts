@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type {
   CreateSharedSearchScopeInput,
   CreateSharedSearchScopeOutput,
@@ -11,10 +13,11 @@ export const createSharedSearchScopeOptions: FunctionHandlerOptions = {
   requiresAuth: true,
 };
 
-export async function createSharedSearchScope(
+export function createSharedSearchScope(
   input: CreateSharedSearchScopeInput,
   deps: FunctionHandlerDeps,
-): Promise<CreateSharedSearchScopeOutput> {
-  const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.createSharedSearchScope(input);
+): Effect.Effect<CreateSharedSearchScopeOutput, unknown> {
+  return readEffect(() => deps.sharingWorkflow.createLogic(deps)).pipe(
+    Effect.flatMap((sharing) => sharing.createSharedSearchScope(input)),
+  );
 }

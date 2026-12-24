@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
 import type { ContentBodyStorageInterface } from "../types";
@@ -26,35 +27,47 @@ export class ContentBodyCleanupLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async runPass(params: {
+  /** Removes all due objects. Interruption lets the current batch finish. */
+  removeDueBodies(params: {
     batchSize: number;
-  }): Promise<ContentBodyCleanupPassResult> {
+  }): Effect.Effect<ContentBodyCleanupPassResult, unknown> {
     const result: ContentBodyCleanupPassResult = { removed: 0, failed: 0 };
-    while (true) {
-      const batch = await this.deps.maintenance.processDeletionBatch({
-        limit: params.batchSize,
-        onClientError: (error) => {
+    const removeBatch = Effect.uninterruptible(
+      Effect.tryPromise({
+        try: () => this.removeBatch(params.batchSize),
+        catch: (error) => error,
+      }),
+    );
+    return Effect.gen(function* () {
+      while (true) {
+        const batch = yield* removeBatch;
+        result.removed += batch.removed;
+        result.failed += batch.failed;
+        if (batch.removed === 0 || batch.failed > 0) return result;
+      }
+    });
+  }
+
+  private removeBatch(limit: number): Promise<ContentBodyCleanupPassResult> {
+    return this.deps.maintenance.processDeletionBatch({
+      limit,
+      onClientError: (error) => {
+        this.deps.sentry.captureException(error, {
+          context: "content-bodies.cleanup.database",
+        });
+      },
+      remove: async (paths) => {
+        try {
+          await this.deps.contentBodies.removeBodies(paths);
+          return true;
+        } catch (error) {
           this.deps.sentry.captureException(error, {
-            context: "content-bodies.cleanup.database",
+            context: "content-bodies.cleanup",
+            extras: { pathCount: paths.length },
           });
-        },
-        remove: async (paths) => {
-          try {
-            await this.deps.contentBodies.removeBodies(paths);
-            return true;
-          } catch (error) {
-            this.deps.sentry.captureException(error, {
-              context: "content-bodies.cleanup",
-              extras: { pathCount: paths.length },
-            });
-            return false;
-          }
-        },
-      });
-      result.removed += batch.removed;
-      result.failed += batch.failed;
-      if (batch.removed === 0 || batch.failed > 0) break;
-    }
-    return result;
+          return false;
+        }
+      },
+    });
   }
 }

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { UserProfileImageServiceInterface } from "../types";
 
 export interface UserProfileImageServiceDeps {
@@ -35,40 +37,64 @@ export class UserProfileImageService implements UserProfileImageServiceInterface
   constructor(private readonly deps: UserProfileImageServiceDeps) {}
 
   readFileAsBase64(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = this.deps.createFileReader();
-      reader.onload = () => {
-        if (typeof reader.result !== "string") {
-          reject(new Error("Failed to read profile image"));
-          return;
-        }
-        resolve(stripDataUrlPrefix(reader.result));
-      };
-      reader.onerror = () => {
-        reject(reader.error ?? new Error("Failed to read profile image"));
-      };
-      reader.readAsDataURL(file);
-    });
+    return runBoundaryEffect(
+      Effect.callback<string, Error>((resume) => {
+        const reader = this.deps.createFileReader();
+        const fail = (error: Error) => resume(Effect.fail(error));
+        reader.onload = () =>
+          typeof reader.result === "string"
+            ? resume(Effect.succeed(stripDataUrlPrefix(reader.result)))
+            : fail(new Error("Failed to read profile image"));
+        reader.onerror = () =>
+          fail(reader.error ?? new Error("Failed to read profile image"));
+        reader.readAsDataURL(file);
+      }),
+    );
   }
 
-  async convertImage(params: {
+  convertImage(params: {
     file: File;
     maxDimension: number;
     outputName: string;
     imageLabel: string;
     mimeType: string;
   }): Promise<File> {
-    const image = await this.loadImage(params.file);
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const image = yield* this.loadImage(params.file);
+        const canvas = yield* Effect.try({
+          try: () => this.drawImage(image, params),
+          catch: (error) => error,
+        });
+        const blob = yield* this.canvasToBlob(canvas, params.mimeType);
+        if (blob.type !== params.mimeType) {
+          return yield* Effect.fail(
+            new Error(`Browser did not encode WebP ${params.imageLabel} image`),
+          );
+        }
+
+        return this.deps.createFile([blob], params.outputName, {
+          type: params.mimeType,
+          lastModified: this.deps.now(),
+        });
+      }),
+    );
+  }
+
+  private drawImage(
+    image: HTMLImageElement,
+    { maxDimension, imageLabel }: { maxDimension: number; imageLabel: string },
+  ): HTMLCanvasElement {
     const sourceWidth = image.naturalWidth || image.width;
     const sourceHeight = image.naturalHeight || image.height;
     if (!sourceWidth || !sourceHeight) {
-      throw new Error(`${params.imageLabel} image dimensions are unavailable`);
+      throw new Error(`${imageLabel} image dimensions are unavailable`);
     }
 
     const { width, height } = getConstrainedSize({
       width: sourceWidth,
       height: sourceHeight,
-      maxDimension: params.maxDimension,
+      maxDimension,
     });
     const canvas = this.deps.createCanvas();
     canvas.width = width;
@@ -79,46 +105,38 @@ export class UserProfileImageService implements UserProfileImageServiceInterface
     }
 
     context.drawImage(image, 0, 0, width, height);
-    const blob = await this.canvasToBlob(canvas, params.mimeType);
-    if (blob.type !== params.mimeType) {
-      throw new Error(`Browser did not encode WebP ${params.imageLabel} image`);
-    }
-
-    return this.deps.createFile([blob], params.outputName, {
-      type: params.mimeType,
-      lastModified: this.deps.now(),
-    });
+    return canvas;
   }
 
-  private loadImage(file: File): Promise<HTMLImageElement> {
-    return new Promise((resolve, reject) => {
-      const objectUrl = this.deps.createObjectUrl(file);
-      const image = this.deps.createImage();
-
-      image.onload = () => {
-        this.deps.revokeObjectUrl(objectUrl);
-        resolve(image);
-      };
-      image.onerror = () => {
-        this.deps.revokeObjectUrl(objectUrl);
-        reject(new Error("Failed to load profile image"));
-      };
-      image.src = objectUrl;
-    });
+  private loadImage(file: File): Effect.Effect<HTMLImageElement, Error> {
+    return Effect.acquireUseRelease(
+      Effect.sync(() => this.deps.createObjectUrl(file)),
+      (objectUrl) =>
+        Effect.callback<HTMLImageElement, Error>((resume) => {
+          const image = this.deps.createImage();
+          image.onload = () => resume(Effect.succeed(image));
+          image.onerror = () =>
+            resume(Effect.fail(new Error("Failed to load profile image")));
+          image.src = objectUrl;
+        }),
+      (objectUrl) => Effect.sync(() => this.deps.revokeObjectUrl(objectUrl)),
+    );
   }
 
   private canvasToBlob(
     canvas: HTMLCanvasElement,
     mimeType: string,
-  ): Promise<Blob> {
-    return new Promise((resolve, reject) => {
-      canvas.toBlob((blob) => {
-        if (!blob) {
-          reject(new Error("Failed to encode profile image"));
-          return;
-        }
-        resolve(blob);
-      }, mimeType);
-    });
+  ): Effect.Effect<Blob, Error> {
+    return Effect.callback((resume) =>
+      canvas.toBlob(
+        (blob) =>
+          resume(
+            blob
+              ? Effect.succeed(blob)
+              : Effect.fail(new Error("Failed to encode profile image")),
+          ),
+        mimeType,
+      ),
+    );
   }
 }

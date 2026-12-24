@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   record,
   validateId,
@@ -45,6 +46,23 @@ export interface QdrantSearchStorageConfig {
   collection: string;
   timeoutMs?: number;
   fetch?: typeof fetch;
+}
+
+const submitWrite = (
+  write: () => Promise<void>,
+): Effect.Effect<void, unknown> =>
+  Effect.tryPromise({ try: write, catch: (error) => error });
+
+function readSeedPointId(scrolled: unknown): string | undefined {
+  const seed = record(scrolled, "warm-up scroll");
+  if (!Array.isArray(seed.points))
+    throw new Error("Invalid Qdrant warm-up points");
+  if (!seed.points.length) return undefined;
+  const { id } = record(seed.points[0], "warm-up point");
+  if (typeof id !== "string")
+    throw new Error("Invalid Qdrant warm-up point ID");
+  validateId(id);
+  return id;
 }
 
 /** Persistence only. The synchronization queue owns per-content serialization and revisions. */
@@ -141,11 +159,19 @@ export class QdrantSearchStorage {
     });
   }
 
-  async syncPoints(points: QdrantPoint[]): Promise<void> {
+  /** Runs its writes in order. A repeated call repeats them safely. */
+  syncPoints(points: QdrantPoint[]): Promise<void> {
+    return runBoundaryEffect(this.syncPointsEffect(points));
+  }
+
+  private readonly syncPointsEffect = Effect.fnUntraced(function* (
+    this: QdrantSearchStorage,
+    points: QdrantPoint[],
+  ): Effect.fn.Return<void, unknown> {
     if (points.length === 0) return;
     // Atomic insert-only avoids erasing a dense vector written concurrently
     // between a point-existence read and a full upsert.
-    await this.upsertPoints(points, "insert_only");
+    yield* submitWrite(() => this.upsertPoints(points, "insert_only"));
     const payloadGroups = new Map<string, QdrantPoint[]>();
     for (const point of points) {
       const key = JSON.stringify(point.payload);
@@ -155,34 +181,38 @@ export class QdrantSearchStorage {
       const payload = groupedPoints[0].payload;
       // Publish the revision before updating vectors. Older writers then
       // fail the revision filter rather than overwriting newer text.
-      await this.setPayload(
-        {
-          must: [
-            { has_id: groupedPoints.map((point) => point.id) },
-            { key: "revision", range: { lte: payload.revision } },
-          ],
-        },
-        payload,
-      );
-      await this.write("PUT", "/points/vectors", {
-        update_filter: {
-          must: [{ key: "revision", match: { value: payload.revision } }],
-        },
-        points: groupedPoints.map((point) => ({
-          id: point.id,
-          vector: {
-            ...(point.dense != null
-              ? { [QDRANT_DENSE_VECTOR]: point.dense }
-              : {}),
-            [QDRANT_LEXICAL_VECTOR]: {
-              text: point.text,
-              model: "qdrant/bm25",
-            },
+      yield* submitWrite(() =>
+        this.setPayload(
+          {
+            must: [
+              { has_id: groupedPoints.map((point) => point.id) },
+              { key: "revision", range: { lte: payload.revision } },
+            ],
           },
-        })),
-      });
+          payload,
+        ),
+      );
+      yield* submitWrite(() =>
+        this.write("PUT", "/points/vectors", {
+          update_filter: {
+            must: [{ key: "revision", match: { value: payload.revision } }],
+          },
+          points: groupedPoints.map((point) => ({
+            id: point.id,
+            vector: {
+              ...(point.dense != null
+                ? { [QDRANT_DENSE_VECTOR]: point.dense }
+                : {}),
+              [QDRANT_LEXICAL_VECTOR]: {
+                text: point.text,
+                model: "qdrant/bm25",
+              },
+            },
+          })),
+        }),
+      );
     }
-  }
+  });
 
   async getExistingPointIds(ids: string[]): Promise<Set<string>> {
     if (ids.length === 0) return new Set();
@@ -521,55 +551,50 @@ export class QdrantSearchStorage {
     return collections.deleteSnapshot(this.collection, ...args);
   }
 
-  async warmLibraryIndex(
+  warmLibraryIndex(filter: QdrantFilter, signal: AbortSignal): Promise<void> {
+    return runBoundaryEffect(this.warmLibraryIndexEffect(filter), { signal });
+  }
+
+  private readonly warmLibraryIndexEffect = Effect.fnUntraced(function* (
+    this: QdrantSearchStorage,
     filter: QdrantFilter,
-    signal: AbortSignal,
-  ): Promise<void> {
+  ): Effect.fn.Return<void, unknown> {
     if (resolveQdrantMemoryModeProfile().mode !== "tenant") return;
 
     // Use an existing point as the query vector. Qdrant reads it locally
     // and scores the scoped neighborhood against its compressed vectors.
-    const options = { signal, timeoutMs: 1_250 };
-    const seed = record(
-      await this.request(
+    const request = (path: string, body: unknown) =>
+      requestQdrantEffect(
+        this.connection,
         "POST",
-        `${this.collectionPath}/points/scroll?timeout=1`,
-        {
-          filter: {
-            must: [filter, { has_vector: QDRANT_DENSE_VECTOR }],
-          },
-          limit: 1,
-          with_payload: false,
-          with_vector: false,
-        },
+        `${this.collectionPath}${path}?timeout=1`,
+        body,
         false,
-        options,
-      ),
-      "warm-up scroll",
-    );
-    if (!Array.isArray(seed.points))
-      throw new Error("Invalid Qdrant warm-up points");
-    if (!seed.points.length || signal.aborted) return;
-    const { id } = record(seed.points[0], "warm-up point");
-    if (typeof id !== "string")
-      throw new Error("Invalid Qdrant warm-up point ID");
-    validateId(id);
-    await this.request(
-      "POST",
-      `${this.collectionPath}/points/query?timeout=1`,
-      {
-        query: id,
-        using: QDRANT_DENSE_VECTOR,
-        filter,
-        params: { hnsw_ef: 64, quantization: { rescore: false } },
-        limit: 1,
-        with_payload: false,
-        with_vector: false,
+        { timeoutMs: 1_250 },
+      );
+    const scrolled = yield* request("/points/scroll", {
+      filter: {
+        must: [filter, { has_vector: QDRANT_DENSE_VECTOR }],
       },
-      false,
-      options,
-    );
-  }
+      limit: 1,
+      with_payload: false,
+      with_vector: false,
+    });
+    const id = yield* Effect.try({
+      try: () => readSeedPointId(scrolled),
+      catch: (error) => error,
+    });
+    if (id === undefined) return;
+    yield* request("/points/query", {
+      query: id,
+      using: QDRANT_DENSE_VECTOR,
+      filter,
+      params: { hnsw_ef: 64, quantization: { rescore: false } },
+      limit: 1,
+      with_payload: false,
+      with_vector: false,
+    });
+  });
 
   async warmConnection(options?: {
     timeoutMs?: number;

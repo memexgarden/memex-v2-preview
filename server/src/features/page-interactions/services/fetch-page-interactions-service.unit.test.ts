@@ -14,12 +14,14 @@ it("reports an outbound header timeout as a PDF gateway timeout", async () => {
     },
   });
   await expect(
-    service.fetchPdfSource({
-      url: "https://example.com/document.pdf",
-      rangeHeader: null,
-      timeoutMs: 100,
-      maxResponseBytes: 1024,
-    }),
+    runBoundaryEffect(
+      service.fetchPdfSource({
+        url: "https://example.com/document.pdf",
+        rangeHeader: null,
+        timeoutMs: 100,
+        maxResponseBytes: 1024,
+      }),
+    ),
   ).rejects.toMatchObject({ status: 504 });
 });
 

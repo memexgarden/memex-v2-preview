@@ -5,7 +5,6 @@ import {
   type ProcessQueuedSaveContentBulkImportItemOutput,
 } from "./save-content-entity-shared";
 
-import { getSaveContentBulkImportDrainConfig } from "./get-save-content-bulk-import-drain-config";
 import type { SaveContentEntityWithProcessingRequestOperation } from "../logic/types";
 
 export async function processQueuedSaveContentBulkImportItemCommand(
@@ -22,16 +21,13 @@ export async function processQueuedSaveContentBulkImportItemCommand(
     throw new Error("Authentication required");
   }
 
-  const config = getSaveContentBulkImportDrainConfig({
-    staleAfterMinutes: input.staleAfterMinutes,
-  });
   const result =
     await deps.pageInteractionsRuntimeWorkflow.processQueuedSaveContentBulkImportItem(
       {
         deps,
         itemRequestId: input.processingRequestId,
         claimUserId,
-        staleAfterMs: config.staleAfterMs,
+        resume: input.resume === true,
         saveContentEntityWithProcessingRequest,
       },
     );
@@ -45,10 +41,5 @@ export async function processQueuedSaveContentBulkImportItemCommand(
     );
   }
 
-  return {
-    ok: true,
-    claimed: result.claimed,
-    failed: result.failed,
-    parentRequestId: result.parentRequestId,
-  };
+  return { ok: true, ...result };
 }

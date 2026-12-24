@@ -190,6 +190,7 @@ describe("Shutdown of a provider run", () => {
     expect(scenario.log.slice(before)).toEqual([
       "process.cancel",
       "storage.persistChatExecution final",
+      "chat.index",
       "storage.releaseSessionLease",
       "workspace.dispose",
       "home.dispose",

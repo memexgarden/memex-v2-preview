@@ -259,10 +259,8 @@ export function parseModelPrices(
       },
     ];
   });
-  if (!models.length)
-    throw new Error(
-      "The shared model pricing catalog is empty. Run the central catalog refresh.",
-    );
+  if (data.length && !models.length)
+    throw new Error("The shared model pricing catalog has no usable model.");
   return models;
 }
 

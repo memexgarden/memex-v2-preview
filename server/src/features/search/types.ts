@@ -399,7 +399,7 @@ export type ViewKeywordOperations = {
     filters: TFilters;
     viewStorage: SearchViewKeywordsStorageInterface;
     qdrant?: QdrantLexicalReader;
-  }) => Promise<TFilters>;
+  }) => Effect.Effect<TFilters, unknown>;
   /**
    * Evaluates a saved view expression against the view's pre-filtered universe
    * (owner library + positive-tag items) using Qdrant for any `query` nodes and
@@ -411,10 +411,10 @@ export type ViewKeywordOperations = {
     expression: ViewExpression;
     viewStorage: SearchViewKeywordsStorageInterface;
     qdrant?: QdrantLexicalReader;
-    ownerLibraryIds?: string[] | Promise<string[]>;
+    ownerLibraryIds?: Effect.Effect<string[], unknown>;
     refinementExpression?: ViewExpression;
     restrictToContentEntityId?: string;
-  }) => Promise<string[]>;
+  }) => Effect.Effect<string[], unknown>;
 };
 
 export type QdrantLexicalReader = Pick<

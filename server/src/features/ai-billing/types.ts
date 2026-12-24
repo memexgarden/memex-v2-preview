@@ -37,7 +37,7 @@ export interface AiProviderGatewayLogicInterface {
     body: ChatCompletionBody;
     headers: Headers;
     signal: AbortSignal;
-  }): Promise<Response>;
+  }): Effect.Effect<Response, unknown>;
 }
 
 export type ChatCompletionBody = Record<string, unknown> & { model: string };

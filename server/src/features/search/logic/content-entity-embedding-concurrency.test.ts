@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { createImageAnalysisWorkflow } from "../../core/live/create-image-workflows";
 import { openObjectStorage } from "../../core/live/object-storage";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -243,7 +244,7 @@ describe("content-entity-embedding-logic PDF image concurrency", () => {
           >[0],
         ) => chunkIndexing.syncEntity(input),
       },
-      imageAnalysisWorkflow: imageAnalysis,
+      imageAnalysisWorkflow: createImageAnalysisWorkflow(imageAnalysis),
     } as unknown as FunctionHandlerDeps;
 
     const runPromise = Effect.runPromise(

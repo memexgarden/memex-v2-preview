@@ -27,11 +27,3 @@ export function addPdfUsage(
       Number(rightUsage.total_tokens ?? 0),
   };
 }
-
-export function addUsageToMap(
-  usageByJobId: Map<string, PdfLlmUsage>,
-  jobId: string,
-  usage: PdfLlmUsage,
-) {
-  usageByJobId.set(jobId, addPdfUsage(usageByJobId.get(jobId), usage));
-}

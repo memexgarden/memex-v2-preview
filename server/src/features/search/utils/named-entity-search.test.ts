@@ -23,27 +23,29 @@ async function resolve(
   const world = createSearchWorld({
     storage: {
       namedEntitiesQdrant: {
-        matchQueryMentions: async (input: {
+        matchQueryMentions: (input: {
           mentions: NamedEntityQueryMention[];
           permittedEntityIds: string[];
         }) =>
-          input.mentions.flatMap((mention) =>
-            entities
-              .filter(({ id }) => input.permittedEntityIds.includes(id))
-              .flatMap(({ id, name, aliases = [] }) =>
-                [name, ...aliases]
-                  .filter(
-                    (alias) =>
-                      alias.toLowerCase() === mention.text.toLowerCase(),
-                  )
-                  .map((matchedAlias) => ({
-                    mentionKey: mention.key,
-                    namedEntityId: id,
-                    matchedAlias,
-                    matchMethod: "exact",
-                    similarity: 1,
-                  })),
-              ),
+          Effect.succeed(
+            input.mentions.flatMap((mention) =>
+              entities
+                .filter(({ id }) => input.permittedEntityIds.includes(id))
+                .flatMap(({ id, name, aliases = [] }) =>
+                  [name, ...aliases]
+                    .filter(
+                      (alias) =>
+                        alias.toLowerCase() === mention.text.toLowerCase(),
+                    )
+                    .map((matchedAlias) => ({
+                      mentionKey: mention.key,
+                      namedEntityId: id,
+                      matchedAlias,
+                      matchMethod: "exact",
+                      similarity: 1,
+                    })),
+                ),
+            ),
           ),
       },
     },

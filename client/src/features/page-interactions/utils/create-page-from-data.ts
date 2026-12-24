@@ -33,6 +33,8 @@ type PageInput = {
   html?: string;
   failureFallbackSource?: FailedUrlInboxEntry["source"];
   skipFetchHydration?: boolean;
+  /** The account that started the save. */
+  expectedUserId?: string;
 };
 
 /** Types that are saved without page HTML. The answer has all entities. */
@@ -63,8 +65,9 @@ const trySync = <A>(run: () => A) =>
   Effect.try({ try: run, catch: (error) => error });
 
 /**
- * Saves a page for the account that is signed in now. Each step keeps that
- * account: after an account change the save fails and no event is sent.
+ * Saves a page for the account that started the save, or else for the account
+ * that is signed in now. Each step keeps that account: after an account change
+ * the save fails and no event is sent.
  */
 export function createPageFromData(
   ctx: OperationContext,
@@ -79,7 +82,9 @@ export function createPageFromData(
       }
       let userId: string | undefined;
       return yield* Effect.gen(function* () {
-        userId = yield* tryAsync(() => requireCurrentUserId(ctx.deps));
+        userId = yield* tryAsync(() =>
+          requireCurrentUserId(ctx.deps, input.expectedUserId),
+        );
         const { entity, isSaved } = yield* savePage(ctx, input, userId);
         if (!isSaved) return entity;
         yield* publishSaveEvents({

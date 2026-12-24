@@ -1,5 +1,13 @@
-import { expect, it } from "vitest";
-import { setupViewsPage } from "./test-fixtures/views-page";
+import { expect, it, onTestFinished } from "vitest";
+import {
+  libraryScope,
+  setupLinkedViewPage,
+  setupViewsPage,
+} from "./test-fixtures/views-page";
+
+const LIST = "list_library_resources";
+const countReads = (paths: string[]) =>
+  paths.filter((path) => path === LIST).length;
 
 it("stores one submitted create after the page restarts and keeps the new editor", async () => {
   const { logic, holdNext, titles, cachedTitles } = await setupViewsPage();
@@ -37,10 +45,11 @@ it("deletes a view after the page restarts and clears its deleting mark", async 
 });
 
 it("stores a submitted access change after the page closes", async () => {
-  const { logic, holdNext, sql, paths } = await setupViewsPage({
+  const { logic, globalLogic, holdNext, sql, paths } = await setupViewsPage({
     savedTitle: "Open",
   });
   const view = logic.state.views[0]!;
+  const reads = countReads(paths);
   const gate = holdNext("set_view_public");
   logic.openShareModal(view);
   const save = logic.setSharingViewPublic(true);
@@ -53,13 +62,18 @@ it("stores a submitted access change after the page closes", async () => {
     [view.id],
   );
   expect(rows).toEqual([{ access_mode: "public" }]);
-  expect(paths.at(-1)).toBe("set_view_public");
+  expect(
+    globalLogic.plugins.views.state.views.map(
+      (view) => view.sharing?.accessMode,
+    ),
+  ).toEqual(["public"]);
+  expect(countReads(paths)).toBe(reads + 1);
 });
 
 it("deletes a view after the page closes", async () => {
-  const { logic, holdNext, titles, confirm, paths } = await setupViewsPage({
-    savedTitle: "Old",
-  });
+  const { logic, holdNext, titles, cachedTitles, confirm, paths } =
+    await setupViewsPage({ savedTitle: "Old" });
+  const reads = countReads(paths);
   const gate = holdNext("delete_view_with_ai");
   const deletion = logic.deleteView(logic.state.views[0]!);
   await confirm();
@@ -68,30 +82,144 @@ it("deletes a view after the page closes", async () => {
   gate.release();
   await deletion;
   expect(await titles()).toEqual([]);
-  expect(paths.at(-1)).toBe("delete_view_with_ai");
+  expect(cachedTitles()).toEqual([]);
+  expect(countReads(paths)).toBe(reads + 1);
+});
+
+it("removes a view link after the page closes", async () => {
+  const { logic, cachedLinks, confirm, paths, removal, link } =
+    await setupLinkedViewPage();
+  expect(cachedLinks()).toEqual([link]);
+  const reads = countReads(paths);
+  const deletion = logic.deleteSharedViewLink(link);
+  await confirm();
+  await removal.reached;
+  await logic.cleanup();
+  removal.finish();
+  await deletion;
+  expect(cachedLinks()).toEqual([]);
+  expect(countReads(paths)).toBe(reads + 1);
+});
+
+it("replaces a library read that started before the deletion", async () => {
+  const { logic, globalLogic, holdNext, cachedTitles, confirm } =
+    await setupViewsPage({ savedTitle: "Old" });
+  // The held answer already has the list with the view.
+  const oldList = holdNext(LIST);
+  const oldRead = globalLogic.loadLibraryResourcesIntoGlobalCache({
+    force: true,
+  });
+  await oldList.reached;
+  const write = holdNext("delete_view_with_ai");
+  const deletion = logic.deleteView(logic.state.views[0]!);
+  await confirm();
+  await write.reached;
+  await logic.cleanup();
+  write.release();
+  await deletion;
+  expect(cachedTitles()).toEqual([]);
+  oldList.release();
+  expect((await oldRead).views.map((view) => view.title)).toEqual(["Old"]);
+  expect(cachedTitles()).toEqual([]);
+});
+
+it("reads the views only for the stored write when an earlier one fails", async () => {
+  const { logic, globalLogic, paths, confirm, link, ...page } =
+    await setupLinkedViewPage();
+  const reads = countReads(paths);
+  logic.openShareModal(logic.state.views[0]!);
+  const removal = logic.deleteSharedViewLink(link);
+  await confirm();
+  await page.removal.reached;
+  const access = logic.setSharingViewPublic(true);
+  await logic.cleanup();
+  page.removal.fail(new Error("Removal failed"));
+  await Promise.all([removal, access]);
+  expect(countReads(paths)).toBe(reads + 1);
+  expect(
+    globalLogic.plugins.views.state.views.map(
+      (view) => view.sharing?.accessMode,
+    ),
+  ).toEqual(["public"]);
+  expect(page.cachedLinks()).toEqual([link]);
+});
+
+it("keeps the views of the old account out when the account changes during the renewal", async () => {
+  const { logic, holdNext, cachedTitles, confirm, ...page } =
+    await setupViewsPage({ savedTitle: "Old" });
+  await page.storage.views.createView(page.firstUser.id, {
+    title: "First account",
+    scope: libraryScope,
+  });
+  const write = holdNext("delete_view_with_ai");
+  const deletion = logic.deleteView(logic.state.views[0]!);
+  await confirm();
+  await write.reached;
+  await logic.cleanup();
+  const renewal = holdNext(LIST);
+  write.release();
+  await renewal.reached;
+  await page.signInSecondAccount();
+  renewal.release();
+  await deletion;
+  expect(cachedTitles()).toEqual([]);
+  expect(page.capturedErrors).toEqual([]);
+});
+
+it("reads no views when the account changes before the write ends", async () => {
+  const { logic, holdNext, cachedTitles, confirm, paths, ...page } =
+    await setupViewsPage({ savedTitle: "Old" });
+  const reads = countReads(paths);
+  const write = holdNext("delete_view_with_ai");
+  const deletion = logic.deleteView(logic.state.views[0]!);
+  await confirm();
+  await write.reached;
+  await logic.cleanup();
+  await page.signInSecondAccount();
+  write.release();
+  await deletion;
+  expect(cachedTitles()).toEqual([]);
+  expect(countReads(paths)).toBe(reads);
+});
+
+it("reports a failed renewal one time and not as a failed deletion", async () => {
+  const { logic, globalLogic, holdNext, titles, confirm, ...page } =
+    await setupViewsPage({ savedTitle: "Old" });
+  const messages: string[] = [];
+  onTestFinished(
+    globalLogic.events.listen((event) => {
+      if (event.type === "showError") messages.push(event.message);
+    }),
+  );
+  const write = holdNext("delete_view_with_ai");
+  const deletion = logic.deleteView(logic.state.views[0]!);
+  await confirm();
+  await write.reached;
+  await logic.cleanup();
+  const renewal = holdNext(LIST);
+  write.release();
+  await renewal.reached;
+  renewal.fail(new Error("Connection closed"));
+  await deletion;
+  expect(await titles()).toEqual([]);
+  expect(messages).toEqual([
+    expect.stringMatching(/^Could not load views and tags: /),
+  ]);
+  await expect.poll(() => page.capturedErrors).toHaveLength(1);
+  expect(page.capturedErrors[0]).toMatchObject({
+    options: { context: "global-ui-state:library-resources-load" },
+  });
 });
 
 it("reports a link removal that fails after the page closes", async () => {
-  const { logic, sql, cloud, firstUser, capturedErrors, confirm } =
-    await setupViewsPage({ savedTitle: "Linked" });
-  await sql.query(
-    "insert into public.shared_resources (owner_user_id, resource_type, view_id, access_mode, public_token, public_token_hash) values ($1, 'view', $2, 'public_link', 'token-1', 'hash-1')",
-    [firstUser.id, logic.state.views[0]!.id],
-  );
-  await logic.loadViews({ force: true });
-  const link = logic.getSharingLinks(logic.state.views[0]!)[0]!;
-  const reached = Promise.withResolvers<void>();
-  const answer = Promise.withResolvers<never>();
-  cloud.setMockResponse("delete-shared-view-link", async () => {
-    reached.resolve();
-    return answer.promise;
-  });
-  const removal = logic.deleteSharedViewLink(link);
+  const { logic, capturedErrors, confirm, removal, link } =
+    await setupLinkedViewPage();
+  const deletion = logic.deleteSharedViewLink(link);
   await confirm();
-  await reached.promise;
+  await removal.reached;
   await logic.cleanup();
-  answer.reject(new Error("Removal failed"));
-  await removal;
+  removal.fail(new Error("Removal failed"));
+  await deletion;
   await expect
     .poll(() => capturedErrors)
     .toContainEqual(

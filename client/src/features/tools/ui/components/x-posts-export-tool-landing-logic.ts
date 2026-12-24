@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
@@ -162,24 +163,30 @@ export class XPostsExportToolLandingLogic extends Logic<
   copySnippet = async (format: XPostsExportFormat): Promise<void> => {
     this.setState({ status: null, copyError: null });
 
-    await this.executeTask("copy", async () => {
-      try {
-        await copyTextToClipboard(
-          this.currentInputs.clipboardService,
-          buildTopXPostsConsoleScript({
-            postCount: this.postCount,
-            format,
-          }),
-        );
-        this.setState({
-          status:
-            format === "embeds"
-              ? "Copied embed HTML snippet"
-              : "Copied URL list snippet",
-        });
-      } catch {
-        throw new Error("Could not copy the snippet.");
-      }
-    });
+    await this.executeTask("copy", () => this.copySnippetEffect(format));
   };
+
+  private copySnippetEffect(
+    format: XPostsExportFormat,
+  ): Effect.Effect<void, Error> {
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.tryPromise({
+        try: () =>
+          copyTextToClipboard(
+            this.currentInputs.clipboardService,
+            buildTopXPostsConsoleScript({
+              postCount: this.postCount,
+              format,
+            }),
+          ),
+        catch: () => new Error("Could not copy the snippet."),
+      });
+      this.setState({
+        status:
+          format === "embeds"
+            ? "Copied embed HTML snippet"
+            : "Copied URL list snippet",
+      });
+    });
+  }
 }

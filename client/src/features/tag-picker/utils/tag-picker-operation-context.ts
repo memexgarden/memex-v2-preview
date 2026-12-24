@@ -1,7 +1,6 @@
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { Effect } from "effect";
 import type { TaskName } from "@app/common/features/core/logic/logic";
-import type { TaskQueue } from "@/features/core/utils/tasks";
 import type { TagPickerRenderSnapshot } from "../ui/tree-model";
 import type {
   TagPickerLogicDependencies,
@@ -51,39 +50,32 @@ export interface TagPickerRuntime {
   mobilePointerHandlers?: TagPickerMobilePointerHandlers;
 }
 
-export interface TagPickerQueues {
-  /** Queue ONLY for tree structure mutations (move, reorder, create in folder, rename, delete). */
-  treeMutation: {
-    run: <Result>(task: () => Promise<Result>) => Promise<Result>;
-  };
-  persistence: {
-    run: <Result>(task: () => Promise<Result>) => Promise<Result>;
-  };
-  assignment: TaskQueue;
-  folderMutation: TaskQueue;
-  preferencesSave: TaskQueue;
-}
+/** The user writes of the picker. The writes of one kind run one after the other. */
+export type TagPickerSaveName =
+  "mutateTree" | "persist" | "assignTags" | "mutateFolder" | "savePreferences";
 
 /**
  * What the operation functions of the tag picker receive from
- * `TagPickerLogic`: its services, its state access and its queues. The Logic
+ * `TagPickerLogic`: its services, its state access and its save queues. The Logic
  * keeps the state and the lifetime. The operations read and write through
  * these members only.
  */
 export interface TagPickerOperationContext {
   readonly deps: TagPickerLogicDependencies;
   readonly runtime: TagPickerRuntime;
-  readonly queues: TagPickerQueues;
   getSignal: () => AbortSignal;
   getState: () => TagPickerLogicState;
   setState: (updates: Partial<TagPickerLogicState>) => void;
   getInputs: () => TagPickerLogicProps;
   getSnapshot: () => TagPickerRenderSnapshot;
-  runQueuedTask: <Result>(
-    queue: TaskQueue,
-    name: TaskName<TagPickerLogicState>,
-    task: () => Promise<Result>,
-  ) => Promise<Result>;
+  /**
+   * Saves after the earlier writes of the same kind, also when the picker closes.
+   * Gives nothing when another account signs in before the turn of this write.
+   */
+  saveInOrder: <A>(
+    name: TagPickerSaveName,
+    save: Effect.Effect<A, unknown>,
+  ) => Effect.Effect<A | undefined, unknown>;
   executeTask: (
     name: TaskName<TagPickerLogicState>,
     task: () => Promise<void> | Effect.Effect<void, unknown>,

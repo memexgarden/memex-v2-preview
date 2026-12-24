@@ -8,7 +8,8 @@ import type { TestBackend } from "~/features/core/tests/api";
 
 /**
  * The real self-hosted server and database, with a network between them that
- * can hold one answer. The test then knows which step the action waits for.
+ * can hold one answer or refuse one request. The test then knows which step the
+ * action waits for, or where it stops.
  */
 export async function startAgentActionServer(backend: TestBackend) {
   const user = await backend.createUser();
@@ -19,10 +20,22 @@ export async function startAgentActionServer(backend: TestBackend) {
     held: PromiseWithResolvers<void>;
     release: PromiseWithResolvers<void>;
   }[] = [];
+  const failures: { method: string; path: string }[] = [];
 
   const transport = http.createServer((request, response) => {
     const url = new URL(request.url!, stack.apiUrl);
     requests.push(url.pathname);
+    const failure = failures.findIndex(
+      ({ method, path: failing }) =>
+        request.method === method && url.pathname.endsWith(failing),
+    );
+    if (failure !== -1) {
+      failures.splice(failure, 1);
+      request.resume();
+      response.writeHead(400, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ message: "The database refused" }));
+      return;
+    }
     const upstream = http.request(
       url,
       {
@@ -101,8 +114,8 @@ export async function startAgentActionServer(backend: TestBackend) {
   });
   const run = (action: AgentAction) => send(toRequest(action));
 
-  /** Leaves while the server waits for `path`, then lets the answer through. */
-  const sendAndLeaveDuring = async (request: AgentRequest, path: string) => {
+  /** Holds the next answer from `path` until the test releases it. */
+  const holdAnswer = (path: string) => {
     const hold = {
       path,
       held: Promise.withResolvers<void>(),
@@ -110,6 +123,16 @@ export async function startAgentActionServer(backend: TestBackend) {
     };
     holds.push(hold);
     onTestFinished(() => hold.release.resolve());
+    return hold;
+  };
+
+  /** Refuses the next request with `method` to `path`. */
+  const failNext = (failure: { method: string; path: string }) =>
+    failures.push(failure);
+
+  /** Leaves while the server waits for `path`, then lets the answer through. */
+  const sendAndLeaveDuring = async (request: AgentRequest, path: string) => {
+    const hold = holdAnswer(path);
     const requestId = crypto.randomUUID();
     const closed = new Promise<void>((resolve) => {
       worker.on("message", (closedId) => {
@@ -151,6 +174,8 @@ export async function startAgentActionServer(backend: TestBackend) {
   return {
     user,
     requests,
+    holdAnswer,
+    failNext,
     serverOrigin,
     run,
     runAndLeaveDuring,

@@ -1,3 +1,5 @@
+import { Effect, Semaphore } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { UIServicesDeps } from "@/features/core/live/services/content-script/types";
 import { requestFocusedEditorVoiceInput } from "@/features/keyboard-shortcuts/utils/editor-voice-input";
 import {
@@ -28,9 +30,13 @@ const loadSorensen = async (): Promise<Sorensen> => {
 
 export class SorensenKeyboardShortcutsService implements KeyboardShortcutsServiceInterface {
   private isInitialized = false;
-  private initializationPromise: Promise<void> | null = null;
-  private cleanupPromise: Promise<void> | null = null;
+  private startPromise: Promise<void> | null = null;
+  // Counts the starts and stops, so an outdated start binds nothing.
+  private runId = 0;
+  // The library has one state, so its starts and stops take turns.
+  private readonly turn = Semaphore.makeUnsafe(1);
   private sorensen: Sorensen | null = null;
+  private readonly boundCombos = new Set<string>();
   private pendingBindings = new Map<
     string,
     {
@@ -42,30 +48,43 @@ export class SorensenKeyboardShortcutsService implements KeyboardShortcutsServic
     createMobileHotkeyDiagnosticRuntimeId("keyboard-shortcuts");
   private diagnosticBindingSequence = 0;
 
-  constructor(private readonly deps: UIServicesDeps) {}
+  constructor(private readonly deps: Pick<UIServicesDeps, "document">) {}
 
-  async initialize(): Promise<void> {
-    if (this.isInitialized) {
-      return;
-    }
-
-    if (this.initializationPromise) {
-      return this.initializationPromise;
-    }
-
-    this.initializationPromise = this.initializeSorensen();
-
-    try {
-      await this.initializationPromise;
-    } finally {
-      this.initializationPromise = null;
-    }
+  initialize(): Promise<void> {
+    this.startPromise ??= runBoundaryEffect(this.startEffect(++this.runId));
+    return this.startPromise;
   }
 
-  private async initializeSorensen(): Promise<void> {
-    const sorensen = await loadSorensen();
-    await sorensen.init();
-    this.sorensen = sorensen;
+  private startEffect(runId: number): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.sorensen) {
+        const sorensen = yield* Effect.tryPromise({
+          try: loadSorensen,
+          catch: (error) => error,
+        });
+        yield* Effect.tryPromise({
+          try: () => sorensen.init(),
+          catch: (error) => error,
+        });
+        this.sorensen = sorensen;
+      }
+      if (runId !== this.runId) return;
+      yield* Effect.try({
+        try: () => this.bindPendingShortcuts(),
+        catch: (error) => error,
+      });
+    }).pipe(
+      this.turn.withPermit,
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          if (runId === this.runId) this.startPromise = null;
+        }),
+      ),
+      Effect.uninterruptible,
+    );
+  }
+
+  private bindPendingShortcuts(): void {
     this.isInitialized = true;
 
     postMobileHotkeyDiagnostic({
@@ -85,35 +104,34 @@ export class SorensenKeyboardShortcutsService implements KeyboardShortcutsServic
     this.pendingBindings.clear();
   }
 
-  async cleanup(): Promise<void> {
-    if (this.cleanupPromise) {
-      return this.cleanupPromise;
+  cleanup(): Promise<void> {
+    this.runId += 1;
+    this.startPromise = null;
+    this.isInitialized = false;
+    this.pendingBindings.clear();
+    // The library leaves its key listeners on the page when it stops, so a
+    // combo that stays bound continues to run.
+    for (const shortcutCombo of this.boundCombos) {
+      this.sorensen?.unbind(shortcutCombo);
     }
-
-    this.cleanupPromise = this.cleanupInternal();
-    try {
-      await this.cleanupPromise;
-    } finally {
-      this.cleanupPromise = null;
-    }
+    this.boundCombos.clear();
+    return runBoundaryEffect(this.stopEffect());
   }
 
-  private async cleanupInternal(): Promise<void> {
-    this.pendingBindings.clear();
-    await this.initializationPromise?.catch(() => undefined);
-    this.initializationPromise = null;
-
-    if (!this.isInitialized && !this.sorensen) {
-      return;
-    }
-
-    this.isInitialized = false;
-    await this.sorensen?.destroy();
-    this.sorensen = null;
-    postMobileHotkeyDiagnostic({
-      stage: "service-cleaned-up",
-      runtimeId: this.diagnosticsRuntimeId,
-    });
+  private stopEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { sorensen } = this;
+      if (!sorensen) return;
+      this.sorensen = null;
+      yield* Effect.tryPromise({
+        try: () => sorensen.destroy(),
+        catch: (error) => error,
+      });
+      postMobileHotkeyDiagnostic({
+        stage: "service-cleaned-up",
+        runtimeId: this.diagnosticsRuntimeId,
+      });
+    }).pipe(this.turn.withPermit, Effect.uninterruptible);
   }
 
   bindShortcut(
@@ -181,6 +199,7 @@ export class SorensenKeyboardShortcutsService implements KeyboardShortcutsServic
       shortcutCombo,
     });
 
+    this.boundCombos.add(shortcutCombo);
     this.sorensen.bind(
       shortcutCombo,
       (event) => {
@@ -235,6 +254,7 @@ export class SorensenKeyboardShortcutsService implements KeyboardShortcutsServic
 
     for (const shortcutCombo of shortcutCombos) {
       this.sorensen?.unbind(shortcutCombo);
+      this.boundCombos.delete(shortcutCombo);
     }
   }
 }

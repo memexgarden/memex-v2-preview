@@ -1,3 +1,4 @@
+import { Effect, Fiber } from "effect";
 import type { PreparedSearchRequest } from "@app/common/features/search/utils/stream-search";
 import type { SearchFlowContext } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -5,7 +6,7 @@ import { rankedContentIdsByResultId } from "./search-result-entities";
 import { prepareLexicalSearchRequest } from "./prepare-search-request";
 import {
   canSearchReturnRankingOnly,
-  executePreparedSearch,
+  executePreparedSearchEffect,
 } from "./execute-prepared-search";
 import { prepareAndExecuteSearchWithRewriteGate } from "./search-rewrite-gate";
 import { selectSavedLibraryPage } from "./hydrate-search-page";
@@ -24,7 +25,7 @@ import type { SearchRetrievalTiming, SearchFlowInput } from "../logic/types";
 import type { SearchSessionSnapshotPayloadV2 } from "./types";
 
 /** Ranks the result list of a session again after the store lost it. */
-export async function rebuildSearchSessionPayload({
+export const rebuildSearchSessionPayload = Effect.fnUntraced(function* ({
   context,
   deps,
   searchSessionBaseInput,
@@ -43,7 +44,7 @@ export async function rebuildSearchSessionPayload({
   deps: FunctionHandlerDeps;
   searchSessionBaseInput: SearchFlowInput;
   baseline: string | undefined;
-}): Promise<SearchSessionSnapshotPayloadV2> {
+}): Effect.fn.Return<SearchSessionSnapshotPayloadV2, unknown> {
   const {
     input,
     userId,
@@ -58,17 +59,20 @@ export async function rebuildSearchSessionPayload({
     input,
     searchSessionBaseInput,
   );
-  let deepWork: ReturnType<typeof executeSessionPool> | undefined;
+  type SessionPool = Effect.Success<ReturnType<typeof executeSessionPool>>;
+  let deepWork: Fiber.Fiber<SessionPool, unknown> | undefined;
   let firstTiming: SearchRetrievalTiming | undefined;
-  const deepFrom = async (prepared: PreparedSearchRequest) => {
+  const deepFrom = Effect.fnUntraced(function* (
+    prepared: PreparedSearchRequest,
+  ) {
     const filters = narrowed
-      ? await prepareSearchSessionFilters({
+      ? yield* prepareSearchSessionFilters({
           input: searchSessionBaseInput,
           deps,
           userId,
         })
       : prepared.searchParams.filters;
-    return executeSessionPool(
+    return yield* executeSessionPool(
       {
         ...prepared,
         searchParams: { ...prepared.searchParams, filters },
@@ -78,10 +82,11 @@ export async function rebuildSearchSessionPayload({
       SEARCH_SESSION_CANDIDATE_LIMIT,
       pageMembershipCheck,
     );
-  };
-  const firstPool = async (prepared: PreparedSearchRequest) => {
-    deepWork = deepFrom(prepared);
-    void deepWork.catch(() => undefined);
+  });
+  const firstPool = Effect.fnUntraced(function* (
+    prepared: PreparedSearchRequest,
+  ) {
+    deepWork = yield* Effect.forkChild(deepFrom(prepared));
     if (narrowed || !canSearchReturnRankingOnly(prepared, deps))
       return undefined;
     return {
@@ -106,52 +111,55 @@ export async function rebuildSearchSessionPayload({
         },
       },
     };
-  };
+  });
   const pageOptions = {
     includeExtraEntities: false,
     includeNotes: input.includeNotes,
   };
-  const first =
-    searchMode === "hybrid"
-      ? await prepareAndExecuteSearchWithRewriteGate({
-          input: firstInput,
-          deps,
-          namedEntityIndexingEnabled,
-          executionOptions: pageOptions,
-          resolveFinalSearch: firstPool,
-        })
-      : await (async () => {
-          const prepared = await prepareLexicalSearchRequest(
-            firstInput,
-            deps,
-            userId,
-            namedEntityIndexingEnabled,
-          );
-          const pool = await firstPool(prepared);
-          return {
-            prepared,
-            executedSearch: await executePreparedSearch(
-              pool?.prepared ?? prepared,
-              deps,
-              pool?.executionOptions ?? pageOptions,
-            ),
-          };
-        })();
+  const searchFirstPage = Effect.fnUntraced(function* () {
+    if (searchMode === "hybrid") {
+      return yield* prepareAndExecuteSearchWithRewriteGate({
+        input: firstInput,
+        deps,
+        namedEntityIndexingEnabled,
+        executionOptions: pageOptions,
+        resolveFinalSearch: firstPool,
+      });
+    }
+    const prepared = yield* prepareLexicalSearchRequest(
+      firstInput,
+      deps,
+      userId,
+      namedEntityIndexingEnabled,
+    );
+    const pool = yield* firstPool(prepared);
+    const executedSearch = yield* executePreparedSearchEffect(
+      pool?.prepared ?? prepared,
+      deps,
+      pool?.executionOptions ?? pageOptions,
+    );
+    return { prepared, executedSearch };
+  });
+  const first = yield* searchFirstPage();
   // A retrieval-first rewrite only selects its final plan after its first pass.
-  const [rankedFirst, deep] = await Promise.all([
-    applyPostRetrievalRanking({
-      query: input.query,
-      executedSearch: first.executedSearch,
-    }),
-    deepWork ??
-      deepFrom({
-        ...first.prepared,
-        searchParams: {
-          ...first.executedSearch.executedSearchParams,
-          compiledSearchPlan: undefined,
-        },
+  const [rankedFirst, deep] = yield* Effect.all(
+    [
+      applyPostRetrievalRanking({
+        query: input.query,
+        executedSearch: first.executedSearch,
       }),
-  ]);
+      deepWork
+        ? Fiber.join(deepWork)
+        : deepFrom({
+            ...first.prepared,
+            searchParams: {
+              ...first.executedSearch.executedSearchParams,
+              compiledSearchPlan: undefined,
+            },
+          }),
+    ],
+    { concurrency: "unbounded" },
+  );
   const initial =
     rankedFirst.results.length < requestedLimit &&
     firstTiming?.moreCandidates &&
@@ -163,21 +171,19 @@ export async function rebuildSearchSessionPayload({
   // The first page a fresh search shows now: its saved results.
   const firstPageIds = initialSearch.pageMembershipCheckApplied
     ? new Set(
-        (
-          await selectSavedLibraryPage({
-            deps,
-            userId,
-            candidateIds: initial.results.map((result) => result.id),
-            limit: requestedLimit,
-            resultContentIdsByResultId: rankedContentIdsByResultId(
-              initial.results,
-            ),
-            compact: true,
-          })
-        ).resultIds,
+        (yield* selectSavedLibraryPage({
+          deps,
+          userId,
+          candidateIds: initial.results.map((result) => result.id),
+          limit: requestedLimit,
+          resultContentIdsByResultId: rankedContentIdsByResultId(
+            initial.results,
+          ),
+          compact: true,
+        })).resultIds,
       )
     : undefined;
-  return buildSessionPayload({
+  return yield* buildSessionPayload({
     input,
     prepared: first.prepared,
     listSearch: deep.search,
@@ -192,4 +198,4 @@ export async function rebuildSearchSessionPayload({
         : initial.results.slice(0, requestedLimit),
     },
   });
-}
+});

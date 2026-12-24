@@ -111,15 +111,15 @@ export class UnlinkXProfileLogic extends Logic<
     return Effect.gen({ self: this }, function* () {
       const { storage, services } = this.deps;
       for (const identityId of identityIds) {
-        yield* Effect.tryPromise({
-          try: () =>
-            services.users.unlinkAuthIdentity({
-              apiUrl: getApiUrl(),
-              identityId,
-              accessToken,
-              apiKey,
-            }),
+        const apiUrl = yield* Effect.try({
+          try: getApiUrl,
           catch: (error) => error,
+        });
+        yield* services.users.unlinkAuthIdentity({
+          apiUrl,
+          identityId,
+          accessToken,
+          apiKey,
         });
       }
 

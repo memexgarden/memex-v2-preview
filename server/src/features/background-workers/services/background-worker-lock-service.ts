@@ -11,12 +11,17 @@ export type AdvisoryLockClient = {
 export type ExclusiveRunResult<Result> =
   { acquired: true; result: Result } | { acquired: false };
 
-export interface BackgroundWorkerLockServiceInterface {
+interface BackgroundWorkerLockServiceInterface {
   runExclusive<Result>(params: {
     lockName: string;
     onClientError: (error: Error) => void;
     job: () => Promise<Result>;
   }): Promise<ExclusiveRunResult<Result>>;
+  waitForPredecessor(params: {
+    lockName: string;
+    signal: AbortSignal;
+    onClientError: (error: Error) => void;
+  }): Promise<void>;
 }
 
 /**
@@ -56,5 +61,33 @@ export class BackgroundWorkerLockService implements BackgroundWorkerLockServiceI
           ),
         );
     }
+  }
+
+  /**
+   * Resolves when no older process holds the name, and holds it until the
+   * signal aborts. During a deploy the new process so waits for the old one to
+   * end, and then sees each item that the old one left unfinished.
+   */
+  async waitForPredecessor(params: {
+    lockName: string;
+    signal: AbortSignal;
+    onClientError: (error: Error) => void;
+  }): Promise<void> {
+    const client = this.deps.createClient();
+    client.on("error", params.onClientError);
+    const end = () => {
+      void client
+        .end()
+        .catch((error: unknown) =>
+          params.onClientError(
+            error instanceof Error ? error : new Error(String(error)),
+          ),
+        );
+    };
+    params.signal.addEventListener("abort", end, { once: true });
+    await client.connect();
+    await client.query("select pg_advisory_lock(hashtext($1))", [
+      params.lockName,
+    ]);
   }
 }

@@ -10,6 +10,7 @@ import type {
   AutoTagContentOutput,
 } from "../../auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { holdContentProcessing } from "./content-processing-ownership";
 import type { RegisteredUnaryFunctionName } from "~/features/cloud-functions/types";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import { getErrorMessage } from "../../core/utils/error-message";
@@ -80,13 +81,9 @@ export function triggerRegisteredFunctionBestEffort({
   payload,
   contextLabel,
 }: BestEffortInvokeParams): Promise<unknown> {
-  const invocationPromise = invokeRegisteredFunctionOnce({
-    deps,
-    functionName,
-    payload,
-  });
-
-  const handledInvocationPromise = invocationPromise.catch(async (error) => {
+  const invoke = () =>
+    invokeRegisteredFunctionOnce({ deps, functionName, payload });
+  const recordInvocationFailure = async (error: unknown): Promise<null> => {
     deps.services.logger.error("Internal function invocation failed", {
       functionName,
       contextLabel,
@@ -154,6 +151,15 @@ export function triggerRegisteredFunctionBestEffort({
         });
     }
     return null;
+  };
+  // The call can wait on another process before that process holds the request.
+  const handledInvocationPromise = holdContentProcessing({
+    deps,
+    requestId:
+      typeof payload.processing_request_id === "string"
+        ? payload.processing_request_id
+        : undefined,
+    work: () => invoke().catch(recordInvocationFailure),
   });
 
   deps.backgroundTaskTracker?.track({

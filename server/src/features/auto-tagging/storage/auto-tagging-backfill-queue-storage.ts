@@ -10,6 +10,8 @@ import {
   chunkArray,
   BACKFILL_PAGE_SIZE,
   BACKFILL_IN_FILTER_CHUNK_SIZE,
+  BACKFILL_QUEUE_SOURCE,
+  BACKFILL_RECOVERY_WINDOW_MS,
 } from "../utils/auto-tagging-storage-helpers";
 import {
   getPayloadRuleId,
@@ -18,15 +20,12 @@ import {
 } from "../utils/backfill-row-mappers";
 import type {
   AutoTaggingBackfillCandidate,
-  AutoTaggingBackfillClaim,
   AutoTaggingFailedStageRow,
   AutoTaggingOutcomeRow,
   AutoTaggingBackfillQueueUpsertResult,
 } from "./types";
 import { getContentRowsById } from "./auto-tagging-content-storage";
 import { getRulesByIdsForUser } from "./auto-tagging-rule-storage";
-
-const BACKFILL_QUEUE_SOURCE = "auto-tagging-backfill";
 
 export async function upsertBackfillQueueRows(
   db: BackendDatabaseClient,
@@ -50,6 +49,10 @@ export async function upsertBackfillQueueRows(
     ),
   });
   const now = new Date().toISOString();
+  // Recovery leaves older items alone, so a new request must take them over.
+  const abandonedBefore = new Date(
+    Date.now() - BACKFILL_RECOVERY_WINDOW_MS,
+  ).toISOString();
   let updatedCount = 0;
   const rowsToInsert: Array<{
     source: string;
@@ -115,8 +118,9 @@ export async function upsertBackfillQueueRows(
           result_payload: toCommonJson(resultPayload),
         })
         .eq("id", existingRequestId)
-        .eq("overall_status", "queued")
-        .eq("auto_tagging_status", "pending")
+        .or(
+          `and(overall_status.eq.queued,auto_tagging_status.eq.pending),and(overall_status.eq.running,updated_at.lt.${abandonedBefore})`,
+        )
         .select("id")
         .maybeSingle();
 
@@ -249,49 +253,16 @@ export async function listBackfillQueue(
   });
 }
 
-export async function claimBackfillRequests(
-  db: BackendDatabaseClient,
-  params: {
-    limit: number;
-    staleAfterMinutes: number;
-  },
-): Promise<AutoTaggingBackfillClaim[]> {
-  const { data, error } = await db.rpc("claim_auto_tagging_backfill_requests", {
-    p_limit: params.limit,
-    p_stale_after_minutes: params.staleAfterMinutes,
-  });
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? []).flatMap((row) => {
-    if (!row.user_id || !row.content_entity_id || !row.rule_id) {
-      return [];
-    }
-    return [
-      {
-        requestId: row.request_id,
-        userId: row.user_id,
-        contentEntityId: row.content_entity_id,
-        contentType: row.content_type,
-        ruleId: row.rule_id,
-      },
-    ];
-  });
-}
-
 export async function listFailedAutoTaggingRows(
   db: BackendDatabaseClient,
   params: {
     userId: string;
-    failedSince?: string;
   },
 ): Promise<AutoTaggingFailedStageRow[]> {
   const rows: AutoTaggingFailedStageRow[] = [];
   let offset = 0;
   while (true) {
-    let query = db
+    const query = db
       .from("content_processing_requests")
       .select(
         "content_entity_id, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging",
@@ -299,9 +270,6 @@ export async function listFailedAutoTaggingRows(
       .eq("user_id", params.userId)
       .eq("auto_tagging_status", "failed")
       .not("content_entity_id", "is", null);
-    if (params.failedSince) {
-      query = query.gte("auto_tagging_finished_at", params.failedSince);
-    }
     const { data, error } = await query
       .order("created_at", { ascending: true })
       .range(offset, offset + BACKFILL_PAGE_SIZE - 1);

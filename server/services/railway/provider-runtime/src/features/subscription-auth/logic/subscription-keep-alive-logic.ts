@@ -1,8 +1,11 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { Cause, Effect } from "effect";
 import type { AiRuntimeConnection } from "../../core/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { SubscriptionCredentialOwner } from "../types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
+import { attempt } from "../utils/subscription-credential-helpers";
 
 const PAGE_SIZE = 100;
 // Refresh when no credential was committed for this long, so a daily sweep
@@ -23,13 +26,17 @@ function isKeepAliveConnection(connection: AiRuntimeConnection): boolean {
 
 interface SubscriptionKeepAliveLogicDeps {
   storage: Pick<AiRuntimeStorageInterface, "listConnectedConnections">;
-  credentials: Pick<SubscriptionCredentialOwner, "refreshConnectionIfNeeded">;
+  credentials: Pick<
+    SubscriptionCredentialOwner,
+    "refreshIfNeeded" | "removeObsoleteRecoveryFiles"
+  >;
 }
 
 /**
  * Checks connected Claude and Codex subscription accounts at startup and
  * daily. Refreshes credentials when they reach the age or expiry threshold
- * and marks revoked logins for reauthentication.
+ * and marks revoked logins for reauthentication. Before that, it deletes the
+ * recovery files of accounts that were disconnected or deleted.
  */
 export class SubscriptionKeepAliveLogic extends Logic<
   SubscriptionKeepAliveLogicDeps,
@@ -37,7 +44,7 @@ export class SubscriptionKeepAliveLogic extends Logic<
 > {
   private timer?: NodeJS.Timeout;
   private readonly abort = new AbortController();
-  private cycle?: Promise<void>;
+  private cycleActive = false;
 
   constructor(deps: SubscriptionKeepAliveLogicDeps) {
     super({ deps, initialState: {} });
@@ -46,7 +53,7 @@ export class SubscriptionKeepAliveLogic extends Logic<
   /** Sweeps once at boot, which catches up a day missed while the runtime slept. */
   start(): void {
     if (this.timer || this.abort.signal.aborted) return;
-    void this.runCycle();
+    this.runCycle();
     this.scheduleDailyRefresh();
   }
 
@@ -58,7 +65,7 @@ export class SubscriptionKeepAliveLogic extends Logic<
     if (nextRefresh.getTime() <= Date.now())
       nextRefresh.setUTCDate(nextRefresh.getUTCDate() + 1);
     this.timer = setTimeout(() => {
-      void this.runCycle();
+      this.runCycle();
       this.scheduleDailyRefresh();
     }, nextRefresh.getTime() - Date.now());
     this.timer.unref();
@@ -70,78 +77,98 @@ export class SubscriptionKeepAliveLogic extends Logic<
   }
 
   hasActiveWork(): boolean {
-    return Boolean(this.cycle);
+    return this.cycleActive;
   }
 
-  private runCycle(): Promise<void> {
-    if (this.cycle) return this.cycle;
-    const cycle = this.refreshConnectedAccounts()
-      .catch((error) => {
-        if (!this.abort.signal.aborted)
-          console.error(
-            "[provider-runtime] subscription_keep_alive_scan_failed",
-            error,
-          );
-      })
-      .finally(() => {
-        this.cycle = undefined;
-      });
-    this.cycle = cycle;
-    return cycle;
+  private runCycle(): void {
+    if (this.cycleActive) return;
+    this.cycleActive = true;
+    void runRuntimeEffect(
+      this.sweep().pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            this.cycleActive = false;
+          }),
+        ),
+      ),
+    );
   }
 
-  private async refreshConnectedAccounts(): Promise<void> {
-    const counts = { refreshed: 0, fresh: 0, failed: 0 };
-    let afterId: string | undefined;
-    while (!this.abort.signal.aborted) {
-      const connections = await this.deps.storage.listConnectedConnections(
-        afterId,
-        PAGE_SIZE,
+  private sweep(): Effect.Effect<void> {
+    return this.deps.credentials
+      .removeObsoleteRecoveryFiles(this.abort.signal)
+      .pipe(
+        Effect.andThen(this.refreshConnectedAccounts()),
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (!this.abort.signal.aborted)
+              console.error(
+                "[provider-runtime] subscription_keep_alive_scan_failed",
+                Cause.squash(cause),
+              );
+          }),
+        ),
       );
-      // One connection at a time keeps CPU, Codex processes and provider
-      // rate limits flat however many accounts there are.
-      for (const connection of connections) {
-        if (this.abort.signal.aborted) return;
-        if (!isKeepAliveConnection(connection)) continue;
-        counts[await this.refresh(connection)] += 1;
+  }
+
+  private refreshConnectedAccounts(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const counts = { refreshed: 0, fresh: 0, failed: 0 };
+      let afterId: string | undefined;
+      while (!this.abort.signal.aborted) {
+        const connections = yield* attempt(() =>
+          this.deps.storage.listConnectedConnections(afterId, PAGE_SIZE),
+        );
+        // One connection at a time keeps CPU, Codex processes and provider
+        // rate limits flat however many accounts there are.
+        for (const connection of connections) {
+          if (this.abort.signal.aborted) return;
+          if (!isKeepAliveConnection(connection)) continue;
+          counts[yield* this.refresh(connection)] += 1;
+        }
+        const last = connections.at(-1);
+        if (!last || connections.length < PAGE_SIZE) break;
+        afterId = last.id;
       }
-      const last = connections.at(-1);
-      if (!last || connections.length < PAGE_SIZE) break;
-      afterId = last.id;
-    }
-    if (this.abort.signal.aborted) return;
-    console.warn("[provider-runtime] subscription_keep_alive_completed", {
-      ...counts,
+      if (this.abort.signal.aborted) return;
+      console.warn("[provider-runtime] subscription_keep_alive_completed", {
+        ...counts,
+      });
     });
   }
 
-  private async refresh(
+  private refresh(
     connection: AiRuntimeConnection,
-  ): Promise<"refreshed" | "fresh" | "failed"> {
-    try {
-      // Shares the single-flight map and the Postgres claim with runs,
-      // which re-checks the persisted time after another replica's refresh.
-      const result = await this.deps.credentials.refreshConnectionIfNeeded({
+  ): Effect.Effect<"refreshed" | "fresh" | "failed"> {
+    // Shares the single-flight map and the Postgres claim with runs,
+    // which re-checks the persisted time after another replica's refresh.
+    return this.deps.credentials
+      .refreshIfNeeded({
         userId: connection.userId,
         connectionId: connection.id,
         keepAliveAfterMs: KEEP_ALIVE_AFTER_MS,
         signal: this.abort.signal,
-      });
-      return result.refreshed ? "refreshed" : "fresh";
-    } catch (error) {
-      if (this.abort.signal.aborted) return "failed";
-      const reason = error instanceof Error ? error.message : String(error);
-      // A rejected refresh token already marked the connection for
-      // reauthentication inside refreshConnectionIfNeeded.
-      console.warn("[provider-runtime] subscription_keep_alive_failed", {
-        connectionId: connection.id,
-        provider: connection.provider,
-        authenticationFailure: Boolean(
-          subscriptionAuthenticationFailure(error),
+      })
+      .pipe(
+        Effect.map((result) => (result.refreshed ? "refreshed" : "fresh")),
+        // An unexpected error of one account must not end the sweep.
+        Effect.catchCause((cause) =>
+          Effect.sync((): "failed" => {
+            if (this.abort.signal.aborted) return "failed";
+            const error = Cause.squash(cause);
+            // A rejected refresh token already marked the connection for
+            // reauthentication inside refreshIfNeeded.
+            console.warn("[provider-runtime] subscription_keep_alive_failed", {
+              connectionId: connection.id,
+              provider: connection.provider,
+              authenticationFailure: Boolean(
+                subscriptionAuthenticationFailure(error),
+              ),
+              reason: error instanceof Error ? error.message : String(error),
+            });
+            return "failed";
+          }),
         ),
-        reason,
-      });
-      return "failed";
-    }
+      );
   }
 }

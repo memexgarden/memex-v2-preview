@@ -247,6 +247,8 @@ export async function setupSubscriptionApp<
     getUser: async () => demoSession.user,
     restoreSession: unsupported,
     signIn: unsupported,
+    signInWith: unsupported,
+    signInWhenSignedOut: unsupported,
     exchangeCodeForSession: unsupported,
     updateUser: unsupported,
     signOut: async () => {},

@@ -20,6 +20,11 @@ import {
   runClaudeLogin,
   submitClaudeAuthorizationCode,
 } from "./claude-login-operations";
+import {
+  requestPasswordReset,
+  saveNewPassword,
+  signInWithEmail,
+} from "./email-form-operations";
 import { copyGrokCode, runGrokLogin } from "./grok-login-operations";
 import { awaitAccountChange } from "@/features/auth/utils/await-account-change";
 import {
@@ -481,19 +486,13 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("resetPassword", async () => {
-      this.setState({ error: null });
-      try {
-        await this.currentInputs.authService.sendPasswordResetEmail(
-          this.state.email,
-        );
-        this.setState({ passwordResetSent: true });
-      } catch (error) {
-        this.setState({ error: formatAuthError(error) });
-        throw new Error(formatAuthError(error));
-      }
-    });
+    await this.executeTask("resetPassword", () =>
+      requestPasswordReset({
+        authService: this.currentInputs.authService,
+        email: this.state.email,
+        setState: this.applyPatch,
+      }),
+    );
   };
 
   submitEmailPassword = async () => {
@@ -512,33 +511,17 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("signIn", async () => {
-      this.setState({ error: null });
-      const { email, password } = this.state;
-      try {
-        if (mode === "create-admin") {
-          await this.currentInputs.instanceAdminSetup!.createAdmin(
-            email,
-            password,
-          );
-          // The account exists now: a failed sign-in retries as a plain login.
-          this.setState({ mode: "login", passwordConfirm: "" });
-        }
-        const result =
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: the sign-in that the user submitted finishes also when the page closes after createAdmin.
-          await this.currentInputs.authService.authWithEmailAndPassword(
-            email,
-            password,
-            mode === "create-admin" ? "login" : mode,
-          );
-
-        this.setSuccessAndClose(result ?? undefined);
-      } catch (error) {
-        this.setState({ error: formatAuthError(error) });
-        throw new Error(formatAuthError(error));
-      }
-    });
+    const { email, password } = this.state;
+    await this.executeTask("signIn", () =>
+      signInWithEmail({
+        inputs: this.currentInputs,
+        mode,
+        email,
+        password,
+        setState: this.applyPatch,
+        onSignedIn: (result) => this.setSuccessAndClose(result),
+      }),
+    );
   };
 
   updatePassword = async () => {
@@ -552,19 +535,14 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only moved parts of an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("signIn", async () => {
-      this.setState({ error: null });
-      try {
-        await this.currentInputs.authService.updatePassword(
-          this.state.password,
-        );
-        this.setSuccessAndClose();
-      } catch (error) {
-        this.setState({ error: formatAuthError(error) });
-        throw new Error(formatAuthError(error));
-      }
-    });
+    await this.executeTask("signIn", () =>
+      saveNewPassword({
+        authService: this.currentInputs.authService,
+        password: this.state.password,
+        setState: this.applyPatch,
+        onSaved: () => this.setSuccessAndClose(),
+      }),
+    );
   };
 
   signInWithOAuth = async (providerId: OAuthProviderId) => {

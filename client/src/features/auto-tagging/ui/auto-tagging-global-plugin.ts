@@ -7,7 +7,7 @@ import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import type { AutoTaggingGlobalLogicPluginState } from "../types";
 import { getAutoTaggingRules } from "../utils/get-auto-tagging-rules";
-import { withRpcSignal } from "../utils/with-rpc-signal";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 
 type AutoTaggingPageInteractions = Pick<
   PageInteractionsBackgroundRemoteInterface,

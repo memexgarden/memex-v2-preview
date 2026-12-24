@@ -6,7 +6,7 @@ import {
   isSaveContentBulkImportItemTerminal,
   normalizeImportProgressErrorMessage,
   SAVE_CONTENT_BULK_IMPORT_OPTIMISTIC_REQUEST_ID_PREFIX,
-} from "./bulk-import-progress-cache";
+} from "../utils/bulk-import-progress-cache";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {

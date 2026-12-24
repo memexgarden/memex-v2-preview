@@ -118,34 +118,6 @@ export async function createCitedPdfChatThread(
     ),
   ) as unknown[];
 
-  await requireOk("/api/v1/rest/rpc/persist_chat_thread_state", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      p_thread_id: threadId,
-      p_metadata: {
-        title: capture.title,
-        agent_state: {
-          revision: 0,
-          provider_runtime: {
-            provider: "openrouter",
-            connection_id: randomUUID(),
-            session_binding_id: randomUUID(),
-            state_generation: 0,
-            conversation_revision: 0,
-          },
-        },
-      },
-      p_expected_revision: 0,
-      p_created_at: createdAt,
-      p_idempotency_key: `provider-runtime:${runId}:final`,
-      p_user_id: account.id,
-      p_execution_state: null,
-      p_delete_execution: false,
-    }),
-    operation: "Prerequisite cited PDF chat thread state",
-  });
-
   const completedPayload = {
     result: {
       output: { text: capture.answer, type: "text" },
@@ -165,13 +137,28 @@ export async function createCitedPdfChatThread(
     reference_content_entity_ids: [capture.pdf.id],
     ...extra,
   });
-  await requireOk("/api/v1/rest/rpc/persist_chat_thread_messages", {
+  await requireOk("/api/v1/functions/save-chat-thread", {
     method: "POST",
     headers,
     body: JSON.stringify({
-      p_thread_id: threadId,
-      p_user_id: account.id,
-      p_messages: [
+      threadId,
+      metadata: {
+        title: capture.title,
+        agent_state: {
+          revision: 0,
+          provider_runtime: {
+            provider: "openrouter",
+            connection_id: randomUUID(),
+            session_binding_id: randomUUID(),
+            state_generation: 0,
+            conversation_revision: 0,
+          },
+        },
+      },
+      expectedRevision: 0,
+      createdAt,
+      idempotencyKey: `provider-runtime:${runId}:final`,
+      messages: [
         {
           id: `${runId}:user`,
           role: "user",

@@ -46,6 +46,8 @@ export interface ProviderProtocolSession {
   // Starts one more turn in the same native session after a completed turn,
   // for example to repair rejected citations. Undefined when unsupported.
   prepareFollowUpTurn?(text: string): unknown | undefined;
+  // Ends the waits of the session when its run ends.
+  close?(): void;
 }
 
 export interface ProviderAdapterRegistryInterface {

@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { AuthUser } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { timeDashboardLoadEffect } from "@/features/core/utils/dashboard-load-benchmark";
 import {
   areUserEntitlementsEquivalent,
@@ -42,13 +42,6 @@ export function readUserDocEffect(
   }).pipe(timeDashboardLoadEffect("auth.user-doc:get-page-user-profile"));
 }
 
-export function readUserDoc(
-  context: ReadUserDocContext,
-  authUser: AuthUser,
-): Promise<UserDoc | null> {
-  return runCacheRead(readUserDocEffect(context, authUser));
-}
-
 export function waitForUserDocEffect(
   context: ReadUserDocContext,
   authUser: AuthUser,
@@ -66,14 +59,6 @@ export function waitForUserDocEffect(
     }
     return null;
   });
-}
-
-export function waitForUserDoc(
-  context: ReadUserDocContext,
-  authUser: AuthUser,
-  attempts?: number,
-): Promise<UserDoc | null> {
-  return runCacheRead(waitForUserDocEffect(context, authUser, attempts));
 }
 
 export function isCachedCurrentUserStale(

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type {
   CreateSharedLibraryEntryInviteInput,
   CreateSharedLibraryEntryInviteOutput,
@@ -11,10 +13,11 @@ export const createSharedLibraryEntryInviteOptions: FunctionHandlerOptions = {
   requiresAuth: true,
 };
 
-export async function createSharedLibraryEntryInvite(
+export function createSharedLibraryEntryInvite(
   input: CreateSharedLibraryEntryInviteInput,
   deps: FunctionHandlerDeps,
-): Promise<CreateSharedLibraryEntryInviteOutput> {
-  const sharing = await deps.sharingWorkflow.createLogic(deps);
-  return sharing.createSharedLibraryEntryInvite(input);
+): Effect.Effect<CreateSharedLibraryEntryInviteOutput, unknown> {
+  return readEffect(() => deps.sharingWorkflow.createLogic(deps)).pipe(
+    Effect.flatMap((sharing) => sharing.createSharedLibraryEntryInvite(input)),
+  );
 }

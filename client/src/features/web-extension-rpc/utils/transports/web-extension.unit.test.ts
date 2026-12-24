@@ -458,3 +458,43 @@ describe("WebExtensionRpcTransport server", () => {
     expect(outcome.error).toMatchObject({ name: "AbortError" });
   });
 });
+
+describe("WebExtensionRpcTransport.emit", () => {
+  const event = {
+    type: "RPC_EVENT",
+    moduleName: "auth",
+    event: "authStateChanged",
+    args: [1],
+  };
+
+  function setupTabs(tabs: { id?: number }[] | undefined) {
+    const { transport } = setup();
+    const sendToTab = vi.fn(async (_tabId: number, _message: unknown) => {});
+    const sendToPages = vi.fn(async (_message: unknown) => {});
+    Object.assign(chrome.tabs, {
+      query: (_filter: object, found: (value: typeof tabs) => void) =>
+        found(tabs),
+      sendMessage: sendToTab,
+    });
+    Object.assign(chrome.runtime, { sendMessage: sendToPages });
+    return { transport, sendToTab, sendToPages };
+  }
+
+  it("sends the event to each tab and to the extension pages", async () => {
+    const t = setupTabs([{ id: 7 }, {}, { id: 8 }]);
+    t.sendToTab.mockRejectedValueOnce(new Error(MISSING_RECEIVER));
+    t.sendToPages.mockRejectedValueOnce(new Error(MISSING_RECEIVER));
+    await t.transport.emit("auth", "authStateChanged", [1]);
+    expect(t.sendToTab.mock.calls).toEqual([
+      [7, event],
+      [8, event],
+    ]);
+    expect(t.sendToPages.mock.calls).toEqual([[event]]);
+  });
+
+  it("reaches the extension pages when the browser gives no tabs", async () => {
+    const t = setupTabs(undefined);
+    await t.transport.emit("auth", "authStateChanged", [1]);
+    expect(t.sendToPages.mock.calls).toEqual([[event]]);
+  });
+});

@@ -110,3 +110,34 @@ it("does not repeat a stored tag write when tag usage cannot be stored", async (
   expect(await app.storedTagIds()).toEqual([app.tagId]);
   expect(app.tagWrites()).toBe(1);
 }, 30_000);
+
+it("does not save a tagged page in an account that signs in while its tab is read", async () => {
+  const app = await setup();
+  const pageSaves: unknown[] = [];
+  app.cloud.setMockResponse("save-content-entity", async (input: unknown) => {
+    pageSaves.push(input);
+    throw new Error("No page save is expected");
+  });
+  const url = `https://example.com/${crypto.randomUUID()}`;
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  vi.spyOn(app.webExtAPIs.tabs, "get").mockImplementation((async () => {
+    reached.resolve();
+    await release.promise;
+    return { id: 1, url };
+  }) as never);
+  const outcome = app.modules.pageInteractions.addTagRelationship
+    .call({ rpcContext: { callingTabId: 1 } } as never, {
+      contentEntityId: url,
+      tagId: app.tagId,
+      startSaveIfMissing: true,
+    })
+    .catch((error: unknown) => error);
+  await reached.promise;
+  await app.switchTo(app.second);
+  release.resolve();
+
+  // The next attempt stops because the account changed.
+  expect(await outcome).toMatchObject({ message: "Your account changed." });
+  expect(pageSaves).toEqual([]);
+}, 30_000);

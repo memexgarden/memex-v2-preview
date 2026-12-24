@@ -224,9 +224,20 @@ describe("background worker runners", () => {
       requestsOfRunner(() =>
         services.pdfIngestionRunner.initializePdfSource(pdfInput),
       ),
-      requestsOfRunner(() => services.autoTaggingBackfillRunner.trigger()),
-      requestsOfRunner(() => services.saveContentBulkImportRunner.trigger()),
-      requestsOfRunner(() => services.mediaTranscriptionRunner.trigger()),
+      requestsOfRunner(() =>
+        services.autoTaggingBackfillRunner.trigger({ batchId: "batch-1" }),
+      ),
+      requestsOfRunner(() =>
+        services.saveContentBulkImportRunner.trigger({
+          parentRequestId: "request-1",
+        }),
+      ),
+      requestsOfRunner(() =>
+        services.mediaTranscriptionRunner.trigger({
+          contentEntityId: "content-1",
+          requestIds: ["request-1"],
+        }),
+      ),
     ]);
   }
   /** The origin and token of the one request that a runner sends. */

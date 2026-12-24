@@ -34,11 +34,11 @@ jobs:
     if: ${{ (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
-    # A push to `main` reads the list of caches, and a PR checks recent browser runs.
     permissions:
       contents: read
       actions: read
     outputs:
+      draft-passed: ${{ steps.draft.outputs.passed }}
       key: ${{ steps.key.outputs.key }}
       passed: ${{ steps.lookup.outputs.cache-hit == 'true' || steps.lookup-main.outputs.app-found == 'true' }}
       scripts-key: ${{ steps.key.outputs.scripts-key }}
@@ -55,12 +55,19 @@ jobs:
         with:
           persist-credentials: false
 
-      # `scripts/ci-inputs.ts` uses only Node built-ins, so this job installs
-      # nothing and sets up the pinned Node to run the TypeScript file directly.
       - name: Set up the pinned Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
+
+      - name: Check the draft result
+        id: draft
+        if: ${{ github.event.action == 'ready_for_review' && github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'remote-babysit') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: node scripts/ci/passed-draft.ts
 
       # On a pull request, the checkout is the merge with the base branch, so a
       # change on the base branch also changes any affected key.
@@ -149,7 +156,8 @@ jobs:
 
   checks:
     name: Checks
-    if: ${{ (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
+    needs: plan
+    if: ${{ needs.plan.outputs.draft-passed != 'true' }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 25
     steps:
@@ -164,13 +172,10 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-      # No step sets up Node. pnpm downloads the Node version in
-      # `devEngines.runtime` and runs each script on it. pnpm itself runs on the
-      # Node of the runner image.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run checks
+      - name: Run checks on ${{ github.sha }}
         run: pnpm run ci:checks:fast
   scripts:
     name: Script tests
@@ -219,10 +224,9 @@ jobs:
         with:
           key: ${{ needs.plan.outputs.build-key }}
 
-  # Shard 1 has the tests that need no backend. Shard 2 has the backend tests,
-  # which run against a test backend with an empty database.
+  # Shards 1 to 3 split the client suite. Only shard 4 needs the backend.
   tests:
-    name: Tests ${{ matrix.shard }} of 2
+    name: Tests ${{ matrix.shard }} of 4
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -231,7 +235,7 @@ jobs:
       # Report the failures of each shard, not only of the first one.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -245,7 +249,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Get the test build
-        if: ${{ matrix.shard == 2 }}
+        if: ${{ matrix.shard == 4 }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/e2e/_build
@@ -253,7 +257,7 @@ jobs:
 
       # The database and the other programs of the test backend.
       - name: Keep the downloaded backend programs
-        if: ${{ matrix.shard == 2 }}
+        if: ${{ matrix.shard == 4 }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/native-backend/programs
@@ -262,7 +266,7 @@ jobs:
       - name: Run tests
         env:
           MEMEX_BACKEND_TEST_WORKERS: 2
-        run: pnpm run test:app --shard=${{ matrix.shard }}/2
+        run: pnpm run test:app --shard=${{ matrix.shard }}/4
 
   browser:
     name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})
@@ -340,7 +344,8 @@ jobs:
   # The benchmark's Playwright version needs Ubuntu 24.04 for Chromium.
   performance:
     name: Rendering benchmark
-    if: ${{ github.event_name == 'pull_request' && (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
+    needs: plan
+    if: ${{ github.event_name == 'pull_request' && needs.plan.outputs.draft-passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -368,11 +373,11 @@ jobs:
             contains(needs.*.result, 'failure') ||
             contains(needs.*.result, 'cancelled') ||
             needs.plan.result != 'success' ||
-            needs.checks.result != 'success' ||
+            !(needs.checks.result == 'success' || (needs.checks.result == 'skipped' && needs.plan.outputs.draft-passed == 'true')) ||
             !(needs.scripts.result == 'success' || (needs.scripts.result == 'skipped' && needs.plan.outputs.scripts-passed == 'true')) ||
             !(needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
             !(needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.plan.outputs.browser-passed == 'true' && needs.plan.outputs.live-start-passed == 'true')) ||
-            !(needs.performance.result == 'success' || (needs.performance.result == 'skipped' && github.event_name != 'pull_request'))
+            !(needs.performance.result == 'success' || (needs.performance.result == 'skipped' && (github.event_name != 'pull_request' || needs.plan.outputs.draft-passed == 'true')))
           }}
         run: |
           echo 'CI is blocked until all required jobs pass.'

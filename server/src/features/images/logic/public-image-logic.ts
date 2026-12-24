@@ -127,11 +127,10 @@ function resolvePublicImageStorageAsset(params: {
     const hash = yield* Effect.promise(() =>
       hashSecretToken(params.deps.services.crypto, params.publicToken),
     );
-    const sharedResource = yield* Effect.tryPromise({
-      try: () =>
-        params.deps.storage.sharing.getSharedResourceByPublicTokenHash(hash),
-      catch: (error) => error,
-    });
+    const sharedResource =
+      yield* params.deps.storage.sharing.getSharedResourceByPublicTokenHash(
+        hash,
+      );
 
     if (
       !sharedResource ||

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "~/features/core/utils/read-effect";
 import type {
   ResolveSharedInviteInput,
   ResolveSharedInviteOutput,
@@ -12,20 +14,19 @@ export const resolveSharedInviteOptions: FunctionHandlerOptions = {
   anonymousAccessAllowed: true,
 };
 
-export async function resolveSharedInvite(
+export function resolveSharedInvite(
   input: ResolveSharedInviteInput,
   deps: FunctionHandlerDeps,
-): Promise<ResolveSharedInviteOutput> {
-  try {
-    const sharing = await deps.sharingWorkflow.createLogic(deps);
-    return await sharing.resolveSharedInvite(input);
-  } catch (error) {
-    if (error instanceof SharedInviteLookupError) {
-      Object.assign(error, {
-        httpStatus:
-          error.errorCode === "SHARED_INVITE_KEY_REQUIRED" ? 400 : 404,
-      });
-    }
-    throw error;
-  }
+): Effect.Effect<ResolveSharedInviteOutput, unknown> {
+  return readEffect(() => deps.sharingWorkflow.createLogic(deps)).pipe(
+    Effect.flatMap((sharing) => sharing.resolveSharedInvite(input)),
+    Effect.mapError((error) =>
+      error instanceof SharedInviteLookupError
+        ? Object.assign(error, {
+            httpStatus:
+              error.errorCode === "SHARED_INVITE_KEY_REQUIRED" ? 400 : 404,
+          })
+        : error,
+    ),
+  );
 }

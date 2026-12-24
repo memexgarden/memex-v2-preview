@@ -11,6 +11,7 @@ import type {
   AutoTaggingRulesLogicInterface,
 } from "../../auto-tagging/types";
 import type { ContentEnrichmentLogicInterface } from "../../content-enrichment/types";
+import type { ContentProcessingRecoveryLogicInterface } from "../../content-processing/types";
 import type { EmojiDataProxyLogicInterface } from "../../emoji-data/types";
 import type { FaviconFetcherLogicInterface } from "../../favicon-fetcher/types";
 import type { PublicImageLogicInterface } from "../../images/types";
@@ -45,6 +46,7 @@ export type RequestLogicWorkflows = {
   autoTaggingRulesWorkflow: RequestLogicWorkflow<AutoTaggingRulesLogicInterface>;
   autoTaggingWorkflow: RequestLogicWorkflow<AutoTaggingLogicInterface>;
   contentEnrichmentRequestWorkflow: RequestLogicWorkflow<ContentEnrichmentLogicInterface>;
+  contentProcessingRecoveryWorkflow: RequestLogicWorkflow<ContentProcessingRecoveryLogicInterface>;
   contentNoteWorkflow: RequestLogicWorkflow<PageInteractionsLogicInterface>;
   currentUserSettingsWorkflow: RequestLogicWorkflow<CurrentUserSettingsLogicInterface>;
   emojiDataWorkflow: RequestLogicWorkflow<EmojiDataProxyLogicInterface>;

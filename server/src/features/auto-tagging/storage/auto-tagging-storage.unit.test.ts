@@ -370,7 +370,6 @@ describe("AutoTaggingStorage backfill targets", () => {
     expect(content).toHaveLength(1002);
     const connections = await storage.listConnectedAiRuntimeConnections({
       userId: "u1",
-      connectedSince: "2026-01-01",
     });
     expect(connections).toHaveLength(1001);
     expect(connections.slice(0, 2)).toEqual([
@@ -381,8 +380,8 @@ describe("AutoTaggingStorage backfill targets", () => {
       [
         "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(0, 999)",
         "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(1000, 1999)",
-        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | gte(validated_at, 2026-01-01) | range(0, 999)",
-        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | gte(validated_at, 2026-01-01) | range(1000, 1999)",
+        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(0, 999)",
+        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(1000, 1999)",
       ]
     `);
   });

@@ -13,7 +13,8 @@ export type SettingsPageName =
   | "Account"
   | "Billing"
   | "Search & activity"
-  | "Beta Features";
+  | "Beta Features"
+  | "Admin";
 
 /** The Settings dialog of the dashboard, opened from the account menu. */
 export class SettingsPageObject {
@@ -155,6 +156,16 @@ export class SettingsPageObject {
     return this.#screen.getByRole("option", { name, exact: true });
   }
 
+  // Integrations
+
+  get xSyncFailure(): Locator {
+    return this.section("X Integration").getByText("Failed to fetch");
+  }
+
+  get xFullSyncTitle(): Locator {
+    return this.section("X Integration").getByText("Full sync + 50% cheaper");
+  }
+
   // Account
 
   get accountSection(): Locator {
@@ -217,6 +228,21 @@ export class SettingsPageObject {
   get addCreditsButton(): Locator {
     return this.section("Plan").getByRole("button", {
       name: "Add credits",
+      exact: true,
+    });
+  }
+
+  /** Only the phone app offers it. */
+  get restorePurchaseButton(): Locator {
+    return this.buttonNamed("Restore purchase", "Plan");
+  }
+
+  get restoringPurchaseButton(): Locator {
+    return this.buttonNamed("Restoring...", "Plan");
+  }
+
+  get restorePurchaseFailure(): Locator {
+    return this.section("Plan").getByText("Restore purchase failed.", {
       exact: true,
     });
   }

@@ -10,6 +10,7 @@ export class AuthSessionPlugin extends LogicPlugin<
 > {
   private account = new AbortController();
   private readonly profileReads = new Map<string | null, AbortController>();
+  private signOut = new AbortController();
   private currentAuthUser: AuthUser | null | undefined = undefined;
   private isInitialReadCompleted = false;
   private linkRun: Promise<void> | null = null;
@@ -26,6 +27,17 @@ export class AuthSessionPlugin extends LogicPlugin<
     return this.account.signal;
   }
 
+  /** Aborts at the next request to sign out; cleanup does not abort it. */
+  get signOutSignal(): AbortSignal {
+    return this.signOut.signal;
+  }
+
+  /** Ends the sign-ins that run now. A later sign-in gets a new signal. */
+  startSignOut(): void {
+    this.signOut.abort();
+    this.signOut = new AbortController();
+  }
+
   /**
    * For profile reads of one account. It aborts when the session gets another
    * account, not when the session confirms this one.
@@ -37,6 +49,19 @@ export class AuthSessionPlugin extends LogicPlugin<
       this.profileReads.set(userId, read);
     }
     return read.signal;
+  }
+
+  /**
+   * Whether the session went from the account of this profile signal to another
+   * one. Cleanup also aborts the signal, but it does not end the account.
+   */
+  hasLeftAccount(userId: string, signal: AbortSignal): boolean {
+    const { currentAuthUser } = this;
+    return (
+      signal.aborted &&
+      currentAuthUser !== undefined &&
+      currentAuthUser?.uid !== userId
+    );
   }
 
   private invalidateReads(nextUserId?: string | null): void {

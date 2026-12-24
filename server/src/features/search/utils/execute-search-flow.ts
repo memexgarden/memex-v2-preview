@@ -1,3 +1,5 @@
+import { Cause, Deferred, Effect, Exit } from "effect";
+import type { SearchContentRawOutput } from "@app/common/features/cloud-functions/services/types";
 import type {
   SearchSessionRankedList,
   SearchSessionWriter,
@@ -7,50 +9,26 @@ import type {
   SearchFlowContext,
 } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { readEffect } from "../../core/utils/read-effect";
 import { outputFromSession } from "./search-session-pages";
 import { sessionView } from "./search-session-view";
 import { rebuildSearchSessionPayload } from "./rebuild-search-session";
+import {
+  SearchSessionBuildStoppedError,
+  startSearchSessionBuild,
+  waitForSearchSession,
+  wasStopped,
+} from "./search-session-build";
 import { executeFreshSearch } from "./execute-fresh-search";
-import type { MemorySearchSession } from "./types";
-
-const SESSION_BUILD_WAIT_MS = 12_000;
-
-async function awaitSessionBuild(
-  entry: MemorySearchSession,
-  signal: AbortSignal,
-) {
-  if (entry.state.status === "ready") return entry.state.payload;
-  signal.throwIfAborted();
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  let onAbort: (() => void) | undefined;
-  const interrupted = new Promise<never>((_, reject) => {
-    onAbort = () => reject(signal.reason);
-    signal.addEventListener("abort", onAbort, { once: true });
-    timeout = setTimeout(
-      () =>
-        reject(
-          new Error(
-            "Search results are still being prepared. Try loading this page again.",
-          ),
-        ),
-      SESSION_BUILD_WAIT_MS,
-    );
-  });
-  try {
-    return await Promise.race([entry.state.promise, interrupted]);
-  } finally {
-    clearTimeout(timeout);
-    if (onAbort) signal.removeEventListener("abort", onAbort);
-  }
-}
+import type { MemorySearchSession, SearchFlowOutput } from "./types";
 
 /** Answers a request from its session, or searches again. */
-export async function executeSearchFlow(
+export const executeSearchFlow = Effect.fnUntraced(function* (
   context: SearchFlowContext,
   options: SearchFlowOptions,
   effectiveDeps: FunctionHandlerDeps,
   writer?: SearchSessionWriter,
-) {
+): Effect.fn.Return<SearchFlowOutput, unknown> {
   const { searchSessionStore } = effectiveDeps.searchWorkflow;
   const {
     input,
@@ -67,33 +45,41 @@ export async function executeSearchFlow(
     signature,
   } = context;
   const compactCards = options.compactCards === true;
-  let entry =
+  const findEntry = () =>
     key && input.reuseSearchSession !== false
       ? input.searchSessionId
         ? searchSessionStore.get(userId, input.searchSessionId, key)
         : searchSessionStore.findLatest(userId, key)
       : undefined;
   let session: SearchSessionRankedList | undefined;
-  if (entry) {
-    const payload = await awaitSessionBuild(
-      entry,
-      effectiveDeps.request.signal,
+  // A build that stopped leaves the store, so look for the next session.
+  let entry = findEntry();
+  while (entry && !session) {
+    const payload = yield* waitForSearchSession(entry).pipe(
+      Effect.catch((error) =>
+        error instanceof SearchSessionBuildStoppedError
+          ? Effect.succeed(undefined)
+          : Effect.fail(error),
+      ),
     );
+    if (payload) session = { entry, payload };
+    else entry = findEntry();
+  }
+  if (session) {
     if (!listener.configured) {
-      const marker =
-        await effectiveDeps.storage.search.getUserLibraryChangeMarker(userId);
+      const marker = yield* readEffect(() =>
+        effectiveDeps.storage.search.getUserLibraryChangeMarker(userId),
+      );
       searchSessionStore.observeLibraryMarker(userId, marker);
     }
     if (
       (!listener.configured &&
-        payload.libraryChangeMarker !==
+        session.payload.libraryChangeMarker !==
           searchSessionStore.libraryMarker(userId)) ||
-      !searchSessionStore.isCurrent(entry)
+      !searchSessionStore.isCurrent(session.entry)
     ) {
-      searchSessionStore.delete(entry);
-      entry = undefined;
-    } else {
-      session = { entry, payload };
+      searchSessionStore.delete(session.entry);
+      session = undefined;
     }
   }
   const rankedSession = rerankSessionKey ? session : undefined;
@@ -110,7 +96,9 @@ export async function executeSearchFlow(
       sessionSource: source,
       sessionMs: Date.now() - flowStartedAt,
     });
-  const outputFromRankedBlock = async (session: SearchSessionRankedList) => {
+  const outputFromRankedBlock = Effect.fnUntraced(function* (
+    session: SearchSessionRankedList,
+  ): Effect.fn.Return<SearchContentRawOutput | undefined, unknown> {
     const payload =
       candidateBlockStart === session.payload.rerankedBlock?.start
         ? session.payload
@@ -118,7 +106,7 @@ export async function executeSearchFlow(
     const block = payload?.rerankedBlock;
     if (!payload || !block) return undefined;
     const localOffset = requestedOffset - candidateBlockStart;
-    const output = await outputFromSession({
+    const output = yield* outputFromSession({
       input,
       deps: effectiveDeps,
       session: { ...session, payload },
@@ -146,10 +134,10 @@ export async function executeSearchFlow(
           : requestedOffset + requestedLimit,
       },
     };
-  };
+  });
   if (rankedSession) {
     const version = rankedSession.entry.filteredViews;
-    const output = await outputFromRankedBlock(rankedSession);
+    const output = yield* outputFromRankedBlock(rankedSession);
     if (
       output &&
       writer?.valid() &&
@@ -163,9 +151,11 @@ export async function executeSearchFlow(
     rankedSession?.payload.nextBlockStart === candidateBlockStart
       ? rankedSession
       : undefined;
-  const outputFromList = async (list: SearchSessionRankedList) => {
+  const outputFromList = Effect.fnUntraced(function* (
+    list: SearchSessionRankedList,
+  ): Effect.fn.Return<SearchContentRawOutput | undefined, unknown> {
     if (!searchSessionBaseInput) return;
-    const view = await sessionView({
+    const view = yield* sessionView({
       input,
       baseInput: searchSessionBaseInput,
       deps: effectiveDeps,
@@ -181,7 +171,7 @@ export async function executeSearchFlow(
         : requestedOffset >= view.ids.length)
     )
       return;
-    return outputFromSession({
+    return yield* outputFromSession({
       input,
       deps: effectiveDeps,
       session: list,
@@ -191,10 +181,26 @@ export async function executeSearchFlow(
       compactCards,
       onBuild: options.onSearchSessionBuild,
     });
+  });
+  const settleBuild = (
+    build: ReturnType<typeof startSearchSessionBuild>,
+    exit: Exit.Exit<unknown, unknown>,
+    reportContext: string,
+  ) => {
+    if (Exit.isSuccess(exit)) return;
+    if (wasStopped(exit)) {
+      build.stop();
+      return;
+    }
+    const error = Cause.squash(exit.cause);
+    build.fail(error);
+    effectiveDeps.services.backendSentry.captureException(error, {
+      context: reportContext,
+    });
   };
   if (session && searchSessionBaseInput) {
     const version = session.entry.filteredViews;
-    const output = await outputFromList(session);
+    const output = yield* outputFromList(session);
     if (output && writer?.valid() && version === session.entry.filteredViews) {
       reportSession("memory");
       return output;
@@ -211,45 +217,40 @@ export async function executeSearchFlow(
     input.searchSessionId &&
     writer?.valid()
   ) {
-    const promise = rebuildSearchSessionPayload({
+    const build = startSearchSessionBuild({
+      store: searchSessionStore,
+      userId,
+      key,
+      id: input.searchSessionId,
+    });
+    rebuiltEntry = build.session;
+    const output = yield* rebuildSearchSessionPayload({
       context,
       deps: effectiveDeps,
       searchSessionBaseInput,
       baseline,
-    });
-    const building = searchSessionStore.put(
-      userId,
-      key,
-      { status: "building", promise },
-      input.searchSessionId,
+    }).pipe(
+      Effect.tap((payload) => Effect.sync(() => build.complete(payload))),
+      Effect.flatMap((payload) =>
+        outputFromList({ entry: build.session, payload }),
+      ),
+      Effect.onExit((exit) =>
+        Effect.sync(() => settleBuild(build, exit, "search:session-rebuild")),
+      ),
     );
-    try {
-      const payload = await promise;
-      building.state = { status: "ready", payload };
-      rebuiltEntry = building;
-      searchSessionStore.resize(building);
-      const output = await outputFromList({ entry: building, payload });
-      if (output && writer.valid()) {
-        reportSession("rebuilt");
-        return {
-          ...output,
-          meta: {
-            ...output.meta,
-            searchSessionRebuilt: true,
-            searchSessionReused: false,
-          },
-        };
-      }
-    } catch (error) {
-      searchSessionStore.delete(building);
-      effectiveDeps.services.backendSentry.captureException(error, {
-        context: "search:session-rebuild",
-      });
-      throw error;
+    if (output && writer.valid()) {
+      reportSession("rebuilt");
+      return {
+        ...output,
+        meta: {
+          ...output.meta,
+          searchSessionRebuilt: true,
+          searchSessionReused: false,
+        },
+      };
     }
   }
-  let rebuildingBlock: MemorySearchSession | undefined;
-  const fresh = () =>
+  const fresh = (rebuildingBlock?: MemorySearchSession) =>
     executeFreshSearch(context, options, effectiveDeps, {
       rebuildingBlock,
       extendingSession,
@@ -267,29 +268,35 @@ export async function executeSearchFlow(
   ) {
     // Publish the requested handle before starting retrieval so concurrent
     // offsets within this block share its ranking and slice independently.
-    const work = Promise.resolve().then(fresh);
-    const promise = work.then(() => {
-      if (rebuildingBlock?.state.status === "ready")
-        return rebuildingBlock.state.payload;
-      throw new Error("The rebuilt search block could not be retained");
-    });
-    rebuildingBlock = searchSessionStore.put(
+    const build = startSearchSessionBuild({
+      store: searchSessionStore,
       userId,
-      rerankSessionKey,
-      { status: "building", promise },
-      input.searchSessionId,
-    );
-    const building = rebuildingBlock;
-    void promise.catch((error: unknown) => {
-      searchSessionStore.delete(building);
-      effectiveDeps.services.backendSentry.captureException(error, {
-        context: "search:session-block-rebuild",
-      });
+      key: rerankSessionKey,
+      id: input.searchSessionId,
     });
-    return work;
+    return yield* fresh(build.session).pipe(
+      Effect.onExit((exit) =>
+        Effect.sync(() => {
+          const { state } = build.session;
+          if (Exit.isSuccess(exit) && state.status === "ready") {
+            build.complete(state.payload);
+            return;
+          }
+          settleBuild(
+            build,
+            Exit.isSuccess(exit)
+              ? Exit.fail(
+                  new Error("The rebuilt search block could not be retained"),
+                )
+              : exit,
+            "search:session-block-rebuild",
+          );
+        }),
+      ),
+    );
   }
   if (!extendingSession) {
-    const output = await fresh();
+    const output = yield* fresh();
     if (rebuiltEntry && writer?.valid()) {
       // The requested offset lies beyond the retained candidate pool.
       // Preserve the rebuilt handle while serving that page via retrieval.
@@ -308,24 +315,31 @@ export async function executeSearchFlow(
     return output;
   }
   const builds = extendingSession.entry.blockBuilds;
-  let pending = builds.get(candidateBlockStart);
-  while (pending) {
-    await pending;
-    const output = await outputFromRankedBlock(extendingSession);
+  for (
+    let pending = builds.get(candidateBlockStart);
+    pending;
+    pending = builds.get(candidateBlockStart)
+  ) {
+    yield* Deferred.await(pending);
+    const output = yield* outputFromRankedBlock(extendingSession);
     if (output && writer?.valid()) {
       reportSession("memory");
       return output;
     }
-    pending = builds.get(candidateBlockStart);
   }
-  const work = fresh();
-  const published = work.then(() => undefined);
+  const published = Deferred.makeUnsafe<void, unknown>();
   builds.set(candidateBlockStart, published);
-  void published.catch(() => undefined);
-  try {
-    return await work;
-  } finally {
-    if (builds.get(candidateBlockStart) === published)
-      builds.delete(candidateBlockStart);
-  }
-}
+  return yield* fresh().pipe(
+    Effect.onExit((exit) =>
+      Effect.sync(() => {
+        if (builds.get(candidateBlockStart) === published)
+          builds.delete(candidateBlockStart);
+        // After a stop, a request that waits finds no block and builds it.
+        Deferred.doneUnsafe(
+          published,
+          wasStopped(exit) ? Effect.void : Exit.asVoid(exit),
+        );
+      }),
+    ),
+  );
+});

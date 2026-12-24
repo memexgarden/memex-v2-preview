@@ -152,6 +152,8 @@
         "src/features/agent-actions/handlers/discover-actions.ts",
         "src/features/ai-billing/handlers/ai-provider-gateway.ts",
         "src/features/ai-chat/handlers/{chat,fetch-openrouter-models,manage-openrouter-key}.ts",
+        "src/features/ai-model-catalog/handlers/refresh-openrouter-models.ts",
+        "src/features/content-processing/handlers/resume-content-processing.ts",
         "src/features/emoji-data/handlers/proxy.ts",
         "src/features/facebook/handlers/enrich-facebook-content.ts",
         "src/features/page-interactions/handlers/{fetch-pdf-proxy,get-pdf-viewer-source}.ts",

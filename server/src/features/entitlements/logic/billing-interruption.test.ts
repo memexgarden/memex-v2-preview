@@ -4,8 +4,6 @@
  * the recorded test-mode data in ../testing/captures, with new ids.
  */
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { Effect, Exit } from "effect";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -23,9 +21,11 @@ import {
 } from "../../core/tests/api";
 import { UsersLogic } from "../../users/logic/users-logic";
 import {
+  createReplay,
   creditState,
   PACK_ID,
   PACK_MICROS,
+  SAVED_CARD_EVENT,
 } from "../handlers/test-stripe-billing";
 import { TestStripeService } from "../services/test-stripe-service";
 import { EntitlementsStorage } from "../storage/entitlements-storage";
@@ -33,9 +33,6 @@ import type { StripeWebhookEvent } from "../types";
 import { readStripeModelCreditPayment } from "../utils/stripe-charge-details";
 import { AgentCreateUserLogic } from "./agent-create-user-logic";
 import { EntitlementsCheckoutLogic } from "./entitlements-checkout-logic";
-
-const SAVED_CARD_EVENT =
-  "webhook-payment-intent-succeeded-saved-card-already-processed";
 
 type Phase = "sent" | "answered";
 
@@ -68,20 +65,24 @@ class ReplayedStripe extends TestStripeService {
   }
 
   chargeSavedCard({ idempotencyKey }: { idempotencyKey: string }) {
-    return send(async () => {
-      const paymentIntentId =
-        this.payments.get(idempotencyKey) ?? this.paymentIntentId;
-      this.payments.set(idempotencyKey, paymentIntentId);
-      return { status: "succeeded" as const, paymentIntentId };
-    });
+    return Effect.promise(() =>
+      send(async () => {
+        const paymentIntentId =
+          this.payments.get(idempotencyKey) ?? this.paymentIntentId;
+        this.payments.set(idempotencyKey, paymentIntentId);
+        return { status: "succeeded" as const, paymentIntentId };
+      }),
+    );
   }
 
   getModelCreditPaymentContextForCharge = (requestedChargeId: string) =>
-    send(async () =>
-      readStripeModelCreditPayment({
-        charge: JSON.parse(this.refundedCharge),
-        requestedChargeId,
-      }),
+    Effect.promise(() =>
+      send(async () =>
+        readStripeModelCreditPayment({
+          charge: JSON.parse(this.refundedCharge),
+          requestedChargeId,
+        }),
+      ),
     );
 }
 
@@ -176,27 +177,6 @@ function createLogic() {
   };
 }
 
-/** Reads recorded data as if Stripe had made it for this user and this case. */
-function createReplay() {
-  const suffix = randomUUID().replaceAll("-", "");
-  return (name: string): string => {
-    const capture = JSON.parse(
-      readFileSync(
-        path.join(import.meta.dirname, `../testing/captures/${name}.json`),
-        "utf8",
-      ),
-    ) as { request: { body?: string }; outcome: { body: string } };
-    const body = name.startsWith("webhook-")
-      ? capture.request.body!
-      : capture.outcome.body;
-    const recordedUserId = body.match(/"user_id":\s*"([0-9a-f-]{36})"/)![1]!;
-    return body
-      .replaceAll(recordedUserId, user.id)
-      .replaceAll(/\b(evt|pi|ch|cs_test)_[A-Za-z0-9]+/g, `$&${suffix}`)
-      .replaceAll(/\btest-[0-9a-f-]{36}/g, `test-${suffix}`);
-  };
-}
-
 const readEvent = (body: string) => JSON.parse(body) as StripeWebhookEvent;
 
 /** Runs the work and interrupts it at one phase of one request. */
@@ -249,7 +229,7 @@ async function modelCredits() {
 describe("billing that is interrupted at each request", () => {
   it("adds the credits of each saved-card payment one time", async () => {
     const interruptions = await interruptEachRequest(async (at) => {
-      const event = readEvent(createReplay()(SAVED_CARD_EVENT));
+      const event = readEvent(createReplay(user.id)(SAVED_CARD_EVENT));
       const { stripe, checkout, webhook } = createLogic();
       stripe.paymentIntentId = event.data!.object!.id!;
       const before = await creditState(backend, user);
@@ -289,7 +269,7 @@ describe("billing that is interrupted at each request", () => {
       const { webhook } = createLogic();
 
       const interruptions = await interruptEachRequest(async (at) => {
-        const event = readEvent(createReplay()(name));
+        const event = readEvent(createReplay(user.id)(name));
         const before = await creditState(backend, user);
 
         const { reached } = await runInterrupted(webhook.process(event), at);
@@ -311,7 +291,7 @@ describe("billing that is interrupted at each request", () => {
     const { stripe, webhook } = createLogic();
 
     const interruptions = await interruptEachRequest(async (at) => {
-      const replay = createReplay();
+      const replay = createReplay(user.id);
       const paid = readEvent(
         replay("webhook-checkout-session-completed-model-credits"),
       );

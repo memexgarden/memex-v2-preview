@@ -89,9 +89,10 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
     );
     // Empty-query browsing remains relational; all text/semantic retrieval uses Qdrant.
     if (!text && !embedding) {
-      const result = yield* fromPromise(() =>
-        this.deps.services.search.executeSearchRpc({ ...context, ...params }),
-      );
+      const result = yield* this.deps.services.search.executeSearchRpc({
+        ...context,
+        ...params,
+      });
       onTiming?.({
         backend: "postgres",
         scopeMs: 0,
@@ -123,13 +124,11 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         preResolvedScope?.scopeKey === requestedScopeKey
           ? yield* fromPromise(() => preResolvedScope.resolve())
           : compileQdrantSearchScope(
-              yield* fromPromise(() =>
-                this.deps.services.search.executeSearchRpc({
-                  ...context,
-                  rpcName: "qdrant_search_content_scope_v1",
-                  payload: { p_search_params: payload },
-                }),
-              ),
+              yield* this.deps.services.search.executeSearchRpc({
+                ...context,
+                rpcName: "qdrant_search_content_scope_v1",
+                payload: { p_search_params: payload },
+              }),
             );
     }
     const scopeMs = useDirectUserScope ? 0 : Date.now() - scopeStartedAt;
@@ -193,16 +192,13 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         candidateLimit,
       });
       const candidateStartedAt = Date.now();
-      const candidates = yield* fromPromise((signal) =>
-        collectQdrantCandidates({
-          qdrant,
-          queries,
-          embedding,
-          anchors,
-          coverageTerms,
-          signal,
-        }),
-      );
+      const candidates = yield* collectQdrantCandidates({
+        qdrant,
+        queries,
+        embedding,
+        anchors,
+        coverageTerms,
+      });
       const matchMode =
         typeof payload.p_query_text_match_mode === "string"
           ? payload.p_query_text_match_mode
@@ -263,13 +259,11 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
               directPgTiming.commitMs += timing.commitMs;
             },
           )
-        : yield* fromPromise(() =>
-            this.deps.services.search.executeSearchRpc({
-              ...context,
-              rpcName,
-              payload: compositionPayload,
-            }),
-          );
+        : yield* this.deps.services.search.executeSearchRpc({
+            ...context,
+            rpcName,
+            payload: compositionPayload,
+          });
       compositionMs += Date.now() - compositionStartedAt;
       if (!Array.isArray(result))
         throw new Error(

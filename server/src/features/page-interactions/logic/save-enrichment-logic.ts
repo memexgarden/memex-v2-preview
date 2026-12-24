@@ -34,11 +34,11 @@ export class SaveEnrichmentLogic extends Logic<
     afterEnrichment?: (result: EnrichContentOutput) => Promise<void>;
   }): void {
     const { afterEnrichment, runtime, ...invocationParams } = params;
-    const enrichmentPromise = runtime.invokeEnrich({
-      ...invocationParams,
-      bestEffort: true,
-    });
-    const invocationPromise = enrichmentPromise.then(async (result) => {
+    const enrich = async () => {
+      const result = await runtime.invokeEnrich({
+        ...invocationParams,
+        bestEffort: true,
+      });
       if (!result && !params.deferIndexing) {
         // Enrichment failures must not make already-saved metadata
         // invisible to library search. Keep the failed enrichment state
@@ -57,7 +57,11 @@ export class SaveEnrichmentLogic extends Logic<
       }
 
       return result;
-    });
+    };
+    const invocationPromise = runtime.holdRequest(
+      params.processingRequestId,
+      enrich,
+    );
     runtime.backgroundTaskTracker?.track({
       functionName: "enrich-content",
       promise: invocationPromise,
@@ -97,7 +101,10 @@ export class SaveEnrichmentLogic extends Logic<
     force?: boolean;
     processingRequestId?: string;
   }): void {
-    const invocationPromise = this.triggerDirectIndexContentInvocation(params);
+    const invocationPromise = params.runtime.holdRequest(
+      params.processingRequestId,
+      () => this.triggerDirectIndexContentInvocation(params),
+    );
     params.runtime.backgroundTaskTracker?.track({
       functionName: "index-content",
       promise: invocationPromise,

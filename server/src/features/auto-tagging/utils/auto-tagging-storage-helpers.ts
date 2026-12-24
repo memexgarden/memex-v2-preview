@@ -1,5 +1,10 @@
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 
+export const BACKFILL_QUEUE_SOURCE = "auto-tagging-backfill";
+
+/** Work that stopped longer ago than this is not resumed at a start. */
+export const BACKFILL_RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 /** Rows that one page of a paged read gives, and that one insert takes. */
 export const BACKFILL_PAGE_SIZE = 1000;
 /** IDs that one `in` filter takes. */

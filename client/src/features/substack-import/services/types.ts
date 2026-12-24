@@ -40,5 +40,5 @@ export interface SubstackImportBrowserServiceInterface {
   ): () => void;
   hasHostPermission(origin: string): Promise<boolean>;
   requestHostPermission(origin: string): Promise<boolean>;
-  extractHtmlFromPopup(url: string): Promise<string | null>;
+  extractHtmlFromPopup(url: string): Effect.Effect<string | null, unknown>;
 }

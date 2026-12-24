@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import type { TwitterProfileContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
@@ -116,7 +117,7 @@ export interface TwitterBotWorkflow {
   claimAccount(params: {
     payload: ClaimTwitterBotAccountInput;
     userId: string | null;
-  }): Promise<ClaimTwitterBotAccountResult>;
+  }): Effect.Effect<ClaimTwitterBotAccountResult, unknown>;
   processMention(params: {
     payload: ProcessTwitterMentionInput;
     context: TwitterBotMentionRequestContext;

@@ -70,7 +70,6 @@ export const useSearchComponentInnerCore = ({
         : undefined,
     globalState: {
       hasAuthSession: props.hasAuthSession,
-      visitedSharedLinks: props.visitedSharedLinks,
     },
     selectionController,
     twitterBotDashboardViewer: props.twitterBotDashboardViewer,
