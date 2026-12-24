@@ -77,7 +77,7 @@ export class HighlightingTooltipLogic extends Logic<
       this.visibility.clearClickedHighlightSelection,
     clearPendingPdfImageSelection:
       this.visibility.clearPendingPdfImageSelection,
-    createHighlight: (props) => this.createHighlight(props),
+    createHighlightEffect: (props) => this.createHighlightEffect(props),
   });
   private readonly shortcuts = createTooltipShortcuts({
     ...this.core,

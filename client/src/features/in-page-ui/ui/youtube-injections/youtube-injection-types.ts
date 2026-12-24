@@ -8,24 +8,14 @@ import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/types";
 import type { getCurrentViewerYoutubeInjectionIntegration } from "@/features/core/utils/youtube-injection-integration";
 
-export interface DisplayTranscriptSegment {
-  offset: string;
-  text: string;
-  duration: number;
-}
-
 export interface YouTubeInjectionLogicState {
   viewerIntegration: ReturnType<
     typeof getCurrentViewerYoutubeInjectionIntegration
   >;
   videoDuration: number;
-  transcript: DisplayTranscriptSegment[] | null;
-  loadTranscriptState: TaskState;
-  loadTranscriptError: string | null;
   summarizePrompt: string;
   showSummarizeTooltip: boolean;
   showAINoteTooltip: boolean;
-  showTranscript: TaskState;
   timelineSelection: number[];
   videoTime: number;
   mountPoint: HTMLElement | null;

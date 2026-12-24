@@ -38,6 +38,12 @@ export function createYoutubePlayerSettings(
   let pageSyncInFlight = false;
   let pendingPageSync: number | null = null;
 
+  const readSetting = (key: string): Effect.Effect<unknown, unknown> =>
+    Effect.tryPromise({
+      try: () => settingsModule.getLocalSetting(key),
+      catch: (error) => error,
+    });
+
   /** Rule W: the user chose this setting, so a failed save is reported also after the injection closed. */
   const saveSetting = (key: string, value: number | boolean): void => {
     void runBoundaryEffect(
@@ -145,19 +151,17 @@ export function createYoutubePlayerSettings(
      * Loads the stored settings of a new session. Gives false when the
      * session must stop.
      */
-    load: async (generation: number): Promise<boolean> => {
+    loadEffect: (generation: number): Effect.Effect<boolean> => {
       const signal = ctx.getSignal();
-      try {
-        const storedInterfaceVisible = ctx.page.isMobile()
-          ? true
-          : await settingsModule.getLocalSetting(
-              YOUTUBE_STORAGE_KEYS.isInterfaceVisible,
-            );
-        if (signal.aborted || !ctx.isCurrentGeneration(generation)) {
+      return Effect.gen(function* () {
+        const storedInterfaceVisible =
+          ctx.page.isMobile() ||
+          (yield* readSetting(YOUTUBE_STORAGE_KEYS.isInterfaceVisible));
+        if (!ctx.isCurrentGeneration(generation)) {
           return false;
         }
 
-        const storedPlaybackSpeed = await settingsModule.getLocalSetting(
+        const storedPlaybackSpeed = yield* readSetting(
           YOUTUBE_STORAGE_KEYS.playbackSpeed,
         );
         if (
@@ -181,28 +185,32 @@ export function createYoutubePlayerSettings(
             : DEFAULT_PLAYBACK_SPEED,
         });
         return true;
-      } catch (error) {
-        if (signal.aborted) {
-          return false;
-        }
-        // A newer session also stops the message below, but not this report.
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "youtube-load-player-settings",
-            errorClass: "red",
-          },
-        });
-        if (ctx.isCurrentGeneration(generation)) {
-          ctx.getInputs().events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: "Could not load the Memex YouTube player settings.",
-          });
-        }
-        return false;
-      }
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            if (signal.aborted) {
+              return false;
+            }
+            // A newer session also stops the message below, but not this report.
+            ctx.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error: Cause.squash(cause),
+              options: {
+                context: "youtube-load-player-settings",
+                errorClass: "red",
+              },
+            });
+            if (ctx.isCurrentGeneration(generation)) {
+              ctx.getInputs().events.emitDetached({
+                type: "showError",
+                errorCategory: "red",
+                message: "Could not load the Memex YouTube player settings.",
+              });
+            }
+            return false;
+          }),
+        ),
+      );
     },
 
     /** Takes the speed of a new player, or gives it the stored speed. */
