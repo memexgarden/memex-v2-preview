@@ -73,18 +73,26 @@ export async function refreshXSync(
   });
 }
 
-/** The page itself leaves for X, so a page that closed first stays in place. */
+/**
+ * The page itself leaves for X, so a page that closed first stays in place.
+ * The link connects X to the account that asked for it, so the page also stays
+ * after an account change.
+ */
 export function connectXSync(
   ctx: Pick<SettingsOperationContext, "deps" | "runSettingsEffect">,
 ): Promise<void> {
-  const { auth } = ctx.deps.bgModules;
+  const { bgModules, globalLogic } = ctx.deps;
+  const { auth } = bgModules;
   return ctx
     .runSettingsEffect("xSync", () =>
       Effect.gen(function* () {
+        const userId = globalLogic.state.user?.id;
+        const isSameAccount = () => globalLogic.state.user?.id === userId;
         const connectId = yield* Effect.tryPromise({
           try: () => auth.startXSyncConnect(),
           catch: (error) => error,
         });
+        if (!isSameAccount()) return;
         const link = yield* Effect.tryPromise({
           try: () => {
             const redirectUrl = new URL(window.location.href);
@@ -98,6 +106,7 @@ export function connectXSync(
           },
           catch: (error) => error,
         });
+        if (!isSameAccount()) return;
         const url = link?.url;
         if (!url) {
           return yield* Effect.fail(

@@ -48,9 +48,20 @@ async function openSettings() {
   failures.length = 0;
   const { getUserSettingsForSettingsRoute } = storage.user;
   let readsOfFullSettings = 0;
-  storage.user.getUserSettingsForSettingsRoute = (userId) => {
+  const storedKeyRead = Promise.withResolvers<void>();
+  let releaseStoredKey = Promise.resolve();
+  storage.user.getUserSettingsForSettingsRoute = async (userId) => {
     readsOfFullSettings++;
-    return getUserSettingsForSettingsRoute.call(storage.user, userId);
+    const isStoredKey = readsOfFullSettings === 2;
+    const settings = await getUserSettingsForSettingsRoute.call(
+      storage.user,
+      userId,
+    );
+    if (isStoredKey) {
+      storedKeyRead.resolve();
+      await releaseStoredKey;
+    }
+    return settings;
   };
   return {
     logic,
@@ -59,10 +70,20 @@ async function openSettings() {
     failures,
     linkRequested: linkRequested.promise,
     linkReply,
+    signInSecond: async () => {
+      await app.switchTo(app.second);
+      globalLogic.acceptAuthenticatedUser(app.secondUser);
+    },
     /** Holds the first request of the next key write. */
     holdNextKey: () => {
       storage.user.clearUserCache();
       return holdNext("user_profiles");
+    },
+    /** Holds the read that checks the stored key, the last step of the write. */
+    holdStoredKey: () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      releaseStoredKey = promise;
+      return { reached: storedKeyRead.promise, release: resolve };
     },
     storedMcpApiKey: async () => {
       const { rows } = await sql.query<{ key: string | null }>(
@@ -98,6 +119,19 @@ it("stays on the current page when the settings close before X answers", async (
   expect(page.visited).toEqual([]);
 }, 30000);
 
+it("does not connect X for the next account", async () => {
+  const page = await openSettings();
+  const connect = page.logic.connectXSync();
+  await page.linkRequested;
+
+  await page.signInSecond();
+  page.linkReply.resolve(connectUrl);
+  await connect;
+
+  expect(page.visited).toEqual([]);
+  expect(page.logic.state.xSyncError).toBeNull();
+}, 30000);
+
 it("shows a failed X connection and lets the person try again", async () => {
   const page = await openSettings();
   const connect = page.logic.connectXSync();
@@ -130,6 +164,19 @@ it("stores the new MCP key after the page closes and starts no read for it", asy
   // The write reads the settings before and after it stores them.
   expect(page.readsOfFullSettings()).toBe(2);
   expect(page.failures).toEqual([]);
+}, 30000);
+
+it("does not show the next account the new MCP key", async () => {
+  const page = await openSettings();
+  const write = page.holdStoredKey();
+  const generated = page.logic.generateMcpApiKey();
+  await write.reached;
+
+  await page.signInSecond();
+  write.release();
+  await generated;
+
+  expect(page.logic.state.revealedMcpApiKey).toBeNull();
 }, 30000);
 
 it("reports an MCP key that fails after the page closes once", async () => {

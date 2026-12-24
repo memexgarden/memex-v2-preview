@@ -234,13 +234,17 @@ export async function deleteAccount(
   window.location.assign(getMemexUrl("/auth"));
 }
 
-/** The new key is stored also after the page closes. The reads that show it stop. */
+/**
+ * The new key is stored also after the page closes. The reads that show it
+ * stop, also when another account signs in.
+ */
 export function generateMcpApiKey(
   ctx: Pick<
     SettingsOperationContext,
     "deps" | "getState" | "setState" | "runSettingsTask" | "runSettingsEffect"
   >,
 ): Promise<void> {
+  const userId = ctx.deps.globalLogic.state.user?.id;
   return ctx
     .runSettingsEffect("generateMcpApiKey", () =>
       Effect.uninterruptibleMask((restore) =>
@@ -248,7 +252,9 @@ export function generateMcpApiKey(
           try: () => ctx.deps.bgModules.settings.generateMcpApiKey(),
           catch: (error) => error,
         }).pipe(
-          Effect.flatMap(({ apiKey }) => restore(showMcpApiKey(ctx, apiKey))),
+          Effect.flatMap(({ apiKey }) =>
+            restore(showMcpApiKey(ctx, { apiKey, userId })),
+          ),
           Effect.tapError((error) =>
             Effect.sync(() =>
               reportFailedMcpApiKey(ctx.deps.bgModules.errorHandling, error),
@@ -267,9 +273,11 @@ function showMcpApiKey(
     SettingsOperationContext,
     "deps" | "getState" | "setState" | "runSettingsTask"
   >,
-  apiKey: string,
+  { apiKey, userId }: { apiKey: string; userId: string | undefined },
 ): Effect.Effect<void, unknown> {
+  const isSameAccount = () => ctx.deps.globalLogic.state.user?.id === userId;
   return Effect.gen(function* () {
+    if (!isSameAccount()) return;
     ctx.setState({ revealedMcpApiKey: apiKey });
     yield* Effect.tryPromise({
       try: () => loadSensitiveSettingHints(ctx),
@@ -279,6 +287,10 @@ function showMcpApiKey(
       try: () => loadSettingsForSettingsRoute(ctx),
       catch: (error) => error,
     });
+    if (!isSameAccount()) {
+      ctx.setState({ revealedMcpApiKey: null });
+      return;
+    }
     yield* Effect.try({
       try: () => {
         const settings = getCurrentRouteSettings(ctx);
