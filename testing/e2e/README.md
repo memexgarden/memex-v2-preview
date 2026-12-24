@@ -304,11 +304,10 @@ testing/e2e/extension.config.ts <file>`.
   role, label and text queries on it search its open shadow root),
   `openPage()` / `openOptions()` for `chrome-extension://` pages,
   `serviceWorker()`.
-- Chrome has no toolbar here: use the in-page UI, the keyboard
-  shortcuts (Alt+N notes, Alt+S save, Alt+T tag, Alt+F search, Alt+K ask AI)
-  or `openOptions()`. Reload the extension only with `unloadFromOpenTabs()`,
-  as the last step. Use a different real page per scenario: `signed-in/`
-  shares one account.
+- Use `clickToolbarButton()`, the in-page UI, the keyboard shortcuts (Alt+N
+  notes, Alt+S save, Alt+T tag, Alt+F search, Alt+K ask AI) or
+  `openOptions()`. Reload only with `unloadFromOpenTabs()`, as the last step.
+  Use a different real page per scenario: `signed-in/` shares one account.
 - Output: `testing/e2e/.artifacts/extension-<ns>-<fresh|shared>/`; Chrome
   logs in `.cache/e2e/<ns>/chrome-<mode>.log`.
 

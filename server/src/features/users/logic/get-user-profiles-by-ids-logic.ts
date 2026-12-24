@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   GetUserProfilesByIdsInput,
   GetUserProfilesByIdsOutput,
@@ -19,9 +20,9 @@ export class GetUserProfilesByIdsLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute(
+  execute(
     input: GetUserProfilesByIdsInput,
-  ): Promise<GetUserProfilesByIdsOutput> {
+  ): Effect.Effect<GetUserProfilesByIdsOutput, unknown> {
     const { storage } = this.deps;
     const userIds = Array.isArray(input?.userIds)
       ? [
@@ -37,15 +38,18 @@ export class GetUserProfilesByIdsLogic extends Logic<
       : [];
 
     if (userIds.length === 0) {
-      return { profilesByUserId: {} };
+      return Effect.succeed({ profilesByUserId: {} });
     }
 
-    const profiles = await storage.user.getPublicUserProfilesByIds(userIds);
-
-    return {
-      profilesByUserId: Object.fromEntries(
-        profiles.map((profile) => [profile.userId, profile]),
-      ),
-    };
+    return Effect.tryPromise({
+      try: () => storage.user.getPublicUserProfilesByIds(userIds),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((profiles) => ({
+        profilesByUserId: Object.fromEntries(
+          profiles.map((profile) => [profile.userId, profile]),
+        ),
+      })),
+    );
   }
 }

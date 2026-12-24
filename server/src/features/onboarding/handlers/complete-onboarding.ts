@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   CompleteOnboardingInput,
   CompleteOnboardingOutput,
@@ -7,13 +8,13 @@ import type {
   FunctionHandlerOptions,
 } from "~/features/core/handlers/types";
 
-export async function completeOnboarding(
+export function completeOnboarding(
   _input: CompleteOnboardingInput,
   deps: FunctionHandlerDeps,
-): Promise<CompleteOnboardingOutput> {
+): Effect.Effect<CompleteOnboardingOutput, unknown> {
   const { userId } = deps;
   if (!userId) {
-    throw new Error("Authentication required");
+    return Effect.fail(new Error("Authentication required"));
   }
 
   return deps.onboardingWorkflow.complete(userId);

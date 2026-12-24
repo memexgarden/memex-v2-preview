@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
+import { holdWakeEvent } from "@/features/web-extension-api/utils/wake-event";
 import { OnboardingStorage } from "../storage/onboarding-storage";
 import {
   OnboardingBackgroundLogic,
@@ -72,6 +73,8 @@ export function setupOnboardingBackgroundLogic(
     savedContent?: unknown[];
     storedFlags?: Record<string, unknown>;
     skipExtensionSetup?: boolean;
+    /** Holds the clicks from before the logic starts, as the service worker does. */
+    holdsClicks?: boolean;
     /** Settles when the browser finishes the close of this tab. */
     onCloseTab?: (tabId: number) => Promise<void>;
   } = {},
@@ -212,6 +215,12 @@ export function setupOnboardingBackgroundLogic(
 
   const deps = {
     webExtAPIs,
+    wakeEvents: options.holdsClicks
+      ? {
+          actionClicked: holdWakeEvent(events.onActionClicked),
+          contextMenuClicked: holdWakeEvent(events.onMenuClicked),
+        }
+      : undefined,
     contentScriptRpcClient,
     services: {
       auth: {

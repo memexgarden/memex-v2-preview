@@ -1,6 +1,10 @@
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 
-export async function createKindleImportServices(webExtAPIs: typeof chrome) {
+export async function createKindleImportServices({
+  webExtAPIs,
+  wakeEvents,
+}: Pick<BackgroundModuleDeps, "webExtAPIs" | "wakeEvents">) {
   const [
     { KindleImportHttpService },
     { KindleImportBrowserService },
@@ -12,7 +16,10 @@ export async function createKindleImportServices(webExtAPIs: typeof chrome) {
     import("@/features/kindle-import/storage/kindle-import-alarm-storage"),
     import("@/features/web-extension-api/utils/command-bridge"),
   ]);
-  const browserService = new KindleImportBrowserService({ webExtAPIs });
+  const browserService = new KindleImportBrowserService({
+    webExtAPIs,
+    alarmEvent: wakeEvents?.alarm,
+  });
   return {
     httpService: new KindleImportHttpService({
       fetch: globalThis.fetch.bind(globalThis),

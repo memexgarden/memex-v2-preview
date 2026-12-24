@@ -1,4 +1,5 @@
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { TestOpenRouterService } from "../../core/tests/test-open-router-service";
 import type { OpenRouterChatOptions } from "../../open-router/types";
@@ -135,11 +136,11 @@ class InMemoryNamedEntitiesStorage implements NamedEntitiesStorageInterface {
   async refreshUserRollupsForContent(params: { namedEntityIds: string[] }) {
     this.refreshedEntityIds = params.namedEntityIds;
   }
-  async getUserNamedEntityIds() {
-    return [];
+  getUserNamedEntityIds() {
+    return Effect.succeed([]);
   }
-  async getFilterOptions() {
-    return [];
+  getFilterOptions() {
+    return Effect.succeed([]);
   }
 }
 

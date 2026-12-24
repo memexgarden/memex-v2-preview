@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { ResolveSharedInviteOutput } from "@app/common/features/sharing/types";
 import type { GrantV1Subscriber } from "../entitlements/types";
 import type {
@@ -23,7 +24,7 @@ export type InitializeUserOutput = {
 export interface AuthLogicInterface {
   initializeUser(
     payload: InitializeUserPayload | undefined,
-  ): Promise<InitializeUserOutput | Response>;
+  ): Effect.Effect<InitializeUserOutput, unknown>;
 }
 
 export type OffscreenOAuthRuntimeConfig = {
@@ -51,7 +52,7 @@ export class InstanceAuthError extends Error {
 
 export interface InitializeUserInput {
   grantV1Subscriber: GrantV1Subscriber;
-  storage: BackendStorageModules;
+  storage: Pick<BackendStorageModules, "auth" | "user">;
   services: BackendServicesModules;
   email: string;
   userId?: string;
