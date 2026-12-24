@@ -62,11 +62,20 @@ async function openSettings() {
       storage.user.clearUserCache();
       return holdNext("user_profiles");
     },
+    /** The session changes before the page gets the new account. */
+    switchSession: () => app.switchTo(app.second),
     signInSecond: async () => {
       await app.switchTo(app.second);
       globalLogic.acceptAuthenticatedUser(app.secondUser);
     },
     firstSettings: () => storage.user.getCurrentUserSettings(app.firstUser.id),
+    storedMcpApiKey: async () => {
+      const { rows } = await sql.query<{ key: string | null }>(
+        "select settings->'mcpServer'->>'apiKey' as key from public.user_profiles where id=$1",
+        [app.secondUser.id],
+      );
+      return rows[0].key;
+    },
     storedMasterPrompt: async (account: "firstUser" | "secondUser") => {
       const { rows } = await sql.query<{ settings: Record<string, unknown> }>(
         "select settings from public.user_profiles where id=$1",
@@ -164,4 +173,16 @@ it("does not show the next account a failed X credential read", async () => {
 
   expect(page.logic.state.xDeveloperCredentialError).toBeNull();
   expect(page.failures).toEqual(["settings-earlier-account-failed"]);
+}, 30000);
+
+it("does not replace the MCP key of an account that signs in first", async () => {
+  const page = await openSettings();
+  const before = await page.storedMcpApiKey();
+
+  await page.switchSession();
+  await page.logic.generateMcpApiKey();
+
+  expect(await page.storedMcpApiKey()).toBe(before);
+  expect(page.logic.state.revealedMcpApiKey).toBeNull();
+  expect(page.failures).toEqual(["settings-generate-mcp-key"]);
 }, 30000);
