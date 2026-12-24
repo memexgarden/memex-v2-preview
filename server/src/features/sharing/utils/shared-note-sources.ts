@@ -42,64 +42,32 @@ export function listSharedNoteSourcesForContent({
 
     const externalId =
       input?.externalId?.trim() ||
-      (yield* readEffect((signal) =>
-        sharing.getContentEntityExternalId(contentId, signal),
-      )) ||
+      (yield* sharing.getContentEntityExternalId(contentId)) ||
       undefined;
     const grantedResources = externalId
-      ? yield* readEffect((signal) =>
-          sharing.listGrantedLibraryEntryResourcesForExternalId(
-            {
-              granteeUserId: currentUserId,
-              externalId,
-            },
-            signal,
-          ),
-        )
-      : yield* readEffect((signal) =>
-          sharing.listGrantedLibraryEntryResourcesForContent(
-            {
-              granteeUserId: currentUserId,
-              contentId,
-            },
-            signal,
-          ),
-        );
-    const ownedResources = externalId
-      ? yield* readEffect((signal) =>
-          sharing.listOwnedLibraryEntryResourcesForExternalId(
-            {
-              ownerUserId: currentUserId,
-              externalId,
-            },
-            signal,
-          ),
-        )
-      : yield* readEffect((signal) =>
-          sharing.listOwnedLibraryEntryResourcesForContent(
-            {
-              ownerUserId: currentUserId,
-              contentId,
-            },
-            signal,
-          ),
-        );
-    const ownedViewResources = yield* readEffect((signal) =>
-      sharing.listOwnedViewResources(
-        {
-          ownerUserId: currentUserId,
-        },
-        signal,
-      ),
-    );
-    const grantedViewResources = yield* readEffect((signal) =>
-      sharing.listGrantedViewResources(
-        {
+      ? yield* sharing.listGrantedLibraryEntryResourcesForExternalId({
           granteeUserId: currentUserId,
-        },
-        signal,
-      ),
-    );
+          externalId,
+        })
+      : yield* sharing.listGrantedLibraryEntryResourcesForContent({
+          granteeUserId: currentUserId,
+          contentId,
+        });
+    const ownedResources = externalId
+      ? yield* sharing.listOwnedLibraryEntryResourcesForExternalId({
+          ownerUserId: currentUserId,
+          externalId,
+        })
+      : yield* sharing.listOwnedLibraryEntryResourcesForContent({
+          ownerUserId: currentUserId,
+          contentId,
+        });
+    const ownedViewResources = yield* sharing.listOwnedViewResources({
+      ownerUserId: currentUserId,
+    });
+    const grantedViewResources = yield* sharing.listGrantedViewResources({
+      granteeUserId: currentUserId,
+    });
     const sourceEntries = [
       ...ownedResources.map((sharedResource) => ({
         sharedResource,
@@ -148,8 +116,8 @@ export function listSharedNoteSourcesForContent({
         sharedResource,
       ]),
     );
-    const grants = (yield* readEffect((signal) =>
-      sharing.listActiveGrantsForResources(sharedResourceIds, signal),
+    const grants = (yield* sharing.listActiveGrantsForResources(
+      sharedResourceIds,
     )).filter((grant) => {
       const sharedResource = sharedResourcesById.get(grant.shared_resource_id);
       return (

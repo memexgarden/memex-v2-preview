@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   TablesInsert,
   TablesUpdate,
@@ -21,12 +22,10 @@ export interface SharingStorageInterface {
   deleteSharedResource(id: string): Promise<void>;
   getSharedResourceById(
     id: string,
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow | null>;
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   getSharedResourceByPublicTokenHash(
     publicTokenHash: string,
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow | null>;
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   getPublicSharedLibraryEntryResourceByLibraryEntryId(
     libraryEntryId: string,
   ): Promise<SharedResourceRow | null>;
@@ -42,57 +41,35 @@ export interface SharingStorageInterface {
   listActiveSharedResourceInvitesForResource(
     sharedResourceId: string,
   ): Promise<SharedResourceInviteRow[]>;
-  getActiveGrant(
-    params: {
-      sharedResourceId: string;
-      granteeUserId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<SharedResourceGrantRow | null>;
-  listGrantedLibraryEntryResourcesForContent(
-    params: {
-      granteeUserId: string;
-      contentId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<GrantedSharedResource[]>;
-  listGrantedLibraryEntryResourcesForExternalId(
-    params: {
-      granteeUserId: string;
-      externalId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<GrantedSharedResource[]>;
-  listOwnedLibraryEntryResourcesForContent(
-    params: {
-      ownerUserId: string;
-      contentId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow[]>;
-  listOwnedLibraryEntryResourcesForExternalId(
-    params: {
-      ownerUserId: string;
-      externalId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow[]>;
-  listOwnedViewResources(
-    params: {
-      ownerUserId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow[]>;
-  listGrantedViewResources(
-    params: {
-      granteeUserId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<GrantedSharedResource[]>;
+  getActiveGrant(params: {
+    sharedResourceId: string;
+    granteeUserId: string;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
+  listGrantedLibraryEntryResourcesForContent(params: {
+    granteeUserId: string;
+    contentId: string;
+  }): Effect.Effect<GrantedSharedResource[], unknown>;
+  listGrantedLibraryEntryResourcesForExternalId(params: {
+    granteeUserId: string;
+    externalId: string;
+  }): Effect.Effect<GrantedSharedResource[], unknown>;
+  listOwnedLibraryEntryResourcesForContent(params: {
+    ownerUserId: string;
+    contentId: string;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
+  listOwnedLibraryEntryResourcesForExternalId(params: {
+    ownerUserId: string;
+    externalId: string;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
+  listOwnedViewResources(params: {
+    ownerUserId: string;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
+  listGrantedViewResources(params: {
+    granteeUserId: string;
+  }): Effect.Effect<GrantedSharedResource[], unknown>;
   getContentEntityExternalId(
     contentId: string,
-    signal?: AbortSignal,
-  ): Promise<string | null>;
+  ): Effect.Effect<string | null, unknown>;
   getSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
@@ -121,77 +98,60 @@ export interface SharingStorageInterface {
     acceptedByUserId: string;
   }): Promise<void>;
   listSharedResources(): Promise<SharedResourceRow[]>;
-  listOwnedPublicSharedResources(
-    params: {
-      ownerUserId: string;
-      resourceType?: SharedResourceType;
-      includeGranted?: boolean;
-    },
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow[]>;
-  getShareableContentEntityById(
-    params: {
-      ownerUserId: string;
-      contentEntityId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<{
-    id: string;
-    content_type: string;
-    external_id: string | null;
-  } | null>;
-  getUserLibraryEntryIdForContentId(
-    params: {
-      userId: string;
-      contentEntityId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<string | null>;
-  getPublicAnnotationById(
-    contentEntityId: string,
-    signal?: AbortSignal,
-  ): Promise<{
-    id: string;
-    content_type: "annotation";
-    owner_user_id: string;
-  } | null>;
-  getOwnedPublicSharedLibraryEntryResourceByContentId(
-    params: {
-      ownerUserId: string;
-      contentEntityId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow | null>;
-  getContentEntityReferenceContentIds(
-    params: {
-      contentEntityId: string;
-    },
-    signal?: AbortSignal,
-  ): Promise<string[]>;
+  listOwnedPublicSharedResources(params: {
+    ownerUserId: string;
+    resourceType?: SharedResourceType;
+    includeGranted?: boolean;
+  }): Effect.Effect<SharedResourceRow[], unknown>;
+  getShareableContentEntityById(params: {
+    ownerUserId: string;
+    contentEntityId: string;
+  }): Effect.Effect<
+    {
+      id: string;
+      content_type: string;
+      external_id: string | null;
+    } | null,
+    unknown
+  >;
+  getUserLibraryEntryIdForContentId(params: {
+    userId: string;
+    contentEntityId: string;
+  }): Effect.Effect<string | null, unknown>;
+  getPublicAnnotationById(contentEntityId: string): Effect.Effect<
+    {
+      id: string;
+      content_type: "annotation";
+      owner_user_id: string;
+    } | null,
+    unknown
+  >;
+  getOwnedPublicSharedLibraryEntryResourceByContentId(params: {
+    ownerUserId: string;
+    contentEntityId: string;
+  }): Effect.Effect<SharedResourceRow | null, unknown>;
+  getContentEntityReferenceContentIds(params: {
+    contentEntityId: string;
+  }): Effect.Effect<string[], unknown>;
   listPrivateAnnotationIds(
     contentEntityIds: string[],
-    signal?: AbortSignal,
-  ): Promise<string[]>;
+  ): Effect.Effect<string[], unknown>;
   listSharedResourcesByIds(
     ids: string[],
-    signal?: AbortSignal,
-  ): Promise<SharedResourceRow[]>;
+  ): Effect.Effect<SharedResourceRow[], unknown>;
   listSharedResourceGrants(): Promise<SharedResourceGrantRow[]>;
   listActiveWriterGrantsForResource(
     sharedResourceId: string,
-    signal?: AbortSignal,
-  ): Promise<SharedResourceGrantRow[]>;
+  ): Effect.Effect<SharedResourceGrantRow[], unknown>;
   listActiveWriterGrantsForResources(
     sharedResourceIds: string[],
   ): Promise<SharedResourceGrantRow[]>;
   listActiveGrantsForResources(
     sharedResourceIds: string[],
-    signal?: AbortSignal,
-  ): Promise<SharedResourceGrantRow[]>;
+  ): Effect.Effect<SharedResourceGrantRow[], unknown>;
   listActiveGrantsForResource(
     sharedResourceId: string,
-    signal?: AbortSignal,
-  ): Promise<SharedResourceGrantRow[]>;
+  ): Effect.Effect<SharedResourceGrantRow[], unknown>;
   updateOwnedPublicLibraryEntryAccessMode(params: {
     sharedResourceId: string;
     ownerUserId: string;
@@ -224,8 +184,7 @@ export interface SharingStorageInterface {
   }): Promise<void>;
   listSharedResourceVisitsForUser(
     userId: string,
-    signal?: AbortSignal,
-  ): Promise<SharedResourceVisitRow[]>;
+  ): Effect.Effect<SharedResourceVisitRow[], unknown>;
   deleteSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;

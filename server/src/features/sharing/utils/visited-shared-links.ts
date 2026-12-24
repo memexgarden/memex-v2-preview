@@ -4,7 +4,6 @@ import type {
   SharedSearchScopeDefinition,
   VisitedSharedLinkListItem,
 } from "@app/common/features/sharing/types";
-import { readEffect } from "~/features/core/utils/read-effect";
 import type { SharingStorageInterface } from "../storage/types";
 import { normalizeSharedSearchDefinition } from "./shared-search-definition";
 
@@ -21,18 +20,13 @@ export function listVisitedSharedSearchLinks({
   >;
 }): Effect.Effect<ListVisitedSharedSearchLinksOutput, unknown> {
   return Effect.gen(function* () {
-    const visits = yield* readEffect((signal) =>
-      sharing.listSharedResourceVisitsForUser(userId, signal),
-    );
+    const visits = yield* sharing.listSharedResourceVisitsForUser(userId);
     if (!visits.length) {
       return { links: [] };
     }
 
-    const resources = yield* readEffect((signal) =>
-      sharing.listSharedResourcesByIds(
-        visits.map((visit) => visit.shared_resource_id),
-        signal,
-      ),
+    const resources = yield* sharing.listSharedResourcesByIds(
+      visits.map((visit) => visit.shared_resource_id),
     );
     const resourcesById = new Map(
       resources
@@ -81,15 +75,10 @@ export function listVisitedSharedSearchLinks({
             typeof resource.resource_id === "string"
           ) {
             const contentEntityId = resource.resource_id;
-            const contentEntity = yield* readEffect((signal) =>
-              sharing.getShareableContentEntityById(
-                {
-                  ownerUserId: resource.owner_user_id,
-                  contentEntityId,
-                },
-                signal,
-              ),
-            );
+            const contentEntity = yield* sharing.getShareableContentEntityById({
+              ownerUserId: resource.owner_user_id,
+              contentEntityId,
+            });
 
             if (!contentEntity || contentEntity.content_type !== "chatThread") {
               return null;

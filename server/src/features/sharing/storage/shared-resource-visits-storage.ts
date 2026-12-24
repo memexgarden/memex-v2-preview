@@ -1,5 +1,6 @@
+import type { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
-import { withReadSignal } from "~/features/core/storage/backend-read-query";
+import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import type { SharedResourceVisitRow } from "../types";
 
 export async function getSharedResourceVisit(
@@ -59,25 +60,18 @@ export async function recordSharedResourceVisit(
   }
 }
 
-export async function listSharedResourceVisitsForUser(
+export function listSharedResourceVisitsForUser(
   db: BackendDatabaseClient,
   userId: string,
-  signal?: AbortSignal,
-): Promise<SharedResourceVisitRow[]> {
-  const { data, error } = await withReadSignal(
+): Effect.Effect<SharedResourceVisitRow[], unknown> {
+  return readPostgrestEffect((signal) =>
     db
       .from("shared_resource_visits")
       .select("*")
       .eq("user_id", userId)
-      .order("last_viewed_at", { ascending: false }),
-    signal,
+      .order("last_viewed_at", { ascending: false })
+      .abortSignal(signal),
   );
-
-  if (error) {
-    throw error;
-  }
-
-  return data;
 }
 
 export async function deleteSharedResourceVisit(

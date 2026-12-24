@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { parseSharedLinkUrl } from "@app/common/features/core/utils/content/shared-link-url";
 import type {
@@ -90,8 +91,9 @@ export class SharingLogic extends Logic<
     }
     const role: SharedResourceGrantRole =
       input.permission === "collaborate" ? "writer" : "viewer";
-    const sharedResource =
-      await this.deps.storage.sharing.getSharedResourceById(sharedResourceId);
+    const sharedResource = await runBoundaryEffect(
+      this.deps.storage.sharing.getSharedResourceById(sharedResourceId),
+    );
 
     if (
       !sharedResource ||
@@ -437,12 +439,11 @@ export class SharingLogic extends Logic<
   ): Effect.Effect<ListSharedSearchLinksOutput, unknown> {
     return Effect.gen({ self: this }, function* () {
       const userId = yield* this.currentUserId();
-      const resources = yield* readEffect((signal) =>
-        this.deps.storage.sharing.listOwnedPublicSharedResources(
-          { ownerUserId: userId, resourceType: "search_scope" },
-          signal,
-        ),
-      );
+      const resources =
+        yield* this.deps.storage.sharing.listOwnedPublicSharedResources({
+          ownerUserId: userId,
+          resourceType: "search_scope",
+        });
 
       return yield* Effect.try({
         try: () => ({
@@ -474,12 +475,10 @@ export class SharingLogic extends Logic<
         return yield* Effect.fail(new Error("Shared resource ID is required"));
       }
 
-      const sharedResource = yield* readEffect((signal) =>
-        this.deps.storage.sharing.getSharedResourceById(
+      const sharedResource =
+        yield* this.deps.storage.sharing.getSharedResourceById(
           sharedResourceId,
-          signal,
-        ),
-      );
+        );
       if (
         !sharedResource ||
         sharedResource.owner_user_id !== userId ||
@@ -488,12 +487,10 @@ export class SharingLogic extends Logic<
         return yield* Effect.fail(new Error("Shared link not found"));
       }
 
-      const grants = yield* readEffect((signal) =>
-        this.deps.storage.sharing.listActiveGrantsForResource(
+      const grants =
+        yield* this.deps.storage.sharing.listActiveGrantsForResource(
           sharedResourceId,
-          signal,
-        ),
-      );
+        );
       const profiles = yield* readEffect(() =>
         this.deps.storage.user.getPublicUserProfilesByIds(
           grants.map((grant) => grant.grantee_user_id),
