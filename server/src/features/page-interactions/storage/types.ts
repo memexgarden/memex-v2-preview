@@ -167,15 +167,20 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   > | null>;
   getFailureInboxContentEntity(
     contentEntityId: string,
-  ): Promise<Pick<
-    ContentEntityRow,
-    "id" | "type" | "external_id" | "metadata" | "lifecycle_status"
-  > | null>;
-  upsertFailureInboxEntry(entry: FailedUrlInboxInsert): Promise<void>;
+  ): Effect.Effect<
+    Pick<
+      ContentEntityRow,
+      "id" | "type" | "external_id" | "metadata" | "lifecycle_status"
+    > | null,
+    unknown
+  >;
+  upsertFailureInboxEntry(
+    entry: FailedUrlInboxInsert,
+  ): Effect.Effect<void, unknown>;
   deleteFailureInboxEntry(params: {
     normalizedUrl: string;
     userId?: string | null;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   getThreadSummarySelectorIds(params: {
     userId: string;
     threadId: string;

@@ -14,7 +14,7 @@ type AnswerCase = {
   path?: string;
   options?: FunctionHandlerOptions;
   handler?: () => unknown;
-  init?: { method?: string; headers?: Record<string, string> };
+  init?: { method?: string; headers?: Record<string, string>; body?: string };
   status: number;
   body: unknown;
   allowedOrigin?: string | null;
@@ -97,6 +97,15 @@ describe("answers of the self-hosted function runtime", () => {
         error: READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE,
         message: READ_ONLY_DEMO_ACCOUNT_ERROR_MESSAGE,
         errorCode: READ_ONLY_DEMO_ACCOUNT_ERROR_CODE,
+      },
+    },
+    {
+      title: "a call whose body is not JSON",
+      init: { method: "POST", body: "{broken" },
+      status: 400,
+      body: {
+        error: "The request body is not valid JSON",
+        message: "The request body is not valid JSON",
       },
     },
     {

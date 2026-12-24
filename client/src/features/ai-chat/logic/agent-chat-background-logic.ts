@@ -40,6 +40,21 @@ type AgentChatBackgroundDeps = BackgroundModuleDeps & {
   preferencesStorage: AgentChatPreferencesStorage;
 };
 
+function getCitationIds(
+  entities: ContentEntity[],
+  loadedEntityIds: ReadonlySet<string>,
+): string[] {
+  const thread = entities.find(
+    (entity): entity is ChatThreadEntity => entity.type === "chatThread",
+  );
+  const citedIds = (thread?.messages ?? [])
+    .filter((message) => message.role === "assistant")
+    .flatMap((message) =>
+      extractStoredReferenceIds(getChatMessageText(message)),
+    );
+  return [...new Set(citedIds)].filter((id) => !loadedEntityIds.has(id));
+}
+
 export class AgentChatBackgroundLogic extends LogicWithRPC<
   AgentChatBackgroundDeps,
   Record<string, never>,
@@ -112,36 +127,46 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async getThread(threadId: string) {
-    const userId = await this.requireCurrentUserId();
-    const entities = await this.deps.storage.aiChat.getThread(userId, threadId);
-    if (!entities) return entities;
-
-    const thread = entities.find(
-      (entity): entity is ChatThreadEntity => entity.type === "chatThread",
+  getThread(threadId: string): Promise<ContentEntity[] | null> {
+    return this.withRpcReadSignal((signal) =>
+      runRpcRead(this.readThread(threadId), signal),
     );
-    if (!thread) return entities;
+  }
 
-    const loadedEntityIds = new Set(entities.map((entity) => entity.id));
-    const citationIds = [
-      ...new Set(
-        thread.messages
-          .filter((message) => message.role === "assistant")
-          .flatMap((message) =>
-            extractStoredReferenceIds(getChatMessageText(message)),
+  private readThread(
+    threadId: string,
+  ): Effect.Effect<ContentEntity[] | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* Effect.tryPromise({
+        try: () => this.requireCurrentUserId(),
+        catch: (error) => error,
+      });
+      const entities = yield* Effect.tryPromise({
+        try: () => this.deps.storage.aiChat.getThread(userId, threadId),
+        catch: (error) => error,
+      });
+      if (!entities) return entities;
+
+      const loadedEntityIds = new Set(entities.map((entity) => entity.id));
+      const citationIds = yield* Effect.try({
+        try: () => getCitationIds(entities, loadedEntityIds),
+        catch: (error) => error,
+      });
+      if (citationIds.length === 0) return entities;
+
+      const citations = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.storage.aiChat.getContentEntitiesByAnyIds(
+            userId,
+            citationIds,
           ),
-      ),
-    ].filter((id) => !loadedEntityIds.has(id));
-    if (citationIds.length === 0) return entities;
-
-    const citations = await this.deps.storage.aiChat.getContentEntitiesByAnyIds(
-      userId,
-      citationIds,
-    );
-    return [
-      ...entities,
-      ...citations.filter((entity) => !loadedEntityIds.has(entity.id)),
-    ];
+        catch: (error) => error,
+      });
+      return [
+        ...entities,
+        ...citations.filter((entity) => !loadedEntityIds.has(entity.id)),
+      ];
+    });
   }
 
   isDebugAskAIEnabled(): Promise<boolean> {

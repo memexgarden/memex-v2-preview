@@ -31,6 +31,7 @@ import type {
 } from "~/features/core/handlers/types";
 import { setupDatabaseDeps } from "~/features/core/live/setup-deps";
 import { selfHostedOAuthRequestHandlers as oauth } from "~/features/core/live/self-hosted-oauth";
+import { readFunctionInputEffect } from "~/features/core/handlers/function-input";
 import { shouldCancelHandlerOnDisconnect } from "~/features/core/handlers/handler-effect";
 import { attempt, attemptSync } from "~/features/core/utils/attempt";
 import {
@@ -430,7 +431,7 @@ export function createSelfHostedFunctionRuntime({
     const input = options.skipBodyParsing
       ? undefined
       : request.method === "POST"
-        ? yield* attempt(() => request.json().catch(() => ({})))
+        ? yield* readFunctionInputEffect(request)
         : Object.fromEntries(new URL(request.url).searchParams.entries());
     const handlerDependencies = buildHandlerDependencies({
       dependencies,
