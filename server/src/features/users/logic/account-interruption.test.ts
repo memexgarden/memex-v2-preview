@@ -1,6 +1,6 @@
 /**
  * Account changes that are interrupted at each of their requests, on the
- * isolated backend. Only Stripe and the Memex Auth admin API are test doubles.
+ * isolated backend. Only Stripe and Memex Auth are test doubles.
  */
 import { Effect } from "effect";
 import { createClient, type User } from "@supabase/supabase-js";
