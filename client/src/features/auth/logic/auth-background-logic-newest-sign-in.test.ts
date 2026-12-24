@@ -1,217 +1,25 @@
-import type { Session } from "@supabase/supabase-js";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { UserDoc } from "@app/common/features/users/types";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { WebChromeLocalStorage } from "@/features/local-storage/storage/web-chrome-local-storage";
-import { AuthService } from "../services/auth-service";
-import { MemexAuthClientService } from "../services/memex-auth-client-service";
-import { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
-import { createAuthBackground, settle } from "../utils/test-auth-background";
+import {
+  holdProfileRead,
+  PASSWORD,
+  settled,
+  setupAuthAccounts,
+  type AuthAccounts,
+} from "../utils/test-auth-accounts";
+import { settle } from "../utils/test-auth-background";
 import { requestFromTab } from "../utils/test-auth-rpc";
-import { attachMemexAuthClient } from "../utils/data-client-auth";
-import { createInstanceAuthRequest } from "../utils/instance-api";
-import { AuthBackgroundLogic } from "./auth-background-logic";
-import type { AuthBackgroundEvent, Deps } from "./types";
 
-const ORIGIN = "http://127.0.0.1:54321";
-const SESSION_KEY = "session";
-const PASSWORD = "password";
 // The first test starts the database.
 const TIMEOUT = { timeout: 30_000 };
-
-type Requests = "sign-in" | "sign-up" | "sign-out" | "update" | "initialize";
-
-/**
- * The auth Logic, the auth service with its session store, the user storage of
- * the in-process database and the browser storage of the page. Only the
- * answers of the auth server and of the cloud functions are doubles.
- */
-async function setup(options: { isNewAccount?: boolean } = {}) {
-  const app = await setupSharedReadApp();
-  const outside = createAuthBackground({
-    tabs: [{ id: 7, windowId: 1 }],
-  });
-  const holds = new Map<Requests, () => Promise<void>>();
-  /** Holds the next answer to one kind of request. */
-  const holdNext = (name: Requests) => {
-    const reached = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    onTestFinished(() => release.resolve());
-    holds.set(name, () => {
-      holds.delete(name);
-      reached.resolve();
-      return release.promise;
-    });
-    return { reached: reached.promise, release: release.resolve };
-  };
-  const answer = async (name: Requests) => holds.get(name)?.();
-  const withCreationTime = (account: Session): Session => ({
-    ...account,
-    user: {
-      ...account.user,
-      created_at: options.isNewAccount
-        ? new Date().toISOString()
-        : "2020-01-01T00:00:00.000Z",
-    },
-  });
-  const first = withCreationTime(app.first);
-  const second = withCreationTime(app.second);
-  const guest: Session = {
-    ...first,
-    user: { ...first.user, is_anonymous: true },
-  };
-  let serverSession: Session | null = null;
-  const openSession = async (account: Session) => {
-    await app.switchTo(account);
-    serverSession = account;
-    return Response.json(account);
-  };
-  const authServer: typeof fetch = async (input, init) => {
-    const url = new URL(String(input));
-    const path = url.pathname.split("/").at(-1);
-    const body = init?.body ? JSON.parse(String(init.body)) : {};
-    if (path === "logout") {
-      await answer("sign-out");
-      await app.db.auth.signOut({ scope: "local" });
-      serverSession = null;
-      return new Response(null, { status: 204 });
-    }
-    if (path === "user") {
-      await answer("update");
-      return Response.json({ ...serverSession!.user, is_anonymous: false });
-    }
-    if (url.searchParams.get("grant_type") === "refresh_token") {
-      return openSession(first);
-    }
-    await answer(path === "signup" ? "sign-up" : "sign-in");
-    if (!body.email) return openSession(guest);
-    return openSession(body.email === second.user.email ? second : first);
-  };
-  const deps = {
-    db: {} as ConstructorParameters<typeof AuthService>[0]["db"],
-    getApiUrl: () => ORIGIN,
-    getPublishableKey: () => "key",
-    fetch: authServer,
-  };
-  attachMemexAuthClient(
-    deps.db,
-    new MemexAuthClientService({
-      request: createInstanceAuthRequest(deps),
-      storageKey: SESSION_KEY,
-      storage: localStorage,
-      detectSessionInUrl: false,
-      observeStorage: () => () => undefined,
-      reportError: (error) => {
-        throw error;
-      },
-    }),
-  );
-  const { cloudFunctions } = outside.deps.services;
-  const call = (async (name: string, ...input: unknown[]) => {
-    if (name === "initialize-user") await answer("initialize");
-    return (cloudFunctions.call as (...args: unknown[]) => Promise<unknown>)(
-      name,
-      ...input,
-    );
-  }) as Deps["services"]["cloudFunctions"]["call"];
-  const pageStorage: Pick<Storage, "getItem" | "setItem" | "removeItem"> = {
-    getItem: (key) => localStorage.getItem(key),
-    setItem: (key, value) => localStorage.setItem(key, value),
-    removeItem: (key) => localStorage.removeItem(key),
-  };
-  const storageArea = new WebChromeLocalStorage({ storage: pageStorage });
-  const profileCache = new AuthCurrentUserCacheStorage({
-    storage: storageArea,
-  });
-  const logic = new AuthBackgroundLogic({
-    ...outside.deps,
-    services: {
-      ...outside.deps.services,
-      auth: new AuthService(deps),
-      cloudFunctions: Object.assign(Object.create(cloudFunctions), { call }),
-    },
-    storage: { ...outside.deps.storage, user: app.storage.user },
-    currentUserCacheStorage: profileCache,
-  });
-  onTestFinished(() => logic.cleanup());
-  const events: AuthBackgroundEvent[] = [];
-  logic.events.listen((event) => void events.push(event));
-  await logic.initialize();
-  events.length = 0;
-  const signIn = (account: Session) =>
-    logic.authWithEmailAndPassword(account.user.email!, PASSWORD, "login");
-  /** The account of the session, of the profile and of the last event. */
-  const usedAccounts = async () => {
-    const session = localStorage.getItem(SESSION_KEY);
-    return {
-      session: session ? JSON.parse(session).user.id : undefined,
-      memory: (await logic.getCachedCurrentUser())?.id,
-      stored: (await profileCache.get())?.user.id,
-      announced: events.findLast((event) => event.type === "authStateChanged")
-        ?.user?.id,
-    };
-  };
-  const expectAccount = async (id: string) => {
-    await settle();
-    await vi.waitFor(
-      async () =>
-        expect(await usedAccounts()).toEqual({
-          session: id,
-          memory: id,
-          stored: id,
-          announced: id,
-        }),
-      { timeout: 5_000 },
-    );
-  };
-  /** Holds the browser's answer to each write of the first account's profile. */
-  const holdProfileStore = () => {
-    const set = storageArea.set.bind(storageArea);
-    const reached = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    onTestFinished(() => release.resolve());
-    vi.spyOn(storageArea, "set").mockImplementation(async (values) => {
-      await set(values);
-      if (!JSON.stringify(values).includes(first.user.id)) return;
-      reached.resolve();
-      await release.promise;
-    });
-    return { reached: reached.promise, release: release.resolve };
-  };
-  const { holdNext: holdProfileRow, ...accounts } = app;
-  return {
-    ...accounts,
-    holdProfileRow,
-    outside,
-    logic,
-    events,
-    pageStorage,
-    first,
-    second,
-    guest,
-    holdNext,
-    holdProfileStore,
-    signIn,
-    usedAccounts,
-    expectAccount,
-  };
-}
-
-type App = Awaited<ReturnType<typeof setup>>;
-
-/** Holds the row of the profile after the database answered. */
-const holdProfileRead = (t: App) => t.holdProfileRow("user_profiles");
-/** The result or the failure, so that a test can check the accounts first. */
-const settled = (work: Promise<unknown>) =>
-  work.catch((error: unknown) => error);
 
 describe(
   "AuthBackgroundLogic with two sign-ins at the same time",
   TIMEOUT,
   () => {
     it("signs in with the session, the profile and the event of one account", async () => {
-      const t = await setup();
+      const t = await setupAuthAccounts();
       const user = await t.signIn(t.first);
       expect(user).toMatchObject({ id: t.first.user.id, isNewUser: false });
       await t.expectAccount(t.first.user.id);
@@ -220,17 +28,17 @@ describe(
     it.each([
       {
         wait: "the initialization of its account",
-        hold: (t: App) => t.holdNext("initialize"),
+        hold: (t: AuthAccounts) => t.holdNext("initialize"),
       },
       { wait: "the read of its profile", hold: holdProfileRead },
       {
         wait: "the store of its profile",
-        hold: (t: App) => t.holdProfileStore(),
+        hold: (t: AuthAccounts) => t.holdProfileStore(),
       },
     ])(
       "keeps the newest account when the older sign-in waits for $wait",
       async ({ hold }) => {
-        const t = await setup();
+        const t = await setupAuthAccounts();
         const gate = hold(t);
         const older = settled(t.signIn(t.first));
         await gate.reached;
@@ -243,7 +51,7 @@ describe(
     );
 
     it("keeps the newest account when the auth server answers the older sign-in late", async () => {
-      const t = await setup();
+      const t = await setupAuthAccounts();
       const gate = t.holdNext("sign-in");
       const older = settled(t.signIn(t.first));
       await gate.reached;
@@ -255,7 +63,7 @@ describe(
     });
 
     it("does not send the tab of the older sign-in to the start page", async () => {
-      const t = await setup({ isNewAccount: true });
+      const t = await setupAuthAccounts({ isNewAccount: true });
       const gate = holdProfileRead(t);
       const older = requestFromTab(t.logic, 7)("authWithEmailAndPassword", [
         t.first.user.email,
@@ -275,15 +83,15 @@ describe(
     it.each([
       {
         name: "guest sign-in",
-        start: (t: App) => t.logic.ensureAnonymousUser(),
+        start: (t: AuthAccounts) => t.logic.ensureAnonymousUser(),
       },
       {
         name: "shared invite",
-        start: (t: App) =>
+        start: (t: AuthAccounts) =>
           t.logic.ensureAnonymousUserForSharedInvite({ key: "key" }),
       },
     ])("keeps the newest account when a $name ends late", async ({ start }) => {
-      const t = await setup();
+      const t = await setupAuthAccounts();
       t.outside.server.functionResults["initialize-user"] = {
         ok: true,
         sharedInvite: {},
@@ -299,7 +107,7 @@ describe(
     });
 
     it("keeps the newest account when the sign-up of a guest ends late", async () => {
-      const t = await setup();
+      const t = await setupAuthAccounts();
       await t.logic.ensureAnonymousUser();
       const gate = t.holdNext("initialize");
       const older = settled(
@@ -325,7 +133,7 @@ describe(
     it.each(["before", "after"])(
       "stays signed out when the sign-in continues %s the end of the sign-out",
       async (moment) => {
-        const t = await setup();
+        const t = await setupAuthAccounts();
         const gate = holdProfileRead(t);
         const signOutAnswer = t.holdNext("sign-out");
         const signIn = settled(t.signIn(t.first));
@@ -357,7 +165,7 @@ describe(
     );
 
     it("signs in again after the sign-out", async () => {
-      const t = await setup();
+      const t = await setupAuthAccounts();
       await t.signIn(t.first);
       await t.logic.signOut();
       await t.signIn(t.second);
@@ -371,7 +179,7 @@ describe(
   TIMEOUT,
   () => {
     it("rejects the sign-in and announces no account", async () => {
-      const t = await setup();
+      const t = await setupAuthAccounts();
       const full = new DOMException(
         "The storage is full.",
         "QuotaExceededError",
@@ -400,7 +208,7 @@ describe(
     it.each(["another account signs in", "the user signs out"])(
       "does not announce entitlements when %s during their store",
       async (change) => {
-        const t = await setup();
+        const t = await setupAuthAccounts();
         await t.signIn(t.first);
         await settle();
         const store = t.holdProfileStore();
@@ -427,7 +235,7 @@ describe(
     );
 
     it("keeps the profile of an account that signs in during a deletion", async () => {
-      const t = await setup();
+      const t = await setupAuthAccounts();
       await t.signIn(t.first);
       const release = t.outside.hold("function.delete-user-account");
       const deletion = t.logic.deleteAccount();
