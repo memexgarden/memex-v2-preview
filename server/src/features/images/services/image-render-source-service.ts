@@ -1,8 +1,4 @@
 import { Effect } from "effect";
-import {
-  RequestCancelledError,
-  runBoundaryEffect,
-} from "../../core/utils/boundary-effect";
 import { readEffect } from "../../core/utils/read-effect";
 import {
   ImageRenderSourceFetchError,
@@ -52,24 +48,7 @@ async function readSourceBody(
 export class ImageRenderSourceService implements ImageRenderSourceServiceInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
 
-  async fetchSourceImage(
-    params: SourceRequest,
-  ): Promise<ImageRenderSourceFetchResult> {
-    try {
-      return await runBoundaryEffect(this.readSource(params), {
-        signal: params.signal,
-      });
-    } catch (error) {
-      if (!(error instanceof RequestCancelledError)) throw error;
-      throw new ImageRenderSourceFetchError(
-        499,
-        "RequestAborted",
-        "Image render request was aborted",
-      );
-    }
-  }
-
-  private readSource({
+  fetchSourceImage({
     maxBytes,
     sourceUrl,
     timeoutMs,
