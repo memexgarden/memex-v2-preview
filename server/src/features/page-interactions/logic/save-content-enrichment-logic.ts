@@ -145,15 +145,18 @@ export class SaveContentEnrichmentLogic extends Logic<
   private startStage(
     params: SaveContentEnrichmentInput,
   ): Effect.Effect<void, unknown> {
-    return attempt(async () => {
-      await waitForContentEntityVisibility({
+    return attempt(() =>
+      waitForContentEntityVisibility({
         deps: this.deps,
         contentEntityId: params.contentEntityId,
-      });
-      await this.deps.markStageRunning({
-        requestId: params.processingRequestId,
-      });
-    });
+      }),
+    ).pipe(
+      Effect.andThen(
+        attempt(() =>
+          this.deps.markStageRunning({ requestId: params.processingRequestId }),
+        ),
+      ),
+    );
   }
 
   private enrich(
@@ -223,27 +226,29 @@ export class SaveContentEnrichmentLogic extends Logic<
             message: result.message,
           },
     };
-    return attempt(async () => {
-      if (recoverableError) {
-        await this.deps.markStageFailedAndContinue({
+    if (recoverableError) {
+      return attempt(() =>
+        this.deps.markStageFailedAndContinue({
           requestId,
           error: new Error(recoverableError.message),
           resultPatch,
-        });
-      } else if (params.deferProcessingStageCompletion) {
-        if (requestId) {
-          await this.deps.patchResult({ requestId, resultPatch });
-        }
-      } else {
-        await this.deps.markStageCompleted({
-          requestId,
-          contentEntityId: params.contentEntityId,
-          contentType: params.contentType,
-          resultPatch,
-          preserveCurrentStage: params.waitForIndexing === true,
-        });
-      }
-    });
+        }),
+      );
+    }
+    if (params.deferProcessingStageCompletion) {
+      return requestId
+        ? attempt(() => this.deps.patchResult({ requestId, resultPatch }))
+        : Effect.void;
+    }
+    return attempt(() =>
+      this.deps.markStageCompleted({
+        requestId,
+        contentEntityId: params.contentEntityId,
+        contentType: params.contentType,
+        resultPatch,
+        preserveCurrentStage: params.waitForIndexing === true,
+      }),
+    );
   }
 
   private handleFailure(

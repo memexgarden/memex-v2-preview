@@ -169,28 +169,30 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
       batches: 0,
     };
     const syncBatch = (batchSize: number) =>
-      attemptWrite(async () => {
-        const batch = await storage.listQueueBatch(batchSize);
+      Effect.gen(function* () {
+        const batch = yield* attempt(() => storage.listQueueBatch(batchSize));
         if (batch.length === 0) return 0;
         const aliasIds = batch.map((item) => item.aliasId);
-        const existingAliases = await storage.getAliasesByIds(aliasIds);
+        const existingAliases = yield* attempt(() =>
+          storage.getAliasesByIds(aliasIds),
+        );
         const existingIds = new Set(existingAliases.map((alias) => alias.id));
         const missingIds = aliasIds.filter((id) => !existingIds.has(id));
 
         if (existingAliases.length > 0) {
-          await qdrant.upsertAliases(existingAliases);
+          yield* attempt(() => qdrant.upsertAliases(existingAliases));
         }
         if (missingIds.length > 0) {
-          await qdrant.deleteByAliasIds(missingIds);
+          yield* attempt(() => qdrant.deleteByAliasIds(missingIds));
         }
-        await storage.ackQueueBatch(batch);
+        yield* attempt(() => storage.ackQueueBatch(batch));
 
         result.processed += batch.length;
         result.upserted += existingAliases.length;
         result.deleted += missingIds.length;
         result.batches += 1;
         return batch.length;
-      });
+      }).pipe(Effect.uninterruptible);
 
     return Effect.gen(function* () {
       const batchSize = yield* attemptSync(() =>

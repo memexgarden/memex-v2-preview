@@ -132,15 +132,18 @@ function recordInvocationFailure(
           }),
         );
       }
-      yield* attempt(async () =>
-        deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
-          {
-            entityId,
-            failureCode: "index-content-trigger-failed",
-            failureMessage: await getErrorMessage(error),
-          },
+      yield* attempt(() => getErrorMessage(error)).pipe(
+        Effect.flatMap((failureMessage) =>
+          attempt(() =>
+            deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
+              {
+                entityId,
+                failureCode: "index-content-trigger-failed",
+                failureMessage,
+              },
+            ),
+          ),
         ),
-      ).pipe(
         Effect.catch((inboxError) =>
           Effect.sync(() =>
             services.logger.error(

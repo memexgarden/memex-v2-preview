@@ -107,17 +107,22 @@ export const indexChatThreadContent: IndexingHandler = (context) =>
 
     if (staleChunkIds.length > 0) {
       // A stop waits for both stores, so search never finds a removed passage.
-      yield* attemptWrite(async () => {
-        await context.deps.storage.search.cleanupStaleContentIndexRows({
-          parentContentEntityId: context.row.id,
-          keepSearchChunkIds: [...desiredIds],
-          keepSelectorContentIds: desiredChunks.map(
-            (chunk) => chunk.selectorContentId,
-          ),
-          pruneStaleSelectorRows: !context.preserveStaleSelectorRowsRequested,
-        });
-        await context.deps.storage.searchQdrant?.deletePoints(staleChunkIds);
-      });
+      const { search, searchQdrant } = context.deps.storage;
+      yield* Effect.gen(function* () {
+        yield* attempt(() =>
+          search.cleanupStaleContentIndexRows({
+            parentContentEntityId: context.row.id,
+            keepSearchChunkIds: [...desiredIds],
+            keepSelectorContentIds: desiredChunks.map(
+              (chunk) => chunk.selectorContentId,
+            ),
+            pruneStaleSelectorRows: !context.preserveStaleSelectorRowsRequested,
+          }),
+        );
+        if (searchQdrant) {
+          yield* attempt(() => searchQdrant.deletePoints(staleChunkIds));
+        }
+      }).pipe(Effect.uninterruptible);
     }
 
     const effectiveEmbeddingUserId =

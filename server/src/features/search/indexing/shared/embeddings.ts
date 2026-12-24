@@ -350,14 +350,14 @@ export function insertPendingEmbeddings(
       item.searchChunkId ? [item.searchChunkId] : [],
     );
     if (!params.skipPrepare && searchChunkIds.length > 0) {
-      yield* attemptWrite(async () =>
-        deps.searchWorkflow.prepareSearchContentChunks({
-          entityId,
-          chunks: await deps.storage.search.getSearchChunks({
-            contentEntityId: entityId,
-            searchChunkIds,
-          }),
+      const chunks = yield* attempt(() =>
+        deps.storage.search.getSearchChunks({
+          contentEntityId: entityId,
+          searchChunkIds,
         }),
+      );
+      yield* attemptWrite(() =>
+        deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks }),
       );
     }
 

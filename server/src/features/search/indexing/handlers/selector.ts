@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { attempt, attemptWrite } from "../../../core/utils/attempt";
+import { attempt } from "../../../core/utils/attempt";
 import {
   buildEmbeddingGenerationIssue,
   insertPendingEmbeddings,
@@ -23,33 +23,42 @@ export const indexSelectorContent: IndexingHandler = (context) =>
     );
 
     // The old chunk is removed before the new one is stored, in both stores.
-    const manualSearchChunk = yield* attemptWrite(async () => {
+    const manualSearchChunk = yield* Effect.gen(function* () {
       const { deps, row } = context;
       if (row.user_id == null) return null;
       if (searchableContent == null) {
-        await deleteManualSelectorSearchChunks({ deps, selectorId: row.id });
+        yield* attempt(() =>
+          deleteManualSelectorSearchChunks({ deps, selectorId: row.id }),
+        );
         return null;
       }
-      const chunk = await persistManualSelectorSearchChunk({
-        deps,
-        selectorId: row.id,
-        contentRow: context.contentRow,
-        selectorType: searchableContent.selectorType,
-        text: searchableContent.text,
-      });
+      const chunk = yield* attempt(() =>
+        persistManualSelectorSearchChunk({
+          deps,
+          selectorId: row.id,
+          contentRow: context.contentRow,
+          selectorType: searchableContent.selectorType,
+          text: searchableContent.text,
+        }),
+      );
       if (chunk != null) {
         // Write the selector chunk's Qdrant point in this call, also when
         // embeddings are off; embeddings below only add the dense vector.
-        await deps.searchWorkflow.prepareSearchContentChunks({
-          entityId: chunk.parentContentEntityId,
-          chunks: await deps.storage.search.getSearchChunks({
+        const chunks = yield* attempt(() =>
+          deps.storage.search.getSearchChunks({
             contentEntityId: chunk.parentContentEntityId,
             searchChunkIds: [chunk.searchChunkId],
           }),
-        });
+        );
+        yield* attempt(() =>
+          deps.searchWorkflow.prepareSearchContentChunks({
+            entityId: chunk.parentContentEntityId,
+            chunks,
+          }),
+        );
       }
       return chunk;
-    });
+    }).pipe(Effect.uninterruptible);
 
     let embeddingUpdated = false;
     const embeddingErrors: unknown[] = [];

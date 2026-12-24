@@ -368,13 +368,10 @@ function recordIndexingFailure(
     if (!entityId) {
       return;
     }
-    yield* attempt(async () =>
+    const failureMessage = yield* attempt(() => getErrorMessage(error));
+    yield* attempt(() =>
       deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
-        {
-          entityId,
-          failureCode: "index-content-failed",
-          failureMessage: await getErrorMessage(error),
-        },
+        { entityId, failureCode: "index-content-failed", failureMessage },
       ),
     );
     reportAsyncEnrichmentIssue({
