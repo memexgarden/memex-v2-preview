@@ -7,6 +7,7 @@ import {
   SAVE_OUTBOX_RETRY_INTERVAL_MINUTES,
   SAVE_OUTBOX_RETRY_INTERVAL_MS,
   replayQueuedSaveRequestsAndReport,
+  type ReplayedAccount,
 } from "../utils/save-outbox";
 
 type EmitEvents = { emitDetached(event: PageInteractionsEvent): void };
@@ -20,6 +21,8 @@ export class SaveOutboxRetryPlugin extends LogicPlugin<
   Record<string, never>
 > {
   private saveOutboxReplayPromise: Promise<void> | null = null;
+  /** The run of the newest request that came during the replay. */
+  private waitingRequest: AbortSignal | null = null;
   private saveOutboxIntervalId: ReturnType<typeof setInterval> | null = null;
   private stopSaveOutboxAlarm: (() => void) | undefined;
 
@@ -66,18 +69,31 @@ export class SaveOutboxRetryPlugin extends LogicPlugin<
     }, SAVE_OUTBOX_RETRY_INTERVAL_MS);
   }
 
+  /**
+   * A request during a replay for the same account joins that replay. After a
+   * change of the account, the replay for the new one follows the running one.
+   */
   replayQueuedSaveRequests = (events: EmitEvents): Promise<void> => {
-    this.saveOutboxReplayPromise ??= this.runReplay(events);
+    this.waitingRequest = this.signal;
+    this.saveOutboxReplayPromise ??= this.runReplays(events);
     return this.saveOutboxReplayPromise;
   };
 
-  private async runReplay(events: EmitEvents): Promise<void> {
-    const signal = this.signal;
+  private async runReplays(events: EmitEvents): Promise<void> {
+    const replayed: ReplayedAccount = {};
     try {
-      await Effect.runPromiseExit(
-        replayQueuedSaveRequestsAndReport({ deps: this.deps, events }, signal),
-        { signal },
-      );
+      while (this.waitingRequest) {
+        const signal = this.waitingRequest;
+        this.waitingRequest = null;
+        await Effect.runPromiseExit(
+          replayQueuedSaveRequestsAndReport(
+            { deps: this.deps, events },
+            signal,
+            replayed,
+          ),
+          { signal },
+        );
+      }
     } finally {
       this.saveOutboxReplayPromise = null;
     }
