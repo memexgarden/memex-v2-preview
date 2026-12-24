@@ -22,6 +22,38 @@ export const containsMain = () =>
     args: ["merge-base", "--is-ancestor", "origin/main", "HEAD"],
     allowFailure: true,
   }).status === 0;
+/**
+ * The files that conflict with origin/main. A branch without a conflict keeps
+ * its own base: CI and the merge queue test it merged with main, and a merge
+ * into the branch would make a new HEAD with no review and no checks.
+ */
+export function conflictsWithMain(): string[] {
+  const result = git({
+    root,
+    args: [
+      "merge-tree",
+      "--write-tree",
+      "--name-only",
+      "--no-messages",
+      "HEAD",
+      "origin/main",
+    ],
+    allowFailure: true,
+  });
+  if (result.status !== 0 && result.status !== 1) {
+    fail(`git could not compare HEAD with origin/main:\n${result.stderr}`);
+  }
+  // The first line is the tree of the merge.
+  return result.status === 1 ? result.stdout.split("\n").slice(1) : [];
+}
+export function requireNoConflict() {
+  const files = conflictsWithMain();
+  if (files.length > 0) {
+    fail(
+      `The branch conflicts with origin/main:\n${files.join("\n")}\nRun the merge step first.`,
+    );
+  }
+}
 export const recordFile = () =>
   command("rev-parse", "--git-path", "pr-ready.json").stdout;
 export function recordOfHead(): CheckRecord | undefined {
