@@ -1,5 +1,8 @@
+import { waitForTabLoad } from "@/features/web-extension-api/utils/tab-load";
 import { SUBSTACK_IMPORT_START_MESSAGE_TYPE } from "../utils/messages";
 import type { SubstackImportBrowserServiceInterface } from "./types";
+
+const POPUP_LOAD_TIMEOUT_MS = 30_000;
 
 export class SubstackImportBrowserService implements SubstackImportBrowserServiceInterface {
   constructor(
@@ -65,23 +68,11 @@ export class SubstackImportBrowserService implements SubstackImportBrowserServic
       const tabId = created.tabs?.[0]?.id;
       if (tabId == null) return null;
 
-      await new Promise<void>((resolve) => {
-        const listener = (
-          updatedTabId: number,
-          changeInfo: { status?: string },
-        ) => {
-          if (updatedTabId !== tabId || changeInfo.status !== "complete") {
-            return;
-          }
-          globalThis.clearTimeout(timeout);
-          this.deps.webExtension.tabs.onUpdated.removeListener(listener);
-          resolve();
-        };
-        const timeout = globalThis.setTimeout(() => {
-          this.deps.webExtension.tabs.onUpdated.removeListener(listener);
-          resolve();
-        }, 30_000);
-        this.deps.webExtension.tabs.onUpdated.addListener(listener);
+      // A page that still loads after this time can already have its text.
+      await waitForTabLoad({
+        tabs: this.deps.webExtension.tabs,
+        tabId,
+        timeoutMs: POPUP_LOAD_TIMEOUT_MS,
       });
 
       const [result] = await this.deps.webExtension.scripting.executeScript({

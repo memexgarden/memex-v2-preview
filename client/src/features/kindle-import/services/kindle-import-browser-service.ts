@@ -7,6 +7,7 @@ import type {
   NotebookDomRequest,
   RuntimeMessageListener,
 } from "./types";
+import { waitForTabLoad } from "@/features/web-extension-api/utils/tab-load";
 
 const POPUP_LOAD_TIMEOUT_MS = 45000;
 
@@ -231,58 +232,15 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     });
   }
 
-  private async getTab(tabId: number): Promise<chrome.tabs.Tab> {
-    return new Promise((resolve, reject) => {
-      let settled = false;
-      const finish = (tab?: chrome.tabs.Tab) => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        const lastError = this.deps.webExtAPIs.runtime.lastError;
-        if (lastError) {
-          reject(new Error(lastError.message));
-          return;
-        }
-        if (!tab) {
-          reject(new Error("Kindle sync tab could not be found"));
-          return;
-        }
-        resolve(tab);
-      };
-      const maybePromise = this.deps.webExtAPIs.tabs!.get(tabId, finish) as
-        Promise<chrome.tabs.Tab> | undefined;
-      void maybePromise?.then(finish, reject);
-    });
-  }
-
   async waitForTabComplete(tabId: number): Promise<void> {
-    const currentTab = await this.getTab(tabId);
-    if (currentTab.status === "complete") {
-      return;
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error("Kindle sync popup timed out while loading"));
-      }, POPUP_LOAD_TIMEOUT_MS);
-      const cleanup = () => {
-        clearTimeout(timeout);
-        this.deps.webExtAPIs.tabs!.onUpdated?.removeListener(listener);
-      };
-      const listener = (
-        updatedTabId: number,
-        changeInfo: { status?: string },
-      ) => {
-        if (updatedTabId !== tabId || changeInfo.status !== "complete") {
-          return;
-        }
-        cleanup();
-        resolve();
-      };
-      this.deps.webExtAPIs.tabs!.onUpdated?.addListener(listener);
+    const result = await waitForTabLoad({
+      tabs: this.deps.webExtAPIs.tabs,
+      tabId,
+      timeoutMs: POPUP_LOAD_TIMEOUT_MS,
     });
+    if (result === "timed-out") {
+      throw new Error("Kindle sync popup timed out while loading");
+    }
   }
 
   async navigateSyncPopupTab({
