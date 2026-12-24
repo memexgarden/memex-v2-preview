@@ -16,7 +16,7 @@ function buildMcpActionCatalog() {
     },
     inPage: {
       lifecycle: "dashboard-mounted",
-      tools: ["discover_actions", "read_action", "write_action"],
+      tools: ["read", "write"],
       preferred: {
         transport: "webmcp",
         api: "document.modelContext",
@@ -31,8 +31,8 @@ function buildMcpActionCatalog() {
     },
     instructions: [
       "Connect to the MCP endpoint and authenticate.",
-      "Call discover_actions with a plain-language request to select relevant actions.",
-      "Call the read_action or write_action tool named by the selected action card with its actionId and input object.",
+      "Call read with no arguments to list the sections, and with a section path to list its actions.",
+      "Call the tool of an action, read or write, with its path and input object to run it.",
       "When the dashboard is mounted in an agent browser, prefer document.modelContext; otherwise call window.memexDashboardMcp.request with JSON-RPC 2.0.",
     ],
   } as const;

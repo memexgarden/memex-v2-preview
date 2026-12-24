@@ -101,7 +101,7 @@ function createLogic(
     storage: {
       pdfIngestion: new PdfIngestionStorage({
         db,
-        objectStorage: createObjectStorageService(),
+        objectStorage: createObjectStorageService({ logger: services.logger }),
       }),
     },
     services: {

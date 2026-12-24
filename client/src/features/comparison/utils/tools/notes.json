@@ -1,0 +1,389 @@
+[
+  {
+    "id": "remnote",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.8/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "RemNote",
+        "description": "RemNote is a powerful tool for those whose primary goal is learning and remembering. It turns your notes into active study material automatically.",
+        "targetGroup": "Students, researchers, and lifelong learners who want to focus on long-term retention and structured study.",
+        "features": ["Spaced Repetition", "Flashcards", "PDF Annotation"],
+        "advantages": [
+          "Built-in Spaced Repetition System (SRS) for memorization.",
+          "Networked thought with bi-directional linking.",
+          "Native PDF annotation and reference management."
+        ],
+        "disadvantages": [
+          "Learning curve is higher than simple note apps.",
+          "Mobile experience is still catching up to desktop."
+        ],
+        "pricing": "Free / $10/mo"
+      }
+    }
+  },
+  {
+    "id": "roam-research",
+    "userFriendliness": 2,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.0/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Roam Research",
+        "description": "Roam Research changed how people think about notes by making links more important than folders. It remains a gold standard for non-linear thinkers.",
+        "targetGroup": "Power users of networked thought who prefer an outliner interface for complex research and project management.",
+        "features": ["Bi-directional links", "Daily Notes", "Graph View"],
+        "advantages": [
+          "Pioneer of bi-directional linking and \"networked thought\".",
+          "Powerful daily note workflow for friction-less capture.",
+          "Extensive community of plugins and \"Roam Cult\" knowledge."
+        ],
+        "disadvantages": [
+          "One of the most expensive options on the market.",
+          "Official mobile app and development have been slow to evolve."
+        ],
+        "pricing": "$15/mo"
+      }
+    }
+  },
+  {
+    "id": "jenni",
+    "userFriendliness": 5,
+    "ratings": [
+      {
+        "source": "Trustpilot",
+        "rating": "4.6/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Jenni AI",
+        "description": "Jenni AI is a specialized writing assistant. While not a \"second brain\" like Memex, it is incredibly effective for turning research into polished drafts.",
+        "targetGroup": "Academics, students, and professional writers focused on drafting research papers and essays with AI assistance.",
+        "features": ["Academic Writing", "Citations", "AI Autocomplete"],
+        "advantages": [
+          "Advanced AI autocomplete designed for academic tone.",
+          "Built-in citation management and research lookup.",
+          "Plagiarism checking and rewriting tools."
+        ],
+        "disadvantages": [
+          "Not a general-purpose note-taking tool.",
+          "No support for networked thought or complex organization."
+        ],
+        "pricing": "Free / $20/mo"
+      }
+    }
+  },
+  {
+    "id": "notebook-lm",
+    "userFriendliness": 4,
+    "ratings": [],
+    "locales": {
+      "en": {
+        "title": "NotebookLM",
+        "description": "NotebookLM is Google's experimental AI notebook that helps users synthesize information from a specific set of documents they provide.",
+        "targetGroup": "Researchers, writers, and students who want to interact with their own curated sources using a grounded AI model.",
+        "features": ["Source grounding", "AI summaries", "Citations"],
+        "advantages": [
+          "AI answers are strictly grounded in your provided sources.",
+          "Automatically generates citations for its claims.",
+          "Excellent for brainstorming and synthesizing large amounts of text."
+        ],
+        "disadvantages": [
+          "Requires a Google account and operates within the Google ecosystem.",
+          "Less flexible for general-purpose web capture compared to browser tools."
+        ],
+        "pricing": "Free (Beta)"
+      }
+    }
+  },
+  {
+    "id": "chat-pdf",
+    "userFriendliness": 5,
+    "ratings": [
+      {
+        "source": "Trustpilot",
+        "rating": "4.5/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "ChatPDF",
+        "description": "ChatPDF is the go-to utility for one-off PDF interactions. It lacks the integrated capture and reuse workflow of Memex but excels at quick analysis.",
+        "targetGroup": "Users who need to quickly extract, summarize, or query information from static PDF documents.",
+        "features": ["PDF Q&A", "Fast", "Easy to use"],
+        "advantages": [
+          "Instant AI-powered chat with any PDF file.",
+          "Extremely simple interface—just upload and ask.",
+          "Great for quick analysis of manuals or research papers."
+        ],
+        "disadvantages": [
+          "No long-term storage or organization of notes.",
+          "Limited context across multiple documents."
+        ],
+        "pricing": "Free / $5/mo"
+      }
+    }
+  },
+  {
+    "id": "logseq",
+    "userFriendliness": 2,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.9/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Logseq",
+        "description": "Logseq is the open-source equivalent to Roam, offering a powerful, block-based workspace for those who prioritize digital sovereignty.",
+        "targetGroup": "Privacy-first researchers and developers who want an open-source, local-first outliner.",
+        "features": ["Open Source", "Local-first", "Outliner"],
+        "advantages": [
+          "Complete control over your data with local Markdown/Org-mode files.",
+          "Powerful outliner with block-level references.",
+          "Extensive plugin system and active open-source community."
+        ],
+        "disadvantages": [
+          "Syncing across devices can be technical and sometimes unreliable.",
+          "Mobile application is still in active development and less polished."
+        ],
+        "pricing": "Free"
+      }
+    }
+  },
+  {
+    "id": "anytype",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.8/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Anytype",
+        "description": "Anytype is the \"private Notion.\" It offers a similarly powerful workspace but ensures you are the only one who can ever access your data.",
+        "targetGroup": "Privacy advocates looking for a beautiful, offline-first, local-encrypted Notion alternative.",
+        "features": ["P2P Sync", "Privacy", "Object-based"],
+        "advantages": [
+          "End-to-end encryption and peer-to-peer synchronization.",
+          "Beautiful and modern UI that works perfectly offline.",
+          "Unique object-based data model for high customization."
+        ],
+        "disadvantages": [
+          "The object-based model has a steeper learning curve than folders.",
+          "Still missing some \"quality of life\" features found in older apps."
+        ],
+        "pricing": "Free"
+      }
+    }
+  },
+  {
+    "id": "tana",
+    "userFriendliness": 2,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.9/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Tana",
+        "description": "Tana is like a database crossed with an outliner. It is perhaps the most advanced tool for building complex personal and team workflows.",
+        "targetGroup": "Knowledge architects and teams who need a highly structured, node-based workspace.",
+        "features": ["Supertags", "Structured Data", "Tana AI"],
+        "advantages": [
+          "Supertags allow for incredibly powerful data organization.",
+          "Seamless integration of AI into every part of the workflow.",
+          "Everything is a node, allowing for infinite re-use of data."
+        ],
+        "disadvantages": [
+          "Currently cloud-only, which may not suit privacy-first users.",
+          "Steepest learning curve among all modern note-taking tools."
+        ],
+        "pricing": "Free / $10/mo"
+      }
+    }
+  },
+  {
+    "id": "joplin",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.4/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Joplin",
+        "description": "Joplin is the reliable workhorse of the note-taking world. It is perfect for those who want their notes to be simple, private, and portable.",
+        "targetGroup": "Users looking for a simple, reliable, and completely open-source Evernote alternative.",
+        "features": ["Open Source", "Local-first", "Encryption"],
+        "advantages": [
+          "End-to-end encryption and complete control over sync (Dropbox, OneDrive, etc.).",
+          "Works across all platforms, including mobile and terminal.",
+          "Completely free and open-source forever."
+        ],
+        "disadvantages": [
+          "User interface feels dated compared to modern tools.",
+          "Lacks advanced features like bi-directional linking or integrated AI."
+        ],
+        "pricing": "Free"
+      }
+    }
+  },
+  {
+    "id": "capacities",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.8/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Capacities",
+        "description": "Capacities is a \"studio for your mind.\" It is ideal for those who find traditional folder structures too restrictive and want a more visual \"second brain.\"",
+        "targetGroup": "Visual thinkers and \"digital gardeners\" who want an object-based way to organize their life.",
+        "features": ["Object-based", "Visual UI", "Calendar"],
+        "advantages": [
+          "Organize notes by objects (Books, People, Meetings) rather than files.",
+          "Beautiful, Pinterest-like visual interface for your knowledge.",
+          "Strong focus on daily notes and calendar-driven workflows."
+        ],
+        "disadvantages": [
+          "Currently requires an internet connection to work.",
+          "Mobile application is still in early development."
+        ],
+        "pricing": "Free / $10/mo"
+      }
+    }
+  },
+  {
+    "id": "notesnook",
+    "userFriendliness": 5,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.8/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Notesnook",
+        "description": "Notesnook is built on the principle that your notes should be private. It is a simple, secure sanctuary for your digital life.",
+        "targetGroup": "Privacy-focused users who want a secure, zero-knowledge alternative to Evernote or Apple Notes.",
+        "features": ["Privacy", "Encryption", "Open Source"],
+        "advantages": [
+          "Zero-knowledge encryption by default—even the developers can’t read your notes.",
+          "Fully open-source and dedicated to user privacy.",
+          "Clean, modern interface that is easy to transition to from Evernote."
+        ],
+        "disadvantages": [
+          "Lacks the \"smart\" features and AI integrations of modern competitors.",
+          "Can feel limited if you need complex databases or networked thought."
+        ],
+        "pricing": "Free / $4.49/mo"
+      }
+    }
+  },
+  {
+    "id": "reflect",
+    "userFriendliness": 5,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.9/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Reflect",
+        "description": "Reflect is designed for speed and security. It offers a premium, friction-less experience for those who want their notes to work as fast as they do.",
+        "targetGroup": "Executives and high-performers who want a fast, networked, and AI-integrated personal note-taker.",
+        "features": ["Speed", "AI Integration", "Encryption"],
+        "advantages": [
+          "Blazing fast performance and a minimalist, beautiful UI.",
+          "Deeply integrated AI (GPT-4) for transcription and summarizing.",
+          "End-to-end encryption for all your notes and data."
+        ],
+        "disadvantages": [
+          "There is no free plan available for casual users.",
+          "Requires an internet connection as it is a cloud-first platform."
+        ],
+        "pricing": "$10/mo"
+      }
+    }
+  },
+  {
+    "id": "heptabase",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.9/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Heptabase",
+        "description": "Heptabase is a \"visual workspace for your mind.\" It is the best tool for those who need to see the big picture and the connections between their ideas.",
+        "targetGroup": "Visual learners and researchers who need a whiteboard-based system for sense-making.",
+        "features": ["Visual Maps", "Whiteboard", "Fast"],
+        "advantages": [
+          "Powerful \"map view\" that lets you visually organize cards on a whiteboard.",
+          "Extremely fast and responsive offline-first experience.",
+          "Built-in PDF reader that lets you highlight and drag clips onto maps."
+        ],
+        "disadvantages": [
+          "Paid-only subscription might be a barrier for some.",
+          "The mobile experience is mostly for quick capture and reading, not mapping."
+        ],
+        "pricing": "$11.99/mo"
+      }
+    }
+  },
+  {
+    "id": "noteplan",
+    "userFriendliness": 5,
+    "ratings": [
+      {
+        "source": "App Store",
+        "rating": "4.8/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "NotePlan",
+        "description": "NotePlan is the ultimate tool for \"Interstitial Journaling\"—it keeps your work and your schedule perfectly in sync.",
+        "targetGroup": "People who want to combine their tasks, calendar, and notes into a single Markdown-based workflow.",
+        "features": ["Calendar-centric", "Tasks", "Markdown"],
+        "advantages": [
+          "Perfect integration between daily notes, tasks, and your system calendar.",
+          "Local storage using plain Markdown files for complete data control.",
+          "Clean, native-feeling apps (especially on macOS and iOS)."
+        ],
+        "disadvantages": [
+          "Primarily built for Apple devices, though web/Windows are evolving.",
+          "Lacks the native AI-summarization features of newer competitors."
+        ],
+        "pricing": "$10/mo"
+      }
+    }
+  }
+]

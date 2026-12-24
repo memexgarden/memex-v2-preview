@@ -4,14 +4,25 @@ import { useLogic } from "@/features/core/logic/use-logic";
 import {
   type WebAppRouteModuleLoader,
   type WebsiteContextLogicInputs,
-} from "./website-entry-logic";
-import { WebAppRouteKeyboardShortcutsLogic } from "./web-app-route-keyboard-shortcuts-logic";
+} from "./website-context-logic";
+import {
+  WebAppRouteKeyboardShortcutsLogic,
+  type RouteReadyAnnouncement,
+} from "@/features/keyboard-shortcuts/ui/web-app-route-keyboard-shortcuts-logic";
+import { isDashboardRootPath } from "@/features/dashboard/utils/is-forced-mobile-dashboard";
+import { postMobileWebViewReady } from "@/features/mobile-browser/ui/mobile-browser-messages";
+import { isAuthLikePath } from "./web-app-boot-state";
 import {
   WebAppWrapper,
   type WebAppRouteOutletContext,
   type WebAppWrapperProps,
 } from "./web-platform-boot-boundary";
 
+const routeReadyAnnouncement: RouteReadyAnnouncement = {
+  isNeeded: (pathname) =>
+    !isDashboardRootPath(pathname) && !isAuthLikePath(pathname),
+  post: () => postMobileWebViewReady("app"),
+};
 /** The module of a route that renders no code from another chunk. */
 const loadNoRouteModule: WebAppRouteModuleLoader<undefined> = async () =>
   undefined;
@@ -60,6 +71,7 @@ const WebAppRouteKeyboardShortcuts: FC<{
   useLogic({
     LogicClass: WebAppRouteKeyboardShortcutsLogic,
     deps: {
+      routeReadyAnnouncement,
       keyboardShortcuts: context.services.keyboardShortcuts,
       bgModules: context.bgModules,
       events: context.events,

@@ -122,6 +122,7 @@ export async function setupChatStreamLifecycleTest(options?: {
     annotations: [],
   };
 
+  const logger = new MemoryLoggerService();
   const capturedErrors: ErrorHandlingBackgroundEvent[] = [];
   const errorWaiters: Array<{ count: number; resolve: () => void }> = [];
   const errorHandlingEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
@@ -368,7 +369,7 @@ export async function setupChatStreamLifecycleTest(options?: {
       runtimeConfig,
       bgModules,
     }),
-    logger: new MemoryLoggerService(),
+    logger,
   };
   const globalLogic = new OptionsScriptGlobalUILogic({
     services,
@@ -437,6 +438,7 @@ export async function setupChatStreamLifecycleTest(options?: {
     globalLogic,
     services,
     capturedErrors,
+    logger,
     uiErrors,
     startRequests,
     taskSelections,

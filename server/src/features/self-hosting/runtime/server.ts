@@ -25,6 +25,7 @@ import {
 import { corsHeaders, readHeader, writeJson } from "./http";
 import { createPublicGatewayRuntime } from "./public-gateway-runtime";
 import { createSelfHostedServerDependencies } from "../../core/live/create-self-hosted-server-dependencies";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { installNodeOutboundTransport } from "../../core/live/install-node-outbound-transport";
 
 const VIEWER_PROXY_PATH = "/api/proxy";
@@ -106,6 +107,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
     return createDiagnosticsRuntime({
       config,
       releaseRuntime,
+      logger,
     });
   });
   const getPerformanceRuntime = createLazyLoader(async () => {
@@ -297,7 +299,9 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
 
     if (request.method === "GET" && url.pathname === "/readyz") {
       const diagnosticsRuntime = await getDiagnosticsRuntime();
-      const readiness = await diagnosticsRuntime.publicReadiness();
+      const readiness = await runBoundaryEffect(
+        diagnosticsRuntime.publicReadiness(),
+      );
       writeJson(response, readiness.ready ? 200 : 503, readiness);
       return;
     }
@@ -418,7 +422,7 @@ export function createSelfHostedServer(config: SelfHostedServerConfig) {
       throw error;
     }
     const releaseRuntime = await getReleaseRuntime();
-    await releaseRuntime.runAutomaticUpdateCheck();
+    await runBoundaryEffect(releaseRuntime.runAutomaticUpdateCheck());
   };
   const triggerAutomaticUpdateCheck = () => {
     void runScheduledAutomaticUpdateCheck().catch((error) => {

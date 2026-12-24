@@ -216,34 +216,46 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     const connections = await aiRuntime.listConnections();
     return summarizeRuntimeConnections(connections);
   }
+  /** Reads for the signed-in user. The caller or a cleanup can stop it. */
+  private readForCurrentUser<A>(
+    read: (userId: string, signal: AbortSignal) => Promise<A>,
+  ): Promise<A> {
+    return this.withRpcReadSignal((signal) =>
+      runCacheRead(
+        Effect.gen({ self: this }, function* () {
+          const user = yield* cacheRead(() =>
+            this.deps.services.auth.getCurrentUser(),
+          );
+          if (!user) return yield* Effect.fail(new Error("No current user"));
+          return yield* cacheRead((readSignal) => read(user.uid, readSignal));
+        }),
+        signal,
+      ),
+    );
+  }
+
   async getSettingsForSettingsRoute(): Promise<UserSettings | null> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("No current user");
-    }
-    const settings = await this.deps.storage.user.getCurrentUserSettings(
-      user.uid,
+    const settings = await this.readForCurrentUser((userId, signal) =>
+      this.deps.storage.user.getCurrentUserSettings(userId, { signal }),
     );
     return settings
       ? sanitizeOpenRouterApiKeyForClientSettings(settings)
       : null;
   }
   async getMcpApiKey(): Promise<{ apiKey: string | null }> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("No current user");
-    }
-    const settings =
-      await this.deps.storage.user.getUserSettingsForSettingsRoute(user.uid);
+    const settings = await this.readForCurrentUser((userId, signal) =>
+      this.deps.storage.user.getUserSettingsForSettingsRoute(userId, {
+        signal,
+      }),
+    );
     return { apiKey: settings?.mcpServer.config.apiKey || null };
   }
   async getSensitiveSettingHints(): Promise<SensitiveSettingHints> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("No current user");
-    }
-    const settings =
-      await this.deps.storage.user.getUserSettingsForSettingsRoute(user.uid);
+    const settings = await this.readForCurrentUser((userId, signal) =>
+      this.deps.storage.user.getUserSettingsForSettingsRoute(userId, {
+        signal,
+      }),
+    );
     return {
       mcpApiKey: maskOpenRouterApiKey(settings?.mcpServer.config.apiKey ?? ""),
     };
@@ -463,26 +475,37 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
   async getLocalSetting(key: string): Promise<unknown> {
     return this.deps.localSettingsStorage.get(key);
   }
-  async generateMcpApiKey(): Promise<{
+  /** An accepted key is stored also when its caller goes away. */
+  generateMcpApiKey(options?: { expectedUserId: string }): Promise<{
     apiKey: string;
   }> {
-    const user = await this.deps.services.auth.getCurrentUser();
-    if (!user) {
-      throw new Error("No current user");
-    }
-    const apiKey = generateUUID();
-    const settings =
-      (await this.getSettingsForSettingsRoute()) ?? SETTINGS_CONFIG;
-    await this.updateSettingsForSettingsRoute({
-      ...settings,
-      mcpServer: {
-        ...settings.mcpServer,
-        config: { ...settings.mcpServer.config, apiKey },
-      },
-    });
-    return {
-      apiKey,
-    };
+    return runCacheRead(
+      Effect.gen({ self: this }, function* () {
+        const user = yield* cacheRead(() =>
+          this.deps.services.auth.getCurrentUser(),
+        );
+        if (!user) return yield* Effect.fail(new Error("No current user"));
+        if (options && options.expectedUserId !== user.uid) {
+          return yield* Effect.fail(
+            new Error("The account changed before the new MCP API key."),
+          );
+        }
+        const apiKey = generateUUID();
+        const settings =
+          (yield* cacheRead(() => this.getSettingsForSettingsRoute())) ??
+          SETTINGS_CONFIG;
+        yield* cacheRead(() =>
+          this.updateSettingsForSettingsRoute({
+            ...settings,
+            mcpServer: {
+              ...settings.mcpServer,
+              config: { ...settings.mcpServer.config, apiKey },
+            },
+          }),
+        );
+        return { apiKey };
+      }),
+    );
   }
   async markMobileAppSeen(): Promise<void> {
     const user = await this.deps.services.auth.getCurrentUser();

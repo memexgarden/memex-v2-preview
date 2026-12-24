@@ -1,12 +1,14 @@
+import type { Effect } from "effect";
 import type { ModelCreditActivity } from "@app/common/features/entitlements/types";
 
 export interface EntitlementsStorageInterface {
   grantV1CustomerFreeYear(params: {
     userId: string;
     now: number;
-  }): Promise<
+  }): Effect.Effect<
     | { applied: true; expiresAt: number }
-    | { applied: false; expiresAt: number | null }
+    | { applied: false; expiresAt: number | null },
+    unknown
   >;
   applyBillingWebhookEntitlements(params: {
     provider?: BillingWebhookProvider;
@@ -22,7 +24,7 @@ export interface EntitlementsStorageInterface {
     currentPlanId?: string | null;
     selfHostPreorderedAtMs?: number | null;
     updatedAtMs?: number;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   setCreditPackFundingReversal(params: {
     provider: BillingWebhookProvider;
     chargeId: string;
@@ -33,14 +35,17 @@ export interface EntitlementsStorageInterface {
     cumulativeReversedMicros: number;
     reason: "refund" | "dispute";
     updatedAtMs?: number;
-  }): Promise<{
-    success: boolean;
-    reason: string;
-    chargeRecordId: string | null;
-    cumulativeReversedMicros: number;
-    usageBalancePaygMicros: number;
-    usageBalancePaygDeficitMicros: number;
-  }>;
+  }): Effect.Effect<
+    {
+      success: boolean;
+      reason: string;
+      chargeRecordId: string | null;
+      cumulativeReversedMicros: number;
+      usageBalancePaygMicros: number;
+      usageBalancePaygDeficitMicros: number;
+    },
+    unknown
+  >;
   claimBillingWebhookEvent(params: {
     provider: BillingWebhookProvider;
     eventKey: string;
@@ -49,20 +54,24 @@ export interface EntitlementsStorageInterface {
     userId?: string | null;
     productId?: string | null;
     processedAt: string;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   releaseBillingWebhookEventClaim(params: {
     provider: BillingWebhookProvider;
     eventKey: string;
-  }): Promise<void>;
-  getStripeCustomerId(userId: string): Promise<string | null>;
+  }): Effect.Effect<void, unknown>;
+  getStripeCustomerId(userId: string): Effect.Effect<string | null, unknown>;
   /** Stores the customer unless the user already has one, and returns the stored one. */
   saveStripeCustomerId(params: {
     userId: string;
     stripeCustomerId: string;
-  }): Promise<string>;
-  getContentEntityType(entityId: string): Promise<string | null>;
-  getModelCreditBalance(userId?: string): Promise<ModelCreditBalanceRpcRow>;
-  getModelCreditActivity(userId: string): Promise<ModelCreditActivity>;
+  }): Effect.Effect<string, unknown>;
+  getContentEntityType(entityId: string): Effect.Effect<string | null, unknown>;
+  getModelCreditBalance(
+    userId?: string,
+  ): Effect.Effect<ModelCreditBalanceRpcRow, unknown>;
+  getModelCreditActivity(
+    userId: string,
+  ): Effect.Effect<ModelCreditActivity, unknown>;
   grantModelCredits(params: {
     userId: string;
     provider: string;
@@ -70,14 +79,14 @@ export interface EntitlementsStorageInterface {
     providerPaymentId?: string | null;
     amountMicros: number;
     metadata?: Record<string, unknown> | null;
-  }): Promise<ModelCreditFundingRpcRow>;
+  }): Effect.Effect<ModelCreditFundingRpcRow, unknown>;
   setFundingReversal(params: {
     provider: string;
     fundingKey: string;
     reversalKey: string;
     cumulativeReversedMicros: number;
     reason: "refund" | "dispute";
-  }): Promise<ModelCreditReversalRpcRow>;
+  }): Effect.Effect<ModelCreditReversalRpcRow, unknown>;
 }
 
 export type BillingWebhookProvider =

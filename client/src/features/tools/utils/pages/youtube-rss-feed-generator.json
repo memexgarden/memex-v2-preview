@@ -1,0 +1,110 @@
+{
+  "slug": "youtube-rss-feed-generator",
+  "updatedAt": "2026-06-26",
+  "title": {
+    "en": "Free YouTube RSS Feed URL Generator"
+  },
+  "description": {
+    "en": "Paste a YouTube channel URL, handle, or channel ID to generate the official YouTube RSS feed URL for any RSS reader."
+  },
+  "seoTitle": {
+    "en": "YouTube RSS Feed URL Generator | Free Channel RSS Tool"
+  },
+  "seoDescription": {
+    "en": "Paste a YouTube channel URL or handle to generate the official RSS feed URL with the channel ID. Works without the YouTube API."
+  },
+  "toolType": "youtube-rss",
+  "status": "active",
+  "faqs": [
+    {
+      "question": {
+        "en": "How do I get the RSS feed for a YouTube channel?"
+      },
+      "answer": {
+        "en": "Paste the YouTube channel URL into the generator. It finds the channel ID and builds the official feed URL in the format https://www.youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID."
+      }
+    },
+    {
+      "question": {
+        "en": "Does YouTube still provide RSS feeds for channels?"
+      },
+      "answer": {
+        "en": "Yes. YouTube channel RSS feeds are still available through the feeds/videos.xml endpoint when you know the channel ID."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I use a YouTube handle like @Maxinomics?"
+      },
+      "answer": {
+        "en": "Yes. Paste a handle URL such as https://www.youtube.com/@Maxinomics and the tool resolves the underlying channel ID for the RSS feed."
+      }
+    },
+    {
+      "question": {
+        "en": "Do I need the YouTube API?"
+      },
+      "answer": {
+        "en": "No. This generator resolves the channel ID from the public YouTube channel page and does not require a YouTube API key."
+      }
+    },
+    {
+      "question": {
+        "en": "Which URL formats are supported?"
+      },
+      "answer": {
+        "en": "The tool supports YouTube handle URLs, /channel/UC... URLs, existing YouTube feed URLs with channel_id, and common custom channel URLs that resolve to a public channel page."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "h2",
+      "text": {
+        "en": "Generate a YouTube channel RSS feed from a handle"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "YouTube RSS feeds use channel IDs, but most channels are shared as handles like @Maxinomics. Paste the public channel URL and this tool resolves the channel ID, then returns the official RSS feed URL."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Use the official YouTube RSS endpoint"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "The generated URL follows YouTube's built-in feed format: https://www.youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID. You can add it to self-hosted RSS readers, feed apps, automation tools, or your own monitoring scripts."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "No YouTube API key required"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "The resolver reads the public channel page to find the canonical channel ID. Direct /channel/UC... URLs and existing YouTube feed URLs are resolved immediately without an extra YouTube request."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Search and auto-tag saved videos in Memex"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "RSS tells you when a channel publishes. Memex helps with the next step: save the videos you want to keep, search across their transcripts and your notes, and auto-tag them so the important clip is not buried later."
+      }
+    }
+  ]
+}

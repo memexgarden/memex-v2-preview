@@ -231,10 +231,7 @@ describe("content entities for indexing", () => {
         user_content_entity_references: [{ target: { content_id: "post" } }],
       },
       async (storage) => [
-        await storage.getRelationshipTargets("note", "reference"),
-        await storage.getRelationshipTargets("note"),
         await storage.getRelationshipSources("page"),
-        await storage.getRelationshipSourcesForTargets(["page"]),
         await storage.getRelationshipsInvolvingContentEntity("page"),
         await storage.getFirstRelationshipTarget("note"),
         await storage.getSavedSocialTargetIds("library"),
@@ -243,16 +240,7 @@ describe("content entities for indexing", () => {
     expect(requests).toMatchInlineSnapshot(`
       [
         {
-          "request": "GET content_entities_relationships?select=target_id&source_id=eq.note&relationship_type=eq.reference",
-        },
-        {
-          "request": "GET content_entities_relationships?select=target_id&source_id=eq.note",
-        },
-        {
           "request": "GET content_entities_relationships?select=source_id&target_id=eq.page",
-        },
-        {
-          "request": "GET content_entities_relationships?select=source_id,target_id&target_id=in.(page)",
         },
         {
           "request": "GET content_entities_relationships?select=source_id,target_id&or=(source_id.eq.page,target_id.eq.page)",
@@ -266,10 +254,7 @@ describe("content entities for indexing", () => {
       ]
     `);
     expect(result).toEqual([
-      ["page"],
-      ["page"],
       ["note"],
-      [{ source_id: "note", target_id: "page" }],
       [{ source_id: "note", target_id: "page" }],
       "page",
       ["post"],
@@ -390,7 +375,7 @@ test("a failed database request rejects each kind of call", async () => {
   > = [
     ["content_entities", (s) => s.getContentEntityId("page")],
     ["content_entities", (s) => s.listUserSearchIndexTargets("user-1")],
-    ["content_entities_relationships", (s) => s.getRelationshipTargets("a")],
+    ["content_entities_relationships", (s) => s.getRelationshipSources("a")],
     ["content_search_chunks", (s) => s.getSearchChunkTexts(["a"])],
     ["content_search_chunks", (s) => s.deleteSearchChunks(["a"])],
     ["pdf_embedding_jobs", (s) => s.deletePdfEmbeddingJobs("a")],

@@ -1,0 +1,290 @@
+[
+  {
+    "id": "memex",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "Product Hunt",
+        "rating": "4.8/5"
+      },
+      {
+        "source": "Chrome Web Store",
+        "rating": "4.5/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Memex",
+        "description": "Memex isn't just a reading alternative; it's the missing link in your knowledge stack. While other tools focus on helping you read more, Memex focuses on helping you think and create more. By integrating directly into your browser and AI tools, it ensures your highlights don't just sit in a digital drawer but become part of your active writing and research process.",
+        "targetGroup": "Creators, researchers, and knowledge workers who want to avoid the \"bookmarking black hole\" and actually reuse their knowledge in AI-powered workflows.",
+        "features": [
+          "In-browser capture",
+          "MCP AI Integration",
+          "Zero context switching"
+        ],
+        "advantages": [
+          "Zero context switching: Highlight and annotate directly on any webpage, PDF, or YouTube video.",
+          "AI Integration: Use our MCP server to let your favorite LLMs (Claude, GPT) query your saved knowledge.",
+          "Cross-platform: Sync highlights across all your devices seamlessly.",
+          "The Ultimate Complement: Works alongside \"read-it-later\" apps to bridge the gap between consumption and creation."
+        ],
+        "disadvantages": [
+          "Not a \"clean reading\" environment (by design, it's about the source content).",
+          "Might be overkill if you just want a simple link list."
+        ],
+        "pricing": "Free / Pro ($)"
+      }
+    }
+  },
+  {
+    "id": "remio",
+    "userFriendliness": 3,
+    "ratings": [],
+    "locales": {
+      "en": {
+        "title": "remio.ai",
+        "description": "Remio uses AI to handle the heavy lifting of sorting and searching your highlights. It's great for those who want their data stored locally but need a smart layer on top to retrieve it.",
+        "targetGroup": "Users looking for an AI-first \"second brain\" that automatically captures and retrieves information using smart assistants.",
+        "features": ["AI retrieval", "Auto web capture", "AI search"],
+        "advantages": [
+          "Automatic web capture while browsing.",
+          "AI copilot for quick answers from your own data.",
+          "Strong focus on local-first privacy."
+        ],
+        "disadvantages": [
+          "Newer tool with a steeper learning curve.",
+          "Advanced features require time to master."
+        ],
+        "pricing": "Free / $19.90/mo"
+      }
+    }
+  },
+  {
+    "id": "raindrop",
+    "userFriendliness": 5,
+    "ratings": [
+      {
+        "source": "Chrome Web Store",
+        "rating": "4.7/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Raindrop.io",
+        "description": "Raindrop is the gold standard for bookmarking. If your goal is to save and categorize thousands of links beautifully, this is your best bet.",
+        "targetGroup": "The ultimate bookmark manager for those who need highly organized, visual collections of links and files.",
+        "features": ["Visual UI", "Collaboration", "Affordable"],
+        "advantages": [
+          "Beautiful visual interface with multiple view modes.",
+          "Excellent collaboration and shared folder features.",
+          "Very affordable Pro tier."
+        ],
+        "disadvantages": [
+          "Limited annotation/highlighting capabilities compared to dedicated tools.",
+          "No native AI integration for content processing."
+        ],
+        "pricing": "Free / $3/mo"
+      }
+    }
+  },
+  {
+    "id": "instapaper",
+    "userFriendliness": 5,
+    "ratings": [
+      {
+        "source": "App Store",
+        "rating": "4.8/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Instapaper",
+        "description": "The classic choice. Instapaper remains popular because it doesn't try to do too much. It's for reading, and nothing else.",
+        "targetGroup": "Minimalists who want a distraction-free, \"read-it-later\" experience that just works.",
+        "features": ["Speed", "Kindle sync", "Minimalism"],
+        "advantages": [
+          "Very fast and focused on pure text.",
+          "Great Kindle integration.",
+          "Simple, no-nonsense pricing."
+        ],
+        "disadvantages": [
+          "Hasn't seen major innovation in years.",
+          "Organization features are quite basic."
+        ],
+        "pricing": "Free / $3/mo"
+      }
+    }
+  },
+  {
+    "id": "evernote",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.4/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Evernote",
+        "description": "Evernote is the classic digital filing cabinet, designed to be the one place where you store everything from quick thoughts to complex projects.",
+        "targetGroup": "The traditional \"everything\" note-taker who wants to save documents, images, and notes in a centralized, cross-platform library.",
+        "features": ["Multi-device sync", "PDF search", "Web clipper"],
+        "advantages": [
+          "The most mature and feature-rich web clipper on the market.",
+          "Excellent search capabilities, including text within images and PDFs.",
+          "Supports a wide variety of content types beyond just text."
+        ],
+        "disadvantages": [
+          "The app has become increasingly slow and heavy over the years.",
+          "The free tier is now very restrictive compared to modern alternatives."
+        ],
+        "pricing": "Free / $14.99/mo+"
+      }
+    }
+  },
+  {
+    "id": "pocket",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "Chrome Web Store",
+        "rating": "4.2/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Pocket",
+        "description": "Pocket is the most \"connected\" tool in the list. If you find links everywhere (Twitter, email, browser) and just want one place to put them, Pocket is the default choice.",
+        "targetGroup": "The casual reader who wants to save articles across every platform imaginable.",
+        "features": ["Universal support", "Offline reading", "Reliable"],
+        "advantages": [
+          "Integrated into almost every browser and 3rd party app.",
+          "Excellent offline support.",
+          "Reliable and well-supported by Firefox."
+        ],
+        "disadvantages": [
+          "Highlighting is only available on the paid plan.",
+          "The UI can feel dated and ad-heavy."
+        ],
+        "pricing": "Free / $4.99/mo"
+      }
+    }
+  },
+  {
+    "id": "liner",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "Chrome Web Store",
+        "rating": "4.3/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Liner",
+        "description": "Liner is an AI-powered search and highlighting tool that helps you find and save key information while browsing the web.",
+        "targetGroup": "Users who want an AI search assistant combined with simple web and YouTube highlighting to speed up their research.",
+        "features": ["AI Search", "YouTube highlights", "Fast UI"],
+        "advantages": [
+          "Directly integrates AI answers into your Google search results.",
+          "Allows highlighting directly on YouTube videos and web pages.",
+          "Curates recommended content based on your interests."
+        ],
+        "disadvantages": [
+          "The user interface can feel cluttered with recommendations and ads.",
+          "Focuses more on content discovery than long-term knowledge synthesis."
+        ],
+        "pricing": "Free / $10/mo+"
+      }
+    }
+  },
+  {
+    "id": "dynalist",
+    "userFriendliness": 4,
+    "ratings": [
+      {
+        "source": "Capterra",
+        "rating": "4.7/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Dynalist",
+        "description": "Dynalist is a powerful outliner tool that helps you manage big ideas by breaking them down into manageable, collapsible lists.",
+        "targetGroup": "Users who prefer organizing information into infinite, collapsible bullet-point outlines and need a highly flexible \"note-taking LEGO\" system.",
+        "features": [
+          "Collapsible outlines",
+          "Keyboard shortcuts",
+          "Internal linking"
+        ],
+        "advantages": [
+          "Infinite nesting of lists for complex project organization.",
+          "Extremely fast and lightweight interface.",
+          "Syncs across desktop, mobile, and web instantly."
+        ],
+        "disadvantages": [
+          "Lacks native web highlighting or capture features.",
+          "Interface can feel too minimalist for visual learners."
+        ],
+        "pricing": "Free / $7.99/mo"
+      }
+    }
+  },
+  {
+    "id": "microsoft-lists",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.3/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "Microsoft Lists",
+        "description": "Microsoft Lists is a flexible information-tracking app that helps teams stay organized and collaborate within the Office ecosystem.",
+        "targetGroup": "Corporate users and teams already in the Microsoft 365 ecosystem who need simple task and information tracking.",
+        "features": ["M365 Integration", "Customizable views", "Security"],
+        "advantages": [
+          "Deeply integrated with Teams, SharePoint, and Outlook.",
+          "Offers highly customizable templates for different types of tracking.",
+          "Enterprise-grade security and compliance features."
+        ],
+        "disadvantages": [
+          "Completely lacks web highlighting or deep annotation features.",
+          "Can feel overly rigid and \"corporate\" for personal use."
+        ],
+        "pricing": "Included in M365"
+      }
+    }
+  },
+  {
+    "id": "upcontent",
+    "userFriendliness": 3,
+    "ratings": [
+      {
+        "source": "G2",
+        "rating": "4.5/5"
+      }
+    ],
+    "locales": {
+      "en": {
+        "title": "UpContent",
+        "description": "UpContent is a content curation platform that helps professionals discover and share articles that drive engagement.",
+        "targetGroup": "Marketing and sales professionals who need to find and curate high-quality content to share with their audience.",
+        "features": ["Content discovery", "Social sharing", "Integrations"],
+        "advantages": [
+          "Powerful automated content discovery engines.",
+          "Excellent integrations with social media management tools.",
+          "Helps build authority by sharing relevant, third-party content."
+        ],
+        "disadvantages": [
+          "Not designed for personal note-taking or deep research.",
+          "The pricing is geared toward business professional use."
+        ],
+        "pricing": "$15/mo+"
+      }
+    }
+  }
+]

@@ -190,11 +190,22 @@ async function fetchAgentOpenRouterModels(
   return ctx.deps.bgModules.settings.fetchOpenRouterModels(modelIds);
 }
 
-async function loadAvailableModels(
+function loadAvailableModels(
   ctx: Pick<AIChatOperationContext, "deps" | "fields" | "setState">,
   options: { refresh?: boolean } = {},
 ): Promise<void> {
-  const signal = ctx.fields.availableModelsRequest.start();
+  return readAvailableModels(
+    ctx,
+    ctx.fields.availableModelsRequest.start(),
+    options,
+  );
+}
+
+async function readAvailableModels(
+  ctx: Pick<AIChatOperationContext, "deps" | "setState">,
+  signal: AbortSignal,
+  options: { refresh?: boolean },
+): Promise<void> {
   const { settings, errorHandling } = ctx.deps.bgModules;
   ctx.setState({
     availableModelsLoadState: "running",

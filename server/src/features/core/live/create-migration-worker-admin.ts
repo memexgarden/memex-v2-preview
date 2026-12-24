@@ -28,11 +28,12 @@ export function createMigrationWorkerAdmin(
 
 /** Kept apart from the import itself, which loads the whole save pipeline. */
 export function createMigrationRecoveryLogic(): MemexV1MigrationRecoveryLogic {
+  const logger = createConsoleLogger();
   return new MemexV1MigrationRecoveryLogic({
     runs: new MemexV1MigrationProgressStorage({
-      db: createAdminDatabaseClient(),
+      db: createAdminDatabaseClient({ logger }),
     }),
     storage: {},
-    services: { logger: createConsoleLogger() },
+    services: { logger },
   });
 }

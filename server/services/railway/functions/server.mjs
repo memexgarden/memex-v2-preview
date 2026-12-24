@@ -10,6 +10,7 @@ import {
   writeWebResponse,
 } from "../../../src/features/core/utils/node-http.ts";
 import { normalizeMemexPublicOrigin } from "../../../../common/src/features/core/utils/public-endpoints.ts";
+import { createConsoleLogger } from "../../../src/features/core/live/create-console-logger.ts";
 import { resolveApiRouting } from "../../../src/features/core/utils/api-routing.ts";
 import {
   mapPublicGatewayApiPath,
@@ -161,7 +162,7 @@ export function createFunctionsRuntime({
   if (!globalThis[FETCH_ROUTED_SYMBOL]) {
     directFetch = globalThis.fetch;
     globalThis[DIRECT_FETCH_SYMBOL] = directFetch;
-    globalThis.fetch = routing.clientFetch(directFetch);
+    globalThis.fetch = routing.clientFetch(directFetch, createConsoleLogger());
     globalThis[FETCH_ROUTED_SYMBOL] = true;
   }
 

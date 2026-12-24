@@ -106,6 +106,9 @@ export function setupSettingsBackgroundLogic(
     calls.push("uninstall dialog");
   });
   const localValues: Record<string, unknown> = {};
+  const readLocalStorage = vi.fn(async (key: string) => ({
+    [key]: localValues[key],
+  }));
   const removeItem = vi.fn();
   const deps = {
     services: {
@@ -135,7 +138,7 @@ export function setupSettingsBackgroundLogic(
     },
     localSettingsStorage: new SettingsLocalStorage({
       storage: {
-        get: async (key: string) => ({ [key]: localValues[key] }),
+        get: readLocalStorage,
         set: async (values: Record<string, unknown>) => {
           Object.assign(localValues, values);
         },
@@ -168,6 +171,7 @@ export function setupSettingsBackgroundLogic(
     captureError,
     updateCachedSettings,
     uninstallSelf,
+    readLocalStorage,
     removeItem,
   };
 }

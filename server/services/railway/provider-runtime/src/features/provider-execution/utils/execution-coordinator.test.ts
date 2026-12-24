@@ -307,7 +307,7 @@ describe("ExecutionCoordinator", () => {
             id: "tool-1",
             type: "mcpToolCall",
             server: "memex",
-            tool: "read_action",
+            tool: "read",
           };
           turn.emit({
             method: "item/started",

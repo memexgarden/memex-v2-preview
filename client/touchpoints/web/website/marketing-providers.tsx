@@ -4,11 +4,11 @@ import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import { ExtUIContext } from "@/features/core/live/ui/context-provider";
 import { OptionsContextProvider } from "@/features/core/live/ui/options-script-context-provider";
-import { SEOProvider } from "./features/page-head/ui/seo";
-import type { ResolvedSEOMeta } from "./features/page-head/ui/seo";
+import { SEOProvider } from "@/features/core/ui/website-seo";
+import type { ResolvedSEOMeta } from "@/features/core/ui/website-seo";
 import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
 import { getPublicWebsiteRuntime } from "./marketing-runtime";
-import { WebsiteDependenciesContext } from "./website-dependencies";
+import { WebsiteDependenciesContext } from "@/features/core/ui/website-dependencies";
 
 export const MarketingProviders: FC<{
   runtime?: ReturnType<typeof getPublicWebsiteRuntime>;

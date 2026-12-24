@@ -256,15 +256,6 @@ export class QdrantSearchStorage {
     });
   }
 
-  async deleteDenseVectors(ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    ids.forEach(validateId);
-    await this.write("POST", "/points/vectors/delete", {
-      points: ids,
-      vector: [QDRANT_DENSE_VECTOR],
-    });
-  }
-
   async deleteContentPoints(
     contentId: string,
     keepPointIds: string[] = [],

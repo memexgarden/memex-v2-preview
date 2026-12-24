@@ -16,7 +16,7 @@ export const authenticatedModelBillingOptions: FunctionHandlerOptions = {
   requireServerVerifiedAuth: true,
 };
 
-export async function getModelCreditBalanceFunction(
+export function getModelCreditBalanceFunction(
   _input: Record<string, never>,
   deps: FunctionHandlerDeps,
 ) {
@@ -25,7 +25,7 @@ export async function getModelCreditBalanceFunction(
   );
 }
 
-export async function getModelCreditActivity(
+export function getModelCreditActivity(
   _input: Record<string, never>,
   deps: FunctionHandlerDeps,
 ) {

@@ -1,0 +1,111 @@
+{
+  "slug": "youtube-transcriber",
+  "updatedAt": "2026-06-26",
+  "title": {
+    "en": "Free YouTube Transcript Generator"
+  },
+  "description": {
+    "en": "Paste a YouTube URL to get a searchable transcript with timestamps. Copy key passages and export the text to Markdown, HTML, or rich text."
+  },
+  "seoTitle": {
+    "en": "Free YouTube Transcript Generator With Timestamps | Memex"
+  },
+  "seoDescription": {
+    "en": "Paste a YouTube URL to get a searchable transcript with timestamps. Copy passages, jump back to the video, and export to Markdown, HTML, or rich text."
+  },
+  "toolType": "youtube",
+  "status": "active",
+  "mode": "transcript",
+  "faqs": [
+    {
+      "question": {
+        "en": "How do I get a YouTube transcript?"
+      },
+      "answer": {
+        "en": "Paste the YouTube URL. You get a readable transcript with timestamps that you can search, copy, and export."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I export the transcript?"
+      },
+      "answer": {
+        "en": "Yes. You can export the transcript as Markdown, HTML, or rich text for notes, documents, and research."
+      }
+    },
+    {
+      "question": {
+        "en": "Does the transcript include timestamps?"
+      },
+      "answer": {
+        "en": "Yes. Each transcript segment keeps its timestamp so you can jump back to the exact moment in the video."
+      }
+    },
+    {
+      "question": {
+        "en": "Can I search inside the YouTube transcript?"
+      },
+      "answer": {
+        "en": "Yes. You can search the transcript to find quotes, topics, names, or sections without watching the whole video again."
+      }
+    },
+    {
+      "question": {
+        "en": "Does it work for videos without captions?"
+      },
+      "answer": {
+        "en": "You can extract a transcript when transcript or caption data is available for the video. If no transcript is available, there may be nothing to extract."
+      }
+    }
+  ],
+  "blogContent": [
+    {
+      "type": "h2",
+      "text": {
+        "en": "Get a YouTube transcript from any URL"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Paste the video link and get clean transcript text without digging through YouTube menus. You can use the transcript for research, study notes, content repurposing, accessibility checks, or documentation."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Search long videos faster"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Find quotes, topics, names, and key moments without scrubbing through the full video. Searchable YouTube transcripts help you turn lectures, interviews, podcasts, and tutorials into usable text."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Keep every timestamp attached"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Use timestamps to verify quotes, cite moments, and jump back to the exact part of the video. You keep the source context close while you review or reuse the transcript."
+      }
+    },
+    {
+      "type": "h2",
+      "text": {
+        "en": "Export transcripts into your workflow"
+      }
+    },
+    {
+      "type": "paragraph",
+      "text": {
+        "en": "Move the transcript into notes, documents, research summaries, articles, or documentation as Markdown, HTML, or rich text. You can keep working in Notion, Google Docs, Obsidian, or the editor you already use."
+      }
+    }
+  ]
+}

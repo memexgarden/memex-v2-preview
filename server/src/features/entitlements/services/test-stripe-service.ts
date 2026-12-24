@@ -179,12 +179,16 @@ export class TestStripeService implements StripeServiceInterface {
     return this.checkoutSessionPriceIdsById.get(sessionId) ?? [];
   }
 
-  async getSubscriptionPriceIds(subscriptionId: string): Promise<string[]> {
-    if (this.options.getSubscriptionPriceIds) {
-      return this.options.getSubscriptionPriceIds(subscriptionId);
-    }
-
-    return this.subscriptionPriceIdsById.get(subscriptionId) ?? [];
+  getSubscriptionPriceIds(
+    subscriptionId: string,
+  ): Effect.Effect<string[], unknown> {
+    return Effect.tryPromise({
+      try: async () =>
+        this.options.getSubscriptionPriceIds
+          ? this.options.getSubscriptionPriceIds(subscriptionId)
+          : (this.subscriptionPriceIdsById.get(subscriptionId) ?? []),
+      catch: (error) => error,
+    });
   }
 
   async getSubscriptionUserId(subscriptionId: string): Promise<string | null> {

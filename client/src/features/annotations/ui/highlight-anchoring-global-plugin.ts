@@ -12,7 +12,7 @@ import type {
 import { createHighlightRenderInputs } from "../ui/highlight-render-inputs";
 import { createPageHighlightSelector } from "../ui/create-page-highlight-selector";
 import { openSelectorPage } from "../ui/open-selector-page";
-import { saveMovedDrawingSelector } from "../ui/save-moved-drawing-selector";
+import { saveMovedDrawingSelectorEffect } from "../ui/save-moved-drawing-selector";
 import { selectRenderedHighlight } from "../ui/select-rendered-highlight";
 import { startUnanchoredHighlightRetries } from "../ui/unanchored-highlight-retry";
 import {
@@ -392,14 +392,16 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
     await this.renderHighlights([selector]);
   }
 
-  private async moveDrawingSelector(
+  private moveDrawingSelector(
     updatedSelector: DrawingSelectorEntity,
   ): Promise<void> {
-    await saveMovedDrawingSelector({
-      deps: this.deps,
-      getSignal: () => this.signal,
-      updatedSelector,
-    });
+    return Effect.runPromise(
+      saveMovedDrawingSelectorEffect({
+        deps: this.deps,
+        signal: this.signal,
+        updatedSelector,
+      }),
+    );
   }
 
   async addHighlight(

@@ -124,8 +124,8 @@ export function createBackendServices(options?: {
   contentEnrichmentFetch?: typeof globalThis.fetch;
   memexV1Source?: BackendServicesModules["memexV1Source"];
 }): BackendServicesModules {
-  const db = options?.db ?? createAdminDatabaseClient();
   const logger = backendLogger;
+  const db = options?.db ?? createAdminDatabaseClient({ logger });
   const safeOutboundRequests = new SafeOutboundRequestService(
     globalThis.fetch.bind(globalThis),
   );

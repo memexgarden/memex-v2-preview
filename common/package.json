@@ -42,6 +42,7 @@
         "./features/core/database/types": "./src/features/core/database/types.ts",
         "./features/core/utils/ai-connection-errors": "./src/features/core/utils/ai-connection-errors.ts",
         "./features/core/errors/diagnostics": "./src/features/core/errors/diagnostics.ts",
+        "./features/core/utils/boundary-effect": "./src/features/core/utils/boundary-effect.ts",
         "./features/core/utils/read-only-demo-error": "./src/features/core/utils/read-only-demo-error.ts",
         "./features/core/utils/read-only-demo-error.ts": "./src/features/core/utils/read-only-demo-error.ts",
         "./features/core/errors/types": "./src/features/core/errors/types.ts",
@@ -63,6 +64,9 @@
         "./features/core/utils/agent-actions/agent-action-compiler": "./src/features/core/utils/agent-actions/agent-action-compiler.ts",
         "./features/core/utils/agent-actions/agent-action-discovery": "./src/features/core/utils/agent-actions/agent-action-discovery.ts",
         "./features/core/utils/agent-actions/agent-action-mcp-runtime-tools": "./src/features/core/utils/agent-actions/agent-action-mcp-runtime-tools.ts",
+        "./features/core/utils/agent-actions/agent-action-mcp-tools": "./src/features/core/utils/agent-actions/agent-action-mcp-tools.ts",
+        "./features/core/utils/agent-actions/agent-action-tree": "./src/features/core/utils/agent-actions/agent-action-tree.ts",
+        "./features/core/utils/agent-actions/agent-action-tree-entries": "./src/features/core/utils/agent-actions/agent-action-tree-entries.ts",
         "./features/core/utils/agent-actions/agent-run-bridge": "./src/features/core/utils/agent-actions/agent-run-bridge.ts",
         "./features/core/utils/ai/ai-chat-settings": "./src/features/core/utils/ai/ai-chat-settings.ts",
         "./features/core/utils/ai/ai-iq-catalog": "./src/features/core/utils/ai/ai-iq-catalog.ts",
@@ -343,7 +347,7 @@
         "check": "node ../scripts/checks/run-shared-check.mjs --no-confirm --watcher-tsconfig tsconfig.checker.json check-common sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/common-checker.tsbuildinfo --project tsconfig.checker.json \"$@\"' sh",
         "check:tests": "node ../scripts/checks/run-shared-check.mjs --no-confirm check-common-tests sh -c 'mkdir -p ../build/tsc && tsc --noEmit --incremental --tsBuildInfoFile ../build/tsc/common-tests.tsbuildinfo --project tsconfig.tests.json \"$@\"' sh",
         "check:all": "pnpm run check && pnpm run check:tests",
-        "lint": "node ../scripts/checks/run-shared-check.mjs --no-confirm lint-common sh -c 'cd .. && oxlint common \"$@\"' sh",
+        "lint": "node ../scripts/checks/run-shared-check.mjs --no-confirm lint-common sh -c 'cd .. && node lint/run-oxlint.ts common \"$@\"' sh",
         "lint:fix": "pnpm run lint --fix"
     }
 }

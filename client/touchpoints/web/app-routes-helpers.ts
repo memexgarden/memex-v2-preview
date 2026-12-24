@@ -1,5 +1,5 @@
 import { MOBILE_DASHBOARD_VIEWER_QUERY_PARAM } from "@/features/core/utils/open-in-viewer";
-import { getCardPreview } from "./website/features/landing-page/card-preview";
+import { getCardPreview } from "@/features/landing-page/utils/card-preview";
 import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import {
   getBootstrappedDocumentThemeSync,

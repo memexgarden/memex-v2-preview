@@ -419,4 +419,13 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(f.getTab).toHaveBeenCalledWith(42);
   });
+  it("a failed page save is not queued for a later retry", async () => {
+    const f = make();
+    await expect(
+      f.logic.createPageFromData({
+        data: { url: "https://en.wikipedia.org/wiki/Memex" },
+      }),
+    ).rejects.toThrow("offline");
+    expect(await f.outbox.rows()).toEqual([]);
+  });
 });

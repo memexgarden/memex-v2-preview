@@ -67,10 +67,31 @@ export function buildXLinkAuthRelayUrl(
   return relayUrl.toString();
 }
 
-export const AUTH_PATH = "/auth";
+const AUTH_PATH = "/auth";
 export const NEXT_PATH_PARAM = "next";
-export const PENDING_CHECKOUT_OFFER_PARAM = "checkoutOffer";
+const PENDING_CHECKOUT_OFFER_PARAM = "checkoutOffer";
 const ONBOARDING_OFFER_CHECKOUT_VALUE = "onboarding";
+
+export function isSafePostAuthPath(
+  path: string | null | undefined,
+): path is string {
+  return (
+    typeof path === "string" &&
+    path.startsWith("/") &&
+    !path.startsWith("//") &&
+    path !== AUTH_PATH &&
+    !path.startsWith(`${AUTH_PATH}?`)
+  );
+}
+
+/**
+ * Returns `next` if it passes the path text check, or null otherwise.
+ * Validate the resolved origin separately before using the path for navigation.
+ */
+export function getSafePostAuthNextPath(search?: string): string | null {
+  const nextPath = new URLSearchParams(search ?? "").get(NEXT_PATH_PARAM);
+  return isSafePostAuthPath(nextPath) ? nextPath : null;
+}
 
 export function buildAuthPath(search?: string): string {
   const params = new URLSearchParams(search ?? "");

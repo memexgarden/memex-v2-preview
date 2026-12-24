@@ -1,4 +1,5 @@
 import type { DemoModeConfig } from "@app/common/features/demo-mode/types";
+import { SignedInCookieStorage } from "@/features/auth/storage/signed-in-cookie-storage";
 import { storeOAuthRelayProviderToken } from "@/features/auth/utils/oauth-relay-provider-token";
 import type { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { isObsidianHostedDashboard } from "@/features/obsidian/utils/hosted-dashboard";
@@ -7,7 +8,6 @@ import type { setupBackgroundServices } from "@/features/core/live/services/back
 import { timeDashboardLoad } from "@/features/core/utils/dashboard-load-benchmark";
 import { initializeModules } from "./initialize-web-modules";
 import { isMobileDashboardWebView } from "./mobile-dashboard-offline-cache";
-import { SignedInCookieStorage } from "./signed-in-cookie-storage";
 
 type WebPlatformBgServices = ReturnType<typeof setupBackgroundServices>;
 type WebPlatformBgModules = ReturnType<typeof setupBackgroundModules>;
@@ -115,7 +115,7 @@ export async function initializeWebPlatformAuthAndModules(params: {
     isMobileDashboardWebView() ||
     isObsidianHostedDashboard(initialLocationSearch)
       ? null
-      : new SignedInCookieStorage(document);
+      : new SignedInCookieStorage({ document });
   let lastObservedUserId = initialUser?.uid ?? null;
   bgServices.auth.onAuthStateChanged(async (user) => {
     try {

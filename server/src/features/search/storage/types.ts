@@ -203,14 +203,7 @@ export interface SearchStorageInterface {
     indexingGenerationId: string;
     maxAttempts: number;
   }): Promise<string>;
-  getRelationshipTargets(
-    sourceId: string,
-    relationshipType?: "reference",
-  ): Promise<string[]>;
   getRelationshipSources(targetId: string): Promise<string[]>;
-  getRelationshipSourcesForTargets(
-    targetIds: string[],
-  ): Promise<Array<{ source_id: string | null; target_id: string }>>;
   getRelationshipsInvolvingContentEntity(
     contentEntityId: string,
   ): Promise<Array<{ source_id: string; target_id: string }>>;
@@ -237,13 +230,6 @@ export interface SearchStorageInterface {
   getContentEntityTypeAndMetadata(
     contentEntityId: string,
   ): Promise<{ type: string; metadata: CommonJson | null } | null>;
-  clearSearchChunkEmbeddingsForEntityIds(
-    contentEntityIds: string[],
-  ): Promise<void>;
-  clearSearchChunkEmbeddingsForChunkIds(
-    searchChunkIds: string[],
-  ): Promise<void>;
-  getSearchChunkIdsForEntityIds(contentEntityIds: string[]): Promise<string[]>;
   updateSearchChunkEmbedding(params: {
     searchChunkId: string;
     modelVersion: string;
@@ -397,7 +383,6 @@ export interface QdrantSearchStorageInterface {
   getExistingPointIds(ids: string[]): Promise<Set<string>>;
   getDenseVectors(ids: string[]): Promise<Map<string, number[]>>;
   updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void>;
-  deleteDenseVectors(ids: string[]): Promise<void>;
   deleteContentPoints(
     contentId: string,
     keepPointIds?: string[],

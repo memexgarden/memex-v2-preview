@@ -373,7 +373,7 @@ describe("ExecutionCoordinator live events", () => {
               method: "tools/call",
               params: {
                 name: action.api.mcpToolName,
-                arguments: { actionId: action.id },
+                arguments: { path: action.id, input: {} },
               },
             }),
           });

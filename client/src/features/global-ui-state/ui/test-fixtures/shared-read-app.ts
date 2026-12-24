@@ -183,14 +183,19 @@ async function setupSharedBackground(options?: {
       authListeners.add(listener);
       return () => authListeners.delete(listener);
     };
-    override getCurrentSession = async () => ({
-      accessToken: session.access_token,
-      refreshToken: session.refresh_token,
-      expiresAt: session.expires_at ?? null,
-      tokenType: session.token_type,
-      providerToken: null,
-      providerRefreshToken: null,
-    });
+    override getCurrentSession: AuthService["getCurrentSession"] = async (
+      account,
+    ) => {
+      if (account && account.userId !== session.user.id) return null;
+      return {
+        accessToken: session.access_token,
+        refreshToken: session.refresh_token,
+        expiresAt: session.expires_at ?? null,
+        tokenType: session.token_type,
+        providerToken: null,
+        providerRefreshToken: null,
+      };
+    };
   })(deps);
   const storage = setupStorage({ database: createDatabaseService(db) });
   const cloud = services.cloudFunctions;
@@ -245,6 +250,7 @@ async function setupSharedBackground(options?: {
     services,
     storage,
     webExtAPIs,
+    db,
     sql: connection.driver,
   };
 }
