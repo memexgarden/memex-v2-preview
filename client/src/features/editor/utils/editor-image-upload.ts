@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { Editor, JSONContent } from "@tiptap/react";
 import { TextSelection } from "prosemirror-state";
 import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
@@ -251,7 +252,7 @@ export function insertAndUploadImage(
   context: ImageUploadContext,
   params: InsertImageParams,
 ): Promise<void> {
-  return Effect.runPromise(insertAndUploadImageEffect(context, params));
+  return runBoundaryEffect(insertAndUploadImageEffect(context, params));
 }
 
 export async function insertImageFromBase64(

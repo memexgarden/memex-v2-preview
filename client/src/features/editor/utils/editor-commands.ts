@@ -1,4 +1,5 @@
-import { Cause, Effect, Exit } from "effect";
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type {
   EditorCommandRequest,
   EditorConfirmEditOptions,
@@ -12,25 +13,31 @@ const EDITOR_POLL_MS = 25;
 
 /** Waits for the editor, and ends without an error when the Logic closes. */
 export async function waitUntilEditorReady(
-  context: Pick<EditorContext, "getEditor" | "getInputs" | "getSignal">,
+  context: Pick<
+    EditorContext,
+    "deps" | "getEditor" | "getInputs" | "getSignal"
+  >,
   timeoutMs: number,
 ): Promise<void> {
-  const exit = await Effect.runPromiseExit(
-    Effect.gen(function* () {
-      const startedAt = Date.now();
-      while (context.getEditor() == null) {
-        if (Date.now() - startedAt >= timeoutMs) {
-          return yield* Effect.fail(
-            new Error(`Editor ${context.getInputs().editorId} is not ready`),
-          );
+  const outcome = await runTask({
+    name: "waitUntilEditorReady",
+    deps: context.deps,
+    signal: context.getSignal(),
+    task: () =>
+      Effect.gen(function* () {
+        const startedAt = Date.now();
+        while (context.getEditor() == null) {
+          if (Date.now() - startedAt >= timeoutMs) {
+            return yield* Effect.fail(
+              new Error(`Editor ${context.getInputs().editorId} is not ready`),
+            );
+          }
+          yield* Effect.sleep(EDITOR_POLL_MS);
         }
-        yield* Effect.sleep(EDITOR_POLL_MS);
-      }
-    }),
-    { signal: context.getSignal() },
-  );
-  if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
-    throw Cause.squash(exit.cause);
+      }),
+  });
+  if (outcome.kind === "error" || outcome.kind === "defect") {
+    throw outcome.error;
   }
 }
 
