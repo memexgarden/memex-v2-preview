@@ -504,6 +504,27 @@ describe("a purchase that the phone app answers late or never", () => {
     });
   });
 
+  it("reports the failure of a purchase that the next account replaced", async () => {
+    const t = await setupInPhoneApp();
+    const first = t.globalLogic.requestUpgradeFlow({ source: "action-gate" });
+    await t.waitForRequests(1);
+    await t.switchAccount();
+    const second = t.globalLogic.requestUpgradeFlow({ source: "action-gate" });
+    await t.waitForRequests(2);
+    await expect(first).resolves.toMatchObject({ status: "cancelled" });
+
+    t.answer(0, "error", "The App Store is not available");
+    await vi.waitFor(() => expect(t.capturedErrors).toHaveLength(1));
+    expect(t.capturedErrors[0]).toMatchObject({
+      error: { message: "The App Store is not available" },
+    });
+
+    t.answer(1, "cancelled");
+    await expect(second).resolves.toMatchObject({ status: "cancelled" });
+    expect(t.capturedErrors).toHaveLength(1);
+    t.expectSecondAccountUntouched();
+  });
+
   it("does not touch the next account when the answer comes after the view closed", async () => {
     const t = await setupInPhoneApp();
     t.setSync("up_to_date", FIRST_ACCOUNT_CREDITS);

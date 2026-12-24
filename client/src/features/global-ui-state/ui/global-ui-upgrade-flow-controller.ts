@@ -27,7 +27,7 @@ type NativePurchase = {
   userId: string | undefined;
   hasAnswer: boolean;
   /** A later request took its place before the app answered. */
-  isReplaced: boolean;
+  replacedBy: NativePurchase | null;
   result: Deferred.Deferred<UpgradeFlowResult, unknown>;
   fiber: Fiber.Fiber<UpgradeFlowResult, unknown> | null;
 };
@@ -96,7 +96,7 @@ export class GlobalUIUpgradeFlowController {
         params,
         userId,
         hasAnswer: false,
-        isReplaced: false,
+        replacedBy: null,
         result: yield* Deferred.make<UpgradeFlowResult, unknown>(),
         fiber: null,
       };
@@ -126,7 +126,7 @@ export class GlobalUIUpgradeFlowController {
     purchase: NativePurchase,
   ): Effect.Effect<void> {
     return Effect.suspend(() => {
-      earlier.isReplaced = true;
+      earlier.replacedBy = purchase;
       this.replacedPurchases.push(earlier);
       return Deferred.completeWith(
         earlier.result,
@@ -164,21 +164,26 @@ export class GlobalUIUpgradeFlowController {
     });
   }
 
-  private showsOverlay({ params, isReplaced }: NativePurchase): boolean {
-    return params.showResultOverlay !== false && !isReplaced;
+  private showsOverlay({ params, replacedBy }: NativePurchase): boolean {
+    return params.showResultOverlay !== false && !replacedBy;
   }
 
   /** No open view and no later request takes care of the result. */
-  private isLeftBehind({ params, isReplaced }: NativePurchase): boolean {
-    return isReplaced || params.signal?.aborted === true;
+  private isLeftBehind({ params, replacedBy }: NativePurchase): boolean {
+    return replacedBy !== null || params.signal?.aborted === true;
   }
 
-  /** The view that asked shows and reports a failure while it is open. */
+  /**
+   * The view that asked reports a failure while it is open. A later request of
+   * the same account reports for both. After a request of another account, no
+   * caller waits for this one.
+   */
   private reportFailure(purchase: NativePurchase, message?: string): void {
-    const isShownByView =
-      purchase.params.showResultOverlay === false &&
-      !purchase.params.signal?.aborted;
-    if (purchase.isReplaced || isShownByView) return;
+    const { params, replacedBy, userId } = purchase;
+    const isReportedByCaller = replacedBy
+      ? replacedBy.userId === userId
+      : params.showResultOverlay === false && !params.signal?.aborted;
+    if (isReportedByCaller) return;
     this.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error: new Error(message ?? "The purchase did not complete"),
