@@ -1,3 +1,4 @@
+import { Effect, Schedule } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   EnrichContentInput,
@@ -8,6 +9,8 @@ import type {
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { hydrateUnloadedTranscripts } from "../../core/utils/hydrate-content-entity-bodies";
 import { getContentEntityById } from "../utils/get-content-entity-by-id";
 import { getPreferredNumber } from "../utils/get-preferred-number";
@@ -78,6 +81,8 @@ type SaveContentEnrichmentDeps = {
     requestId?: string;
     error: unknown;
   }) => Promise<void>;
+  /** An indexing run that failed as a part of the enrichment call. */
+  hasFailedIndexing: (requestId: string) => Promise<boolean>;
   isPendingError: (error: unknown) => boolean;
   needsRequiredMediaEnrichment: (
     entity: Partial<ContentEntity>,
@@ -93,11 +98,69 @@ export class SaveContentEnrichmentLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async invokeEnrichContentFunction(
+  invokeEnrichContentFunction(
     params: SaveContentEnrichmentInput & {
       invokeEnrichment: EnrichContentInvocation;
     },
   ): Promise<EnrichContentOutput | null> {
+    return runBoundaryEffect(this.enrichEffect(params));
+  }
+
+  /**
+   * Starts the enrichment stage, enriches, then records the result. Each step
+   * has its own attempts: enrichment costs credits, so neither a result that
+   * was not recorded nor a failed indexing run may enrich again.
+   */
+  private enrichEffect(
+    params: SaveContentEnrichmentInput & {
+      invokeEnrichment: EnrichContentInvocation;
+    },
+  ): Effect.Effect<EnrichContentOutput | null, unknown> {
+    const maxAttempts = Math.max(
+      1,
+      Math.floor(params.maxAttempts ?? (params.reason === "insert" ? 3 : 1)),
+    );
+    const attempts = {
+      times: maxAttempts - 1,
+      schedule: Schedule.exponential("100 millis"),
+    };
+
+    return Effect.gen({ self: this }, function* () {
+      yield* this.startStage(params).pipe(Effect.retry(attempts));
+      const result = yield* this.enrich(params).pipe(
+        Effect.retry({
+          ...attempts,
+          while: (error) => this.isEnrichmentFailure(params, error),
+        }),
+      );
+      yield* this.recordResult(params, result).pipe(Effect.retry(attempts));
+      return result;
+    }).pipe(
+      Effect.catch((error) => this.handleFailure(params, error, maxAttempts)),
+      // An accepted save reaches a recorded state.
+      Effect.uninterruptible,
+    );
+  }
+
+  private startStage(
+    params: SaveContentEnrichmentInput,
+  ): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      await waitForContentEntityVisibility({
+        deps: this.deps,
+        contentEntityId: params.contentEntityId,
+      });
+      await this.deps.markStageRunning({
+        requestId: params.processingRequestId,
+      });
+    });
+  }
+
+  private enrich(
+    params: SaveContentEnrichmentInput & {
+      invokeEnrichment: EnrichContentInvocation;
+    },
+  ): Effect.Effect<EnrichContentOutput, unknown> {
     const payload: EnrichContentInput = {
       entity_id: params.contentEntityId,
       type: params.contentType,
@@ -111,100 +174,109 @@ export class SaveContentEnrichmentLogic extends Logic<
       processingRequestId: params.processingRequestId,
       takeId: params.takeId,
     };
-    const maxAttempts = Math.max(
-      1,
-      Math.floor(params.maxAttempts ?? (params.reason === "insert" ? 3 : 1)),
+    return attempt(async () => params.invokeEnrichment(payload)).pipe(
+      Effect.flatMap((result) =>
+        result
+          ? Effect.succeed(result)
+          : Effect.fail(
+              new Error(
+                `enrich-content invocation returned no result for content entity ${params.contentEntityId}`,
+              ),
+            ),
+      ),
     );
+  }
 
-    await waitForContentEntityVisibility({
-      deps: this.deps,
-      contentEntityId: params.contentEntityId,
-    });
+  /** The enrichment call can also wait for the indexing after it. */
+  private isEnrichmentFailure(
+    params: SaveContentEnrichmentInput,
+    error: unknown,
+  ): Effect.Effect<boolean> {
+    const { processingRequestId, waitForIndexing } = params;
+    if (this.deps.isPendingError(error)) return Effect.succeed(false);
+    if (!waitForIndexing || !processingRequestId) return Effect.succeed(true);
+    return attempt(() => this.deps.hasFailedIndexing(processingRequestId)).pipe(
+      Effect.map((hasFailedIndexing) => !hasFailedIndexing),
+      // Without an answer, one more paid attempt is the worse risk.
+      Effect.orElseSucceed(() => false),
+    );
+  }
 
-    await this.deps.markStageRunning({
-      requestId: params.processingRequestId,
-    });
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      try {
-        const result = await params.invokeEnrichment(payload);
-        if (!result) {
-          throw new Error(
-            `enrich-content invocation returned no result for content entity ${params.contentEntityId}`,
-          );
+  private recordResult(
+    params: SaveContentEnrichmentInput,
+    result: EnrichContentOutput,
+  ): Effect.Effect<void, unknown> {
+    const requestId = params.processingRequestId;
+    const recoverableError = getRecoverableEnrichmentError(result);
+    const resultPatch = {
+      enrichment: recoverableError
+        ? {
+            success: false,
+            updated: result.updated,
+            message: recoverableError.message,
+            failedStage: recoverableError.stage,
+            recoverable: true,
+          }
+        : {
+            success: result.success,
+            updated: result.updated,
+            message: result.message,
+          },
+    };
+    return attempt(async () => {
+      if (recoverableError) {
+        await this.deps.markStageFailedAndContinue({
+          requestId,
+          error: new Error(recoverableError.message),
+          resultPatch,
+        });
+      } else if (params.deferProcessingStageCompletion) {
+        if (requestId) {
+          await this.deps.patchResult({ requestId, resultPatch });
         }
-        const recoverableError = getRecoverableEnrichmentError(result);
-        const resultPatch = {
-          enrichment: recoverableError
-            ? {
-                success: false,
-                updated: result.updated,
-                message: recoverableError.message,
-                failedStage: recoverableError.stage,
-                recoverable: true,
-              }
-            : {
-                success: result.success,
-                updated: result.updated,
-                message: result.message,
-              },
-        };
-        if (recoverableError) {
-          await this.deps.markStageFailedAndContinue({
+      } else {
+        await this.deps.markStageCompleted({
+          requestId,
+          contentEntityId: params.contentEntityId,
+          contentType: params.contentType,
+          resultPatch,
+          preserveCurrentStage: params.waitForIndexing === true,
+        });
+      }
+    });
+  }
+
+  private handleFailure(
+    params: SaveContentEnrichmentInput,
+    error: unknown,
+    maxAttempts: number,
+  ): Effect.Effect<null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.deps.isPendingError(error)) {
+        yield* attempt(() =>
+          this.deps.failCurrentStage({
             requestId: params.processingRequestId,
-            error: new Error(recoverableError.message),
-            resultPatch,
-          });
-        } else if (params.deferProcessingStageCompletion) {
-          if (params.processingRequestId) {
-            await this.deps.patchResult({
-              requestId: params.processingRequestId,
-              resultPatch,
-            });
-          }
-        } else {
-          await this.deps.markStageCompleted({
-            requestId: params.processingRequestId,
-            contentEntityId: params.contentEntityId,
-            contentType: params.contentType,
-            resultPatch,
-            preserveCurrentStage: params.waitForIndexing === true,
-          });
-        }
-        return result;
-      } catch (error) {
-        const isFinalAttempt = attempt >= maxAttempts;
-        if (isFinalAttempt) {
-          if (!this.deps.isPendingError(error)) {
-            await this.deps.failCurrentStage({
-              requestId: params.processingRequestId,
-              error,
-            });
-          }
-          if (params.bestEffort) {
-            this.deps.logger.warn("enrich-content invocation failed", {
-              contentEntityId: params.contentEntityId,
-              contentType: params.contentType,
-              reason: params.reason,
-              attempt,
-              maxAttempts,
-              error: error instanceof Error ? error.message : String(error),
-            });
-            return null;
-          }
-          throw (
-            error ??
+            error,
+          }),
+        );
+      }
+      if (!params.bestEffort) {
+        return yield* Effect.fail(
+          error ??
             new Error(
               `enrich-content invocation failed for content entity ${params.contentEntityId}`,
-            )
-          );
-        }
-
-        await new Promise((resolve) => setTimeout(resolve, 100 * attempt));
+            ),
+        );
       }
-    }
-
-    return null;
+      this.deps.logger.warn("enrich-content invocation failed", {
+        contentEntityId: params.contentEntityId,
+        contentType: params.contentType,
+        reason: params.reason,
+        maxAttempts,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    });
   }
 
   async ensureContentEntityRequiredEnrichment(params: {

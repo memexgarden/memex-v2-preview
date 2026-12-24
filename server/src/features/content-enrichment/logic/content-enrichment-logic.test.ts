@@ -396,6 +396,34 @@ describe("the background part of an enrichment", () => {
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
+  test("still has an owner when the record of the required part fails", async () => {
+    const background = deferred();
+    const { logic, tracked } = setUp({
+      tracked: true,
+      setStatus: async () => {
+        throw new Error("connection lost");
+      },
+      enrich: () => ({
+        requiredResult: { success: true, updated: true },
+        backgroundResult: background.promise,
+      }),
+    });
+
+    await expect(
+      logic.enrichContent({
+        entity_id: "entity",
+        type: "reddit",
+        processingRequestId: "request",
+      }),
+    ).rejects.toThrow("connection lost");
+
+    expect(tracked.map((task) => task.contextLabel)).toEqual([
+      "enrich-content:reddit:background",
+    ]);
+    background.resolve({ success: true, updated: true });
+    await settle();
+  });
+
   test("indexes after the background work, without a wait of the caller", async () => {
     const background = deferred();
     const { logic, calls, tracked } = setUp({

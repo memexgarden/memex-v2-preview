@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "./attempt";
 import { runBoundaryEffect } from "./boundary-effect";
 import type {
   EnrichContentInput,
@@ -10,7 +12,7 @@ import type {
   AutoTagContentOutput,
 } from "../../auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { holdContentProcessing } from "./content-processing-ownership";
+import { holdContentProcessingEffect } from "./content-processing-ownership";
 import type { RegisteredUnaryFunctionName } from "~/features/cloud-functions/types";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import { getErrorMessage } from "../../core/utils/error-message";
@@ -75,92 +77,101 @@ async function invokeRegisteredFunctionAndEnsureSuccess<Output>({
   return result ?? null;
 }
 
-export function triggerRegisteredFunctionBestEffort({
-  deps,
-  functionName,
-  payload,
-  contextLabel,
-}: BestEffortInvokeParams): Promise<unknown> {
-  const invoke = () =>
-    invokeRegisteredFunctionOnce({ deps, functionName, payload });
-  const recordInvocationFailure = async (error: unknown): Promise<null> => {
-    deps.services.logger.error("Internal function invocation failed", {
+/**
+ * Shows a call that failed on its processing request and to the user. The
+ * records belong to the held work, so an orderly stop waits for them.
+ */
+function recordInvocationFailure(
+  { deps, functionName, payload, contextLabel }: BestEffortInvokeParams,
+  error: unknown,
+): Effect.Effect<null, unknown> {
+  const { services, contentProcessingTriggerWorkflow } = deps;
+  const text = (value: unknown) =>
+    typeof value === "string" ? value : undefined;
+  const requestId = text(payload.processing_request_id);
+  const userId = text(payload.user_id) ?? deps.userId;
+  return Effect.gen(function* () {
+    services.logger.error("Internal function invocation failed", {
       functionName,
       contextLabel,
-      error: error,
+      error,
     });
-    if (
-      functionName === "auto-tag-content" &&
-      typeof payload.processing_request_id === "string"
-    ) {
+    if (functionName === "auto-tag-content" && requestId) {
       reportAsyncEnrichmentIssue({
-        backendSentry: deps.services.backendSentry,
+        backendSentry: services.backendSentry,
         error,
-        contentType:
-          typeof payload.content_type === "string"
-            ? payload.content_type
-            : "unknown",
+        contentType: text(payload.content_type) ?? "unknown",
         stage: "auto-tag-content-trigger",
-        entityId:
-          typeof payload.content_entity_id === "string"
-            ? payload.content_entity_id
-            : undefined,
-        userId:
-          typeof payload.user_id === "string" ? payload.user_id : deps.userId,
+        entityId: text(payload.content_entity_id),
+        userId,
       });
-      await deps.contentProcessingTriggerWorkflow.recordFailure({
-        requestId: payload.processing_request_id,
-        stage: "auto_tagging",
-        error,
-      });
-    }
-    if (
-      functionName === "index-content" &&
-      typeof payload.entity_id === "string"
-    ) {
-      reportAsyncEnrichmentIssue({
-        backendSentry: deps.services.backendSentry,
-        error,
-        contentType:
-          typeof payload.type === "string" ? payload.type : "unknown",
-        stage: "index-content-trigger",
-        entityId: payload.entity_id,
-        userId:
-          typeof payload.user_id === "string" ? payload.user_id : deps.userId,
-      });
-
-      if (typeof payload.processing_request_id === "string") {
-        await deps.contentProcessingTriggerWorkflow.recordFailure({
-          requestId: payload.processing_request_id,
-          stage: "indexing",
+      yield* attempt(() =>
+        contentProcessingTriggerWorkflow.recordFailure({
+          requestId,
+          stage: "auto_tagging",
           error,
-        });
+        }),
+      );
+    }
+    const entityId = text(payload.entity_id);
+    if (functionName === "index-content" && entityId !== undefined) {
+      reportAsyncEnrichmentIssue({
+        backendSentry: services.backendSentry,
+        error,
+        contentType: text(payload.type) ?? "unknown",
+        stage: "index-content-trigger",
+        entityId,
+        userId,
+      });
+      if (requestId !== undefined) {
+        yield* attempt(() =>
+          contentProcessingTriggerWorkflow.recordFailure({
+            requestId,
+            stage: "indexing",
+            error,
+          }),
+        );
       }
-
-      void deps.pageInteractionsRuntimeWorkflow.failureInbox
-        .recordAsyncIngestionFailure({
-          entityId: payload.entity_id,
-          failureCode: "index-content-trigger-failed",
-          failureMessage: await getErrorMessage(error),
-        })
-        .catch((inboxError) => {
-          deps.services.logger.error(
-            "Error recording index-content trigger failure",
-            { error: inboxError },
-          );
-        });
+      yield* attempt(async () =>
+        deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
+          {
+            entityId,
+            failureCode: "index-content-trigger-failed",
+            failureMessage: await getErrorMessage(error),
+          },
+        ),
+      ).pipe(
+        Effect.catch((inboxError) =>
+          Effect.sync(() =>
+            services.logger.error(
+              "Error recording index-content trigger failure",
+              { error: inboxError },
+            ),
+          ),
+        ),
+      );
     }
     return null;
-  };
-  // The call can wait on another process before that process holds the request.
-  const handledInvocationPromise = holdContentProcessing({
-    deps,
-    requestId:
-      typeof payload.processing_request_id === "string"
-        ? payload.processing_request_id
-        : undefined,
-    work: () => invoke().catch(recordInvocationFailure),
   });
+}
+
+export function triggerRegisteredFunctionBestEffort(
+  params: BestEffortInvokeParams,
+): Promise<unknown> {
+  const { deps, functionName, payload, contextLabel } = params;
+  // The call can wait on another process before that process holds the request.
+  const handledInvocationPromise = runBoundaryEffect(
+    holdContentProcessingEffect({
+      deps,
+      requestId:
+        typeof payload.processing_request_id === "string"
+          ? payload.processing_request_id
+          : undefined,
+      work: attempt(() =>
+        invokeRegisteredFunctionOnce({ deps, functionName, payload }),
+      ).pipe(Effect.catch((error) => recordInvocationFailure(params, error))),
+    }),
+  );
 
   deps.backgroundTaskTracker?.track({
     functionName,

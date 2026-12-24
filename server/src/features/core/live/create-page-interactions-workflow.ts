@@ -208,6 +208,9 @@ export function createPageInteractionsWorkflow({
       },
       failCurrentStage: (input) =>
         failCurrentContentProcessingStage({ ...input, deps }),
+      hasFailedIndexing: async (requestId) =>
+        (await loadContentProcessingRequest({ deps, requestId }))
+          ?.indexing_status === "failed",
       isPendingError: (error) => error instanceof ContentProcessingPendingError,
     }),
     urlSave: new BuildSavePayloadFromUrlInputLogic(deps),

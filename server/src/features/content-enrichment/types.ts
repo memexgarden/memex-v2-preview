@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   EnrichContentInput,
   EnrichContentOutput,
@@ -39,7 +40,9 @@ export type ContentEnrichmentTiming = {
 };
 
 export interface ContentEnrichmentLogicInterface {
-  enrichContent(payload: EnrichContentInput): Promise<EnrichContentOutput>;
+  enrichContent(
+    payload: EnrichContentInput,
+  ): Effect.Effect<EnrichContentOutput, unknown>;
 }
 
 export const RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION = 1200;
