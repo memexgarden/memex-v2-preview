@@ -145,8 +145,8 @@ describe("search workflow", () => {
   });
 
   test("a request binding reads from the Storage of that request", async () => {
-    const readCatalog = vi.fn(async () => ({ data: [], error: null }));
-    const readRequest = vi.fn(async () => ({ data: [], error: null }));
+    const readCatalog = vi.fn(() => Effect.succeed([]));
+    const readRequest = vi.fn(() => Effect.succeed([]));
     const catalog = createFakeBackend({
       services: { search: { executeSearchRpc: readCatalog } },
     });

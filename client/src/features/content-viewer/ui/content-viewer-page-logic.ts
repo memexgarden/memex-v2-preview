@@ -1,7 +1,4 @@
-import {
-  goBackFromViewerHeader,
-  openOriginalSourceUrl,
-} from "./viewer-back-navigation";
+import { goBackFromViewerHeader } from "./viewer-back-navigation";
 import { createViewerInitialState } from "./viewer-initial-state";
 import { HERO_PREVIEW_SLUG } from "@/features/demo-mode/types";
 import { Logic } from "@app/common/features/core/logic/logic";
@@ -67,6 +64,8 @@ export class ContentViewerPageLogic extends Logic<
   viewerAuthSessionPromiseRef = createRef<Promise<{
     id: string;
   } | null> | null>(null);
+  /** Undefined when the user was still loading. */
+  private documentUserId: string | undefined;
   sharedReaderInviteClaimPromiseRef = createRef<SharedReaderInviteClaim | null>(
     null,
   );
@@ -262,6 +261,11 @@ export class ContentViewerPageLogic extends Logic<
     }
 
     this.rememberLoadedDocument(null);
+    const userId = this.currentInputs.context.globalLogic.state.user?.id;
+    if (userId !== this.documentUserId) {
+      this.rememberViewerAuthSession(null);
+    }
+    this.documentUserId = userId;
     void this.loadViewerDocument(this.documentLoadRequest.start());
   }
 
@@ -276,6 +280,7 @@ export class ContentViewerPageLogic extends Logic<
           this.rememberLoadedDocument(document),
         setResolution: this.setResolution,
       },
+      documentUserId: this.documentUserId,
       inputs: this.currentInputs,
       requestKeys: this.viewerAutoSaveRequestKeysRef.current,
       resolution: this.state.resolution,
@@ -425,10 +430,6 @@ export class ContentViewerPageLogic extends Logic<
       notesContentEntityId: contentEntityId,
       sourceContext,
     });
-  }
-
-  openOriginalSourceUrl(sourceUrl: string): void {
-    openOriginalSourceUrl(sourceUrl);
   }
 
   goBackFromHeader(isTwitterDocument: boolean, isMobilePhone: boolean): void {

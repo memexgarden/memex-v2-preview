@@ -304,18 +304,23 @@ function extractLiveWebViewerMetadata(params: {
   };
 }
 
-type WebViewerDocumentResolution = ViewerDocumentResolution<
+type WebViewerResolveParams =
+  ViewerBackendResolveParams<WebViewerPageInteractions>;
+type WebViewerResolution = ViewerDocumentResolution<
   ContentEntity,
   WebViewerDocument
 >;
 
-type WebViewerResolveParams =
-  ViewerBackendResolveParams<WebViewerPageInteractions>;
+const attempt = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
-function buildSavedWebViewerDocument(
+const attemptSync = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (error) => error });
+
+function resolveLibraryEntity(
   params: WebViewerResolveParams,
   contentEntity: ContentEntity,
-): WebViewerDocumentResolution {
+): WebViewerResolution {
   const sourceUrl = getContentEntityUrl(
     contentEntity,
     params.runtimeConfig,
@@ -351,19 +356,15 @@ function buildSavedWebViewerDocument(
 
   return {
     status: "resolved",
-    resolvedDocument: {
-      entity: contentEntity,
-      sourceUrl,
-      document,
-    },
+    resolvedDocument: { entity: contentEntity, sourceUrl, document },
   };
 }
 
-function buildNewlySavedWebViewerDocument(
+function resolveSavedLink(
   params: WebViewerResolveParams,
+  entity: ContentEntity,
   sourceUrl: string,
-  entity: unknown,
-): WebViewerDocumentResolution {
+): WebViewerResolution {
   ensureWebViewerEntity(entity);
   const savedSourceUrl = entity.url?.trim() || sourceUrl;
   const savedStaticDemoHtml = getStaticDemoWebViewerHtml({
@@ -398,104 +399,76 @@ function buildNewlySavedWebViewerDocument(
   };
 }
 
-function resolveUnsavedWebViewerDocument(
-  params: WebViewerResolveParams,
-  sourceUrl: string,
-  userId: string,
-): Effect.Effect<WebViewerDocumentResolution, unknown> {
-  return Effect.gen(function* () {
-    const { staticDemoHtml, metadata } = yield* Effect.try({
-      try: () => {
-        const html = getStaticDemoWebViewerHtml({
-          contentId: params.contentId,
-          demoId: params.demoId,
-          sourceUrl,
-        });
-        return {
-          staticDemoHtml: html,
-          metadata:
-            html == null
-              ? null
-              : extractLiveWebViewerMetadata({
-                  html,
-                  sourceUrl,
-                  runtimeConfig: params.runtimeConfig,
-                }),
-        };
-      },
-      catch: (error) => error,
-    });
-
-    const entity = yield* Effect.tryPromise({
-      try: () => buildUnsavedWebViewerEntity({ sourceUrl, userId, metadata }),
-      catch: (error) => error,
-    });
-
-    const document = yield* Effect.try({
-      try: () =>
-        staticDemoHtml == null
-          ? buildLiveProxyDocument({
-              sourceUrl,
-              runtimeConfig: params.runtimeConfig,
-              metadata,
-            })
-          : buildSnapshotDocument(staticDemoHtml),
-      catch: (error) => error,
-    });
-    return {
-      status: "resolved",
-      resolvedDocument: { entity, sourceUrl, document },
-    };
-  });
-}
-
 export function resolveWebViewerDocument(
   params: WebViewerResolveParams,
-): Effect.Effect<WebViewerDocumentResolution, unknown> {
-  const { contentEntity } = params;
-  if (contentEntity) {
-    return Effect.try({
-      try: () => buildSavedWebViewerDocument(params, contentEntity),
-      catch: (error) => error,
-    });
-  }
-
-  const sourceUrl = params.url?.trim();
-  if (!sourceUrl) {
-    return Effect.fail(
-      new Error("Web viewer requires either a saved web entity or a URL"),
-    );
-  }
-
+): Effect.Effect<WebViewerResolution, unknown> {
   return Effect.gen(function* () {
-    const contentType = yield* Effect.try({
-      try: () => detectContentType(sourceUrl),
-      catch: (error) => error,
-    });
-    if (contentType !== "web") {
-      // The save has no signal, so it finishes after the viewer closes.
-      const entity = yield* Effect.tryPromise({
-        try: () =>
-          params.bgModules.pageInteractions.saveContentEntity({
-            data: {
-              url: sourceUrl,
-              title: sourceUrl,
-            },
-          }),
-        catch: (error) => error,
-      });
-      return yield* Effect.try({
-        try: () => buildNewlySavedWebViewerDocument(params, sourceUrl, entity),
-        catch: (error) => error,
-      });
+    const { contentEntity, userId } = params;
+    if (contentEntity) {
+      return yield* attemptSync(() =>
+        resolveLibraryEntity(params, contentEntity),
+      );
     }
 
-    const { userId } = params;
+    const sourceUrl = params.url?.trim();
+    if (!sourceUrl) {
+      return yield* Effect.fail(
+        new Error("Web viewer requires either a saved web entity or a URL"),
+      );
+    }
+
+    if (detectContentType(sourceUrl) !== "web") {
+      const entity = yield* attempt(() =>
+        params.bgModules.pageInteractions.saveContentEntity({
+          data: {
+            url: sourceUrl,
+            title: sourceUrl,
+          },
+          ...(userId != null && { expectedUserId: userId }),
+        }),
+      );
+      return yield* attemptSync(() =>
+        resolveSavedLink(params, entity, sourceUrl),
+      );
+    }
+
     if (!userId) {
       return yield* Effect.fail(
         new Error("Web viewer requires a user session for raw web URLs"),
       );
     }
-    return yield* resolveUnsavedWebViewerDocument(params, sourceUrl, userId);
+
+    const { document, metadata } = yield* attemptSync(() => {
+      const staticDemoHtml = getStaticDemoWebViewerHtml({
+        contentId: params.contentId,
+        demoId: params.demoId,
+        sourceUrl,
+      });
+      if (staticDemoHtml == null) {
+        return {
+          metadata: null,
+          document: buildLiveProxyDocument({
+            sourceUrl,
+            runtimeConfig: params.runtimeConfig,
+          }),
+        };
+      }
+      return {
+        metadata: extractLiveWebViewerMetadata({
+          html: staticDemoHtml,
+          sourceUrl,
+          runtimeConfig: params.runtimeConfig,
+        }),
+        document: buildSnapshotDocument(staticDemoHtml),
+      };
+    });
+    const entity = yield* attempt(() =>
+      buildUnsavedWebViewerEntity({ sourceUrl, userId, metadata }),
+    );
+
+    return {
+      status: "resolved" as const,
+      resolvedDocument: { entity, sourceUrl, document },
+    };
   });
 }

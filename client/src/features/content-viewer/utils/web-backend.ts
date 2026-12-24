@@ -52,6 +52,7 @@ export const webViewerBackend: ViewerBackend<
       sourceUrl: contentEntity?.url ?? url,
     }) ||
     (!!url && !contentType && !contentEntity),
+  // A closed reader stops this load, but an accepted save finishes.
   resolveDocument: resolveWebViewerDocument,
   DocumentRenderer: WebDocumentRenderer,
 };

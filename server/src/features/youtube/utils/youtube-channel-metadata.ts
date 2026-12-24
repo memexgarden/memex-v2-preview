@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import type {
   YoutubeContentEntity,
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { YoutubeVideoInfo } from "@app/common/features/youtube/types";
+import { readEffect } from "../../core/utils/read-effect";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   getYoutubeChannelAvatarAssetPath,
@@ -22,34 +24,44 @@ type YoutubeChannelMetadataDeps = {
   storage: Pick<YoutubeTranscriptDataDeps["storage"], "youtube">;
 };
 
-async function uploadYoutubeChannelAvatar(
+function uploadYoutubeChannelAvatar(
   deps: YoutubeChannelMetadataDeps,
   params: {
     channelId: string;
     avatarUrl: string;
   },
-): Promise<string | undefined> {
-  try {
-    const avatar = await deps.services.youtube.fetchChannelAvatar(
-      params.avatarUrl,
+): Effect.Effect<string | undefined> {
+  return Effect.gen(function* () {
+    const avatar = yield* readEffect(async () =>
+      deps.services.youtube.fetchChannelAvatar(params.avatarUrl),
     );
-    const assetPath = getYoutubeChannelAvatarAssetPath(params.channelId);
-    await deps.storage.youtube.uploadImageAsset({
-      assetPath,
-      bytes: avatar.bytes,
-      contentType: avatar.contentType,
-    });
-
-    return assetPath;
-  } catch (error) {
-    deps.services.logger.error("Failed to upload YouTube channel avatar", {
-      error,
-    });
-    return undefined;
-  }
+    return yield* Effect.uninterruptible(
+      Effect.tryPromise({
+        try: async () => {
+          const assetPath = getYoutubeChannelAvatarAssetPath(params.channelId);
+          await deps.storage.youtube.uploadImageAsset({
+            assetPath,
+            bytes: avatar.bytes,
+            contentType: avatar.contentType,
+          });
+          return assetPath;
+        },
+        catch: (error) => error,
+      }),
+    );
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.services.logger.error("Failed to upload YouTube channel avatar", {
+          error,
+        });
+        return undefined;
+      }),
+    ),
+  );
 }
 
-export async function resolveYoutubeChannelMetadata(
+export function resolveYoutubeChannelMetadata(
   deps: YoutubeChannelMetadataDeps,
   params: {
     userId: string | null;
@@ -63,91 +75,99 @@ export async function resolveYoutubeChannelMetadata(
     } | null;
     persistAvatar?: boolean;
   },
-): Promise<Partial<YoutubeContentEntity>> {
-  let channelId = normalizeNonEmptyString(params.currentEntity.channel_id);
-  let channelTitle = normalizeNonEmptyString(
-    params.currentEntity.channel_title,
-  );
-  let channelAvatarPath = normalizeNonEmptyString(
-    params.currentEntity.channel_avatar_path,
-  );
-  let videoInfo = params.initialVideoInfo ?? null;
-  const initialChannelInfo = params.initialChannelInfo ?? null;
+): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
+  return Effect.gen(function* () {
+    let channelId = normalizeNonEmptyString(params.currentEntity.channel_id);
+    let channelTitle = normalizeNonEmptyString(
+      params.currentEntity.channel_title,
+    );
+    let channelAvatarPath = normalizeNonEmptyString(
+      params.currentEntity.channel_avatar_path,
+    );
+    let videoInfo = params.initialVideoInfo ?? null;
+    const initialChannelInfo = params.initialChannelInfo ?? null;
 
-  if (!channelId || !channelTitle) {
-    if (!videoInfo) {
-      try {
-        videoInfo = await deps.services.youtubeTranscripts.fetchVideoInfo(
-          params.youtubeId,
+    if (!channelId || !channelTitle) {
+      if (!videoInfo) {
+        videoInfo = yield* readEffect(() =>
+          deps.services.youtubeTranscripts.fetchVideoInfo(params.youtubeId),
+        ).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              deps.services.logger.error(
+                "Failed to fetch YouTube video metadata for channel enrichment",
+                { error },
+              );
+              reportYoutubeEnrichmentIssue({
+                backendSentry: deps.services.backendSentry,
+                error,
+                stage: "fetch-video-info",
+                youtubeId: params.youtubeId,
+                userId: params.userId,
+              });
+              return null;
+            }),
+          ),
         );
-      } catch (error) {
-        deps.services.logger.error(
-          "Failed to fetch YouTube video metadata for channel enrichment",
-          { error },
-        );
-        reportYoutubeEnrichmentIssue({
-          backendSentry: deps.services.backendSentry,
-          error,
-          stage: "fetch-video-info",
-          youtubeId: params.youtubeId,
-          userId: params.userId,
-        });
       }
+
+      channelId ??= normalizeNonEmptyString(videoInfo?.channel_id);
+      channelTitle ??= normalizeNonEmptyString(videoInfo?.channel_title);
     }
 
-    channelId ??= normalizeNonEmptyString(videoInfo?.channel_id);
-    channelTitle ??= normalizeNonEmptyString(videoInfo?.channel_title);
-  }
+    if (channelId && (!channelAvatarPath || !channelTitle)) {
+      const requestedChannelId = channelId;
+      yield* Effect.gen(function* () {
+        const channelInfo =
+          initialChannelInfo ??
+          (yield* readEffect(() =>
+            deps.services.youtubeChannels.fetchChannelInfo(requestedChannelId),
+          ));
 
-  if (channelId && (!channelAvatarPath || !channelTitle)) {
-    try {
-      const channelInfo =
-        initialChannelInfo ??
-        (await deps.services.youtubeChannels.fetchChannelInfo(channelId));
+        channelTitle ??= normalizeNonEmptyString(channelInfo.title);
 
-      channelTitle ??= normalizeNonEmptyString(channelInfo.title);
-
-      if (
-        params.persistAvatar !== false &&
-        !channelAvatarPath &&
-        channelInfo.avatarUrl
-      ) {
-        channelAvatarPath = await uploadYoutubeChannelAvatar(deps, {
-          channelId,
-          avatarUrl: channelInfo.avatarUrl,
-        });
-      }
-    } catch (error) {
-      deps.services.logger.error("Failed to fetch YouTube channel metadata", {
-        error,
-      });
-      reportYoutubeEnrichmentIssue({
-        backendSentry: deps.services.backendSentry,
-        error,
-        stage: "fetch-channel-info",
-        youtubeId: params.youtubeId,
-        userId: params.userId,
-        extras: {
-          channelId,
-        },
-      });
+        const { avatarUrl } = channelInfo;
+        if (params.persistAvatar !== false && !channelAvatarPath && avatarUrl) {
+          channelAvatarPath = yield* uploadYoutubeChannelAvatar(deps, {
+            channelId: requestedChannelId,
+            avatarUrl,
+          });
+        }
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            deps.services.logger.error(
+              "Failed to fetch YouTube channel metadata",
+              { error },
+            );
+            reportYoutubeEnrichmentIssue({
+              backendSentry: deps.services.backendSentry,
+              error,
+              stage: "fetch-channel-info",
+              youtubeId: params.youtubeId,
+              userId: params.userId,
+              extras: { channelId: requestedChannelId },
+            });
+          }),
+        ),
+      );
     }
-  }
 
-  const updates: Partial<YoutubeContentEntity> = {};
+    const updates: Partial<YoutubeContentEntity> = {};
 
-  if (channelId && channelId !== params.currentEntity.channel_id) {
-    updates.channel_id = channelId;
-  }
-  if (channelTitle && channelTitle !== params.currentEntity.channel_title) {
-    updates.channel_title = channelTitle;
-  }
-  if (
-    channelAvatarPath &&
-    channelAvatarPath !== params.currentEntity.channel_avatar_path
-  ) {
-    updates.channel_avatar_path = channelAvatarPath;
-  }
+    if (channelId && channelId !== params.currentEntity.channel_id) {
+      updates.channel_id = channelId;
+    }
+    if (channelTitle && channelTitle !== params.currentEntity.channel_title) {
+      updates.channel_title = channelTitle;
+    }
+    if (
+      channelAvatarPath &&
+      channelAvatarPath !== params.currentEntity.channel_avatar_path
+    ) {
+      updates.channel_avatar_path = channelAvatarPath;
+    }
 
-  return updates;
+    return updates;
+  });
 }

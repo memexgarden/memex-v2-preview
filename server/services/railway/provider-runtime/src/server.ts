@@ -270,6 +270,7 @@ async function shutdown(): Promise<void> {
       yield* Effect.all(
         [
           executionCoordinator.shutdown().pipe(Effect.ignore),
+          modelCatalogRefresh.awaitDiscoveries(),
           ...Array.from(pendingRequests, (pending) =>
             Effect.promise(() => pending).pipe(Effect.ignore),
           ),

@@ -488,6 +488,12 @@
             "testing/e2e/scenarios/content-viewer/read-saved-web-page.e2e.ts"
           ]
         },
+        "save-opened-link-for-its-account": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/auth/switch-account-during-reader-save.e2e.ts"
+          ]
+        },
         "read-pdf": {
           "status": "covered",
           "scenarios": [
@@ -680,6 +686,11 @@
         "add-credits-new-card-checkout": {
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/entitlements/add-credits.e2e.ts"]
+        },
+        "add-credits-paid-but-not-stored": {
+          "status": "unstable",
+          "issue": "testing/e2e/coverage-plan/",
+          "note": "needs a completed payment, and the test backend has no Stripe test service; unit tests cover the message that the credits come later"
         },
         "add-credits-purchase-completion": {
           "status": "unstable",
@@ -1389,7 +1400,10 @@
         },
         "add-multiple-urls": {
           "status": "covered",
-          "scenarios": ["testing/e2e/scenarios/save-outbox/add-urls.e2e.ts"]
+          "scenarios": [
+            "testing/e2e/scenarios/save-outbox/add-urls.e2e.ts",
+            "testing/e2e/scenarios/save-outbox/import-urls-in-two-tabs.e2e.ts"
+          ]
         },
         "retry-or-remove-failed-import": {
           "status": "covered",
@@ -1521,10 +1535,14 @@
           "issue": "testing/e2e/coverage-plan/",
           "note": "Needs a connected AI provider; agent-chat area. The no-connection gate is in dashboard/route-switching.e2e.ts."
         },
-        "filter-by-domain-and-entities": {
+        "filter-by-domain": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/search/filter-by-domain.e2e.ts"]
+        },
+        "filter-by-entities": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Not written (P2)."
+          "note": "search/filter-by-entities.e2e.ts covers a replaced and a failed search. Choosing an entity needs an AI extraction."
         },
         "drop-content-on-folder-or-tag": {
           "status": "unstable",

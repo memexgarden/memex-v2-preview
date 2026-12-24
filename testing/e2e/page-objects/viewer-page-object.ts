@@ -19,6 +19,18 @@ export class ViewerPageObject {
     await this.#app.open(`/read/${encodeURIComponent(contentId)}`);
   }
 
+  /**
+   * Opens a link that can be new to the library, at the address of the phone
+   * dashboard's reader. The reader saves a link that the library does not have.
+   */
+  async openLink(
+    url: string,
+    options: { contentId?: string } = {},
+  ): Promise<void> {
+    const search = new URLSearchParams({ mobileViewer: "1", url, ...options });
+    await this.#app.open(`/dashboard?${search}`);
+  }
+
   get backButton(): Locator {
     return this.#screen.getByRole("button", { name: "Back", exact: true });
   }

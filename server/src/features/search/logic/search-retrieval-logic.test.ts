@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { PostgrestSearchService } from "../services/postgrest-search-service";
 import { QdrantSearchStorage } from "../storage/qdrant-search-storage";
 import type { SearchRetrievalInput, SearchRetrievalTiming } from "./types";
 import type { QdrantPoint } from "../types";
@@ -61,11 +63,14 @@ function createSearch({
   directUserScopeEnabled = true,
   scope,
   compose,
+  service,
 }: {
   points?: QdrantPoint[];
   directUserScopeEnabled?: boolean;
   scope?: { content_ids: string[]; named_entity_content_ids: string[] };
   compose?: (documents: string[]) => unknown;
+  /** Replaces the recorded calls. */
+  service?: PostgrestSearchService;
 } = {}) {
   const http = createTestQdrantHttp(answerFromPoints(points));
   const calls: Rpc[] = [];
@@ -95,7 +100,12 @@ function createSearch({
   };
   const logic = new SearchRetrievalLogic({
     storage: { searchQdrant: http.storage },
-    services: { search: { executeSearchRpc } },
+    services: {
+      search: service ?? {
+        executeSearchRpc: (input) =>
+          Effect.promise(() => executeSearchRpc(input)),
+      },
+    },
     directQueries: {
       callQdrantRerankCandidatesDirect: () => {
         throw new Error("The test has no direct database connection");
@@ -282,6 +292,44 @@ describe("which documents a search reads", () => {
     ).rejects.toBeInstanceOf(RequestCancelledError);
     expect([...calls, ...requests]).toEqual([]);
   });
+
+  test.each([
+    { step: "the list of a search without words", payload: {} },
+    {
+      step: "the scope",
+      payload: { p_query_text: "bread" },
+      directUserScopeEnabled: false,
+    },
+    { step: "the ranking", payload: { p_query_text: "bread" } },
+  ])(
+    "a search that stops ends the request for $step",
+    async ({ payload, directUserScopeEnabled }) => {
+      const signals: Array<AbortSignal | null | undefined> = [];
+      const { search } = createSearch({
+        directUserScopeEnabled,
+        service: new PostgrestSearchService({
+          fetch: (_input, init) => {
+            signals.push(init?.signal);
+            return new Promise<never>((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(new Error("The request stopped")),
+              );
+            });
+          },
+        }),
+      });
+      const client = new AbortController();
+      const outcome = expect(
+        search(payload, { signal: client.signal }),
+      ).rejects.toBeInstanceOf(RequestCancelledError);
+      await vi.waitFor(() => expect(signals).toHaveLength(1));
+
+      client.abort();
+
+      await outcome;
+      expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+    },
+  );
 });
 
 describe("what the database receives to rank", () => {

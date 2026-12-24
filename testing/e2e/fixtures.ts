@@ -43,7 +43,7 @@ export * from "./fixtures-chat.ts";
 export * from "./fixtures-chat-cited-pdf.ts";
 export * from "./fixtures-connector.ts";
 export * from "./fixtures-storage.ts";
-export * from "./fixtures-summary.ts";
+export * from "./fixtures-routes.ts";
 export * from "./fixtures-stripe.ts";
 
 interface CreateAccountOptions {

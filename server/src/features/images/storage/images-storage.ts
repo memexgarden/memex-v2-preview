@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import type { ImageRenderTransform } from "~/features/core/utils/image-url";
 import type { Json } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ObjectStorageAccess } from "../../object-storage/types";
 import type { ImageContentEntityRow, ImagesStorageInterface } from "./types";
 
@@ -69,15 +68,6 @@ export class ImagesStorage implements ImagesStorageInterface {
       }
       return error ? null : data;
     });
-  }
-
-  downloadImageAsset(params: {
-    bucket?: string;
-    storagePath: string;
-    transform?: ImageRenderTransform;
-    throwOnError?: boolean;
-  }): Promise<Blob | null> {
-    return runBoundaryEffect(this.downloadImageAssetEffect(params));
   }
 
   getTransformedImageUrl(
