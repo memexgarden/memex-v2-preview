@@ -29,28 +29,16 @@ export class UserBannerPlugin extends LogicPlugin<
         catch: (error) => error,
       });
       const hasBanner =
-        params.backupExisting &&
-        (yield* Effect.tryPromise({
-          try: () => storage.hasUserImageAsset(path),
-          catch: (error) => error,
-        }));
+        params.backupExisting && (yield* storage.hasUserImageAsset(path));
       if (hasBanner) {
         const unixTimestamp = Math.floor((params.now ?? Date.now()) / 1000);
-        yield* Effect.tryPromise({
-          try: () =>
-            storage.moveUserImageAsset(path, `${path}_${unixTimestamp}`),
-          catch: (error) => error,
-        });
+        yield* storage.moveUserImageAsset(path, `${path}_${unixTimestamp}`);
       }
 
-      yield* Effect.tryPromise({
-        try: () =>
-          storage.uploadUserImageAsset({
-            path,
-            bytes: params.bytes,
-            contentType,
-          }),
-        catch: (error) => error,
+      yield* storage.uploadUserImageAsset({
+        path,
+        bytes: params.bytes,
+        contentType,
       });
 
       return {
