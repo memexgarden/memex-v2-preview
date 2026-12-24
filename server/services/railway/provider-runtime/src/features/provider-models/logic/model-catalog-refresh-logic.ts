@@ -61,7 +61,6 @@ export class ModelCatalogRefreshLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  /** Cancels every discovery. */
   stop(): void {
     this.abort.abort(new Error("Provider runtime is shutting down"));
   }

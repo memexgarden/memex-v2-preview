@@ -73,12 +73,10 @@ function setup({
       connections.discoverModels({ ...account, signal }),
   });
   const account = { userId: "user-1", connectionId: "connection-1" };
-  /** The connection rows that the discovery changed. */
   const savedRows = () =>
     database.bodies.filter((_body, index) =>
       database.requests[index].startsWith("PATCH ai_runtime_connections"),
     );
-  /** What the runtime does at shutdown. */
   const shutDown = () => {
     logic.stop();
     return runRuntimeEffect(logic.awaitDiscoveries());
