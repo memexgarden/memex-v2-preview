@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type {
   ListVisitedSharedSearchLinksOutput,
   SharedSearchScopeDefinition,
@@ -18,13 +19,17 @@ export async function listVisitedSharedSearchLinks({
     | "listSharedResourceVisitsForUser"
   >;
 }): Promise<ListVisitedSharedSearchLinksOutput> {
-  const visits = await sharing.listSharedResourceVisitsForUser(userId);
+  const visits = await runBoundaryEffect(
+    sharing.listSharedResourceVisitsForUser(userId),
+  );
   if (!visits.length) {
     return { links: [] };
   }
 
-  const resources = await sharing.listSharedResourcesByIds(
-    visits.map((visit) => visit.shared_resource_id),
+  const resources = await runBoundaryEffect(
+    sharing.listSharedResourcesByIds(
+      visits.map((visit) => visit.shared_resource_id),
+    ),
   );
   const resourcesById = new Map(
     resources
@@ -66,10 +71,12 @@ export async function listVisitedSharedSearchLinks({
           resource.resource_type === "library_entry" &&
           typeof resource.resource_id === "string"
         ) {
-          const contentEntity = await sharing.getShareableContentEntityById({
-            ownerUserId: resource.owner_user_id,
-            contentEntityId: resource.resource_id,
-          });
+          const contentEntity = await runBoundaryEffect(
+            sharing.getShareableContentEntityById({
+              ownerUserId: resource.owner_user_id,
+              contentEntityId: resource.resource_id,
+            }),
+          );
 
           if (!contentEntity || contentEntity.content_type !== "chatThread") {
             return null;

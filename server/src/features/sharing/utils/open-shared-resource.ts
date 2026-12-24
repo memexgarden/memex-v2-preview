@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import {
   createChatThreadAgentState,
   getChatMessageMemexMetadata,
@@ -190,10 +191,11 @@ async function getHydrationReferenceEntitiesForSharedThread({
     "getDirectContentEntitiesByIds"
   >;
 }): Promise<ContentEntity[]> {
-  const directReferenceContentIds =
-    await sharing.getContentEntityReferenceContentIds({
+  const directReferenceContentIds = await runBoundaryEffect(
+    sharing.getContentEntityReferenceContentIds({
       contentEntityId: params.contentId,
-    });
+    }),
+  );
   const lookupIds = Array.from(new Set(directReferenceContentIds));
 
   if (lookupIds.length === 0) {

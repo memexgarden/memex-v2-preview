@@ -5,7 +5,7 @@ import type {
   ViewExpression,
 } from "@app/common/features/views/types";
 import { collectViewExpressionAiFilterIds } from "@app/common/features/views/types";
-import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import type { SharedResourceGrantRow } from "~/features/sharing/types";
 import type { ViewsStorageInterface } from "../storage/types";
 
 export const isPublicLinkAccessMode = (
@@ -15,11 +15,7 @@ export const isPublicLinkAccessMode = (
 
 export function buildViewAccessSummary(params: {
   ownerUserId: string;
-  grants: Awaited<
-    ReturnType<
-      FunctionHandlerDeps["storage"]["sharing"]["listActiveGrantsForResources"]
-    >
-  >;
+  grants: SharedResourceGrantRow[];
 }): ViewAccessSummary {
   const writeUserIds = new Set<string>();
   const readUserIds = new Set<string>();

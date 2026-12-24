@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type { SearchContentInput } from "@app/common/features/cloud-functions/services/types";
 import type {
   ExecuteSharedSearchInput,
@@ -35,10 +36,12 @@ async function loadActiveGrant(params: {
   sharedResourceId: string;
   granteeUserId: string;
 }): Promise<SharedResourceGrantRow | null> {
-  return params.deps.storage.sharing.getActiveGrant({
-    sharedResourceId: params.sharedResourceId,
-    granteeUserId: params.granteeUserId,
-  });
+  return runBoundaryEffect(
+    params.deps.storage.sharing.getActiveGrant({
+      sharedResourceId: params.sharedResourceId,
+      granteeUserId: params.granteeUserId,
+    }),
+  );
 }
 
 async function authorizeSharedResourceAccess(params: {
@@ -115,18 +118,19 @@ export async function resolveSharedResourceAccess(params: {
   let sharedResource: SharedResourceRow | null = null;
 
   if (params.input.sharedResourceId) {
-    sharedResource = await params.deps.storage.sharing.getSharedResourceById(
-      params.input.sharedResourceId,
+    sharedResource = await runBoundaryEffect(
+      params.deps.storage.sharing.getSharedResourceById(
+        params.input.sharedResourceId,
+      ),
     );
   } else if (params.input.token) {
     const tokenHash = await hashSecretToken(
       params.deps.services.crypto,
       params.input.token,
     );
-    sharedResource =
-      await params.deps.storage.sharing.getSharedResourceByPublicTokenHash(
-        tokenHash,
-      );
+    sharedResource = await runBoundaryEffect(
+      params.deps.storage.sharing.getSharedResourceByPublicTokenHash(tokenHash),
+    );
   } else if (params.input.libraryEntryId) {
     sharedResource =
       await params.deps.storage.sharing.getPublicSharedLibraryEntryResourceByLibraryEntryId(
@@ -211,11 +215,12 @@ export async function resolveSharedLibraryEntryAccess(params: {
   });
   assertSharedLibraryEntryResource(sharedResource);
 
-  const contentEntity =
-    await params.deps.storage.sharing.getShareableContentEntityById({
+  const contentEntity = await runBoundaryEffect(
+    params.deps.storage.sharing.getShareableContentEntityById({
       ownerUserId,
       contentEntityId: sharedResource.resource_id,
-    });
+    }),
+  );
 
   if (!contentEntity) {
     throw new Error("Shared library entry not found");
@@ -224,11 +229,12 @@ export async function resolveSharedLibraryEntryAccess(params: {
   const contentType = normalizeSharedLibraryEntryContentType(
     contentEntity.content_type,
   );
-  const ownerLibraryEntryId =
-    await params.deps.storage.sharing.getUserLibraryEntryIdForContentId({
+  const ownerLibraryEntryId = await runBoundaryEffect(
+    params.deps.storage.sharing.getUserLibraryEntryIdForContentId({
       userId: ownerUserId,
       contentEntityId: contentEntity.id,
-    });
+    }),
+  );
   if (!ownerLibraryEntryId) {
     throw new Error("Shared library entry not found");
   }
