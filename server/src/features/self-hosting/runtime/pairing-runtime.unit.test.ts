@@ -1,5 +1,6 @@
 import {
   createServer,
+  request as httpRequest,
   type RequestListener,
   type ServerResponse,
 } from "node:http";
@@ -23,8 +24,23 @@ async function startServer(handler: RequestListener): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-/** Asks the real pairing route for a code while Memex Auth gives this answer. */
-async function requestCode(answerAuth: (response: ServerResponse) => void) {
+const REQUEST = {
+  method: "POST",
+  headers: { Authorization: "Bearer valid-access-token-1" },
+};
+const BODY = JSON.stringify({
+  instanceId: INSTANCE_ID,
+  extensionId: EXTENSION_ID,
+  nonce: "n".repeat(43),
+  session: {
+    accessToken: "valid-access-token-1",
+    refreshToken: "refresh-token",
+    expiresAt: null,
+  },
+});
+
+/** The real pairing route, with this answer from Memex Auth. */
+async function startPairing(answerAuth: (response: ServerResponse) => void) {
   const authOrigin = await startServer((_request, response) =>
     answerAuth(response),
   );
@@ -36,24 +52,22 @@ async function requestCode(answerAuth: (response: ServerResponse) => void) {
     upstreams: { auth: authOrigin },
     discovery: { instanceId: INSTANCE_ID, publishableKey: "pub-key" },
   } as unknown as SelfHostedServerConfig);
+  const handled = Promise.withResolvers<boolean>();
   const origin = await startServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
-    void runtime.handle({ request, response, url });
+    runtime
+      .handle({ request, response, url })
+      .then(handled.resolve, handled.reject);
   });
-  return fetch(`${origin}/api/auth/extension-pairing/code`, {
-    method: "POST",
-    headers: { Authorization: "Bearer valid-access-token-1" },
-    body: JSON.stringify({
-      instanceId: INSTANCE_ID,
-      extensionId: EXTENSION_ID,
-      nonce: "n".repeat(43),
-      session: {
-        accessToken: "valid-access-token-1",
-        refreshToken: "refresh-token",
-        expiresAt: null,
-      },
-    }),
-  });
+  return {
+    codeUrl: `${origin}/api/auth/extension-pairing/code`,
+    handled: handled.promise,
+  };
+}
+
+async function requestCode(answerAuth: (response: ServerResponse) => void) {
+  const { codeUrl } = await startPairing(answerAuth);
+  return fetch(codeUrl, { ...REQUEST, body: BODY });
 }
 
 it("does not call the session invalid when Memex Auth is unavailable", async () => {
@@ -76,4 +90,22 @@ it("gives a code to a valid session", async () => {
     auth.end(JSON.stringify({ id: "user-1" }));
   });
   expect(response.status).toBe(201);
+});
+
+it("stops the session check when the client leaves", async () => {
+  const checking = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<void>();
+  const { codeUrl, handled } = await startPairing((auth) => {
+    auth.once("close", () => stopped.resolve());
+    checking.resolve();
+  });
+  const client = httpRequest(codeUrl, REQUEST);
+  client.on("error", () => undefined);
+  client.end(BODY);
+  await checking.promise;
+
+  client.destroy();
+
+  await stopped.promise;
+  expect(await handled).toBe(true);
 });
