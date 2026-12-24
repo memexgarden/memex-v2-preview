@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import {
   forkInRuntimeScope,
   sleepUnrefEffect,
@@ -103,6 +104,14 @@ export class ExecutionWatcher {
   findStops(admitted: AdmittedExecution[]): Effect.Effect<void, unknown> {
     return this.deps.storage
       .listCancelledExecutions(admitted.map(({ execution }) => execution.id))
-      .pipe(Effect.map((ids) => ids.forEach(this.deps.stop)));
+      .pipe(
+        Effect.flatMap(
+          Effect.forEach(
+            // A provider that has just ended does not accept the Stop.
+            (id) => Effect.ignore(attempt(() => this.deps.stop(id))),
+            { discard: true },
+          ),
+        ),
+      );
   }
 }

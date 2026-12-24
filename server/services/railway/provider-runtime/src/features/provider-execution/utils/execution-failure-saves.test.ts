@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -337,6 +338,67 @@ describe("Stop from another replica", () => {
     await owner.settle();
     expect((await owner.storedExecution()).status).toBe("cancelled");
     expect((await owner.storedEvents()).at(-1)?.type).toBe("error");
+  });
+
+  /** Another replica saved a Stop, and the run cannot read it yet. */
+  async function setupUnreadStop() {
+    let stopRead = Promise.resolve();
+    const owner = await setup({
+      send: async (request) => {
+        if (request.method === "GET" && request.url.includes("eq.cancelled"))
+          await stopRead;
+        return database.answer(request);
+      },
+    });
+    const other = setupCoordinator({
+      request: owner.request,
+      realStorage: owner.storage,
+    });
+    await owner.create();
+    await expect.poll(() => owner.processes.length).toBe(1);
+    const { promise, resolve: allowStopRead } = Promise.withResolvers<void>();
+    stopRead = promise;
+    await runRuntimeEffect(
+      other.coordinator.cancel(owner.userId, owner.request.executionId),
+    );
+    return { ...owner, process: owner.processes[0], allowStopRead };
+  }
+
+  it("stays saved when the run asks for an approval before it reads the Stop", async () => {
+    const run = await setupUnreadStop();
+    run.process.events({
+      type: "approval_requested",
+      approval: {
+        id: randomUUID(),
+        title: "Save a note",
+        action: { type: "save_note" },
+      },
+    });
+    await expect.poll(() => run.log).toContain("storage.createApproval");
+    expect((await run.storedExecution()).status).toBe("cancelled");
+
+    run.allowStopRead();
+    await run.settle();
+    expect(run.process.written).toEqual([{ cancel: true }]);
+    expect(await run.storedExecution()).toMatchObject({
+      status: "cancelled",
+      error: { code: "cancelled" },
+    });
+  });
+
+  it("is the reported end when the provider ends before the run reads the Stop", async () => {
+    const run = await setupUnreadStop();
+    run.process.write = () => {
+      throw new Error("Runtime stdin is closed");
+    };
+    run.process.end(1);
+    run.allowStopRead();
+    await run.settle();
+    expect(await run.storedExecution()).toMatchObject({
+      status: "cancelled",
+      error: { code: "cancelled" },
+    });
+    expect((await run.storedEvents()).at(-1)?.type).toBe("error");
   });
 
   it("ends a run whose replica is gone", async () => {

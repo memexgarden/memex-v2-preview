@@ -206,7 +206,7 @@ describe("AiRuntimeStorage executions", () => {
     );
     expect(requests).toMatchInlineSnapshot(`
       [
-        "PATCH ai_runtime_executions?id=eq.execution-1&user_id=eq.user-1&status=neq.interrupted",
+        "PATCH ai_runtime_executions?id=eq.execution-1&user_id=eq.user-1&status=neq.interrupted&status=neq.cancelled",
         "PATCH ai_runtime_executions?id=eq.execution-1&user_id=eq.user-1&status=neq.interrupted",
         "PATCH ai_runtime_executions?id=eq.execution-1&user_id=eq.user-1&status=neq.interrupted&status=in.(waiting_for_approval,running)&select=id (one row; return=representation)",
       ]

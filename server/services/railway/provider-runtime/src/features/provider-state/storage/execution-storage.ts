@@ -148,7 +148,10 @@ export function updateExecution(
       if (!data) throw new Error("Execution status changed");
       return;
     }
-    const { error } = await update;
+    // A Stop that another replica saved stays until this run reads it.
+    const { error } = await (terminal
+      ? update
+      : update.neq("status", "cancelled"));
     if (error) throw new Error(error.message);
   });
 }

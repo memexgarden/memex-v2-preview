@@ -210,6 +210,7 @@ describe("ExecutionCoordinator conversation restart", () => {
         "home.dispose",
         "process.write {"cancel":true}",
         "process.cancel",
+        "storage.listCancelledExecutions",
         "storage.updateExecution cancelled",
         "event error",
         "storage.persistChatExecution final",
@@ -479,6 +480,7 @@ describe("ExecutionCoordinator controls", () => {
       [
         "credential.shutdown",
         "process.cancel",
+        "storage.listCancelledExecutions",
         "storage.updateExecution failed",
         "event error",
         "storage.persistChatExecution final",

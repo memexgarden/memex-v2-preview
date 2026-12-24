@@ -171,19 +171,14 @@ export function runExecutionAttempt(
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
         });
-        const stored = yield* deps.storage
-          .startExecutionAttempt({
-            userId: execution.userId,
-            connectionId: execution.connectionId,
-            sessionId: session.id,
-            executionId: execution.id,
-            expectedGeneration: session.stateGeneration,
-            leaseToken: resources.leaseToken,
-          })
-          .pipe(
-            // The database refuses to start a run that is already cancelled.
-            Effect.tapError(() => Effect.ignore(control.findStop())),
-          );
+        const stored = yield* deps.storage.startExecutionAttempt({
+          userId: execution.userId,
+          connectionId: execution.connectionId,
+          sessionId: session.id,
+          executionId: execution.id,
+          expectedGeneration: session.stateGeneration,
+          leaseToken: resources.leaseToken,
+        });
         resources.sessionLeased = true;
         yield* Effect.try({
           try: () => signal.throwIfAborted(),
@@ -337,6 +332,9 @@ export function runExecutionAttempt(
       });
 
       yield* attemptBody.pipe(
+        // The database refuses the start and the approvals of a cancelled run,
+        // so a saved Stop can be the reason of the failure.
+        Effect.tapError(() => Effect.ignore(control.findStop())),
         Effect.catch((error) =>
           Effect.gen(function* () {
             const failure = yield* resolveAttemptFailure({

@@ -253,6 +253,7 @@ describe("ExecutionCoordinator failures", () => {
     expect(
       scenario.log.slice(scenario.log.indexOf("process.start") + 1),
     ).toEqual([
+      "storage.listCancelledExecutions",
       `storage.updateExecution ${status}`,
       ...(status === "failed" ? [] : [`event status ${status}`]),
       "event error",
@@ -380,6 +381,7 @@ describe("ExecutionCoordinator retries", () => {
         "workspace.acquire",
         "storage.getAuthorizedConnectionOwners",
         "process.start",
+        "storage.listCancelledExecutions",
         "credential.flush",
         "storage.releaseSessionLease",
         "workspace.dispose",
@@ -392,6 +394,7 @@ describe("ExecutionCoordinator retries", () => {
         "event status running",
         "storage.getAuthorizedConnectionOwners",
         "process.start",
+        "storage.listCancelledExecutions",
         "credential.flush",
         "storage.updateExecution waiting_for_authentication",
         "event status waiting_for_authentication",
