@@ -13,6 +13,7 @@ import {
   type SharedLinkUrlTarget,
 } from "@app/common/features/core/utils/content/shared-link-url";
 import type { useLocation } from "react-router-dom";
+import { isAuthLikePath } from "./web-app-boot-state";
 
 const DEFAULT_WEBSITE_THEME: UITheme = "dark";
 
@@ -87,6 +88,26 @@ export function getSharedLinkTargetFromLocation(
   return parseSharedLinkUrl(
     `${location.pathname}${location.search}${location.hash}`,
   );
+}
+/** Keeps toasts clear of the controls that a route has at the right edge. */
+export function getRouteToastLayout(location: ReturnType<typeof useLocation>): {
+  desktopPosition: "bottom-left" | "bottom-right";
+  isAboveOverlays: boolean;
+} {
+  const target = getSharedLinkTargetFromLocation(location);
+  const isReader =
+    target?.kind === "content" ||
+    target?.kind === "externalUrl" ||
+    getDashboardQuery(location.search).shouldShowMobileViewerOverlay;
+  return {
+    // The reader docks its sidebar there, the sign-in page its theme switch.
+    desktopPosition:
+      isReader || isAuthLikePath(location.pathname)
+        ? "bottom-left"
+        : "bottom-right",
+    // On phones the reader's sheets open over the place of the toasts.
+    isAboveOverlays: isReader,
+  };
 }
 export function getParentWindowOrigin(): string {
   if (typeof document === "undefined" || !document.referrer) {
