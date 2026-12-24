@@ -6,7 +6,8 @@ import { enrichSubredditContent } from "~/features/reddit/handlers/enrich-subred
 import { EnrichYoutubeContentLogic } from "~/features/youtube/logic/enrich-youtube-content-logic";
 import { recordSummaryAiConnectionUnavailable } from "~/features/content-processing/utils/processing-requests";
 import { uploadRemoteImageWithRailwayFallback } from "~/features/content-enrichment/utils/remote-image-storage";
-import { runBoundaryEffect } from "../utils/boundary-effect";
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
+import { runEnrichment } from "~/features/core/utils/deferred-enrichment";
 import { splitFunctionDeps } from "./workflows-helpers";
 import type { TwitterLogic } from "~/features/twitter/logic/twitter-logic";
 import type {
@@ -109,40 +110,50 @@ export function createContentEnrichmentWorkflow({
       }).execute(payload, requestContext);
     },
     enrichYoutubeChannelContent: (payload, deps) =>
-      createYoutubeChannelLogic(deps).enrich(payload),
+      runBoundaryEffect(createYoutubeChannelLogic(deps).enrich(payload)),
     enrichTwitterContent: enrichTweet,
     enrichTwitterProfileContent: (payload, userId) =>
       runBoundaryEffect(twitterProfileEnrichment.enrich(payload, userId)),
     enrichLinkedInContent: (payload, deps) =>
-      linkedInEnrichment.post.enrichLinkedInContent(payload, {
-        userId: deps.userId,
-        saveContent: (input) =>
-          deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
-        uploadRemoteImage: (params) =>
-          uploadRemoteImageWithRailwayFallback({
-            ...params,
-            deps,
-            quality: RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
-            maxDimension: RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
-          }),
-        transcribeMedia: (params) =>
-          deps.mediaEnrichmentWorkflow.transcribeMediaUrlCandidatesWithBilling({
-            ...params,
-            deps,
-            transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
-          }),
-      }),
-    enrichLinkedInProfileContent: (payload, deps) =>
-      linkedInEnrichment.profile.enrichLinkedInProfileContent(
+      runEnrichment(
+        linkedInEnrichment.post.enrichLinkedInContent(payload, {
+          userId: deps.userId,
+          saveContent: (input) =>
+            deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
+          uploadRemoteImage: (params) =>
+            uploadRemoteImageWithRailwayFallback({
+              ...params,
+              deps,
+              quality: RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,
+              maxDimension: RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
+            }),
+          transcribeMedia: (params) =>
+            deps.mediaEnrichmentWorkflow.transcribeMediaUrlCandidatesWithBilling(
+              {
+                ...params,
+                deps,
+                transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
+              },
+            ),
+        }),
         payload,
-        deps.userId,
+      ),
+    enrichLinkedInProfileContent: (payload, deps) =>
+      runBoundaryEffect(
+        linkedInEnrichment.profile.enrichLinkedInProfileContent(
+          payload,
+          deps.userId,
+        ),
       ),
     enrichInstagramContent: (payload, deps) =>
-      instagramEnrichment.enrichInstagramContent(payload, {
-        userId: deps.userId,
-        saveContent: (input) =>
-          deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
-      }),
+      runEnrichment(
+        instagramEnrichment.enrichInstagramContent(payload, {
+          userId: deps.userId,
+          saveContent: (input) =>
+            deps.sharingRuntimeWorkflow.saveContentEntity(input, deps),
+        }),
+        payload,
+      ),
     enrichRedditContent,
     enrichSubredditContent,
   };

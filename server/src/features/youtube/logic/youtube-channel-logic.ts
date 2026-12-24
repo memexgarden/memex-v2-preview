@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import type {
   AvatarMediaEntry,
   BannerMediaEntry,
@@ -8,6 +9,7 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 
 export type EnrichYoutubeChannelContentInput = {
   entity_id?: string;
@@ -164,63 +166,72 @@ function buildYoutubeChannelOutput(params: {
   };
 }
 
-async function persistYoutubeChannelMedia(params: {
+function persistYoutubeChannelMedia(params: {
   deps: YoutubeChannelLogicDeps;
   contentEntityId: string;
   media: YoutubeChannelMediaEntry[];
-}): Promise<boolean> {
-  let uploaded = false;
-
-  await Promise.all(
-    params.media.map(async (entry) => {
-      const assetPath =
-        entry.type === "avatar"
-          ? getYoutubeChannelAvatarAssetPath(params.contentEntityId)
-          : getYoutubeChannelBannerAssetPath(params.contentEntityId);
-      const alreadyUploaded = await params.deps.hasStoredImageAssetPath({
-        deps: params.deps,
-        assetPath,
-      });
-
-      if (alreadyUploaded || !trimToUndefined(entry.original_url)) {
-        return;
-      }
-
-      await params.deps.uploadRemoteProfileImageAssetFromSources({
-        deps: params.deps,
-        sourceUrls: [entry.original_url],
-        assetPath,
-      });
-      uploaded = true;
-    }),
-  );
-
-  return uploaded;
+}): Effect.Effect<boolean, unknown> {
+  const { contentEntityId, deps } = params;
+  return Effect.gen(function* () {
+    const uploads = yield* Effect.forEach(
+      params.media,
+      (entry) =>
+        Effect.gen(function* () {
+          const assetPath =
+            entry.type === "avatar"
+              ? getYoutubeChannelAvatarAssetPath(contentEntityId)
+              : getYoutubeChannelBannerAssetPath(contentEntityId);
+          const alreadyUploaded = yield* attempt(() =>
+            deps.hasStoredImageAssetPath({ deps, assetPath }),
+          );
+          if (alreadyUploaded || !trimToUndefined(entry.original_url)) {
+            return false;
+          }
+          yield* attempt(() =>
+            deps.uploadRemoteProfileImageAssetFromSources({
+              deps,
+              sourceUrls: [entry.original_url],
+              assetPath,
+            }),
+          );
+          return true;
+          // One image that fails does not stop the other.
+        }).pipe(Effect.result),
+      { concurrency: "unbounded" },
+    );
+    const failed = uploads.find(Result.isFailure);
+    if (failed) return yield* Effect.fail(failed.failure);
+    return uploads.some((upload) => Result.isSuccess(upload) && upload.success);
+  });
 }
 
-async function fetchYoutubeChannelMetadata(params: {
+function fetchYoutubeChannelMetadata(params: {
   deps: YoutubeChannelLogicDeps;
   channelId: string | null;
   metadata: Partial<YoutubeChannelContentEntity>;
-}): Promise<Partial<YoutubeChannelContentEntity>> {
+}): Effect.Effect<Partial<YoutubeChannelContentEntity>, unknown> {
   const channelId = params.channelId?.trim();
   if (!channelId || !needsYoutubeChannelInfo(params.metadata)) {
-    return params.metadata;
+    return Effect.succeed(params.metadata);
   }
 
-  const channelInfo =
-    await params.deps.services.youtubeChannels.fetchChannelInfo(channelId);
-  return mergeYoutubeChannelMetadata({
-    base: params.metadata,
-    overlay: {
-      title: channelInfo.title?.trim() || channelId,
-      description: channelInfo.description?.trim() || "",
-      channel_handle: channelInfo.channelHandle?.trim(),
-      country: channelInfo.country?.trim().toLowerCase(),
-      avatar: channelInfo.avatar,
-      banner: channelInfo.banner,
-    },
-  });
+  return attempt(async () =>
+    params.deps.services.youtubeChannels.fetchChannelInfo(channelId),
+  ).pipe(
+    Effect.map((channelInfo) =>
+      mergeYoutubeChannelMetadata({
+        base: params.metadata,
+        overlay: {
+          title: channelInfo.title?.trim() || channelId,
+          description: channelInfo.description?.trim() || "",
+          channel_handle: channelInfo.channelHandle?.trim(),
+          country: channelInfo.country?.trim().toLowerCase(),
+          avatar: channelInfo.avatar,
+          banner: channelInfo.banner,
+        },
+      }),
+    ),
+  );
 }
 
 export class YoutubeChannelLogic extends Logic<
@@ -255,112 +266,121 @@ export class YoutubeChannelLogic extends Logic<
     };
   }
 
-  async enrich(
+  enrich(
     payload: EnrichYoutubeChannelContentInput,
-  ): Promise<EnrichContentOutput> {
+  ): Effect.Effect<EnrichContentOutput, unknown> {
     const deps = this.deps;
-    const entityId = payload.entity_id?.trim();
-    if (!entityId) {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: missing entity_id",
-      };
-    }
+    return Effect.gen(function* () {
+      const entityId = payload.entity_id?.trim();
+      if (!entityId) {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: missing entity_id",
+        };
+      }
 
-    const row = await deps.storage.youtube.getContentEntity(entityId);
+      const row = yield* attempt(async () =>
+        deps.storage.youtube.getContentEntity(entityId),
+      );
 
-    if (!row || row.type !== "youtubeChannel") {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: YouTube channel entity not found",
-      };
-    }
+      if (!row || row.type !== "youtubeChannel") {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: YouTube channel entity not found",
+        };
+      }
 
-    const metadata = await fetchYoutubeChannelMetadata({
-      deps,
-      channelId: row.external_id,
-      metadata: toYoutubeChannelMetadata(row.metadata),
-    });
-    const nextMedia = buildYoutubeChannelMedia({
-      contentEntityId: row.id,
-      metadata,
-    });
-    const currentStoredMetadata = toYoutubeChannelMetadata(row.metadata);
-    const mediaChanged =
-      JSON.stringify(currentStoredMetadata.media ?? []) !==
-      JSON.stringify(nextMedia);
-    const metadataChanged =
-      JSON.stringify({
-        title: currentStoredMetadata.title,
-        description: currentStoredMetadata.description,
-        channel_handle: currentStoredMetadata.channel_handle,
-        avatar: currentStoredMetadata.avatar,
-        banner: currentStoredMetadata.banner,
-      }) !==
-      JSON.stringify({
-        title: metadata.title,
-        description: metadata.description,
-        channel_handle: metadata.channel_handle,
-        avatar: metadata.avatar,
-        banner: metadata.banner,
+      const metadata = yield* fetchYoutubeChannelMetadata({
+        deps,
+        channelId: row.external_id,
+        metadata: toYoutubeChannelMetadata(row.metadata),
       });
-    const nextAvatarPath = nextMedia.some((entry) => entry.type === "avatar")
-      ? getYoutubeChannelAvatarAssetPath(row.id)
-      : undefined;
-    const avatarPathChanged =
-      nextAvatarPath != null &&
-      currentStoredMetadata.avatar_path !== nextAvatarPath;
+      const nextMedia = buildYoutubeChannelMedia({
+        contentEntityId: row.id,
+        metadata,
+      });
+      const currentStoredMetadata = toYoutubeChannelMetadata(row.metadata);
+      const mediaChanged =
+        JSON.stringify(currentStoredMetadata.media ?? []) !==
+        JSON.stringify(nextMedia);
+      const metadataChanged =
+        JSON.stringify({
+          title: currentStoredMetadata.title,
+          description: currentStoredMetadata.description,
+          channel_handle: currentStoredMetadata.channel_handle,
+          avatar: currentStoredMetadata.avatar,
+          banner: currentStoredMetadata.banner,
+        }) !==
+        JSON.stringify({
+          title: metadata.title,
+          description: metadata.description,
+          channel_handle: metadata.channel_handle,
+          avatar: metadata.avatar,
+          banner: metadata.banner,
+        });
+      const nextAvatarPath = nextMedia.some((entry) => entry.type === "avatar")
+        ? getYoutubeChannelAvatarAssetPath(row.id)
+        : undefined;
+      const avatarPathChanged =
+        nextAvatarPath != null &&
+        currentStoredMetadata.avatar_path !== nextAvatarPath;
 
-    if (nextMedia.length === 0) {
+      if (nextMedia.length === 0) {
+        return buildYoutubeChannelOutput({
+          rowId: row.id,
+          metadata,
+          updated: false,
+          message: "No-op: youtube channel already enriched",
+          includeEntity: payload.waitForEnrichment,
+        });
+      }
+
+      if (metadataChanged || mediaChanged || avatarPathChanged) {
+        yield* Effect.uninterruptible(
+          attempt(async () =>
+            deps.storage.pageInteractions.patchContentEntityMetadata({
+              contentEntityId: row.id,
+              patch: {
+                ...(metadataChanged
+                  ? {
+                      title: metadata.title,
+                      description: metadata.description,
+                      channel_handle: metadata.channel_handle,
+                      avatar: metadata.avatar,
+                      banner: metadata.banner,
+                    }
+                  : {}),
+                ...(mediaChanged ? { media: nextMedia } : {}),
+                ...(avatarPathChanged ? { avatar_path: nextAvatarPath } : {}),
+              },
+            }),
+          ),
+        );
+      }
+
+      const uploaded = yield* persistYoutubeChannelMedia({
+        deps,
+        contentEntityId: row.id,
+        media: nextMedia,
+      });
+
       return buildYoutubeChannelOutput({
         rowId: row.id,
-        metadata,
-        updated: false,
-        message: "No-op: youtube channel already enriched",
+        metadata: {
+          ...metadata,
+          media: nextMedia,
+          ...(nextAvatarPath ? { avatar_path: nextAvatarPath } : {}),
+        },
+        updated:
+          metadataChanged || mediaChanged || avatarPathChanged || uploaded,
+        message:
+          metadataChanged || mediaChanged || avatarPathChanged || uploaded
+            ? undefined
+            : "No-op: youtube channel already enriched",
         includeEntity: payload.waitForEnrichment,
       });
-    }
-
-    if (metadataChanged || mediaChanged || avatarPathChanged) {
-      await deps.storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId: row.id,
-        patch: {
-          ...(metadataChanged
-            ? {
-                title: metadata.title,
-                description: metadata.description,
-                channel_handle: metadata.channel_handle,
-                avatar: metadata.avatar,
-                banner: metadata.banner,
-              }
-            : {}),
-          ...(mediaChanged ? { media: nextMedia } : {}),
-          ...(avatarPathChanged ? { avatar_path: nextAvatarPath } : {}),
-        },
-      });
-    }
-
-    const uploaded = await persistYoutubeChannelMedia({
-      deps,
-      contentEntityId: row.id,
-      media: nextMedia,
-    });
-
-    return buildYoutubeChannelOutput({
-      rowId: row.id,
-      metadata: {
-        ...metadata,
-        media: nextMedia,
-        ...(nextAvatarPath ? { avatar_path: nextAvatarPath } : {}),
-      },
-      updated: metadataChanged || mediaChanged || avatarPathChanged || uploaded,
-      message:
-        metadataChanged || mediaChanged || avatarPathChanged || uploaded
-          ? undefined
-          : "No-op: youtube channel already enriched",
-      includeEntity: payload.waitForEnrichment,
     });
   }
 }

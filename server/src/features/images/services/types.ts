@@ -72,8 +72,7 @@ export interface ImageRenderSourceServiceInterface {
     sourceUrl: string;
     maxBytes: number;
     timeoutMs: number;
-    signal?: AbortSignal;
-  }): Promise<ImageRenderSourceFetchResult>;
+  }): Effect.Effect<ImageRenderSourceFetchResult, ImageRenderSourceFetchError>;
 }
 
 export interface RemoteImageServiceInterface {

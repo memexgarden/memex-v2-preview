@@ -1,117 +1,82 @@
-import type { TiktokContentEntity } from "@app/common/features/page-interactions/types";
+import { Effect } from "effect";
+import type {
+  ImageMediaEntry,
+  TiktokContentEntity,
+} from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
+import { attempt } from "../../core/utils/attempt";
 
-export async function analyzeTiktokMedia(params: {
+type TiktokMediaEntry = TiktokContentEntity["media"][number];
+
+export function analyzeTiktokMedia(params: {
   deps: Pick<FunctionHandlerDeps, "services" | "imageAnalysisWorkflow">;
   userId: string | null;
   media: TiktokContentEntity["media"];
   entityId: string;
-}): Promise<{
+}): Effect.Effect<{
   media: TiktokContentEntity["media"];
   updated: boolean;
   errors: string[];
 }> {
-  if (!params.deps.services.openRouter) {
-    return {
-      media: params.media,
-      updated: false,
-      errors: [],
-    };
-  }
+  const { deps, entityId, userId } = params;
+  return Effect.gen(function* () {
+    if (!deps.services.openRouter) {
+      return { media: params.media, updated: false, errors: [] };
+    }
 
-  let updated = false;
-  const errors: string[] = [];
-
-  const media = await Promise.all(
-    params.media.map(async (entry) => {
-      if (entry.type === "image") {
-        if (entry.description?.trim().length || !entry.original_url?.trim()) {
-          return entry;
-        }
-
-        try {
-          const description =
-            await params.deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
-              {
-                sourceUrl: entry.original_url,
-              },
+    let updated = false;
+    const errors: string[] = [];
+    const describe = (
+      image: ImageMediaEntry | undefined,
+    ): Effect.Effect<string | undefined> => {
+      const sourceUrl = image?.original_url;
+      if (!sourceUrl?.trim() || image?.description?.trim()) {
+        return Effect.succeed(undefined);
+      }
+      return attempt(async () =>
+        deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing({ sourceUrl }),
+      ).pipe(
+        Effect.map((description) => {
+          if (description) updated = true;
+          return description || undefined;
+        }),
+        // One image that fails does not lose the paid result of another.
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            errors.push(
+              `Failed to analyze TikTok image asset ${image?.asset_id ?? sourceUrl}: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
             );
-          if (!description) {
-            return entry;
-          }
+            reportAsyncEnrichmentIssue({
+              backendSentry: deps.services.backendSentry,
+              error,
+              contentType: "tiktok",
+              stage: "analyze-image",
+              entityId,
+              userId,
+            });
+            return undefined;
+          }),
+        ),
+      );
+    };
 
-          updated = true;
-          return {
-            ...entry,
-            description,
-          };
-        } catch (error) {
-          errors.push(
-            `Failed to analyze TikTok image asset ${entry.asset_id ?? entry.original_url ?? "unknown"}: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-          reportAsyncEnrichmentIssue({
-            backendSentry: params.deps.services.backendSentry,
-            error,
-            contentType: "tiktok",
-            stage: "analyze-image",
-            entityId: params.entityId,
-            userId: params.userId,
-          });
-          return entry;
-        }
-      }
-
-      if (
-        !entry.thumbnail?.original_url?.trim() ||
-        entry.thumbnail.description?.trim().length
-      ) {
-        return entry;
-      }
-
-      try {
-        const description =
-          await params.deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
-            {
-              sourceUrl: entry.thumbnail.original_url,
-            },
-          );
-        if (!description) {
-          return entry;
-        }
-
-        updated = true;
-        return {
-          ...entry,
-          thumbnail: {
-            ...entry.thumbnail,
-            description,
-          },
-        };
-      } catch (error) {
-        errors.push(
-          `Failed to analyze TikTok image asset ${entry.thumbnail.asset_id ?? entry.thumbnail.original_url ?? "unknown"}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-        reportAsyncEnrichmentIssue({
-          backendSentry: params.deps.services.backendSentry,
-          error,
-          contentType: "tiktok",
-          stage: "analyze-image",
-          entityId: params.entityId,
-          userId: params.userId,
-        });
-        return entry;
-      }
-    }),
-  );
-
-  return {
-    media,
-    updated,
-    errors,
-  };
+    const media = yield* Effect.forEach(
+      params.media,
+      (entry): Effect.Effect<TiktokMediaEntry> =>
+        entry.type === "image"
+          ? Effect.map(describe(entry), (description) =>
+              description ? { ...entry, description } : entry,
+            )
+          : Effect.map(describe(entry.thumbnail), (description) =>
+              description && entry.thumbnail
+                ? { ...entry, thumbnail: { ...entry.thumbnail, description } }
+                : entry,
+            ),
+      { concurrency: "unbounded" },
+    );
+    return { media, updated, errors };
+  });
 }

@@ -34,7 +34,7 @@ export function getKindleClippingsLogic({
     const booksLogic = new BooksLogic({ books });
     logic = new KindleClippingsLogic({
       services: { kindleClippings },
-      enrichBook: (entity) => booksLogic.enrichBook(entity),
+      enrichBook: (entity) => booksLogic.enrichBookEffect(entity),
       edgeBackgroundTask: new EdgeBackgroundTaskService({
         getWaitUntil: () => edgeRuntime.getWaitUntil(),
       }),

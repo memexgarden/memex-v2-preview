@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
@@ -21,9 +22,11 @@ import type {
 } from "../types";
 import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import {
-  createDeferredEnrichContentResult,
+  runEnrichment,
   type EnrichContentResult,
+  type EnrichmentPlan,
   type RecoverableEnrichContentOutput,
 } from "../../core/utils/deferred-enrichment";
 
@@ -109,83 +112,115 @@ function buildTiktokOutput(params: {
   };
 }
 
-async function uploadTiktokRemoteAsset(params: {
-  deps: TiktokEnrichmentDeps;
-  sourceUrl: string;
-  assetPath: string;
-}): Promise<void> {
-  const asset = await params.deps.services.tiktok.fetchRemoteAsset(
-    params.sourceUrl,
-  );
-  await params.deps.storage.tiktok.uploadImageAsset({
-    assetPath: params.assetPath,
-    bytes: asset.bytes,
-    contentType: asset.contentType,
-  });
-}
-
-async function persistTiktokImages(params: {
+/** Gives the errors of the images that it could not store. */
+function persistTiktokImages(params: {
   deps: TiktokEnrichmentDeps;
   userId: string | null;
   media: TiktokContentEntity["media"];
-}): Promise<string[]> {
-  const errors: string[] = [];
-
-  await Promise.all(
-    params.media.map(async (entry) => {
-      const images: ImageMediaEntry[] =
-        entry.type === "image"
-          ? [entry]
-          : entry.thumbnail
-            ? [entry.thumbnail]
-            : [];
-
-      await Promise.all(
-        images.map(async (image) => {
-          if (!image.asset_id?.trim() || !image.original_url?.trim()) {
-            return;
-          }
-
-          const assetPath = getTiktokMediaAssetPath(image.asset_id);
-          const assetExists =
-            await params.deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath(
-              {
-                deps: params.deps,
-                assetPath,
-              },
-            );
-
-          if (!assetExists) {
-            try {
-              await uploadTiktokRemoteAsset({
-                deps: params.deps,
-                sourceUrl: image.original_url,
-                assetPath,
-              });
-            } catch (error) {
-              errors.push(
-                `Failed to upload TikTok image asset ${image.asset_id}: ${
-                  error instanceof Error ? error.message : String(error)
-                }`,
-              );
-              reportAsyncEnrichmentIssue({
-                backendSentry: params.deps.services.backendSentry,
-                error,
-                contentType: "tiktok",
-                stage: "upload-image",
-                userId: params.userId,
-                extras: {
-                  assetId: image.asset_id,
-                },
-              });
-            }
-          }
-        }),
-      );
-    }),
+}): Effect.Effect<string[]> {
+  const { deps } = params;
+  const images = params.media.flatMap(
+    (entry): ImageMediaEntry[] | ImageMediaEntry =>
+      entry.type === "image" ? entry : (entry.thumbnail ?? []),
   );
+  return Effect.forEach(
+    images,
+    (image): Effect.Effect<string[]> => {
+      const { asset_id: assetId, original_url: sourceUrl } = image;
+      if (!assetId?.trim() || !sourceUrl?.trim()) return Effect.succeed([]);
+      const assetPath = getTiktokMediaAssetPath(assetId);
+      return Effect.gen(function* () {
+        const isStored = yield* attempt(async () =>
+          deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
+            deps,
+            assetPath,
+          }),
+        );
+        if (isStored) return [];
+        const { bytes, contentType } = yield* attempt(async () =>
+          deps.services.tiktok.fetchRemoteAsset(sourceUrl),
+        );
+        yield* Effect.uninterruptible(
+          attempt(async () =>
+            deps.storage.tiktok.uploadImageAsset({
+              assetPath,
+              bytes,
+              contentType,
+            }),
+          ),
+        );
+        return [];
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            reportAsyncEnrichmentIssue({
+              backendSentry: deps.services.backendSentry,
+              error,
+              contentType: "tiktok",
+              stage: "upload-image",
+              userId: params.userId,
+              extras: { assetId },
+            });
+            return [
+              `Failed to upload TikTok image asset ${assetId}: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+            ];
+          }),
+        ),
+      );
+    },
+    { concurrency: "unbounded" },
+  ).pipe(Effect.map((errors) => errors.flat()));
+}
 
-  return errors;
+function persistTiktokAvatar(params: {
+  deps: TiktokEnrichmentDeps;
+  handle: string;
+  assetPath: string;
+  avatarUrl: string | undefined;
+}): Effect.Effect<boolean> {
+  const { assetPath, deps } = params;
+  const profileAssets = deps.socialProfileAssetsWorkflow;
+  return Effect.gen(function* () {
+    const isStored = yield* attempt(async () =>
+      profileAssets.hasStoredImageAssetPath({ deps, assetPath }),
+    );
+    if (isStored) return false;
+    yield* attempt(async () =>
+      profileAssets.uploadRemoteProfileImageAssetFromSources({
+        deps,
+        sourceUrls: [
+          profileAssets.buildUnavatarUrl({
+            network: "tiktok",
+            handle: params.handle,
+          }),
+          params.avatarUrl,
+        ],
+        assetPath,
+      }),
+    );
+    return true;
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.services.logger.error("Failed to upload TikTok avatar image", {
+          error,
+        });
+        return false;
+      }),
+    ),
+  );
+}
+
+function describeErrors(errors: string[]) {
+  const message = errors.length > 0 ? errors.join("; ") : undefined;
+  return {
+    message,
+    recoverableError: message
+      ? { stage: "tiktok-media-enrichment", message }
+      : undefined,
+  };
 }
 
 type TiktokLogicDeps = TiktokEnrichmentDeps & {
@@ -204,300 +239,275 @@ export class TiktokLogic
     super({ deps, initialState: {} });
   }
 
-  async enrichTiktokContent(
+  /** `TiktokEnrichmentWorkflow` gives a Promise to its callers. */
+  enrichTiktokContent(
     payload: EnrichTiktokContentInput,
     userId: string | null,
   ): Promise<EnrichContentResult> {
-    const deps = this.deps;
-    const entityId = payload.entity_id?.trim();
-    if (!entityId) {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: missing entity_id",
-      };
-    }
+    return runEnrichment(this.prepareEnrichment(payload, userId), payload);
+  }
 
-    const row = await deps.storage.tiktok.getContentEntity(entityId);
+  private storeMetadata(
+    contentEntityId: string,
+    patch: Partial<TiktokContentEntity>,
+  ): Effect.Effect<void, unknown> {
+    return databaseStep(async () =>
+      this.deps.storage.pageInteractions.patchContentEntityMetadata({
+        contentEntityId,
+        patch,
+      }),
+    ).pipe(Effect.asVoid);
+  }
 
-    if (!row || row.type !== "tiktok") {
-      return {
-        success: true,
-        updated: false,
-        message: "No-op: TikTok entity not found",
-      };
-    }
+  private prepareEnrichment(
+    payload: EnrichTiktokContentInput,
+    userId: string | null,
+  ): Effect.Effect<EnrichContentOutput | EnrichmentPlan, unknown> {
+    const { deps } = this;
+    return Effect.gen({ self: this }, function* () {
+      const entityId = payload.entity_id?.trim();
+      if (!entityId) {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: missing entity_id",
+        };
+      }
 
-    const metadata = toTiktokMetadata(row.metadata);
-    const currentMedia = normalizeTiktokMediaEntries(metadata);
-    const savedVideo = currentMedia.find((entry) => entry.type === "video");
-    const savedDuration =
-      savedVideo?.duration ?? (savedVideo?.duration_ms ?? 0) / 1000;
-    const shouldFetchCoreData = needsTiktokCoreData(metadata);
-    const shouldFetchTranscript = needsTiktokTranscript(metadata);
+      const row = yield* attempt(async () =>
+        deps.storage.tiktok.getContentEntity(entityId),
+      );
+      if (!row || row.type !== "tiktok") {
+        return {
+          success: true,
+          updated: false,
+          message: "No-op: TikTok entity not found",
+        };
+      }
 
-    const enrichedCoreData =
-      row.external_id && (shouldFetchCoreData || shouldFetchTranscript)
-        ? await deps.fetchVideoCoreData(row.external_id, {
-            existingEntity: metadata,
-            fetchTranscript: shouldFetchTranscript || shouldFetchCoreData,
-            uploadCoverAsset: false,
-            billingUserId:
-              payload.skipBilling === true ||
-              (savedDuration > 0 && !deps.selfHosted)
-                ? null
-                : await deps.contentBillingWorkflow.resolveBillingUserIdForEntity(
-                    {
-                      deps: { userId },
-                      rowUserId: row.user_id,
-                    },
-                  ),
-          })
-        : { ...metadata, media: currentMedia };
-
-    const refreshedMedia = normalizeTiktokMediaEntries(enrichedCoreData);
-    // The transcript fetch rebuilds the video from its playback URLs.
-    // Keep the source duration for subsequent saves of this shared item.
-    const refreshedVideo = refreshedMedia.find(
-      (entry) => entry.type === "video",
-    );
-    if (refreshedVideo && savedDuration > 0) {
-      refreshedVideo.duration = savedDuration;
-    }
-    const mediaAnalysis = await analyzeTiktokMedia({
-      deps,
-      userId,
-      media: refreshedMedia,
-      entityId: row.id,
-    });
-    const media = mediaAnalysis.media;
-    const mediaUpdated =
-      mediaAnalysis.updated ||
-      JSON.stringify(currentMedia) !== JSON.stringify(media);
-
-    const descriptionUpdated =
-      (metadata.description ?? "") !== (enrichedCoreData.description ?? "");
-    let nextAuthor =
-      JSON.stringify(metadata.author ?? null) !==
-      JSON.stringify(enrichedCoreData.author ?? null)
-        ? enrichedCoreData.author
-        : metadata.author;
-    let authorUpdated =
-      JSON.stringify(metadata.author ?? null) !==
-      JSON.stringify(nextAuthor ?? null);
-    const currentAuthor = nextAuthor;
-    const authorHandle =
-      normalizeSocialAccountHandle(currentAuthor?.uniqueId) ??
-      normalizeSocialAccountHandle(currentAuthor?.key) ??
-      normalizeSocialAccountHandle(currentAuthor?.id);
-    const expectedAvatarPath =
-      authorHandle != null ? getTiktokAvatarAssetPath(authorHandle) : undefined;
-
-    if (
-      expectedAvatarPath &&
-      currentAuthor &&
-      currentAuthor.avatarImg !== expectedAvatarPath
-    ) {
-      nextAuthor = {
-        ...currentAuthor,
-        avatarImg: expectedAvatarPath,
-      };
-      authorUpdated = true;
-    }
-
-    const awaitedMetadata: Partial<TiktokContentEntity> = {
-      ...metadata,
-      ...(descriptionUpdated
-        ? { description: enrichedCoreData.description }
-        : {}),
-      ...(authorUpdated && nextAuthor ? { author: nextAuthor } : {}),
-      media,
-    };
-    const hasDeferredVideoSummaryWork =
-      deps.videoSummaryWorkflow.hasMissingVideoMediaSummaries(media);
-
-    if (
-      !mediaUpdated &&
-      !authorUpdated &&
-      !descriptionUpdated &&
-      !hasDeferredVideoSummaryWork &&
-      mediaAnalysis.errors.length === 0
-    ) {
-      return buildTiktokOutput({
-        rowId: row.id,
-        externalId: row.external_id,
-        metadata: awaitedMetadata,
-        updated: false,
-        message: needsTiktokCoreData(metadata)
-          ? "No-op: TikTok enrichment unavailable"
-          : "No-op: TikTok already enriched",
-        includeEntity: payload.waitForEnrichment,
-      });
-    }
-
-    const requiredOutput = buildTiktokOutput({
-      rowId: row.id,
-      externalId: row.external_id,
-      metadata: awaitedMetadata,
-      updated:
-        mediaUpdated ||
-        authorUpdated ||
-        descriptionUpdated ||
-        hasDeferredVideoSummaryWork,
-      message:
-        mediaAnalysis.errors.length > 0
-          ? mediaAnalysis.errors.join("; ")
-          : undefined,
-      recoverableError:
-        mediaAnalysis.errors.length > 0
-          ? {
-              stage: "tiktok-media-enrichment",
-              message: mediaAnalysis.errors.join("; "),
-            }
-          : undefined,
-      includeEntity: payload.waitForEnrichment,
-    });
-
-    const requiredPromise = (async (): Promise<EnrichContentOutput> => {
-      await deps.storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId: row.id,
-        patch: {
-          media,
-          ...(descriptionUpdated
-            ? { description: enrichedCoreData.description }
-            : {}),
-          ...(authorUpdated && nextAuthor ? { author: nextAuthor } : {}),
-        },
+      const metadata = toTiktokMetadata(row.metadata);
+      const currentMedia = normalizeTiktokMediaEntries(metadata);
+      const savedVideo = currentMedia.find((entry) => entry.type === "video");
+      const savedDuration =
+        savedVideo?.duration ?? (savedVideo?.duration_ms ?? 0) / 1000;
+      const coreData = yield* this.readCoreData({
+        row,
+        metadata,
+        currentMedia,
+        userId,
+        isFree:
+          payload.skipBilling === true ||
+          (savedDuration > 0 && !deps.selfHosted),
       });
 
-      return requiredOutput;
-    })();
-
-    const backgroundPromise = (async (): Promise<EnrichContentOutput> => {
-      await requiredPromise;
-      const summaryEnrichment =
-        await deps.videoSummaryWorkflow.enrichVideoMediaSummaries({
-          contentSummaryWorkflow: deps.contentSummaryWorkflow,
-          contentBodies: deps.storage.contentBodies,
-          userId,
-          media,
-          onError: async (error, context) => {
-            reportAsyncEnrichmentIssue({
-              backendSentry: deps.services.backendSentry,
-              error,
-              contentType: "tiktok",
-              stage: "generate-video-summary",
-              entityId: row.id,
-              userId,
-              extras: {
-                mediaIndex: context.mediaIndex,
-                language: context.language,
-              },
-            });
-            await deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
-              {
-                deps,
-                requestId: payload.processingRequestId,
-                contentEntityId: row.id,
-                error,
-              },
-            );
-          },
-        });
-      const completionMedia = summaryEnrichment.media;
-      const imageAssetErrors = await persistTiktokImages({
+      const refreshedMedia = normalizeTiktokMediaEntries(coreData);
+      // The transcript fetch rebuilds the video from its playback URLs.
+      // Keep the source duration for subsequent saves of this shared item.
+      const refreshedVideo = refreshedMedia.find(
+        (entry) => entry.type === "video",
+      );
+      if (refreshedVideo && savedDuration > 0) {
+        refreshedVideo.duration = savedDuration;
+      }
+      const analysis = yield* analyzeTiktokMedia({
         deps,
         userId,
-        media: completionMedia,
+        media: refreshedMedia,
+        entityId: row.id,
       });
+      const { media } = analysis;
+      const mediaUpdated =
+        analysis.updated ||
+        JSON.stringify(currentMedia) !== JSON.stringify(media);
+      const descriptionUpdated =
+        (metadata.description ?? "") !== (coreData.description ?? "");
+      const author = resolveAuthor(metadata.author, coreData.author);
+      const patch: Partial<TiktokContentEntity> = {
+        media,
+        ...(descriptionUpdated ? { description: coreData.description } : {}),
+        ...(author.updated && author.next ? { author: author.next } : {}),
+      };
+      const nextMetadata = { ...metadata, ...patch };
+      const hasMissingSummaries =
+        deps.videoSummaryWorkflow.hasMissingVideoMediaSummaries(media);
+      const metadataUpdated =
+        mediaUpdated || author.updated || descriptionUpdated;
 
-      let avatarUploaded = false;
-      if (expectedAvatarPath && authorHandle) {
-        const avatarExists =
-          await deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-            deps,
-            assetPath: expectedAvatarPath,
-          });
+      if (
+        !metadataUpdated &&
+        !hasMissingSummaries &&
+        analysis.errors.length === 0
+      ) {
+        return buildTiktokOutput({
+          rowId: row.id,
+          externalId: row.external_id,
+          metadata: nextMetadata,
+          updated: false,
+          message: needsTiktokCoreData(metadata)
+            ? "No-op: TikTok enrichment unavailable"
+            : "No-op: TikTok already enriched",
+          includeEntity: payload.waitForEnrichment,
+        });
+      }
 
-        if (!avatarExists) {
-          try {
-            await deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
-              {
-                deps,
-                sourceUrls: [
-                  deps.socialProfileAssetsWorkflow.buildUnavatarUrl({
-                    network: "tiktok",
-                    handle: authorHandle,
-                  }),
-                  currentAuthor?.avatarMedium,
-                ],
-                assetPath: expectedAvatarPath,
-              },
-            );
-            avatarUploaded = true;
-          } catch (avatarError) {
-            deps.services.logger.error("Failed to upload TikTok avatar image", {
-              error: avatarError,
+      return {
+        required: this.storeMetadata(row.id, patch).pipe(
+          Effect.as(
+            buildTiktokOutput({
+              rowId: row.id,
+              externalId: row.external_id,
+              metadata: nextMetadata,
+              updated: metadataUpdated || hasMissingSummaries,
+              ...describeErrors(analysis.errors),
+              includeEntity: payload.waitForEnrichment,
+            }),
+          ),
+        ),
+        background: () =>
+          Effect.gen({ self: this }, function* () {
+            const summaries = yield* this.summarizeVideos({
+              entityId: row.id,
+              media,
+              userId,
+              processingRequestId: payload.processingRequestId,
             });
-          }
-        }
-      }
+            // Stores the paid summaries before the asset uploads.
+            if (summaries.updated) {
+              yield* this.storeMetadata(row.id, { media: summaries.media });
+            }
+            const imageErrors = yield* persistTiktokImages({
+              deps,
+              userId,
+              media: summaries.media,
+            });
+            const avatarUploaded =
+              author.handle && author.avatarPath
+                ? yield* persistTiktokAvatar({
+                    deps,
+                    handle: author.handle,
+                    assetPath: author.avatarPath,
+                    avatarUrl: author.next?.avatarMedium,
+                  })
+                : false;
 
-      await deps.storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId: row.id,
-        patch: {
-          media: completionMedia,
-          ...(descriptionUpdated
-            ? { description: enrichedCoreData.description }
-            : {}),
-          ...(authorUpdated && nextAuthor ? { author: nextAuthor } : {}),
-        },
-      });
-
-      const completionErrors: string[] = [
-        ...mediaAnalysis.errors,
-        ...imageAssetErrors,
-      ];
-      if (summaryEnrichment.missingSummaries) {
-        completionErrors.push(
-          "TikTok video summary enrichment is still incomplete",
-        );
-      }
-
-      return buildTiktokOutput({
-        rowId: row.id,
-        externalId: row.external_id,
-        metadata: {
-          ...awaitedMetadata,
-          media: completionMedia,
-        },
-        updated:
-          mediaUpdated ||
-          summaryEnrichment.updated ||
-          avatarUploaded ||
-          authorUpdated ||
-          descriptionUpdated ||
-          imageAssetErrors.length > 0,
-        message:
-          completionErrors.length > 0 ? completionErrors.join("; ") : undefined,
-        success: true,
-        recoverableError:
-          completionErrors.length > 0
-            ? {
-                stage: "tiktok-media-enrichment",
-                message: completionErrors.join("; "),
-              }
-            : undefined,
-      });
-    })();
-
-    if (!payload.waitForEnrichment) {
-      return backgroundPromise;
-    }
-
-    return createDeferredEnrichContentResult({
-      requiredResult: requiredPromise,
-      backgroundResult: backgroundPromise,
+            return buildTiktokOutput({
+              rowId: row.id,
+              externalId: row.external_id,
+              metadata: { ...nextMetadata, media: summaries.media },
+              updated:
+                metadataUpdated ||
+                summaries.updated ||
+                avatarUploaded ||
+                imageErrors.length > 0,
+              ...describeErrors([
+                ...analysis.errors,
+                ...imageErrors,
+                ...(summaries.missingSummaries
+                  ? ["TikTok video summary enrichment is still incomplete"]
+                  : []),
+              ]),
+            });
+          }),
+      };
     });
   }
+
+  private readCoreData(params: {
+    row: { external_id: string | null; user_id?: string | null };
+    metadata: Partial<TiktokContentEntity>;
+    currentMedia: TiktokContentEntity["media"];
+    userId: string | null;
+    isFree: boolean;
+  }): Effect.Effect<Partial<TiktokContentEntity>, unknown> {
+    const { deps } = this;
+    const { metadata, row, userId } = params;
+    const videoId = row.external_id;
+    const shouldFetchCoreData = needsTiktokCoreData(metadata);
+    if (!videoId || !(shouldFetchCoreData || needsTiktokTranscript(metadata))) {
+      return Effect.succeed({ ...metadata, media: params.currentMedia });
+    }
+    return Effect.gen(function* () {
+      const billingUserId = params.isFree
+        ? null
+        : yield* attempt(async () =>
+            deps.contentBillingWorkflow.resolveBillingUserIdForEntity({
+              deps: { userId },
+              rowUserId: row.user_id,
+            }),
+          );
+      return yield* attempt(async () =>
+        deps.fetchVideoCoreData(videoId, {
+          existingEntity: metadata,
+          fetchTranscript: true,
+          billingUserId,
+        }),
+      );
+    });
+  }
+
+  private summarizeVideos(params: {
+    entityId: string;
+    media: TiktokContentEntity["media"];
+    userId: string | null;
+    processingRequestId?: string;
+  }) {
+    const { deps } = this;
+    const { entityId, media, userId } = params;
+    return attempt(async () =>
+      deps.videoSummaryWorkflow.enrichVideoMediaSummaries({
+        contentSummaryWorkflow: deps.contentSummaryWorkflow,
+        contentBodies: deps.storage.contentBodies,
+        userId,
+        media,
+        onError: async (error, context) => {
+          reportAsyncEnrichmentIssue({
+            backendSentry: deps.services.backendSentry,
+            error,
+            contentType: "tiktok",
+            stage: "generate-video-summary",
+            entityId,
+            userId,
+            extras: {
+              mediaIndex: context.mediaIndex,
+              language: context.language,
+            },
+          });
+          await deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
+            {
+              deps,
+              requestId: params.processingRequestId,
+              contentEntityId: entityId,
+              error,
+            },
+          );
+        },
+      }),
+    );
+  }
+}
+
+type TiktokAuthor = TiktokContentEntity["author"];
+
+/** The stored author with the fresh data and the path of the stored avatar. */
+function resolveAuthor(
+  saved: TiktokAuthor | undefined,
+  fetched: TiktokAuthor | undefined,
+) {
+  const changed =
+    JSON.stringify(saved ?? null) !== JSON.stringify(fetched ?? null);
+  const author = changed ? fetched : saved;
+  const handle =
+    normalizeSocialAccountHandle(author?.uniqueId) ??
+    normalizeSocialAccountHandle(author?.key) ??
+    normalizeSocialAccountHandle(author?.id);
+  const avatarPath =
+    handle != null ? getTiktokAvatarAssetPath(handle) : undefined;
+  const needsAvatarPath =
+    author != null && avatarPath != null && author.avatarImg !== avatarPath;
+  return {
+    next: needsAvatarPath ? { ...author, avatarImg: avatarPath } : author,
+    updated: changed || needsAvatarPath,
+    handle,
+    avatarPath,
+  };
 }

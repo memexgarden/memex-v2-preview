@@ -148,9 +148,13 @@ it("adds the captions, the metadata, the thumbnail text and the summary", async 
       "description": "Fresh description",
       "media": [
         {
+          "duration": 60,
           "original_url": "https://video.example/one.mp4",
+          "summary": undefined,
+          "summary_data": undefined,
           "thumbnail": {
             "asset_id": "thumbnail-1",
+            "description": "A thumbnail",
             "original_url": "https://img.example/1.jpg",
             "type": "image",
           },
@@ -169,8 +173,7 @@ it("adds the captions, the metadata, the thumbnail text and the summary", async 
       "title": "Fresh title",
     }
   `);
-  // The first write has the media of the captions, without the new metadata.
-  // The write of the summary adds the metadata and the thumbnail text.
+  // The first write has all paid results. The second one adds the summary.
   expect(summary).toMatchInlineSnapshot(`
     {
       "media": [

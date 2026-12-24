@@ -32,8 +32,8 @@ function uploadYoutubeChannelAvatar(
   },
 ): Effect.Effect<string | undefined> {
   return Effect.gen(function* () {
-    const avatar = yield* readEffect(async () =>
-      deps.services.youtube.fetchChannelAvatar(params.avatarUrl),
+    const avatar = yield* deps.services.youtube.fetchChannelAvatar(
+      params.avatarUrl,
     );
     return yield* Effect.uninterruptible(
       Effect.tryPromise({

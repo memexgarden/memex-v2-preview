@@ -50,7 +50,6 @@ import {
 } from "./create-worker-runner-services";
 import { getSharedWorkOwnershipService } from "./work-ownership";
 import { EmojiDataService } from "../../emoji-data/services/emoji-data-service";
-import { BlogService } from "../../blog/services/blog-service";
 import { KindleClippingsService } from "../../kindle-clippings/services/kindle-clippings-service";
 import { CloudFunctionService } from "../services/cloud-function-service";
 import { LinkedInService } from "../../linkedIn/services/linkedin-service";
@@ -364,10 +363,6 @@ export function createBackendServices(options?: {
     remoteImages: new RemoteImageService({
       outbound: safeOutboundRequests,
       logger,
-    }),
-    blog: new BlogService({
-      fetch: globalThis.fetch.bind(globalThis),
-      deploymentHookUrl: getEnv("CLOUDFLARE_DEPLOY_HOOK"),
     }),
     kindleClippings: new KindleClippingsService({
       fetch: globalThis.fetch.bind(globalThis),

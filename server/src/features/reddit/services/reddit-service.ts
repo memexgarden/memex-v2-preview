@@ -1,5 +1,7 @@
 import { Effect } from "effect";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import type { DirectRedditServiceInterface, RedditRemoteAsset } from "../types";
 import { RedditShareUrlResolutionError } from "../utils/reddit-share-url-resolution-error";
@@ -33,6 +35,26 @@ function sniffRedditVideoMimeType(bytes: Uint8Array): string | null {
   if (startsWithBytes(4, [0x66, 0x74, 0x79, 0x70])) return "video/mp4";
   if (startsWithBytes(0, [0x1a, 0x45, 0xdf, 0xa3])) return "video/webm";
   return null;
+}
+
+/** Only the address of the answer matters, so the body is not read. */
+function requestShareUrl(
+  url: string,
+  redirect: "follow" | "manual",
+): Effect.Effect<Response, unknown> {
+  return readEffect((signal) =>
+    fetch(url, {
+      method: "GET",
+      redirect,
+      headers: REDDIT_SHARE_URL_FETCH_HEADERS,
+      signal,
+    }),
+  ).pipe(
+    Effect.timeoutOrElse({
+      duration: REDDIT_SHARE_URL_FETCH_TIMEOUT_MS,
+      orElse: () => Effect.fail(new Error("This operation was aborted")),
+    }),
+  );
 }
 
 export class RedditService implements DirectRedditServiceInterface {
@@ -117,81 +139,47 @@ export class RedditService implements DirectRedditServiceInterface {
     });
   }
 
-  async resolveShareUrl(url: string): Promise<string> {
-    if (!shouldResolveRedditShareUrl(url)) {
-      return url;
-    }
+  resolveShareUrl(url: string): Promise<string> {
+    return runBoundaryEffect(this.resolveShareUrlEffect(url));
+  }
 
-    const resolveFromManualRedirect = async (): Promise<string | undefined> => {
-      const abortController = new AbortController();
-      const timeout = setTimeout(
-        () => abortController.abort(),
-        REDDIT_SHARE_URL_FETCH_TIMEOUT_MS,
-      );
+  private resolveShareUrlEffect(
+    url: string,
+  ): Effect.Effect<string, RedditShareUrlResolutionError> {
+    if (!shouldResolveRedditShareUrl(url)) return Effect.succeed(url);
 
-      try {
-        const response = await fetch(url, {
-          method: "GET",
-          redirect: "manual",
-          headers: REDDIT_SHARE_URL_FETCH_HEADERS,
-          signal: abortController.signal,
-        });
-        const resolvedUrl = normalizeRedditShareRedirectLocation(
-          response.headers.get("location"),
-          url,
-        );
-
-        return resolvedUrl && isResolvedRedditPostUrl(resolvedUrl)
-          ? resolvedUrl
-          : undefined;
-      } finally {
-        clearTimeout(timeout);
-      }
-    };
-
-    try {
-      const abortController = new AbortController();
-      const timeout = setTimeout(
-        () => abortController.abort(),
-        REDDIT_SHARE_URL_FETCH_TIMEOUT_MS,
-      );
-      let response: Response;
-
-      try {
-        response = await fetch(url, {
-          method: "GET",
-          redirect: "follow",
-          headers: REDDIT_SHARE_URL_FETCH_HEADERS,
-          signal: abortController.signal,
-        });
-      } finally {
-        clearTimeout(timeout);
-      }
-
+    return Effect.gen(function* () {
+      const response = yield* requestShareUrl(url, "follow");
       const resolvedUrl = response.url?.trim();
-
       if (resolvedUrl && isResolvedRedditPostUrl(resolvedUrl)) {
         return resolvedUrl;
       }
 
       if (!resolvedUrl || shouldResolveRedditShareUrl(resolvedUrl)) {
-        const manuallyResolvedUrl = await resolveFromManualRedirect();
-        if (manuallyResolvedUrl) {
-          return manuallyResolvedUrl;
+        const redirect = yield* requestShareUrl(url, "manual");
+        const redirectUrl = normalizeRedditShareRedirectLocation(
+          redirect.headers.get("location"),
+          url,
+        );
+        if (redirectUrl && isResolvedRedditPostUrl(redirectUrl)) {
+          return redirectUrl;
         }
       }
 
-      throw new RedditShareUrlResolutionError(
-        `Reddit share URL did not resolve to a post URL: ${url}`,
-        response.status,
+      return yield* Effect.fail(
+        new RedditShareUrlResolutionError(
+          `Reddit share URL did not resolve to a post URL: ${url}`,
+          response.status,
+        ),
       );
-    } catch (error) {
-      if (error instanceof RedditShareUrlResolutionError) {
-        throw error;
-      }
-      throw new RedditShareUrlResolutionError(
-        `Failed to resolve Reddit share URL: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof RedditShareUrlResolutionError
+          ? error
+          : new RedditShareUrlResolutionError(
+              `Failed to resolve Reddit share URL: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+      ),
+    );
   }
 }

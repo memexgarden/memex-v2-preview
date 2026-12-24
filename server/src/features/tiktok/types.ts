@@ -42,23 +42,16 @@ export interface TiktokSaveWorkflow {
   ): Promise<TiktokContentEntity>;
 }
 
-export type TiktokVideoFetchDeps = Pick<
-  FunctionHandlerDeps,
-  | "services"
-  | "storage"
-  | "imageAnalysisWorkflow"
-  | "socialProfileAssetsWorkflow"
-> & {
+export type TiktokVideoFetchDeps = Pick<FunctionHandlerDeps, "services"> & {
   transcribeMediaUrl: (input: {
     url: string;
     billing: { userId: string; action: string } | null;
-  }) => Promise<MediaTranscriptionResponse>;
+  }) => Effect.Effect<MediaTranscriptionResponse, unknown>;
 };
 
 export interface GetTiktokVideoCoreDataOptions {
   existingEntity?: Partial<TiktokContentEntity> | null;
   fetchTranscript?: boolean;
-  uploadCoverAsset?: boolean;
   // Who pays for transcribing the video; nobody when unset.
   billingUserId?: string | null;
 }

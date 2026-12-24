@@ -1,11 +1,15 @@
+import { Effect } from "effect";
 import type { RedditContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeRedditMediaEntries } from "@app/common/features/core/utils/social-media/reddit-media";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import type {
-  EnrichContentResult,
-  RecoverableEnrichContentOutput,
+import { attempt, databaseStep } from "../../core/utils/attempt";
+import {
+  runEnrichment,
+  type EnrichContentResult,
+  type EnrichmentPlan,
+  type RecoverableEnrichContentOutput,
 } from "../../core/utils/deferred-enrichment";
 import type { RedditContentEnrichmentCollaborators } from "../utils/content-enrichment";
 import { preserveLatestVideoEnrichment } from "../../core/utils/preserve-latest-video-enrichment";
@@ -18,6 +22,8 @@ import {
 } from "../utils/reddit-media-enrichment";
 import { persistRedditAssets } from "../utils/reddit-asset-persistence";
 
+type RedditMedia = NonNullable<RedditContentEntity["media"]>;
+
 type EnrichRedditContentInput = {
   entity_id?: string;
   waitForEnrichment?: boolean;
@@ -26,17 +32,14 @@ type EnrichRedditContentInput = {
   processingRequestId?: string;
 };
 
-async function ensureSubredditSaved(params: {
-  deps: FunctionHandlerDeps;
-  metadata: Partial<RedditContentEntity>;
-}): Promise<boolean> {
-  const subredditName = params.metadata.subreddit_name?.trim();
-  if (!subredditName) {
-    return false;
-  }
-
-  const saveResult =
-    await params.deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
+function ensureSubredditSaved(
+  deps: FunctionHandlerDeps,
+  metadata: Partial<RedditContentEntity>,
+): Effect.Effect<boolean, unknown> {
+  const subredditName = metadata.subreddit_name?.trim();
+  if (!subredditName) return Effect.succeed(false);
+  return attempt(async () =>
+    deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
       {
         data: {
           type: "subreddit",
@@ -47,10 +50,12 @@ async function ensureSubredditSaved(params: {
         skipUserLibrary: true,
         skipBilling: true,
       },
-      params.deps,
-    );
-
-  return saveResult.isNew;
+      deps,
+    ),
+  ).pipe(
+    Effect.map((result) => result.isNew),
+    Effect.uninterruptible,
+  );
 }
 
 function getSubredditAvatarAssetPath(
@@ -142,358 +147,410 @@ export async function enrichRedditContent(
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
 ): Promise<EnrichContentResult> {
-  const entityId = payload.entity_id?.trim();
-  if (!entityId) {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: missing entity_id",
-    };
-  }
+  return runEnrichment(
+    prepareRedditEnrichment(payload, deps, contentEnrichment),
+    {
+      waitForEnrichment: payload.waitForEnrichment,
+      createResult: contentEnrichment.createDeferredEnrichContentResult,
+    },
+  );
+}
 
-  const row = await deps.storage.reddit.getRedditContentEntity(entityId);
-
-  if (!row || row.type !== "reddit") {
-    return {
-      success: true,
-      updated: false,
-      message: "No-op: Reddit entity not found",
-    };
-  }
-
-  const metadata = toRedditMetadata(row.metadata);
-  const media = normalizeRedditMediaEntries(metadata);
-  const needsImageDescriptions = hasMissingRedditImageDescriptions(media);
-  const needsVideoTranscripts =
-    payload.skipMediaTranscription !== true &&
-    hasMissingRedditVideoTranscripts(media);
-  const needsBillableWork = needsImageDescriptions || needsVideoTranscripts;
-  const skipBilling = payload.skipBilling === true;
-  const billingUserId =
-    !skipBilling && needsBillableWork
-      ? await deps.contentBillingWorkflow.resolveBillingUserIdForEntity({
-          deps,
-          rowUserId: row.user_id,
-        })
-      : null;
-
-  if (
-    billingUserId &&
-    needsBillableWork &&
-    !(await deps.contentBillingWorkflow.hasUsageBalanceToStartStep(
-      deps.storage,
-      billingUserId,
-      CLIENT_ACTION_MIN_START_USAGE_MICROS,
-    ))
-  ) {
-    return {
-      success: true,
-      updated: false,
-      message:
-        deps.contentBillingWorkflow.PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
-    };
-  }
-
-  const [imageAnalysis, transcriptEnrichment] = await Promise.all([
-    analyzeRedditMedia({
-      deps,
-      contentEnrichment,
-      entityId: row.id,
-      media,
-      billingUserId,
-    }),
-    payload.skipMediaTranscription
-      ? Promise.resolve({ media, updated: false, errors: [] })
-      : enrichRedditTranscripts({
-          deps,
-          contentEnrichment,
-          entityId: row.id,
-          media,
-          metadata,
-          billingUserId,
-          processingRequestId: payload.processingRequestId,
-        }),
-  ]);
-  let avatarUploaded = false;
-
-  const awaitedMedia = transcriptEnrichment.media.map((entry, index) => {
-    const analyzedEntry = imageAnalysis.media[index] ?? entry;
-
-    if (entry.type !== "video" || analyzedEntry.type !== "video") {
+function prepareRedditEnrichment(
+  payload: EnrichRedditContentInput,
+  deps: FunctionHandlerDeps,
+  contentEnrichment: RedditContentEnrichmentCollaborators,
+): Effect.Effect<EnrichContentOutput | EnrichmentPlan, unknown> {
+  return Effect.gen(function* () {
+    const entityId = payload.entity_id?.trim();
+    if (!entityId) {
       return {
-        ...entry,
-        ...analyzedEntry,
+        success: true,
+        updated: false,
+        message: "No-op: missing entity_id",
       };
     }
 
+    const row = yield* attempt(async () =>
+      deps.storage.reddit.getRedditContentEntity(entityId),
+    );
+    if (!row || row.type !== "reddit") {
+      return {
+        success: true,
+        updated: false,
+        message: "No-op: Reddit entity not found",
+      };
+    }
+
+    const metadata = toRedditMetadata(row.metadata);
+    const storedMedia = normalizeRedditMediaEntries(metadata);
+    const needsBillableWork =
+      hasMissingRedditImageDescriptions(storedMedia) ||
+      (payload.skipMediaTranscription !== true &&
+        hasMissingRedditVideoTranscripts(storedMedia));
+    const billingUserId =
+      payload.skipBilling !== true && needsBillableWork
+        ? yield* attempt(async () =>
+            deps.contentBillingWorkflow.resolveBillingUserIdForEntity({
+              deps,
+              rowUserId: row.user_id,
+            }),
+          )
+        : null;
+    if (
+      billingUserId &&
+      !(yield* attempt(async () =>
+        deps.contentBillingWorkflow.hasUsageBalanceToStartStep(
+          deps.storage,
+          billingUserId,
+          CLIENT_ACTION_MIN_START_USAGE_MICROS,
+        ),
+      ))
+    ) {
+      return {
+        success: true,
+        updated: false,
+        message:
+          deps.contentBillingWorkflow.PROCESSING_INSUFFICIENT_CREDITS_MESSAGE,
+      };
+    }
+
+    const input = {
+      deps,
+      contentEnrichment,
+      entityId: row.id,
+      media: storedMedia,
+      billingUserId,
+    };
+    const [imageAnalysis, transcriptEnrichment] = yield* Effect.all(
+      [
+        analyzeRedditMedia(input),
+        payload.skipMediaTranscription
+          ? Effect.succeed({ media: storedMedia, updated: false, errors: [] })
+          : enrichRedditTranscripts({
+              ...input,
+              metadata,
+              processingRequestId: payload.processingRequestId,
+            }),
+      ],
+      { concurrency: "unbounded" },
+    );
+
+    const media = mergeRedditMedia(
+      transcriptEnrichment.media,
+      imageAnalysis.media,
+    );
+    const errors = [...imageAnalysis.errors, ...transcriptEnrichment.errors];
+    if (hasMissingRedditImageDescriptions(media)) {
+      errors.push("Reddit media description enrichment is still incomplete");
+    }
+    if (
+      payload.skipMediaTranscription !== true &&
+      hasMissingRedditVideoTranscripts(media)
+    ) {
+      errors.push("Reddit video transcript enrichment is still incomplete");
+    }
+    if (errors.length > 0) {
+      deps.services.logger.warn(
+        "Reddit enrichment completed with media errors",
+        { entityId: row.id, errors },
+      );
+    }
+
+    const updated = imageAnalysis.updated || transcriptEnrichment.updated;
+    const hasMissingSummaries =
+      contentEnrichment.hasMissingVideoMediaSummaries(media);
+    const enriched = { ...metadata, media };
+    let isNewSubreddit = false;
+
+    const required = Effect.gen(function* () {
+      [isNewSubreddit] = yield* Effect.all(
+        [
+          ensureSubredditSaved(deps, enriched),
+          updated ? storeRedditMedia(deps, row.id, media) : Effect.void,
+        ],
+        { concurrency: "unbounded" },
+      );
+      const hasWork = updated || hasMissingSummaries || isNewSubreddit;
+      return buildRedditOutput({
+        rowId: row.id,
+        metadata: enriched,
+        updated: hasWork,
+        success: true,
+        message: getRedditMessage(errors, hasWork),
+        recoverableError: toRecoverableError(errors),
+        includeEntity: payload.waitForEnrichment,
+      });
+    });
+
+    const background = Effect.gen(function* () {
+      const summaries = yield* summarizeRedditVideos({
+        ...input,
+        media,
+        processingRequestId: payload.processingRequestId,
+      });
+      // Stores the paid summaries before the asset uploads, which can fail.
+      if (summaries.updated) {
+        yield* storeLatestRedditMedia(deps, row.id, summaries.media);
+      }
+      const assets = yield* persistRedditAssets({
+        deps,
+        contentEnrichment,
+        entityId: row.id,
+        media: summaries.media,
+      });
+      const hasNewAvatar = yield* storeRedditAvatars(deps, metadata);
+      if (updated || assets.updated) {
+        yield* storeLatestRedditMedia(deps, row.id, assets.media);
+      }
+
+      const completionErrors = [...errors, ...assets.errors];
+      if (summaries.missingSummaries) {
+        completionErrors.push(
+          "Reddit video summary enrichment is still incomplete",
+        );
+      }
+      return buildRedditOutput({
+        rowId: row.id,
+        metadata: enriched,
+        updated:
+          updated ||
+          isNewSubreddit ||
+          summaries.updated ||
+          assets.updated ||
+          hasNewAvatar ||
+          assets.errors.length > 0,
+        success: true,
+        message: getRedditMessage(
+          completionErrors,
+          updated || hasMissingSummaries || isNewSubreddit || hasNewAvatar,
+        ),
+        recoverableError: toRecoverableError(completionErrors),
+      });
+    });
+
+    return { required, background: () => background };
+  });
+}
+
+function getRedditMessage(
+  errors: string[],
+  hasWork: boolean,
+): string | undefined {
+  if (errors.length > 0) return errors.join("; ");
+  return hasWork ? undefined : "No-op: reddit already enriched";
+}
+
+function toRecoverableError(
+  errors: string[],
+): RecoverableEnrichContentOutput["recoverableError"] {
+  return errors.length > 0
+    ? { stage: "reddit-media-enrichment", message: errors.join("; ") }
+    : undefined;
+}
+
+function mergeRedditMedia(
+  transcriptMedia: RedditMedia,
+  analyzedMedia: RedditMedia,
+): RedditMedia {
+  return transcriptMedia.map((entry, index) => {
+    const analyzed = analyzedMedia[index] ?? entry;
+    if (entry.type !== "video" || analyzed.type !== "video") {
+      return { ...entry, ...analyzed } as RedditMedia[number];
+    }
     return {
-      ...analyzedEntry,
+      ...analyzed,
       ...entry,
-      ...(analyzedEntry.thumbnail || entry.thumbnail
+      ...(analyzed.thumbnail || entry.thumbnail
         ? {
             thumbnail: {
               type: "image" as const,
               ...(entry.thumbnail ?? {}),
-              ...(analyzedEntry.thumbnail ?? {}),
+              ...(analyzed.thumbnail ?? {}),
             },
           }
         : {}),
     };
   });
+}
 
-  const errors = [...imageAnalysis.errors, ...transcriptEnrichment.errors];
-  const missingDescriptions = hasMissingRedditImageDescriptions(awaitedMedia);
-  const missingVideoTranscripts =
-    payload.skipMediaTranscription !== true &&
-    hasMissingRedditVideoTranscripts(awaitedMedia);
-  const hasDeferredVideoSummaryWork =
-    contentEnrichment.hasMissingVideoMediaSummaries(awaitedMedia);
+function storeRedditMedia(
+  deps: FunctionHandlerDeps,
+  contentEntityId: string,
+  media: RedditMedia,
+): Effect.Effect<void, unknown> {
+  return databaseStep(async () =>
+    deps.storage.pageInteractions.patchContentEntityMetadata({
+      contentEntityId,
+      patch: { media },
+    }),
+  ).pipe(Effect.asVoid);
+}
 
-  if (missingDescriptions) {
-    errors.push("Reddit media description enrichment is still incomplete");
-  }
-  if (missingVideoTranscripts) {
-    errors.push("Reddit video transcript enrichment is still incomplete");
-  }
+/** Keeps a transcript or summary that another run stored in the meantime. */
+function storeLatestRedditMedia(
+  deps: FunctionHandlerDeps,
+  contentEntityId: string,
+  media: RedditMedia,
+): Effect.Effect<void, unknown> {
+  return databaseStep(async () =>
+    deps.storage.reddit.getRedditContentEntity(contentEntityId),
+  ).pipe(
+    Effect.flatMap((latestRow) =>
+      storeRedditMedia(
+        deps,
+        contentEntityId,
+        preserveLatestVideoEnrichment({
+          latestMedia: normalizeRedditMediaEntries(
+            toRedditMetadata(latestRow?.metadata),
+          ),
+          nextMedia: media,
+        }),
+      ),
+    ),
+  );
+}
 
-  if (errors.length > 0) {
-    deps.services.logger.warn("Reddit enrichment completed with media errors", {
-      entityId: row.id,
-      errors,
-    });
-  }
-
-  const awaitedUpdated = imageAnalysis.updated || transcriptEnrichment.updated;
-  const awaitedMetadata: Partial<RedditContentEntity> = {
-    ...metadata,
-    media: awaitedMedia,
-  };
-  const subredditSavePromise = ensureSubredditSaved({
-    deps,
-    metadata: awaitedMetadata,
-  });
-
-  const requiredPromise = (async (): Promise<EnrichContentOutput> => {
-    if (awaitedUpdated) {
-      await deps.storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId: row.id,
-        patch: {
-          media: awaitedMedia,
-        },
-      });
-    }
-
-    const subredditSavedUpdated = await subredditSavePromise;
-
-    return buildRedditOutput({
-      rowId: row.id,
-      metadata: awaitedMetadata,
-      updated:
-        awaitedUpdated || hasDeferredVideoSummaryWork || subredditSavedUpdated,
-      success: true,
-      message:
-        errors.length > 0
-          ? errors.join("; ")
-          : awaitedUpdated ||
-              hasDeferredVideoSummaryWork ||
-              subredditSavedUpdated
-            ? undefined
-            : "No-op: reddit already enriched",
-      recoverableError:
-        errors.length > 0
-          ? {
-              stage: "reddit-media-enrichment",
-              message: errors.join("; "),
-            }
-          : undefined,
-      includeEntity: payload.waitForEnrichment,
-    });
-  })();
-
-  const backgroundPromise = (async (): Promise<EnrichContentOutput> => {
-    const requiredOutput = await requiredPromise;
-    const subredditSavedUpdated = await subredditSavePromise;
-    const summaryEnrichment = await contentEnrichment.enrichVideoMediaSummaries(
-      {
-        contentSummaryWorkflow: deps.contentSummaryWorkflow,
-        contentBodies: deps.storage.contentBodies,
-        userId: billingUserId ?? deps.userId,
-        media: awaitedMedia,
-        onError: async (error, context) => {
-          contentEnrichment.reportAsyncEnrichmentIssue({
-            backendSentry: deps.services.backendSentry,
+function summarizeRedditVideos({
+  deps,
+  contentEnrichment,
+  entityId,
+  media,
+  billingUserId,
+  processingRequestId,
+}: {
+  deps: FunctionHandlerDeps;
+  contentEnrichment: RedditContentEnrichmentCollaborators;
+  entityId: string;
+  media: RedditMedia;
+  billingUserId?: string | null;
+  processingRequestId?: string;
+}) {
+  const userId = billingUserId ?? deps.userId;
+  return attempt(async () =>
+    contentEnrichment.enrichVideoMediaSummaries({
+      contentSummaryWorkflow: deps.contentSummaryWorkflow,
+      contentBodies: deps.storage.contentBodies,
+      userId,
+      media,
+      onError: async (error, context) => {
+        contentEnrichment.reportAsyncEnrichmentIssue({
+          backendSentry: deps.services.backendSentry,
+          error,
+          contentType: "reddit",
+          stage: "generate-video-summary",
+          entityId,
+          userId,
+          extras: {
+            mediaIndex: context.mediaIndex,
+            language: context.language,
+          },
+        });
+        await deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
+          {
+            deps,
+            requestId: processingRequestId,
+            contentEntityId: entityId,
             error,
-            contentType: "reddit",
-            stage: "generate-video-summary",
-            entityId: row.id,
-            userId: billingUserId ?? deps.userId,
-            extras: {
-              mediaIndex: context.mediaIndex,
-              language: context.language,
-            },
-          });
-          await deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
-            {
-              deps,
-              requestId: payload.processingRequestId,
-              contentEntityId: row.id,
-              error,
-            },
-          );
-        },
+          },
+        );
       },
-    );
-    const assetPersistence = await persistRedditAssets({
-      deps,
-      contentEnrichment,
-      entityId: row.id,
-      media: summaryEnrichment.media,
-    });
-    const assetErrors = assetPersistence.errors;
+    }),
+  );
+}
 
+/** Stores the avatars of the author and the subreddit. Gives true for a new one. */
+function storeRedditAvatars(
+  deps: FunctionHandlerDeps,
+  metadata: Partial<RedditContentEntity>,
+): Effect.Effect<boolean> {
+  const profileAssets = deps.socialProfileAssetsWorkflow;
+  return Effect.gen(function* () {
+    let hasNewAvatar = false;
     const authorHandle = metadata.author_handle?.trim();
     if (authorHandle) {
-      const avatarAssetPath =
-        deps.socialProfileAssetsWorkflow.getSocialAvatarAssetPath({
+      hasNewAvatar = yield* storeAvatar({
+        deps,
+        assetPath: profileAssets.getSocialAvatarAssetPath({
           network: "reddit",
           handle: authorHandle,
-        });
-      const avatarExists =
-        await deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-          deps,
-          assetPath: avatarAssetPath,
-        });
-
-      if (!avatarExists) {
-        try {
-          await deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
-            {
-              deps,
-              sourceUrls: [
-                deps.socialProfileAssetsWorkflow.buildUnavatarUrl({
-                  network: "reddit",
-                  handle: authorHandle,
-                }),
-                metadata.author_favicon_url,
-              ],
-              assetPath: avatarAssetPath,
-            },
-          );
-          avatarUploaded = true;
-        } catch (avatarError) {
+        }),
+        getSourceUrls: () => [
+          profileAssets.buildUnavatarUrl({
+            network: "reddit",
+            handle: authorHandle,
+          }),
+          metadata.author_favicon_url,
+        ],
+        logFailure: (error) =>
           deps.services.logger.error("Failed to upload Reddit author avatar", {
             authorHandle,
-            error: avatarError,
-          });
-        }
-      }
-    }
-
-    const subredditAvatarAssetPath = getSubredditAvatarAssetPath(metadata);
-    const subredditAvatarUrl = removeImageUrlQueryString(
-      metadata.subreddit_favicon_url,
-    );
-    const subredditUnavatarUrl = buildSubredditUnavatarUrl(
-      deps.socialProfileAssetsWorkflow.buildUnavatarUrl,
-      metadata,
-    );
-    if (
-      subredditAvatarAssetPath &&
-      (subredditAvatarUrl || subredditUnavatarUrl)
-    ) {
-      const subredditAvatarExists =
-        await deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-          deps,
-          assetPath: subredditAvatarAssetPath,
-          contentType: "image/webp",
-        });
-
-      if (!subredditAvatarExists) {
-        try {
-          await deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
-            {
-              deps,
-              sourceUrls: [subredditAvatarUrl, subredditUnavatarUrl],
-              assetPath: subredditAvatarAssetPath,
-              processing: { format: "webp" },
-            },
-          );
-          avatarUploaded = true;
-        } catch (avatarError) {
-          deps.services.logger.error(
-            "Failed to upload Reddit subreddit avatar",
-            {
-              subredditId: metadata.subreddit_id,
-              error: avatarError,
-            },
-          );
-        }
-      }
-    }
-
-    const completionErrors = [...errors, ...assetErrors];
-    if (summaryEnrichment.missingSummaries) {
-      completionErrors.push(
-        "Reddit video summary enrichment is still incomplete",
-      );
-    }
-
-    const latestRow = await deps.storage.reddit.getRedditContentEntity(row.id);
-    const completionMedia = preserveLatestVideoEnrichment({
-      latestMedia: normalizeRedditMediaEntries(
-        toRedditMetadata(latestRow?.metadata),
-      ),
-      nextMedia: assetPersistence.media,
-    });
-    if (
-      awaitedUpdated ||
-      summaryEnrichment.updated ||
-      assetPersistence.updated
-    ) {
-      await deps.storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId: row.id,
-        patch: {
-          media: completionMedia,
-        },
+            error,
+          }),
       });
     }
 
-    return buildRedditOutput({
-      rowId: row.id,
-      metadata: {
-        ...awaitedMetadata,
-        media: completionMedia,
-      },
-      updated:
-        awaitedUpdated ||
-        subredditSavedUpdated ||
-        summaryEnrichment.updated ||
-        assetPersistence.updated ||
-        avatarUploaded ||
-        assetErrors.length > 0,
-      success: true,
-      message:
-        completionErrors.length > 0
-          ? completionErrors.join("; ")
-          : avatarUploaded && requiredOutput.message?.startsWith("No-op:")
-            ? undefined
-            : requiredOutput.message,
-      recoverableError:
-        completionErrors.length > 0
-          ? {
-              stage: "reddit-media-enrichment",
-              message: completionErrors.join("; "),
-            }
-          : undefined,
-    });
-  })();
-
-  if (!payload.waitForEnrichment) {
-    return backgroundPromise;
-  }
-
-  return contentEnrichment.createDeferredEnrichContentResult({
-    requiredResult: requiredPromise,
-    backgroundResult: backgroundPromise,
+    const subredditPath = getSubredditAvatarAssetPath(metadata);
+    const subredditUrls = [
+      removeImageUrlQueryString(metadata.subreddit_favicon_url),
+      buildSubredditUnavatarUrl(profileAssets.buildUnavatarUrl, metadata),
+    ];
+    if (subredditPath && subredditUrls.some(Boolean)) {
+      const isNew = yield* storeAvatar({
+        deps,
+        assetPath: subredditPath,
+        getSourceUrls: () => subredditUrls,
+        format: "webp",
+        logFailure: (error) =>
+          deps.services.logger.error(
+            "Failed to upload Reddit subreddit avatar",
+            { subredditId: metadata.subreddit_id, error },
+          ),
+      });
+      hasNewAvatar ||= isNew;
+    }
+    return hasNewAvatar;
   });
+}
+
+function storeAvatar({
+  deps,
+  assetPath,
+  getSourceUrls,
+  format,
+  logFailure,
+}: {
+  deps: FunctionHandlerDeps;
+  assetPath: string;
+  getSourceUrls: () => Array<string | undefined>;
+  format?: "webp";
+  logFailure: (error: unknown) => void;
+}): Effect.Effect<boolean> {
+  const profileAssets = deps.socialProfileAssetsWorkflow;
+  return Effect.gen(function* () {
+    const isStored = yield* attempt(async () =>
+      profileAssets.hasStoredImageAssetPath({
+        deps,
+        assetPath,
+        ...(format ? { contentType: `image/${format}` } : {}),
+      }),
+    );
+    if (isStored) return false;
+    yield* attempt(async () =>
+      profileAssets.uploadRemoteProfileImageAssetFromSources({
+        deps,
+        sourceUrls: getSourceUrls(),
+        assetPath,
+        ...(format ? { processing: { format } } : {}),
+      }),
+    );
+    return true;
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        logFailure(error);
+        return false;
+      }),
+    ),
+  );
 }
