@@ -191,7 +191,6 @@ it("shows a stored claim notice one time", async () => {
   expect(page.capturedErrors).toEqual([]);
 });
 
-/** Session storage of a browser that runs `onRead` at each read of the notice. */
 function setSessionStorage(
   { deps }: ReturnType<typeof createAuthBackground>,
   onRead: () => void,
