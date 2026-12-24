@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type {
   RestoreIOSPurchaseOutput,
@@ -49,154 +50,150 @@ export class EntitlementsMobilePurchaseLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  private async waitForTransferredEntitlement(
+  private readEntitlement(
+    userId: string,
+  ): Effect.Effect<UsageEntitlement | null, unknown> {
+    return Effect.tryPromise({
+      try: () => this.deps.users.getEntitlement(userId),
+      catch: (error) => error,
+    });
+  }
+
+  private readPurchase(userId: string) {
+    return Effect.gen({ self: this }, function* () {
+      const initialEntitlement =
+        (yield* this.readEntitlement(userId)) ?? createEmptyEntitlement();
+      const customerState = yield* Effect.tryPromise({
+        try: () => this.deps.services.revenueCat.getCustomerState(userId),
+        catch: (error) => error,
+      });
+      return { initialEntitlement, customerState };
+    });
+  }
+
+  private activateEntitlement(userId: string): Effect.Effect<void, unknown> {
+    return Effect.tryPromise({
+      try: () =>
+        this.deps.users.patchEntitlementAtomically({
+          userId,
+          status: "active",
+          updatedAt: Date.now(),
+        }),
+      catch: (error) => error,
+    }).pipe(Effect.uninterruptible, Effect.asVoid);
+  }
+
+  private waitForTransferredEntitlement(
     userId: string,
     initialEntitlement: UsageEntitlement | null,
-  ): Promise<UsageEntitlement | null> {
-    const startedAt = Date.now();
+  ): Effect.Effect<UsageEntitlement | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const startedAt = Date.now();
 
-    while (Date.now() - startedAt < POLL_TIMEOUT_MS) {
-      const latestEntitlement = await this.deps.users.getEntitlement(userId);
-      const didSubscriptionChange =
-        (latestEntitlement?.usageBalanceSubscriptionMicros ?? 0) !==
-          (initialEntitlement?.usageBalanceSubscriptionMicros ?? 0) ||
-        latestEntitlement?.status !== initialEntitlement?.status;
+      while (Date.now() - startedAt < POLL_TIMEOUT_MS) {
+        const latestEntitlement = yield* this.readEntitlement(userId);
+        const didSubscriptionChange =
+          (latestEntitlement?.usageBalanceSubscriptionMicros ?? 0) !==
+            (initialEntitlement?.usageBalanceSubscriptionMicros ?? 0) ||
+          latestEntitlement?.status !== initialEntitlement?.status;
 
-      if (didSubscriptionChange && hasLocalSubscription(latestEntitlement)) {
-        return latestEntitlement;
+        if (didSubscriptionChange && hasLocalSubscription(latestEntitlement)) {
+          return latestEntitlement;
+        }
+
+        yield* Effect.sleep(POLL_INTERVAL_MS);
       }
 
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-    }
-
-    return null;
+      return null;
+    });
   }
 
-  async restoreIOSPurchase(
+  restoreIOSPurchase(
     userId: string | null,
-  ): Promise<RestoreIOSPurchaseOutput> {
-    if (!userId) {
-      throw new Error("User must be authenticated");
-    }
-
-    const initialEntitlement =
-      (await this.deps.users.getEntitlement(userId)) ??
-      createEmptyEntitlement();
-    const customerState =
-      await this.deps.services.revenueCat.getCustomerState(userId);
-
-    if (!customerState.hasActiveAppStoreEntitlement) {
-      return {
-        outcome: "no_purchase",
-      };
-    }
-
-    const currentUserOwnsPurchase =
-      customerState.originalAppUserId == null ||
-      customerState.originalAppUserId === userId;
-
-    if (currentUserOwnsPurchase) {
-      if (initialEntitlement.status !== "active") {
-        await this.deps.users.patchEntitlementAtomically({
-          userId,
-          status: "active",
-          updatedAt: Date.now(),
-        });
+  ): Effect.Effect<RestoreIOSPurchaseOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!userId) {
+        return yield* Effect.fail(new Error("User must be authenticated"));
       }
 
-      return {
-        outcome: "up_to_date",
-      };
-    }
+      const { initialEntitlement, customerState } =
+        yield* this.readPurchase(userId);
 
-    if (hasLocalSubscription(initialEntitlement)) {
-      return {
-        outcome: "transferred",
-      };
-    }
+      if (!customerState.hasActiveAppStoreEntitlement) {
+        return { outcome: "no_purchase" };
+      }
 
-    const transferredEntitlement = await this.waitForTransferredEntitlement(
-      userId,
-      initialEntitlement,
-    );
+      const currentUserOwnsPurchase =
+        customerState.originalAppUserId == null ||
+        customerState.originalAppUserId === userId;
 
-    if (hasLocalSubscription(transferredEntitlement)) {
-      return {
-        outcome: "transferred",
-      };
-    }
+      if (currentUserOwnsPurchase) {
+        if (initialEntitlement.status !== "active") {
+          yield* this.activateEntitlement(userId);
+        }
+        return { outcome: "up_to_date" };
+      }
 
-    return {
-      outcome: "transfer_pending",
-    };
+      if (hasLocalSubscription(initialEntitlement)) {
+        return { outcome: "transferred" };
+      }
+
+      const transferredEntitlement = yield* this.waitForTransferredEntitlement(
+        userId,
+        initialEntitlement,
+      );
+      return hasLocalSubscription(transferredEntitlement)
+        ? { outcome: "transferred" }
+        : { outcome: "transfer_pending" };
+    });
   }
 
-  async syncMobilePurchase(
+  syncMobilePurchase(
     userId: string | null,
-  ): Promise<SyncMobilePurchaseOutput> {
-    if (!userId) {
-      throw new Error("User must be authenticated");
-    }
-
-    const initialEntitlement =
-      (await this.deps.users.getEntitlement(userId)) ??
-      createEmptyEntitlement();
-    const customerState =
-      await this.deps.services.revenueCat.getCustomerState(userId);
-
-    if (!customerState.hasActiveMobileEntitlement) {
-      return {
-        outcome: "no_purchase",
-        entitlement: initialEntitlement,
-      };
-    }
-
-    const currentUserOwnsPurchase =
-      customerState.originalAppUserId == null ||
-      customerState.originalAppUserId === userId;
-
-    if (currentUserOwnsPurchase) {
-      const nextEntitlement: UsageEntitlement = {
-        ...initialEntitlement,
-        status: "active",
-      };
-
-      if (initialEntitlement.status !== "active") {
-        await this.deps.users.patchEntitlementAtomically({
-          userId,
-          status: "active",
-          updatedAt: Date.now(),
-        });
+  ): Effect.Effect<SyncMobilePurchaseOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!userId) {
+        return yield* Effect.fail(new Error("User must be authenticated"));
       }
 
-      return {
-        outcome: "up_to_date",
-        entitlement: nextEntitlement,
-      };
-    }
+      const { initialEntitlement, customerState } =
+        yield* this.readPurchase(userId);
 
-    if (hasLocalSubscription(initialEntitlement)) {
-      return {
-        outcome: "transferred",
-        entitlement: initialEntitlement,
-      };
-    }
+      if (!customerState.hasActiveMobileEntitlement) {
+        return {
+          outcome: "no_purchase",
+          entitlement: initialEntitlement,
+        };
+      }
 
-    const transferredEntitlement = await this.waitForTransferredEntitlement(
-      userId,
-      initialEntitlement,
-    );
+      const currentUserOwnsPurchase =
+        customerState.originalAppUserId == null ||
+        customerState.originalAppUserId === userId;
 
-    if (hasLocalSubscription(transferredEntitlement)) {
-      return {
-        outcome: "transferred",
-        entitlement: transferredEntitlement,
-      };
-    }
+      if (currentUserOwnsPurchase) {
+        if (initialEntitlement.status !== "active") {
+          yield* this.activateEntitlement(userId);
+        }
+        return {
+          outcome: "up_to_date",
+          entitlement: { ...initialEntitlement, status: "active" },
+        };
+      }
 
-    return {
-      outcome: "transfer_pending",
-      entitlement: initialEntitlement,
-    };
+      if (hasLocalSubscription(initialEntitlement)) {
+        return {
+          outcome: "transferred",
+          entitlement: initialEntitlement,
+        };
+      }
+
+      const transferredEntitlement = yield* this.waitForTransferredEntitlement(
+        userId,
+        initialEntitlement,
+      );
+      return hasLocalSubscription(transferredEntitlement)
+        ? { outcome: "transferred", entitlement: transferredEntitlement }
+        : { outcome: "transfer_pending", entitlement: initialEntitlement };
+    });
   }
 }
