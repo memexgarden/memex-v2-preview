@@ -205,6 +205,34 @@ export class ExtensionHarness {
   }
 
   /**
+   * Clicks the Memex button in the browser toolbar for the active tab, which
+   * is outside every page. The click starts a stopped service worker.
+   */
+  async clickToolbarButton(browser: Browser): Promise<void> {
+    const url = await browser.url();
+    const endpoint = await readDevToolsEndpoint(this.namespace.profileDir);
+    if (!endpoint) {
+      throw new Error("The extension browser is not running");
+    }
+    const session = await CdpConnection.open(endpoint.browserWebSocketUrl);
+    try {
+      const { targetInfos } = await session.send<{
+        targetInfos: { targetId: string; url: string }[];
+      }>("Target.getTargets", { filter: [{ type: "tab" }] });
+      const tab = targetInfos.find((target) => target.url === url);
+      if (!tab) {
+        throw new Error(`No browser tab shows ${url}`);
+      }
+      await session.send("Extensions.triggerAction", {
+        id: this.id,
+        targetId: tab.targetId,
+      });
+    } finally {
+      session.close();
+    }
+  }
+
+  /**
    * Cuts the extension background's network, as a lost connection would
    * (prerequisite for the offline cases; the action under test still goes
    * through the UI). Emulation lasts while the returned session is open:
