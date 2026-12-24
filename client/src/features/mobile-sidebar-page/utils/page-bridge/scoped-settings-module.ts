@@ -20,15 +20,24 @@ export function createScopedSettingsModule(deps: {
   bgModules: BackgroundModuleRemoteInterfaces;
   globalLogic: GlobalLogic;
   requireScope(): Promise<ResolvedMobileSidebarPageScope>;
+  /** The account that the page confirmed; null is signed out. */
+  getPageUserId(): string | null | undefined;
   answer<T>(scope: ResolvedMobileSidebarPageScope, value: T): T;
 }): RegisteredModule {
-  const { bgModules, globalLogic, requireScope, answer } = deps;
+  const { bgModules, globalLogic, requireScope, getPageUserId, answer } = deps;
 
   return toModule({
     updateSettings: async (params: unknown) => {
+      // The request does not say which account it is for.
+      const pageUserId = getPageUserId();
       const scope = await requireScope();
       await applyPageSettingsChanges({
         globalLogic,
+        requirePageAccount: () => {
+          if ((globalLogic.state.user?.id ?? null) !== pageUserId) {
+            reject("the account changed");
+          }
+        },
         pageUrl: scope.pageUrl,
         requested: requireObject(params, "settings"),
       });
@@ -127,12 +136,15 @@ export function createScopedSettingsModule(deps: {
  */
 async function applyPageSettingsChanges(params: {
   globalLogic: GlobalLogic;
+  /** Throws after another account signed in. */
+  requirePageAccount(): void;
   pageUrl: string;
   requested: Record<string, unknown>;
 }): Promise<void> {
-  const { globalLogic, pageUrl, requested } = params;
+  const { globalLogic, pageUrl, requested, requirePageAccount } = params;
+  requirePageAccount();
   const settingsPlugin = globalLogic.plugins.settings;
-  const current = settingsPlugin.state.settings;
+  const current = settingsPlugin.getSettingsOf(globalLogic.state.user?.id);
   if (!current) {
     reject("settings are not loaded");
   }
@@ -200,6 +212,8 @@ async function applyPageSettingsChanges(params: {
       requestedDefaultColor,
     )
   ) {
+    // It can change while the tooltip change is saved.
+    requirePageAccount();
     await settingsPlugin.updateHighlightDefaultColorLocal(
       requestedDefaultColor,
     );

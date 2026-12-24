@@ -123,8 +123,9 @@ export function buildPageStateUpdate(params: {
 }): ViewerContentBridgeStateUpdate {
   const { globalLogic, scope } = params;
   const state = globalLogic.state;
-  const settings = globalLogic.plugins.settings.state;
-  const pageSettings = getPageVisibleSettings(settings.settings);
+  const pageSettings = getPageVisibleSettings(
+    globalLogic.plugins.settings.getSettingsOf(state.user?.id),
+  );
   const isCurrentPage =
     scope != null && state.currentContentEntity === scope.pageId;
   const currentPageEntity =

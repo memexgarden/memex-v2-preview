@@ -65,12 +65,17 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   private readonly mutationQueue = new TaskQueue();
   /** The account that owns `state.settings`, also while another one signs in. */
   private settingsUserId: string | undefined;
+  /** The result of a save that ended after the plugin closed. */
+  private savedAfterClose: UserSettings | undefined;
   private settingsRefreshAttempt = 0;
   private aiProviderConnectionsRevision = 0;
   applyViewerBridgeSnapshot(
     update: Partial<SettingsGlobalLogicPluginState>,
   ): void {
-    if (update.settings) this.settingsUserId = this.deps.getUser()?.id;
+    if (update.settings) {
+      this.settingsUserId = this.deps.getUser()?.id;
+      this.savedAfterClose = undefined;
+    }
     this.setState(update);
   }
   constructor(deps: SettingsGlobalLogicPluginDependencies) {
@@ -393,7 +398,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     this.deps.updateUserSettings(settings);
   }
   /** The state keeps the settings of the previous account until a new load. */
-  private getSettingsOf(userId: string | undefined): UserSettings | undefined {
+  getSettingsOf(userId: string | undefined): UserSettings | undefined {
     return this.settingsUserId === userId ? this.state.settings : undefined;
   }
   /**
@@ -416,13 +421,14 @@ export class SettingsGlobalPlugin extends LogicPlugin<
         deps: this.deps,
         userId,
         change,
-        // A closed plugin ignores state changes, so its settings can be old.
-        getShownSettings: () =>
-          this.signal.aborted &&
-          userId !== undefined &&
-          !this.deps.pageHelperMode
-            ? undefined
-            : this.getSettingsOf(userId),
+        getShownSettings: () => {
+          const shown = this.getSettingsOf(userId);
+          if (!this.signal.aborted || userId === undefined) return shown;
+          // A closed plugin ignores state changes, so its settings can be
+          // old. The page helper cannot read the stored ones.
+          if (!this.deps.pageHelperMode) return undefined;
+          return shown && (this.savedAfterClose ?? shown);
+        },
         showSavedSettings: (saved, colorsChanged) =>
           this.showSavedSettings(saved, colorsChanged),
       });
@@ -450,6 +456,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     const nextState = backfillSettings(savedSettings);
     this.rebindShortcutsForNextState(nextState);
     this.settingsUserId = this.deps.getUser()?.id;
+    if (this.signal.aborted) this.savedAfterClose = nextState;
     this.setState({
       settings: nextState,
     });

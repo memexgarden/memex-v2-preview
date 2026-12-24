@@ -60,7 +60,11 @@ export function saveSettingsChangeEffect({
       const colorsChanged =
         current?.highlightColors?.config.colors !==
         next.highlightColors?.config.colors;
-      const saved = yield* cacheRead(() => deps.settings.updateSettings(next));
+      const saved = yield* cacheRead(async () => {
+        // The account can change in the steps above.
+        if (deps.getUser()?.id !== userId) throw new AccountChangedError();
+        return deps.settings.updateSettings(next);
+      });
       yield* Effect.try({
         try: () => {
           if (deps.getUser()?.id === userId) {
