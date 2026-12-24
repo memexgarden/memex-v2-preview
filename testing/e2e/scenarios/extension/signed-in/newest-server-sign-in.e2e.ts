@@ -3,6 +3,9 @@ import { test } from "../../../extension/fixtures.ts";
 import { ExtensionPairingPageObject } from "../../../page-objects/extension-pairing-page-object.ts";
 import { ExtensionServersPageObject } from "../../../page-objects/extension-servers-page-object.ts";
 
+const NO_LONGER_VALID =
+  "This sign-in page is no longer valid. Select Sign in again on the Memex servers page.";
+
 test("only the newest of two sign-in pages connects the extension to its server", async ({
   app,
   browser,
@@ -35,9 +38,7 @@ test("only the newest of two sign-in pages connects the extension to its server"
 
   await browser.goto(older);
   await pairing.connect.tap();
-  await expect(pairing.error).toHaveText(
-    "Pairing message does not match a pending request",
-  );
+  await expect(pairing.error).toHaveText(NO_LONGER_VALID);
   // Persisted: the refused page left the newest request in place.
   expect((await extension.storedServers()).hasPendingSignIn).toBe(true);
 
@@ -47,4 +48,9 @@ test("only the newest of two sign-in pages connects the extension to its server"
   await expect
     .poll(async () => (await extension.storedServers()).hasPendingSignIn)
     .toBe(false);
+
+  // The same page cannot connect again, because no sign-in waits for it.
+  await browser.goto(newer);
+  await pairing.connect.tap();
+  await expect(pairing.error).toHaveText(NO_LONGER_VALID);
 });

@@ -338,7 +338,9 @@ function ServerRow(props: {
                     variant={"destructive"}
                     size={"sm"}
                   >
-                    <>Remove</>
+                    <>
+                      {props.busy === `remove:${key}` ? "Removing…" : "Remove"}
+                    </>
                   </Button>
                 </>
               ) : null}

@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Effect, Fiber } from "effect";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { BackendProfileHttpService } from "./backend-profile-http-service";
 
 const instanceId = "11111111-1111-4111-8111-111111111111";
@@ -60,3 +60,25 @@ it.each<[string, (publicOrigin: string) => Effect.Effect<unknown, unknown>]>([
   },
   2_000,
 );
+
+it("names the server when its pairing answer has no session", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ accessToken: null })),
+  );
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const error = await Effect.runPromise(
+    Effect.flip(
+      service.exchangePairingCode({
+        publicOrigin: "https://team.example",
+        instanceId,
+        nonce: "a".repeat(64),
+        code: "c".repeat(40),
+      }),
+    ),
+  );
+  expect(error).toMatchObject({
+    message:
+      "The Memex server sent an invalid answer to the sign-in. Try again.",
+  });
+});

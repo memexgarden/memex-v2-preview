@@ -76,7 +76,11 @@ export class BackendProfileHttpService implements BackendProfileHttpServiceInter
       const raw = yield* attempt((): Promise<unknown> => response.json());
       return yield* Effect.try({
         try: () => memexExchangePairingCodeResponseSchema.parse(raw),
-        catch: (error) => error,
+        catch: (cause) =>
+          new Error(
+            "The Memex server sent an invalid answer to the sign-in. Try again.",
+            { cause },
+          ),
       });
     }).pipe(Effect.scoped);
   }

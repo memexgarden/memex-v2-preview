@@ -17,6 +17,8 @@ const PAIRING_KEY = "memex-self-hosting:pending-pairing:v1";
 const STORE_KEY = "memex-self-hosting:backend-profiles:v1";
 const PAIRING_PAGE = `${TEAM_ORIGIN}/auth/extension-pairing`;
 const PAIRING_MINUTES = 5;
+const NOT_PENDING =
+  "This sign-in page is no longer valid. Select Sign in again on the Memex servers page.";
 
 let runtime: ReturnType<typeof createBackendProfileRuntime>;
 let browser: (typeof runtime)["browser"];
@@ -110,10 +112,19 @@ describe("extension pairing", () => {
   ])("refuses a message with %s", async (_name, message, sender) => {
     expect(await pair(message, sender)).toEqual({
       status: "error",
-      message: "Pairing message does not match a pending request",
+      message: NOT_PENDING,
     });
     expect(runtime.http.exchangePairingCode).not.toHaveBeenCalled();
     expect(browser.stored(PAIRING_KEY)).toBeDefined();
+  });
+
+  it("refuses a message when no request is pending", async () => {
+    expect(await pair()).toEqual({ status: "success" });
+    expect(await pair()).toEqual({
+      status: "error",
+      message: NOT_PENDING,
+    });
+    expect(runtime.http.exchangePairingCode).toHaveBeenCalledOnce();
   });
 
   it("refuses an expired request", async () => {
@@ -121,7 +132,7 @@ describe("extension pairing", () => {
     browser.store(PAIRING_KEY, { ...pending, expiresAt: NOW });
     expect(await pair()).toEqual({
       status: "error",
-      message: "Pairing message does not match a pending request",
+      message: NOT_PENDING,
     });
   });
 
@@ -189,7 +200,7 @@ describe("extension pairing", () => {
   describe("a newer request", () => {
     const refusal = {
       status: "error",
-      message: "Pairing message does not match a pending request",
+      message: NOT_PENDING,
     };
     /** The server answers this exchange when the test releases it. */
     const holdExchange = (accountId: string) => {

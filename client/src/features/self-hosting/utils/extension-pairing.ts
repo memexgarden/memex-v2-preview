@@ -22,7 +22,8 @@ import {
 } from "./extension/backend-profile-store";
 
 const PAIRING_TTL_MS = 5 * 60 * 1000;
-const NOT_PENDING = "Pairing message does not match a pending request";
+const NOT_PENDING =
+  "This sign-in page is no longer valid. Select Sign in again on the Memex servers page.";
 
 /** Starts a pairing, which replaces an earlier one, and returns its page. */
 export function beginExtensionPairing(
@@ -120,14 +121,13 @@ function readPairingRequest(
       MEMEX_PENDING_PAIRING_STORAGE_KEY,
     );
     const url = sender.url || sender.tab.url;
-    const { pending, senderUrl } = yield* Effect.try({
-      try: () => ({
-        pending: memexPendingPairingSchema.parse(stored),
-        senderUrl: url ? new URL(url) : null,
-      }),
+    const senderUrl = yield* Effect.try({
+      try: () => (url ? new URL(url) : null),
       catch: (error) => error,
     });
+    const { data: pending } = memexPendingPairingSchema.safeParse(stored);
     if (
+      !pending ||
       pending.expiresAt <= Date.now() ||
       senderUrl?.origin !== pending.origin ||
       payload.instanceId !== pending.instanceId ||
