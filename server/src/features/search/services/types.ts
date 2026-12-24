@@ -31,7 +31,7 @@ export interface SearchServiceInterface {
   executeSearchRpc(params: SearchRpcParams): Effect.Effect<unknown, unknown>;
 }
 
-export type SearchRpcName =
+type SearchRpcName =
   | "lexical_search_v2"
   | "hybrid_search_v2"
   | "qdrant_hybrid_search_v1"

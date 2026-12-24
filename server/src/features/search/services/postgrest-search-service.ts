@@ -6,9 +6,10 @@ export class PostgrestSearchService implements SearchServiceInterface {
 
   executeSearchRpc(params: SearchRpcParams): Effect.Effect<unknown, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const response = yield* Effect.tryPromise({
-        try: (signal) =>
-          this.deps.fetch(
+      const { response, responseBody } = yield* Effect.tryPromise({
+        // The signal must cover the body too, because the headers arrive first.
+        try: async (signal) => {
+          const response = await this.deps.fetch(
             `${params.apiUrl}/api/v1/rest/rpc/${params.rpcName}`,
             {
               method: "POST",
@@ -21,11 +22,12 @@ export class PostgrestSearchService implements SearchServiceInterface {
               body: JSON.stringify(params.payload),
               signal,
             },
-          ),
-        catch: (error) => error,
-      });
-      const responseBody = yield* Effect.tryPromise({
-        try: () => this.parseResponseBody(response),
+          );
+          return {
+            response,
+            responseBody: await this.parseResponseBody(response),
+          };
+        },
         catch: (error) => error,
       });
 
