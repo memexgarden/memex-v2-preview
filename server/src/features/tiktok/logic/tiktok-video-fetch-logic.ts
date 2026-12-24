@@ -1,14 +1,13 @@
+import { Effect, Result } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SocialPostMediaEntry,
   TiktokContentEntity,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
-import { getTiktokMediaAssetPath } from "../utils/asset-paths";
 import { parseWebVttTranscript } from "../utils/parse-webvtt-transcript";
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils/content/localized-metadata";
-import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type {
   TiktokVideoFetchDeps,
@@ -18,6 +17,8 @@ import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
 } from "@app/common/features/core/utils/social-media/tiktok-media";
+import { attempt, attemptSync } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 type TiktokApiObject = Record<string, unknown>;
@@ -183,9 +184,6 @@ function mapTranscript(
   };
 }
 
-const normalizeContentType = (value: string | null): string =>
-  value?.split(";")[0].trim().toLowerCase() || "image/jpeg";
-
 function hasTranscript(
   transcript: VideoMediaEntry["transcript"] | undefined,
 ): transcript is NonNullable<VideoMediaEntry["transcript"]> {
@@ -245,336 +243,246 @@ export class TiktokVideoFetchLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  private async uploadRemoteAsset(params: {
-    sourceUrl: string;
-    assetPath: string;
-  }): Promise<void> {
-    const asset = await this.deps.services.tiktok.fetchRemoteAsset(
-      params.sourceUrl,
-    );
-    await this.deps.storage.tiktok.uploadImageAsset({
-      assetPath: params.assetPath,
-      bytes: asset.bytes,
-      contentType: asset.contentType,
-    });
-  }
-
-  private async fetchEnglishSubtitleTranscript(
+  private fetchEnglishSubtitleTranscript(
     video: TiktokApiObject,
-  ): Promise<{
-    transcript: VideoMediaEntry["transcript"];
-    error?: Error;
-  }> {
+  ): Effect.Effect<VideoMediaEntry["transcript"], unknown> {
     const subtitleInfos = Array.isArray(video.subtitleInfos)
       ? video.subtitleInfos
       : [];
     const englishSubtitle = subtitleInfos
       .map((subtitle) => asObject(subtitle))
       .find((subtitle) => asString(subtitle?.LanguageCodeName) === "eng-US");
-
     const subtitleUrl =
       asString(englishSubtitle?.Url) ?? asString(englishSubtitle?.url);
-    if (!subtitleUrl) {
-      return {
-        transcript: undefined,
-      };
-    }
+    if (!subtitleUrl) return Effect.succeed(undefined);
 
-    try {
-      const subtitle =
-        await this.deps.services.tiktok.fetchSubtitle(subtitleUrl);
-      const segments = parseWebVttTranscript(subtitle);
-      if (segments.length > 0) {
-        return {
-          transcript: { en: segments },
-        };
-      }
-    } catch (error) {
-      return {
-        transcript: undefined,
-        error: error instanceof Error ? error : new Error(String(error)),
-      };
-    }
-
-    return {
-      transcript: undefined,
-    };
+    return attempt(async () => {
+      const segments = parseWebVttTranscript(
+        await this.deps.services.tiktok.fetchSubtitle(subtitleUrl),
+      );
+      return segments.length > 0 ? { en: segments } : undefined;
+    });
   }
 
-  private async fetchTiktokTranscript(params: {
+  private fetchTiktokTranscript(params: {
     video: TiktokApiObject;
     primaryVideo: Pick<
       VideoMediaEntry,
       "audio_url" | "audio_file" | "original_url"
     >;
     billingUserId?: string | null;
-  }): Promise<VideoMediaEntry["transcript"]> {
+  }): Effect.Effect<VideoMediaEntry["transcript"], unknown> {
+    const { billingUserId, primaryVideo, video } = params;
     const candidateUrls = [
-      params.primaryVideo.audio_url?.trim(),
-      params.primaryVideo.audio_file?.original_url?.trim(),
-      params.primaryVideo.original_url?.trim(),
-    ];
-    const errors: Error[] = [];
-    let insufficientCreditsError: SaveInsufficientCreditsError | null = null;
+      primaryVideo.audio_url?.trim(),
+      primaryVideo.audio_file?.original_url?.trim(),
+      primaryVideo.original_url?.trim(),
+    ].filter((url): url is string => Boolean(url));
 
-    for (const candidateUrl of candidateUrls) {
-      if (!candidateUrl) {
-        continue;
-      }
-
-      try {
-        const transcription = await this.deps.transcribeMediaUrl({
-          url: candidateUrl,
-          billing: params.billingUserId
-            ? {
-                userId: params.billingUserId,
-                action: "tiktok_video_transcription",
-              }
-            : null,
-        });
-        const transcript = mapTranscript(transcription);
-        if (transcript && Object.keys(transcript).length > 0) {
-          return transcript;
-        }
-      } catch (error) {
-        if (error instanceof SaveInsufficientCreditsError) {
+    return Effect.gen({ self: this }, function* () {
+      const failures: unknown[] = [];
+      for (const url of candidateUrls) {
+        const result = yield* Effect.result(
+          attempt(async () =>
+            mapTranscript(
+              await this.deps.transcribeMediaUrl({
+                url,
+                billing: billingUserId
+                  ? {
+                      userId: billingUserId,
+                      action: "tiktok_video_transcription",
+                    }
+                  : null,
+              }),
+            ),
+          ),
+        );
+        if (Result.isFailure(result)) {
+          failures.push(result.failure);
           // Another URL for the same video would fail the same way.
-          insufficientCreditsError = error;
-          break;
+          if (result.failure instanceof SaveInsufficientCreditsError) break;
+        } else if (hasTranscript(result.success)) {
+          return result.success;
         }
-        errors.push(error instanceof Error ? error : new Error(String(error)));
       }
-    }
 
-    const subtitleResult = await this.fetchEnglishSubtitleTranscript(
-      params.video,
-    );
-    if (subtitleResult.transcript) {
-      return subtitleResult.transcript;
-    }
+      const subtitles = yield* Effect.result(
+        this.fetchEnglishSubtitleTranscript(video),
+      );
+      if (Result.isSuccess(subtitles) && subtitles.success) {
+        return subtitles.success;
+      }
 
-    if (insufficientCreditsError) {
-      throw insufficientCreditsError;
-    }
+      const insufficientCredits = failures.find(
+        (error) => error instanceof SaveInsufficientCreditsError,
+      );
+      if (insufficientCredits) return yield* Effect.fail(insufficientCredits);
 
-    if (subtitleResult.error) {
-      errors.push(subtitleResult.error);
-    }
-
-    if (errors.length > 0) {
+      if (Result.isFailure(subtitles)) failures.push(subtitles.failure);
+      if (failures.length === 0) return undefined;
+      const errors = failures.map((error) =>
+        error instanceof Error ? error : new Error(String(error)),
+      );
       const messages = errors
         .map((error) => error.message.trim())
         .filter((message) => message.length > 0);
-      const messageSuffix =
-        messages.length > 0 ? `: ${messages.join("; ")}` : "";
-
-      throw new Error(
-        `Failed to fetch required TikTok transcript${messageSuffix}`,
-        {
-          cause: errors.length === 1 ? errors[0] : new AggregateError(errors),
-        },
+      return yield* Effect.fail(
+        new Error(
+          `Failed to fetch required TikTok transcript${
+            messages.length > 0 ? `: ${messages.join("; ")}` : ""
+          }`,
+          {
+            cause: errors.length === 1 ? errors[0] : new AggregateError(errors),
+          },
+        ),
       );
-    }
-
-    return undefined;
+    });
   }
 
-  async getTiktokVideoCoreData(
+  /** The TikTok enrichment takes a Promise. */
+  getTiktokVideoCoreData(
     videoId: string,
     options: GetTiktokVideoCoreDataOptions = {},
   ): Promise<TiktokContentEntity> {
-    const deps = this.deps;
-    const payload = await deps.services.tiktok.fetchPostDetail(videoId);
-    const itemInfo = asObject(payload);
-    const itemStruct = asObject(asObject(itemInfo?.itemInfo)?.itemStruct);
-    if (!itemStruct) {
-      throw new Error("TikTok API response missing itemStruct");
-    }
+    return runBoundaryEffect(this.readVideoCoreData(videoId, options));
+  }
 
-    const video = asObject(itemStruct.video);
-    if (!video) {
-      throw new Error("TikTok API response missing video payload");
-    }
-    const author = asObject(itemStruct.author);
-    const coverUrl = asString(video.originCover);
-    if (!coverUrl) {
-      throw new Error("TikTok API response missing originCover");
-    }
+  private readVideoCoreData(
+    videoId: string,
+    options: GetTiktokVideoCoreDataOptions,
+  ): Effect.Effect<TiktokContentEntity, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const payload = yield* attempt(async () =>
+        this.deps.services.tiktok.fetchPostDetail(videoId),
+      );
+      const itemInfo = asObject(payload);
+      const itemStruct = asObject(asObject(itemInfo?.itemInfo)?.itemStruct);
+      if (!itemStruct) {
+        return yield* Effect.fail(
+          new Error("TikTok API response missing itemStruct"),
+        );
+      }
 
-    const contentEntityId = await mapSharedContentIdDeterministic({
-      type: "tiktok",
-      externalId: videoId,
-    });
+      const video = asObject(itemStruct.video);
+      if (!video) {
+        return yield* Effect.fail(
+          new Error("TikTok API response missing video payload"),
+        );
+      }
+      const author = asObject(itemStruct.author);
+      const coverUrl = asString(video.originCover);
+      if (!coverUrl) {
+        return yield* Effect.fail(
+          new Error("TikTok API response missing originCover"),
+        );
+      }
 
-    const authorId =
-      asString(author?.id) ?? asString(author?.uniqueId) ?? videoId;
-    const authorUniqueId = asString(author?.uniqueId);
-    const authorKey =
-      asString(author?.key) ??
-      authorUniqueId ??
-      asString(author?.id) ??
-      authorId;
-    const avatarSourceUrl = asString(author?.avatarMedium);
-    const shouldFetchTranscript = options.fetchTranscript ?? true;
-    const shouldUploadCoverAsset = options.uploadCoverAsset ?? true;
-    const existingMedia = normalizeTiktokMediaEntries(options.existingEntity);
-    const existingPrimaryVideo = extractPrimaryTiktokVideoEntry(
-      options.existingEntity,
-    );
-    const existingPrimaryVideoKey = existingPrimaryVideo
-      ? getTiktokMediaEntryKey(existingPrimaryVideo)
-      : null;
-    const remainingMedia = existingMedia.filter((entry) => {
-      const key = getTiktokMediaEntryKey(entry);
-      return key == null || key !== existingPrimaryVideoKey;
-    });
-    const coverAssetId = coverUrl
-      ? (existingPrimaryVideo?.thumbnail?.asset_id ?? contentEntityId)
-      : undefined;
-    const coverUploadPromise =
-      shouldUploadCoverAsset && coverAssetId
-        ? (async () => {
-            const coverAssetPath = getTiktokMediaAssetPath(coverAssetId);
-            const hasStoredCoverAsset =
-              await deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-                deps,
-                assetPath: coverAssetPath,
-              });
+      const contentEntityId = yield* attempt(() =>
+        mapSharedContentIdDeterministic({
+          type: "tiktok",
+          externalId: videoId,
+        }),
+      );
 
-            if (!hasStoredCoverAsset) {
-              await this.uploadRemoteAsset({
-                sourceUrl: coverUrl,
-                assetPath: coverAssetPath,
-              });
-            }
-          })()
-        : Promise.resolve();
+      const authorId =
+        asString(author?.id) ?? asString(author?.uniqueId) ?? videoId;
+      const authorUniqueId = asString(author?.uniqueId);
+      const authorKey =
+        asString(author?.key) ??
+        authorUniqueId ??
+        asString(author?.id) ??
+        authorId;
+      const avatarSourceUrl = asString(author?.avatarMedium);
+      const shouldFetchTranscript = options.fetchTranscript ?? true;
+      const existingMedia = normalizeTiktokMediaEntries(options.existingEntity);
+      const existingPrimaryVideo = extractPrimaryTiktokVideoEntry(
+        options.existingEntity,
+      );
+      const existingPrimaryVideoKey = existingPrimaryVideo
+        ? getTiktokMediaEntryKey(existingPrimaryVideo)
+        : null;
+      const remainingMedia = existingMedia.filter((entry) => {
+        const key = getTiktokMediaEntryKey(entry);
+        return key == null || key !== existingPrimaryVideoKey;
+      });
+      const coverAssetId = coverUrl
+        ? (existingPrimaryVideo?.thumbnail?.asset_id ?? contentEntityId)
+        : undefined;
+      const videoUrl = yield* attemptSync(() =>
+        getTiktokVideoFileUrl({
+          video,
+          existingOriginalUrl: existingPrimaryVideo?.original_url,
+        }),
+      );
+      const audioUrl = getTiktokAudioUrl({ itemStruct, existingPrimaryVideo });
 
-    // A transcript already in object storage is kept by its reference.
-    const existingTranscriptRef = isTranscriptBodyRef(
-      existingPrimaryVideo?.transcript_ref,
-    )
-      ? existingPrimaryVideo?.transcript_ref
-      : undefined;
-    const transcriptPromise = hasTranscript(existingPrimaryVideo?.transcript)
-      ? Promise.resolve(existingPrimaryVideo.transcript)
-      : existingTranscriptRef
-        ? Promise.resolve(undefined)
-        : shouldFetchTranscript
-          ? this.fetchTiktokTranscript({
+      // A transcript already in object storage is kept by its reference.
+      const existingTranscriptRef = isTranscriptBodyRef(
+        existingPrimaryVideo?.transcript_ref,
+      )
+        ? existingPrimaryVideo?.transcript_ref
+        : undefined;
+      const savedTranscript = existingPrimaryVideo?.transcript;
+      const transcript = hasTranscript(savedTranscript)
+        ? savedTranscript
+        : !existingTranscriptRef && shouldFetchTranscript
+          ? yield* this.fetchTiktokTranscript({
               video,
               primaryVideo: {
-                original_url: getTiktokVideoFileUrl({
-                  video,
-                  existingOriginalUrl: existingPrimaryVideo?.original_url,
-                }),
-                audio_url: getTiktokAudioUrl({
-                  itemStruct,
-                  existingPrimaryVideo,
-                }),
+                original_url: videoUrl,
+                audio_url: audioUrl,
                 audio_file: existingPrimaryVideo?.audio_file,
               },
               billingUserId: options.billingUserId,
             })
-          : Promise.resolve(undefined);
+          : undefined;
+      const media: TiktokContentEntity["media"] = [
+        {
+          type: "video",
+          original_url: videoUrl,
+          ...(audioUrl ? { audio_url: audioUrl } : {}),
+          ...(coverAssetId || coverUrl
+            ? {
+                thumbnail: {
+                  type: "image" as const,
+                  ...(coverAssetId ? { asset_id: coverAssetId } : {}),
+                  original_url: coverUrl,
+                  ...(existingPrimaryVideo?.thumbnail?.description
+                    ? {
+                        description: existingPrimaryVideo.thumbnail.description,
+                      }
+                    : {}),
+                },
+              }
+            : {}),
+          ...(transcript ? { transcript } : {}),
+          ...(!transcript && existingTranscriptRef
+            ? { transcript_ref: existingTranscriptRef }
+            : {}),
+        },
+        ...remainingMedia,
+      ];
 
-    const [, transcript] = await Promise.all([
-      coverUploadPromise,
-      transcriptPromise,
-    ]);
-
-    const videoUrl = getTiktokVideoFileUrl({
-      video,
-      existingOriginalUrl: existingPrimaryVideo?.original_url,
+      return {
+        id: contentEntityId,
+        type: "tiktok",
+        external_id: videoId,
+        description:
+          asString(itemStruct.desc) ??
+          options.existingEntity?.description ??
+          "",
+        author: mergeAuthor({
+          currentAuthor: options.existingEntity?.author,
+          authorId,
+          authorKey,
+          authorUniqueId,
+          avatarSourceUrl,
+          author,
+        }),
+        media,
+        created_at: options.existingEntity?.created_at ?? Date.now(),
+        updated_at: Date.now(),
+      };
     });
-    const audioUrl = getTiktokAudioUrl({
-      itemStruct,
-      existingPrimaryVideo,
-    });
-    const media: TiktokContentEntity["media"] = [
-      {
-        type: "video",
-        original_url: videoUrl,
-        ...(audioUrl ? { audio_url: audioUrl } : {}),
-        ...(coverAssetId || coverUrl
-          ? {
-              thumbnail: {
-                type: "image" as const,
-                ...(coverAssetId ? { asset_id: coverAssetId } : {}),
-                original_url: coverUrl,
-                ...(existingPrimaryVideo?.thumbnail?.description
-                  ? {
-                      description: existingPrimaryVideo.thumbnail.description,
-                    }
-                  : {}),
-              },
-            }
-          : {}),
-        ...(transcript ? { transcript } : {}),
-        ...(!transcript && existingTranscriptRef
-          ? { transcript_ref: existingTranscriptRef }
-          : {}),
-      },
-      ...remainingMedia,
-    ];
-
-    return {
-      id: contentEntityId,
-      type: "tiktok",
-      external_id: videoId,
-      description:
-        asString(itemStruct.desc) ?? options.existingEntity?.description ?? "",
-      author: mergeAuthor({
-        currentAuthor: options.existingEntity?.author,
-        authorId,
-        authorKey,
-        authorUniqueId,
-        avatarSourceUrl,
-        author,
-      }),
-      media,
-      created_at: options.existingEntity?.created_at ?? Date.now(),
-      updated_at: Date.now(),
-    };
-  }
-
-  async analyzeSavedTiktokImageAsset(
-    assetId: string,
-  ): Promise<string | undefined> {
-    const deps = this.deps;
-    const storagePath = `images/${getTiktokMediaAssetPath(assetId)}`;
-
-    const analyzeStoredAsset = async (
-      transformedImageError?: unknown,
-    ): Promise<string | undefined> => {
-      let asset: { bytes: Uint8Array; contentType: string };
-      try {
-        asset = await deps.storage.tiktok.downloadImageAsset(storagePath);
-      } catch (error) {
-        throw transformedImageError ?? error;
-      }
-
-      const { content } = await deps.imageAnalysisWorkflow.analyzeImage({
-        bytesBase64: arrayBufferToBase64(asset.bytes),
-        mimeType: normalizeContentType(asset.contentType),
-      });
-      const normalized = content.trim();
-      return normalized.length > 0 ? normalized : undefined;
-    };
-
-    if (deps.isEmulator) {
-      return analyzeStoredAsset();
-    }
-
-    try {
-      return await deps.imageAnalysisWorkflow.analyzeTransformedStorageImage({
-        path: storagePath,
-      });
-    } catch (error) {
-      return analyzeStoredAsset(error);
-    }
-  }
-  async getTiktokVideoData(videoId: string): Promise<TiktokContentEntity> {
-    return this.getTiktokVideoCoreData(videoId);
   }
 }
