@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 import { chmod, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   afterAll,
   afterEach,
@@ -309,9 +309,9 @@ it("keeps the file of a refresh that runs while the user disconnects", async () 
       stopRefresh = () => resume(Effect.die(new Error("Refresh stopped")));
     }),
   );
-  const refreshing = runtime.credentials
-    .refreshConnectionIfNeeded(owner)
-    .catch(() => undefined);
+  const refreshing = runRuntimeEffect(
+    runtime.credentials.refreshIfNeeded(owner),
+  ).catch(() => undefined);
   await vi.waitFor(() => expect(runtime.refresh).toHaveBeenCalled());
   await loseSave(owner);
   await storage.revokeConnection(owner.userId, owner.connectionId);
@@ -376,5 +376,50 @@ it("refreshes the other accounts when one refresh fails unexpectedly", async () 
   expect(output).toHaveBeenCalledWith(
     "[provider-runtime] subscription_keep_alive_failed",
     expect.objectContaining({ reason: "Unexpected answer" }),
+  );
+});
+
+it.each<[string, (runtime: ReturnType<typeof createRuntime>) => void]>([
+  [
+    "its preparation fails",
+    () => {
+      throw new Error("Preparation failed");
+    },
+  ],
+  ["the runtime stops", ({ credentials }) => credentials.shutdown()],
+])("leaves no session home when %s", async (_reason, interrupt) => {
+  const owner = await connectClaude();
+  const runtime = createRuntime();
+
+  await expect(
+    runtime.credentials.acquire({
+      ...owner,
+      prepare: async () => interrupt(runtime),
+    }),
+  ).rejects.toThrow();
+
+  const entries = await readdir(root, { recursive: true });
+  expect(entries.filter((entry) => basename(entry) === "home")).toEqual([]);
+  expect(await remaining(owner)).toEqual([]);
+});
+
+it("reports a session home that it cannot delete", async () => {
+  const owner = await connectClaude();
+  const directory = dirname(dirname(recoveryPath(owner)));
+
+  await expect(
+    createRuntime().credentials.acquire({
+      ...owner,
+      prepare: async () => {
+        await chmod(directory, 0o500);
+        throw new Error("Preparation failed");
+      },
+    }),
+  ).rejects.toThrow("Preparation failed");
+  await chmod(directory, 0o700);
+
+  expect(output).toHaveBeenCalledWith(
+    "[provider-runtime] subscription_credential_home_remove_failed",
+    { connectionId: owner.connectionId, reason: "file_error" },
   );
 });
