@@ -251,7 +251,7 @@ describes the fields and the runner.
   unmounts and row remounts were identical, and one session measured fewer
   rows. Commits, layouts and style recalculations still differ a little between
   runs, and more on a busy machine.
-- The first row must show in 12 seconds. A busy machine, or a network change
+- A step may take 90 seconds. A busy machine, or a network change
   such as a new container or VPN connection, can make a local run invalid.
 - Install Chromium with `pnpm exec playwright install --only-shell chromium`.
   `pnpm run benchmark` measures and compares now. `pnpm run benchmark:update`

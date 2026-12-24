@@ -83,7 +83,8 @@ failure.
 You need macOS or Linux on arm64 or x64, with Node.js 24, `pnpm` 12.29.0,
 `git`, `curl` and `tar`. You do not need an AI subscription, a provider key,
 Xcode, a simulator or a deployed app. A change of the app runs every test.
-Allow up to two hours for that on a computer with four cores or fewer.
+That takes about half an hour on a computer with four cores, and longer on a
+slower one.
 
 - The command compares your branch with the default branch of the `upstream`
   remote, or of `origin` when there is no `upstream`. In a fork, add the Memex
