@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { authenticationAction } from "./authentication-action";
 import type { AuthOperationContext } from "./operation-context";
 
@@ -53,13 +54,21 @@ export function resetPasswordWithToken(
   );
 }
 
-export async function updateAnonymousEmail(
+export function updateAnonymousEmail(
   { auth }: Pick<AccountSecurityServices, "auth">,
   email: string,
-) {
-  const authUser = await auth.getCurrentUser();
-  if (!authUser?.isAnonymous) {
-    throw new Error("Current user is not anonymous");
-  }
-  await auth.updateEmail(email);
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const authUser = yield* Effect.tryPromise({
+      try: () => auth.getCurrentUser(),
+      catch: (error) => error,
+    });
+    if (!authUser?.isAnonymous) {
+      return yield* Effect.fail(new Error("Current user is not anonymous"));
+    }
+    yield* Effect.tryPromise({
+      try: () => auth.updateEmail(email),
+      catch: (error) => error,
+    });
+  });
 }

@@ -110,7 +110,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async initializeUserFn(
     options?: InitializeUserOptions,
   ): Promise<InitializeUserFunctionOutput> {
-    return initializeUser(this.deps.services, options);
+    return Effect.runPromise(initializeUser(this.deps.services, options));
   }
   async refreshIdToken() {
     return this.deps.services.auth.refreshIdToken();
@@ -336,7 +336,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return getCurrentAuthUser(this.operationContext());
   }
   async hydrateCurrentUserProfile(): Promise<UserDoc | null> {
-    return hydrateCurrentUserProfile(this.operationContext());
+    return Effect.runPromise(
+      hydrateCurrentUserProfile(this.operationContext()),
+    );
   }
   async hydrateCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
     return Effect.runPromise(
@@ -357,7 +359,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return this.plugins.currentUser.readStoredUser();
   }
   async getCachedCurrentUser(): Promise<UserDoc | null> {
-    return getCachedCurrentUser(this.plugins);
+    return Effect.runPromise(getCachedCurrentUser(this.plugins));
   }
   async updateCachedCurrentUserSettings(params: {
     userId: string;
@@ -457,7 +459,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     await this.deps.services.auth.updatePassword(password);
   }
   async updateAnonymousEmail(email: string) {
-    await updateAnonymousEmail(this.deps.services, email);
+    await Effect.runPromise(updateAnonymousEmail(this.deps.services, email));
   }
   async convertAnonymousUserWithEmailAndPassword(
     email: string,
