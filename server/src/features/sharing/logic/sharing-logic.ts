@@ -61,10 +61,9 @@ import {
   isSearchContentOutput,
   normalizeSharedSearchDefinition,
 } from "../utils/shared-search-definition";
-import {
-  normalizeInviteEmails,
-  resolvePublicSharedInvite,
-} from "../utils/sharing-utils";
+import type { SharedResourceInviteSender } from "../types";
+import { sendSharedResourceInvites } from "../utils/send-shared-resource-invites";
+import { resolvePublicSharedInvite } from "../utils/sharing-utils";
 import { SharedInviteLookupError } from "../utils/shared-invite-lookup-error";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -77,42 +76,46 @@ export class SharingLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async createSharedLibraryEntryInvite(
+  createSharedLibraryEntryInvite(
     input: CreateSharedLibraryEntryInviteInput,
-  ): Promise<CreateSharedLibraryEntryInviteOutput> {
-    const userId = this.requireUserId();
-    const sharedResourceId = input.sharedResourceId?.trim();
-    if (!sharedResourceId) {
-      throw new Error("Shared resource ID is required");
-    }
+  ): Effect.Effect<CreateSharedLibraryEntryInviteOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* this.currentUserId();
+      const sharedResourceId = input.sharedResourceId?.trim();
+      if (!sharedResourceId) {
+        return yield* Effect.fail(new Error("Shared resource ID is required"));
+      }
 
-    if (input.permission !== "read" && input.permission !== "collaborate") {
-      throw new Error("Invite permission is required");
-    }
-    const role: SharedResourceGrantRole =
-      input.permission === "collaborate" ? "writer" : "viewer";
-    const sharedResource = await runBoundaryEffect(
-      this.deps.storage.sharing.getSharedResourceById(sharedResourceId),
-    );
+      if (input.permission !== "read" && input.permission !== "collaborate") {
+        return yield* Effect.fail(new Error("Invite permission is required"));
+      }
+      const role: SharedResourceGrantRole =
+        input.permission === "collaborate" ? "writer" : "viewer";
+      const { sharing } = this.deps.storage;
+      const sharedResource =
+        yield* sharing.getSharedResourceById(sharedResourceId);
 
-    if (
-      !sharedResource ||
-      sharedResource.owner_user_id !== userId ||
-      sharedResource.resource_type !== "library_entry" ||
-      sharedResource.access_mode !== "granted"
-    ) {
-      throw new Error("Shared library entry invite is not available");
-    }
+      if (
+        !sharedResource ||
+        sharedResource.owner_user_id !== userId ||
+        sharedResource.resource_type !== "library_entry" ||
+        sharedResource.access_mode !== "granted"
+      ) {
+        return yield* Effect.fail(
+          new Error("Shared library entry invite is not available"),
+        );
+      }
 
-    const invite = await this.deps.storage.sharing.createSharedResourceInvite({
-      shared_resource_id: sharedResource.id,
-      invited_by_user_id: userId,
-      invited_email: null,
-      invited_email_normalized: null,
-      role,
+      const invite = yield* sharing.createSharedResourceInvite({
+        shared_resource_id: sharedResource.id,
+        invited_by_user_id: userId,
+        invited_email: null,
+        invited_email_normalized: null,
+        role,
+      });
+
+      return { inviteId: invite.id };
     });
-
-    return { inviteId: invite.id };
   }
 
   async createSharedSearchScope(
@@ -124,7 +127,7 @@ export class SharingLogic extends Logic<
       sharing: this.deps.storage.sharing,
       crypto: this.deps.services.crypto,
       sendSharedResourceInvites: (params) =>
-        this.sendSharedResourceInvites(params),
+        runBoundaryEffect(this.sendSharedResourceInvites(params)),
     });
   }
 
@@ -309,44 +312,12 @@ export class SharingLogic extends Logic<
     });
   }
 
-  async sendSharedResourceInvites(params: {
-    sharedResourceId: string;
-    invitedByUserId: string;
-    granteeEmails?: string[];
-  }): Promise<void> {
-    const normalizedInviteEmails = normalizeInviteEmails(params.granteeEmails);
-
-    if (normalizedInviteEmails.length === 0) {
-      return;
-    }
-
-    const redirectBaseUrl =
-      this.deps.sharingRuntimeWorkflow.getInviteRedirectBaseUrl();
-
-    for (const invitedEmail of normalizedInviteEmails) {
-      const invite = await this.deps.storage.sharing.createSharedResourceInvite(
-        {
-          shared_resource_id: params.sharedResourceId,
-          invited_by_user_id: params.invitedByUserId,
-          invited_email: invitedEmail,
-          invited_email_normalized: invitedEmail,
-        },
-      );
-
-      const emailRedirectTo = `${redirectBaseUrl}/invite?key=${encodeURIComponent(
-        invite.id,
-      )}`;
-
-      try {
-        await this.deps.services.sharingInvites.sendInviteSignInOtp({
-          db: this.deps.db,
-          email: invitedEmail,
-          emailRedirectTo,
-        });
-      } catch {
-        throw new Error("Failed to send share invite");
-      }
-    }
+  sendSharedResourceInvites(
+    params: Parameters<
+      SharedResourceInviteSender["sendSharedResourceInvites"]
+    >[0],
+  ): Effect.Effect<void, unknown> {
+    return sendSharedResourceInvites({ ...params, deps: this.deps });
   }
 
   executeSharedSearch(

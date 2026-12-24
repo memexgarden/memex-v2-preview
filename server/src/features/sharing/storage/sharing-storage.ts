@@ -129,20 +129,16 @@ export class SharingStorage {
     }
   }
 
-  async createSharedResourceInvite(
+  createSharedResourceInvite(
     row: TablesInsert<"shared_resource_invites">,
-  ): Promise<SharedResourceInviteRow> {
-    const { data, error } = await this.deps.db
-      .from("shared_resource_invites")
-      .insert(row)
-      .select("*")
-      .single();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
+  ): Effect.Effect<SharedResourceInviteRow, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db
+        .from("shared_resource_invites")
+        .insert(row)
+        .select("*")
+        .single(),
+    );
   }
 
   getActiveSharedResourceInviteById(

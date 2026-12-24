@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { createInviteRedirectBaseUrlReader } from "../utils/invite-redirect-base-url";
 import { saveContentEntity } from "~/features/page-interactions/logic/save-content-entity-logic";
 import { normalizeInviteEmails } from "~/features/sharing/utils/sharing-utils";
@@ -14,7 +15,9 @@ export function createSharingRuntimeWorkflow({
     publicSharedResourceContributeGrantRole:
       PUBLIC_SHARED_RESOURCE_CONTRIBUTE_GRANT_ROLE,
     sendSharedResourceInvites: ({ deps, ...params }) =>
-      new SharingLogic(deps).sendSharedResourceInvites(params),
+      runBoundaryEffect(
+        new SharingLogic(deps).sendSharedResourceInvites(params),
+      ),
     saveContentEntity,
     searchContentApi,
   };

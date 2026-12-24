@@ -55,7 +55,7 @@ import type { FunctionHandlerDeps } from "../core/handlers/types";
 export interface SharingLogicInterface {
   createSharedLibraryEntryInvite(
     input: CreateSharedLibraryEntryInviteInput,
-  ): Promise<CreateSharedLibraryEntryInviteOutput>;
+  ): Effect.Effect<CreateSharedLibraryEntryInviteOutput, unknown>;
   createSharedSearchScope(
     input: CreateSharedSearchScopeInput,
   ): Promise<CreateSharedSearchScopeOutput>;

@@ -34,7 +34,7 @@ export interface SharingStorageInterface {
   ): Promise<void>;
   createSharedResourceInvite(
     row: TablesInsert<"shared_resource_invites">,
-  ): Promise<SharedResourceInviteRow>;
+  ): Effect.Effect<SharedResourceInviteRow, unknown>;
   getActiveSharedResourceInviteById(
     inviteId: string,
   ): Effect.Effect<SharedResourceInviteRow | null, unknown>;
