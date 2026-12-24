@@ -144,26 +144,6 @@ describe("SearchLogic writes that finish after cleanup", () => {
     },
   );
 
-  it("shows and reports a failed mobile share one time after the page closes", async () => {
-    const importing = deferred();
-    const { logic, errors, shownErrors, settle } = await startMobileShare(
-      {},
-      () => importing.promise,
-    );
-    await logic.initialize();
-    await settle();
-    await logic.cleanup();
-    importing.reject(new Error("Server unavailable"));
-    await settle();
-
-    expect(errors.map((event) => event.options?.context)).toEqual([
-      "search:import-mobile-share",
-    ]);
-    expect(shownErrors).toMatchObject([
-      { errorCategory: "yellow", message: "Server unavailable" },
-    ]);
-  });
-
   it("imports the images of a mobile share after the page closes", async () => {
     const importing = deferred();
     const onImportSharedImages = vi.fn(async () => undefined);

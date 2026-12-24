@@ -143,23 +143,43 @@ it("keeps and reports a failed URL whose retry fails after the page closes", asy
   expect(rows).toEqual([{ url: pageUrl }]);
 }, 30_000);
 
-it("does not show a failed mobile share to the next account", async () => {
-  const {
-    logic,
-    cloud,
-    globalLogic,
-    second,
-    secondUser,
-    switchTo,
-    reportsOf,
-    shownErrors,
-  } = await setupSearchApp({ entitlements: buildTestEntitlements() });
+/** A search page with a mobile share in its address. */
+async function openMobileShare() {
+  const app = await setupSearchApp({ entitlements: buildTestEntitlements() });
   window.history.replaceState(
     null,
     "",
     `/?dataUrl=${encodeURIComponent(pageUrl)}`,
   );
-  const saves = holdCloudCalls(cloud, "save-content-entity");
+  return { ...app, saves: holdCloudCalls(app.cloud, "save-content-entity") };
+}
+
+it("shows and reports a mobile share that fails after the page closes one time", async () => {
+  const { logic, saves, reportsOf, shownErrors } = await openMobileShare();
+  await logic.initialize();
+  const { reply } = await saves.next();
+  await logic.cleanup();
+  reply.reject(new Error("Server unavailable"));
+
+  await expect
+    .poll(() => reportsOf("import-mobile-share"))
+    .toEqual(["search:import-mobile-share"]);
+  expect(shownErrors).toMatchObject([
+    { errorCategory: "yellow", message: "Server unavailable" },
+  ]);
+}, 30_000);
+
+it("does not show a failed mobile share to the next account", async () => {
+  const {
+    logic,
+    globalLogic,
+    second,
+    secondUser,
+    switchTo,
+    saves,
+    reportsOf,
+    shownErrors,
+  } = await openMobileShare();
   await logic.initialize();
   const { reply } = await saves.next();
   await switchTo(second);
