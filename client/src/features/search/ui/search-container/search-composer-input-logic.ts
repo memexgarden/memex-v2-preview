@@ -26,22 +26,10 @@ export class SearchComposerInputLogic extends Logic<
   }
 
   handleKeyDown = (event: KeyboardEvent): SearchComposerKeyDownResult => {
-    const signal = this.signal;
     const handled = this.currentInputs.onKeyDown(event);
     event.stopPropagation();
     event.stopImmediatePropagation();
-    if (event.key !== "ArrowDown") {
-      return handled;
-    }
-    if (handled instanceof Promise) {
-      return handled.then((result) => {
-        if (!signal.aborted && result === true) {
-          this.blurActiveComposerElement();
-        }
-        return result;
-      });
-    }
-    if (handled === true) {
+    if (event.key === "ArrowDown" && handled === true) {
       this.blurActiveComposerElement();
     }
     return handled;
