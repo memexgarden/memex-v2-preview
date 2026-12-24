@@ -1,14 +1,20 @@
+import { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
 
-export async function emojiDataProxy(
+export function emojiDataProxy(
   _payload: unknown,
   deps: FunctionHandlerDeps,
-): Promise<Response> {
-  const emojiData = await deps.emojiDataWorkflow.createLogic(deps);
-  return emojiData.proxy(deps.request);
+): Effect.Effect<Response, unknown> {
+  return Effect.gen(function* () {
+    const emojiData = yield* Effect.tryPromise({
+      try: () => deps.emojiDataWorkflow.createLogic(deps),
+      catch: (error) => error,
+    });
+    return yield* emojiData.proxy(deps.request);
+  });
 }
 
 export const emojiDataProxyOptions: FunctionHandlerOptions = {

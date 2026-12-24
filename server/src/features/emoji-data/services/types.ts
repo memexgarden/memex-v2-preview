@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export interface EmojiDataServiceInterface {
   fetchEmojiData(params: {
     locale: string;
@@ -5,5 +7,5 @@ export interface EmojiDataServiceInterface {
     method: "GET" | "HEAD";
     ifNoneMatch: string | null;
     ifModifiedSince: string | null;
-  }): Promise<Response>;
+  }): Effect.Effect<Response, unknown>;
 }

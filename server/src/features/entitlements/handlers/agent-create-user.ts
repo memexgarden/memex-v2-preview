@@ -3,6 +3,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import { AGENT_CREATE_USER_RECOVERY_HINT } from "../logic/agent-create-user-logic";
 
 function constantTimeEquals(
@@ -39,7 +40,7 @@ export async function agentCreateUser(
     }) as never;
   }
 
-  const result = await logic.create(payload);
+  const result = await runHandlerEffect(logic.create(payload));
   if ("existingUserEmail" in result) {
     return new Response(
       JSON.stringify({

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   UpdateUserProfileInput,
   UpdateUserProfileOutput,
@@ -11,10 +12,10 @@ export const updateUserProfileOptions: FunctionHandlerOptions = {
   requiresAuth: true,
 };
 
-export async function updateUserProfile(
+export function updateUserProfile(
   input: UpdateUserProfileInput,
   deps: FunctionHandlerDeps,
-): Promise<UpdateUserProfileOutput> {
+): Effect.Effect<UpdateUserProfileOutput, unknown> {
   return deps.usersWorkflow.updateUserProfile.execute({
     input,
     userId: deps.userId,

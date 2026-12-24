@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   ClaimSharedResourceInviteInput,
   ClaimSharedResourceInviteOutput,
@@ -93,19 +94,19 @@ export interface SharingLogicInterface {
   ): Promise<GetSharedSearchScopeOutput>;
   listSharedSearchLinks(
     input: ListSharedSearchLinksInput,
-  ): Promise<ListSharedSearchLinksOutput>;
+  ): Effect.Effect<ListSharedSearchLinksOutput, unknown>;
   listSharedResourceGrants(
     input: ListSharedResourceGrantsInput,
-  ): Promise<ListSharedResourceGrantsOutput>;
+  ): Effect.Effect<ListSharedResourceGrantsOutput, unknown>;
   listSharedLibraryEntryLinks(
     input: ListSharedLibraryEntryLinksInput,
-  ): Promise<ListSharedLibraryEntryLinksOutput>;
+  ): Effect.Effect<ListSharedLibraryEntryLinksOutput, unknown>;
   listVisitedSharedSearchLinks(
     input: ListVisitedSharedSearchLinksInput,
-  ): Promise<ListVisitedSharedSearchLinksOutput>;
+  ): Effect.Effect<ListVisitedSharedSearchLinksOutput, unknown>;
   listSharedNoteSourcesForContent(
     input: ListSharedNoteSourcesForContentInput,
-  ): Promise<ListSharedNoteSourcesForContentOutput>;
+  ): Effect.Effect<ListSharedNoteSourcesForContentOutput, unknown>;
   resolveSharedInvite(
     input: ResolveSharedInviteInput,
   ): Promise<ResolveSharedInviteOutput>;

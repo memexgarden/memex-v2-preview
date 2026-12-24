@@ -41,7 +41,7 @@ it("keeps the legacy lookup results when PostgREST rejects a non-UUID account or
     .soft(pages.getTagEntities([user.id], { user_id: invalidId }))
     .resolves.toEqual([]);
   await expect
-    .soft(chat.getThreadReferences(user.id, invalidId))
+    .soft(Effect.runPromise(chat.getThreadReferences(user.id, invalidId)))
     .resolves.toBeNull();
 });
 
