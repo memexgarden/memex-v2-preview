@@ -139,6 +139,12 @@ describe("AI provider values", () => {
     ).toEqual({ provider: "claude", destination: "web" });
     expect(
       normalizeExternalAgentLaunchPreference({
+        provider: "openrouter",
+        destination: "web",
+      }),
+    ).toEqual({ provider: "openrouter", destination: "web" });
+    expect(
+      normalizeExternalAgentLaunchPreference({
         provider: "claude",
         destination: "phone",
       }),

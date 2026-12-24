@@ -14,7 +14,7 @@ import type {
 } from "@/features/external-agent-handoff/types";
 import { buildPostViewFilterScopeExpression } from "./filter-scope-expression";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
+import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 
 /** What the external agent handoff reads and changes in the SearchLogic. */
 export interface SearchExternalAgentContext extends Pick<
@@ -31,19 +31,60 @@ export interface SearchExternalAgentContext extends Pick<
 
 /** Hands the search scope or selected items to an external agent, the composer or the AI chat. */
 export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
+  const getConnectedProviders = () =>
+    new Set(
+      (
+        ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config
+          .aiProviderConnections ?? []
+      )
+        .filter((connection) => connection.status === "connected")
+        .map((connection) => connection.provider),
+    );
+
+  /**
+   * Where Ask and Add to AI go: the provider chosen in the settings, else the
+   * one that is connected. "openrouter-key" when OpenRouter is chosen but has
+   * no working key, null when the user has to choose first.
+   */
+  const resolveAgentTarget = ():
+    ExternalAgentLaunchTarget | "memex-chat" | "openrouter-key" | null => {
+    const preference =
+      ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config
+        .externalAgentLaunchPreference;
+    const memexChat = ctx.getInputs().onRequestModeChange ? "memex-chat" : null;
+    const connected = getConnectedProviders();
+    if (preference) {
+      const { provider, destination } = preference;
+      if (provider !== "openrouter") return { provider, destination };
+      return memexChat && !connected.has("openrouter")
+        ? "openrouter-key"
+        : memexChat;
+    }
+    const external = (["codex", "claude"] as const).filter((provider) =>
+      connected.has(provider),
+    );
+    if (external.length === 1)
+      return { provider: external[0]!, destination: "web" };
+    return connected.has("grok") || connected.has("openrouter")
+      ? memexChat
+      : null;
+  };
+
+  /** Does the request where the settings say, or opens the agent setup. */
   const openConfiguredExternalAgent = async (params: {
     prompt: string;
     actionLabel: string;
-    target?: ExternalAgentLaunchTarget;
     openInMemexChat: () => void;
   }): Promise<boolean> => {
     if (ctx.getSignal().aborted || ctx.runtime.pendingExternalAgentRequest)
       return false;
 
-    const target: ExternalAgentLaunchTarget | null | undefined =
-      params.target ??
-      ctx.deps.globalLogic.plugins.settings.state.settings?.aiChat.config
-        .externalAgentLaunchPreference;
+    const target = resolveAgentTarget();
+    if (target === "memex-chat" || target === "openrouter-key") {
+      if (target === "memex-chat") params.openInMemexChat();
+      else connectOpenRouter(params.openInMemexChat);
+      return false;
+    }
     const request = {
       prompt: params.prompt,
       actionLabel: params.actionLabel,
@@ -307,54 +348,14 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
         return false;
       }
     }
-    const openInMemexChat = () =>
-      ctx.getInputs().onRequestModeChange?.({
-        nextMode: "ask",
-        query: ctx.getState().draftQuery,
-      });
-    const connections: AiProviderConnectionSummary[] =
-      aiChatConfig?.aiProviderConnections ?? [];
-    const connectedProviders = new Set(
-      connections
-        .filter((connection) => connection.status === "connected")
-        .map((connection) => connection.provider),
-    );
-    const connectedExternalProviders = [...connectedProviders].filter(
-      (provider): provider is "codex" | "claude" =>
-        provider === "codex" || provider === "claude",
-    );
-    const target =
-      configuredTarget ??
-      (connectedExternalProviders.length === 1
-        ? {
-            provider: connectedExternalProviders[0],
-            destination: "web" as const,
-          }
-        : null);
-
-    if (target) {
-      return openConfiguredExternalAgent({
-        prompt: buildMemexAskHandoffPrompt(getMemexAskSearchScope()),
-        actionLabel: "Ask",
-        target,
-        openInMemexChat,
-      });
-    }
-
-    if (
-      (connectedProviders.has("grok") ||
-        connectedProviders.has("openrouter")) &&
-      ctx.getInputs().onRequestModeChange
-    ) {
-      if (signal.aborted) return false;
-      openInMemexChat();
-      return false;
-    }
-
     return openConfiguredExternalAgent({
       prompt: buildMemexAskHandoffPrompt(getMemexAskSearchScope()),
       actionLabel: "Ask",
-      openInMemexChat,
+      openInMemexChat: () =>
+        ctx.getInputs().onRequestModeChange?.({
+          nextMode: "ask",
+          query: ctx.getState().draftQuery,
+        }),
     });
   };
 
@@ -403,34 +404,55 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
 
   /**
    * Does the pending request in Memex's own AI chat, after an OpenRouter key
-   * is connected: OpenRouter has no app that a request can go to.
+   * is connected: OpenRouter has no app that a request can go to. The choice
+   * is saved, as for the other agents, so the setup does not ask again.
    */
   const continueRequestWithOpenRouter = (): void => {
     const request = ctx.runtime.pendingExternalAgentRequest;
     closeExternalAgentConnectionGate();
     if (!request) return;
-    const { globalLogic } = ctx.deps;
     const continueRequest = () => {
-      if (request.userId === globalLogic.state.user?.id) {
-        request.openInMemexChat();
-      }
+      if (request.userId !== ctx.deps.globalLogic.state.user?.id) return;
+      saveOpenRouterAsDefault();
+      request.openInMemexChat();
     };
-    const isConnected =
-      globalLogic.plugins.settings.state.settings?.aiChat.config.aiProviderConnections.some(
-        (connection) =>
-          connection.provider === "openrouter" &&
-          connection.status === "connected",
-      );
-    if (isConnected) {
-      continueRequest();
-      return;
-    }
+    if (getConnectedProviders().has("openrouter")) continueRequest();
+    else connectOpenRouter(continueRequest);
+  };
+
+  const saveOpenRouterAsDefault = (): void => {
+    void ctx.deps.globalLogic.plugins.settings
+      .updateSettingConfig(SETTINGS_CONFIG.aiChat.id, {
+        externalAgentLaunchPreference: {
+          provider: "openrouter",
+          destination: "web",
+        },
+      })
+      .catch((error: unknown) => {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user chose this default, so a failed save is reported also when the page has closed.
+        ctx.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "search-openrouter-default-save-failed",
+            errorClass: "yellow",
+          },
+        });
+      });
+  };
+
+  /** Asks for an OpenRouter key; the same user goes on when it is saved. */
+  const connectOpenRouter = (onConnected: () => void): void => {
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
     globalLogic.showFullScreenOverlay(
       "ai-provider-connection-required",
       {
         provider: "openrouter",
         subtitle: "Add an API key to use OpenRouter models in Memex's chat.",
-        onConnected: continueRequest,
+        onConnected: () => {
+          if (userId === globalLogic.state.user?.id) onConnected();
+        },
       },
       "document-body",
       false,

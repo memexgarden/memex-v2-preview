@@ -10,6 +10,7 @@ import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { PhoneDashboardPageObject } from "../../page-objects/phone-dashboard-page-object.ts";
 import { BottomSheetPageObject } from "../../page-objects/bottom-sheet-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
+import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 import { ProviderKeyDialogPageObject } from "../../page-objects/provider-key-dialog-page-object.ts";
 
 const ASK_URL = /\/dashboard\/ask(?:[?#].*)?$/;
@@ -118,6 +119,7 @@ test("OpenRouter in agent setup adds the item of Add to AI to Memex's own chat",
   browser,
   screen,
   accounts,
+  evidence,
 }) => {
   const account = await accounts.create();
   const [page] = await savePages(account, [
@@ -136,4 +138,10 @@ test("OpenRouter in agent setup adds the item of Add to AI to Memex's own chat",
 
   await expect(browser).toHaveURL(ASK_URL, { timeout: 30_000 });
   await expect(ask.referenceChips).toHaveCount(1);
+
+  // The choice is the default in the settings from now on.
+  const settings = new SettingsAiPageObject(app, screen);
+  await settings.goto();
+  await expect(settings.askButtonProviderSelect).toContainText("OpenRouter");
+  await evidence.capture("ask-default", settings.askButtonProviderSelect);
 });

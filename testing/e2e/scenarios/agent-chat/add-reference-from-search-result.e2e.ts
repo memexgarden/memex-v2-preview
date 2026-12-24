@@ -14,12 +14,12 @@ import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object
 // A real public page; its title comes from the saved live page.
 const TARDIGRADE = "https://en.wikipedia.org/wiki/Tardigrade";
 
-// On a desktop dashboard "Add to AI" hands the item to an outside agent
-// (search-container logic addContentIdsToAi). It goes to Memex's own Ask
-// composer on the phone dashboard (mobile-web scenarios) and when the user
-// picks OpenRouter in the setup (dashboard/external-agent-handoff.e2e.ts).
+// On a desktop dashboard "Add to AI" follows the Ask button setting, else the
+// connected provider (search-container logic resolveAgentTarget). OpenRouter
+// has no app of its own, so the item goes to Memex's own Ask composer. The
+// agent setup without a provider is in dashboard/external-agent-handoff.e2e.ts.
 describe("add a search result to AI on the desktop dashboard", () => {
-  test("offers to set up an outside agent, even with Ask connected", async ({
+  test("adds the item to Memex's chat without asking when OpenRouter is connected", async ({
     app,
     browser,
     screen,
@@ -39,8 +39,9 @@ describe("add a search result to AI on the desktop dashboard", () => {
 
     await library.chooseCardAction(tardigrade!.title!, "Add to AI");
 
-    await expect(ask.askSetupDialog).toBeVisible();
-    await expect(ask.referenceChips).toHaveCount(0);
+    await expect(browser).toHaveURL(/\/dashboard\/ask(?:[?#].*)?$/);
+    await expect(ask.referenceChips).toHaveCount(1);
+    await expect(ask.askSetupDialog).toBeHidden();
     expect(await readChatThreads(account)).toEqual([]);
   });
 });
