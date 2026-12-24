@@ -141,6 +141,23 @@ describe("ProviderConnectionGateLogic when the gate closes", () => {
     ]);
   });
 
+  it("reports a cancellation that fails after the gate closed", async () => {
+    const test = await setup();
+    const cancellation = Promise.withResolvers<void>();
+    test.aiExecutions.cancelSubscription.mockReturnValue(cancellation.promise);
+    test.logic.chooseSubscription("claude");
+    test.started.resolve(CEREMONY);
+    await flush();
+    test.logic.resetConnection();
+    await test.logic.cleanup();
+    cancellation.reject(new Error("Cancel refused"));
+    await flush();
+
+    expect(test.reportedContexts).toEqual([
+      "provider-connection-gate:cancel-subscription",
+    ]);
+  });
+
   it("reports a failed authorization code after the gate closed", async () => {
     const test = await setup();
     test.logic.chooseSubscription("claude");

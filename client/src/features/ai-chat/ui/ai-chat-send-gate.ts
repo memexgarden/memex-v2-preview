@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { hasCachedConnectedAIProvider } from "@/features/ai-runtime/types";
+import { reportChatError } from "./ai-chat-error-report";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { isDebugAskAIEnabled } from "./ai-chat-view-source";
 
@@ -111,13 +112,9 @@ export function canSendMessageEffect(
     }
     if (providerCheck.status === "error") {
       if (!providerCheck.alreadyCaptured) {
-        ctx.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error: providerCheck.error,
-          options: {
-            context: "AI chat provider connection check failed",
-            errorClass: "red",
-          },
+        reportChatError(ctx, providerCheck.error, {
+          context: "AI chat provider connection check failed",
+          errorClass: "red",
         });
       }
       ctx.setState({

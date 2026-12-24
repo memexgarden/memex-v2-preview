@@ -340,7 +340,6 @@ export function setSelectedModelId(
   });
 }
 
-/** Selects a model of a connected provider account or of OpenRouter. */
 function selectNativeModel(
   ctx: AIChatModelPreferencesContext,
   {

@@ -142,12 +142,13 @@ export class ProviderConnectionGateLogic extends Logic<
         (id) => !attempted.has(id),
       )
     ) {
-      // The close itself cancels the sign-in, and executeTask starts no Effect
-      // of a closed Logic.
-      await this.executeTask("cancelSubscription", () =>
-        Effect.runPromise(this.cancelPendingSubscriptions(attempted)),
-      );
-      if (this.signal.aborted) return;
+      const cancellation = this.cancelPendingSubscriptions(attempted);
+      if (this.signal.aborted) {
+        // The close itself cancels the sign-in, but a closed Logic starts no task.
+        await Effect.runPromise(Effect.ignore(cancellation));
+        return;
+      }
+      await this.executeTask("cancelSubscription", () => cancellation);
     }
   }
 
@@ -179,7 +180,7 @@ export class ProviderConnectionGateLogic extends Logic<
           new Error("Could not cancel the previous subscription sign-in."),
         );
       }
-    });
+    }).pipe(Effect.uninterruptible);
   }
 
   resetConnection = (): void => {

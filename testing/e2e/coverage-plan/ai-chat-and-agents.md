@@ -331,7 +331,7 @@ Stability: unstable in details (connector modal rebuilt d4df64e01, phone sheet 7
 - Intent: fix a provider that stopped working.
 - Entry point(s): chat error → reconnect (`requestProviderReconnect`); overlay `ai-provider-connection-required` mode `connection-failed`; auto-tagging also opens it (`features/auto-tagging/ui/logic.ts`).
 - Starting state: connection with `status='reauthentication_required'` (fixture state).
-- Acceptance: overlay names the provider; after reconnecting with a valid key the chat retries/refreshes (`handleProviderReconnected`) and the row is `connected`.
+- Acceptance: overlay names the provider; after reconnecting with a valid key the chat retries/refreshes (`refreshProviderAccess`) and the row is `connected`.
 - Layer: black-box E2E (web).
 - Real data needed: real key.
 - Blockers: key.
