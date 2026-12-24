@@ -34,12 +34,17 @@ function externalTab(): Window {
 async function setup() {
   const settingsWrite = Promise.withResolvers<void>();
   const settingsReads: AbortSignal[] = [];
+  let signedInUser = buildTestUser();
   const { rpcClient, calls } = setupLazyRpcHarness();
   const { globalLogic, bgModules, services, capturedErrors } =
     await setupGlobalUILogicTest({
-      initialUser: buildTestUser(),
+      initialUser: signedInUser,
       remote: {
+        auth: {
+          getCurrentAuthUser: async () => ({ uid: signedInUser.id }),
+        },
         settings: {
+          getSettings: async () => signedInUser.settings,
           updateSettings: async (settings: unknown) => {
             await settingsWrite.promise;
             return settings;
@@ -149,8 +154,10 @@ async function setup() {
     startSignIn,
     showUserCode,
     openWebApp,
-    changeAccount: () =>
-      globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" })),
+    changeAccount: () => {
+      signedInUser = buildTestUser({ id: "user-2" });
+      globalLogic.acceptAuthenticatedUser(signedInUser);
+    },
   };
 }
 
