@@ -28,7 +28,6 @@ export async function openInSilentPhoneApp(browser: Browser) {
     });
   });
   return {
-    /** How many times the page asked the phone app to restore a purchase. */
     restoreRequests: () =>
       browser.evaluate(
         () =>

@@ -237,7 +237,6 @@ export class SettingsPageObject {
     return this.buttonNamed("Restore purchase", "Plan");
   }
 
-  /** The same button while a restore runs. */
   get restoringPurchaseButton(): Locator {
     return this.buttonNamed("Restoring...", "Plan");
   }
