@@ -65,8 +65,14 @@ export async function openIsolatedDatabase() {
     );
     return userId;
   };
+  const db = connect();
+  // The first write and the first read take seconds on a slow machine. Here
+  // they count toward the time limit of the setup, not of the first test.
+  await createUser();
+  const { error } = await db.from("ai_runtime_connections").select("id");
+  if (error) throw new Error(error.message);
   return {
-    db: connect(),
+    db,
     connect,
     answer,
     query,
