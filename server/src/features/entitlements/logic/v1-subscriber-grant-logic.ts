@@ -44,10 +44,9 @@ export class V1SubscriberGrantLogic extends Logic<
         if (stripe.isConfigured?.() === false) {
           return { status: "not_eligible" };
         }
-        const hasStripeCustomer = yield* Effect.tryPromise({
-          try: () => stripe.hasCustomerWithEmail(params.email),
-          catch: (error) => error,
-        });
+        const hasStripeCustomer = yield* stripe.hasCustomerWithEmail(
+          params.email,
+        );
         if (!hasStripeCustomer) {
           return { status: "not_eligible" };
         }

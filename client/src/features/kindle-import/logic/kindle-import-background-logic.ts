@@ -32,12 +32,9 @@ import {
   isKindleReauthError,
   isKindleReauthMessage,
 } from "../utils/kindle-annotation-helpers";
-import { mergeFetchedBooksWithNotebookDomBooks } from "../utils/kindle-book-save-inputs";
 import type { ExtractedKindlePayload } from "../utils/kindle-library-parsing";
-import {
-  fetchKindlePayload,
-  fetchLegacyDirectPayload,
-} from "../utils/kindle-payload-fetch";
+import { fetchPayloadForNotebookDom } from "../utils/kindle-notebook-dom-payload";
+import { fetchKindlePayload } from "../utils/kindle-payload-fetch";
 import { saveKindlePayload } from "../utils/kindle-payload-save";
 import {
   createCommandBridgeMessageListener,
@@ -445,7 +442,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     loadPayload: (params: {
       marketplaceDomain: string;
       since?: string | null;
-    }) => Promise<ExtractedKindlePayload>;
+    }) => Effect.Effect<ExtractedKindlePayload, unknown>;
   }): Promise<KindleImportBackgroundState> {
     if (this.state.isSyncing) {
       return this.state as KindleImportBackgroundState;
@@ -476,9 +473,10 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
       this.setState({ settings: runningSettings });
       this.emitState();
 
-      const payload = yield* request(() =>
-        params.loadPayload({ marketplaceDomain, since: deltaSince }),
-      );
+      const payload = yield* params.loadPayload({
+        marketplaceDomain,
+        since: deltaSince,
+      });
       const payloadToSave =
         syncMode === "delta"
           ? filterPayloadForDelta({ payload, since: deltaSince })
@@ -613,29 +611,11 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
   ): Promise<KindleImportBackgroundState> {
     return this.runSync({
       input,
-      loadPayload: async ({ marketplaceDomain }) => {
-        const directPayload = await fetchLegacyDirectPayload(
-          this.getPayloadFetchDeps(),
+      loadPayload: ({ marketplaceDomain }) =>
+        fetchPayloadForNotebookDom(this.getPayloadFetchDeps(), {
           marketplaceDomain,
-        );
-        if (directPayload.loggedOut) {
-          throw new Error("Kindle session needs reauthentication");
-        }
-        if (input.payload.annotations.length === 0) {
-          this.deps.services.logger.warn(
-            "Kindle Notebook DOM scrape returned no annotations",
-            { bookCount: input.payload.books.length },
-          );
-        }
-        return {
-          books: mergeFetchedBooksWithNotebookDomBooks({
-            fetchedBooks: directPayload.books,
-            notebookBooks: input.payload.books,
-          }),
-          annotations: input.payload.annotations,
-          diagnostics: input.payload.diagnostics,
-        };
-      },
+          payload: input.payload,
+        }),
     });
   }
 }

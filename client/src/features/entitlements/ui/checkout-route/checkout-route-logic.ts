@@ -37,17 +37,10 @@ export class CheckoutRouteLogic extends Logic<Deps, State> {
 
   startCheckout = async (): Promise<void> => {
     const { signal } = this;
-    await this.executeTask("checkout", () =>
-      this.openCheckout(signal).pipe(
-        Effect.tapError((error) =>
-          Effect.sync(() => this.reportCheckoutFailure(error)),
-        ),
-        // Rule W: a submitted checkout and its failure report finish also when the page closes.
-        Effect.uninterruptible,
-      ),
-    );
+    await this.executeTask("checkout", () => this.openCheckout(signal));
   };
 
+  // Rule W: a submitted checkout and its failure report finish also when the page closes.
   private openCheckout(signal: AbortSignal): Effect.Effect<void, unknown> {
     const { auth, entitlements } = this.deps.bgModules;
     const { search } = this.currentInputs;
@@ -98,7 +91,12 @@ export class CheckoutRouteLogic extends Logic<Deps, State> {
       }
       if (signal.aborted) return;
       yield* openPage(result.checkoutUrl);
-    });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => this.reportCheckoutFailure(error)),
+      ),
+      Effect.uninterruptible,
+    );
   }
 
   private reportCheckoutFailure(error: unknown): void {

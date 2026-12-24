@@ -246,12 +246,23 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     );
   };
 
+  /** Tells later if the window still shows a write that starts now. */
+  const watchShareModal = (): (() => boolean) => {
+    const signal = ctx.getSignal();
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return () =>
+      !signal.aborted &&
+      globalLogic.state.user?.id === userId &&
+      ctx.getState().isShareModalOpen;
+  };
+
   /** Asks for a confirmation. A confirmed revoke finishes after a close. */
   const revokeSharedSearchLink = (
     link: SharedSearchLinkListItem,
   ): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
-      const signal = ctx.getSignal();
+      const isShownInline = watchShareModal();
       const { globalLogic } = ctx.deps;
       const userId = globalLogic.state.user?.id;
       const isSameAccount = () => globalLogic.state.user?.id === userId;
@@ -277,8 +288,6 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
         deletingSharedResourceId: link.sharedResourceId,
         sharedLinksLoadError: null,
       });
-      const isShownInline = () =>
-        !signal.aborted && isSameAccount() && ctx.getState().isShareModalOpen;
       const revoked = yield* searchWrite({
         deps: ctx.deps,
         context: "search:revoke-shared-link-failed",
@@ -315,29 +324,51 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
   ): Promise<void> =>
     runSearch(revokeSharedSearchLink(link), ctx.getSignal(), undefined);
 
-  const updateExistingSharedSearchLink = async (params: {
+  /** A failure also goes to the window of the save, which shows it at the link. */
+  const updateExistingSharedSearchLink = ({
+    link,
+    title,
+    description,
+    isShownInline,
+  }: {
     link: SharedSearchLinkListItem;
     title?: string;
     description?: string;
-  }) => {
-    await ctx.deps.bgModules.search.updateSharedSearchLinkMetadata({
-      sharedResourceId: params.link.sharedResourceId,
-      title: params.title,
-      description: params.description,
-    });
-
-    ctx.setState({
-      sharedLinks: ctx.getState().sharedLinks.map((link) =>
-        link.sharedResourceId === params.link.sharedResourceId
-          ? {
-              ...link,
-              title: params.title?.trim() || undefined,
-              description: params.description?.trim() || undefined,
-            }
-          : link,
+    isShownInline: () => boolean;
+  }): Effect.Effect<void, unknown> =>
+    Effect.suspend(() => {
+      const isModalShown = watchShareModal();
+      return searchWrite({
+        deps: ctx.deps,
+        context: "search:update-shared-link-failed",
+        message: "Could not save the text of the shared link.",
+        isShownInline: () => isModalShown() && isShownInline(),
+        write: Effect.tryPromise({
+          try: () =>
+            ctx.deps.bgModules.search.updateSharedSearchLinkMetadata({
+              sharedResourceId: link.sharedResourceId,
+              title,
+              description,
+            }),
+          catch: (error) => error,
+        }),
+      });
+    }).pipe(
+      Effect.flatMap(Effect.fromResult),
+      Effect.map(() =>
+        ctx.setState({
+          sharedLinks: ctx.getState().sharedLinks.map((current) =>
+            current.sharedResourceId === link.sharedResourceId
+              ? {
+                  ...current,
+                  title: title?.trim() || undefined,
+                  description: description?.trim() || undefined,
+                }
+              : current,
+          ),
+        }),
       ),
-    });
-  };
+    );
 
   const loadVisitedSharedSearchLinks = async () => {
     const signal = ctx.getSignal();
@@ -354,6 +385,7 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
 
   const fetchVisitedSharedSearchLinks = (): Effect.Effect<void, Error> =>
     Effect.gen(function* () {
+      const signal = ctx.getSignal();
       const { globalLogic, bgModules } = ctx.deps;
       if (ctx.getInputs().globalState.hasAuthSession !== true) {
         ctx.setState({ visitedSharedLinks: [] });
@@ -362,10 +394,14 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
       }
 
       const { links } = yield* readForCurrentUser(
-        (signal) =>
-          bgModules.search.listVisitedSharedSearchLinks({}, { signal }),
+        (readSignal) =>
+          bgModules.search.listVisitedSharedSearchLinks(
+            {},
+            { signal: readSignal },
+          ),
         "Failed to load visited shared links",
       );
+      if (signal.aborted) return;
       ctx.setState({ visitedSharedLinks: links });
       globalLogic.setVisitedSharedLinks(links);
     });

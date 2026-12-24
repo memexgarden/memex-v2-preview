@@ -1,6 +1,8 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { ProviderRuntimeLogicProps } from "../../core/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type {
   AiIqCatalog,
   AiRuntimeConnection,
@@ -27,7 +29,11 @@ type CatalogSnapshot = {
 interface ModelCatalogRefreshDeps extends ProviderRuntimeLogicProps<
   "aiRuntime" | "providerModelCatalog"
 > {
-  discover: (account: Account) => Promise<AiRuntimeModel[]>;
+  /** The signal aborts when the runtime shuts down. */
+  discover: (
+    account: Account,
+    signal: AbortSignal,
+  ) => Effect.Effect<AiRuntimeModel[], unknown>;
 }
 
 /**
@@ -56,7 +62,14 @@ export class ModelCatalogRefreshLogic extends Logic<
   }
 
   stop(): void {
-    this.abort.abort();
+    this.abort.abort(new Error("Provider runtime is shutting down"));
+  }
+
+  /** Waits until each discovery released its process, home and credential. */
+  awaitDiscoveries(): Effect.Effect<void> {
+    return Effect.promise(() => Promise.allSettled(this.pending.values())).pipe(
+      Effect.asVoid,
+    );
   }
 
   hasActiveWork(): boolean {
@@ -201,7 +214,7 @@ export class ModelCatalogRefreshLogic extends Logic<
     const existing = this.pending.get(account.connectionId);
     if (existing) return existing;
     const operation = this.queue
-      .then(() => this.discoverAndStore(account, force))
+      .then(() => runRuntimeEffect(this.discoverAndStore(account, force)))
       .finally(() => {
         this.pending.delete(account.connectionId);
       });
@@ -210,28 +223,76 @@ export class ModelCatalogRefreshLogic extends Logic<
     return operation;
   }
 
-  private async discoverAndStore(
+  private discoverAndStore(
     account: Account,
     force: boolean,
-  ): Promise<void> {
-    this.abort.signal.throwIfAborted();
-    const connection = await this.deps.storage.aiRuntime.getConnection(
-      account.userId,
-      account.connectionId,
-    );
-    if (connection.status !== "connected")
-      throw new Error("Runtime connection is not connected");
-    if (!force && cachedModels(connection)) return;
-    const previous = cachedModelCatalog(connection);
-    const attemptedAt = new Date().toISOString();
-    let models: AiRuntimeModel[];
-    try {
-      models = await this.deps.discover(account);
-    } catch (error) {
-      // Keep any cached list and record the refresh error. A regular
-      // list call returns cached models when available.
-      await this.deps.storage.aiRuntime
-        .replaceConnectionModelCatalog({
+  ): Effect.Effect<void, unknown> {
+    const { signal } = this.abort;
+    const { aiRuntime } = this.deps.storage;
+    return Effect.gen({ self: this }, function* () {
+      if (signal.aborted) return yield* Effect.fail(signal.reason);
+      const connection = yield* Effect.tryPromise({
+        try: () =>
+          aiRuntime.getConnection(account.userId, account.connectionId),
+        catch: (error) => error,
+      });
+      if (connection.status !== "connected")
+        return yield* Effect.fail(
+          new Error("Runtime connection is not connected"),
+        );
+      if (!force && cachedModels(connection)) return;
+      const previous = cachedModelCatalog(connection);
+      const attemptedAt = new Date().toISOString();
+      const models = yield* this.deps.discover(account, signal).pipe(
+        Effect.tapError((error) =>
+          // A shutdown says nothing about the account. A saved failure would
+          // stop the next start from trying again.
+          signal.aborted
+            ? Effect.void
+            : this.recordFailure({ account, previous, attemptedAt, error }),
+        ),
+      );
+      if (signal.aborted) return yield* Effect.fail(signal.reason);
+      const applied = yield* Effect.tryPromise({
+        try: () =>
+          aiRuntime.replaceConnectionModelCatalog({
+            ...account,
+            expectedLastAttemptAt: previous.lastAttemptAt,
+            catalog: {
+              version: 1,
+              refreshedAt: attemptedAt,
+              lastAttemptAt: attemptedAt,
+              lastError: null,
+              refreshState: "ready",
+              // Prices live in the shared catalog, not duplicated into account records.
+              models: JSON.parse(JSON.stringify(models)),
+            },
+          }),
+        catch: (error) => error,
+      });
+      if (!applied)
+        return yield* Effect.fail(
+          new Error(
+            "The connection changed during model discovery. Refresh its models again.",
+          ),
+        );
+    });
+  }
+
+  /**
+   * Keeps any cached list and records the refresh error. A regular list call
+   * returns cached models when available.
+   */
+  private recordFailure(params: {
+    account: Account;
+    previous: ReturnType<typeof cachedModelCatalog>;
+    attemptedAt: string;
+    error: unknown;
+  }): Effect.Effect<void> {
+    const { account, previous, attemptedAt, error } = params;
+    return Effect.tryPromise({
+      try: () =>
+        this.deps.storage.aiRuntime.replaceConnectionModelCatalog({
           ...account,
           expectedLastAttemptAt: previous.lastAttemptAt,
           catalog: {
@@ -241,33 +302,18 @@ export class ModelCatalogRefreshLogic extends Logic<
             lastError: error instanceof Error ? error.message : String(error),
             refreshState: "failed",
           },
-        })
-        .catch((recordError) => {
+        }),
+      catch: (recordError) => recordError,
+    }).pipe(
+      Effect.catch((recordError) =>
+        Effect.sync(() =>
           console.error("Recording a model discovery failure failed", {
             connectionId: account.connectionId,
             error: recordError,
-          });
-        });
-      throw error;
-    }
-    this.abort.signal.throwIfAborted();
-    const applied =
-      await this.deps.storage.aiRuntime.replaceConnectionModelCatalog({
-        ...account,
-        expectedLastAttemptAt: previous.lastAttemptAt,
-        catalog: {
-          version: 1,
-          refreshedAt: attemptedAt,
-          lastAttemptAt: attemptedAt,
-          lastError: null,
-          refreshState: "ready",
-          // Prices live in the shared catalog, not duplicated into account records.
-          models: JSON.parse(JSON.stringify(models)),
-        },
-      });
-    if (!applied)
-      throw new Error(
-        "The connection changed during model discovery. Refresh its models again.",
-      );
+          }),
+        ),
+      ),
+      Effect.asVoid,
+    );
   }
 }

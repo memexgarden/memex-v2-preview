@@ -7,8 +7,6 @@ import type {
   CheckoutOperations,
   EntitlementsRevenueCatWebhookLogicInterface,
   EntitlementsStripeWebhookLogicInterface,
-  CheckoutOutput,
-  OpenCheckoutLinkOutput,
 } from "../../entitlements/types";
 import type { AvailablePlansOutput } from "@app/common/features/entitlements/types";
 
@@ -28,13 +26,10 @@ export interface EntitlementsFunctionWorkflowDeps {
     EntitlementsBillingSummaryLogicInterface,
     "getCurrentBillingSummary"
   >;
-  checkoutWorkflow: {
-    checkout: (
-      ...args: Parameters<EntitlementsCheckoutLogicInterface["checkout"]>
-    ) => Promise<CheckoutOutput>;
-    openCheckoutLink: (token: unknown) => Promise<OpenCheckoutLinkOutput>;
-    getSavedCard: EntitlementsCheckoutLogicInterface["getSavedCard"];
-  };
+  checkoutWorkflow: Pick<
+    EntitlementsCheckoutLogicInterface,
+    "checkout" | "openCheckoutLink" | "getSavedCard"
+  >;
   mobilePurchaseWorkflow: Pick<
     EntitlementsMobilePurchaseLogicInterface,
     "restoreIOSPurchase" | "syncMobilePurchase"

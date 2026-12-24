@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { MarketingImageServiceInterface } from "../types";
 
 interface MarketingImageBackgroundLogicDeps {
@@ -11,6 +13,18 @@ const isWebsitePublicImagePath = (pathname: string): boolean =>
   pathname.startsWith("/files/images/") ||
   pathname.startsWith("/images/");
 
+function getWebsiteImageUrl(params: { url: string; websiteUrl: string }) {
+  const websiteUrl = new URL(params.websiteUrl);
+  const url = new URL(params.url, websiteUrl);
+  if (
+    url.origin !== websiteUrl.origin ||
+    !isWebsitePublicImagePath(url.pathname)
+  ) {
+    throw new Error("Unsupported marketing image URL");
+  }
+  return url.href;
+}
+
 export class MarketingImageBackgroundLogic extends Logic<
   MarketingImageBackgroundLogicDeps,
   Record<string, never>
@@ -19,34 +33,41 @@ export class MarketingImageBackgroundLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async fetchImage(params: {
-    url: string;
-    websiteUrl: string;
-  }): Promise<{ bytesBase64: string; mimeType: string }> {
-    const websiteUrl = new URL(params.websiteUrl);
-    const imageUrl = new URL(params.url, websiteUrl);
-    if (
-      imageUrl.origin !== websiteUrl.origin ||
-      !isWebsitePublicImagePath(imageUrl.pathname)
-    ) {
-      throw new Error("Unsupported marketing image URL");
-    }
+  fetchImage(
+    params: { url: string; websiteUrl: string },
+    options?: { signal?: AbortSignal },
+  ): Promise<{ bytesBase64: string; mimeType: string }> {
+    return runCacheRead(
+      Effect.try({
+        try: () => getWebsiteImageUrl(params),
+        catch: (error) => error,
+      }).pipe(Effect.flatMap((url) => this.downloadEffect(url))),
+      options?.signal,
+    );
+  }
 
-    const response = await this.deps.images.fetchImage(imageUrl.href);
-    if (!response.ok) {
-      throw new Error(`Unable to fetch marketing image: ${response.status}`);
-    }
+  private downloadEffect(
+    url: string,
+  ): Effect.Effect<{ bytesBase64: string; mimeType: string }, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* this.deps.images.fetchImage(url);
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new Error(`Unable to fetch marketing image: ${response.status}`),
+        );
+      }
 
-    const mimeType =
-      response.headers.get("content-type")?.split(";")[0] ??
-      "application/octet-stream";
-    if (!mimeType.startsWith("image/")) {
-      throw new Error(`Unsupported marketing image MIME type: ${mimeType}`);
-    }
+      const mimeType =
+        response.headers.get("content-type")?.split(";")[0] ??
+        "application/octet-stream";
+      if (!mimeType.startsWith("image/")) {
+        return yield* Effect.fail(
+          new Error(`Unsupported marketing image MIME type: ${mimeType}`),
+        );
+      }
 
-    return {
-      bytesBase64: arrayBufferToBase64(await response.arrayBuffer()),
-      mimeType,
-    };
+      const bytes = yield* cacheRead(() => response.arrayBuffer());
+      return { bytesBase64: arrayBufferToBase64(bytes), mimeType };
+    }).pipe(Effect.scoped);
   }
 }

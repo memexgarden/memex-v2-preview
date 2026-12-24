@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   LogicPluginFactories,
   LogicPluginLifecycle,
@@ -119,6 +120,7 @@ import {
 import {
   bindOp,
   createSettingsRuntime,
+  reportEarlierAccountFailure,
   type SettingsOperationContext,
 } from "../utils/settings-operation-context";
 export type {
@@ -175,9 +177,44 @@ export class SettingsLogic<
     task: () => Effect.Effect<void, unknown>,
   ): Promise<void> {
     return this.enqueueSettingsTask(name, async () => {
-      if (this.signal.aborted) return;
-      let failure: { error: unknown } | undefined;
-      await this.executeTask(name, () =>
+      if (!this.signal.aborted) await this.executeSettingsEffect(name, task);
+    });
+  }
+  /**
+   * A queued write starts and finishes also after the page closes, but only
+   * for the account that asked for it.
+   */
+  protected runSettingsWrite(
+    name: TaskName<SettingsLogicState>,
+    write: () => Effect.Effect<void, unknown>,
+  ): Promise<void> {
+    const { globalLogic, bgModules } = this.deps;
+    const userId = globalLogic.state.user?.id;
+    return this.enqueueSettingsTask(name, async () => {
+      if (globalLogic.state.user?.id !== userId) {
+        reportEarlierAccountFailure(
+          bgModules.errorHandling,
+          new Error("Another account signed in before a setting was saved"),
+        );
+        return;
+      }
+      await (this.signal.aborted
+        ? runBoundaryEffect(write())
+        : this.executeSettingsEffect(name, write, Effect.uninterruptible));
+    });
+  }
+  /**
+   * Runs a task and gives its failure also to the caller. `protect` covers
+   * the capture of the failure too, so a close does not lose it.
+   */
+  private async executeSettingsEffect(
+    name: TaskName<SettingsLogicState>,
+    task: () => Effect.Effect<void, unknown>,
+    protect: typeof Effect.uninterruptible = (work) => work,
+  ): Promise<void> {
+    let failure: { error: unknown } | undefined;
+    await this.executeTask(name, () =>
+      protect(
         task().pipe(
           Effect.tapError((error) =>
             Effect.sync(() => {
@@ -185,9 +222,9 @@ export class SettingsLogic<
             }),
           ),
         ),
-      );
-      if (failure) throw failure.error;
-    });
+      ),
+    );
+    if (failure) throw failure.error;
   }
   /** Tasks with the same name run one after the other. */
   private enqueueSettingsTask<Result>(
@@ -221,6 +258,7 @@ export class SettingsLogic<
     getInputs: () => this.currentInputs,
     runSettingsTask: (name, task) => this.runSettingsTask(name, task),
     runSettingsEffect: (name, task) => this.runSettingsEffect(name, task),
+    runSettingsWrite: (name, write) => this.runSettingsWrite(name, write),
     executeTask: (name, task) => this.executeTask(name, task),
   };
   protected async onInitialize(): Promise<void> {

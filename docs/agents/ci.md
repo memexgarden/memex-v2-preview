@@ -48,7 +48,7 @@ extension locations.
 
 ## Jobs
 
-- **Checks** always runs `ci:checks:fast`. It checks types across the app,
+- **Checks** runs `ci:checks:fast`. It checks types across the app,
   SDK, scripts, agent hooks and lint plugins, React Compiler coverage, generated agent plugins, coss CSS, vendor
   source, template paths, the black box coverage manifest,
   [file sizes](#file-sizes) and [unused code](#unused-code). It also runs lint and the tests for agent hooks
@@ -90,7 +90,15 @@ extension locations.
   than the Apple Silicon baseline. The job keeps
   the evidence as an artifact.
 - **CI passed** fails unless each job passed, or was skipped for files that
-  already passed. The benchmark has no marker, and runs only on pull requests.
+  already passed.
+
+When a maintainer marks a labelled draft in this repository ready, CI can
+reuse **Checks** and **Rendering benchmark** together. The latest CI run for
+that PR and head must be a successful draft run. Both jobs and **CI passed**
+must have passed on the same merge commit. A change to the base or head,
+a missing result, a fork or a manual rerun makes both jobs run again.
+The benchmark evidence stays with the draft run. The ready run still
+reports **CI passed**.
 
 Each job except "Checks" and "Rendering benchmark" has a hash of the files
 that it reads. When a job

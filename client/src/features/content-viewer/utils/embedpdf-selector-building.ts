@@ -33,7 +33,7 @@ import {
   isTextMarkupAnnotation,
 } from "./embedpdf-annotation-kinds";
 
-function getPdfAnnotationSelectorIdForPersistence(
+export function getPdfAnnotationSelectorIdForPersistence(
   annotation: PdfAnnotationObject,
 ): string {
   const memexSelectorId = getAnnotationMemexSelectorId(annotation);

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { SearchResultsGridPaginationBatch } from "./search-result-types";
 import type { ResultCardHeightChangeHandler } from "../result-cards";
@@ -119,14 +120,22 @@ export class SearchResultsPaneViewLogic extends Logic<
     }
     // A failed load keeps the cards from rendering; the pane shows the
     // error in place of the results, and the error system records it.
-    void this.executeTask("loadResultCards", async () => {
-      try {
-        const searchResultCardsModule =
-          await this.currentInputs.loadSearchResultCardsModule();
-        if (this.signal.aborted) return;
+    void this.executeTask("loadResultCards", () => this.loadResultCards());
+  }
+
+  private loadResultCards(): Effect.Effect<void, unknown> {
+    const signal = this.signal;
+    return Effect.tryPromise({
+      try: () => this.currentInputs.loadSearchResultCardsModule(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.map((searchResultCardsModule) => {
+        if (signal.aborted) return;
         this.setState({ searchResultCardsModule });
-      } catch (error) {
-        if (!this.signal.aborted) {
+      }),
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -135,10 +144,9 @@ export class SearchResultsPaneViewLogic extends Logic<
               errorClass: "red",
             },
           });
-        }
-        throw error;
-      }
-    });
+        }),
+      ),
+    );
   }
 
   protected onInputsChange(): void {

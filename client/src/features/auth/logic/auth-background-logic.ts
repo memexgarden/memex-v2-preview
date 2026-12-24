@@ -91,7 +91,7 @@ import {
   requestExtensionOAuth,
 } from "../utils/extension-oauth";
 import { ExtensionSessionLinkPlugin } from "./extension-session-link-plugin";
-import { unlinkExtensionSessionForSignOut } from "../utils/extension-session-link";
+import { deleteAccount, signOut } from "../utils/end-session";
 import { UserInitializationPlugin } from "./user-initialization-plugin";
 type AuthBackgroundPlugins = {
   authSession: AuthSessionPlugin;
@@ -363,7 +363,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     userId: string;
     settings: UserSettings;
   }): Promise<void> {
-    return updateStoredUserSettings(this.operationContext(), params);
+    return Effect.runPromise(
+      updateStoredUserSettings(this.operationContext(), params),
+    );
   }
   async updateCachedCurrentUserOnboardingPath(
     onboardingPath: OnboardingPathDoc,
@@ -389,7 +391,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return refreshCurrentUser(this.operationContext(), openIfNotLoggedIn);
   }
   async ensureAnonymousUser(): Promise<UserDoc | null> {
-    return ensureAnonymousUser(this.operationContext());
+    return Effect.runPromise(ensureAnonymousUser(this.operationContext()));
   }
   async ensureLandingDemoUser(): Promise<UserDoc> {
     return ensureLandingDemoUser(this.operationContext());
@@ -403,18 +405,21 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async ensureAnonymousUserForSharedInvite(params: { key: string }) {
-    return ensureAnonymousUserForSharedInvite(this.operationContext(), params);
+    return Effect.runPromise(
+      ensureAnonymousUserForSharedInvite(this.operationContext(), params),
+    );
   }
   async authWithEmailAndPassword(
     email: string,
     password: string,
     method: "login" | "signup",
   ) {
-    return authWithEmailAndPassword(
-      this.operationContext(),
-      email,
-      password,
-      method,
+    return Effect.runPromise(
+      authWithEmailAndPassword(this.operationContext(), {
+        email,
+        password,
+        method,
+      }),
     );
   }
   signInWithPasswordOrChallenge(email: string, password: string) {
@@ -458,36 +463,31 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     email: string,
     password: string,
   ) {
-    return convertAnonymousUserWithEmailAndPassword(
-      this.operationContext(),
-      email,
-      password,
+    return Effect.runPromise(
+      convertAnonymousUserWithEmailAndPassword(
+        this.operationContext(),
+        email,
+        password,
+      ),
     );
   }
   async setCurrentUserEntitlements(
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    if (!this.plugins.currentUser.user) {
-      return;
-    }
-    await this.setCurrentUserEntitlementsInMemory(entitlements);
+    return this.setCurrentUserEntitlementsInMemory(entitlements);
   }
   async setCurrentUserEntitlementsInMemory(
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    return setCurrentUserEntitlementsInMemory(
-      this.operationContext(),
-      entitlements,
+    return Effect.runPromise(
+      setCurrentUserEntitlementsInMemory(this.operationContext(), entitlements),
     );
   }
   async signOut() {
-    await unlinkExtensionSessionForSignOut(this.operationContext());
-    await this.plugins.currentUser.clear();
-    await this.deps.services.auth.signOut();
+    await Effect.runPromise(signOut(this.operationContext()));
   }
   async deleteAccount() {
-    await this.deps.services.cloudFunctions.call("delete-user-account", {});
-    await this.plugins.currentUser.clear();
+    await Effect.runPromise(deleteAccount(this.operationContext()));
   }
   async requestOAuth(
     provider: OAuthProviderId,
@@ -510,10 +510,19 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   ): Promise<{
     url?: string;
   } | void> {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser) {
-      return this.requestOAuth(provider, options);
-    }
-    return this.deps.services.auth.linkOAuthIdentity(provider, options);
+    const { auth } = this.deps.services;
+    const call = <A>(work: () => Promise<A>) =>
+      Effect.tryPromise({ try: work, catch: (error) => error });
+    return Effect.runPromise(
+      call(() => auth.getCurrentUser()).pipe(
+        Effect.flatMap((authUser) =>
+          call(() =>
+            authUser
+              ? auth.linkOAuthIdentity(provider, options)
+              : this.requestOAuth(provider, options),
+          ),
+        ),
+      ),
+    );
   }
 }

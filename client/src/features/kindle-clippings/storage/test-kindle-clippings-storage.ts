@@ -36,7 +36,10 @@ beforeAll(async () => {
 }, BROWSER_HOOK_TIMEOUT_MS);
 afterAll(async () => browser?.close(), BROWSER_HOOK_TIMEOUT_MS);
 
-type StoredImportRow = { id: string; savedAt?: number; startedAt?: number };
+type StoredImportRow = Partial<Omit<StoredKindleClippingsImportState, "id">> & {
+  id: string;
+  startedAt?: number;
+};
 
 // A separate connection reads the rows without the Storage.
 function readRows(): Promise<StoredImportRow[]> {
@@ -50,6 +53,17 @@ function readRows(): Promise<StoredImportRow[]> {
       transaction.oncomplete = () => resolve(request.result);
       transaction.onabort = () => reject(transaction.error);
       db.close();
+    };
+  });
+}
+
+function upgradeDatabase(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("kindle-clippings-tool-import-state", 2);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      open.result.close();
+      resolve();
     };
   });
 }
@@ -110,6 +124,8 @@ export async function openKindleClippingsStorage() {
   return {
     storage,
     rows: () => page.evaluate(readRows),
+    /** The browser then refuses the older database version of the Storage. */
+    upgradeDatabase: () => page.evaluate(upgradeDatabase),
     close: () => page.close(),
   };
 }

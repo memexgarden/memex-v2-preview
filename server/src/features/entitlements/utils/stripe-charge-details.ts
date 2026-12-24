@@ -1,5 +1,6 @@
 import type {
   StripeCreditPackCharge,
+  StripeDisputeContext,
   StripeModelCreditPaymentContext,
 } from "../services/types";
 import {
@@ -95,13 +96,9 @@ export function readStripeCreditPackCharge({
   };
 }
 
-export function readStripeDispute(dispute: StripeDisputeResponse): {
-  disputeId: string;
-  chargeId: string;
-  amountCents: number;
-  currency: string;
-  status: string;
-} {
+export function readStripeDispute(
+  dispute: StripeDisputeResponse,
+): StripeDisputeContext {
   const chargeId = normalizeStripePriceId(dispute.charge);
   const amountCents = dispute.amount;
   const currency = dispute.currency?.trim().toLowerCase() ?? "";

@@ -77,7 +77,11 @@ export function createLazyOpenRouter(
     streamChat: (options) => getOpenRouter().streamChat(options),
     openChatStream: (options) => getOpenRouter().openChatStream(options),
     proxyChatCompletions: (options) =>
-      getOpenRouter().proxyChatCompletions(options),
+      Effect.try({ try: getOpenRouter, catch: (error) => error }).pipe(
+        Effect.flatMap((openRouter) =>
+          openRouter.proxyChatCompletions(options),
+        ),
+      ),
     listModels: (options) => getOpenRouter().listModels(options),
     listModelCatalogEntries: (options) =>
       getOpenRouter().listModelCatalogEntries(options),
@@ -110,7 +114,9 @@ export function createLazyOpenRouterChat(
     streamChat: (options) => getOpenRouterChat().streamChat(options),
     openChatStream: (options) => getOpenRouterChat().openChatStream(options),
     proxyChatCompletions: (options) =>
-      getOpenRouterChat().proxyChatCompletions(options),
+      Effect.try({ try: getOpenRouterChat, catch: (error) => error }).pipe(
+        Effect.flatMap((chat) => chat.proxyChatCompletions(options)),
+      ),
     listModels: (options) => getOpenRouterChat().listModels(options),
     listModelCatalogEntries: (options) =>
       getOpenRouterChat().listModelCatalogEntries(options),

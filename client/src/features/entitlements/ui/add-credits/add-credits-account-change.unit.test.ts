@@ -217,6 +217,23 @@ it.each(PAYMENTS)(
   30000,
 );
 
+it("does not show the next account a store purchase that failed", async () => {
+  const page = await openPacks({ isMobileApp: true });
+  const answer = Promise.withResolvers<{ status: string; error: string }>();
+  Object.assign(page.uiServices.upgradeFlow, {
+    requestUpgradeFlow: () => answer.promise,
+  });
+  page.choosePack();
+  expect(page.logic.state.step).toBe("waiting");
+
+  await page.signInSecond();
+  answer.resolve({ status: "error", error: "The store is not available" });
+  await expect.poll(() => page.logic.state.step).toBe("packs");
+
+  expect(page.logic.state.purchaseError).toBeNull();
+  expect(page.capturedErrors).toHaveLength(1);
+}, 30000);
+
 it("closes the tab and shows the packs when the payment page cannot open", async () => {
   const page = await openPacks();
   page.cloud.setMockResponse("checkout", () =>

@@ -276,6 +276,7 @@ export function createSearchLogicParts({
   const initialLoad = createSearchInitialUiState({
     ...core,
     runtime: runtime,
+    filterOptions: () => filterOptions,
     filterUpdates: () => filterUpdates,
     persist: () => persist,
     merges: () => merges,

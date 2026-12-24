@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { Effect } from "effect";
 import { afterEach, expect, test } from "vitest";
 import type { SharedSearchLinkListItem } from "@app/common/features/sharing/types";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay/context";
@@ -61,9 +62,12 @@ async function renderModal(options: {
         onDeleteExistingLink={(link) =>
           calls.push(["delete", link.sharedResourceId])
         }
-        onUpdateExistingLink={({ link, ...changes }) => {
-          calls.push(["update", link.sharedResourceId, changes]);
-          return options.onUpdate?.();
+        onUpdateExistingLink={({ link, title, description }) => {
+          calls.push(["update", link.sharedResourceId, { title, description }]);
+          return Effect.tryPromise({
+            try: async () => options.onUpdate?.(),
+            catch: (error) => error,
+          });
         }}
       />
     </OverlayEnvironmentProvider>,
@@ -119,6 +123,27 @@ test.each([
   expect(calls).toEqual([["update", "first", { ...changes }]]);
   finish();
   await waitFor(() => expect(screen.queryByLabelText(label)).toBeNull());
+});
+
+test("shows a failed save at its link until the next save", async () => {
+  let isOffline = true;
+  await renderModal({
+    onUpdate: async () => {
+      if (isOffline) throw new Error("Failed to fetch");
+    },
+  });
+  fireEvent.click(button("Edit title"));
+  fireEvent.click(button("Save title"));
+
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Failed to fetch",
+  );
+  expect(screen.getByLabelText("Shared link title")).toBeTruthy();
+  isOffline = false;
+  fireEvent.click(button("Save title"));
+
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(screen.queryByLabelText("Shared link title")).toBeNull();
 });
 
 test.each(["title", "description"])(

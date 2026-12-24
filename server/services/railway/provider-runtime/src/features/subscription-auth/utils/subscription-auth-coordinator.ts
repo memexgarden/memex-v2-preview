@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { Effect } from "effect";
 import type {
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
@@ -257,31 +258,7 @@ export class SubscriptionAuthCoordinator {
   }): Promise<void> {
     try {
       if (ceremony.provider === "muse") {
-        const host = await MuseHost.open({
-          processes: this.processExecutor,
-          command: this.commands.muse,
-          nativeHome,
-          onProcess: (handle) => {
-            const current = this.ceremonies.get(ceremony.id);
-            if (!current || isTerminalCeremony(current)) handle.cancel();
-            else this.processes.set(ceremony.id, handle);
-          },
-        });
-        try {
-          await host.loginDevice((details) => {
-            const current = this.ceremonies.get(ceremony.id);
-            if (!current || isTerminalCeremony(current)) return;
-            this.update(ceremony.id, {
-              ...current,
-              ...details,
-              status: "waiting_for_user",
-              instructions:
-                "Sign in with the Meta account that holds your Muse Code subscription.",
-            });
-          });
-        } finally {
-          await host.close();
-        }
+        await runRuntimeEffect(this.loginMuse(ceremony.id, nativeHome));
         const credential = await serializeNativeHome(nativeHome);
         await runRuntimeEffect(captureMuseCredential(credential, nativeHome));
         const current = this.beginCredentialSave(ceremony.id);
@@ -388,6 +365,37 @@ export class SubscriptionAuthCoordinator {
       this.processes.delete(ceremony.id);
       await rm(nativeHome, { recursive: true, force: true });
     }
+  }
+
+  private loginMuse(
+    ceremonyId: string,
+    nativeHome: string,
+  ): Effect.Effect<void, unknown> {
+    return Effect.scoped(
+      Effect.gen({ self: this }, function* () {
+        const host = yield* MuseHost.open({
+          processes: this.processExecutor,
+          command: this.commands.muse,
+          nativeHome,
+          onProcess: (handle) => {
+            const current = this.ceremonies.get(ceremonyId);
+            if (!current || isTerminalCeremony(current)) handle.cancel();
+            else this.processes.set(ceremonyId, handle);
+          },
+        });
+        yield* host.loginDevice((details) => {
+          const current = this.ceremonies.get(ceremonyId);
+          if (!current || isTerminalCeremony(current)) return;
+          this.update(ceremonyId, {
+            ...current,
+            ...details,
+            status: "waiting_for_user",
+            instructions:
+              "Sign in with the Meta account that holds your Muse Code subscription.",
+          });
+        });
+      }),
+    );
   }
 
   private authArgs(provider: AiRuntimeProvider): string[] {

@@ -36,9 +36,7 @@ export interface Props extends ExtUIProps {
 }
 
 type PdfUnsavedReferenceProvider =
-  | SaveContentUnsavedReference
-  | (() => Promise<SaveContentUnsavedReference | undefined>)
-  | undefined;
+  Effect.Effect<SaveContentUnsavedReference | undefined, unknown> | undefined;
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -79,17 +77,19 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     await super.onCleanup();
   }
 
-  private async getCurrentPdfUnsavedReference(
+  private getCurrentPdfUnsavedReference(
     targetContentId: string,
-  ): Promise<SaveContentUnsavedReference | undefined> {
-    const reference =
-      typeof this.currentPdfUnsavedReferenceProvider === "function"
-        ? await this.currentPdfUnsavedReferenceProvider()
-        : this.currentPdfUnsavedReferenceProvider;
-
-    return reference?.clientReferenceId === targetContentId
-      ? reference
-      : undefined;
+  ): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
+    return Effect.suspend(
+      () =>
+        this.currentPdfUnsavedReferenceProvider ?? Effect.succeed(undefined),
+    ).pipe(
+      Effect.map((reference) =>
+        reference?.clientReferenceId === targetContentId
+          ? reference
+          : undefined,
+      ),
+    );
   }
 
   private sendUnsavedPdf(params: {
@@ -102,9 +102,8 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     const { pageInteractions } = this.deps.bgModules;
     return Effect.gen({ self: this }, function* () {
       // This step uploads a local PDF, so it can take a long time.
-      const unsavedReference = yield* attempt(() =>
-        this.getCurrentPdfUnsavedReference(contentId),
-      );
+      const unsavedReference =
+        yield* this.getCurrentPdfUnsavedReference(contentId);
       if (!isSameAccount())
         return yield* Effect.fail(new AccountChangedError());
       if (!unsavedReference) {
@@ -127,8 +126,8 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
             source_urls:
               pdfEntity.source_urls ?? (sourceUrl ? [sourceUrl] : undefined),
           },
-          ...(unsavedReference.pdfSource
-            ? { pdfSource: unsavedReference.pdfSource }
+          ...(unsavedReference.pdfSourceStorage
+            ? { pdfSourceStorage: unsavedReference.pdfSourceStorage }
             : {}),
           ...(userId !== undefined && { expectedUserId: userId }),
         }),
@@ -253,7 +252,9 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
 
     if (currentContentEntity.type === "pdf") {
       return (
-        (await this.getCurrentPdfUnsavedReference(targetContentId)) ??
+        (await runBoundaryEffect(
+          this.getCurrentPdfUnsavedReference(targetContentId),
+        )) ??
         super.buildSourceContentUnsavedReferenceForNoteSave(targetContentId)
       );
     }

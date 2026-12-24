@@ -292,19 +292,31 @@ describe("the workflow and the action of the test build", () => {
     draft = false,
     labels = [],
     label,
+    attempt = 1,
+    fork = false,
+    draftPassed = false,
   }: {
     action: string;
     draft?: boolean;
     labels?: string[];
     label?: string;
+    attempt?: number;
+    fork?: boolean;
+    draftPassed?: boolean;
   }) {
     const push = action === "push";
     const queue = action === "checks_requested";
     const github = {
+      repository: "org/repo",
+      run_attempt: attempt,
       event_name: push ? "push" : queue ? "merge_group" : "pull_request",
       event: {
         action: push ? undefined : action,
-        pull_request: { draft: push || queue ? undefined : draft, labels },
+        pull_request: {
+          draft: push || queue ? undefined : draft,
+          labels,
+          head: { repo: { full_name: fork ? "fork/repo" : "org/repo" } },
+        },
         label: { name: label },
       },
       workflow: "CI",
@@ -322,6 +334,7 @@ describe("the workflow and the action of the test build", () => {
     const context = createContext(
       {
         github,
+        steps: { draft: { outputs: { passed: draftPassed ? "true" : "" } } },
         needs,
         always: () => true,
         cancelled: () => false,
@@ -368,6 +381,16 @@ describe("the workflow and the action of the test build", () => {
         dependencies.every((dep) => needs[dep]?.result === "success");
       const runs = eligible && field(block, "    if") === "true";
       needs[name] = { result: runs ? "success" : "skipped", outputs: {} };
+      if (
+        runs &&
+        name === "plan" &&
+        field(block.split("id: draft")[1]!, "        if") === "true"
+      ) {
+        needs[name].outputs["draft-passed"] = field(
+          block,
+          "      draft-passed",
+        );
+      }
       if (runs) jobs.push(name);
     }
     return {
@@ -419,6 +442,27 @@ describe("the workflow and the action of the test build", () => {
     assert.equal(queued.check, "CI passed");
     assert.notEqual(queued.group, selected.group);
     assert.notEqual(queued.group, ready.group);
+  });
+
+  test("only the first ready run of a labelled in-repo PR can reuse the draft", () => {
+    const ready = {
+      action: "ready_for_review",
+      labels: ["remote-babysit"],
+      draftPassed: true,
+    };
+    const full = runCi({ ...ready, draftPassed: false }).jobs;
+    assert.deepEqual(
+      runCi(ready).jobs,
+      full.filter((job) => job !== "checks" && job !== "performance"),
+    );
+    for (const change of [
+      { fork: true },
+      { attempt: 2 },
+      { labels: [] },
+      { action: "synchronize", draft: true },
+    ]) {
+      assert.deepEqual(runCi({ ...ready, ...change }).jobs, full);
+    }
   });
 
   test("ignored labels cannot cancel CI or replace its required result", () => {

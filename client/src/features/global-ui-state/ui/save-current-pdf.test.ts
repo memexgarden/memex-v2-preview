@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import type { PdfContentEntity } from "@app/common/features/page-interactions/types";
 import {
@@ -108,7 +109,7 @@ it("does not save a PDF in the account that signed in during its upload", async 
   const app = await setup();
   const upload = Promise.withResolvers<undefined>();
   const uploading = vi.fn(() => upload.promise);
-  app.globalLogic.setCurrentPdfUnsavedReference(uploading);
+  app.globalLogic.setCurrentPdfUnsavedReference(Effect.promise(uploading));
   const saving = app.save();
   await vi.waitFor(() => expect(uploading).toHaveBeenCalled());
   await app.signInOtherAccount();

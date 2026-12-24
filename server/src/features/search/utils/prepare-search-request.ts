@@ -13,6 +13,7 @@ import {
   countSearchQueryTerms,
 } from "@app/common/features/search/utils";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";
 import { hasJevKeyEffect } from "./has-jev-key";
 import { isSearchRewriteResult } from "./search-rewrite-normalization";
@@ -60,38 +61,61 @@ import type {
   SearchRewriteMetadata,
 } from "../logic/types";
 
-/**
- * The preparation of a keyword-mode search, which skips query rewriting and
- * embeddings but still looks up the keyword rules of saved views in Qdrant.
- */
-export const prepareLexicalSearchRequest = async (
+function prepareLexicalSearchRequestEffect(
   input: SearchContentInput,
   deps: FunctionHandlerDeps,
   userId: string,
   namedEntityIndexingEnabled: boolean | undefined,
-): Promise<PreparedSearchRequest> => {
-  const { requiresServerSideSearchPrep: _, ...prepared } =
-    await prepareSearchRequestBase(
-      {
-        userId,
-        getTagIdsByName: (resolvedUserId, tagNames) =>
-          deps.storage.pageInteractions.getTagIdsByName(
-            resolvedUserId,
-            tagNames,
-          ),
-      },
-      input,
+): Effect.Effect<PreparedSearchRequest, unknown> {
+  return Effect.gen(function* () {
+    const { requiresServerSideSearchPrep: _, ...prepared } = yield* readEffect(
+      () =>
+        prepareSearchRequestBase(
+          {
+            userId,
+            getTagIdsByName: (resolvedUserId, tagNames) =>
+              deps.storage.pageInteractions.getTagIdsByName(
+                resolvedUserId,
+                tagNames,
+              ),
+          },
+          input,
+        ),
     );
-  if (!namedEntityIndexingEnabled) {
-    prepared.searchParams.peopleSearchTerms = [];
-  }
-  prepared.searchParams.filters =
-    await deps.searchWorkflow.resolveSearchFilterViewKeywords({
+    if (!namedEntityIndexingEnabled) {
+      prepared.searchParams.peopleSearchTerms = [];
+    }
+    prepared.searchParams.filters = yield* readEffect((signal) =>
+      deps.searchWorkflow.resolveSearchFilterViewKeywords({
+        userId,
+        filters: prepared.searchParams.filters,
+        signal,
+      }),
+    );
+    return prepared;
+  });
+}
+
+/**
+ * The preparation of a keyword-mode search, which skips query rewriting and
+ * embeddings but still looks up the keyword rules of saved views in Qdrant.
+ */
+export function prepareLexicalSearchRequest(
+  input: SearchContentInput,
+  deps: FunctionHandlerDeps,
+  userId: string,
+  namedEntityIndexingEnabled: boolean | undefined,
+): Promise<PreparedSearchRequest> {
+  return runBoundaryEffect(
+    prepareLexicalSearchRequestEffect(
+      input,
+      deps,
       userId,
-      filters: prepared.searchParams.filters,
-    });
-  return prepared;
-};
+      namedEntityIndexingEnabled,
+    ),
+    { signal: deps.request?.signal },
+  );
+}
 
 type PrepareSearchRequestOptions = {
   deferUncertainRewrite?: boolean;
@@ -131,10 +155,11 @@ function prepareSearchRequestEffect(
       catch: (error) => error,
     });
     basePrepared.searchParams.filters = yield* Effect.tryPromise({
-      try: () =>
+      try: (signal) =>
         deps.searchWorkflow.resolveSearchFilterViewKeywords({
           userId,
           filters: basePrepared.searchParams.filters,
+          signal,
         }),
       catch: (error) => error,
     });

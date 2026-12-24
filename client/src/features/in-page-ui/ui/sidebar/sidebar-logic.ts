@@ -1,3 +1,5 @@
+import { Effect, Fiber } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
@@ -37,6 +39,7 @@ import {
   type SidebarTagPickerDeps,
   type SidebarTagPickerRequest,
 } from "./sidebar-tag-picker-request";
+import { reportedSidebarWrite } from "./sidebar-write-report";
 import {
   isMobileActionSidebarRuntime,
   createSidebarInitialState,
@@ -127,11 +130,36 @@ export class SidebarLogic extends Logic<
   }
 
   async enableAutoMode(): Promise<void> {
-    const enableAutoMode = enableAutoModeAndReload(this.deps.services);
-    await this.executeTask("enableAutoMode", async () => {
-      await enableAutoMode;
-    });
-    await enableAutoMode;
+    await this.executeTask("enableAutoMode", () =>
+      enableAutoModeAndReload(this.deps),
+    );
+  }
+
+  /**
+   * Rule W: each call starts its own write, and the end of the sidebar does not
+   * stop it. The task only shows its state. The caller gets its result.
+   */
+  private trackWrite<A>(
+    name:
+      | "confirmPageDelete"
+      | "openDashboard"
+      | "saveDraggedImage"
+      | "savePage"
+      | "toggleTheme",
+    write: () => Promise<A>,
+  ): Promise<A> {
+    const showState = (running: Fiber.Fiber<A, unknown>) =>
+      this.executeTask(name, () => Fiber.join(running).pipe(Effect.asVoid));
+    return runBoundaryEffect(
+      Effect.gen(function* () {
+        const running = yield* Effect.forkDetach(
+          Effect.tryPromise({ try: write, catch: (error) => error }),
+          { startImmediately: true },
+        );
+        yield* Effect.promise(() => showState(running));
+        return yield* Fiber.join(running);
+      }),
+    );
   }
 
   constructor(deps: SidebarLogicDeps) {
@@ -180,6 +208,7 @@ export class SidebarLogic extends Logic<
       setState: this.access.setState,
       cancelRibbonClose: this.cancelRibbonClose,
       bgModules: this.deps.bgModules,
+      globalLogic: this.deps.globalLogic,
       logger: this.deps.services.logger,
     };
   }
@@ -228,13 +257,10 @@ export class SidebarLogic extends Logic<
   finishActionRibbonReorder = () =>
     finishActionRibbonReorder(this.reorderDeps());
 
-  openDashboard = async () => {
-    const openDashboard = openMemexDashboard(this.deps.bgModules);
-    await this.executeTask("openDashboard", async () => {
-      await openDashboard;
-    });
-    await openDashboard;
-  };
+  openDashboard = () =>
+    this.trackWrite("openDashboard", () =>
+      openMemexDashboard(this.deps.bgModules),
+    );
 
   openAskAI = (options?: { shiftKey?: boolean }) => {
     requestAskAI(
@@ -474,13 +500,8 @@ export class SidebarLogic extends Logic<
     this.setState({ isHelpIframeOpen: isOpen });
   };
 
-  savePage = async (): Promise<boolean> => {
-    const savePage = this.deps.globalLogic.savePage();
-    await this.executeTask("savePage", async () => {
-      await savePage;
-    });
-    return savePage;
-  };
+  savePage = (): Promise<boolean> =>
+    this.trackWrite("savePage", () => this.deps.globalLogic.savePage());
 
   showCurrentWindowTabImportOverlay = (): void => {
     this.deps.globalLogic.showCurrentWindowTabImportOverlay();
@@ -493,8 +514,15 @@ export class SidebarLogic extends Logic<
   };
 
   setDefaultHighlightColor = async (colorId: number): Promise<void> => {
-    await this.deps.globalLogic.plugins.settings.updateHighlightDefaultColorLocal(
-      colorId,
+    await runBoundaryEffect(
+      reportedSidebarWrite(this.deps, {
+        write: () =>
+          this.deps.globalLogic.plugins.settings.updateHighlightDefaultColorLocal(
+            colorId,
+          ),
+        context: "sidebar-save-default-highlight-color",
+        message: "Could not save the default highlight color.",
+      }).pipe(Effect.ignore),
     );
   };
 
@@ -510,21 +538,15 @@ export class SidebarLogic extends Logic<
     this.deps.globalLogic.cancelPageDelete();
   };
 
-  confirmPageDelete = async (): Promise<boolean> => {
-    const deletion = this.deps.globalLogic.confirmPageDelete();
-    await this.executeTask("confirmPageDelete", async () => {
-      await deletion;
-    });
-    return deletion;
-  };
+  confirmPageDelete = (): Promise<boolean> =>
+    this.trackWrite("confirmPageDelete", () =>
+      this.deps.globalLogic.confirmPageDelete(),
+    );
 
-  toggleTheme = async () => {
-    const toggle = this.deps.globalLogic.toggleColorTheme();
-    await this.executeTask("toggleTheme", async () => {
-      await toggle;
-    });
-    await toggle;
-  };
+  toggleTheme = () =>
+    this.trackWrite("toggleTheme", () =>
+      this.deps.globalLogic.toggleColorTheme(),
+    );
 
   private tagPickerDeps(): SidebarTagPickerDeps & { signal: AbortSignal } {
     return {
@@ -570,16 +592,13 @@ export class SidebarLogic extends Logic<
     setDraggedImageDropZoneOver(this.access, isOver);
   };
 
-  saveDraggedImage = async (fallbackImageUrl?: string | null) => {
-    const saveImage = saveDraggedImage(
-      { ...this.access, globalLogic: this.deps.globalLogic },
-      fallbackImageUrl,
+  saveDraggedImage = (fallbackImageUrl?: string | null) =>
+    this.trackWrite("saveDraggedImage", () =>
+      saveDraggedImage(
+        { ...this.access, globalLogic: this.deps.globalLogic },
+        fallbackImageUrl,
+      ),
     );
-    await this.executeTask("saveDraggedImage", async () => {
-      await saveImage;
-    });
-    await saveImage;
-  };
 
   private uiEventDeps(signal: AbortSignal): SidebarUIEventDeps {
     return {

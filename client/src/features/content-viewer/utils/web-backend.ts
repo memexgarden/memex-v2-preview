@@ -1,5 +1,4 @@
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { getContentEntityUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { ViewerBackend } from "../types";
 import { WebDocumentRenderer } from "../ui/web-renderer";
@@ -53,8 +52,7 @@ export const webViewerBackend: ViewerBackend<
       sourceUrl: contentEntity?.url ?? url,
     }) ||
     (!!url && !contentType && !contentEntity),
-  // The load of the reader drops a late document, but an accepted save finishes.
-  resolveDocument: (params) =>
-    runBoundaryEffect(resolveWebViewerDocument(params)),
+  // A closed reader stops this load, but an accepted save finishes.
+  resolveDocument: resolveWebViewerDocument,
   DocumentRenderer: WebDocumentRenderer,
 };

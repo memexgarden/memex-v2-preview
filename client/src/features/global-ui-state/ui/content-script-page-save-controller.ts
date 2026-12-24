@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { type CachedContentEntity } from "./base-global-ui-logic";
 import { getUnsavedContentEntitySaveData } from "../utils/content-entity-save";
 import { type TaskState } from "@app/common/features/core/logic/logic";
@@ -64,8 +67,7 @@ export class ContentScriptPageSaveController {
     return this.deps.getSignal();
   }
 
-  private saveEntitlementsRefreshTimeout: ReturnType<typeof setTimeout> | null =
-    null;
+  private readonly entitlementsRefresh = new LatestRequest(() => this.signal);
 
   applySavedCurrentPageEntity(
     currentContentEntity: CachedContentEntity,
@@ -392,36 +394,43 @@ export class ContentScriptPageSaveController {
     return execute();
   }
 
-  clearEntitlementsRefreshAfterSave(): void {
-    if (this.saveEntitlementsRefreshTimeout == null) {
-      return;
-    }
-
-    clearTimeout(this.saveEntitlementsRefreshTimeout);
-    this.saveEntitlementsRefreshTimeout = null;
+  /** Reads the credits again a while after the latest save. A stop cancels it. */
+  private scheduleEntitlementsRefreshAfterSave(): void {
+    void runTask({
+      name: "refreshEntitlementsAfterSave",
+      deps: this.deps,
+      signal: this.entitlementsRefresh.start(),
+      task: () => this.refreshEntitlementsAfterSaveEffect(),
+    });
   }
 
-  private scheduleEntitlementsRefreshAfterSave(): void {
-    this.clearEntitlementsRefreshAfterSave();
-    this.saveEntitlementsRefreshTimeout = setTimeout(() => {
-      this.saveEntitlementsRefreshTimeout = null;
-      void this.deps.refreshEntitlementsOnce().catch((error) => {
-        if (this.signal.aborted) return;
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "cs-refresh-entitlements-after-save-failed",
-            errorClass: "yellow",
-          },
-        });
-        emitErrorToContentScript({
-          events: this.deps.events,
-          logger: this.deps.services.logger,
-          message: "Could not refresh credit information after saving.",
-        });
-      });
-    }, SAVE_ENTITLEMENTS_REFRESH_DELAY_MS);
+  private refreshEntitlementsAfterSaveEffect(): Effect.Effect<void> {
+    return Effect.sleep(SAVE_ENTITLEMENTS_REFRESH_DELAY_MS).pipe(
+      Effect.andThen(
+        Effect.tryPromise({
+          try: () => this.deps.refreshEntitlementsOnce(),
+          catch: (error) => error,
+        }),
+      ),
+      Effect.asVoid,
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "cs-refresh-entitlements-after-save-failed",
+              errorClass: "yellow",
+            },
+          });
+          emitErrorToContentScript({
+            events: this.deps.events,
+            logger: this.deps.services.logger,
+            message: "Could not refresh credit information after saving.",
+          });
+        }),
+      ),
+    );
   }
 
   /** The source reference that a note save on the current page sends. */
