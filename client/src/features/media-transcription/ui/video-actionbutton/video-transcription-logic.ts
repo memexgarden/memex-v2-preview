@@ -359,7 +359,10 @@ export class VideoTranscriptionLogic extends Logic<
     });
   }
 
-  /** Finds the saved post of a video, or makes an unsaved one. */
+  /**
+   * Finds the saved post of a video, or makes an unsaved one. It is null when
+   * the account changed, because the answer belongs to the previous account.
+   */
   private resolvePostEntity(
     entry: VideoOverlay,
     signal: AbortSignal,
@@ -382,6 +385,8 @@ export class VideoTranscriptionLogic extends Logic<
         return null;
       }
       const { url, externalId, normalizedUrl } = post;
+      const { globalLogic } = this.deps;
+      const userId = globalLogic.state.user?.id;
       const { page } = yield* Effect.tryPromise({
         try: () =>
           this.deps.bgModules.pageInteractions.getContentInfoByExternalId({
@@ -391,6 +396,7 @@ export class VideoTranscriptionLogic extends Logic<
         catch: (error) => error,
       });
       if (signal.aborted) return null;
+      if (globalLogic.state.user?.id !== userId) return null;
 
       let entity: ContentEntity;
       if (page?.type === type) {
@@ -402,6 +408,7 @@ export class VideoTranscriptionLogic extends Logic<
           catch: (error) => error,
         });
         if (signal.aborted) return null;
+        if (globalLogic.state.user?.id !== userId) return null;
         // The server fills in the remaining fields when a note or chat
         // saves a reference to this post.
         const provisional: Pick<
@@ -430,7 +437,7 @@ export class VideoTranscriptionLogic extends Logic<
         >;
       }
       yield* attempt(() => {
-        this.deps.globalLogic.addContentEntitiesToCache([entity]);
+        globalLogic.addContentEntitiesToCache([entity]);
         this.deps.events.emitDetached({ type: "entityCreated", entity });
       });
       return entity;
@@ -448,6 +455,7 @@ export class VideoTranscriptionLogic extends Logic<
     action: (signal: AbortSignal) => Effect.Effect<void, unknown>;
   }): Promise<void> {
     const signal = this.signal;
+    const userId = this.deps.globalLogic.state.user?.id;
     const outcome = await runTask({
       name,
       signal,
@@ -466,6 +474,7 @@ export class VideoTranscriptionLogic extends Logic<
         errorClass: "red",
       },
     });
+    if (this.deps.globalLogic.state.user?.id !== userId) return;
     this.showError("red", `${failureMessage}: ${outcome.message}`);
   }
 
@@ -528,7 +537,8 @@ export class VideoTranscriptionLogic extends Logic<
   }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { globalLogic } = this.deps;
-      if (!globalLogic.state.user?.id) {
+      const userId = globalLogic.state.user?.id;
+      if (!userId) {
         return yield* Effect.fail(
           new Error("You need to be logged in to add notes"),
         );
@@ -547,7 +557,7 @@ export class VideoTranscriptionLogic extends Logic<
           }),
         catch: (error) => error,
       });
-      if (signal.aborted) return;
+      if (signal.aborted || globalLogic.state.user?.id !== userId) return;
       yield* attempt(() => {
         globalLogic.addContentEntitiesToCache([selector]);
         this.deps.events.emitDetached({

@@ -175,11 +175,13 @@ export class VideoMiniPlayerLogic extends Logic<
         return;
       }
 
+      const userId = this.deps.globalReader.state.user?.id;
       const selector = yield* this.createTimestampSelector({
         startTime: currentTime,
         metadata,
       });
       if (signal.aborted) return;
+      if (this.deps.globalReader.state.user?.id !== userId) return;
       yield* Effect.try({
         try: () => this.deps.globalReader.addContentEntitiesToCache([selector]),
         catch: (error) => error,
@@ -205,34 +207,17 @@ export class VideoMiniPlayerLogic extends Logic<
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() =>
-          this.reportFailure({
-            error,
-            context: "video-mini-player:add-timestamp",
-            message: "Could not add the video timestamp.",
-          }),
+          this.reportFailure(error, "video-mini-player:add-timestamp"),
         ),
       ),
     );
   }
 
-  private reportFailure({
-    error,
-    context,
-    message,
-  }: {
-    error: unknown;
-    context: string;
-    message: string;
-  }): void {
+  private reportFailure(error: unknown, context: string): void {
     this.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
       error,
       options: { context, errorClass: "red" },
-    });
-    this.currentInputs.events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message,
     });
   }
 
@@ -374,10 +359,12 @@ export class VideoMiniPlayerLogic extends Logic<
       deps: this.deps,
       task: () => this.createPlayer(element, signal),
     });
+    if (signal.aborted) return;
     if (outcome.kind === "error" || outcome.kind === "defect") {
-      this.reportFailure({
-        error: outcome.error,
-        context: "video-mini-player:load-player",
+      this.reportFailure(outcome.error, "video-mini-player:load-player");
+      this.currentInputs.events.emitDetached({
+        type: "showError",
+        errorCategory: "red",
         message: "Could not load the YouTube player.",
       });
     }

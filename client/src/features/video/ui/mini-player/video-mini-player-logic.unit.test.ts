@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import {
+  buildTestUser,
+  setupGlobalUILogicTest,
+} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import type { YoutubeIframeApiPlayer } from "../../types";
 import { VideoMiniPlayerLogic } from "./video-mini-player-logic";
 
@@ -12,15 +14,11 @@ type PlayerRequest = {
   options: { events: { onReady(event: { target: unknown }): void } };
 };
 
-/** The real Logic. The YouTube player and the owner of the caches are doubles. */
-function setup({ userId = "user-1" }: { userId?: string } = {}) {
+/** The real Logic with the real global state. The YouTube player is a double. */
+async function setup({ signedIn = true }: { signedIn?: boolean } = {}) {
   const shown: ExtUIEvent[] = [];
   const events = new EventEmitter<ExtUIEvent>();
   events.listen((event) => void shown.push(event));
-  const reports: ErrorHandlingBackgroundEvent[] = [];
-  const errorEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
-  errorEvents.listen((event) => void reports.push(event));
-  const cached: ContentEntity[] = [];
   const player = {
     destroy: vi.fn(),
     getCurrentTime: () => 42,
@@ -30,8 +28,13 @@ function setup({ userId = "user-1" }: { userId?: string } = {}) {
     player: async (): Promise<unknown> => player,
   };
   const requests: PlayerRequest[] = [];
-  const deps = {
+  const { globalLogic, services, bgModules, capturedErrors } =
+    await setupGlobalUILogicTest({
+      initialUser: signedIn ? buildTestUser() : undefined,
+    });
+  const logic = new VideoMiniPlayerLogic({
     services: {
+      ...services,
       video: {
         createYoutubeIframeApiPlayer: (request: PlayerRequest) => {
           requests.push(request);
@@ -39,16 +42,14 @@ function setup({ userId = "user-1" }: { userId?: string } = {}) {
         },
       },
     },
-    bgModules: { errorHandling: { events: errorEvents } },
-    globalReader: {
-      state: { user: userId ? { id: userId } : null, contentEntities: {} },
-      getDefaultHighlightColor: () => 2,
-      addContentEntitiesToCache: (entities: ContentEntity[]) =>
-        void cached.push(...entities),
-    },
+    bgModules,
+    globalReader: globalLogic.reader,
     initialInputs: { events, youtubeId: YOUTUBE_ID },
-  };
-  const logic = new VideoMiniPlayerLogic(deps as never);
+  } as unknown as ConstructorParameters<typeof VideoMiniPlayerLogic>[0]);
+  const selectors = () =>
+    Object.values(globalLogic.state.contentEntities).filter(
+      ({ type }) => type === "selector",
+    );
   logic.playerRef.current = document.createElement("div");
   onTestFinished(() => logic.cleanup());
   const open = async () => {
@@ -58,20 +59,28 @@ function setup({ userId = "user-1" }: { userId?: string } = {}) {
       target: player as unknown as YoutubeIframeApiPlayer,
     });
   };
-  return { answers, cached, logic, open, player, reports, requests, shown };
+  return {
+    answers,
+    logic,
+    open,
+    player,
+    reports: capturedErrors,
+    requests,
+    selectors,
+    shown,
+  };
 }
 
 describe("VideoMiniPlayerLogic", () => {
   it("puts the current time of the video in the last active editor", async () => {
-    const { cached, logic, open, reports, shown } = setup();
+    const { logic, open, reports, selectors, shown } = await setup();
     await open();
     await logic.addCurrentTimestampToLastActiveEditorForPlayer();
 
-    const selector = cached.find((entity) => entity.type === "selector");
+    const [selector] = selectors();
     expect(selector).toMatchObject({
       external_id: YOUTUBE_ID,
       start_time: 42,
-      color: 2,
     });
     expect(shown).toEqual([
       expect.objectContaining({
@@ -86,10 +95,10 @@ describe("VideoMiniPlayerLogic", () => {
   });
 
   it.each([
-    { name: "without an account", userId: "", throws: false },
-    { name: "when the player throws", userId: "user-1", throws: true },
-  ])("shows and reports a lost timestamp, $name", async (testCase) => {
-    const { logic, open, player, reports, shown } = setup(testCase);
+    { name: "without an account", signedIn: false, throws: false },
+    { name: "when the player throws", signedIn: true, throws: true },
+  ])("reports a lost timestamp once, $name", async (testCase) => {
+    const { logic, open, player, reports, shown } = await setup(testCase);
     await open();
     if (testCase.throws) {
       player.getCurrentTime = () => {
@@ -108,13 +117,12 @@ describe("VideoMiniPlayerLogic", () => {
         },
       }),
     ]);
-    expect(shown).toEqual([
-      expect.objectContaining({ type: "showError", errorCategory: "red" }),
-    ]);
+    expect(logic.state.addTimestampState).toBe("error");
+    expect(shown).toEqual([]);
   });
 
   it("destroys a player that arrives after the mini player closes", async () => {
-    const { answers, logic, player, reports, requests, shown } = setup();
+    const { answers, logic, player, reports, requests, shown } = await setup();
     const late = Promise.withResolvers<unknown>();
     answers.player = () => late.promise;
     await logic.initialize();
@@ -129,7 +137,7 @@ describe("VideoMiniPlayerLogic", () => {
   });
 
   it("shows and reports a player that cannot load", async () => {
-    const { answers, logic, reports, shown } = setup();
+    const { answers, logic, reports, shown } = await setup();
     const error = new Error("blocked");
     answers.player = () => Promise.reject(error);
     await logic.initialize();

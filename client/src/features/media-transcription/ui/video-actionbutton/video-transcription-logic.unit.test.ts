@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import {
+  buildTestUser,
+  setupGlobalUILogicTest,
+} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { VideoTranscriptionLogic } from "./video-transcription-logic";
 
 // The build makes the style sheets of the button.
@@ -13,40 +15,36 @@ vi.mock("@/features/ui-theme/utils/shadow-root-styles", () => ({
 
 const POST_URL = "https://www.tiktok.com/@memex/video/7234567890123456789";
 
-/** The real Logic on a post page. The background and the caches are doubles. */
+/** The real Logic on a post page. Only the answer of the background is a double. */
 async function setup() {
   const shown: ExtUIEvent[] = [];
   const events = new EventEmitter<ExtUIEvent>();
   events.listen((event) => void shown.push(event));
-  const reports: ErrorHandlingBackgroundEvent[] = [];
-  const errorEvents = new EventEmitter<ErrorHandlingBackgroundEvent>();
-  errorEvents.listen((event) => void reports.push(event));
-  const cached: ContentEntity[] = [];
   const lookups: unknown[] = [];
   const answers = {
     post: async (): Promise<unknown> => ({ page: null, unsaved: true }),
   };
-  const logic = new VideoTranscriptionLogic({
-    events,
-    services: { webExtension: { getRuntimeUrl: (path: string) => path } },
-    bgModules: {
-      errorHandling: { events: errorEvents },
-      pageInteractions: {
-        getContentInfoByExternalId: (params: unknown) => {
-          lookups.push(params);
-          return answers.post();
+  const { globalLogic, services, bgModules, capturedErrors } =
+    await setupGlobalUILogicTest({
+      initialUser: buildTestUser(),
+      remote: {
+        pageInteractions: {
+          getContentInfoByExternalId: (params: unknown) => {
+            lookups.push(params);
+            return answers.post();
+          },
         },
       },
-    },
-    globalLogic: {
-      state: { user: { id: "user-1" } },
-      plugins: { settings: { state: { settings: null } } },
-      addContentEntitiesToCache: (entities: ContentEntity[]) =>
-        void cached.push(...entities),
-    },
-  } as never);
+    });
+  const logic = new VideoTranscriptionLogic({
+    events,
+    services,
+    bgModules,
+    globalLogic,
+  } as unknown as ConstructorParameters<typeof VideoTranscriptionLogic>[0]);
   onTestFinished(() => logic.cleanup());
   await logic.initialize();
+  const cached = () => Object.values(globalLogic.state.contentEntities);
   const button = document.querySelector<HTMLElement>(".memex-video-overlay");
   if (!button) throw new Error("The video has no Memex button");
   const request = (action: "ask" | "note") => {
@@ -60,7 +58,16 @@ async function setup() {
   };
   const others = () =>
     shown.filter(({ type }) => type !== "videoActionRequested");
-  return { answers, cached, logic, lookups, others, reports, request };
+  return {
+    answers,
+    cached,
+    globalLogic,
+    logic,
+    lookups,
+    others,
+    reports: capturedErrors,
+    request,
+  };
 }
 
 describe("VideoTranscriptionLogic", () => {
@@ -78,9 +85,10 @@ describe("VideoTranscriptionLogic", () => {
         expect.objectContaining({ type: "sidebarOpen", tab: "notes" }),
       ),
     );
-    const [post, selector] = cached;
-    expect(post).toMatchObject({ type: "tiktok", unsaved: true });
-    expect(selector).toMatchObject({ target_id: post.id, start_time: 7 });
+    const post = cached().find(({ type }) => type === "tiktok");
+    const selector = cached().find(({ type }) => type === "selector");
+    expect(post).toMatchObject({ unsaved: true });
+    expect(selector).toMatchObject({ target_id: post?.id, start_time: 7 });
     expect(reports).toEqual([]);
   });
 
@@ -122,7 +130,24 @@ describe("VideoTranscriptionLogic", () => {
     post.resolve({ page: null, unsaved: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(cached).toEqual([]);
+    expect(cached()).toEqual([]);
+    expect(others()).toEqual([]);
+    expect(reports).toEqual([]);
+  });
+
+  it("opens nothing for the next account when the first one asked", async () => {
+    const { answers, cached, globalLogic, lookups, others, reports, request } =
+      await setup();
+    const post = Promise.withResolvers<unknown>();
+    answers.post = () => post.promise;
+    request("note");
+    await vi.waitFor(() => expect(lookups).toHaveLength(1));
+
+    globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" }));
+    post.resolve({ page: null, unsaved: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(cached()).toEqual([]);
     expect(others()).toEqual([]);
     expect(reports).toEqual([]);
   });
