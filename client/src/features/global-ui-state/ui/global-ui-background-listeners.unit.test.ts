@@ -229,6 +229,35 @@ describe("global UI background listeners", () => {
     });
   });
 
+  it("reports a failed load after a changed session one time", async () => {
+    const { capturedErrors, emitters, globalLogic, user } =
+      await setupLoadedGlobalUILogicTest();
+    const failure = new Error("Settings read failed");
+    vi.spyOn(globalLogic.plugins.settings, "loadSettings").mockRejectedValue(
+      failure,
+    );
+
+    emitters.auth.emitDetached({
+      type: "authStateChanged",
+      user: { ...user, id: "user-2" },
+      hasAuthSession: true,
+    });
+
+    await vi.waitFor(() => {
+      expect(capturedErrors).toEqual([
+        {
+          type: "captureError",
+          error: expect.objectContaining({ message: failure.message }),
+          options: {
+            context: "global-ui-state:auth-change",
+            errorClass: "yellow",
+          },
+        },
+      ]);
+    });
+    expect(globalLogic.state.loadState).toBe("error");
+  });
+
   it("handles its own Logic events", async () => {
     const getCurrentUser = vi.fn(async () => null);
     const { globalLogic } = await setupLoadedGlobalUILogicTest({
