@@ -93,6 +93,7 @@ export class XSyncStorage {
       lastMemexActiveAt: row.last_memex_active_at,
       lastFolderSyncAt: row.last_folder_sync_at,
       pausedAt: row.paused_at,
+      lastAttemptAt: row.last_attempt_at,
       lastSuccessAt: row.last_success_at,
       lastErrorMessage: row.last_error_message,
     };
@@ -230,6 +231,29 @@ export class XSyncStorage {
     assertNoError(error, "claim X sync connection");
     const row = (data as ConnectionRow[] | null)?.[0];
     return row ? this.mapRow(row) : null;
+  }
+
+  async releaseClaim({
+    userId,
+    lastAttemptAt,
+    lastFolderSyncAt,
+  }: Pick<
+    XSyncConnection,
+    "userId" | "lastAttemptAt" | "lastFolderSyncAt"
+  >): Promise<void> {
+    const { error } = await this.db
+      .from(TABLE)
+      .update({
+        status: "connected",
+        lease_expires_at: null,
+        // The claim set it, and with it the next sweep would wait a day.
+        last_daily_check_on: null,
+        last_folder_sync_at: lastFolderSyncAt,
+      })
+      .eq("user_id", userId)
+      .eq("status", "syncing")
+      .eq("last_attempt_at", lastAttemptAt);
+    assertNoError(error, "release X sync claim");
   }
 
   listUnfinishedImportUserIds(params: {
@@ -381,12 +405,13 @@ export class XSyncStorage {
     );
   }
 
-  async setPaused(params: { userId: string; paused: boolean }): Promise<void> {
+  async setPausedAt(params: {
+    userId: string;
+    pausedAt: string | null;
+  }): Promise<void> {
     const { error } = await this.db
       .from(TABLE)
-      .update({
-        paused_at: params.paused ? new Date().toISOString() : null,
-      })
+      .update({ paused_at: params.pausedAt })
       .eq("user_id", params.userId);
     assertNoError(error, "update X sync pause state");
   }

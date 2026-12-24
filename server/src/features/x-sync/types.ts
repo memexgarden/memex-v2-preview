@@ -48,39 +48,49 @@ export interface XAccount {
 }
 
 export interface XSyncApiServiceInterface {
-  getAccount(auth: XAuth): Promise<XAccount>;
-  refreshAccessToken(refreshToken: string): Promise<{
-    accessToken: string;
-    refreshToken?: string;
-  }>;
-  listBookmarks(params: XPageParams): Promise<XPostPage>;
-  listLikedPosts(params: XPageParams): Promise<XPostPage>;
-  listOwnPosts(params: XPageParams & { sinceId?: string }): Promise<XPostPage>;
-  listFollowing(params: XPageParams): Promise<XProfilePage>;
-  listFollowers(params: XPageParams): Promise<XProfilePage>;
+  getAccount(auth: XAuth): Effect.Effect<XAccount, unknown>;
+  /** Uses the token up. Without the new one, the sign-in of the user is lost. */
+  refreshAccessToken(
+    refreshToken: string,
+  ): Effect.Effect<{ accessToken: string; refreshToken?: string }, unknown>;
+  listBookmarks(params: XPageParams): Effect.Effect<XPostPage, unknown>;
+  listLikedPosts(params: XPageParams): Effect.Effect<XPostPage, unknown>;
+  listOwnPosts(
+    params: XPageParams & { sinceId?: string },
+  ): Effect.Effect<XPostPage, unknown>;
+  listFollowing(params: XPageParams): Effect.Effect<XProfilePage, unknown>;
+  listFollowers(params: XPageParams): Effect.Effect<XProfilePage, unknown>;
   listBookmarkFolders(params: {
     auth: XAuth;
     xUserId: string;
-  }): Promise<XBookmarkFolder[]>;
+  }): Effect.Effect<XBookmarkFolder[], unknown>;
   listBookmarkFolderPostIds(params: {
     auth: XAuth;
     xUserId: string;
     folderId: string;
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
   createLikeSubscription(params: {
     auth: XAuth;
     xUserId: string;
     webhookId: string;
-  }): Promise<string>;
+  }): Effect.Effect<string, unknown>;
   // appAuth is the app-only token of the app that owns the subscription;
   // omitted means Memex's app.
   deleteSubscription(params: {
     subscriptionId: string;
     appAuth?: XAuth;
-  }): Promise<void>;
-  listWebhooks(appAuth: XAuth): Promise<{ id: string; url: string }[]>;
-  createWebhook(params: { appAuth: XAuth; url: string }): Promise<string>;
-  deleteWebhook(params: { appAuth: XAuth; webhookId: string }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
+  listWebhooks(
+    appAuth: XAuth,
+  ): Effect.Effect<{ id: string; url: string }[], unknown>;
+  createWebhook(params: {
+    appAuth: XAuth;
+    url: string;
+  }): Effect.Effect<string, unknown>;
+  deleteWebhook(params: {
+    appAuth: XAuth;
+    webhookId: string;
+  }): Effect.Effect<void, unknown>;
   // consumerSecret is the API key secret of the app that owns the webhook;
   // omitted means Memex's app.
   getWebhookCrcResponseToken(crcToken: string, consumerSecret?: string): string;

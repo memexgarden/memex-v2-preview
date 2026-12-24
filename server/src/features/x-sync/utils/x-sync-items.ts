@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   PrefetchedXPost,
   PrefetchedXProfile,
@@ -93,51 +94,53 @@ export function toOwnKeyAuth(access: UserXApiAccess): OwnKeyAuth {
 
 // Walks a newest-first feed in growing pages and stops at the first known
 // item, so an unchanged feed costs a single smallest-size read.
-export async function collectNewItems<Item>(params: {
+export function collectNewItems<Item>(params: {
   logger: Pick<LoggerServiceInterface, "warn">;
-  findKnownIds(ids: string[]): Promise<string[]>;
+  findKnownIds(ids: string[]): Effect.Effect<string[], unknown>;
   limit: number;
   minPageSize: number;
   getId(item: Item): string | null;
   list(page: {
     maxResults: number;
     paginationToken?: string;
-  }): Promise<{ items: Item[]; nextToken?: string }>;
-}): Promise<Item[]> {
-  const collected: Item[] = [];
-  const sizes = PAGE_SIZES.filter((size) => size >= params.minPageSize);
-  let paginationToken: string | undefined;
-  let sizeIndex = 0;
+  }): Effect.Effect<{ items: Item[]; nextToken?: string }, unknown>;
+}): Effect.Effect<Item[], unknown> {
+  return Effect.gen(function* () {
+    const collected: Item[] = [];
+    const sizes = PAGE_SIZES.filter((size) => size >= params.minPageSize);
+    let paginationToken: string | undefined;
+    let sizeIndex = 0;
 
-  while (collected.length < params.limit) {
-    const page = await params.list({
-      maxResults: sizes[sizeIndex],
-      paginationToken,
-    });
-    const known = new Set(
-      await params.findKnownIds(
-        page.items.flatMap((item) => params.getId(item) ?? []),
-      ),
-    );
-    for (const item of page.items) {
-      const id = params.getId(item);
-      if (id && known.has(id)) {
+    while (collected.length < params.limit) {
+      const page = yield* params.list({
+        maxResults: sizes[sizeIndex],
+        paginationToken,
+      });
+      const known = new Set(
+        yield* params.findKnownIds(
+          page.items.flatMap((item) => params.getId(item) ?? []),
+        ),
+      );
+      for (const item of page.items) {
+        const id = params.getId(item);
+        if (id && known.has(id)) {
+          return collected;
+        }
+        collected.push(item);
+      }
+      if (!page.nextToken || page.items.length === 0) {
         return collected;
       }
-      collected.push(item);
+      paginationToken = page.nextToken;
+      sizeIndex = Math.min(sizeIndex + 1, sizes.length - 1);
     }
-    if (!page.nextToken || page.items.length === 0) {
-      return collected;
-    }
-    paginationToken = page.nextToken;
-    sizeIndex = Math.min(sizeIndex + 1, sizes.length - 1);
-  }
 
-  params.logger.warn(
-    "[x-sync] Reached the new-item limit before a known item",
-    { limit: params.limit },
-  );
-  return collected.slice(0, params.limit);
+    params.logger.warn(
+      "[x-sync] Reached the new-item limit before a known item",
+      { limit: params.limit },
+    );
+    return collected.slice(0, params.limit);
+  });
 }
 
 export function buildOwnPostItems(params: {

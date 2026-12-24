@@ -309,7 +309,8 @@ export function createXSyncWorkflow(config: XSyncConfig) {
             Parameters<XSyncLogic["handleWebhookEvent"]>[0],
             "saveBatch"
           >,
-        ) => logic.handleWebhookEvent({ ...event, saveBatch }),
+        ) =>
+          runBoundaryEffect(logic.handleWebhookEvent({ ...event, saveBatch })),
         beforeOwnKeysChange: (userId: string) =>
           runBoundaryEffect(logic.beforeOwnKeysChange(userId)),
         afterOwnKeysChange: (userId: string) =>

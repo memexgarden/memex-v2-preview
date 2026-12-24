@@ -8,6 +8,8 @@ import {
 import type { SaveXSyncBatch, XAuth, XSyncApiServiceInterface } from "../types";
 import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import type { UserXApiAccess } from "~/features/twitter/types";
+import { attempt } from "../../core/utils/attempt";
+import { onStop } from "../../core/utils/stop-within";
 import {
   buildOwnPostItems,
   buildPostItem,
@@ -15,7 +17,6 @@ import {
   describeError,
   toOwnKeyAuth,
 } from "./x-sync-items";
-import { fromPromise } from "./from-promise";
 import { failImport, findUnfinishedImportFeed } from "./x-import-state";
 import { XSyncApiError } from "./x-sync-api-error";
 import { isCredentialsFailure } from "./x-sync-credentials-error";
@@ -59,7 +60,7 @@ type XImportDeps = SpecialTagDeps &
     resolveXApiAccess(userId: string): Promise<UserXApiAccess>;
   };
 
-async function importPage(
+function importPage(
   deps: XImportDeps,
   params: {
     connection: XSyncConnection;
@@ -67,8 +68,9 @@ async function importPage(
     feed: XSyncImportFeed;
     paginationToken?: string;
   },
-): Promise<ImportedPage> {
+): Effect.Effect<ImportedPage, unknown> {
   const { connection, auth, feed, paginationToken } = params;
+  const { xSync } = deps.services;
   const page = {
     auth,
     xUserId: connection.xUserId,
@@ -76,66 +78,74 @@ async function importPage(
     paginationToken,
   };
 
-  if (feed === "following" || feed === "follower") {
-    const tag = await getSpecialTag(deps, connection.userId, feed);
-    const result =
-      feed === "following"
-        ? await deps.services.xSync.listFollowing(page)
-        : await deps.services.xSync.listFollowers(page);
-    return {
-      items: result.profiles.map((profile) =>
-        buildProfileItem(profile, [tag.id]),
-      ),
-      nextToken: result.nextToken,
-    };
-  }
+  return Effect.gen(function* () {
+    if (feed === "following" || feed === "follower") {
+      const tag = yield* getSpecialTag(deps, connection.userId, feed);
+      const result = yield* feed === "following"
+        ? xSync.listFollowing(page)
+        : xSync.listFollowers(page);
+      return {
+        items: result.profiles.map((profile) =>
+          buildProfileItem(profile, [tag.id]),
+        ),
+        nextToken: result.nextToken,
+      };
+    }
 
-  if (feed === "post") {
-    const postTag = await getSpecialTag(deps, connection.userId, "post");
-    const retweetTag = await getSpecialTag(deps, connection.userId, "retweet");
-    const result = await deps.services.xSync.listOwnPosts(page);
+    if (feed === "post") {
+      const postTag = yield* getSpecialTag(deps, connection.userId, "post");
+      const retweetTag = yield* getSpecialTag(
+        deps,
+        connection.userId,
+        "retweet",
+      );
+      const result = yield* xSync.listOwnPosts(page);
+      return {
+        items: buildOwnPostItems({
+          posts: result.posts,
+          includes: result.includes,
+          postTagId: postTag.id,
+          retweetTagId: retweetTag.id,
+        }),
+        nextToken: result.nextToken,
+      };
+    }
+
+    const tag = yield* getSpecialTag(deps, connection.userId, feed);
+    const result = yield* feed === "bookmark"
+      ? xSync.listBookmarks(page)
+      : xSync.listLikedPosts(page);
     return {
-      items: buildOwnPostItems({
-        posts: result.posts,
-        includes: result.includes,
-        postTagId: postTag.id,
-        retweetTagId: retweetTag.id,
+      items: result.posts.flatMap((post) => {
+        const item = buildPostItem({
+          post,
+          includes: result.includes,
+          tagIds: [tag.id],
+        });
+        return item ? [item] : [];
       }),
       nextToken: result.nextToken,
     };
-  }
-
-  const tag = await getSpecialTag(deps, connection.userId, feed);
-  const result =
-    feed === "bookmark"
-      ? await deps.services.xSync.listBookmarks(page)
-      : await deps.services.xSync.listLikedPosts(page);
-  return {
-    items: result.posts.flatMap((post) => {
-      const item = buildPostItem({
-        post,
-        includes: result.includes,
-        tagIds: [tag.id],
-      });
-      return item ? [item] : [];
-    }),
-    nextToken: result.nextToken,
-  };
+  });
 }
 
-async function assertImportCredits(
+function assertImportCredits(
   deps: XImportDeps,
   userId: string,
   itemCount: number,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   if (deps.isSelfHosted) {
-    return;
+    return Effect.void;
   }
 
   const requiredMicros = itemCount * X_OWN_KEY_SAVE_USAGE_MICROS;
-  if ((await deps.getUsageBalanceMicros(userId)) < requiredMicros) {
-    throw new XSyncInsufficientCreditsError();
-  }
+  return attempt(() => deps.getUsageBalanceMicros(userId)).pipe(
+    Effect.flatMap((balanceMicros) =>
+      balanceMicros < requiredMicros
+        ? Effect.fail(new XSyncInsufficientCreditsError())
+        : Effect.void,
+    ),
+  );
 }
 
 /**
@@ -151,7 +161,7 @@ export function runImport(
     let processedCount = 0;
     let countResume = resumed;
     while (true) {
-      const connection = yield* fromPromise(() =>
+      const connection = yield* attempt(() =>
         deps.storage.xSync.getConnection(userId),
       );
       const feed = findUnfinishedImportFeed(connection?.importState ?? null);
@@ -159,72 +169,83 @@ export function runImport(
         return processedCount;
       }
       const state = connection.importState[feed]!;
-      const step = countResume
-        ? saveResume(deps, { userId, feed, state })
-        : importNextPage(deps, { connection, feed, state, saveBatch });
-      countResume = false;
-      processedCount += yield* step.pipe(
+      processedCount += yield* importNextPage(deps, {
+        connection,
+        feed,
+        state,
+        countResume,
+        saveBatch,
+      }).pipe(
+        Effect.catchDefect((defect) => Effect.fail(defect)),
         Effect.catch((error) =>
           recordImportFailure(deps, { userId, feed, state, error }),
         ),
       );
+      countResume = false;
     }
   });
 }
 
-/** A page that stops the process each time must not stop it at each start. */
-function saveResume(
-  deps: XImportDeps,
-  params: {
-    userId: string;
-    feed: XSyncImportFeed;
-    state: XSyncImportFeedState;
-  },
-): Effect.Effect<number, unknown> {
-  const resumeCount = (params.state.resumeCount ?? 0) + 1;
-  return resumeCount > MAX_RESUMES_PER_PAGE
-    ? Effect.fail(
-        new Error("The import stopped several times at the same page"),
-      )
-    : saveFeedState(deps, params.userId, params.feed, {
-        ...params.state,
-        resumeCount,
-      }).pipe(Effect.as(0));
-}
-
+/**
+ * A stop ends the read of a page. After the read, the items, the setting of
+ * the feed and the place of the import are stored as one step: with only a
+ * part of them, the next start would read and pay for the page again, or
+ * leave the feed off.
+ */
 function importNextPage(
   deps: XImportDeps,
   {
     connection,
     feed,
     state,
+    countResume,
     saveBatch,
   }: {
     connection: XSyncConnection;
     feed: XSyncImportFeed;
     state: XSyncImportFeedState;
+    countResume: boolean;
     saveBatch: SaveXSyncBatch;
   },
 ): Effect.Effect<number, unknown> {
   const { userId } = connection;
-  return Effect.gen(function* () {
-    const { items, nextToken } = yield* readPage(
-      deps,
-      { connection, feed, paginationToken: state.paginationToken },
-      1,
-    );
-    yield* fromPromise(() => assertImportCredits(deps, userId, items.length));
-    yield* fromPromise(() => saveItems({ userId, items, saveBatch }));
-    if (!nextToken && (feed === "following" || feed === "follower")) {
-      yield* fromPromise(() => enableFeed(deps, userId, feed));
-    }
-    yield* saveFeedState(deps, userId, feed, {
-      status: nextToken ? "running" : "completed",
-      paginationToken: nextToken,
-      processedCount: state.processedCount + items.length,
-    });
-    return items.length;
-  });
+  const saveState = (next: XSyncImportFeedState) =>
+    saveFeedState(deps, userId, feed, next);
+  const read = readPage(
+    deps,
+    { connection, feed, paginationToken: state.paginationToken },
+    1,
+  ).pipe(
+    Effect.tap(({ items }) => assertImportCredits(deps, userId, items.length)),
+  );
+  return Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      if (countResume) {
+        // A page that takes the process down must not do so at each start.
+        const resumeCount = (state.resumeCount ?? 0) + 1;
+        if (resumeCount > MAX_RESUMES_PER_PAGE) {
+          return yield* Effect.fail(
+            new Error("The import stopped several times at the same page"),
+          );
+        }
+        yield* saveState({ ...state, resumeCount });
+      }
+      const { items, nextToken } = yield* onStop(restore(read), () =>
+        // An orderly stop is not the fault of the page.
+        countResume ? Effect.ignore(saveState(state)) : Effect.void,
+      );
+      yield* saveItems({ userId, items, saveBatch });
+      if (!nextToken && (feed === "following" || feed === "follower")) {
+        yield* enableFeed(deps, userId, feed);
+      }
+      yield* saveState({
+        status: nextToken ? "running" : "completed",
+        paginationToken: nextToken,
+        processedCount: state.processedCount + items.length,
+      });
+      return items.length;
+    }),
+  );
 }
 
 function readPage(
@@ -234,24 +255,23 @@ function readPage(
     feed: XSyncImportFeed;
     paginationToken?: string;
   },
-  attempt: number,
+  tries: number,
 ): Effect.Effect<ImportedPage, unknown> {
-  return fromPromise(async () => {
-    const access = await deps.resolveXApiAccess(params.connection.userId);
-    if (access.source !== "own_keys") {
-      // The sync itself can go on with Memex's keys, so this is not a
-      // credentials failure of the connection.
-      throw new Error("Importing requires your own X API keys");
-    }
-    return importPage(deps, { ...params, auth: toOwnKeyAuth(access).user });
-  }).pipe(
+  return attempt(() => deps.resolveXApiAccess(params.connection.userId)).pipe(
+    Effect.flatMap((access) =>
+      access.source === "own_keys"
+        ? importPage(deps, { ...params, auth: toOwnKeyAuth(access).user })
+        : // The sync itself can go on with Memex's keys, so this is not a
+          // credentials failure of the connection.
+          Effect.fail(new Error("Importing requires your own X API keys")),
+    ),
     Effect.catch((error) => {
       const delayMs =
-        attempt < MAX_PAGE_ATTEMPTS ? getRetryDelayMs(error, attempt) : null;
+        tries < MAX_PAGE_ATTEMPTS ? getRetryDelayMs(error, tries) : null;
       return delayMs === null
         ? Effect.fail(error)
         : Effect.sleep(delayMs).pipe(
-            Effect.andThen(readPage(deps, params, attempt + 1)),
+            Effect.andThen(readPage(deps, params, tries + 1)),
           );
     }),
   );
@@ -311,14 +331,17 @@ function saveFeedState(
   feed: XSyncImportFeed,
   state: XSyncImportFeedState,
 ): Effect.Effect<void, unknown> {
-  return fromPromise(async () => {
+  const { xSync } = deps.storage;
+  return Effect.gen(function* () {
     // Read again, so that feeds queued or stopped during the page stay so.
-    const latest = await deps.storage.xSync.getConnection(userId);
+    const latest = yield* attempt(() => xSync.getConnection(userId));
     if (latest?.enabled) {
-      await deps.storage.xSync.saveImportState({
-        userId,
-        importState: { ...latest.importState, [feed]: state },
-      });
+      yield* attempt(() =>
+        xSync.saveImportState({
+          userId,
+          importState: { ...latest.importState, [feed]: state },
+        }),
+      );
     }
-  });
+  }).pipe(Effect.uninterruptible);
 }

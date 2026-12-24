@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
+import { Effect } from "effect";
 import type { PrefetchedXProfile } from "@app/common/features/page-interactions/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import { buildOAuth1AuthorizationHeader } from "../../core/utils/oauth1-authorization-header";
 import { XSyncApiError } from "../utils/x-sync-api-error";
 import type {
@@ -118,55 +120,89 @@ export class XSyncApiService implements XSyncApiServiceInterface {
     );
   }
 
-  private async request(params: {
+  private request(params: {
     method: "GET" | "POST" | "DELETE";
     path: string;
     auth: XAuth | "app";
     query?: Record<string, string>;
     body?: unknown;
-  }): Promise<XRawRecord> {
-    const query = params.query ?? {};
-    const url = new URL(params.path, API_BASE_URL);
-    for (const [key, value] of Object.entries(query)) {
-      url.searchParams.set(key, value);
-    }
+  }): Effect.Effect<XRawRecord, unknown> {
+    return attempt(async (signal) => {
+      const query = params.query ?? {};
+      const url = new URL(params.path, API_BASE_URL);
+      for (const [key, value] of Object.entries(query)) {
+        url.searchParams.set(key, value);
+      }
 
-    const response = await this.deps.fetch(url, {
-      method: params.method,
-      headers: {
-        Authorization:
-          params.auth === "app"
-            ? `Bearer ${this.deps.bearerToken}`
-            : this.authorizationHeader(params.auth, params.method, url, query),
-        ...(params.body ? { "Content-Type": "application/json" } : {}),
-      },
-      ...(params.body ? { body: JSON.stringify(params.body) } : {}),
-    });
-    const payload = asRecord(await response.json().catch(() => null)) ?? {};
-    if (!response.ok) {
-      const detail =
-        asOptionalString(payload.detail) ??
-        asOptionalString(payload.title) ??
-        JSON.stringify(payload.errors ?? null);
-      throw new XSyncApiError(
-        `X API ${params.method} ${url.pathname} failed (${response.status}): ${detail}`,
-        response.status,
-        {
-          credentialsRejected: response.status === 401 && params.auth !== "app",
-          retryAt: readRetryAt(response),
+      const response = await this.deps.fetch(url, {
+        method: params.method,
+        headers: {
+          Authorization:
+            params.auth === "app"
+              ? `Bearer ${this.deps.bearerToken}`
+              : this.authorizationHeader(
+                  params.auth,
+                  params.method,
+                  url,
+                  query,
+                ),
+          ...(params.body ? { "Content-Type": "application/json" } : {}),
         },
-      );
-    }
+        ...(params.body ? { body: JSON.stringify(params.body) } : {}),
+        signal,
+      });
+      const payload = asRecord(await response.json().catch(() => null)) ?? {};
+      if (!response.ok) {
+        const detail =
+          asOptionalString(payload.detail) ??
+          asOptionalString(payload.title) ??
+          JSON.stringify(payload.errors ?? null);
+        throw new XSyncApiError(
+          `X API ${params.method} ${url.pathname} failed (${response.status}): ${detail}`,
+          response.status,
+          {
+            credentialsRejected:
+              response.status === 401 && params.auth !== "app",
+            retryAt: readRetryAt(response),
+          },
+        );
+      }
 
-    return payload;
+      return payload;
+    });
   }
 
-  private async listPosts(
+  /** Reads all pages of a list. */
+  private requestList(
+    path: string,
+    auth: XAuth,
+  ): Effect.Effect<XRawRecord[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const records: XRawRecord[] = [];
+      let paginationToken: string | undefined;
+      do {
+        const payload = yield* this.request({
+          method: "GET",
+          path,
+          auth,
+          query: {
+            max_results: "100",
+            ...(paginationToken ? { pagination_token: paginationToken } : {}),
+          },
+        });
+        records.push(...asRecordArray(payload.data));
+        paginationToken = asOptionalString(asRecord(payload.meta)?.next_token);
+      } while (paginationToken);
+      return records;
+    });
+  }
+
+  private listPosts(
     path: string,
     params: XPageParams,
     extraQuery: Record<string, string> = {},
-  ): Promise<XPostPage> {
-    const payload = await this.request({
+  ): Effect.Effect<XPostPage, unknown> {
+    return this.request({
       method: "GET",
       path,
       auth: params.auth,
@@ -178,24 +214,27 @@ export class XSyncApiService implements XSyncApiServiceInterface {
           ? { pagination_token: params.paginationToken }
           : {}),
       },
-    });
-    const includes = asRecord(payload.includes) ?? {};
-    return {
-      posts: asRecordArray(payload.data),
-      includes: {
-        users: asRecordArray(includes.users),
-        media: asRecordArray(includes.media),
-        tweets: asRecordArray(includes.tweets),
-      },
-      nextToken: asOptionalString(asRecord(payload.meta)?.next_token),
-    };
+    }).pipe(
+      Effect.map((payload) => {
+        const includes = asRecord(payload.includes) ?? {};
+        return {
+          posts: asRecordArray(payload.data),
+          includes: {
+            users: asRecordArray(includes.users),
+            media: asRecordArray(includes.media),
+            tweets: asRecordArray(includes.tweets),
+          },
+          nextToken: asOptionalString(asRecord(payload.meta)?.next_token),
+        };
+      }),
+    );
   }
 
-  private async listProfiles(
+  private listProfiles(
     path: string,
     params: XPageParams,
-  ): Promise<XProfilePage> {
-    const payload = await this.request({
+  ): Effect.Effect<XProfilePage, unknown> {
+    return this.request({
       method: "GET",
       path,
       auth: params.auth,
@@ -206,176 +245,157 @@ export class XSyncApiService implements XSyncApiServiceInterface {
           ? { pagination_token: params.paginationToken }
           : {}),
       },
-    });
-    return {
-      profiles: asRecordArray(payload.data).flatMap((user) => {
-        const profile = toProfile(user);
-        return profile ? [profile] : [];
-      }),
-      nextToken: asOptionalString(asRecord(payload.meta)?.next_token),
-    };
+    }).pipe(
+      Effect.map((payload) => ({
+        profiles: asRecordArray(payload.data).flatMap((user) => {
+          const profile = toProfile(user);
+          return profile ? [profile] : [];
+        }),
+        nextToken: asOptionalString(asRecord(payload.meta)?.next_token),
+      })),
+    );
   }
 
-  async getAccount(auth: XAuth): Promise<XAccount> {
-    const payload = await this.request({
+  getAccount(auth: XAuth): Effect.Effect<XAccount, unknown> {
+    return this.request({
       method: "GET",
       path: "/2/users/me",
       auth,
       query: { "user.fields": "public_metrics" },
-    });
-    const user = asRecord(payload.data);
-    const metrics = asRecord(user?.public_metrics);
-    const id = asOptionalString(user?.id);
-    const username = asOptionalString(user?.username);
-    if (!id || !username) {
-      throw new Error("X did not return the connected account");
-    }
-
-    return {
-      id,
-      username,
-      followersCount: asCount(metrics?.followers_count),
-      followingCount: asCount(metrics?.following_count),
-      likeCount: asCount(metrics?.like_count),
-      postCount: asCount(metrics?.tweet_count),
-    };
-  }
-
-  async refreshAccessToken(refreshToken: string): Promise<{
-    accessToken: string;
-    refreshToken?: string;
-  }> {
-    const { oauthClientId, oauthClientSecret } = this.deps;
-    if (!oauthClientId || !oauthClientSecret) {
-      throw new Error(
-        "X_OAUTH_CLIENT_ID and X_OAUTH_CLIENT_SECRET are required for X sync",
-      );
-    }
-
-    const response = await this.deps.fetch(`${API_BASE_URL}/2/oauth2/token`, {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${btoa(`${oauthClientId}:${oauthClientSecret}`)}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        refresh_token: refreshToken,
+    }).pipe(
+      Effect.flatMap((payload) => {
+        const user = asRecord(payload.data);
+        const metrics = asRecord(user?.public_metrics);
+        const id = asOptionalString(user?.id);
+        const username = asOptionalString(user?.username);
+        return id && username
+          ? Effect.succeed({
+              id,
+              username,
+              followersCount: asCount(metrics?.followers_count),
+              followingCount: asCount(metrics?.following_count),
+              likeCount: asCount(metrics?.like_count),
+              postCount: asCount(metrics?.tweet_count),
+            })
+          : Effect.fail(new Error("X did not return the connected account"));
       }),
-    });
-    const payload = asRecord(await response.json().catch(() => null));
-    const accessToken = asOptionalString(payload?.access_token);
-    if (!response.ok || !accessToken) {
-      throw new XSyncApiError(
-        `X token refresh failed (${response.status}): ${
-          asOptionalString(payload?.error_description) ??
-          asOptionalString(payload?.error) ??
-          "no details"
-        }`,
-        response.status,
-        {
-          // X sends invalid_request for a used or revoked refresh token.
-          // invalid_client means that Memex's own app is set up wrong.
-          credentialsRejected:
-            payload?.error === "invalid_request" ||
-            payload?.error === "invalid_grant",
-        },
-      );
-    }
-
-    return {
-      accessToken,
-      refreshToken: asOptionalString(payload?.refresh_token),
-    };
+    );
   }
 
-  listBookmarks(params: XPageParams): Promise<XPostPage> {
+  refreshAccessToken(
+    refreshToken: string,
+  ): Effect.Effect<{ accessToken: string; refreshToken?: string }, unknown> {
+    return attempt(async (signal) => {
+      const { oauthClientId, oauthClientSecret } = this.deps;
+      if (!oauthClientId || !oauthClientSecret) {
+        throw new Error(
+          "X_OAUTH_CLIENT_ID and X_OAUTH_CLIENT_SECRET are required for X sync",
+        );
+      }
+
+      const response = await this.deps.fetch(`${API_BASE_URL}/2/oauth2/token`, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${btoa(`${oauthClientId}:${oauthClientSecret}`)}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+        }),
+        signal,
+      });
+      const payload = asRecord(await response.json().catch(() => null));
+      const accessToken = asOptionalString(payload?.access_token);
+      if (!response.ok || !accessToken) {
+        throw new XSyncApiError(
+          `X token refresh failed (${response.status}): ${
+            asOptionalString(payload?.error_description) ??
+            asOptionalString(payload?.error) ??
+            "no details"
+          }`,
+          response.status,
+          {
+            // X sends invalid_request for a used or revoked refresh token.
+            // invalid_client means that Memex's own app is set up wrong.
+            credentialsRejected:
+              payload?.error === "invalid_request" ||
+              payload?.error === "invalid_grant",
+          },
+        );
+      }
+
+      return {
+        accessToken,
+        refreshToken: asOptionalString(payload?.refresh_token),
+      };
+    });
+  }
+
+  listBookmarks(params: XPageParams): Effect.Effect<XPostPage, unknown> {
     return this.listPosts(`/2/users/${params.xUserId}/bookmarks`, params);
   }
 
-  listLikedPosts(params: XPageParams): Promise<XPostPage> {
+  listLikedPosts(params: XPageParams): Effect.Effect<XPostPage, unknown> {
     return this.listPosts(`/2/users/${params.xUserId}/liked_tweets`, params);
   }
 
-  listOwnPosts(params: XPageParams & { sinceId?: string }): Promise<XPostPage> {
+  listOwnPosts(
+    params: XPageParams & { sinceId?: string },
+  ): Effect.Effect<XPostPage, unknown> {
     return this.listPosts(`/2/users/${params.xUserId}/tweets`, params, {
       exclude: "replies",
       ...(params.sinceId ? { since_id: params.sinceId } : {}),
     });
   }
 
-  listFollowing(params: XPageParams): Promise<XProfilePage> {
+  listFollowing(params: XPageParams): Effect.Effect<XProfilePage, unknown> {
     return this.listProfiles(`/2/users/${params.xUserId}/following`, params);
   }
 
-  listFollowers(params: XPageParams): Promise<XProfilePage> {
+  listFollowers(params: XPageParams): Effect.Effect<XProfilePage, unknown> {
     return this.listProfiles(`/2/users/${params.xUserId}/followers`, params);
   }
 
-  async listBookmarkFolders(params: {
+  listBookmarkFolders(params: {
     auth: XAuth;
     xUserId: string;
-  }): Promise<XBookmarkFolder[]> {
-    const folders: XBookmarkFolder[] = [];
-    let paginationToken: string | undefined;
-    do {
-      const payload = await this.request({
-        method: "GET",
-        path: `/2/users/${params.xUserId}/bookmarks/folders`,
-        auth: params.auth,
-        query: {
-          max_results: "100",
-          ...(paginationToken ? { pagination_token: paginationToken } : {}),
-        },
-      });
-      for (const folder of asRecordArray(payload.data)) {
-        const id = asOptionalString(folder.id);
-        const name = asOptionalString(folder.name);
-        if (id && name) {
-          folders.push({ id, name });
-        }
-      }
-      paginationToken = asOptionalString(asRecord(payload.meta)?.next_token);
-    } while (paginationToken);
-
-    return folders;
+  }): Effect.Effect<XBookmarkFolder[], unknown> {
+    return this.requestList(
+      `/2/users/${params.xUserId}/bookmarks/folders`,
+      params.auth,
+    ).pipe(
+      Effect.map((folders) =>
+        folders.flatMap((folder) => {
+          const id = asOptionalString(folder.id);
+          const name = asOptionalString(folder.name);
+          return id && name ? [{ id, name }] : [];
+        }),
+      ),
+    );
   }
 
-  async listBookmarkFolderPostIds(params: {
+  listBookmarkFolderPostIds(params: {
     auth: XAuth;
     xUserId: string;
     folderId: string;
-  }): Promise<string[]> {
-    const postIds: string[] = [];
-    let paginationToken: string | undefined;
-    do {
-      const payload = await this.request({
-        method: "GET",
-        path: `/2/users/${params.xUserId}/bookmarks/folders/${params.folderId}`,
-        auth: params.auth,
-        query: {
-          max_results: "100",
-          ...(paginationToken ? { pagination_token: paginationToken } : {}),
-        },
-      });
-      for (const post of asRecordArray(payload.data)) {
-        const id = asOptionalString(post.id);
-        if (id) {
-          postIds.push(id);
-        }
-      }
-      paginationToken = asOptionalString(asRecord(payload.meta)?.next_token);
-    } while (paginationToken);
-
-    return postIds;
+  }): Effect.Effect<string[], unknown> {
+    return this.requestList(
+      `/2/users/${params.xUserId}/bookmarks/folders/${params.folderId}`,
+      params.auth,
+    ).pipe(
+      Effect.map((posts) =>
+        posts.flatMap((post) => asOptionalString(post.id) ?? []),
+      ),
+    );
   }
 
-  async createLikeSubscription(params: {
+  createLikeSubscription(params: {
     auth: XAuth;
     xUserId: string;
     webhookId: string;
-  }): Promise<string> {
-    const payload = await this.request({
+  }): Effect.Effect<string, unknown> {
+    return this.request({
       method: "POST",
       path: "/2/activity/subscriptions",
       auth: params.auth,
@@ -384,69 +404,77 @@ export class XSyncApiService implements XSyncApiServiceInterface {
         filter: { user_id: params.xUserId, direction: "outbound" },
         webhook_id: params.webhookId,
       },
-    });
-    const subscriptionId = asOptionalString(
-      asRecord(asRecord(payload.data)?.subscription)?.subscription_id,
+    }).pipe(
+      Effect.flatMap((payload) => {
+        const subscriptionId = asOptionalString(
+          asRecord(asRecord(payload.data)?.subscription)?.subscription_id,
+        );
+        return subscriptionId
+          ? Effect.succeed(subscriptionId)
+          : Effect.fail(new Error("X did not return a like subscription id"));
+      }),
     );
-    if (!subscriptionId) {
-      throw new Error("X did not return a like subscription id");
-    }
-
-    return subscriptionId;
   }
 
-  async deleteSubscription(params: {
+  deleteSubscription(params: {
     subscriptionId: string;
     appAuth?: XAuth;
-  }): Promise<void> {
-    await this.request({
+  }): Effect.Effect<void, unknown> {
+    return this.request({
       method: "DELETE",
       path: `/2/activity/subscriptions/${params.subscriptionId}`,
       auth: params.appAuth ?? "app",
-    });
+    }).pipe(Effect.asVoid);
   }
 
-  async listWebhooks(appAuth: XAuth): Promise<{ id: string; url: string }[]> {
-    const payload = await this.request({
+  listWebhooks(
+    appAuth: XAuth,
+  ): Effect.Effect<{ id: string; url: string }[], unknown> {
+    return this.request({
       method: "GET",
       path: "/2/webhooks",
       auth: appAuth,
-    });
-    return asRecordArray(payload.data).flatMap((webhook) => {
-      const id = asOptionalString(webhook.id);
-      const url = asOptionalString(webhook.url);
-      return id && url ? [{ id, url }] : [];
-    });
+    }).pipe(
+      Effect.map((payload) =>
+        asRecordArray(payload.data).flatMap((webhook) => {
+          const id = asOptionalString(webhook.id);
+          const url = asOptionalString(webhook.url);
+          return id && url ? [{ id, url }] : [];
+        }),
+      ),
+    );
   }
 
   // X calls the URL with a CRC check before it answers, so the endpoint must
   // already be able to find the owning connection.
-  async createWebhook(params: {
+  createWebhook(params: {
     appAuth: XAuth;
     url: string;
-  }): Promise<string> {
-    const payload = await this.request({
+  }): Effect.Effect<string, unknown> {
+    return this.request({
       method: "POST",
       path: "/2/webhooks",
       auth: params.appAuth,
       body: { url: params.url },
-    });
-    const webhookId = asOptionalString(asRecord(payload.data)?.id);
-    if (!webhookId) {
-      throw new Error("X did not return a webhook id");
-    }
-    return webhookId;
+    }).pipe(
+      Effect.flatMap((payload) => {
+        const webhookId = asOptionalString(asRecord(payload.data)?.id);
+        return webhookId
+          ? Effect.succeed(webhookId)
+          : Effect.fail(new Error("X did not return a webhook id"));
+      }),
+    );
   }
 
-  async deleteWebhook(params: {
+  deleteWebhook(params: {
     appAuth: XAuth;
     webhookId: string;
-  }): Promise<void> {
-    await this.request({
+  }): Effect.Effect<void, unknown> {
+    return this.request({
       method: "DELETE",
       path: `/2/webhooks/${params.webhookId}`,
       auth: params.appAuth,
-    });
+    }).pipe(Effect.asVoid);
   }
 
   private signWebhookValue(value: string, consumerSecret?: string): string {

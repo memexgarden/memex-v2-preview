@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { Effect } from "effect";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { XOwnKeysService } from "../../twitter/services/x-own-keys-service";
 import { isCredentialsFailure } from "../utils/x-sync-credentials-error";
 import { XSyncApiService } from "./x-sync-api-service";
@@ -44,8 +46,8 @@ const xSync = (answer: { status: number; body: string | null }) =>
     consumerSecret: "",
     bearerToken: "memex",
   });
-const failureOf = (work: Promise<unknown>) =>
-  work.then(
+const failureOf = (work: Promise<unknown> | Effect.Effect<unknown, unknown>) =>
+  (work instanceof Promise ? work : runBoundaryEffect(work)).then(
     () => undefined,
     (error: unknown) => error,
   );

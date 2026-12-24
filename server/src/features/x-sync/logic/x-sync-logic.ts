@@ -23,16 +23,14 @@ import type {
 import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import type { UserXApiAccess } from "~/features/twitter/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import {
-  describeError,
-  snowflakeForNow,
-  toOwnKeyAuth,
-} from "../utils/x-sync-items";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { JOB_STOP_LIMIT, stopWithin } from "../../core/utils/stop-within";
+import { describeError, snowflakeForNow } from "../utils/x-sync-items";
+import { readOwnKeyAuth } from "../utils/x-like-listener";
 import {
   applyKeySource,
   reconcileLikeSubscription,
 } from "../utils/x-key-source";
-import { fromPromise } from "../utils/from-promise";
 import { failUnfinishedImports, queueImports } from "../utils/x-import-state";
 import {
   recordSyncFailure,
@@ -43,7 +41,7 @@ import { getEnabledFeeds } from "../utils/x-feed-settings";
 import { getSpecialTag, saveItems } from "../utils/x-sync-items-save";
 import { runImport } from "../utils/x-feed-import";
 import { getImportEstimate } from "../utils/x-import-estimate";
-import { runClaimedSync } from "../utils/x-sync-run";
+import { claimAndSync, runClaimedSync } from "../utils/x-sync-run";
 import { sweepConnections } from "../utils/x-sync-sweep";
 
 const BASELINE_SIZE = 5;
@@ -90,7 +88,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
       const result = yield* this.runAction(input, userId, saveBatch);
       return {
         ...result,
-        status: yield* fromPromise(() => this.getStatus(userId)),
+        status: yield* this.getStatus(userId),
       };
     });
   }
@@ -117,7 +115,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
       case "disconnect":
         return this.disconnect(userId).pipe(Effect.as({}));
       case "activity":
-        return fromPromise(() =>
+        return attemptWrite(() =>
           this.deps.storage.xSync.touchActivity({ userId, memexUse: true }),
         ).pipe(Effect.as({}));
       case "interaction":
@@ -127,11 +125,12 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
           saveBatch,
         }).pipe(Effect.map((savedItemCount) => ({ savedItemCount })));
       case "settings-changed":
-        return fromPromise(() =>
-          reconcileLikeSubscription(this.deps, userId),
-        ).pipe(Effect.as({}), Effect.catch(turnOff));
+        return reconcileLikeSubscription(this.deps, userId).pipe(
+          Effect.as({}),
+          Effect.catch(turnOff),
+        );
       case "get-import-estimate":
-        return fromPromise(() => getImportEstimate(this.deps, userId)).pipe(
+        return getImportEstimate(this.deps, userId).pipe(
           Effect.map((estimate) => ({ estimate })),
           Effect.catch(turnOff),
         );
@@ -140,49 +139,56 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
     }
   }
 
-  private async getStatus(userId: string): Promise<XSyncStatus> {
-    const connection = await this.deps.storage.xSync.getConnection(userId);
-    return {
-      connected: connection != null,
-      enabled: connection?.enabled ?? false,
-      authMode: connection?.authMode ?? null,
-      xUsername: connection?.xUsername ?? null,
-      status: connection?.status ?? null,
-      pausedAt: connection?.pausedAt ?? null,
-      lastSuccessAt: connection?.lastSuccessAt ?? null,
-      lastErrorMessage: connection?.lastErrorMessage ?? null,
-      importState: connection?.importState ?? {},
-      canImport: connection?.authMode === "own_keys" && connection.enabled,
-    };
+  private getStatus(userId: string): Effect.Effect<XSyncStatus, unknown> {
+    return attempt(() => this.deps.storage.xSync.getConnection(userId)).pipe(
+      Effect.map((connection) => ({
+        connected: connection != null,
+        enabled: connection?.enabled ?? false,
+        authMode: connection?.authMode ?? null,
+        xUsername: connection?.xUsername ?? null,
+        status: connection?.status ?? null,
+        pausedAt: connection?.pausedAt ?? null,
+        lastSuccessAt: connection?.lastSuccessAt ?? null,
+        lastErrorMessage: connection?.lastErrorMessage ?? null,
+        importState: connection?.importState ?? {},
+        canImport: connection?.authMode === "own_keys" && connection.enabled,
+      })),
+    );
   }
 
-  private async assertAccountAvailable(params: {
+  private assertAccountAvailable(params: {
     userId: string;
     xUserId: string;
-  }): Promise<void> {
-    const existing = await this.deps.storage.xSync.getConnectionByXUserId(
-      params.xUserId,
+  }): Effect.Effect<void, unknown> {
+    return attempt(() =>
+      this.deps.storage.xSync.getConnectionByXUserId(params.xUserId),
+    ).pipe(
+      Effect.flatMap((existing) =>
+        existing && existing.userId !== params.userId
+          ? Effect.fail(
+              new Error(
+                "This X account is already connected to another Memex account",
+              ),
+            )
+          : Effect.void,
+      ),
     );
-    if (existing && existing.userId !== params.userId) {
-      throw new Error(
-        "This X account is already connected to another Memex account",
-      );
-    }
   }
 
-  private async readBaselineIds(
+  private readBaselineIds(
     auth: XAuth,
     xUserId: string,
-  ): Promise<XSyncConnection["baselineIds"]> {
+  ): Effect.Effect<XSyncConnection["baselineIds"], unknown> {
     const page = { auth, xUserId, maxResults: BASELINE_SIZE };
+    const { xSync } = this.deps.services;
     const toIds = (posts: XRawRecord[]) =>
       posts.flatMap((post) => (typeof post.id === "string" ? [post.id] : []));
-    return {
-      bookmark: toIds(
-        (await this.deps.services.xSync.listBookmarks(page)).posts,
-      ),
-      like: toIds((await this.deps.services.xSync.listLikedPosts(page)).posts),
-    };
+    return Effect.gen(function* () {
+      return {
+        bookmark: toIds((yield* xSync.listBookmarks(page)).posts),
+        like: toIds((yield* xSync.listLikedPosts(page)).posts),
+      };
+    });
   }
 
   private connectWithMemexKeys(params: {
@@ -191,7 +197,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
     providerRefreshToken: string;
   }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const access = yield* fromPromise(() =>
+      const access = yield* attempt(() =>
         this.deps.resolveXApiAccess(params.userId),
       );
       if (access.source === "own_keys") {
@@ -217,9 +223,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
     refreshToken: string | null = null,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const ownAuth = yield* fromPromise(async () =>
-        toOwnKeyAuth(await this.deps.resolveXApiAccess(userId)),
-      );
+      const ownAuth = yield* readOwnKeyAuth(this.deps, userId);
       yield* this.replaceConnection({
         userId,
         auth: ownAuth.user,
@@ -237,34 +241,29 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
   }): Effect.Effect<void, unknown> {
     const { userId, auth, authMode, refreshToken } = params;
     return Effect.gen({ self: this }, function* () {
-      const account = yield* fromPromise(() =>
-        this.deps.services.xSync.getAccount(auth),
-      );
-      yield* fromPromise(() =>
-        this.assertAccountAvailable({ userId, xUserId: account.id }),
-      );
+      const account = yield* this.deps.services.xSync.getAccount(auth);
+      yield* this.assertAccountAvailable({ userId, xUserId: account.id });
       yield* this.releaseExistingListener(userId);
-      yield* fromPromise(async () =>
+      const baselineIds = yield* this.readBaselineIds(auth, account.id);
+      yield* attemptWrite(() =>
         this.deps.storage.xSync.saveConnection({
           userId,
           xUserId: account.id,
           xUsername: account.username,
           authMode,
           refreshToken,
-          baselineIds: await this.readBaselineIds(auth, account.id),
+          baselineIds,
           postsSinceId: snowflakeForNow(),
         }),
       );
-      yield* fromPromise(() => reconcileLikeSubscription(this.deps, userId));
+      yield* reconcileLikeSubscription(this.deps, userId);
     });
   }
 
   private releaseExistingListener(
     userId: string,
   ): Effect.Effect<void, unknown> {
-    return fromPromise(() =>
-      this.deps.storage.xSync.getConnection(userId),
-    ).pipe(
+    return attempt(() => this.deps.storage.xSync.getConnection(userId)).pipe(
       Effect.flatMap((connection) =>
         connection ? releaseListener(this.deps, connection) : Effect.void,
       ),
@@ -274,7 +273,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
   private disconnect(userId: string): Effect.Effect<void, unknown> {
     return this.releaseExistingListener(userId).pipe(
       Effect.andThen(
-        fromPromise(() => this.deps.storage.xSync.deleteConnection(userId)),
+        attemptWrite(() => this.deps.storage.xSync.deleteConnection(userId)),
       ),
     );
   }
@@ -284,7 +283,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
   // exist; afterwards it moves the connection onto whichever keys now apply.
   beforeOwnKeysChange(userId: string): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const connection = yield* fromPromise(() =>
+      const connection = yield* attempt(() =>
         this.deps.storage.xSync.getConnection(userId),
       );
       if (connection?.authMode !== "own_keys") {
@@ -303,7 +302,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
           }),
         ),
         Effect.catch((error) =>
-          fromPromise(() =>
+          attemptWrite(() =>
             this.deps.storage.xSync.failSync({
               userId,
               errorMessage: `Could not remove the likes listener from your X app: ${describeError(error)}`,
@@ -315,7 +314,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
   }
 
   afterOwnKeysChange(userId: string): Effect.Effect<void, unknown> {
-    return fromPromise(() => applyKeySource(this.deps, userId)).pipe(
+    return applyKeySource(this.deps, userId).pipe(
       Effect.catch((error) => recordSyncFailure(this.deps, userId, error)),
     );
   }
@@ -331,10 +330,10 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
   }): Effect.Effect<number, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { xSync } = this.deps.storage;
-      yield* fromPromise(() =>
+      yield* attemptWrite(() =>
         xSync.touchActivity({ userId, memexUse: false }),
       );
-      const connection = yield* fromPromise(() => xSync.getConnection(userId));
+      const connection = yield* attempt(() => xSync.getConnection(userId));
       // Likes arrive through the like webhook on either key source.
       if (
         !connection?.enabled ||
@@ -344,18 +343,18 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
         return 0;
       }
 
-      const claimed = yield* fromPromise(() => xSync.claimConnection(userId));
-      return claimed
-        ? yield* runClaimedSync(this.deps, {
-            connection: claimed,
-            feeds: [interaction],
-            saveBatch,
-          })
-        : 0;
+      const savedCount = yield* claimAndSync(this.deps, userId, (claimed) =>
+        runClaimedSync(this.deps, {
+          connection: claimed,
+          feeds: [interaction],
+          saveBatch,
+        }),
+      );
+      return savedCount ?? 0;
     });
   }
 
-  async handleWebhookEvent(event: {
+  handleWebhookEvent(event: {
     saveBatch: SaveXSyncBatch;
     // Set when the event came through a webhook on the user's own app.
     webhookKey?: string;
@@ -364,68 +363,73 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
     likingUserId?: string;
     likedPostId?: string;
     includes?: PrefetchedXPost["includes"];
-  }): Promise<void> {
-    if (
-      event.eventType !== "like.create" ||
-      !event.xUserId ||
-      !event.likedPostId ||
-      event.likingUserId !== event.xUserId
-    ) {
-      return;
-    }
+  }): Effect.Effect<void, unknown> {
+    const { likedPostId, xUserId } = event;
+    return Effect.gen({ self: this }, function* () {
+      if (
+        event.eventType !== "like.create" ||
+        !xUserId ||
+        !likedPostId ||
+        event.likingUserId !== xUserId
+      ) {
+        return;
+      }
 
-    const connection = await this.deps.storage.xSync.getConnectionByXUserId(
-      event.xUserId,
-    );
-    if (!connection?.enabled || connection.pausedAt) {
-      return;
-    }
-    const deliveredOnOwnApp = event.webhookKey != null;
-    if (
-      deliveredOnOwnApp !== (connection.authMode === "own_keys") ||
-      (deliveredOnOwnApp && connection.ownWebhookKey !== event.webhookKey)
-    ) {
-      return;
-    }
+      const connection = yield* attempt(() =>
+        this.deps.storage.xSync.getConnectionByXUserId(xUserId),
+      );
+      if (!connection?.enabled || connection.pausedAt) {
+        return;
+      }
+      const deliveredOnOwnApp = event.webhookKey != null;
+      if (
+        deliveredOnOwnApp !== (connection.authMode === "own_keys") ||
+        (deliveredOnOwnApp && connection.ownWebhookKey !== event.webhookKey)
+      ) {
+        return;
+      }
 
-    await this.deps.storage.xSync.touchActivity({
-      userId: connection.userId,
-      memexUse: false,
-    });
-    if (
-      !(await getEnabledFeeds(this.deps, connection.userId)).includes("like")
-    ) {
-      return;
-    }
+      yield* attemptWrite(() =>
+        this.deps.storage.xSync.touchActivity({
+          userId: connection.userId,
+          memexUse: false,
+        }),
+      );
+      if (
+        !(yield* getEnabledFeeds(this.deps, connection.userId)).includes("like")
+      ) {
+        return;
+      }
 
-    const post = event.includes?.tweets?.find(
-      (tweet) => tweet.id === event.likedPostId,
-    );
-    const tag = await getSpecialTag(this.deps, connection.userId, "like");
-    await saveItems({
-      userId: connection.userId,
-      saveBatch: event.saveBatch,
-      items: [
-        post
-          ? {
-              data: {
-                type: "twitter",
-                external_id: event.likedPostId,
+      const post = event.includes?.tweets?.find(
+        (tweet) => tweet.id === likedPostId,
+      );
+      const tag = yield* getSpecialTag(this.deps, connection.userId, "like");
+      yield* saveItems({
+        userId: connection.userId,
+        saveBatch: event.saveBatch,
+        items: [
+          post
+            ? {
+                data: {
+                  type: "twitter",
+                  external_id: likedPostId,
+                },
+                tag_ids: [tag.id],
+                prefetchedXPost: {
+                  data: post,
+                  includes: event.includes,
+                },
+              }
+            : {
+                data: {
+                  type: "twitter",
+                  external_id: likedPostId,
+                },
+                tag_ids: [tag.id],
               },
-              tag_ids: [tag.id],
-              prefetchedXPost: {
-                data: post,
-                includes: event.includes,
-              },
-            }
-          : {
-              data: {
-                type: "twitter",
-                external_id: event.likedPostId,
-              },
-              tag_ids: [tag.id],
-            },
-      ],
+        ],
+      });
     });
   }
 
@@ -433,7 +437,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
     input: SweepXSyncInput,
     saveBatch: SaveXSyncBatch,
   ): Effect.Effect<SweepXSyncOutput, unknown> {
-    return sweepConnections(this.deps, input, saveBatch);
+    return this.stopInTime(sweepConnections(this.deps, input, saveBatch));
   }
 
   private startImport(
@@ -442,7 +446,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
   ): Effect.Effect<void, unknown> {
     const { xSync } = this.deps.storage;
     return Effect.gen({ self: this }, function* () {
-      const connection = yield* fromPromise(() => xSync.getConnection(userId));
+      const connection = yield* attempt(() => xSync.getConnection(userId));
       if (connection?.authMode !== "own_keys") {
         return yield* Effect.fail(
           new Error("Importing requires your own X API keys"),
@@ -462,7 +466,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
         );
       }
 
-      yield* fromPromise(() =>
+      yield* attemptWrite(() =>
         xSync.saveImportState({
           userId,
           importState: queueImports(connection.importState, feeds),
@@ -470,7 +474,7 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
       );
       yield* this.deps.services.xHistoryImportRunner.trigger({ userId }).pipe(
         Effect.tapError((error) =>
-          fromPromise(async () => {
+          attemptWrite(async () => {
             const latest = await xSync.getConnection(userId);
             await xSync.saveImportState({
               userId,
@@ -497,6 +501,18 @@ export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {
     input: { userId: string; resumed: boolean },
     saveBatch: SaveXSyncBatch,
   ): Effect.Effect<number, unknown> {
-    return runImport(this.deps, input, saveBatch);
+    return this.stopInTime(runImport(this.deps, input, saveBatch));
+  }
+
+  private stopInTime<A>(
+    work: Effect.Effect<A, unknown>,
+  ): Effect.Effect<A, unknown> {
+    return stopWithin(work, {
+      limit: JOB_STOP_LIMIT,
+      onLimit: () =>
+        this.deps.services.logger.warn(
+          "[x-sync] Stopped before the last step was stored",
+        ),
+    });
   }
 }

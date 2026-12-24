@@ -60,7 +60,20 @@ export interface XSyncStorageInterface {
     limit: number;
     cutoff: string;
   }): Promise<XSyncConnection[]>;
-  setPaused(params: { userId: string; paused: boolean }): Promise<void>;
+  /**
+   * Gives a claim back as if the sync had not begun, unless the sync ended or
+   * another process took the connection over.
+   */
+  releaseClaim(
+    claim: Pick<
+      XSyncConnection,
+      "userId" | "lastAttemptAt" | "lastFolderSyncAt"
+    >,
+  ): Promise<void>;
+  setPausedAt(params: {
+    userId: string;
+    pausedAt: string | null;
+  }): Promise<void>;
   listPausedConnections(params: {
     limit: number;
     shouldResume: (
@@ -101,6 +114,8 @@ export type XSyncConnection = {
   lastMemexActiveAt: string;
   lastFolderSyncAt: string | null;
   pausedAt: string | null;
+  /** The time of the last claim, which tells one claim from the next. */
+  lastAttemptAt: string | null;
   lastSuccessAt: string | null;
   lastErrorMessage: string | null;
 };
@@ -125,6 +140,7 @@ export type ConnectionRow = {
   last_folder_sync_at: string | null;
   resync_requested: boolean;
   paused_at: string | null;
+  last_attempt_at: string | null;
   last_success_at: string | null;
   last_error_message: string | null;
 };
