@@ -1,4 +1,5 @@
 import { Effect, Exit, Result } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
   APP_STORE_CREDIT_PACKS,
@@ -355,7 +356,7 @@ export class AddCreditsLogic extends Logic<
   private waitForCheckoutPayment(): Promise<void> {
     const waitId = ++this.checkoutWaitId;
     this.setState({ step: "waiting", waitingFor: "checkout" });
-    return Effect.runPromise(
+    return runBoundaryEffect(
       this.checkoutPaymentEffect(waitId).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {

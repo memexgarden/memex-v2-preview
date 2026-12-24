@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import { getMemexUserAvatarUrl } from "@app/common/features/core/utils/settings/memex-user-avatar-url";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
@@ -209,7 +210,7 @@ function syncXProfileEffect(
 export async function fetchProfileFromX(ctx: XProfileContext): Promise<void> {
   await ctx
     .runSettingsTask("fetchXProfile", () =>
-      Effect.runPromise(fetchProfileFromXEffect(ctx)),
+      runBoundaryEffect(fetchProfileFromXEffect(ctx)),
     )
     .catch((error) => {
       ctx.setState({
@@ -265,7 +266,7 @@ function fetchProfileFromXEffect(
 export async function unlinkProfileFromX(ctx: XProfileContext): Promise<void> {
   await ctx
     .runSettingsTask("unlinkXProfile", () =>
-      Effect.runPromise(unlinkProfileFromXEffect(ctx)),
+      runBoundaryEffect(unlinkProfileFromXEffect(ctx)),
     )
     .catch((error) => {
       ctx.setState({

@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import type { ProcessedUserAvatarImage } from "@/features/user-profile/types";
 import {
@@ -70,7 +71,7 @@ export async function uploadUserAvatarFile(
 ): Promise<void> {
   await ctx
     .runSettingsTask("uploadUserAvatar", () =>
-      Effect.runPromise(uploadProfileImageEffect(ctx, file, AVATAR)),
+      runBoundaryEffect(uploadProfileImageEffect(ctx, file, AVATAR)),
     )
     .catch((error) => {
       ctx.setState({
@@ -88,7 +89,7 @@ export async function uploadUserBannerFile(
 ): Promise<void> {
   await ctx
     .runSettingsTask("uploadUserBanner", () =>
-      Effect.runPromise(uploadProfileImageEffect(ctx, file, BANNER)),
+      runBoundaryEffect(uploadProfileImageEffect(ctx, file, BANNER)),
     )
     .catch((error) => {
       ctx.setState({
