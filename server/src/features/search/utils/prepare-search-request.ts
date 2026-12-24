@@ -244,28 +244,24 @@ function prepareSearchRequestEffect(
         rewriteDecision.mode === "selective" &&
         rewriteDecision.classification === "uncertain";
       const canClassifyWithJev = yield* hasJevKeyEffect(deps);
-      const rewritePlanning = yield* Effect.tryPromise({
-        try: () =>
-          resolveSearchRewritePlanning({
-            logger: services.logger,
-            backendSentry: services.backendSentry,
-            queryText,
-            shouldRewriteQuery,
-            decision: rewriteDecision,
-            billingContext,
-            openRouter: services.openRouter,
-            cache: rewriteCache,
-            deferProviderRewriteOnCacheMiss,
-            classifyQuery: canClassifyWithJev
-              ? () =>
-                  deps.searchWorkflow.classifyJev({
-                    query: queryText,
-                    billingContext,
-                    signal: deps.request?.signal,
-                  })
-              : undefined,
-          }),
-        catch: (error) => error,
+      const rewritePlanning = yield* resolveSearchRewritePlanning({
+        logger: services.logger,
+        backendSentry: services.backendSentry,
+        queryText,
+        shouldRewriteQuery,
+        decision: rewriteDecision,
+        billingContext,
+        openRouter: services.openRouter,
+        cache: rewriteCache,
+        deferProviderRewriteOnCacheMiss,
+        classifyQuery: canClassifyWithJev
+          ? (signal) =>
+              deps.searchWorkflow.classifyJev({
+                query: queryText,
+                billingContext,
+                signal,
+              })
+          : undefined,
       });
       const jevClassification = rewritePlanning.jevClassification;
       const normalizedRewrite =
