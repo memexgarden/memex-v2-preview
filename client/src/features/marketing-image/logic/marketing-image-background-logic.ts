@@ -48,11 +48,7 @@ export class MarketingImageBackgroundLogic extends Logic<
         catch: (error) => error,
       });
 
-      // One signal for the request and its body, so a stop ends both.
-      const signal = yield* Effect.abortSignal;
-      const response = yield* cacheRead(() =>
-        this.deps.images.fetchImage(imageUrl.href, signal),
-      );
+      const response = yield* this.deps.images.fetchImage(imageUrl.href);
       if (!response.ok) {
         return yield* Effect.fail(
           new Error(`Unable to fetch marketing image: ${response.status}`),
