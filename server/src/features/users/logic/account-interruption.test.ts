@@ -1,6 +1,7 @@
 /**
  * Account changes that are interrupted at each of their requests, on the
- * isolated backend. Only Stripe and Memex Auth are test doubles.
+ * isolated backend. Stripe, Memex Auth, X and the servers of the X images are
+ * test doubles. X answers with a recorded profile, and each image is a small PNG.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
