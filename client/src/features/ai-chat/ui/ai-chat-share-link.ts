@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildSharedAskPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
@@ -51,7 +52,7 @@ export function loadSharedThreadLinks(
     "deps" | "fields" | "getState" | "setState"
   >,
 ): Promise<void> {
-  return Effect.runPromise(
+  return runBoundaryEffect(
     readSharedThreadLinks(ctx, ctx.fields.sharedThreadLinksRequest.start()),
   );
 }

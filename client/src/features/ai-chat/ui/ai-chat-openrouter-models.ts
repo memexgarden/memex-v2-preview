@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   type OpenRouterModelSummary,
   AGENT_CHAT_DEFAULT_MODEL_ID,
@@ -184,7 +185,7 @@ function mergeAvailableModels(
 function loadAvailableModels(
   ctx: Pick<AIChatOperationContext, "deps" | "fields" | "setState">,
 ): Promise<void> {
-  return Effect.runPromise(
+  return runBoundaryEffect(
     readAvailableModels(ctx, ctx.fields.availableModelsRequest.start()),
   );
 }
@@ -271,7 +272,7 @@ export function loadSelectedModelMetadata(
   ctx: SelectedModelMetadataContext,
   additionalModelIds: string[] = [],
 ): Promise<void> {
-  return Effect.runPromise(readSelectedModelMetadata(ctx, additionalModelIds));
+  return runBoundaryEffect(readSelectedModelMetadata(ctx, additionalModelIds));
 }
 
 function readSelectedModelMetadata(
@@ -320,7 +321,7 @@ export function refreshSelectedModelMetadata(
   ctx: ModelRefreshContext,
   railId: string = AI_CHAT_MODEL_PICKER_FAVORITES_ID,
 ): Promise<void> {
-  return Effect.runPromise(refreshModelLists(ctx, railId));
+  return runBoundaryEffect(refreshModelLists(ctx, railId));
 }
 
 function refreshModelLists(

@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { JSONContent } from "@tiptap/core";
 import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
@@ -66,7 +67,7 @@ export function loadThread(
   threadId: string,
   options?: LoadThreadOptions,
 ): Promise<void> {
-  return Effect.runPromise(loadThreadEffect(ctx, threadId, options));
+  return runBoundaryEffect(loadThreadEffect(ctx, threadId, options));
 }
 
 function loadThreadEffect(

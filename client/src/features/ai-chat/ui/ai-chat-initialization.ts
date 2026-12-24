@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
@@ -96,7 +97,7 @@ export function applyChatInputs(
     sharedThreadEntities?.length &&
     sharedThreadEntities !== previous.sharedThreadEntities
   ) {
-    void Effect.runPromise(
+    void runBoundaryEffect(
       syncSharedThreadEntities(ctx, {
         entities: sharedThreadEntities,
         readOnly: ctx.getInputs().readOnly === true,
@@ -372,7 +373,7 @@ async function initializeAIChat(
 
   const sharedThreadEntities = ctx.getInputs().sharedThreadEntities;
   if (sharedThreadEntities?.length) {
-    await Effect.runPromise(
+    await runBoundaryEffect(
       applyLoadedThreadEntities(ctx, {
         entities: sharedThreadEntities,
         readOnly: ctx.getInputs().readOnly === true,

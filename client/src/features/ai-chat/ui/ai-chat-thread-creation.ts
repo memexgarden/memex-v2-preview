@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { LegacyChatMessageEntity as ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import {
   createInitialAgentChatState,
@@ -98,7 +99,7 @@ type NewThreadContext = Pick<
 >;
 
 export function createNewThread(ctx: NewThreadContext): Promise<void> {
-  return Effect.runPromise(createNewThreadEffect(ctx));
+  return runBoundaryEffect(createNewThreadEffect(ctx));
 }
 
 function createNewThreadEffect(
