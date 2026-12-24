@@ -172,7 +172,6 @@ export class XSyncApiService implements XSyncApiServiceInterface {
     });
   }
 
-  /** Reads all pages of a list. */
   private requestList(
     path: string,
     auth: XAuth,

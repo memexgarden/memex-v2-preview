@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { attempt } from "../../core/utils/attempt";
 import type { XKeySourceDeps } from "./x-key-source";
 import {
   X_SYNC_BOOKMARK_IMPORT_LIMIT,
@@ -19,9 +18,7 @@ export function getImportEstimate(
   userId: string,
 ): Effect.Effect<XSyncImportEstimate, unknown> {
   return Effect.gen(function* () {
-    const connection = yield* attempt(() =>
-      deps.storage.xSync.getConnection(userId),
-    );
+    const connection = yield* deps.storage.xSync.getConnection(userId);
     if (connection?.authMode !== "own_keys") {
       return yield* Effect.fail(
         new Error("Importing requires your own X API keys"),

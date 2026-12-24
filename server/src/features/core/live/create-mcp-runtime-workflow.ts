@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { AgentActionDiscoveryLogic } from "~/features/agent-actions/logic/agent-action-discovery-logic";
 import { isAgentReadAction } from "~/features/agent-actions/utils/agent-read-actions";
 import { runAgentAction } from "./run-agent-action";
@@ -32,7 +33,9 @@ export function createMcpRuntimeWorkflow({
 
   return {
     touchXSyncActivity: (userId) =>
-      storage.xSync.touchActivity({ userId, memexUse: true }),
+      runBoundaryEffect(
+        storage.xSync.touchActivity({ userId, memexUse: true }),
+      ),
     chargeUsageBalance: (params) => contentBilling.chargeUsageBalance(params),
     discoverActions: (input) => agentActionDiscoveryLogic.discover(input),
     appOrigin: getMcpAppOrigin(),

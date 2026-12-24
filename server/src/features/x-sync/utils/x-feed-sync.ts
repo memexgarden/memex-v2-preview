@@ -18,7 +18,7 @@ import type {
 } from "../types";
 import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attemptWrite } from "../../core/utils/attempt";
 import {
   buildOwnPostItems,
   buildPostItem,
@@ -90,18 +90,18 @@ export function syncPostFeed(
     const posts = yield* collectNewItems<XRawRecord>({
       logger: deps.services.logger,
       findKnownIds: (ids) =>
-        attempt(() =>
-          deps.storage.xSync.findTaggedExternalIds({
+        deps.storage.xSync
+          .findTaggedExternalIds({
             tagId: tag.id,
             since: connection.connectedAt,
             externalIds: ids,
-          }),
-        ).pipe(
-          Effect.map((tagged) => [
-            ...baseline.filter((id) => ids.includes(id)),
-            ...tagged,
-          ]),
-        ),
+          })
+          .pipe(
+            Effect.map((tagged) => [
+              ...baseline.filter((id) => ids.includes(id)),
+              ...tagged,
+            ]),
+          ),
       limit: getRunItemLimit(connection),
       minPageSize: params.minPageSize,
       getId: (post) => (typeof post.id === "string" ? post.id : null),
@@ -241,13 +241,11 @@ export function syncProfileFeed(
     const profiles = yield* collectNewItems<PrefetchedXProfile>({
       logger: deps.services.logger,
       findKnownIds: (ids) =>
-        attempt(() =>
-          deps.storage.xSync.findTaggedExternalIds({
-            tagId: tag.id,
-            since: connection.connectedAt,
-            externalIds: ids,
-          }),
-        ),
+        deps.storage.xSync.findTaggedExternalIds({
+          tagId: tag.id,
+          since: connection.connectedAt,
+          externalIds: ids,
+        }),
       limit: getRunItemLimit(connection),
       minPageSize: 1,
       getId: (profile) => normalizeTwitterHandle(profile.username),
@@ -311,13 +309,11 @@ export function syncFoldersIfDue(
           connection.userId,
         ),
       );
-      yield* attemptWrite(() =>
-        deps.storage.xSync.tagLibraryPosts({
-          userId: connection.userId,
-          tagId: tag.id,
-          postIds,
-        }),
-      );
+      yield* deps.storage.xSync.tagLibraryPosts({
+        userId: connection.userId,
+        tagId: tag.id,
+        postIds,
+      });
     }
 
     return new Date().toISOString();

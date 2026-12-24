@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { XAuth, XSyncApiServiceInterface } from "../types";
 import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
 import type { UserXApiAccess } from "~/features/twitter/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt } from "../../core/utils/attempt";
 import { toOwnKeyAuth } from "./x-sync-items";
 
 export interface LikeListenerDeps {
@@ -56,9 +56,7 @@ export function prepareOwnWebhook(
 
     const webhookKey = ownWebhookKey ?? generateWebhookKey();
     const saveWebhook = (webhookId: string | null) =>
-      attemptWrite(() =>
-        deps.storage.xSync.setOwnWebhook({ userId, webhookId, webhookKey }),
-      );
+      deps.storage.xSync.setOwnWebhook({ userId, webhookId, webhookKey });
     // Stored first: X checks the URL before registration returns.
     yield* saveWebhook(null);
     const url = `${deps.webhookBaseUrl}/${webhookKey}`;
@@ -91,12 +89,10 @@ export function deleteLikeSubscription(
       .deleteSubscription({ subscriptionId: likeSubscriptionId, ...owner })
       .pipe(
         Effect.andThen(
-          attempt(() =>
-            deps.storage.xSync.setLikeSubscriptionId({
-              userId,
-              subscriptionId: null,
-            }),
-          ),
+          deps.storage.xSync.setLikeSubscriptionId({
+            userId,
+            subscriptionId: null,
+          }),
         ),
         Effect.uninterruptible,
       );
@@ -124,13 +120,11 @@ export function releaseLikeListener(
         : Effect.void;
     yield* deleteWebhook.pipe(
       Effect.andThen(
-        attempt(() =>
-          deps.storage.xSync.setOwnWebhook({
-            userId,
-            webhookId: null,
-            webhookKey: null,
-          }),
-        ),
+        deps.storage.xSync.setOwnWebhook({
+          userId,
+          webhookId: null,
+          webhookKey: null,
+        }),
       ),
       Effect.uninterruptible,
     );

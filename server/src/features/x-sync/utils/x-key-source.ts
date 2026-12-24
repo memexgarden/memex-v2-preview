@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { XAuth, XSyncApiServiceInterface } from "../types";
 import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt } from "../../core/utils/attempt";
 import { toOwnKeyAuth } from "./x-sync-items";
 import {
   releaseLikeListener,
@@ -42,7 +42,7 @@ export function applyKeySource(
 ): Effect.Effect<void, unknown> {
   const { xSync } = deps.storage;
   return Effect.gen(function* () {
-    const connection = yield* attempt(() => xSync.getConnection(userId));
+    const connection = yield* xSync.getConnection(userId);
     if (!connection) {
       return;
     }
@@ -63,9 +63,7 @@ export function applyKeySource(
           );
         }
         yield* releaseLikeListener(deps, connection);
-        yield* attemptWrite(() =>
-          xSync.setAuthMode({ userId, authMode: "own_keys" }),
-        );
+        yield* xSync.setAuthMode({ userId, authMode: "own_keys" });
       }
     } else if (connection.authMode !== "memex") {
       // The keys are gone, so the listener on the user's app can no
@@ -73,18 +71,12 @@ export function applyKeySource(
       if (!connection.refreshToken) {
         // Connected with own keys only, so there is no Memex sign-in
         // to continue with.
-        yield* attemptWrite(() => xSync.deleteConnection(userId));
+        yield* xSync.deleteConnection(userId);
         return;
       }
-      yield* attemptWrite(() =>
-        xSync.setLikeSubscriptionId({ userId, subscriptionId: null }),
-      );
-      yield* attemptWrite(() =>
-        xSync.setOwnWebhook({ userId, webhookId: null, webhookKey: null }),
-      );
-      yield* attemptWrite(() =>
-        xSync.setAuthMode({ userId, authMode: "memex" }),
-      );
+      yield* xSync.setLikeSubscriptionId({ userId, subscriptionId: null });
+      yield* xSync.setOwnWebhook({ userId, webhookId: null, webhookKey: null });
+      yield* xSync.setAuthMode({ userId, authMode: "memex" });
     }
     yield* reconcileLikeSubscription(deps, userId);
   });
@@ -123,9 +115,9 @@ function readRefreshToken(
   deps: XKeySourceDeps,
   userId: string,
 ): Effect.Effect<string | null, unknown> {
-  return attempt(() => deps.storage.xSync.getConnection(userId)).pipe(
-    Effect.map((connection) => connection?.refreshToken ?? null),
-  );
+  return deps.storage.xSync
+    .getConnection(userId)
+    .pipe(Effect.map((connection) => connection?.refreshToken ?? null));
 }
 
 /**
@@ -157,9 +149,10 @@ function renewSignIn(
     );
     const next = renewed.refreshToken;
     if (next) {
-      yield* attempt(() =>
-        deps.storage.xSync.saveRefreshToken({ userId, refreshToken: next }),
-      );
+      yield* deps.storage.xSync.saveRefreshToken({
+        userId,
+        refreshToken: next,
+      });
     }
     return renewed.accessToken;
   }).pipe(Effect.uninterruptible);
@@ -173,9 +166,7 @@ export function reconcileLikeSubscription(
   userId: string,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    const connection = yield* attempt(() =>
-      deps.storage.xSync.getConnection(userId),
-    );
+    const connection = yield* deps.storage.xSync.getConnection(userId);
     if (!connection?.enabled) {
       return;
     }
@@ -195,12 +186,10 @@ export function reconcileLikeSubscription(
         .createLikeSubscription({ ...listener, xUserId: connection.xUserId })
         .pipe(
           Effect.flatMap((subscriptionId) =>
-            attempt(() =>
-              deps.storage.xSync.setLikeSubscriptionId({
-                userId,
-                subscriptionId,
-              }),
-            ),
+            deps.storage.xSync.setLikeSubscriptionId({
+              userId,
+              subscriptionId,
+            }),
           ),
           Effect.uninterruptible,
         );

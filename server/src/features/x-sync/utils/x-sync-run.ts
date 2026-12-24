@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { attempt, attemptWrite, databaseStep } from "../../core/utils/attempt";
+import { DATABASE_RETRY } from "../../core/utils/attempt";
 import { onStop } from "../../core/utils/stop-within";
 import type { XFeedSyncDeps } from "./x-feed-sync";
 import type { XKeySourceDeps } from "./x-key-source";
@@ -61,7 +61,9 @@ export function withClaims<A>(
         Effect.forEach(
           claimed,
           (connection) =>
-            undoAtStop(deps, connection.userId, () =>
+            undoAtStop(
+              deps,
+              connection.userId,
               deps.storage.xSync.releaseClaim(connection),
             ),
           { concurrency: "unbounded", discard: true },
@@ -71,13 +73,15 @@ export function withClaims<A>(
   );
 }
 
-/** A write that takes back what a stopped sync began. */
+/** Takes back what a stopped sync began. */
 export function undoAtStop(
   deps: Pick<XSyncRunDeps, "services">,
   userId: string,
-  write: () => Promise<void>,
+  undo: Effect.Effect<void, unknown>,
 ): Effect.Effect<void> {
-  return databaseStep(write).pipe(
+  return undo.pipe(
+    Effect.retry(DATABASE_RETRY),
+    Effect.uninterruptible,
     Effect.catch((error) =>
       Effect.sync(() => {
         deps.services.logger.warn(
@@ -93,9 +97,9 @@ function claimOne(
   deps: XSyncRunDeps,
   userId: string,
 ): Effect.Effect<XSyncConnection[], unknown> {
-  return attempt(() => deps.storage.xSync.claimConnection(userId)).pipe(
-    Effect.map((claimed) => (claimed ? [claimed] : [])),
-  );
+  return deps.storage.xSync
+    .claimConnection(userId)
+    .pipe(Effect.map((claimed) => (claimed ? [claimed] : [])));
 }
 
 /** Claims one connection and syncs it, unless another process has it. */
@@ -116,13 +120,13 @@ export function runClaimedSync(
   const { userId } = params.connection;
   return Effect.gen(function* () {
     const savedCount = yield* syncConnection(deps, params);
-    const requested = attempt(() =>
-      deps.storage.xSync.takeResyncRequest(userId),
-    ).pipe(
-      Effect.flatMap((taken) =>
-        taken ? claimOne(deps, userId) : Effect.succeed([]),
-      ),
-    );
+    const requested = deps.storage.xSync
+      .takeResyncRequest(userId)
+      .pipe(
+        Effect.flatMap((taken) =>
+          taken ? claimOne(deps, userId) : Effect.succeed([]),
+        ),
+      );
     const resyncedCount = yield* withClaims(deps, requested, ([connection]) =>
       connection
         ? syncConnection(deps, { ...params, connection })
@@ -209,13 +213,11 @@ function syncFeeds(
       auth,
       bookmarksEnabled: wanted.includes("bookmark"),
     });
-    yield* attemptWrite(() =>
-      deps.storage.xSync.completeSync({
-        userId: connection.userId,
-        postsSinceId,
-        folderSyncedAt,
-      }),
-    );
+    yield* deps.storage.xSync.completeSync({
+      userId: connection.userId,
+      postsSinceId,
+      folderSyncedAt,
+    });
     return savedCount;
   });
 }

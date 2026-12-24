@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { XSyncStorageInterface, XSyncConnection } from "../storage/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { failUnfinishedImports } from "./x-import-state";
 import {
   deleteLikeSubscription,
@@ -30,12 +29,10 @@ export function recordSyncFailure(
 ): Effect.Effect<void, unknown> {
   return isCredentialsFailure(error)
     ? turnOffSync(deps, userId, error)
-    : attemptWrite(() =>
-        deps.storage.xSync.failSync({
-          userId,
-          errorMessage: describeError(error),
-        }),
-      );
+    : deps.storage.xSync.failSync({
+        userId,
+        errorMessage: describeError(error),
+      });
 }
 
 /** Turns X sync off for a credentials failure and passes on all others. */
@@ -55,9 +52,7 @@ function turnOffSync(
   reason: unknown,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    const connection = yield* attempt(() =>
-      deps.storage.xSync.getConnection(userId),
-    );
+    const connection = yield* deps.storage.xSync.getConnection(userId);
     if (!connection?.enabled) {
       return;
     }
@@ -109,18 +104,16 @@ export function releaseListener(
         userId: connection.userId,
         error,
       });
-      return attemptWrite(async () => {
-        const { userId } = connection;
-        await deps.storage.xSync.setLikeSubscriptionId({
-          userId,
-          subscriptionId: null,
-        });
-        await deps.storage.xSync.setOwnWebhook({
-          userId,
-          webhookId: null,
-          webhookKey: null,
-        });
-      });
+      const { userId } = connection;
+      const { xSync } = deps.storage;
+      return xSync
+        .setLikeSubscriptionId({ userId, subscriptionId: null })
+        .pipe(
+          Effect.andThen(
+            xSync.setOwnWebhook({ userId, webhookId: null, webhookKey: null }),
+          ),
+          Effect.uninterruptible,
+        );
     }),
   );
 }

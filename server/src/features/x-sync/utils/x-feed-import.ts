@@ -161,9 +161,7 @@ export function runImport(
     let processedCount = 0;
     let countResume = resumed;
     while (true) {
-      const connection = yield* attempt(() =>
-        deps.storage.xSync.getConnection(userId),
-      );
+      const connection = yield* deps.storage.xSync.getConnection(userId);
       const feed = findUnfinishedImportFeed(connection?.importState ?? null);
       if (!connection?.enabled || !feed) {
         return processedCount;
@@ -334,14 +332,12 @@ function saveFeedState(
   const { xSync } = deps.storage;
   return Effect.gen(function* () {
     // Read again, so that feeds queued or stopped during the page stay so.
-    const latest = yield* attempt(() => xSync.getConnection(userId));
+    const latest = yield* xSync.getConnection(userId);
     if (latest?.enabled) {
-      yield* attempt(() =>
-        xSync.saveImportState({
-          userId,
-          importState: { ...latest.importState, [feed]: state },
-        }),
-      );
+      yield* xSync.saveImportState({
+        userId,
+        importState: { ...latest.importState, [feed]: state },
+      });
     }
   }).pipe(Effect.uninterruptible);
 }
