@@ -64,19 +64,27 @@ async function setup() {
   const { kindleClippingsTool } =
     createRpcClient<BackgroundModuleRemoteInterfaces>(transport);
 
-  const logic = new KindleClippingsToolLandingLogic({
-    bgModules: app.bgModules,
-    services: app.uiServices,
-    initialInputs: createWebsiteKindleClippingsToolLandingLogicDependencies({
-      kindleImport: app.bgModules.kindleImport,
-      imageSupport: app.bgModules.imageSupport,
-      persistence: kindleClippingsTool,
-      uiCapabilities: createAppUICapabilities(),
-      browserFile: app.uiServices.browserFile,
-    }),
-  });
+  const openedUrls: string[] = [];
+  const createLogic = () => {
+    const logic = new KindleClippingsToolLandingLogic({
+      bgModules: app.bgModules,
+      services: app.uiServices,
+      initialInputs: {
+        ...createWebsiteKindleClippingsToolLandingLogicDependencies({
+          kindleImport: app.bgModules.kindleImport,
+          imageSupport: app.bgModules.imageSupport,
+          persistence: kindleClippingsTool,
+          uiCapabilities: createAppUICapabilities(),
+          browserFile: app.uiServices.browserFile,
+        }),
+        redirectTo: (url) => openedUrls.push(url),
+      },
+    });
+    onTestFinished(() => logic.cleanup());
+    return logic;
+  };
+  const logic = createLogic();
   await logic.initialize();
-  onTestFinished(() => logic.cleanup());
   const answerSearch = async (index: number) => {
     const { input, reply } = await searches.next(index);
     reply.resolve({ books: enrichedMetadata(input) });
@@ -86,6 +94,10 @@ async function setup() {
     (await clippings.rows()).find((row) => row.id === "last-import");
   return {
     logic,
+    createLogic,
+    storage: clippings.storage,
+    openedUrls,
+    capturedErrors: app.capturedErrors,
     searches,
     answerSearch,
     savedImport,
@@ -218,4 +230,70 @@ it("keeps the file that the user chose last", async () => {
   expect(logic.state.filename).toBe("newer.txt");
   expect(bookKeys()).toEqual([ATOMIC_KEY]);
   expect(await savedImport()).toMatchObject({ filename: "newer.txt" });
+}, 60000);
+
+it("keeps the newer import when the book refresh of a restored import ends late", async () => {
+  const { logic, createLogic, searches, answerSearch, savedImport } =
+    await setup();
+  const failedSearch = logic.processText(CLIPPINGS_TEXT);
+  (await searches.next(0)).reply.reject(new Error("Google Books quota"));
+  await failedSearch;
+  const reopened = createLogic();
+  const restored = reopened.initialize();
+  await searches.next(1);
+  expect(reopened.state.sourceText).toBe(CLIPPINGS_TEXT);
+
+  const newerImport = reopened.processText(ATOMIC_TEXT);
+  await answerSearch(2);
+  await newerImport;
+  await answerSearch(1);
+  await restored;
+
+  expect(reopened.state.books.map((book) => book.clientBookKey)).toEqual([
+    ATOMIC_KEY,
+  ]);
+  expect(await savedImport()).toMatchObject({ sourceText: ATOMIC_TEXT });
+}, 60000);
+
+it("saves the start of the import when the page closes, but opens no dashboard", async () => {
+  const { logic, savedImport, openedUrls, capturedErrors } = await setup();
+  logic.onEnrichChange(false);
+  await logic.processText(ATOMIC_TEXT);
+
+  const saving = logic.onSaveAndSearchClick();
+  await logic.cleanup();
+  await saving;
+
+  await vi.waitFor(async () =>
+    expect(await savedImport()).toMatchObject({
+      sourceText: ATOMIC_TEXT,
+      manualImportStartedAt: expect.any(Number),
+    }),
+  );
+  await settled();
+  expect(openedUrls).toEqual([]);
+  expect(capturedErrors).toEqual([]);
+}, 60000);
+
+it("reports a failed save and search one time", async () => {
+  const { logic, storage, openedUrls, capturedErrors } = await setup();
+  logic.onEnrichChange(false);
+  await logic.processText(ATOMIC_TEXT);
+  vi.spyOn(storage, "saveLastImportState").mockRejectedValueOnce(
+    new Error("Quota exceeded"),
+  );
+
+  await logic.onSaveAndSearchClick();
+
+  expect(logic.state).toMatchObject({
+    saveAndSearchState: "error",
+    saveAndSearchError: "Quota exceeded",
+  });
+  expect(capturedErrors).toMatchObject([
+    {
+      type: "captureError",
+      options: { context: "kindle-clippings:write-import-state" },
+    },
+  ]);
+  expect(openedUrls).toEqual([]);
 }, 60000);

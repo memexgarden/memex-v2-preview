@@ -20,7 +20,9 @@ import {
 
 type ProcessContext = KindleClippingsLandingOperationContext & {
   now: () => Date;
-  deps: { saveParseTime: (successfulParseAt: number) => Promise<void> };
+  deps: {
+    saveParseTime: (successfulParseAt: number) => Effect.Effect<void, unknown>;
+  };
 };
 
 type CompiledResult = {
@@ -97,10 +99,8 @@ function saveProcessedImportEffect(
 ): Effect.Effect<void> {
   return Effect.all(
     [
-      Effect.tryPromise(() =>
-        ctx.deps.saveParseTime(processed.lastSuccessfulParseAt),
-      ),
-      Effect.tryPromise(() => ctx.deps.storeLastImportState(processed)),
+      ctx.deps.saveParseTime(processed.lastSuccessfulParseAt),
+      ctx.deps.storeLastImportState(processed),
     ].map((save) => Effect.ignore(save)),
     { concurrency: "unbounded", discard: true },
   );

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
   KindleClippingBookMetadata,
@@ -38,7 +39,7 @@ export type KindleClippingsLandingOperationContext = {
     logger: Pick<LoggerServiceInterface, "warn">;
     storeLastImportState: (
       overrides: StoreLastImportStateOverrides,
-    ) => Promise<void>;
+    ) => Effect.Effect<void, unknown>;
   };
 };
 
