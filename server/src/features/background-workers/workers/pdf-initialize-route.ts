@@ -10,6 +10,7 @@ import {
   readJsonBody,
   resolveBackgroundWorkerAuthToken,
   sendJson,
+  sendStopping,
   type BackgroundWorkerRequest,
 } from "./runtime-helpers";
 
@@ -19,6 +20,7 @@ export async function handlePdfInitializeRequest(
     enabledRunnerNames: string[];
     startedRunnersByName: ReadonlyMap<string, BackgroundWorkerRunner>;
     captureException: CaptureBackgroundWorkerException;
+    isStopping: () => boolean;
   },
 ) {
   const expectedToken = resolveBackgroundWorkerAuthToken();
@@ -55,6 +57,11 @@ export async function handlePdfInitializeRequest(
   let payload: unknown = {};
   try {
     payload = await readJsonBody(request);
+    // The stop can come while the body still arrives.
+    if (deps.isStopping()) {
+      sendStopping({ response, requestId });
+      return;
+    }
     const result = await runner.initializeSource(payload);
     sendJson(
       response,

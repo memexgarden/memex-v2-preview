@@ -192,37 +192,40 @@ describe("background workers stop", () => {
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
   });
 
-  it("starts no run whose body arrives after the stop", async () => {
-    const run = vi.fn(async () => ({}));
-    const { exit, send } = watchProcess();
-    registerRunner("alpha", { run });
-    const origin = await startRuntime(["alpha"]);
-    const request = http.request(`${origin}/run/alpha`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${RUN_TOKEN}`,
-        "content-length": 2,
-        expect: "100-continue",
-      },
-    });
-    const answered = new Promise<http.IncomingMessage>((resolve, reject) => {
-      request.once("response", resolve);
-      request.once("error", reject);
-    });
-    const isReadingBody = new Promise((resolve) =>
-      request.once("continue", resolve),
-    );
-    request.flushHeaders();
-    await isReadingBody;
+  it.each(["/run/pdf-ingestion", "/pdf/initialize"])(
+    "starts no work for %s when its body arrives after the stop",
+    async (path) => {
+      const work = vi.fn(async () => ({}));
+      const { exit, send } = watchProcess();
+      registerRunner("pdf-ingestion", { run: work, initializeSource: work });
+      const origin = await startRuntime(["pdf-ingestion"]);
+      const request = http.request(`${origin}${path}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${RUN_TOKEN}`,
+          "content-length": 2,
+          expect: "100-continue",
+        },
+      });
+      const answered = new Promise<http.IncomingMessage>((resolve, reject) => {
+        request.once("response", resolve);
+        request.once("error", reject);
+      });
+      const isReadingBody = new Promise((resolve) =>
+        request.once("continue", resolve),
+      );
+      request.flushHeaders();
+      await isReadingBody;
 
-    send("SIGTERM");
-    request.end("{}");
-    const response = await answered;
-    response.resume();
-    expect(response.statusCode).toBe(503);
-    expect(run).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
-  });
+      send("SIGTERM");
+      request.end("{}");
+      const response = await answered;
+      response.resume();
+      expect(response.statusCode).toBe(503);
+      expect(work).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    },
+  );
 
   it("waits for the runner that starts, and starts no other", async () => {
     const starting = createGate();

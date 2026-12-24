@@ -1,7 +1,6 @@
 import http from "node:http";
 
 const MAX_REQUEST_BODY_BYTES = 1_000_000;
-export const WORKERS_STOPPING_ERROR = "Background workers are stopping";
 
 export interface BackgroundWorkerRequest {
   request: http.IncomingMessage;
@@ -20,6 +19,19 @@ export function sendJson(
     ...headers,
   });
   response.end(JSON.stringify(body));
+}
+
+/** The caller may send the request again: the next process takes it. */
+export function sendStopping({
+  response,
+  requestId,
+}: Pick<BackgroundWorkerRequest, "response" | "requestId">) {
+  sendJson(
+    response,
+    503,
+    { error: "Background workers are stopping" },
+    { "x-request-id": requestId },
+  );
 }
 
 export function isAuthorizedBearer(

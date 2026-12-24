@@ -25,7 +25,7 @@ import { handlePdfInitializeRequest } from "./pdf-initialize-route";
 import { installBackgroundWorkerProcessErrorHandlers } from "./process-error-handlers";
 import { handleRunRequest } from "./run-route";
 import { createBackgroundWorkersRuntimeDependencies } from "./runtime-dependencies";
-import { sendJson, WORKERS_STOPPING_ERROR } from "./runtime-helpers";
+import { sendJson, sendStopping } from "./runtime-helpers";
 import { handleStorageQuotaRequest } from "./storage-quota-route";
 
 const configuredImageRenderConcurrencyRaw =
@@ -195,14 +195,7 @@ export async function startBackgroundWorkersRuntime(
     url: URL,
   ) => {
     if (stopping) {
-      sendJson(
-        response,
-        503,
-        {
-          error: WORKERS_STOPPING_ERROR,
-        },
-        { "x-request-id": requestId },
-      );
+      sendStopping({ response, requestId });
       return;
     }
 
@@ -254,6 +247,7 @@ export async function startBackgroundWorkersRuntime(
         enabledRunnerNames,
         startedRunnersByName,
         captureException,
+        isStopping: () => stopping,
       });
       return;
     }

@@ -6,7 +6,7 @@ import {
   readJsonBody,
   resolveBackgroundWorkerAuthToken,
   sendJson,
-  WORKERS_STOPPING_ERROR,
+  sendStopping,
   type BackgroundWorkerRequest,
 } from "./runtime-helpers";
 
@@ -79,12 +79,7 @@ export async function handleRunRequest(
 
   // The stop can come while the body still arrives.
   if (deps.isStopping()) {
-    sendJson(
-      response,
-      503,
-      { error: WORKERS_STOPPING_ERROR },
-      { "x-request-id": requestId },
-    );
+    sendStopping({ response, requestId });
     return;
   }
 
