@@ -480,11 +480,11 @@ export async function loadRegisteredFunctionOptions(
     }
     case "get-model-credit-balance": {
       const module = await import("../../ai-billing/handlers/model-billing.js");
-      return module.modelBillingReadOptions;
+      return module.authenticatedModelBillingOptions;
     }
     case "get-model-credit-activity": {
       const module = await import("../../ai-billing/handlers/model-billing.js");
-      return module.modelBillingReadOptions;
+      return module.authenticatedModelBillingOptions;
     }
     case "set-openrouter-credential": {
       const module = await import("../../ai-billing/handlers/model-billing.js");
@@ -496,7 +496,7 @@ export async function loadRegisteredFunctionOptions(
     }
     case "get-openrouter-credential-status": {
       const module = await import("../../ai-billing/handlers/model-billing.js");
-      return module.modelBillingReadOptions;
+      return module.authenticatedModelBillingOptions;
     }
     case "manage-openrouter-key": {
       const module =

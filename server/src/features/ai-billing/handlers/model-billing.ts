@@ -15,11 +15,6 @@ export const authenticatedModelBillingOptions: FunctionHandlerOptions = {
   requireServerVerifiedAuth: true,
 };
 
-export const modelBillingReadOptions: FunctionHandlerOptions = {
-  ...authenticatedModelBillingOptions,
-  cancelOnDisconnect: true,
-};
-
 export function getModelCreditBalanceFunction(
   _input: Record<string, never>,
   deps: FunctionHandlerDeps,
@@ -38,7 +33,7 @@ export function getModelCreditActivity(
   );
 }
 
-export function setOpenRouterCredential(
+export async function setOpenRouterCredential(
   input: { apiKey?: string },
   deps: FunctionHandlerDeps,
 ) {
@@ -48,7 +43,7 @@ export function setOpenRouterCredential(
   });
 }
 
-export function deleteOpenRouterCredential(
+export async function deleteOpenRouterCredential(
   _input: Record<string, never>,
   deps: FunctionHandlerDeps,
 ) {
@@ -57,11 +52,12 @@ export function deleteOpenRouterCredential(
   );
 }
 
-export function getOpenRouterCredentialStatus(
+export async function getOpenRouterCredentialStatus(
   _input: Record<string, never>,
   deps: FunctionHandlerDeps,
 ) {
-  return deps.modelBillingWorkflow.getOpenRouterCredentialStatus(
-    requireUserId(deps.userId),
-  );
+  return deps.modelBillingWorkflow.getOpenRouterCredentialStatus({
+    userId: requireUserId(deps.userId),
+    signal: deps.request.signal,
+  });
 }

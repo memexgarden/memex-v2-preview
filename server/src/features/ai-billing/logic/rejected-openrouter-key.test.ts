@@ -1,5 +1,5 @@
 /**
- * Callers that leave while an OpenRouter key or a credit balance is in use.
+ * OpenRouter rejects the key of a user, also when the caller left before.
  * The database and all code up to the OpenRouter address are real. A local
  * server gives the answer that OpenRouter gave to an invalid key on 2026-12-24.
  */
@@ -15,7 +15,6 @@ import {
   onTestFinished,
   vi,
 } from "vitest";
-import type { OpenRouterBillingCredential } from "@app/common/features/ai-runtime/types";
 import { AI_PROVIDER_GATEWAY_HEADERS } from "@app/common/features/entitlements/types";
 import { OpenRouterCredentialStore } from "@app/common/features/entitlements/utils/open-router-credentials";
 import { ProviderCredentialLogic } from "@app/common/features/provider-credentials/logic/provider-credential-logic";
@@ -25,29 +24,17 @@ import { maskOpenRouterApiKey } from "@app/common/features/core/utils/settings/o
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createOpenRouter } from "../../core/live/create-open-router";
-import { loadRegisteredFunctionOptions } from "../../core/live/generated-options";
 import {
   createTestBackend,
   type TestBackend,
   type TestUser,
 } from "../../core/tests/api";
 import { createCaller } from "../../core/tests/leaving-caller";
-import {
-  RequestCancelledError,
-  runBoundaryEffect,
-} from "../../core/utils/boundary-effect";
-import { EntitlementsStorage } from "../../entitlements/storage/entitlements-storage";
 import { OpenRouterService } from "../../open-router/services/open-router-service";
 import {
   aiProviderGateway,
   aiProviderGatewayOptions,
 } from "../handlers/ai-provider-gateway";
-import {
-  getModelCreditActivity,
-  getModelCreditBalanceFunction,
-  getOpenRouterCredentialStatus,
-} from "../handlers/model-billing";
-import { AiBillingLogic } from "./ai-billing-logic";
 import { AiProviderGatewayLogic } from "./ai-provider-gateway-logic";
 
 const MODEL_ID = "mistralai/mistral-nemo";
@@ -85,30 +72,25 @@ afterAll(async () => {
 
 beforeEach(async () => {
   user = await backend.createUser();
-  const userKey = `test-${randomUUID()}`;
-  await saveKey(
+  const billing = await createCredentials(
     backend.serviceClient,
-    await createCredentials(backend.serviceClient).prepareCredential(userKey),
+  ).prepareCredential(`test-${randomUUID()}`);
+  // The provider runtime saves an accepted key with this function.
+  const { error } = await backend.serviceClient.rpc(
+    "save_openrouter_credential",
+    {
+      p_user_id: user.id,
+      p_billing_ciphertext: billing.ciphertext,
+      p_billing_iv: billing.iv,
+      p_key_hint: billing.keyHint,
+      p_runtime_ciphertext: billing.ciphertext,
+      p_runtime_iv: billing.iv,
+      p_runtime_hint: billing.keyHint,
+      p_capabilities: {},
+    },
   );
-});
-
-/** The database write of the provider runtime for a key that it accepts. */
-async function saveKey(
-  db: BackendDatabaseClient,
-  billing: OpenRouterBillingCredential,
-) {
-  const { error } = await db.rpc("save_openrouter_credential", {
-    p_user_id: user.id,
-    p_billing_ciphertext: billing.ciphertext,
-    p_billing_iv: billing.iv,
-    p_key_hint: billing.keyHint,
-    p_runtime_ciphertext: billing.ciphertext,
-    p_runtime_iv: billing.iv,
-    p_runtime_hint: billing.keyHint,
-    p_capabilities: {},
-  });
   if (error) throw error;
-}
+});
 
 async function readKeyStatus() {
   const { rows } = await backend.db.query<{ status: string }>(
@@ -148,21 +130,13 @@ async function startOpenRouter() {
   };
 }
 
-function openCaller(openRouterChat?: OpenRouterService) {
+function openCaller(openRouterChat: OpenRouterService) {
   return createCaller({
     backend,
     userId: user.id,
-    buildDeps: (db) => {
-      const storage = {
-        aiBilling: new EntitlementsStorage({ db }),
-        openRouterCredentials: createCredentials(db),
-        user: {} as never,
-      };
-      return {
-        openRouter: createOpenRouter({ db, openRouterChat }),
-        modelBillingWorkflow: new AiBillingLogic({ storage, services: {} }),
-      };
-    },
+    buildDeps: (db) => ({
+      openRouter: createOpenRouter({ db, openRouterChat }),
+    }),
   });
 }
 
@@ -187,42 +161,6 @@ function chatWithOwnKey(_input: object, deps: FunctionHandlerDeps) {
     },
   });
 }
-
-it.each([
-  {
-    name: "key status",
-    route: "get-openrouter-credential-status",
-    handler: getOpenRouterCredentialStatus,
-    expected: () => ({
-      credential: { configured: true, valid: true },
-    }),
-  },
-  {
-    name: "credit balance",
-    route: "get-model-credit-balance",
-    handler: getModelCreditBalanceFunction,
-    expected: () => ({ balance: { availableMicros: 0 } }),
-  },
-  {
-    name: "credit activity",
-    route: "get-model-credit-activity",
-    handler: getModelCreditActivity,
-    expected: () => ({ activity: expect.any(Object) }),
-  },
-] as const)(
-  "stops the read of the $name when the caller leaves",
-  async ({ route, handler, expected }) => {
-    const options = await loadRegisteredFunctionOptions(route);
-    const read = ({ call }: ReturnType<typeof openCaller>) =>
-      call<Record<string, never>, unknown>(handler, {}, options);
-    const leaving = openCaller();
-    const left = await leaving.leaveDuringFirstAnswer(() => read(leaving));
-    left.release();
-    expect(await left.outcome).toBeInstanceOf(RequestCancelledError);
-
-    expect(await read(openCaller())).toMatchObject(expected());
-  },
-);
 
 it("records a rejected key before the call of a caller that left ends", async () => {
   const openRouter = await startOpenRouter();
@@ -335,69 +273,3 @@ async function callGateway({
     aiProviderGatewayOptions,
   )) as Response;
 }
-
-it.each(["save", "remove"] as const)(
-  "finishes to %s a key when the operation is interrupted at its first request",
-  async (action) => {
-    const nextKey = `test-${randomUUID()}`;
-    let logic!: AiBillingLogic;
-    const { leaveDuringFirstAnswer, call, queries } = createCaller({
-      backend,
-      userId: user.id,
-      buildDeps: (db) => {
-        logic = new AiBillingLogic({
-          storage: {
-            aiBilling: new EntitlementsStorage({ db }),
-            openRouterCredentials: createCredentials(db),
-            user: {} as never,
-          },
-          services: {
-            providerRuntime: {
-              createApiKeyConnectionForUser: ({
-                billingCredential,
-              }: {
-                billingCredential: OpenRouterBillingCredential;
-              }) => saveKey(db, billingCredential),
-            } as never,
-          },
-        });
-        return {};
-      },
-    });
-    const left = await leaveDuringFirstAnswer(() =>
-      call(
-        (_input: object, { request }) =>
-          runBoundaryEffect<unknown, unknown>(
-            action === "save"
-              ? logic.setOpenRouterCredential({
-                  userId: user.id,
-                  apiKey: nextKey,
-                })
-              : logic.deleteOpenRouterCredential(user.id),
-            { signal: request.signal },
-          ),
-        {},
-        {},
-      ),
-    );
-    left.release();
-    await left.outcome;
-
-    expect(
-      await createCredentials(backend.serviceClient).getCredentialStatus(
-        user.id,
-      ),
-    ).toMatchObject(
-      action === "save"
-        ? { valid: true, keyHint: maskOpenRouterApiKey(nextKey) }
-        : { configured: false },
-    );
-    // The last query reads the status that the operation reports.
-    expect(queries).toEqual([
-      action === "save"
-        ? "POST /rest/v1/rpc/save_openrouter_credential"
-        : "POST /rest/v1/rpc/remove_openrouter_credential",
-      "GET /rest/v1/model_provider_credentials",
-    ]);
-  },
-);

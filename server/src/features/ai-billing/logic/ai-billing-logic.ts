@@ -23,9 +23,6 @@ function isRejectedOpenRouterKeyError(error: unknown): boolean {
   return /rejected the (?:supplied|provided) (?:api )?key/i.test(message);
 }
 
-const attempt = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
-  Effect.tryPromise({ try: run, catch: (error) => error });
-
 type AiBillingLogicDeps = {
   storage: Pick<
     BackendStorageModules,
@@ -63,116 +60,101 @@ export class AiBillingLogic extends Logic<
       .pipe(Effect.map((activity) => ({ activity })));
   }
 
-  private readCredentialStatus(
-    userId: string,
-  ): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown> {
-    return attempt(() =>
-      this.deps.storage.openRouterCredentials.getCredentialStatus(userId),
-    ).pipe(Effect.map((credential) => ({ credential })));
-  }
-
-  setOpenRouterCredential(input: {
+  async setOpenRouterCredential(input: {
     apiKey?: string;
     userId: string;
-  }): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const { userId } = input;
-      const apiKey = input.apiKey?.trim();
-      if (!apiKey) {
-        return yield* Effect.fail(
-          new AiProviderGatewayError(
-            "provider_key_invalid",
-            "An OpenRouter API key is required",
-            400,
-          ),
-        );
-      }
-
-      const credentials = this.deps.storage.openRouterCredentials;
-      // The edge bundle contains only the services that code names directly.
-      const providerRuntime = this.deps.services.providerRuntime;
-      if (!providerRuntime) {
-        return yield* Effect.fail(
-          new Error("Provider runtime service is not configured"),
-        );
-      }
-      const billingCredential = yield* attempt(() =>
-        credentials.prepareCredential(apiKey),
+  }): Promise<{ credential: OpenRouterCredentialStatus }> {
+    const { userId } = input;
+    const apiKey = input.apiKey?.trim();
+    if (!apiKey) {
+      throw new AiProviderGatewayError(
+        "provider_key_invalid",
+        "An OpenRouter API key is required",
+        400,
       );
-      yield* attempt(() =>
-        providerRuntime.createApiKeyConnectionForUser({
-          userId,
-          provider: "openrouter",
-          apiKey,
-          billingCredential,
-        }),
-      ).pipe(
-        Effect.mapError((error) =>
-          isRejectedOpenRouterKeyError(error)
-            ? new AiProviderGatewayError(
-                "provider_key_invalid",
-                "OpenRouter rejected the provided key",
-                400,
-              )
-            : error,
-        ),
-      );
+    }
 
-      return yield* this.readCredentialStatus(userId);
-    }).pipe(Effect.uninterruptible);
-  }
-
-  deleteOpenRouterCredential(
-    userId: string,
-  ): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown> {
-    return attempt(() =>
-      this.deps.storage.openRouterCredentials.removeCredential(userId),
-    ).pipe(
-      Effect.andThen(this.readCredentialStatus(userId)),
-      Effect.uninterruptible,
-    );
-  }
-
-  getOpenRouterCredentialStatus(
-    userId: string,
-  ): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown> {
-    return this.readCredentialStatus(userId);
-  }
-
-  manageOpenRouterKey(
-    input: OpenRouterKeyAction & { userId: string },
-  ): Effect.Effect<OpenRouterKeyChangeResult, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const { userId } = input;
-      const { credential } = yield* input.action === "save"
-        ? this.setOpenRouterCredential({
-            userId,
-            apiKey: input.openRouterApiKey,
-          })
-        : this.deleteOpenRouterCredential(userId);
-
-      const settings = yield* attempt(() =>
-        this.deps.storage.user.getUserSettingsForSettingsRoute(userId),
-      );
-      if (!settings) {
-        return yield* Effect.fail(new Error("Settings save failed"));
-      }
-
-      return yield* Effect.try({
-        try: () => ({
-          settings: applyOpenRouterCredentialStatusToSettings(
-            sanitizeUserSettingsForProfileCache(settings),
-            credential,
-          ),
-        }),
-        catch: (error) => error,
+    const credentials = this.deps.storage.openRouterCredentials;
+    // The edge bundle contains only the services that code names directly.
+    const providerRuntime = this.deps.services.providerRuntime;
+    if (!providerRuntime) {
+      throw new Error("Provider runtime service is not configured");
+    }
+    const billingCredential = await credentials.prepareCredential(apiKey);
+    try {
+      await providerRuntime.createApiKeyConnectionForUser({
+        userId,
+        provider: "openrouter",
+        apiKey,
+        billingCredential,
       });
-    }).pipe(
-      Effect.catch((error) =>
-        error instanceof AiProviderGatewayError
-          ? Effect.succeed({ error })
-          : Effect.fail(error),
+    } catch (error) {
+      if (isRejectedOpenRouterKeyError(error)) {
+        throw new AiProviderGatewayError(
+          "provider_key_invalid",
+          "OpenRouter rejected the provided key",
+          400,
+        );
+      }
+      throw error;
+    }
+
+    return { credential: await credentials.getCredentialStatus(userId) };
+  }
+
+  async deleteOpenRouterCredential(userId: string): Promise<{
+    credential: OpenRouterCredentialStatus;
+  }> {
+    const credentials = this.deps.storage.openRouterCredentials;
+    await credentials.removeCredential(userId);
+    return { credential: await credentials.getCredentialStatus(userId) };
+  }
+
+  async getOpenRouterCredentialStatus(params: {
+    userId: string;
+    signal: AbortSignal;
+  }): Promise<{ credential: OpenRouterCredentialStatus }> {
+    return {
+      credential:
+        await this.deps.storage.openRouterCredentials.getCredentialStatus(
+          params.userId,
+        ),
+    };
+  }
+
+  async manageOpenRouterKey(
+    input: OpenRouterKeyAction & { userId: string },
+  ): Promise<OpenRouterKeyChangeResult> {
+    const { userId } = input;
+    let credential: OpenRouterCredentialStatus;
+    try {
+      credential =
+        input.action === "save"
+          ? (
+              await this.setOpenRouterCredential({
+                userId,
+                apiKey: input.openRouterApiKey,
+              })
+            ).credential
+          : (await this.deleteOpenRouterCredential(userId)).credential;
+    } catch (error) {
+      if (error instanceof AiProviderGatewayError) {
+        return { error };
+      }
+      throw error;
+    }
+
+    const settings =
+      await this.deps.storage.user.getUserSettingsForSettingsRoute(userId);
+    if (!settings) {
+      throw new Error("Settings save failed");
+    }
+
+    return {
+      settings: applyOpenRouterCredentialStatusToSettings(
+        sanitizeUserSettingsForProfileCache(settings),
+        credential,
       ),
-    );
+    };
   }
 }

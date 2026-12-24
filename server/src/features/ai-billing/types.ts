@@ -19,16 +19,17 @@ export interface AiBillingLogicInterface {
   setOpenRouterCredential(input: {
     apiKey?: string;
     userId: string;
-  }): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown>;
-  deleteOpenRouterCredential(
-    userId: string,
-  ): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown>;
-  getOpenRouterCredentialStatus(
-    userId: string,
-  ): Effect.Effect<{ credential: OpenRouterCredentialStatus }, unknown>;
+  }): Promise<{ credential: OpenRouterCredentialStatus }>;
+  deleteOpenRouterCredential(userId: string): Promise<{
+    credential: OpenRouterCredentialStatus;
+  }>;
+  getOpenRouterCredentialStatus(params: {
+    userId: string;
+    signal: AbortSignal;
+  }): Promise<{ credential: OpenRouterCredentialStatus }>;
   manageOpenRouterKey(
     input: OpenRouterKeyAction & { userId: string },
-  ): Effect.Effect<OpenRouterKeyChangeResult, unknown>;
+  ): Promise<OpenRouterKeyChangeResult>;
 }
 
 export interface AiProviderGatewayLogicInterface {
