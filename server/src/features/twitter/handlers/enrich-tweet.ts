@@ -348,6 +348,9 @@ export async function enrichTweet(
       }),
       enrichTweetAuthorAvatar({
         deps,
+        contentEnrichment,
+        entityId: row.id,
+        userId: billingUserId,
         authorHandle: metadata.author_handle,
         provider: payload.provider,
       }),

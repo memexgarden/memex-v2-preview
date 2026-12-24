@@ -487,6 +487,7 @@ it("reports each failed step and still finishes the tweet", async () => {
       "refresh-transcript-sources",
       "save-mentioned-twitter-profile",
       "save-mentioned-twitter-profile",
+      "upload-avatar",
     ]
   `);
   expect(

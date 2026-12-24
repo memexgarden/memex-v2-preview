@@ -59,6 +59,9 @@ async function resolveTwitterAvatarFallbackSourceUrl(params: {
 
 export async function enrichTweetAuthorAvatar(params: {
   deps: FunctionHandlerDeps;
+  contentEnrichment: TwitterContentEnrichmentCollaborators;
+  entityId: string;
+  userId?: string | null;
   authorHandle: string | undefined;
   provider?: SaveContentProvider;
 }): Promise<boolean> {
@@ -103,6 +106,15 @@ export async function enrichTweetAuthorAvatar(params: {
       "Failed to upload Twitter author avatar",
       { authorHandle, error },
     );
+    params.contentEnrichment.reportAsyncEnrichmentIssue({
+      backendSentry: params.deps.services.backendSentry,
+      error,
+      contentType: "twitter",
+      stage: "upload-avatar",
+      userId: params.userId ?? params.deps.userId,
+      entityId: params.entityId,
+      extras: { authorHandle },
+    });
     return false;
   }
 }
