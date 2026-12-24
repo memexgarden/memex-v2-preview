@@ -1,38 +1,54 @@
 import { expect, it, onTestFinished } from "vitest";
-import { UsersStorage } from "@app/common/features/users/storage/users-storage";
+import { createBackendStorage } from "../../core/live/backend-storage";
+import { openObjectStorage } from "../../core/live/object-storage";
 import { createTestBackend } from "../../core/tests/api";
 import { createCaller } from "../../core/tests/leaving-caller";
+import { createTestBackendServices } from "../../core/tests/test-services";
+import { createTestBackendWorkflows } from "../../core/tests/test-workflows";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
-import { CurrentUserSettingsLogic } from "../logic/current-user-settings-logic";
-import { SettingsStorage } from "../storage/settings-storage";
+import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
+import { XSyncStorage } from "../../x-sync/storage/x-sync-storage";
 import {
   getCurrentUserSettings,
   getCurrentUserSettingsOptions,
 } from "./get-current-user-settings";
 
+const MODEL_DETAILS = /\/rpc\/memex_get_openrouter_shortlist_details$/;
+
 it("stops the settings read when the caller leaves, and answers a caller that stays", async () => {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
+  const { stack } = backend;
   const user = await backend.createUser();
   const open = () =>
     createCaller({
       backend,
       userId: user.id,
       buildDeps: (db) => {
-        const logic = new CurrentUserSettingsLogic({
-          storage: {
-            user: new UsersStorage({ storage: db }),
-            settings: new SettingsStorage({ db }),
-            openRouterCredentials: {
-              getCredentialStatus: async () => ({ configured: false }),
-            },
-          } as never,
-          services: { providerRuntime: undefined } as never,
-          mcpRuntimeWorkflow: {
-            listActiveClientSourcesForUser: async () => [],
-          },
+        const storage = createBackendStorage({
+          db,
+          initDb: () => undefined,
+          getServerTimestamp: Date.now,
+          ...openObjectStorage({
+            publicOrigin: stack.baseUrl,
+            serviceKey: stack.serviceRoleKey,
+            fetch,
+          }),
+          xSync: new XSyncStorage({ db, encryptionKey: "" }),
+          searchQdrant: new QdrantSearchStorage({
+            endpoint: stack.qdrantUrl,
+            apiKey: stack.qdrantApiKey,
+            collection: stack.qdrantCollection,
+          }),
         });
-        return { currentUserSettingsWorkflow: { createLogic: () => logic } };
+        const services = createTestBackendServices({ db });
+        const workflows = createTestBackendWorkflows({
+          db,
+          storage,
+          services,
+          getServerTimestamp: Date.now,
+        });
+        return { storage, services, ...workflows };
       },
     });
   const read = ({ call }: ReturnType<typeof open>) =>
@@ -43,12 +59,14 @@ it("stops the settings read when the caller leaves, and answers a caller that st
   expect(await left.outcome).toBeInstanceOf(RequestCancelledError);
   left.release();
 
+  // A complete run takes longer than the rest of the released one.
   const staying = open();
   const { settings } = (await read(staying)) as {
     settings: { aiChat: { config: { selectedModelDetails: unknown } } };
   };
   expect(settings.aiChat.config.selectedModelDetails).toBeInstanceOf(Array);
-  // The settings row, then the details of the selected models.
-  expect(staying.queries).toHaveLength(2);
-  expect(leaving.queries).toHaveLength(1);
+  expect(staying.queries).toContainEqual(expect.stringMatching(MODEL_DETAILS));
+  expect(leaving.queries).not.toContainEqual(
+    expect.stringMatching(MODEL_DETAILS),
+  );
 });
