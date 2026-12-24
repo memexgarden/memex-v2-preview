@@ -40,7 +40,7 @@ async function setup(options?: { signedOut?: boolean }) {
   const answerSave = async () => {
     const { input, reply } = await saves.next();
     const token = requests.mock.calls.find(
-      ([name]) => name === "save-content-entity",
+      ([name]) => String(name) === "save-content-entity",
     )?.[2]?.accessToken;
     const owner = [app.first, app.second].find(
       (session) => session.access_token === token,
