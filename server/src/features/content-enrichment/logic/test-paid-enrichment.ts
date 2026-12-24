@@ -7,7 +7,7 @@ import { ProviderRuntimeService } from "@app/common/features/ai-runtime/services
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
-import { createTestBackend } from "../../core/tests/api";
+import type { TestBackend } from "../../core/tests/api";
 import { describeRequest } from "../../core/tests/stop-point";
 import {
   normalizeLocalChatText,
@@ -199,12 +199,15 @@ function countPaidResults(metadata: StoredMedia & { media?: StoredMedia[] }) {
  * Stores content on the test stack and enriches it with the real Logic,
  * validation and Storage. Only outside Services have doubles.
  */
-export async function createEnrichment(
-  saved: SavedContent,
-  faults: EnrichmentFaults = {},
-) {
-  const backend = await createTestBackend();
-  onTestFinished(() => backend.close());
+export async function createEnrichment({
+  backend,
+  saved,
+  faults,
+}: {
+  backend: TestBackend;
+  saved: SavedContent;
+  faults: EnrichmentFaults;
+}) {
   pointBackendCodeAtNamespace(backend);
   process.env.MEMEX_DIRECT_DATABASE_URL = backend.stack.databaseUrl;
   const user = await backend.createUser();
@@ -292,9 +295,15 @@ export async function createEnrichment(
   }
 
   return {
-    backend,
     calls: paid.calls,
     readRow,
+    async readType(contentEntityId: unknown) {
+      const { rows } = await backend.db.query<{ type: string }>(
+        "select type from public.content_entities where id = $1",
+        [contentEntityId],
+      );
+      return rows[0]?.type;
+    },
     /** Waits for both parts of the enrichment, without the indexing. */
     async enrich() {
       const [result] = await Promise.allSettled([

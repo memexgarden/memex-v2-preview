@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { createEnrichment } from "./test-paid-enrichment";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
+import {
+  createEnrichment,
+  type EnrichmentFaults,
+  type SavedContent,
+} from "./test-paid-enrichment";
 import { savedContent } from "./test-saved-content";
 
 const NOTHING = { descriptions: 0, transcripts: 0, summaries: 0 };
@@ -24,9 +29,15 @@ const callsFor = (provider: keyof typeof results) =>
     ? { ...results.youtube, transcripts: 0 }
     : results[provider];
 
+async function save(saved: SavedContent, faults: EnrichmentFaults = {}) {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  return createEnrichment({ backend, saved, faults });
+}
+
 describe.each(providers)("the paid results of %s", (provider) => {
   it("are stored after one lost write, without a second call", async () => {
-    const item = await createEnrichment(await savedContent[provider](), {
+    const item = await save(await savedContent[provider](), {
       lostWrites: 1,
     });
 
@@ -38,7 +49,7 @@ describe.each(providers)("the paid results of %s", (provider) => {
   }, 60_000);
 
   it("fail one time when no write arrives", async () => {
-    const item = await createEnrichment(await savedContent[provider](), {
+    const item = await save(await savedContent[provider](), {
       lostWrites: Infinity,
     });
     const before = await item.readRow();
@@ -66,7 +77,7 @@ it.each([
 ] as const)(
   "keeps the paid results of %s when no stored image can be read",
   async (provider, reports) => {
-    const item = await createEnrichment(await savedContent[provider](), {
+    const item = await save(await savedContent[provider](), {
       breaksImageReads: true,
     });
 
@@ -83,7 +94,7 @@ it.each([
 it.each(["facebook", "reddit"] as const)(
   "keeps the paid transcript of %s when the speakers have no names",
   async (provider) => {
-    const item = await createEnrichment(await savedContent[provider](), {
+    const item = await save(await savedContent[provider](), {
       speakers: "I do not know them",
     });
 
@@ -96,7 +107,7 @@ it.each(["facebook", "reddit"] as const)(
 );
 
 it("keeps the paid description when the LinkedIn author is not saved", async () => {
-  const item = await createEnrichment(await savedContent.linkedInImage(), {
+  const item = await save(await savedContent.linkedInImage(), {
     lostRequests: "linkedinProfile",
   });
 
@@ -111,7 +122,7 @@ it("keeps the paid description when the LinkedIn author is not saved", async () 
 it("keeps the paid description of an image without its file", async () => {
   const image = await savedContent.image();
   const page = new TextEncoder().encode("<!doctype html>");
-  const item = await createEnrichment(image, { imageFile: page });
+  const item = await save(image, { imageFile: page });
 
   await item.enrich();
 
@@ -122,7 +133,7 @@ it("keeps the paid description of an image without its file", async () => {
 }, 60_000);
 
 it("uses the subtitles when both TikTok transcriptions fail", async () => {
-  const item = await createEnrichment(await savedContent.tiktok(), {
+  const item = await save(await savedContent.tiktok(), {
     refusesTranscription: true,
   });
 
@@ -134,7 +145,7 @@ it("uses the subtitles when both TikTok transcriptions fail", async () => {
 
 describe("a YouTube video", () => {
   it("keeps its thumbnail text without a summary", async () => {
-    const item = await createEnrichment(await savedContent.youtube(), {
+    const item = await save(await savedContent.youtube(), {
       refusesSummaries: true,
     });
 
@@ -147,7 +158,7 @@ describe("a YouTube video", () => {
   }, 60_000);
 
   it("keeps its results and stays open when its channel is not saved", async () => {
-    const item = await createEnrichment(await savedContent.youtube(), {
+    const item = await save(await savedContent.youtube(), {
       lostRequests: "youtubeChannel",
     });
 
@@ -165,7 +176,7 @@ describe("a YouTube video", () => {
 describe("a YouTube channel", () => {
   it("keeps its data when no stored image can be read", async () => {
     const channel = await savedContent.youtubeChannel();
-    const item = await createEnrichment(channel, { breaksImageReads: true });
+    const item = await save(channel, { breaksImageReads: true });
 
     expect(await item.enrich()).toMatchObject({ status: "rejected" });
 
@@ -176,7 +187,7 @@ describe("a YouTube channel", () => {
   }, 60_000);
 
   it("stays as it is when the provider gives no data", async () => {
-    const item = await createEnrichment({
+    const item = await save({
       type: "youtubeChannel",
       metadata: {},
       overrides: {
@@ -199,18 +210,16 @@ describe("a YouTube channel", () => {
 
 describe("a Rumble video", () => {
   it("links its saved channel when no stored image can be read", async () => {
-    const item = await createEnrichment(await savedContent.rumble(), {
+    const item = await save(await savedContent.rumble(), {
       breaksImageReads: true,
     });
 
     await item.enrich();
 
     const { metadata } = await item.readRow();
-    const { rows } = await item.backend.db.query(
-      "select type from public.content_entities where id = $1",
-      [metadata.channel_content_id],
+    expect(await item.readType(metadata.channel_content_id)).toBe(
+      "rumbleChannel",
     );
-    expect(rows).toEqual([{ type: "rumbleChannel" }]);
     expect(item.reports().toSorted()).toEqual([
       "async-enrichment:rumble:download-rumble-thumbnail",
       "async-enrichment:rumbleChannel:download-rumble-channel-avatar",
@@ -218,7 +227,7 @@ describe("a Rumble video", () => {
   }, 60_000);
 
   it("reports a channel that is not saved one time", async () => {
-    const item = await createEnrichment(await savedContent.rumble(), {
+    const item = await save(await savedContent.rumble(), {
       lostRequests: "rumbleChannel",
     });
 
