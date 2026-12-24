@@ -387,9 +387,9 @@ function showFailure(
   error: unknown,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    const requestIds = yield* attempt(() =>
-      deps.storage.search.listPdfProcessingRequestIds(entityId),
-    ).pipe(Effect.retry(DATABASE_RETRY));
+    const requestIds = yield* deps.storage.search
+      .listPdfProcessingRequestIds(entityId)
+      .pipe(Effect.retry(DATABASE_RETRY));
     yield* Effect.forEach(
       requestIds,
       (requestId) =>

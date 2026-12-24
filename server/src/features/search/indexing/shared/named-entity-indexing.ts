@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { attempt } from "../../../core/utils/attempt";
 import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { getErrorMessage } from "../../../core/utils/error-message";
 import type { IndexingContext } from "./types";
@@ -17,31 +18,37 @@ export type RecordedNamedEntityIndexing = {
  * the old chunks, and a restart of the workers finds the row if this process
  * stops before it starts the work.
  */
-export async function recordNamedEntityIndexing(
+export function recordNamedEntityIndexing(
   context: IndexingContext,
-): Promise<RecordedNamedEntityIndexing | null> {
+): Effect.Effect<RecordedNamedEntityIndexing | null, unknown> {
   const { deps, effectiveUserId } = context;
-  if (!effectiveUserId) {
-    return null;
-  }
+  return Effect.gen(function* () {
+    if (!effectiveUserId) {
+      return null;
+    }
 
-  const isEnabled = await deps.searchRuntimeWorkflow.isFeatureEnabledForUser(
-    { storage: { user: deps.storage.user } },
-    effectiveUserId,
-    NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
-  );
-  if (!isEnabled) {
-    return null;
-  }
+    const isEnabled = yield* attempt(() =>
+      deps.searchRuntimeWorkflow.isFeatureEnabledForUser(
+        { storage: { user: deps.storage.user } },
+        effectiveUserId,
+        NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
+      ),
+    );
+    if (!isEnabled) {
+      return null;
+    }
 
-  const indexingGenerationId = generateUUID();
-  const jobId = await deps.storage.search.enqueueNamedEntityIndexingJob({
-    entityId: context.row.id,
-    userId: effectiveUserId,
-    indexingGenerationId,
-    maxAttempts: MAX_ATTEMPTS,
+    const indexingGenerationId = generateUUID();
+    const jobId = yield* attempt(() =>
+      deps.storage.search.enqueueNamedEntityIndexingJob({
+        entityId: context.row.id,
+        userId: effectiveUserId,
+        indexingGenerationId,
+        maxAttempts: MAX_ATTEMPTS,
+      }),
+    );
+    return { jobId, indexingGenerationId };
   });
-  return { jobId, indexingGenerationId };
 }
 
 /** Starts the recorded work without a wait, so indexing completes first. */

@@ -1,4 +1,7 @@
-import { describe, expect, test } from "vitest";
+import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
+import { describe, expect, onTestFinished, test } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import { SearchStorage } from "./search-storage";
 import type { SearchStorageInterface } from "./types";
 import { testSearchDatabase } from "../utils/test-search-database";
@@ -87,24 +90,64 @@ describe("content indexing work", () => {
   });
 
   test("finds the saves that show a failed PDF embedding", async () => {
-    const { requests, result } = await runSearchStorage(
-      {
-        pdf_ingestion_jobs: [{ requestId: "started" }],
-        content_processing_requests: [{ id: "started" }, { id: "waiting" }],
-      },
-      (storage) => storage.listPdfProcessingRequestIds("pdf"),
+    const backend = await createTestBackend();
+    onTestFinished(() => backend.close());
+    const user = await backend.createUser();
+    const [pdf, otherPdf] = [randomUUID(), randomUUID()];
+    await backend.db.query(
+      `insert into public.content_entities (id, type, user_id, metadata)
+       select id, 'pdf', $2, '{}'::jsonb from unnest($1::uuid[]) as id`,
+      [[pdf, otherPdf], user.id],
     );
-    expect(requests).toMatchInlineSnapshot(`
-      [
-        {
-          "request": "GET pdf_ingestion_jobs?select=requestId:options->>processing_request_id&content_entity_id=eq.pdf&order=created_at.desc&limit=1",
-        },
-        {
-          "request": "GET content_processing_requests?select=id&content_entity_id=eq.pdf&content_type=eq.pdf&overall_status=in.(queued,running)",
-        },
-      ]
-    `);
-    expect(result).toEqual(["started", "waiting"]);
+    onTestFinished(async () => {
+      await backend.db.query(
+        "delete from public.content_processing_requests where user_id = $1",
+        [user.id],
+      );
+    });
+    const addRequest = async (
+      entityId: string,
+      status: string,
+      contentType = "pdf",
+    ) => {
+      const id = randomUUID();
+      await backend.db.query(
+        `insert into public.content_processing_requests
+           (id, user_id, source, content_entity_id, content_type, original_payload, overall_status)
+         values ($1, $2, 'save-content-entity', $3, $4, '{}'::jsonb, $5)`,
+        [id, user.id, entityId, contentType, status],
+      );
+      return id;
+    };
+    const addReading = (requestId: string, createdAt: string) =>
+      backend.db.query(
+        `insert into public.pdf_ingestion_jobs
+           (content_entity_id, user_id, status, options, created_at,
+            model, transcription_prompt, source_storage_path)
+         values ($1, $2, 'completed', $3::jsonb, $4, '', '', '')`,
+        [
+          pdf,
+          user.id,
+          JSON.stringify({ processing_request_id: requestId }),
+          createdAt,
+        ],
+      );
+    const earlier = await addRequest(pdf, "completed");
+    const last = await addRequest(pdf, "completed");
+    await addReading(last, "2026-01-02T00:00:00Z");
+    await addReading(earlier, "2026-01-01T00:00:00Z");
+    const waiting = await addRequest(pdf, "queued");
+    const running = await addRequest(pdf, "running");
+    await addRequest(pdf, "running", "selector");
+    await addRequest(otherPdf, "running");
+
+    const storage = new SearchStorage({ db: backend.serviceClient });
+    const result = await Effect.runPromise(
+      storage.listPdfProcessingRequestIds(pdf),
+    );
+
+    expect(result[0]).toBe(last);
+    expect(result.slice(1).sort()).toEqual([waiting, running].sort());
   });
 
   test("runs the PDF embedding jobs of a document", async () => {

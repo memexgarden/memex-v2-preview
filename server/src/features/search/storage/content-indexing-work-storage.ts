@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type { Tables } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 
@@ -85,36 +87,38 @@ export async function updatePdfEmbeddingJob(
 }
 
 /** The save that started the last reading of the PDF, and its unfinished saves. */
-export async function listPdfProcessingRequestIds(
+export function listPdfProcessingRequestIds(
   db: BackendDatabaseClient,
   entityId: string,
-): Promise<string[]> {
-  const [job, requests] = await Promise.all([
-    db
-      .from("pdf_ingestion_jobs")
-      .select("requestId:options->>processing_request_id")
-      .eq("content_entity_id", entityId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    db
-      .from("content_processing_requests")
-      .select("id")
-      .eq("content_entity_id", entityId)
-      .eq("content_type", "pdf")
-      .in("overall_status", ["queued", "running"]),
-  ]);
-  const error = job.error ?? requests.error;
-  if (error) {
-    throw error;
-  }
-  const jobRequestId = job.data?.requestId;
-  return [
-    ...new Set([
-      ...(jobRequestId ? [jobRequestId] : []),
-      ...(requests.data ?? []).map(({ id }) => id),
-    ]),
-  ];
+): Effect.Effect<string[], unknown> {
+  return attempt(async () => {
+    const [job, requests] = await Promise.all([
+      db
+        .from("pdf_ingestion_jobs")
+        .select("requestId:options->>processing_request_id")
+        .eq("content_entity_id", entityId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      db
+        .from("content_processing_requests")
+        .select("id")
+        .eq("content_entity_id", entityId)
+        .eq("content_type", "pdf")
+        .in("overall_status", ["queued", "running"]),
+    ]);
+    const error = job.error ?? requests.error;
+    if (error) {
+      throw error;
+    }
+    const jobRequestId = job.data?.requestId;
+    return [
+      ...new Set([
+        ...(jobRequestId ? [jobRequestId] : []),
+        ...(requests.data ?? []).map(({ id }) => id),
+      ]),
+    ];
+  });
 }
 
 export async function getPdfDocumentPages(

@@ -5,6 +5,7 @@ import type {
 } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import type { MigrationRun } from "../utils/migration-worker-context";
+import { attempt } from "../../core/utils/attempt";
 import { readPostgrestOrDieEffect } from "../../core/storage/backend-read-query";
 
 type RequestTable =
@@ -108,30 +109,36 @@ export class MemexV1MigrationProgressStorage {
   }
 
   /** Whether a worker may start more items of the run. */
-  async isRunActive(runId: string): Promise<boolean> {
-    const { data, error } = await this.deps.db
-      .from("user_data_migration_runs")
-      .select("id")
-      .eq("id", runId)
-      .in("status", ACTIVE_RUN_STATUSES)
-      .neq("stage", "paused")
-      .maybeSingle();
-    if (error) throw error;
-    return data != null;
+  isRunActive(runId: string): Effect.Effect<boolean, unknown> {
+    return attempt(async () => {
+      const { data, error } = await this.deps.db
+        .from("user_data_migration_runs")
+        .select("id")
+        .eq("id", runId)
+        .in("status", ACTIVE_RUN_STATUSES)
+        .neq("stage", "paused")
+        .maybeSingle();
+      if (error) throw error;
+      return data != null;
+    });
   }
 
-  async seedRequests(
+  seedRequests(
     requests: MigrationProcessingRequestSeed[],
-  ): Promise<void> {
-    for (let offset = 0; offset < requests.length; offset += 250) {
-      const { error } = await this.deps.db.rpc(
-        "seed_migration_processing_requests",
-        {
-          p_requests: requests.slice(offset, offset + 250) as CommonJson,
-        },
-      );
-      if (error) throw error;
-    }
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      for (let offset = 0; offset < requests.length; offset += 250) {
+        yield* attempt(async () => {
+          const { error } = await this.deps.db.rpc(
+            "seed_migration_processing_requests",
+            {
+              p_requests: requests.slice(offset, offset + 250) as CommonJson,
+            },
+          );
+          if (error) throw error;
+        });
+      }
+    });
   }
 
   listRequests(
@@ -191,20 +198,24 @@ export class MemexV1MigrationProgressStorage {
     }
   }
 
-  async checkpointRequests(
+  checkpointRequests(
     runId: string,
     checkpoints: MigrationProcessingCheckpoint[],
-  ): Promise<void> {
-    for (let offset = 0; offset < checkpoints.length; offset += 250) {
-      const { error } = await this.deps.db.rpc(
-        "checkpoint_migration_processing_requests",
-        {
-          p_run_id: runId,
-          p_checkpoints: checkpoints.slice(offset, offset + 250),
-        },
-      );
-      if (error) throw error;
-    }
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      for (let offset = 0; offset < checkpoints.length; offset += 250) {
+        yield* attempt(async () => {
+          const { error } = await this.deps.db.rpc(
+            "checkpoint_migration_processing_requests",
+            {
+              p_run_id: runId,
+              p_checkpoints: checkpoints.slice(offset, offset + 250),
+            },
+          );
+          if (error) throw error;
+        });
+      }
+    });
   }
 
   async getSummary(runId: string) {

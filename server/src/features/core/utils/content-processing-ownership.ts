@@ -12,8 +12,26 @@ export function getContentProcessingOwnershipKey(requestId: string): string {
 
 /**
  * Marks the request as live while the work runs, so recovery in another
- * process leaves it alone. The hold starts before this returns: work handed to
- * the background must take its own hold before the caller releases one.
+ * process leaves it alone.
+ */
+export function holdContentProcessingEffect<A, E>(params: {
+  deps: ContentProcessingOwnershipDeps;
+  requestId: string | null | undefined;
+  work: Effect.Effect<A, E>;
+}): Effect.Effect<A, E> {
+  const { deps, requestId, work } = params;
+  return requestId
+    ? deps.services.workOwnership.hold(
+        getContentProcessingOwnershipKey(requestId),
+        work,
+      )
+    : work;
+}
+
+/**
+ * Holds the request for work that has a Promise contract. The hold starts
+ * before this returns: work handed to the background must take its own hold
+ * before the caller releases one.
  */
 export function holdContentProcessing<T>(params: {
   deps: ContentProcessingOwnershipDeps;
@@ -25,10 +43,11 @@ export function holdContentProcessing<T>(params: {
     return work();
   }
   return runBoundaryEffect(
-    deps.services.workOwnership.hold(
-      getContentProcessingOwnershipKey(requestId),
-      Effect.tryPromise({ try: work, catch: (error) => error }),
-    ),
+    holdContentProcessingEffect({
+      deps,
+      requestId,
+      work: Effect.tryPromise({ try: work, catch: (error) => error }),
+    }),
   );
 }
 

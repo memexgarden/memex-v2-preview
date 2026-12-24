@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import { ContentProcessingPendingError } from "../../content-processing/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -124,7 +125,9 @@ export async function saveMigrationItem(
   }
   if (
     context.activity.runId &&
-    !(await context.progressStorage.isRunActive(params.run.id))
+    !(await runBoundaryEffect(
+      context.progressStorage.isRunActive(params.run.id),
+    ))
   ) {
     context.activity.stopped = new MigrationStoppedError();
     throw context.activity.stopped;

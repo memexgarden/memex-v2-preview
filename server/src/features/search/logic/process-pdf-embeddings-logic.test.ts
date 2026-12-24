@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
@@ -57,7 +58,7 @@ function createBatch({ refusals }: { refusals: number }) {
           embedded.add(row.searchChunkId);
           return true;
         },
-        listPdfProcessingRequestIds: async () => ["request-1"],
+        listPdfProcessingRequestIds: () => Effect.succeed(["request-1"]),
       },
       searchQdrant: { updateDenseVectors: async () => {} },
       contentProcessing: {},

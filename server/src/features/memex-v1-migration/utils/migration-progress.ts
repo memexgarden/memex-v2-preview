@@ -54,7 +54,9 @@ export async function persistProgress(
 ): Promise<void> {
   const checkpoints = [...context.progress.pendingCheckpoints.values()];
   if (!checkpoints.length) return;
-  await context.progressStorage.checkpointRequests(runId, checkpoints);
+  await runBoundaryEffect(
+    context.progressStorage.checkpointRequests(runId, checkpoints),
+  );
   for (const checkpoint of checkpoints) {
     if (context.progress.pendingCheckpoints.get(checkpoint.id) === checkpoint) {
       context.progress.pendingCheckpoints.delete(checkpoint.id);

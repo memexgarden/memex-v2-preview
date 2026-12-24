@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   IndexingContext,
   IndexingHandlerResult,
@@ -9,6 +10,7 @@ import {
   insertPendingEmbeddings,
 } from "./embeddings";
 import { syncAndEmbedContentEntityEffect } from "../../logic/content-entity-embedding-logic";
+import { attempt } from "../../../core/utils/attempt";
 import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import {
   persistSelectorChunks,
@@ -82,116 +84,134 @@ async function enqueuePdfEmbeddingJobs(params: {
   }
 }
 
-export async function runStandardIndexingHandler(
+type StandardIndexingParams = {
+  pendingEmbeddings?: PendingEmbedding[];
+  fallbackEmbedText?: string;
+  embeddingErrorLabel: string;
+  batchSize?: number;
+  concurrency?: number;
+  asyncEmbeddingsFunctionName?:
+    "process-pdf-embeddings" | "process-content-embeddings";
+  asyncEmbeddingsBatchSize?: number;
+  selectorChunks?: SelectorChunkSpec[];
+  afterSelectorChunksPersisted?: (params: {
+    persistedSelectorChunks: PersistSelectorChunksResult;
+  }) => Promise<void>;
+};
+
+/** Runs the shared steps for a handler that prepares its content first. */
+export function runStandardIndexingHandler(
   context: IndexingContext,
-  params: {
-    pendingEmbeddings?: PendingEmbedding[];
-    fallbackEmbedText?: string;
-    embeddingErrorLabel: string;
-    batchSize?: number;
-    concurrency?: number;
-    asyncEmbeddingsFunctionName?:
-      "process-pdf-embeddings" | "process-content-embeddings";
-    asyncEmbeddingsBatchSize?: number;
-    selectorChunks?: SelectorChunkSpec[];
-    afterSelectorChunksPersisted?: (params: {
-      persistedSelectorChunks: PersistSelectorChunksResult;
-    }) => Promise<void>;
-  },
+  params: StandardIndexingParams,
 ): Promise<IndexingHandlerResult> {
-  let embeddingUpdated = false;
-  const effectivePendingEmbeddings =
-    (params.pendingEmbeddings?.length ?? 0) > 0
-      ? (params.pendingEmbeddings ?? [])
-      : params.fallbackEmbedText
-        ? [{ type: "main" as const, text: params.fallbackEmbedText }]
-        : [];
-  const explicitPendingSearchChunkIds = new Set(
-    (params.pendingEmbeddings ?? [])
-      .map((embedding) => embedding.searchChunkId)
-      .filter((id): id is string => typeof id === "string"),
-  );
+  return runBoundaryEffect(standardIndexingEffect(context, params));
+}
 
-  let selectorBackedPendingEmbeddings = effectivePendingEmbeddings;
-  let persistedSelectorChunks: PersistSelectorChunksResult | null = null;
-  let namedEntityIndexing: RecordedNamedEntityIndexing | null = null;
-  const shouldQueueContentEmbeddingJobs =
-    params.asyncEmbeddingsFunctionName === "process-content-embeddings" &&
-    !context.skipEmbeddingsRequested &&
-    context.supportsEmbeddings &&
-    !context.skipEmbedding;
+function standardIndexingEffect(
+  context: IndexingContext,
+  params: StandardIndexingParams,
+): Effect.Effect<IndexingHandlerResult, unknown> {
+  return Effect.gen(function* () {
+    let embeddingUpdated = false;
+    const effectivePendingEmbeddings =
+      (params.pendingEmbeddings?.length ?? 0) > 0
+        ? (params.pendingEmbeddings ?? [])
+        : params.fallbackEmbedText
+          ? [{ type: "main" as const, text: params.fallbackEmbedText }]
+          : [];
+    const explicitPendingSearchChunkIds = new Set(
+      (params.pendingEmbeddings ?? [])
+        .map((embedding) => embedding.searchChunkId)
+        .filter((id): id is string => typeof id === "string"),
+    );
 
-  if (params.selectorChunks) {
-    persistedSelectorChunks = await persistSelectorChunks({
-      deps: context.deps,
-      userId:
-        context.processingUserId ??
-        context.deps.userId ??
-        context.effectiveUserId,
-      parentContentEntityId: context.row.id,
-      parentContentType: context.effectiveType,
-      preserveStaleSelectorRows: context.preserveStaleSelectorRowsRequested,
-      selectorChunks: params.selectorChunks,
-      queueEmbeddingJobs: shouldQueueContentEmbeddingJobs
-        ? {
-            batchSize:
-              params.asyncEmbeddingsBatchSize ??
-              DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE,
-          }
-        : undefined,
-    });
-    selectorBackedPendingEmbeddings =
-      explicitPendingSearchChunkIds.size > 0
-        ? persistedSelectorChunks.chunks.filter((chunk) =>
-            explicitPendingSearchChunkIds.has(chunk.searchChunkId),
-          )
-        : persistedSelectorChunks.chunks;
+    let selectorBackedPendingEmbeddings = effectivePendingEmbeddings;
+    let persistedSelectorChunks: PersistSelectorChunksResult | null = null;
+    let namedEntityIndexing: RecordedNamedEntityIndexing | null = null;
+    const shouldQueueContentEmbeddingJobs =
+      params.asyncEmbeddingsFunctionName === "process-content-embeddings" &&
+      !context.skipEmbeddingsRequested &&
+      context.supportsEmbeddings &&
+      !context.skipEmbedding;
 
-    await params.afterSelectorChunksPersisted?.({
-      persistedSelectorChunks,
-    });
-    namedEntityIndexing = await recordNamedEntityIndexing(context);
-  }
+    const { selectorChunks } = params;
+    if (selectorChunks) {
+      persistedSelectorChunks = yield* attempt(() =>
+        persistSelectorChunks({
+          deps: context.deps,
+          userId:
+            context.processingUserId ??
+            context.deps.userId ??
+            context.effectiveUserId,
+          parentContentEntityId: context.row.id,
+          parentContentType: context.effectiveType,
+          preserveStaleSelectorRows: context.preserveStaleSelectorRowsRequested,
+          selectorChunks,
+          queueEmbeddingJobs: shouldQueueContentEmbeddingJobs
+            ? {
+                batchSize:
+                  params.asyncEmbeddingsBatchSize ??
+                  DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE,
+              }
+            : undefined,
+        }),
+      );
+      selectorBackedPendingEmbeddings =
+        explicitPendingSearchChunkIds.size > 0
+          ? persistedSelectorChunks.chunks.filter((chunk) =>
+              explicitPendingSearchChunkIds.has(chunk.searchChunkId),
+            )
+          : persistedSelectorChunks.chunks;
 
-  if (params.asyncEmbeddingsFunctionName) {
-    if (params.asyncEmbeddingsFunctionName === "process-pdf-embeddings") {
-      const asyncBatchSize =
-        params.asyncEmbeddingsBatchSize ?? DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE;
-
-      if (!context.skipEmbeddingsRequested && context.supportsEmbeddings) {
-        await enqueuePdfEmbeddingJobs({
-          context,
-          asyncBatchSize,
-          selectorBackedPendingEmbeddings,
-        });
-      } else if (
-        !context.skipEmbeddingsRequested &&
-        !context.supportsEmbeddings
-      ) {
-        context.deps.services.logger.warn(
-          "Skipping async embeddings because OpenRouter embeddings are unavailable",
-          { entityId: context.row.id },
-        );
-      }
-
-      startNamedEntityIndexing(context, namedEntityIndexing);
-      return {
-        ftsUpdated: false,
-        embeddingUpdated: false,
-      };
+      const chunks = persistedSelectorChunks;
+      yield* attempt(async () =>
+        params.afterSelectorChunksPersisted?.({
+          persistedSelectorChunks: chunks,
+        }),
+      );
+      namedEntityIndexing = yield* recordNamedEntityIndexing(context);
     }
 
-    if (params.asyncEmbeddingsFunctionName === "process-content-embeddings") {
-      if (!context.skipEmbeddingsRequested && !context.supportsEmbeddings) {
-        context.deps.services.logger.warn(
-          "Skipping embeddings because OpenRouter embeddings are unavailable",
-          { entityId: context.row.id },
-        );
+    if (params.asyncEmbeddingsFunctionName) {
+      if (params.asyncEmbeddingsFunctionName === "process-pdf-embeddings") {
+        const asyncBatchSize =
+          params.asyncEmbeddingsBatchSize ?? DEFAULT_ASYNC_EMBEDDING_BATCH_SIZE;
+
+        if (!context.skipEmbeddingsRequested && context.supportsEmbeddings) {
+          yield* attempt(() =>
+            enqueuePdfEmbeddingJobs({
+              context,
+              asyncBatchSize,
+              selectorBackedPendingEmbeddings,
+            }),
+          );
+        } else if (
+          !context.skipEmbeddingsRequested &&
+          !context.supportsEmbeddings
+        ) {
+          context.deps.services.logger.warn(
+            "Skipping async embeddings because OpenRouter embeddings are unavailable",
+            { entityId: context.row.id },
+          );
+        }
+
+        startNamedEntityIndexing(context, namedEntityIndexing);
+        return {
+          ftsUpdated: false,
+          embeddingUpdated: false,
+        };
       }
 
-      const { embeddingUpdated: entityEmbeddingUpdated } =
-        await runBoundaryEffect(
-          syncAndEmbedContentEntityEffect({
+      if (params.asyncEmbeddingsFunctionName === "process-content-embeddings") {
+        if (!context.skipEmbeddingsRequested && !context.supportsEmbeddings) {
+          context.deps.services.logger.warn(
+            "Skipping embeddings because OpenRouter embeddings are unavailable",
+            { entityId: context.row.id },
+          );
+        }
+
+        const { embeddingUpdated: entityEmbeddingUpdated } =
+          yield* syncAndEmbedContentEntityEffect({
             deps: context.deps,
             entityId: context.row.id,
             billingUserId:
@@ -203,20 +223,18 @@ export async function runStandardIndexingHandler(
             batchSize: params.batchSize,
             concurrency: params.concurrency,
             errorLabel: params.embeddingErrorLabel,
-          }),
-        );
+          });
 
-      startNamedEntityIndexing(context, namedEntityIndexing);
-      return {
-        ftsUpdated: false,
-        embeddingUpdated: entityEmbeddingUpdated,
-      };
+        startNamedEntityIndexing(context, namedEntityIndexing);
+        return {
+          ftsUpdated: false,
+          embeddingUpdated: entityEmbeddingUpdated,
+        };
+      }
     }
-  }
 
-  if (persistedSelectorChunks != null) {
-    await runBoundaryEffect(
-      syncAndEmbedContentEntityEffect({
+    if (persistedSelectorChunks != null) {
+      yield* syncAndEmbedContentEntityEffect({
         deps: context.deps,
         entityId: context.row.id,
         billingUserId:
@@ -226,49 +244,51 @@ export async function runStandardIndexingHandler(
         embedPendingChunks: false,
         deleteStaleWhenEmpty: persistedSelectorChunks.hadPriorIndexRows,
         errorLabel: params.embeddingErrorLabel,
-      }),
-    );
-  }
-
-  const skipEmbeddings = context.skipEmbedding;
-  const embeddingErrors: unknown[] = [];
-
-  if (!context.skipEmbeddingsRequested && context.supportsEmbeddings) {
-    if (!skipEmbeddings && effectivePendingEmbeddings.length > 0) {
-      embeddingUpdated = await insertPendingEmbeddings({
-        deps: context.deps,
-        userId:
-          context.processingUserId ??
-          context.deps.userId ??
-          context.effectiveUserId,
-        entityId: context.row.id,
-        items: selectorBackedPendingEmbeddings,
-        batchSize: params.batchSize,
-        concurrency: params.concurrency,
-        errorLabel: params.embeddingErrorLabel,
-        skipPrepare: persistedSelectorChunks != null,
-        onEmbeddingError: (error) => embeddingErrors.push(error),
       });
     }
-  } else if (
-    !skipEmbeddings &&
-    !context.skipEmbeddingsRequested &&
-    !context.supportsEmbeddings
-  ) {
-    context.deps.services.logger.warn(
-      "Skipping embeddings because OpenRouter embeddings are unavailable",
-      { entityId: context.row.id },
-    );
-  }
 
-  startNamedEntityIndexing(context, namedEntityIndexing);
-  return {
-    ftsUpdated: false,
-    embeddingUpdated,
-    embeddingIssue: buildEmbeddingGenerationIssue({
-      errors: embeddingErrors,
-      itemCount: selectorBackedPendingEmbeddings.length,
+    const skipEmbeddings = context.skipEmbedding;
+    const embeddingErrors: unknown[] = [];
+
+    if (!context.skipEmbeddingsRequested && context.supportsEmbeddings) {
+      if (!skipEmbeddings && effectivePendingEmbeddings.length > 0) {
+        embeddingUpdated = yield* attempt(() =>
+          insertPendingEmbeddings({
+            deps: context.deps,
+            userId:
+              context.processingUserId ??
+              context.deps.userId ??
+              context.effectiveUserId,
+            entityId: context.row.id,
+            items: selectorBackedPendingEmbeddings,
+            batchSize: params.batchSize,
+            concurrency: params.concurrency,
+            errorLabel: params.embeddingErrorLabel,
+            skipPrepare: persistedSelectorChunks != null,
+            onEmbeddingError: (error) => embeddingErrors.push(error),
+          }),
+        );
+      }
+    } else if (
+      !skipEmbeddings &&
+      !context.skipEmbeddingsRequested &&
+      !context.supportsEmbeddings
+    ) {
+      context.deps.services.logger.warn(
+        "Skipping embeddings because OpenRouter embeddings are unavailable",
+        { entityId: context.row.id },
+      );
+    }
+
+    startNamedEntityIndexing(context, namedEntityIndexing);
+    return {
+      ftsUpdated: false,
       embeddingUpdated,
-    }),
-  };
+      embeddingIssue: buildEmbeddingGenerationIssue({
+        errors: embeddingErrors,
+        itemCount: selectorBackedPendingEmbeddings.length,
+        embeddingUpdated,
+      }),
+    };
+  });
 }

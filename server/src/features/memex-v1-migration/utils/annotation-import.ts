@@ -87,21 +87,23 @@ export async function persistAnnotations(
   const failures: AnnotationPersistenceFailure[] = [];
   let pendingError: Error | null = null;
   if (durable) {
-    await context.progressStorage.seedRequests(
-      projection.annotations.map((annotation) => ({
-        id: randomUUID(),
-        user_id: run.destination_user_id,
-        source: "memex-v1-migration",
-        migration_run_id: run.id,
-        migration_item_id: annotation.id,
-        migration_item_kind: "annotation",
-        original_payload: {},
-        content_type: "annotation",
-        overall_status: "queued",
-        current_stage: "fetch",
-        fetch_status: "pending",
-        fetch_attempts: 0,
-      })),
+    await runBoundaryEffect(
+      context.progressStorage.seedRequests(
+        projection.annotations.map((annotation) => ({
+          id: randomUUID(),
+          user_id: run.destination_user_id,
+          source: "memex-v1-migration",
+          migration_run_id: run.id,
+          migration_item_id: annotation.id,
+          migration_item_kind: "annotation",
+          original_payload: {},
+          content_type: "annotation",
+          overall_status: "queued",
+          current_stage: "fetch",
+          fetch_status: "pending",
+          fetch_attempts: 0,
+        })),
+      ),
     );
     await runBoundaryEffect(loadRequests(context, run.id));
     for (const itemId of options.retryItemIds ?? []) {
@@ -152,18 +154,20 @@ export async function persistAnnotations(
     waitForIndexing: false,
   });
   if (durable && uniqueImages.size) {
-    await context.progressStorage.seedRequests(
-      [...uniqueImages.values()].map((item) => ({
-        id: randomUUID(),
-        user_id: run.destination_user_id,
-        source: "memex-v1-migration",
-        migration_run_id: run.id,
-        migration_item_id: `image:${item.image.id}`,
-        migration_item_kind: "image",
-        content_type: "image",
-        original_payload: toCommonJson(imagePayload(item)),
-        overall_status: "queued",
-      })),
+    await runBoundaryEffect(
+      context.progressStorage.seedRequests(
+        [...uniqueImages.values()].map((item) => ({
+          id: randomUUID(),
+          user_id: run.destination_user_id,
+          source: "memex-v1-migration",
+          migration_run_id: run.id,
+          migration_item_id: `image:${item.image.id}`,
+          migration_item_kind: "image",
+          content_type: "image",
+          original_payload: toCommonJson(imagePayload(item)),
+          overall_status: "queued",
+        })),
+      ),
     );
     await runBoundaryEffect(loadRequests(context, run.id));
   }

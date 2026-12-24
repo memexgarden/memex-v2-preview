@@ -29,7 +29,7 @@ import {
 } from "./execution-admission";
 import { ExecutionCapacity } from "./execution-capacity";
 import { ConnectionRevokedError } from "./execution-failure";
-import { startChatIndexing } from "./start-chat-indexing";
+import { persistInitialChatOnce } from "./persist-initial-chat";
 import type { ChatIndexingServiceInterface } from "../services/types";
 import {
   ExecutionScopeRegistry,
@@ -231,25 +231,15 @@ export class ExecutionCoordinator {
         );
     if ("existing" in admitted) return admitted.existing;
     const { execution, session, previousRun, releaseCapacity } = admitted;
-    let initialChatPersistence: Promise<void> | undefined;
-    const persistInitialChat = () =>
-      (initialChatPersistence ??= (previousRun ?? Promise.resolve()).then(() =>
-        this.storage
-          .persistChatExecution({
-            execution,
-            session,
-            assistantText: "",
-            committedStateGeneration: session.stateGeneration,
-            nativeSessionId: session.nativeSessionId,
-            persistencePhase: "initial",
-          })
-          .then(() => startChatIndexing(this.chatIndexing, execution, session)),
-      ));
+    const persistInitialChat = persistInitialChatOnce(
+      { storage: this.storage, chatIndexing: this.chatIndexing },
+      { execution, session, previousRun },
+    );
     if (!executionRequest.conversationRestart) {
       try {
         // Acceptance guarantees the message ID is durable, even when a
         // user retries before the provider finishes its answer.
-        await persistInitialChat();
+        await runRuntimeEffect(persistInitialChat);
       } catch (error) {
         await this.storage.updateExecution({
           userId,
@@ -533,7 +523,7 @@ export class ExecutionCoordinator {
 
   private runEffect(
     admission: AdmittedExecution,
-    persistInitialChat: () => Promise<void>,
+    persistInitialChat: Effect.Effect<void, unknown>,
   ): Effect.Effect<void, unknown> {
     const { execution, session, authority } = admission;
     const { signal } = authority;

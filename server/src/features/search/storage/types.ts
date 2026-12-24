@@ -176,7 +176,9 @@ export interface SearchStorageInterface {
       last_error?: string | null;
     };
   }): Promise<void>;
-  listPdfProcessingRequestIds(entityId: string): Promise<string[]>;
+  listPdfProcessingRequestIds(
+    entityId: string,
+  ): Effect.Effect<string[], unknown>;
   getContentEntityIdentity(contentEntityId: string): Promise<{
     id: string;
     type: string;

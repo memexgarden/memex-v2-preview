@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
@@ -15,7 +16,9 @@ import {
 } from "../indexing/shared/target";
 import type { ContentEntityRow } from "../../core/utils/content-entity";
 import { ContentProcessingPendingError } from "../../content-processing/types";
-import { holdContentProcessing } from "../../core/utils/content-processing-ownership";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { holdContentProcessingEffect } from "../../core/utils/content-processing-ownership";
 import {
   finalizeContentIndexing,
   INDEXING_DONE_STATUS,
@@ -232,73 +235,118 @@ async function scopeIndexRequestToCaller(
   return { content_entity_id: entityId, force };
 }
 
-export async function indexContent(
+export function indexContent(
   requestPayload: IndexContentPayload,
   deps: FunctionHandlerDeps,
   options?: { signal?: AbortSignal },
 ): Promise<IndexContentResult> {
-  const payload =
-    deps.isServiceRequest === false
-      ? await scopeIndexRequestToCaller(requestPayload, deps)
-      : requestPayload;
-  if (!payload) {
-    return { success: true, message: "Content not found" };
-  }
+  // The signal does not interrupt the Effect. It only stops later steps, so
+  // that the request always gets a final state.
+  return runBoundaryEffect(indexContentEffect(requestPayload, deps, options));
+}
 
-  return holdContentProcessing({
-    deps,
-    requestId: (payload as { processing_request_id?: string })
-      .processing_request_id,
-    work: () => indexAuthorizedContent(payload, deps, options),
+function indexContentEffect(
+  requestPayload: IndexContentPayload,
+  deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
+): Effect.Effect<IndexContentResult, unknown> {
+  return Effect.gen(function* () {
+    const payload =
+      deps.isServiceRequest === false
+        ? yield* attempt(() => scopeIndexRequestToCaller(requestPayload, deps))
+        : requestPayload;
+    if (!payload) {
+      return { success: true, message: "Content not found" };
+    }
+
+    return yield* holdContentProcessingEffect({
+      deps,
+      requestId: (payload as { processing_request_id?: string })
+        .processing_request_id,
+      work: indexAuthorizedContent(payload, deps, options),
+    });
   });
 }
 
-async function indexAuthorizedContent(
+type IndexContentTarget = {
+  payload: IndexContentPayload;
+  deps: FunctionHandlerDeps;
+  entityId?: string;
+  processingRequestId?: string;
+  userId?: string | null;
+};
+
+function indexAuthorizedContent(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
   options?: { signal?: AbortSignal },
-): Promise<IndexContentResult> {
-  const worker = await getWorkerModule();
-  const payloadWithCleanup = payload as IndexContentPayload & {
-    cleanup_on_failure?: boolean;
+): Effect.Effect<IndexContentResult, unknown> {
+  const fields = payload as IndexContentPayload & {
     user_id?: string;
     entity_id?: string;
     content_entity_id?: string;
     processing_request_id?: string;
   };
-  const entityId =
-    payloadWithCleanup.entity_id ?? payloadWithCleanup.content_entity_id;
-  const processingRequestId = payloadWithCleanup.processing_request_id;
+  const target: IndexContentTarget = {
+    payload,
+    deps,
+    entityId: fields.entity_id ?? fields.content_entity_id,
+    processingRequestId: fields.processing_request_id,
+    userId: fields.user_id ?? deps.userId,
+  };
 
-  try {
-    await deps.searchRuntimeWorkflow.markContentProcessingStageRunning({
-      deps,
-      requestId: processingRequestId,
-      stage: "indexing",
-    });
+  return indexAndRecordResult(target, options).pipe(
+    // An unexpected exception must also end the request as failed.
+    Effect.catchDefect((defect) => Effect.fail<unknown>(defect)),
+    Effect.tapError((error) =>
+      error instanceof ContentProcessingPendingError
+        ? Effect.void
+        : recordIndexingFailure(target, error),
+    ),
+  );
+}
+
+function indexAndRecordResult(
+  target: IndexContentTarget,
+  options?: { signal?: AbortSignal },
+): Effect.Effect<IndexContentResult, unknown> {
+  const { payload, deps, entityId, processingRequestId, userId } = target;
+  return Effect.gen(function* () {
+    const worker = yield* attempt(getWorkerModule);
+    yield* attempt(() =>
+      deps.searchRuntimeWorkflow.markContentProcessingStageRunning({
+        deps,
+        requestId: processingRequestId,
+        stage: "indexing",
+      }),
+    );
     const indexingWaitStatus = processingRequestId
-      ? await deps.storage.contentProcessing.loadIndexingWaitStatus(
-          processingRequestId,
+      ? yield* attempt(() =>
+          deps.storage.contentProcessing.loadIndexingWaitStatus(
+            processingRequestId,
+          ),
         )
       : null;
 
-    const result = await worker.indexContent(payload, deps, options);
+    const result = yield* worker.indexContentEffect(payload, deps, options);
 
     if (result.success && entityId && processingRequestId) {
-      await deps.searchRuntimeWorkflow.patchContentProcessingResult({
-        deps,
-        requestId: processingRequestId,
-        resultPatch: {
-          indexingCheckpoint: {
-            result,
-            indexingStartedAt: indexingWaitStatus?.indexing_started_at,
+      yield* attempt(() =>
+        deps.searchRuntimeWorkflow.patchContentProcessingResult({
+          deps,
+          requestId: processingRequestId,
+          resultPatch: {
+            indexingCheckpoint: {
+              result,
+              indexingStartedAt: indexingWaitStatus?.indexing_started_at,
+            },
           },
-        },
-      });
+        }),
+      );
     }
 
     if (result.success && entityId) {
-      const indexedRow = await fetchIndexingRow(deps, entityId);
+      const indexedRow = yield* attempt(() => fetchIndexingRow(deps, entityId));
       const quotedContentEntityId = indexedRow
         ? getQuotedContentEntityId(indexedRow)
         : null;
@@ -308,59 +356,63 @@ async function indexAuthorizedContent(
           rootContentEntityId: entityId,
           quotedContentEntityId,
           contentType: indexedRow.type,
-          userId: payloadWithCleanup.user_id ?? deps.userId,
+          userId,
         });
       }
-    }
-
-    if (result.success && entityId) {
-      await deps.pageInteractionsRuntimeWorkflow.failureInbox.clearAsyncIngestionFailure(
-        {
-          entityId,
-        },
+      yield* attempt(() =>
+        deps.pageInteractionsRuntimeWorkflow.failureInbox.clearAsyncIngestionFailure(
+          { entityId },
+        ),
       );
     }
 
-    return await finalizeContentIndexing({
-      deps,
-      entityId,
-      processingRequestId,
-      contentType: typeof payload.type === "string" ? payload.type : undefined,
-      userId: payloadWithCleanup.user_id ?? deps.userId,
-      result,
-    });
-  } catch (error) {
-    if (error instanceof ContentProcessingPendingError) {
-      throw error;
+    return yield* attempt(() =>
+      finalizeContentIndexing({
+        deps,
+        entityId,
+        processingRequestId,
+        contentType:
+          typeof payload.type === "string" ? payload.type : undefined,
+        userId,
+        result,
+      }),
+    );
+  });
+}
+
+function recordIndexingFailure(
+  target: IndexContentTarget,
+  error: unknown,
+): Effect.Effect<void, unknown> {
+  const { payload, deps, entityId, processingRequestId, userId } = target;
+  return Effect.gen(function* () {
+    yield* attempt(() =>
+      deps.searchRuntimeWorkflow.markContentProcessingStageFailed({
+        deps,
+        requestId: processingRequestId,
+        stage: "indexing",
+        error,
+      }),
+    );
+    if (!entityId) {
+      return;
     }
-
-    await deps.searchRuntimeWorkflow.markContentProcessingStageFailed({
-      deps,
-      requestId: processingRequestId,
-      stage: "indexing",
-      error,
-    });
-
-    if (entityId) {
-      await deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
+    yield* attempt(async () =>
+      deps.pageInteractionsRuntimeWorkflow.failureInbox.recordAsyncIngestionFailure(
         {
           entityId,
           failureCode: "index-content-failed",
           failureMessage: await getErrorMessage(error),
         },
-      );
-
-      reportAsyncEnrichmentIssue({
-        backendSentry: deps.services.backendSentry,
-        error,
-        contentType:
-          typeof payload.type === "string" ? payload.type : "unknown",
-        stage: "index-content",
-        entityId,
-        userId: payloadWithCleanup.user_id ?? deps.userId,
-      });
-    }
-
-    throw error;
-  }
+      ),
+    );
+    reportAsyncEnrichmentIssue({
+      backendSentry: deps.services.backendSentry,
+      error,
+      contentType: typeof payload.type === "string" ? payload.type : "unknown",
+      stage: "index-content",
+      entityId,
+      userId,
+    });
+  });
 }

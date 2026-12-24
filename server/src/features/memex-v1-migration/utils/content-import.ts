@@ -94,9 +94,7 @@ function stageContentRequests(
         },
         { concurrency: 8 },
       );
-      yield* Effect.promise(() =>
-        context.progressStorage.seedRequests(seeds.flat()),
-      );
+      yield* context.progressStorage.seedRequests(seeds.flat());
       yield* confirmActive(context, run.id);
     }
     yield* loadRequests(context, run.id);
