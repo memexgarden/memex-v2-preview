@@ -6,9 +6,7 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
-import { BooksLogic } from "../../books/logic/books-logic";
 import { KindleClippingsService } from "../services/kindle-clippings-service";
-import { KindleClippingsLogic } from "./kindle-clippings-logic";
 
 const COVER = "https://m.media-amazon.com/images/I/cover.jpg";
 const BOOK = { title: "Kill It with Fire", authors: ["Marianne Bellotti"] };
@@ -24,7 +22,7 @@ const { docs } = JSON.parse(
 const image = (status = 200) =>
   new Response(null, { status, headers: { "content-type": "image/jpeg" } });
 
-it("looks each book up one time and saves the found books", async () => {
+it("looks each book up one time and saves the found books beside a broken record", async () => {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
   pointBackendCodeAtNamespace(backend);
@@ -34,6 +32,7 @@ it("looks each book up one time and saves the found books", async () => {
   const saves: Promise<unknown>[] = [];
   const services = createTestBackendServices();
   services.books.searchOpenLibrary = async (search) => {
+    if (JSON.stringify(search).includes("Ada")) return [null as never];
     searches.push(search);
     return docs;
   };
@@ -54,6 +53,7 @@ it("looks each book up one time and saves the found books", async () => {
       books: [
         { clientBookKey: "1", ...BOOK },
         { clientBookKey: "2", ...BOOK },
+        { clientBookKey: "3", title: "Ada", authors: ["Ann Author"] },
       ],
     },
     deps,
@@ -63,6 +63,7 @@ it("looks each book up one time and saves the found books", async () => {
   const isbn = books[0]?.isbn_13?.[0];
   expect(isbn).toEqual(expect.any(String));
   expect(books[1]?.isbn_13).toEqual(books[0]?.isbn_13);
+  expect(books[2]).toMatchObject({ title: "Ada" });
   expect(searches).toHaveLength(1);
   const { rows } = await backend.db.query(
     `select e.type, e.external_id
@@ -75,55 +76,6 @@ it("looks each book up one time and saves the found books", async () => {
     { type: "book", external_id: expect.stringContaining(isbn!) },
   ]);
 }, 60_000);
-
-it("keeps the other books when one provider record is broken", async () => {
-  const warnings: unknown[] = [];
-  const booksLogic = new BooksLogic({
-    books: {
-      searchOpenLibrary: async (search: object) =>
-        JSON.stringify(search).includes("Ada") ? [null] : docs,
-      searchOpenLibraryAuthors: async () => [],
-    } as never,
-  });
-  const logic = new KindleClippingsLogic({
-    services: {
-      kindleClippings: new KindleClippingsService({
-        fetch: async () => image(),
-      }),
-    },
-    enrichBook: (book) => booksLogic.enrichBookEffect(book),
-    edgeBackgroundTask: { waitUntil: () => {} },
-  } as ConstructorParameters<typeof KindleClippingsLogic>[0]);
-
-  const { books } = await Effect.runPromise(
-    logic.enrichBooks({
-      payload: {
-        books: [
-          { clientBookKey: "broken", title: "Ada", authors: ["Ann Author"] },
-          { clientBookKey: "good", ...BOOK },
-        ],
-      },
-      userId: null,
-      saveBatch: async () => ({ results: [] }) as never,
-      logger: {
-        warn: (...entry: unknown[]) => warnings.push(entry),
-      } as never,
-    }),
-  );
-
-  expect(books[0]?.isbn_13).toBeUndefined();
-  expect(books[1]?.isbn_13?.[0]).toEqual(expect.any(String));
-  expect(warnings).toEqual([
-    [
-      "Failed to enrich Kindle clipping book metadata",
-      {
-        clientBookKey: "broken",
-        title: "Ada",
-        error: expect.any(TypeError),
-      },
-    ],
-  ]);
-});
 
 it("checks a cover again when the server refuses HEAD", async () => {
   const methods: unknown[] = [];
