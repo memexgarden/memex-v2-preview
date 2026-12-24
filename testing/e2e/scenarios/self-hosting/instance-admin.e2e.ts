@@ -5,6 +5,11 @@ import { ExtensionPairingPageObject } from "../../page-objects/extension-pairing
 import { InstanceAdminPageObject } from "../../page-objects/instance-admin-page-object.ts";
 
 const UPDATE_CHECK = "**/api/admin/updates/check";
+const ADMIN_STATUS = "**/api/admin/status";
+
+interface UpdateState {
+  lastCheckedAt: string | null;
+}
 
 describe("instance administration", () => {
   test("shows the instance status to an instance admin", async ({
@@ -40,12 +45,28 @@ describe("instance administration", () => {
     await adminPage.checkForUpdatesButton.click();
     await expect.poll(() => check.sent()).toBe(1);
     await adminPage.leave();
+    await expect(adminPage.destination).toBeVisible();
     await expect(adminPage.checkForUpdatesButton).toHaveCount(0);
-    check.answer((route) => route.continue());
+    let checkedAt: string | null = null;
+    check.answer(async (route) => {
+      const response = await route.fetch();
+      const body = await response.json<{ state: UpdateState }>();
+      checkedAt = body.state.lastCheckedAt;
+      await route.fulfill({
+        status: response.status,
+        contentType: "application/json",
+        body: await response.body(),
+      });
+    });
 
-    // The server gets the check, and the open page keeps no trace of it.
     await expect.poll(() => check.answered()).toBe(1);
-    await adminPage.open();
+    expect(checkedAt).not.toBeNull();
+    const [status] = await Promise.all([
+      browser.waitForResponse(ADMIN_STATUS),
+      adminPage.open(),
+    ]);
+    const shown = await status.json<{ update: UpdateState }>();
+    expect(shown.update.lastCheckedAt).toBe(checkedAt);
     await expect(adminPage.checkForUpdatesButton).toBeEnabled();
     await expect(adminPage.updatesNotice).toHaveCount(0);
     await expect(adminPage.updatesFailure).toHaveCount(0);
@@ -67,6 +88,7 @@ describe("instance administration", () => {
     await adminPage.checkForUpdatesButton.click();
     await expect.poll(() => check.sent()).toBe(1);
     await adminPage.leave();
+    await expect(adminPage.destination).toBeVisible();
     check.answer((route) => route.abort());
     await expect.poll(() => check.answered()).toBe(1);
     await adminPage.open();

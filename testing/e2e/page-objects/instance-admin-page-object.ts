@@ -27,6 +27,11 @@ export class InstanceAdminPageObject {
     await this.#settings.openPage("Appearance");
   }
 
+  /** The Highlight colors of the page that `leave` shows. */
+  get destination(): Locator {
+    return this.#settings.section("Highlight colors");
+  }
+
   get heading(): Locator {
     return this.#settings
       .section("Health")
