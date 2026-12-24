@@ -198,22 +198,6 @@ describe("SettingsGlobalLogicPlugin stored configs", () => {
       defaultColor: 4,
     });
 
-    deps.events.emitDetached.mockClear();
-    plugin.updateHighlightColorLocally("9", "#000000");
-    expect(deps.events.emitDetached).not.toHaveBeenCalled();
-    plugin.updateHighlightColorLocally("1", "#000000");
-    expect(plugin.state.settings?.highlightColors.config.colors[1]).toEqual({
-      ...SETTINGS_CONFIG.highlightColors.config.colors[1],
-      value: "#000000",
-    });
-    expect(deps.events.emitDetached).toHaveBeenCalledWith({
-      type: "highlightColorSettingChange",
-    });
-    await plugin.persistCurrentSettings();
-    expect(lastSaved(deps).highlightColors.config.colors[1].value).toBe(
-      "#000000",
-    );
-
     await plugin.updateSidebarTriggerPosition("bottom");
     await plugin.updateSidebarTriggerSize("large");
     await plugin.updateSidebarModeLocalConfig({

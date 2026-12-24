@@ -38,6 +38,7 @@ export function createGlobalUIPluginFactories(
           } as Partial<ExtGlobalUIState>);
         },
         auth: deps.bgModules.auth,
+        pageHelperMode: deps.pageHelperMode,
         errorHandling: deps.bgModules.errorHandling,
         settings: deps.bgModules.settings,
         aiExecutions: deps.bgModules.aiExecutions,
