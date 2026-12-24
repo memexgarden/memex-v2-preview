@@ -95,7 +95,7 @@ async function setup() {
   return {
     logic,
     createLogic,
-    storage: clippings.storage,
+    upgradeInOtherTab: clippings.upgradeInOtherTab,
     openedUrls,
     capturedErrors: app.capturedErrors,
     searches,
@@ -276,18 +276,17 @@ it("saves the start of the import when the page closes, but opens no dashboard",
 }, 60000);
 
 it("reports a failed save and search one time", async () => {
-  const { logic, storage, openedUrls, capturedErrors } = await setup();
+  const { logic, upgradeInOtherTab, openedUrls, capturedErrors } =
+    await setup();
   logic.onEnrichChange(false);
   await logic.processText(ATOMIC_TEXT);
-  vi.spyOn(storage, "saveLastImportState").mockRejectedValueOnce(
-    new Error("Quota exceeded"),
-  );
+  await upgradeInOtherTab();
 
   await logic.onSaveAndSearchClick();
 
   expect(logic.state).toMatchObject({
     saveAndSearchState: "error",
-    saveAndSearchError: "Quota exceeded",
+    saveAndSearchError: expect.stringContaining("version"),
   });
   expect(capturedErrors).toMatchObject([
     {

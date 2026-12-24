@@ -19,11 +19,11 @@ type Persistence = NonNullable<
 
 export function loadParseTimeEffect(
   ctx: KindleClippingsLandingOperationContext,
-  persistence: Persistence,
+  options: { persistence: Persistence; signal: AbortSignal },
 ): Effect.Effect<void, unknown> {
+  const { persistence, signal } = options;
   return Effect.tryPromise({
-    try: (signal) =>
-      withRpcSignal(persistence, signal).getLastSuccessfulParseTime(),
+    try: () => withRpcSignal(persistence, signal).getLastSuccessfulParseTime(),
     catch: (error) => error,
   }).pipe(
     Effect.map((lastSuccessfulParseAt) =>
@@ -35,11 +35,12 @@ export function loadParseTimeEffect(
       }),
     ),
     Effect.tapError((error) =>
-      Effect.sync(() =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
         ctx.deps.logger.warn("Failed to load Kindle clipping parse timestamp", {
           error,
-        }),
-      ),
+        });
+      }),
     ),
   );
 }
@@ -49,12 +50,13 @@ export function restoreImportEffect(
   options: {
     persistence: Persistence;
     refreshBooks: (parsed: KindleClippingsParseResult) => Promise<void>;
+    signal: AbortSignal;
   },
 ): Effect.Effect<void, unknown> {
-  const { persistence, refreshBooks } = options;
+  const { persistence, refreshBooks, signal } = options;
   return Effect.gen(function* () {
     const storedImportState = yield* Effect.tryPromise({
-      try: (signal) => withRpcSignal(persistence, signal).getLastImportState(),
+      try: () => withRpcSignal(persistence, signal).getLastImportState(),
       catch: (error) => error,
     });
     if (!canRestoreImportState(storedImportState)) return;
@@ -72,11 +74,12 @@ export function restoreImportEffect(
     }
   }).pipe(
     Effect.tapError((error) =>
-      Effect.sync(() =>
+      Effect.sync(() => {
+        if (signal.aborted) return;
         ctx.deps.logger.warn("Failed to restore Kindle clipping import", {
           error,
-        }),
-      ),
+        });
+      }),
     ),
   );
 }

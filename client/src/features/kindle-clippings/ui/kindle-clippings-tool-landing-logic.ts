@@ -1,7 +1,6 @@
-import { Effect, Semaphore } from "effect";
+import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   FileDragOverEvent,
   FileDropEvent,
@@ -17,6 +16,7 @@ import type {
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import {
   KINDLE_IMPORT_AUTH_QUERY_PARAM,
   KINDLE_IMPORT_AUTH_QUERY_VALUE,
@@ -36,7 +36,7 @@ import {
   getDateFilterFromPresetUpdate,
   getDateFilterToPresetUpdate,
 } from "../utils/kindle-clippings-date-filter";
-import { changeKindleClippingsEnrichment } from "../utils/kindle-clippings-enrichment-toggle";
+import { changeKindleClippingsEnrichmentEffect } from "../utils/kindle-clippings-enrichment-toggle";
 import {
   buildStoredKindleClippingsImportState,
   getDefaultKindleClippingsLandingInputs,
@@ -129,10 +129,11 @@ type KindleClippingsToolLandingLogicDeps = {
 
 export class KindleClippingsToolLandingLogic extends Logic<
   KindleClippingsToolLandingLogicDeps,
-  KindleClippingsToolLandingLogicState
+  KindleClippingsToolLandingLogicState,
+  { saves: KeyedSavesPlugin }
 > {
   private inputs: KindleClippingsToolLandingLogicDependencies;
-  private readonly writes = Semaphore.makeUnsafe(1);
+  private importCount = 0;
   private chosenFile: File | null = null;
 
   constructor(deps: KindleClippingsToolLandingLogicDeps) {
@@ -149,6 +150,9 @@ export class KindleClippingsToolLandingLogic extends Logic<
         now,
         shouldRestoreImportState,
       }),
+      plugins: {
+        saves: ({ services }) => new KeyedSavesPlugin({ services }),
+      },
     });
     this.inputs = props;
   }
@@ -158,7 +162,9 @@ export class KindleClippingsToolLandingLogic extends Logic<
     const { persistence, persistImportState } = this.inputs;
     const ctx = this.getOperationContext();
     await this.executeTask("loadTimestamp", () =>
-      persistence ? loadParseTimeEffect(ctx, persistence) : Effect.void,
+      persistence
+        ? loadParseTimeEffect(ctx, { persistence, signal })
+        : Effect.void,
     );
     if (signal.aborted) return;
     const refreshBooks = (parsed: KindleClippingsParseResult) =>
@@ -167,7 +173,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
       );
     await this.executeTask("restore", () =>
       persistence && persistImportState !== false
-        ? restoreImportEffect(ctx, { persistence, refreshBooks })
+        ? restoreImportEffect(ctx, { persistence, refreshBooks, signal })
         : Effect.void,
     );
 
@@ -207,15 +213,22 @@ export class KindleClippingsToolLandingLogic extends Logic<
     });
 
   private storeLastImportState(overrides: StoreLastImportStateOverrides): void {
-    void runBoundaryEffect(
+    void this.runImportStep(() =>
       Effect.ignore(this.storeLastImportStateEffect(overrides)),
     );
+  }
+
+  /** Steps can overlap. Each one checks that its import is the newest. */
+  private runImportStep(work: () => Effect.Effect<void>): Promise<boolean> {
+    this.importCount += 1;
+    return this.plugins.saves.save(`import-step-${this.importCount}`, work);
   }
 
   private writeImportEffect(
     write: () => Promise<void>,
   ): Effect.Effect<void, unknown> {
     return this.writeEffect({
+      key: "import-state",
       write,
       showProgress: (persistImportState, persistImportError) =>
         this.setState({ persistImportState, persistImportError }),
@@ -223,31 +236,43 @@ export class KindleClippingsToolLandingLogic extends Logic<
     });
   }
 
-  /** Writes in the order of the calls, also after the page closes. */
+  /**
+   * Writes with one key run in the order of the calls. The plugin skips the
+   * writes that wait for a failed one, and that would lose the newest state.
+   * So a failure goes to the caller and not to the plugin.
+   */
   private writeEffect(options: {
+    key: string;
     write: () => Promise<void>;
     showProgress: (state: TaskState, error: string | null) => void;
     context: string;
   }): Effect.Effect<void, unknown> {
-    const { write, showProgress, context } = options;
-    return this.writes.withPermit(
-      Effect.suspend(() => {
-        showProgress("running", null);
-        return Effect.tryPromise({ try: write, catch: (error) => error });
-      }).pipe(
-        Effect.tap(() => Effect.sync(() => showProgress("success", null))),
-        Effect.tapError((error) =>
-          Effect.sync(() => {
-            showProgress(
-              "error",
-              error instanceof Error ? error.message : String(error),
-            );
-            this.captureError(error, context);
+    const { key, write, showProgress, context } = options;
+    return Effect.suspend(() => {
+      let failure: { error: unknown } | undefined;
+      const work = () =>
+        Effect.suspend(() => {
+          showProgress("running", null);
+          return Effect.tryPromise({ try: write, catch: (error) => error });
+        }).pipe(
+          Effect.match({
+            onSuccess: () => showProgress("success", null),
+            onFailure: (error) => {
+              failure = { error };
+              showProgress(
+                "error",
+                error instanceof Error ? error.message : String(error),
+              );
+              this.captureError(error, context);
+            },
           }),
+        );
+      return Effect.promise(() => this.plugins.saves.save(key, work)).pipe(
+        Effect.flatMap(() =>
+          failure ? Effect.fail(failure.error) : Effect.void,
         ),
-        Effect.uninterruptible,
-      ),
-    );
+      );
+    });
   }
 
   private captureError(error: unknown, context: string): void {
@@ -394,9 +419,13 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   processText = async (text: string) => {
+    await this.runImportStep(() => this.processTextEffect(text));
+  };
+
+  private processTextEffect(text: string): Effect.Effect<void> {
     const inputs = this.getInputsWithDefaults();
     const context = this.getOperationContext();
-    const effect = processKindleClippingsTextEffect(
+    return processKindleClippingsTextEffect(
       {
         ...context,
         now: () => inputs.now(),
@@ -404,6 +433,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
           ...context.deps,
           saveParseTime: (successfulParseAt) =>
             this.writeEffect({
+              key: "parse-time",
               write: async () =>
                 inputs.persistence?.storeLastSuccessfulParseTime(
                   successfulParseAt,
@@ -416,8 +446,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
       },
       text,
     );
-    await runBoundaryEffect(effect);
-  };
+  }
 
   onInputChange = (event: FileInputChangeEvent) => {
     const file = event.target.files?.[0] ?? null;
@@ -458,7 +487,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
       readFileState: "running",
       readFileError: null,
     });
-    void runBoundaryEffect(this.readClippingsFileEffect(file));
+    void this.runImportStep(() => this.readClippingsFileEffect(file));
   }
 
   private readClippingsFileEffect(file: File): Effect.Effect<void> {
@@ -467,16 +496,17 @@ export class KindleClippingsToolLandingLogic extends Logic<
       catch: (error) =>
         error instanceof Error ? error.message : String(error),
     }).pipe(
-      Effect.match({
+      Effect.matchEffect({
         onSuccess: (text) => {
-          if (this.chosenFile !== file) return;
+          if (this.chosenFile !== file) return Effect.void;
           this.setState({ sourceText: text, readFileState: "success" });
-          void this.processText(text);
+          return this.processTextEffect(text);
         },
-        onFailure: (readFileError) => {
-          if (this.chosenFile !== file) return;
-          this.setState({ readFileState: "error", readFileError });
-        },
+        onFailure: (readFileError) =>
+          Effect.sync(() => {
+            if (this.chosenFile !== file) return;
+            this.setState({ readFileState: "error", readFileError });
+          }),
       }),
     );
   }
@@ -490,7 +520,10 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   onEnrichChange = (nextValue: boolean) => {
-    changeKindleClippingsEnrichment(this.getOperationContext(), nextValue);
+    const ctx = this.getOperationContext();
+    void this.runImportStep(() =>
+      changeKindleClippingsEnrichmentEffect(ctx, nextValue),
+    );
   };
 
   onDownloadFormatClick = (nextFormat: KindleClippingsOutputFormat) => {
@@ -561,7 +594,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
       const remove = this.writeImportEffect(() =>
         persistence.deleteLastImportState(),
       );
-      void runBoundaryEffect(Effect.ignore(remove));
+      void this.runImportStep(() => Effect.ignore(remove));
     }
   };
 }

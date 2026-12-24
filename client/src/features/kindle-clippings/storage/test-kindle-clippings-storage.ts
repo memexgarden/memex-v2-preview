@@ -57,6 +57,17 @@ function readRows(): Promise<StoredImportRow[]> {
   });
 }
 
+function upgradeDatabase(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("kindle-clippings-tool-import-state", 2);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      open.result.close();
+      resolve();
+    };
+  });
+}
+
 /** The real clippings Storage on the IndexedDB of a new browser context. */
 export async function openKindleClippingsStorage() {
   const page = await browser.newPage();
@@ -113,6 +124,8 @@ export async function openKindleClippingsStorage() {
   return {
     storage,
     rows: () => page.evaluate(readRows),
+    /** The browser then refuses the older database version of the Storage. */
+    upgradeInOtherTab: () => page.evaluate(upgradeDatabase),
     close: () => page.close(),
   };
 }

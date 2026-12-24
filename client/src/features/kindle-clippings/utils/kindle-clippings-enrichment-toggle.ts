@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { KindleClippingsParseResult } from "@app/common/features/kindle-clippings/types";
 import type { KindleClippingsToolLandingLogicState } from "../ui/kindle-clippings-tool-landing-types";
 import {
@@ -25,42 +24,40 @@ function saveImportEffect(
  * Turns the book enrichment of the parsed import on or off and saves the
  * import with the new book metadata.
  */
-export function changeKindleClippingsEnrichment(
+export function changeKindleClippingsEnrichmentEffect(
   ctx: KindleClippingsLandingOperationContext,
   nextValue: boolean,
-): void {
-  const { inputs } = ctx;
-  const { parsed, selectedBookKey, query } = ctx.getState();
-  ctx.setState({
-    shouldEnrich: nextValue,
-    enrichState: nextValue && parsed ? "running" : "pristine",
-    enrichError: null,
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const { inputs } = ctx;
+    const { parsed, selectedBookKey, query, status } = ctx.getState();
+    ctx.setState({
+      shouldEnrich: nextValue,
+      enrichState: nextValue && parsed ? "running" : "pristine",
+      enrichError: null,
+    });
+    if (!parsed) return Effect.void;
+    if (nextValue) {
+      ctx.setState({ status: "enriching" });
+      return enrichParsedImportEffect(ctx, parsed);
+    }
+    const plain = {
+      ...buildCompiledResultState({
+        parsed,
+        books: getPlainBookMetadata(parsed),
+        selectedBookKey,
+        query,
+        imageSupport: inputs.imageSupport ?? null,
+        uiCapabilities: inputs.uiCapabilities,
+      }),
+      bookMetadataEnrichmentStatus: "not-requested" as const,
+    };
+    ctx.setState({
+      ...plain,
+      ...(status === "enriching" ? { status: "success" } : {}),
+    });
+    return saveImportEffect(ctx, plain);
   });
-  if (!parsed) return;
-  if (nextValue) {
-    ctx.setState({ status: "enriching" });
-    void runBoundaryEffect(enrichParsedImportEffect(ctx, parsed));
-    return;
-  }
-  const compiledState = buildCompiledResultState({
-    parsed,
-    books: getPlainBookMetadata(parsed),
-    selectedBookKey,
-    query,
-    imageSupport: inputs.imageSupport ?? null,
-    uiCapabilities: inputs.uiCapabilities,
-  });
-  ctx.setState({
-    ...compiledState,
-    bookMetadataEnrichmentStatus: "not-requested",
-    ...(ctx.getState().status === "enriching" ? { status: "success" } : {}),
-  });
-  void runBoundaryEffect(
-    saveImportEffect(ctx, {
-      ...compiledState,
-      bookMetadataEnrichmentStatus: "not-requested",
-    }),
-  );
 }
 
 const isCurrentEnrichment = (
