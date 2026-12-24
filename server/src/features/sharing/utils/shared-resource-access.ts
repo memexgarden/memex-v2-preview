@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readEffect } from "~/features/core/utils/read-effect";
 import type { SearchContentInput } from "@app/common/features/cloud-functions/services/types";
 import type {
@@ -60,14 +59,10 @@ function authorizeSharedResourceAccess(params: {
     }
   });
 
-  // A grant that has started finishes and reports its failure.
-  const createMissingGrant = Effect.uninterruptible(
-    Effect.tryPromise({
-      try: () =>
-        createMissingPublicSharedGrantForRequester({ deps, sharedResource }),
-      catch: (error) => error,
-    }),
-  );
+  const createMissingGrant = createMissingPublicSharedGrantForRequester({
+    deps,
+    sharedResource,
+  });
 
   return Effect.gen(function* () {
     if (sharedResource.access_mode === "granted") {
@@ -117,10 +112,8 @@ function findSharedResource(params: {
     );
   }
   if (libraryEntryId) {
-    return readEffect(() =>
-      sharing.getPublicSharedLibraryEntryResourceByLibraryEntryId(
-        libraryEntryId,
-      ),
+    return sharing.getPublicSharedLibraryEntryResourceByLibraryEntryId(
+      libraryEntryId,
     );
   }
   return Effect.fail(
@@ -213,10 +206,7 @@ export function resolveSharedSearchAccess(params: {
   });
 }
 
-export async function resolveSharedLibraryEntryAccess(params: {
-  input: GetSharedResourceInput;
-  deps: SharedAccessDeps;
-}): Promise<{
+type SharedLibraryEntryAccess = {
   sharedResource: SharedResourceRow & {
     resource_type: "library_entry";
     access_mode: SharedResourceAccessMode;
@@ -226,46 +216,55 @@ export async function resolveSharedLibraryEntryAccess(params: {
   ownerLibraryEntryId: string;
   libraryEntry: SharedLibraryEntryRow;
   contentType: SharedLibraryEntryContentType;
-}> {
-  const { sharedResource, ownerUserId } = await runBoundaryEffect(
-    resolveSharedResourceAccess({ input: params.input, deps: params.deps }),
-  );
-  assertSharedLibraryEntryResource(sharedResource);
+};
 
-  const contentEntity = await runBoundaryEffect(
-    params.deps.storage.sharing.getShareableContentEntityById({
+export function resolveSharedLibraryEntryAccess({
+  input,
+  deps,
+}: {
+  input: GetSharedResourceInput;
+  deps: SharedAccessDeps;
+}): Effect.Effect<SharedLibraryEntryAccess, unknown> {
+  return Effect.gen(function* () {
+    const { sharing } = deps.storage;
+    const access = yield* resolveSharedResourceAccess({ input, deps });
+    const { ownerUserId } = access;
+    const sharedResource = yield* attempt(() => {
+      const resource: SharedResourceRow = access.sharedResource;
+      assertSharedLibraryEntryResource(resource);
+      return resource;
+    });
+
+    const contentEntity = yield* sharing.getShareableContentEntityById({
       ownerUserId,
       contentEntityId: sharedResource.resource_id,
-    }),
-  );
+    });
+    if (!contentEntity) {
+      return yield* Effect.fail(new Error("Shared library entry not found"));
+    }
 
-  if (!contentEntity) {
-    throw new Error("Shared library entry not found");
-  }
+    const contentType = yield* attempt(() =>
+      normalizeSharedLibraryEntryContentType(contentEntity.content_type),
+    );
+    const ownerLibraryEntryId =
+      yield* sharing.getUserLibraryEntryIdForContentId({
+        userId: ownerUserId,
+        contentEntityId: contentEntity.id,
+      });
+    if (!ownerLibraryEntryId) {
+      return yield* Effect.fail(new Error("Shared library entry not found"));
+    }
 
-  const contentType = normalizeSharedLibraryEntryContentType(
-    contentEntity.content_type,
-  );
-  const ownerLibraryEntryId = await runBoundaryEffect(
-    params.deps.storage.sharing.getUserLibraryEntryIdForContentId({
-      userId: ownerUserId,
-      contentEntityId: contentEntity.id,
-    }),
-  );
-  if (!ownerLibraryEntryId) {
-    throw new Error("Shared library entry not found");
-  }
-  const libraryEntry: SharedLibraryEntryRow = {
-    id: ownerLibraryEntryId,
-    content_id: contentEntity.id,
-    content_type: contentEntity.content_type,
-  };
-
-  return {
-    sharedResource,
-    ownerUserId,
-    ownerLibraryEntryId,
-    libraryEntry,
-    contentType,
-  };
+    return {
+      sharedResource,
+      ownerUserId,
+      ownerLibraryEntryId,
+      libraryEntry: {
+        id: ownerLibraryEntryId,
+        content_id: contentEntity.id,
+        content_type: contentEntity.content_type,
+      },
+      contentType,
+    };
+  });
 }

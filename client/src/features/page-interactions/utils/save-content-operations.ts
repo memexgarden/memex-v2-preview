@@ -25,6 +25,7 @@ import type {
   SaveContentForCurrentAccount,
   SavedContentEntityWithJob,
 } from "../logic/types";
+import type { SupportedCurrentWindowTabImportPreview } from "../services/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
 import { getCurrentWindowTabImportPreview } from "./page-actions";
@@ -40,6 +41,9 @@ import {
 } from "./save-outbox";
 
 type SaveContext = Pick<OperationContext, "deps" | "events" | "getRunSignal">;
+
+const tryAsync = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 // The background command owns dispatch and the outbox transfer, even if
 // the RPC caller disconnects. Only publication depends on the current run.
@@ -115,30 +119,53 @@ export function saveContentEntity(
   ctx: SaveContext,
   input: SaveContentReceiptInput | SaveContentForCurrentAccount | ContentEntity,
 ): Promise<SavedContentEntityWithJob | SaveContentReceiptOutput> {
-  const signal = ctx.getRunSignal();
   return Effect.runPromise(
     Effect.gen(function* () {
       if (isSaveContentReceiptInput(input)) {
         return (yield* submitSave(ctx, input)).result;
       }
-      const { expectedUserId, ...params }: SaveContentForCurrentAccount =
-        "data" in input ? input : ({ data: input } satisfies SaveContentInput);
-      const { result, userId } = yield* submitSave(ctx, params, {
-        expectedUserId,
-      });
-      const entity = normalizeSaveContentOutputForClient(result);
-      yield* publishSaveEvents({
+      return yield* saveContentEntityEffect(
         ctx,
-        signal,
-        userId,
-        expectedUserId,
-        events: [
-          { type: result.isNew ? "entityCreated" : "entityUpdated", entity },
-        ],
-      });
-      return entity;
+        "data" in input ? input : { data: input },
+      );
     }),
   );
+}
+
+export function saveContentEntityEffect(
+  ctx: SaveContext,
+  { expectedUserId, ...params }: SaveContentForCurrentAccount,
+): Effect.Effect<SavedContentEntityWithJob, unknown> {
+  const signal = ctx.getRunSignal();
+  return Effect.gen(function* () {
+    const { result, userId } = yield* submitSave(ctx, params, {
+      expectedUserId,
+    });
+    const entity = normalizeSaveContentOutputForClient(result);
+    yield* publishSaveEvents({
+      ctx,
+      signal,
+      userId,
+      expectedUserId,
+      events: [
+        { type: result.isNew ? "entityCreated" : "entityUpdated", entity },
+      ],
+    });
+    return entity;
+  });
+}
+
+/** Saves for one account. After an account change it gives no receipt. */
+export function saveContentReceiptEffect(
+  ctx: SaveContext,
+  input: SaveContentReceiptInput,
+  expectedUserId: string,
+): Effect.Effect<SaveContentReceiptOutput, unknown> {
+  return Effect.gen(function* () {
+    const { result } = yield* submitSave(ctx, input, { expectedUserId });
+    yield* tryAsync(() => requireCurrentUserId(ctx.deps, expectedUserId));
+    return result;
+  });
 }
 
 function isSaveContentReceiptInput(
@@ -151,45 +178,50 @@ export function saveContentEntityBatch(
   ctx: OperationContext,
   input: SaveContentBatchForCurrentAccount,
 ): Promise<SaveContentBatchOutput> {
-  const signal = ctx.getRunSignal();
-  const { expectedUserId, ...params } = input;
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      const { result, userId } = yield* submitSave(ctx, params, {
-        expectedUserId,
-      });
-      const results: SaveContentBatchOutput["results"] = [];
-      const events: PageInteractionsEvent[] = [];
-      for (const [index, item] of result.results.entries()) {
-        if (!item.ok && params.items[index]) {
-          yield* enqueueFailedSaveRequest(ctx.deps, {
-            payload: params.items[index],
-            source: "batch-save",
-            userId,
-            errorCode: item.errorCode,
-          });
-        }
-        if (!item.ok || "queued" in item) {
-          results.push(item);
-          continue;
-        }
-        const entity = normalizeContentEntityForClient(item.entity);
-        events.push({
-          type: item.isNew ? "entityCreated" : "entityUpdated",
-          entity,
-        });
-        results.push({ ...item, entity });
-      }
-      yield* publishSaveEvents({ ctx, signal, userId, events });
-      return {
-        ...(result.bulkImport ? { bulkImport: result.bulkImport } : {}),
-        results,
-      };
-    }),
-  );
+  return Effect.runPromise(saveContentEntityBatchEffect(ctx, input));
 }
 
-export async function saveCurrentWindowTabs(
+function saveContentEntityBatchEffect(
+  ctx: OperationContext,
+  { expectedUserId, ...params }: SaveContentBatchForCurrentAccount,
+): Effect.Effect<SaveContentBatchOutput, unknown> {
+  const signal = ctx.getRunSignal();
+  return Effect.gen(function* () {
+    const { result, userId } = yield* submitSave(ctx, params, {
+      expectedUserId,
+    });
+    const results: SaveContentBatchOutput["results"] = [];
+    const events: PageInteractionsEvent[] = [];
+    for (const [index, item] of result.results.entries()) {
+      if (!item.ok && params.items[index]) {
+        yield* enqueueFailedSaveRequest(ctx.deps, {
+          payload: params.items[index],
+          source: "batch-save",
+          userId,
+          errorCode: item.errorCode,
+        });
+      }
+      if (!item.ok || "queued" in item) {
+        results.push(item);
+        continue;
+      }
+      const entity = normalizeContentEntityForClient(item.entity);
+      events.push({
+        type: item.isNew ? "entityCreated" : "entityUpdated",
+        entity,
+      });
+      results.push({ ...item, entity });
+    }
+    yield* publishSaveEvents({ ctx, signal, userId, events });
+    return {
+      ...(result.bulkImport ? { bulkImport: result.bulkImport } : {}),
+      results,
+    };
+  });
+}
+
+/** Saves the tabs for the account that is signed in when the import starts. */
+export function saveCurrentWindowTabs(
   ctx: OperationContext,
   params: {
     tabIds: number[];
@@ -204,56 +236,62 @@ export async function saveCurrentWindowTabs(
         .filter((tagName) => tagName.length > 0),
     ),
   ];
-  const preview = await getCurrentWindowTabImportPreview(ctx);
-  const supportedTabs = preview.supportedTabs.filter((tab) =>
-    requestedTabIds.has(tab.tabId),
-  );
-
-  if (supportedTabs.length === 0) {
-    return { results: [], acceptedTabIds: [] };
-  }
-
-  const items = await Promise.all(
-    supportedTabs.map(async (tab): Promise<SaveContentItemInput> => {
-      const data =
-        await ctx.deps.services.pageInteractions.getPageEntityDataFromTab(
-          tab.tabId,
-        );
-      const url = data.url ?? tab.url;
-      const title = data.title ?? tab.title;
-
-      if (tagNames.length > 0) {
-        return {
-          data: {
-            url,
-            title,
-            ...(data.description != null
-              ? { description: data.description }
-              : {}),
-            ...(data.image_url != null ? { image_url: data.image_url } : {}),
-            ...(data.html != null ? { html: data.html } : {}),
-          },
-          tags: tagNames,
-        };
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const userId = yield* tryAsync(() => requireCurrentUserId(ctx.deps));
+      const preview = yield* tryAsync(() =>
+        getCurrentWindowTabImportPreview(ctx),
+      );
+      const supportedTabs = preview.supportedTabs.filter((tab) =>
+        requestedTabIds.has(tab.tabId),
+      );
+      if (supportedTabs.length === 0) {
+        return { results: [], acceptedTabIds: [] };
       }
 
+      const items = yield* Effect.forEach(
+        supportedTabs,
+        (tab) => readTabItem(ctx, tab, tagNames),
+        { concurrency: "unbounded" },
+      );
+      const result = yield* saveContentEntityBatchEffect(ctx, {
+        items,
+        expectedUserId: userId,
+      });
+      yield* tryAsync(() => requireCurrentUserId(ctx.deps, userId));
       return {
-        data: {
-          ...data,
-          url,
-          title,
-        },
+        ...result,
+        acceptedTabIds: supportedTabs.flatMap((tab, index) =>
+          result.results[index]?.ok ? [tab.tabId] : [],
+        ),
       };
     }),
   );
+}
 
-  const result = await saveContentEntityBatch(ctx, { items });
-  return {
-    ...result,
-    acceptedTabIds: supportedTabs.flatMap((tab, index) =>
-      result.results[index]?.ok ? [tab.tabId] : [],
-    ),
-  };
+function readTabItem(
+  ctx: OperationContext,
+  tab: SupportedCurrentWindowTabImportPreview,
+  tagNames: string[],
+): Effect.Effect<SaveContentItemInput, unknown> {
+  return Effect.gen(function* () {
+    const data = yield* tryAsync(() =>
+      ctx.deps.services.pageInteractions.getPageEntityDataFromTab(tab.tabId),
+    );
+    const url = data.url ?? tab.url;
+    const title = data.title ?? tab.title;
+    if (tagNames.length === 0) return { data: { ...data, url, title } };
+    return {
+      data: {
+        url,
+        title,
+        ...(data.description != null ? { description: data.description } : {}),
+        ...(data.image_url != null ? { image_url: data.image_url } : {}),
+        ...(data.html != null ? { html: data.html } : {}),
+      },
+      tags: tagNames,
+    };
+  });
 }
 
 export async function saveSelector(
@@ -401,23 +439,39 @@ export function createAnnotation(
   );
 }
 
-export async function retryFailedUrlInboxEntry(
+export function retryFailedUrlInboxEntry(
   ctx: OperationContext,
   params: {
     id: string;
   },
 ): Promise<ContentEntity> {
-  const result = await ctx.deps.services.cloudFunctions.callFunction(
-    "save-content-entity",
-    {
-      action: "retryFailedSaveContentProcessingRequest",
-      processingRequestId: params.id,
-    },
+  const signal = ctx.getRunSignal();
+  const { auth, cloudFunctions } = ctx.deps.services;
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const userId = yield* tryAsync(() => requireCurrentUserId(ctx.deps));
+      const accessToken = yield* readAccountAccessToken(auth, userId);
+      const result = yield* tryAsync(() =>
+        cloudFunctions.callFunction(
+          "save-content-entity",
+          {
+            action: "retryFailedSaveContentProcessingRequest",
+            processingRequestId: params.id,
+          },
+          { accessToken },
+        ),
+      );
+      const entity = normalizeSaveContentOutputForClient(result);
+      yield* publishSaveEvents({
+        ctx,
+        signal,
+        userId,
+        expectedUserId: userId,
+        events: [
+          { type: result.isNew ? "entityCreated" : "entityUpdated", entity },
+        ],
+      });
+      return entity;
+    }),
   );
-  const entity = normalizeSaveContentOutputForClient(result);
-  ctx.events.emitDetached({
-    type: result.isNew ? "entityCreated" : "entityUpdated",
-    entity,
-  });
-  return entity;
 }

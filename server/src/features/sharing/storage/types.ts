@@ -28,16 +28,16 @@ export interface SharingStorageInterface {
   ): Effect.Effect<SharedResourceRow | null, unknown>;
   getPublicSharedLibraryEntryResourceByLibraryEntryId(
     libraryEntryId: string,
-  ): Promise<SharedResourceRow | null>;
+  ): Effect.Effect<SharedResourceRow | null, unknown>;
   createSharedResourceGrants(
     rows: TablesInsert<"shared_resource_grants">[],
   ): Promise<void>;
   createSharedResourceInvite(
     row: TablesInsert<"shared_resource_invites">,
-  ): Promise<SharedResourceInviteRow>;
+  ): Effect.Effect<SharedResourceInviteRow, unknown>;
   getActiveSharedResourceInviteById(
     inviteId: string,
-  ): Promise<SharedResourceInviteRow | null>;
+  ): Effect.Effect<SharedResourceInviteRow | null, unknown>;
   listActiveSharedResourceInvitesForResource(
     sharedResourceId: string,
   ): Promise<SharedResourceInviteRow[]>;
@@ -73,7 +73,7 @@ export interface SharingStorageInterface {
   getSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<SharedResourceGrantRow | null>;
+  }): Effect.Effect<SharedResourceGrantRow | null, unknown>;
   createSharedResourceGrantIfAbsent(params: {
     sharedResourceId: string;
     granteeUserId: string;
@@ -87,16 +87,16 @@ export interface SharingStorageInterface {
   promoteActiveSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   createSharedResourceGrantIfMissing(params: {
     sharedResourceId: string;
     granteeUserId: string;
     role: TablesInsert<"shared_resource_grants">["role"];
-  }): Promise<void>;
-  markSharedResourceInviteAccepted(params: {
+  }): Effect.Effect<void, unknown>;
+  acceptSharedResourceInvite(params: {
     inviteId: string;
     acceptedByUserId: string;
-  }): Promise<void>;
+  }): Effect.Effect<boolean, unknown>;
   listSharedResources(): Promise<SharedResourceRow[]>;
   listOwnedPublicSharedResources(params: {
     ownerUserId: string;
@@ -161,7 +161,7 @@ export interface SharingStorageInterface {
     sharedResourceId: string;
     ownerUserId: string;
     granteeUserId: string;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   getActiveGrantForLibraryEntryResource(params: {
     sharedResourceId: string;
     granteeUserId: string;
@@ -177,11 +177,11 @@ export interface SharingStorageInterface {
   getSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
-  }): Promise<SharedResourceVisitRow | null>;
+  }): Effect.Effect<SharedResourceVisitRow | null, unknown>;
   recordSharedResourceVisit(params: {
     userId: string;
     sharedResourceId: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   listSharedResourceVisitsForUser(
     userId: string,
   ): Effect.Effect<SharedResourceVisitRow[], unknown>;

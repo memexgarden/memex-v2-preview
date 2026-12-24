@@ -7,6 +7,7 @@ import {
   executionRow,
   testEncryption,
 } from "../utils/test-recorded-database";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "./ai-runtime-storage";
 
 const execution = {
@@ -139,20 +140,22 @@ describe("AiRuntimeStorage executions", () => {
       { data: [{ sequence: 7 }] },
       { data: row },
     );
-    const withSequence = await storage.getExecution("user-1", "execution-1");
+    const withSequence = await runRuntimeEffect(
+      storage.getExecution("user-1", "execution-1"),
+    );
     expect(withSequence.provider).toBe("claude");
     expect(withSequence.lastEventSequence).toBe(7);
-    const withoutSequence = await storage.getExecution(
-      "user-1",
-      "execution-1",
-      { includeLastEventSequence: false },
+    const withoutSequence = await runRuntimeEffect(
+      storage.getExecution("user-1", "execution-1", {
+        includeLastEventSequence: false,
+      }),
     );
     expect(withoutSequence.lastEventSequence).toBe(0);
     expect(requests).toMatchInlineSnapshot(`
       [
-        "GET ai_runtime_executions?select=*,ai_runtime_connections(capabilities)&id=eq.execution-1&user_id=eq.user-1 (one row)",
-        "GET ai_runtime_events?select=sequence&execution_id=eq.execution-1&user_id=eq.user-1&order=sequence.desc&limit=1",
-        "GET ai_runtime_executions?select=*,ai_runtime_connections(capabilities)&id=eq.execution-1&user_id=eq.user-1 (one row)",
+        "GET ai_runtime_executions?select=*,ai_runtime_connections(capabilities)&id=eq.execution-1&user_id=eq.user-1 (one row; has signal)",
+        "GET ai_runtime_events?select=sequence&execution_id=eq.execution-1&user_id=eq.user-1&order=sequence.desc&limit=1 (has signal)",
+        "GET ai_runtime_executions?select=*,ai_runtime_connections(capabilities)&id=eq.execution-1&user_id=eq.user-1 (one row; has signal)",
       ]
     `);
   });
@@ -308,7 +311,9 @@ describe("AiRuntimeStorage execution events", () => {
       { data: [eventRow({ sequence: 4 }), eventRow({ sequence: 5 })] },
       { data: [] },
     );
-    const events = await storage.listEvents("user-1", "execution-1", 3);
+    const events = await runRuntimeEffect(
+      storage.listEvents("user-1", "execution-1", 3),
+    );
     expect(events.map((event) => event.sequence)).toEqual([4, 5]);
     expect(events[0]).toMatchInlineSnapshot(`
       {
@@ -324,8 +329,8 @@ describe("AiRuntimeStorage execution events", () => {
     `);
     expect(requests).toMatchInlineSnapshot(`
       [
-        "GET ai_runtime_events?select=*&execution_id=eq.execution-1&user_id=eq.user-1&sequence=gt.3&order=sequence.asc&limit=500",
-        "GET ai_runtime_events?select=*&execution_id=eq.execution-1&user_id=eq.user-1&sequence=gt.5&order=sequence.asc&limit=500",
+        "GET ai_runtime_events?select=*&execution_id=eq.execution-1&user_id=eq.user-1&sequence=gt.3&order=sequence.asc&limit=500 (has signal)",
+        "GET ai_runtime_events?select=*&execution_id=eq.execution-1&user_id=eq.user-1&sequence=gt.5&order=sequence.asc&limit=500 (has signal)",
       ]
     `);
   });
@@ -337,13 +342,17 @@ describe("AiRuntimeStorage execution events", () => {
     );
     const params = { userId: "user-1", executionId: "execution-1" };
     await expect(
-      storage.hasTerminalEventThrough({ ...params, sequence: 9 }),
+      runRuntimeEffect(
+        storage.hasTerminalEventThrough({ ...params, sequence: 9 }),
+      ),
     ).resolves.toBe(true);
     await expect(
-      storage.hasTerminalEventThrough({ ...params, sequence: 1 }),
+      runRuntimeEffect(
+        storage.hasTerminalEventThrough({ ...params, sequence: 1 }),
+      ),
     ).resolves.toBe(false);
     expect(requests[0]).toMatchInlineSnapshot(
-      `"GET ai_runtime_events?select=sequence&execution_id=eq.execution-1&user_id=eq.user-1&sequence=lte.9&event_type=in.(completed,error)&limit=1"`,
+      `"GET ai_runtime_events?select=sequence&execution_id=eq.execution-1&user_id=eq.user-1&sequence=lte.9&event_type=in.(completed,error)&limit=1 (has signal)"`,
     );
   });
 

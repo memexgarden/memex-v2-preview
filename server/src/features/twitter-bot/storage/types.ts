@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
 import type { TwitterBotMentionRow } from "../types";
 
@@ -29,7 +30,12 @@ export type TwitterBotContentTagRow = Pick<
 
 export type TwitterBotTagRow = Pick<
   CommonDatabase["public"]["Tables"]["user_tags"]["Row"],
-  "id" | "name" | "special_type"
+  "id" | "user_id" | "name" | "special_type"
+>;
+
+export type ContentEntityTagInsert = Pick<
+  CommonDatabase["public"]["Tables"]["user_content_entity_tags"]["Insert"],
+  "user_library_id" | "user_id" | "content_entity_id" | "tag_id"
 >;
 
 export type TwitterBotMentionOwnershipRow = Pick<
@@ -86,45 +92,44 @@ export interface TwitterBotStorageInterface {
   markMentionDispatchFailed(tweetId: string, reason: string): Promise<void>;
   listPlaceholderLibraryEntries(
     userId: string,
-  ): Promise<TwitterBotPlaceholderLibraryRow[]>;
+  ): Effect.Effect<TwitterBotPlaceholderLibraryRow[], unknown>;
+  listSavedContentIds(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<string[], unknown>;
   findUserLibraryEntry(params: {
     userId: string;
     contentEntityId?: string;
     libraryId?: string;
   }): Promise<{ id: string } | null>;
-  listPlaceholderContentTags(
-    userId: string,
-    contentEntityIds: string[],
-  ): Promise<TwitterBotContentTagRow[]>;
-  listPlaceholderTags(
-    userId: string,
-    tagIds: string[],
-  ): Promise<TwitterBotTagRow[]>;
+  listContentTags(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<TwitterBotContentTagRow[], unknown>;
+  listTags(tagIds: string[]): Effect.Effect<TwitterBotTagRow[], unknown>;
   findUserTag(params: {
     userId: string;
     name: string;
     specialType: string | null;
-  }): Promise<{ id: string } | null>;
+  }): Effect.Effect<{ id: string } | null, unknown>;
   transferTagToUser(params: {
     tagId: string;
     currentUserId: string;
     nextUserId: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   upsertContentEntityTags(
-    input: Array<
-      Pick<
-        CommonDatabase["public"]["Tables"]["user_content_entity_tags"]["Insert"],
-        "user_library_id" | "user_id" | "content_entity_id" | "tag_id"
-      >
-    >,
-  ): Promise<void>;
-  listMentionsByUser(userId: string): Promise<TwitterBotMentionOwnershipRow[]>;
+    input: ContentEntityTagInsert[],
+  ): Effect.Effect<void, unknown>;
+  listMentionsByUser(
+    userId: string,
+  ): Effect.Effect<TwitterBotMentionOwnershipRow[], unknown>;
   updateMentionOwnership(params: {
     mentionId: string;
-    userId: string;
+    currentUserId: string;
+    nextUserId: string;
     targetUserLibraryId: string | null;
     replyUserLibraryId: string | null;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   loadTweetContentEntity(
     contentEntityId: string,
   ): Promise<Pick<

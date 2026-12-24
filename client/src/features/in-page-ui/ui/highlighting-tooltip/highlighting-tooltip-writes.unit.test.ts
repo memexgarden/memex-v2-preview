@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { buildSavedPage } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { getHighlightTooltipSetting } from "../../utils/highlight-tooltip-settings";
 import { mouseUp, selectText } from "./test-highlighting-tooltip";
 import { setupTooltipApp } from "./test-tooltip-app";
@@ -110,6 +111,50 @@ describe("HighlightingTooltipLogic writes that outlive the tooltip", () => {
       expect(getHighlightTooltipSetting(await app.storedSettings())).toEqual(
         before,
       );
+    },
+    30_000,
+  );
+
+  it.each([
+    {
+      shortcutId: "createHighlight",
+      message: "Could not save the highlight.",
+      context: "highlighting-tooltip:create-highlight",
+    },
+    {
+      shortcutId: "createAnnotation",
+      message: "Could not save the highlight.",
+      context: "highlighting-tooltip:create-highlight",
+    },
+    {
+      shortcutId: "askAi",
+      message: "Could not ask AI about the selection. Please try again.",
+      context: "highlighting-tooltip:ask-ai",
+    },
+  ] as const)(
+    "reports a failed $shortcutId shortcut one time",
+    async ({ shortcutId, message, context }) => {
+      const app = await setupTooltipApp();
+      const { globalLogic } = app;
+      const unhandled = vi.fn();
+      process.on("unhandledRejection", unhandled);
+      onTestFinished(() => {
+        process.off("unhandledRejection", unhandled);
+      });
+      // A highlight needs the external ID of its page.
+      const pageId = crypto.randomUUID();
+      globalLogic.addContentEntitiesToCache([buildSavedPage(pageId)]);
+      globalLogic.activateViewerContent(pageId, { readyForStorageOps: true });
+      selectText("Selected words");
+
+      await globalLogic.events.emit({ type: "shortcutTriggered", shortcutId });
+
+      await vi.waitFor(() => expect(app.errors).toEqual([message]));
+      await vi.waitFor(() => expect(app.capturedContexts()).toEqual([context]));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(app.errors).toHaveLength(1);
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(await app.storedHighlights()).toEqual([]);
     },
     30_000,
   );
