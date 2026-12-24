@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { QdrantNamedEntitiesSyncLogic } from "./qdrant-named-entities-sync-logic";
 
 type SyncLogicProps = ConstructorParameters<
@@ -30,4 +31,40 @@ test("reports a failed collection setup, and a later start tries it again", asyn
   await logic.initialize();
   expect(outcomes).toEqual([]);
   expect(reports).toHaveLength(1);
+});
+
+test("a stop finishes the running batch and starts no other", async () => {
+  const queue = ["a", "b", "c", "d"].map((aliasId) => ({ aliasId }));
+  const isWriting = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  const deleted: string[] = [];
+  const logic = new QdrantNamedEntitiesSyncLogic({
+    storage: {
+      listQueueBatch: async (limit: number) => queue.slice(0, limit),
+      getAliasesByIds: async () => [],
+      ackQueueBatch: async (batch: unknown[]) => {
+        queue.splice(0, batch.length);
+      },
+    } as unknown as SyncLogicProps["storage"],
+    qdrant: {
+      deleteByAliasIds: async (ids: string[]) => {
+        isWriting.resolve();
+        await answer.promise;
+        deleted.push(...ids);
+      },
+    } as SyncLogicProps["qdrant"],
+  });
+  const controller = new AbortController();
+
+  const drain = runBoundaryEffect(logic.drainQueueEffect({ batchSize: 2 }), {
+    signal: controller.signal,
+  });
+  const stopped = expect(drain).rejects.toThrow("Request cancelled");
+  await isWriting.promise;
+  controller.abort();
+  answer.resolve();
+  await stopped;
+
+  expect(deleted).toEqual(["a", "b"]);
+  expect(queue).toEqual([{ aliasId: "c" }, { aliasId: "d" }]);
 });

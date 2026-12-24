@@ -167,9 +167,7 @@ export class NamedEntityIndexingLogic extends Logic<
         named_entity_status: "extracting",
         named_entity_error: null,
       });
-      yield* fromPromise(() =>
-        this.ensureExtractionBatchJobs({ job, contentEntity }),
-      );
+      yield* this.ensureExtractionBatchJobs({ job, contentEntity });
 
       const batches = yield* loadUnfinishedExtractionBatches({ storage, job });
       const errors = yield* Effect.forEach(
@@ -301,57 +299,59 @@ export class NamedEntityIndexingLogic extends Logic<
     });
   }
 
-  private async ensureExtractionBatchJobs({
+  private ensureExtractionBatchJobs({
     job,
     contentEntity,
   }: {
     job: NamedEntityIndexingJobRow;
     contentEntity: ContentEntityRow;
-  }): Promise<void> {
+  }): Effect.Effect<void, unknown> {
     const storage = this.deps.storage.namedEntitiesIndexing;
-    if (await storage.hasExtractionBatchJobs(job.id)) {
-      return;
-    }
+    return Effect.gen({ self: this }, function* () {
+      if (yield* fromPromise(() => storage.hasExtractionBatchJobs(job.id))) {
+        return;
+      }
 
-    const chunks = await loadSearchChunks({
-      storage,
-      entityId: job.entity_id,
-    });
-    const contentRow = buildContentRow(contentEntity);
-    const plan = buildNamedEntityExtractionPlan({
-      batchLimits: this.deps.batchLimits,
-      contentRow,
-      chunks,
-    });
+      const chunks = yield* fromPromise(() =>
+        loadSearchChunks({ storage, entityId: job.entity_id }),
+      );
+      const plan = buildNamedEntityExtractionPlan({
+        batchLimits: this.deps.batchLimits,
+        contentRow: buildContentRow(contentEntity),
+        chunks,
+      });
 
-    this.deps.services.logger.warn("Named entity extraction prepared", {
-      contentEntityId: job.entity_id,
-      extractionClass: plan.extractionClass,
-      chunkCount: plan.chunkCount,
-      charCount: plan.totalChars,
-      batchCount: plan.batches.length,
-      selectedUnitCount: plan.selectedUnits.length,
-      selectedCharCount: plan.selectedChars,
-      prefilterSkippedUnits: plan.prefilterSkippedUnits,
-      prefilterSkipReasons: plan.prefilterSkipReasons,
-    });
-
-    if (plan.batches.length === 0) {
-      return;
-    }
-
-    await storage.insertExtractionBatchJobs(
-      plan.batches.map((batch, index) => ({
-        parentJobId: job.id,
+      this.deps.services.logger.warn("Named entity extraction prepared", {
         contentEntityId: job.entity_id,
-        userId: job.user_id,
-        batchIndex: index,
-        units: batch.map(serializeUnit),
-        status: "pending",
-        attempts: 0,
-        maxAttempts: job.max_attempts,
-      })),
-    );
+        extractionClass: plan.extractionClass,
+        chunkCount: plan.chunkCount,
+        charCount: plan.totalChars,
+        batchCount: plan.batches.length,
+        selectedUnitCount: plan.selectedUnits.length,
+        selectedCharCount: plan.selectedChars,
+        prefilterSkippedUnits: plan.prefilterSkippedUnits,
+        prefilterSkipReasons: plan.prefilterSkipReasons,
+      });
+
+      if (plan.batches.length === 0) {
+        return;
+      }
+
+      yield* fromPromise(() =>
+        storage.insertExtractionBatchJobs(
+          plan.batches.map((batch, index) => ({
+            parentJobId: job.id,
+            contentEntityId: job.entity_id,
+            userId: job.user_id,
+            batchIndex: index,
+            units: batch.map(serializeUnit),
+            status: "pending",
+            attempts: 0,
+            maxAttempts: job.max_attempts,
+          })),
+        ),
+      ).pipe(Effect.uninterruptible);
+    });
   }
 
   /** Cancels the job and returns null when a newer generation replaced it. */

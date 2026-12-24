@@ -359,6 +359,32 @@ describe("NamedEntityIndexingLogic", () => {
     ).toEqual(["Amazon", "Claude", COMPANY, "Reddit"]);
   });
 
+  it("stores an answer that arrived before the stop, so it is not paid again", async () => {
+    const { storage, openRouter, index, logic } = setupTest({
+      extractionRequestConcurrency: 1,
+    });
+    const requested: string[] = [];
+    openRouter.setMockResponse("chat", async (request) => {
+      requested.push(readUnits(request)[0].unitId);
+      return answerWithNamesInText(request);
+    });
+    const controller = new AbortController();
+    const store = storage.insertStagedMentions.bind(storage);
+    storage.insertStagedMentions = async (records) => {
+      controller.abort();
+      await store(records);
+    };
+    await expect(
+      Effect.runPromise(logic.indexJob("job-1"), { signal: controller.signal }),
+    ).rejects.toThrow();
+    storage.insertStagedMentions = store;
+
+    expect(await index()).toBe("completed");
+
+    expect(requested).toHaveLength(4);
+    expect(new Set(requested).size).toBe(4);
+  });
+
   it("keeps the extraction requests of all items within the limit", async () => {
     const { storage, openRouter, logic } = setupTest({
       extractionRequestConcurrency: 3,

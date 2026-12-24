@@ -10,6 +10,13 @@ export function attempt<A>(
   return Effect.tryPromise({ try: run, catch: (error) => error });
 }
 
+/** A write. A stop waits for its answer, so no write runs without an owner. */
+export function attemptWrite<A>(
+  run: () => PromiseLike<A>,
+): Effect.Effect<A, unknown> {
+  return Effect.uninterruptible(attempt(run));
+}
+
 /** A synchronous step that can throw, such as an input check. */
 export function attemptSync<A>(run: () => A): Effect.Effect<A, unknown> {
   return Effect.try({ try: run, catch: (error) => error });
