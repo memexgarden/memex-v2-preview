@@ -160,6 +160,9 @@ Keep these directories under `client/src/features/core/ui/`.
   Pages import registry wrappers only. Install only audiocn hooks and libraries.
   Discard vendor themes. `pnpm run check:vendor` compares exact upstream files
   and licenses, rejecting missing, changed or extra files.
+- A project whose coss parts differ takes over `docs/agents/ui-style-guide.md`
+  through `ownPaths` and runs `pnpm run ui:style-guide` after each change of
+  its parts.
 
 Never edit or format generated source. Formatting skips vendor source. Only
 generated files skip lint and size checks. Typecheck covers them. Only frontend
