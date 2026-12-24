@@ -8,7 +8,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { z } from "zod";
 import type { InstanceBackupUpdate } from "@app/common/features/self-hosting/utils/backup-settings";
 import {
@@ -16,6 +16,7 @@ import {
   updateEnvironment,
 } from "../../../../launcher/storage-environment.mjs";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import { readPostgrestOrDieEffect } from "../../core/storage/backend-read-query";
 import {
   EMBEDDED_CHUNK_ROLES_BY_TYPE,
@@ -41,23 +42,43 @@ function isMissingFile(error: unknown): boolean {
   );
 }
 
-async function readJsonFile(filePath: string): Promise<unknown> {
-  try {
-    return JSON.parse(await readFile(filePath, "utf8"));
-  } catch (error) {
-    if (isMissingFile(error)) return null;
-    throw error;
-  }
+function replaceFile(
+  filePath: string,
+  contents: string,
+): Effect.Effect<void, unknown> {
+  return Effect.suspend(() => {
+    const temporary = `${filePath}.${randomUUID()}.tmp`;
+    return attempt(() =>
+      writeFile(temporary, contents, { flag: "wx", mode: 0o600 }),
+    ).pipe(
+      Effect.andThen(attempt(() => rename(temporary, filePath))),
+      Effect.onError(() =>
+        Effect.ignore(attempt(() => rm(temporary, { force: true }))),
+      ),
+    );
+  }).pipe(Effect.uninterruptible);
 }
 
-async function replaceFile(filePath: string, contents: string) {
-  const temporary = `${filePath}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(temporary, contents, { flag: "wx", mode: 0o600 });
-    await rename(temporary, filePath);
-  } finally {
-    await rm(temporary, { force: true });
-  }
+// Two settings that are saved at the same time change the same env file.
+const envFileWrites = Semaphore.makeUnsafe(1);
+
+type Environment = Record<string, string | undefined>;
+
+/** Reads the instance env file, changes these values and writes it. */
+export function updateEnvFile(
+  envPath: string,
+  getValues: (current: Environment) => Record<string, string>,
+): Effect.Effect<{ changed: boolean; environment: Environment }, unknown> {
+  return Effect.gen(function* () {
+    const source = yield* attempt(() => readFile(envPath, "utf8"));
+    const updated = yield* attemptSync(() =>
+      updateEnvironment(source, getValues(parseEnvFile(source))),
+    );
+    const environment = yield* attemptSync(() => parseEnvFile(updated));
+    const changed = updated !== source;
+    if (changed) yield* replaceFile(envPath, updated);
+    return { changed, environment };
+  }).pipe(envFileWrites.withPermit);
 }
 
 const BACKUP_REQUEST_PREFIX = "backup-request-";
@@ -89,23 +110,10 @@ function writeJsonFileEffect(
       try: () => mkdir(path.dirname(filename), { recursive: true }),
       catch: (error) => error,
     });
-    const temporary = `${filename}.${randomUUID()}.tmp`;
-    const serialized = yield* Effect.try({
-      try: () => `${JSON.stringify(value, null, 2)}\n`,
-      catch: (error) => error,
-    });
-    yield* Effect.tryPromise({
-      try: () =>
-        writeFile(temporary, serialized, {
-          flag: "wx",
-          mode: 0o600,
-        }),
-      catch: (error) => error,
-    });
-    yield* Effect.tryPromise({
-      try: () => rename(temporary, filename),
-      catch: (error) => error,
-    });
+    const serialized = yield* attemptSync(
+      () => `${JSON.stringify(value, null, 2)}\n`,
+    );
+    yield* replaceFile(filename, serialized);
   });
 }
 
@@ -138,53 +146,56 @@ export class InstanceSetupStorage {
 
   // An install without a marker is older than this step, so it is not pending:
   // the step would replace the provider settings it already has.
-  async isInstanceSetupPending(): Promise<boolean> {
-    const marker =
-      (await readJsonFile(this.markerPath)) ??
-      (await readJsonFile(this.legacyMarkerPath));
-    return pendingSetupSchema.safeParse(marker).success;
+  isInstanceSetupPending(): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const marker =
+        (yield* readJsonEffect(this.markerPath)) ??
+        (yield* readJsonEffect(this.legacyMarkerPath));
+      return pendingSetupSchema.safeParse(marker).success;
+    });
   }
 
-  async writeInstanceSetupPending(): Promise<void> {
-    await replaceFile(
-      this.markerPath,
-      `${JSON.stringify({ awaitingFeatures: true }, null, 2)}\n`,
+  writeInstanceSetupPending(): Effect.Effect<void, unknown> {
+    return writeJsonFileEffect(this.markerPath, { awaitingFeatures: true });
+  }
+
+  writeInstanceSetupComplete(adminEmail: string): Effect.Effect<void, unknown> {
+    return Effect.suspend(() =>
+      writeJsonFileEffect(this.markerPath, {
+        completedAt: new Date().toISOString(),
+        adminEmail,
+      }),
     );
   }
 
-  async writeInstanceSetupComplete(adminEmail: string): Promise<void> {
-    await replaceFile(
-      this.markerPath,
-      `${JSON.stringify(
-        { completedAt: new Date().toISOString(), adminEmail },
-        null,
-        2,
-      )}\n`,
+  private requireEnvPath(): Effect.Effect<string, Error> {
+    return this.deps.envPath
+      ? Effect.succeed(this.deps.envPath)
+      : Effect.fail(new Error("This deployment has no writable env file"));
+  }
+
+  readEnvironment(): Effect.Effect<Environment, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const envPath = yield* this.requireEnvPath();
+      const source = yield* attempt(() => readFile(envPath, "utf8"));
+      return yield* attemptSync(() => parseEnvFile(source));
+    });
+  }
+
+  hasEnvironmentValue(names: string[]): Effect.Effect<boolean, unknown> {
+    return Effect.map(this.readEnvironment(), (values) =>
+      names.some((name) => values[name]?.trim()),
     );
   }
 
-  async readEnvironment(): Promise<Record<string, string | undefined>> {
-    if (!this.deps.envPath) {
-      throw new Error("This deployment has no writable env file");
-    }
-    return parseEnvFile(await readFile(this.deps.envPath, "utf8"));
-  }
-
-  async hasEnvironmentValue(names: string[]): Promise<boolean> {
-    const values = await this.readEnvironment();
-    return names.some((name) => values[name]?.trim());
-  }
-
-  // Writes the values and reports whether the file changed.
-  async updateEnvironment(values: Record<string, string>): Promise<boolean> {
-    if (!this.deps.envPath) {
-      throw new Error("This deployment has no writable env file");
-    }
-    const source = await readFile(this.deps.envPath, "utf8");
-    const updated = updateEnvironment(source, values);
-    if (updated === source) return false;
-    await replaceFile(this.deps.envPath, updated);
-    return true;
+  /** Writes the values and reports whether the file changed. */
+  updateEnvironment(
+    getValues: (current: Environment) => Record<string, string>,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const envPath = yield* this.requireEnvPath();
+      return (yield* updateEnvFile(envPath, getValues)).changed;
+    });
   }
 
   countUnembeddedContent(includeUnreadPdfs: boolean): Effect.Effect<number> {
