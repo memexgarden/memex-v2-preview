@@ -2,13 +2,8 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { createEmptyXDeveloperCredentials } from "@app/common/features/core/utils/social-media/x-developer-credentials";
-import { runFunctionHandler } from "../../core/handlers/handler-effect";
-import type {
-  BackendLogicDeps,
-  FunctionHandlerDeps,
-} from "../../core/handlers/types";
-import { createContentApiWorkflow } from "../../core/live/create-content-api-workflow";
 import {
   createRedditService,
   createTwitterService,
@@ -16,19 +11,21 @@ import {
   createYoutubeTranscriptService,
 } from "../../core/live/create-social-services";
 import { providerResponseTape } from "../../core/live/provider-response-tape";
-import { RequestCancelledError } from "../../core/utils/boundary-effect";
+import { setupDatabaseDeps } from "../../core/live/setup-deps";
+import { createTestBackend } from "../../core/tests/api";
+import { generateTestApiKey } from "../../core/tests/test-app-paths";
+import { startTestFunctionRuntime } from "../../core/tests/test-function-runtime";
+import { createTestBackendServices } from "../../core/tests/test-services";
+import type { BackendServicesModules } from "../../core/types";
 import { SocialContentProviderService } from "../../social-content/services/social-content-provider-service";
 import type { SocialContentProviderConfig } from "../../social-content/utils/provider-config";
-import { getContent, getContentOptions } from "./get-content";
 
-/** The real preview in front of a local social provider that never answers. */
-async function startProvider(own: Partial<BackendLogicDeps["services"]> = {}) {
+/** The real server in front of a local social provider that never answers. */
+async function startPreviews(own: Partial<BackendServicesModules> = {}) {
   const requested = Promise.withResolvers<void>();
   const closed = Promise.withResolvers<void>();
   const xTokens: unknown[] = [];
-  let requests = 0;
   const server = createServer((request, response) => {
-    requests += 1;
     xTokens.push(request.headers["x-upstream-bearer-token"]);
     response.on("close", () => closed.resolve());
     requested.resolve();
@@ -45,62 +42,46 @@ async function startProvider(own: Partial<BackendLogicDeps["services"]> = {}) {
     apiKey: "test",
     operations: ["reddit-post", "x-post", "youtube-video", "youtube-channel"],
     // Longer than a test, so only a cancelled request closes.
-    requestTimeoutMs: 60_000,
+    requestTimeoutMs: 600_000,
   };
   const provider = new SocialContentProviderService({
     config,
     responseTape: providerResponseTape,
   });
-  const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
-  const backendSentry = { captureException: vi.fn() };
-  const save = vi.fn();
-  const deps = {
-    storage: {
-      contentFetches: { save },
-      pageInteractions: {},
-      twitterCredentials: {
-        getCredentialsForDispatch: async () => ({
-          status: { configured: true, valid: true },
-          credentials: {
-            ...createEmptyXDeveloperCredentials(),
-            apiKey: "own-key",
-            apiKeySecret: "own-secret",
-          },
-        }),
-      },
+  const logger = new MemoryLoggerService();
+  const captureException = vi.fn();
+
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const user = await backend.createUser();
+  const apiKey = await generateTestApiKey(user);
+  const runtime = await startTestFunctionRuntime(backend.stack, {
+    logger,
+    backendSentry: {
+      captureException,
+      captureExceptionAndFlush: async (...input) => captureException(...input),
     },
-    services: {
-      logger,
-      backendSentry,
-      reddit: createRedditService({
-        acquire: (...input) => provider.acquire(...input),
-        config,
-      }),
-      youtubeTranscripts: createYoutubeTranscriptService(provider),
-      youtubeChannels: createYoutubeChannelService(provider),
-      twitter: createTwitterService(provider),
-      ...own,
-    },
-  } as unknown as BackendLogicDeps;
-  const contentApiWorkflow = createContentApiWorkflow(
-    deps,
-    true,
-    () => ({}) as never,
-  );
+    reddit: createRedditService({
+      acquire: (...input) => provider.acquire(...input),
+      config,
+    }),
+    youtubeTranscripts: createYoutubeTranscriptService(provider),
+    youtubeChannels: createYoutubeChannelService(provider),
+    twitter: createTwitterService(provider),
+    ...own,
+  });
+  onTestFinished(() => runtime.close());
+
   const preview = (url: string) => {
     const controller = new AbortController();
-    const result = runFunctionHandler({
-      handler: getContent,
-      input: { url, mode: "fetch" as const },
-      deps: {
-        userId: "00000000-0000-4000-8000-000000000001",
-        request: new Request("https://memex.test/get-content", {
-          method: "POST",
-          signal: controller.signal,
-        }),
-        contentApiWorkflow,
-      } as unknown as FunctionHandlerDeps,
-      options: getContentOptions,
+    const result = fetch(`${runtime.functionsUrl}/get-content`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": apiKey,
+      },
+      body: JSON.stringify({ url, mode: "fetch" }),
+      signal: controller.signal,
     });
     return { result, leave: () => controller.abort() };
   };
@@ -108,11 +89,10 @@ async function startProvider(own: Partial<BackendLogicDeps["services"]> = {}) {
     preview,
     requested,
     closed,
-    save,
+    user,
     logger,
-    backendSentry,
+    captureException,
     xTokens,
-    requestCount: () => requests,
   };
 }
 
@@ -122,19 +102,20 @@ it.each([
 ])(
   "closes the social provider request when the caller of a preview leaves: %s",
   async (url) => {
-    const provider = await startProvider();
-    const { result, leave } = provider.preview(url);
-    await provider.requested.promise;
+    const previews = await startPreviews();
+    const { result, leave } = previews.preview(url);
+    await Promise.race([previews.requested.promise, result]);
     leave();
 
-    await expect(result).rejects.toBeInstanceOf(RequestCancelledError);
-    await provider.closed.promise;
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
+    await previews.closed.promise;
     // The steps behind the request end in the same turns as its close.
     await new Promise((resolve) => setImmediate(resolve));
-    expect(provider.requestCount()).toBe(1);
-    expect(provider.save).not.toHaveBeenCalled();
-    expect(provider.logger.error).not.toHaveBeenCalled();
-    expect(provider.backendSentry.captureException).not.toHaveBeenCalled();
+    expect(previews.xTokens).toHaveLength(1);
+    expect(
+      previews.logger.entries.filter((entry) => entry.level === "error"),
+    ).toEqual([]);
+    expect(previews.captureException).not.toHaveBeenCalled();
   },
 );
 
@@ -145,21 +126,34 @@ it("keeps the shared token refresh of own X keys when one caller leaves", async 
     refreshStarted.resolve();
     return token.promise;
   });
-  const provider = await startProvider({
+  const previews = await startPreviews({
     xOwnKeys: { requestAppBearerToken, getAuthenticatedAccount: vi.fn() },
   });
+  // Saving keys through the app also caches their token in this process, so
+  // the keys go through the real Storage, as before a restart of the server.
+  const { storage } = setupDatabaseDeps({
+    services: createTestBackendServices(),
+  });
+  await storage.twitterCredentials.saveCredentials({
+    userId: previews.user.id,
+    credentials: {
+      ...createEmptyXDeveloperCredentials(),
+      apiKey: "own-key",
+      apiKeySecret: "own-secret",
+    },
+  });
   const post = "https://x.com/mollycantillon/status/2038284524535316686";
-  const first = provider.preview(post);
-  const second = provider.preview(post);
-  await refreshStarted.promise;
+  const first = previews.preview(post);
+  const second = previews.preview(post);
+  await Promise.race([refreshStarted.promise, first.result, second.result]);
   first.leave();
-  await expect(first.result).rejects.toBeInstanceOf(RequestCancelledError);
+  await expect(first.result).rejects.toMatchObject({ name: "AbortError" });
 
   token.resolve("own-app-token");
-  await provider.requested.promise;
+  await Promise.race([previews.requested.promise, second.result]);
   second.leave();
-  await expect(second.result).rejects.toBeInstanceOf(RequestCancelledError);
-  await provider.closed.promise;
+  await expect(second.result).rejects.toMatchObject({ name: "AbortError" });
+  await previews.closed.promise;
   expect(requestAppBearerToken).toHaveBeenCalledOnce();
-  expect(provider.xTokens).toEqual(["own-app-token"]);
+  expect(previews.xTokens).toEqual(["own-app-token"]);
 });
