@@ -13,6 +13,18 @@ const isWebsitePublicImagePath = (pathname: string): boolean =>
   pathname.startsWith("/files/images/") ||
   pathname.startsWith("/images/");
 
+function getWebsiteImageUrl(params: { url: string; websiteUrl: string }) {
+  const websiteUrl = new URL(params.websiteUrl);
+  const url = new URL(params.url, websiteUrl);
+  if (
+    url.origin !== websiteUrl.origin ||
+    !isWebsitePublicImagePath(url.pathname)
+  ) {
+    throw new Error("Unsupported marketing image URL");
+  }
+  return url.href;
+}
+
 export class MarketingImageBackgroundLogic extends Logic<
   MarketingImageBackgroundLogicDeps,
   Record<string, never>
@@ -25,30 +37,20 @@ export class MarketingImageBackgroundLogic extends Logic<
     params: { url: string; websiteUrl: string },
     options?: { signal?: AbortSignal },
   ): Promise<{ bytesBase64: string; mimeType: string }> {
-    return runCacheRead(this.fetchImageEffect(params), options?.signal);
+    return runCacheRead(
+      Effect.try({
+        try: () => getWebsiteImageUrl(params),
+        catch: (error) => error,
+      }).pipe(Effect.flatMap((url) => this.downloadEffect(url))),
+      options?.signal,
+    );
   }
 
-  private fetchImageEffect(params: {
-    url: string;
-    websiteUrl: string;
-  }): Effect.Effect<{ bytesBase64: string; mimeType: string }, unknown> {
+  private downloadEffect(
+    url: string,
+  ): Effect.Effect<{ bytesBase64: string; mimeType: string }, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const imageUrl = yield* Effect.try({
-        try: () => {
-          const websiteUrl = new URL(params.websiteUrl);
-          const url = new URL(params.url, websiteUrl);
-          if (
-            url.origin !== websiteUrl.origin ||
-            !isWebsitePublicImagePath(url.pathname)
-          ) {
-            throw new Error("Unsupported marketing image URL");
-          }
-          return url;
-        },
-        catch: (error) => error,
-      });
-
-      const response = yield* this.deps.images.fetchImage(imageUrl.href);
+      const response = yield* this.deps.images.fetchImage(url);
       if (!response.ok) {
         return yield* Effect.fail(
           new Error(`Unable to fetch marketing image: ${response.status}`),
