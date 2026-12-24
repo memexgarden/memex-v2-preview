@@ -1,4 +1,5 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
+import { runCacheRead } from "@/features/core/utils/cache-read";
 import type { SettingsOperationContext } from "./settings-operation-context";
 import {
   getMemexHandleProfileEditIssue,
@@ -122,38 +123,53 @@ function applyProfileEditSource(
   });
 }
 
-export async function beginUserProfileEdit(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "getState" | "setState"
-  >,
+type ProfileEditLoadContext = Pick<
+  SettingsOperationContext,
+  "deps" | "runtime" | "getSignal" | "getState" | "setState"
+>;
+
+export function beginUserProfileEdit(
+  ctx: ProfileEditLoadContext,
   user: ProfileEditSource | null,
 ): Promise<void> {
-  const requestId = ++ctx.runtime.profileEditLoadRequestId;
-  applyProfileEditSource(ctx, user);
-  ctx.setState({
-    profileEditLoadState: "running",
-    profileEditLoadError: null,
-  });
-  const userProfileModule = ctx.deps.bgModules?.userProfile;
-  const fetchCurrentPublicProfile =
-    userProfileModule?.fetchCurrentPublicProfile;
-  if (typeof fetchCurrentPublicProfile !== "function") {
+  return runCacheRead(beginUserProfileEditEffect(ctx, user));
+}
+
+/**
+ * Shows the known profile, then the public profile that the server has. A
+ * closed page, a later edit start and another account ignore the answer.
+ */
+function beginUserProfileEditEffect(
+  ctx: ProfileEditLoadContext,
+  user: ProfileEditSource | null,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const signal = ctx.getSignal();
+    const requestId = ++ctx.runtime.profileEditLoadRequestId;
+    const userId = ctx.deps.globalLogic.state.user?.id;
+    const isObsolete = () =>
+      requestId !== ctx.runtime.profileEditLoadRequestId ||
+      ctx.deps.globalLogic.state.user?.id !== userId;
+    applyProfileEditSource(ctx, user);
     ctx.setState({
-      profileEditLoadState: "success",
+      profileEditLoadState: "running",
+      profileEditLoadError: null,
     });
-    return;
-  }
-  const fallbackSnapshot = JSON.stringify(getCurrentProfileEditSnapshot(ctx));
-  const publicProfile = await fetchCurrentPublicProfile
-    .call(userProfileModule)
-    .catch((error) => {
-      if (
-        ctx.getSignal().aborted ||
-        requestId !== ctx.runtime.profileEditLoadRequestId
-      ) {
-        return null;
-      }
+    const userProfileModule = ctx.deps.bgModules?.userProfile;
+    if (typeof userProfileModule?.fetchCurrentPublicProfile !== "function") {
+      ctx.setState({
+        profileEditLoadState: "success",
+      });
+      return;
+    }
+    const fallbackSnapshot = JSON.stringify(getCurrentProfileEditSnapshot(ctx));
+    const result = yield* Effect.tryPromise({
+      try: () => userProfileModule.fetchCurrentPublicProfile(),
+      catch: (error) => error,
+    }).pipe(Effect.result);
+    if (signal.aborted || isObsolete()) return;
+    if (Result.isFailure(result)) {
+      const error = result.failure;
       ctx.deps.bgModules.errorHandling.events.emitDetached({
         type: "captureError",
         error,
@@ -167,26 +183,21 @@ export async function beginUserProfileEdit(
         profileEditLoadError:
           error instanceof Error ? error.message : String(error),
       });
-      return null;
-    });
-  if (
-    ctx.getSignal().aborted ||
-    requestId !== ctx.runtime.profileEditLoadRequestId
-  )
-    return;
-  if (ctx.getState().profileEditLoadState !== "error") {
+      return;
+    }
     ctx.setState({
       profileEditLoadState: "success",
     });
-  }
-  if (
-    publicProfile == null ||
-    JSON.stringify(getCurrentProfileEditSnapshot(ctx)) !== fallbackSnapshot
-  ) {
-    return;
-  }
-  ctx.deps.globalLogic.cachePublicUserProfile?.(publicProfile);
-  applyProfileEditSource(ctx, mapPublicProfileToEditSource(publicProfile));
+    const publicProfile = result.success;
+    if (
+      publicProfile == null ||
+      JSON.stringify(getCurrentProfileEditSnapshot(ctx)) !== fallbackSnapshot
+    ) {
+      return;
+    }
+    ctx.deps.globalLogic.cachePublicUserProfile?.(publicProfile);
+    applyProfileEditSource(ctx, mapPublicProfileToEditSource(publicProfile));
+  });
 }
 
 export function setEditDisplayName(
