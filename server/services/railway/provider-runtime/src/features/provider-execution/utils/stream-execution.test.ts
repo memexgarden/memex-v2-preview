@@ -1,74 +1,43 @@
-import { once } from "node:events";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { createClient } from "@supabase/supabase-js";
-import { afterEach, expect, it, vi } from "vitest";
-import type { AiExecution } from "../../core/types";
+import { createServer } from "node:http";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { sendRequest } from "../../core/utils/request-test-helpers";
+import { RuntimeEncryption } from "../../core/utils/encryption";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
-import {
-  createRecordedDatabase,
-  eventRow,
-  executionRow,
-  testEncryption,
-} from "../../provider-state/utils/test-recorded-database";
+import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { streamExecution } from "./stream-execution";
 import { toolFreeRequest } from "./test-execution-coordinator-scenario";
 
-const servers: Server[] = [];
-afterEach(() => {
-  for (const server of servers.splice(0)) server.close();
-});
+const encryption = new RuntimeEncryption("stream-execution-test");
+let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
 
-/** A database server that leaves the read number `heldRead` without an answer. */
-async function setup(heldRead: number) {
-  let reads = 0;
-  const held = Promise.withResolvers<void>();
-  const aborted = Promise.withResolvers<void>();
-  const database = createServer((request, response) => {
-    reads += 1;
-    if (reads === heldRead) {
-      response.once("close", aborted.resolve);
-      held.resolve();
-      return;
-    }
-    const isExecution = request.url!.includes("ai_runtime_executions");
-    response.setHeader("Content-Type", "application/json");
-    response.end(JSON.stringify(isExecution ? executionRow() : [eventRow()]));
-  });
-  servers.push(database.listen(0, "127.0.0.1"));
-  await once(database, "listening");
-  const { port } = database.address() as AddressInfo;
+beforeAll(async () => {
+  database = await openIsolatedDatabase();
+}, 60_000);
+afterAll(() => database?.close());
+
+/** A running execution. The storage sends its requests through `send`. */
+async function setup(send = database.answer) {
   const storage = new AiRuntimeStorage({
-    db: createClient(`http://127.0.0.1:${port}`, "test-key", {
-      auth: { persistSession: false, autoRefreshToken: false },
-    }),
-    encryption: testEncryption,
+    db: database.connect(send),
+    encryption,
   });
-  const finished = Promise.withResolvers<void>();
-  const runtime = createServer((request, response) => {
-    void runRuntimeEffect(
-      streamExecution({
-        request,
-        response,
-        userId: "user-1",
-        executionId: "execution-1",
-        after: 0,
-        executionRequests: storage,
-        eventPublisher: new DurableEventPublisher(storage),
-        storage,
-      }),
-    ).then(finished.resolve, finished.reject);
-  });
-  return {
-    reader: sendRequest(runtime, "GET", "/stream"),
-    held: held.promise,
-    aborted: aborted.promise,
-    finished: finished.promise,
-    countReads: () => reads,
-  };
+  const userId = await database.createUser();
+  const [{ id: executionId }] = await database.query<{ id: string }>(
+    `with connection as (
+       insert into public.ai_runtime_connections
+         (user_id, provider, auth_mode, credential_ciphertext, credential_iv, status, capabilities)
+       values ($1, 'codex', 'subscription', '', '', 'connected', '{"provider": "codex"}')
+       returning id
+     )
+     insert into public.ai_runtime_executions
+       (user_id, connection_id, task_kind, status, input, runtime_version, adapter_version)
+     select $1, id, 'chat', 'running', $2::jsonb, 'test', 'test' from connection
+     returning id`,
+    [userId, JSON.stringify(toolFreeRequest())],
+  );
+  return { storage, userId, executionId };
 }
 
 it.each([
@@ -78,44 +47,86 @@ it.each([
 ])(
   "stops reading %s from the database when the reader disconnects",
   async (_read, heldRead) => {
-    const stream = await setup(heldRead);
-    await stream.held;
-    stream.reader.response.destroy();
-    await stream.aborted;
-    await stream.finished;
-    expect(stream.countReads()).toBe(heldRead);
-    expect(stream.reader.chunks).toEqual([]);
+    let reads = 0;
+    let counting = false;
+    const held = Promise.withResolvers<void>();
+    const cancelled = Promise.withResolvers<void>();
+    const { storage, userId, executionId } = await setup((request) => {
+      if (!counting) return database.answer(request);
+      reads += 1;
+      if (reads !== heldRead) return database.answer(request);
+      held.resolve();
+      return new Promise((_resolve, reject) =>
+        request.signal.addEventListener("abort", () => {
+          cancelled.resolve();
+          reject(request.signal.reason);
+        }),
+      );
+    });
+    await storage.appendEvent({
+      execution: await storage.getExecution(userId, executionId),
+      payload: { type: "status", status: "running" },
+    });
+    counting = true;
+    const finished = Promise.withResolvers<void>();
+    const runtime = createServer((request, response) => {
+      void runRuntimeEffect(
+        streamExecution({
+          request,
+          response,
+          userId,
+          executionId,
+          after: 0,
+          executionRequests: storage,
+          eventPublisher: new DurableEventPublisher(storage),
+          storage,
+        }),
+      ).then(finished.resolve, finished.reject);
+    });
+
+    const reader = sendRequest(runtime, "GET", "/stream");
+    await held.promise;
+    reader.response.destroy();
+
+    await cancelled.promise;
+    await finished.promise;
+    expect(reads).toBe(heldRead);
+    expect(reader.chunks).toEqual([]);
   },
 );
 
 it("replays an event that the database saves while the replay is read", async () => {
-  const database = createRecordedDatabase([
-    { table: "rpc/append_ai_runtime_event", data: eventRow() },
-    { table: "ai_runtime_events", data: [] },
-  ]);
-  const storage = new AiRuntimeStorage({
-    db: database.db,
-    encryption: testEncryption,
+  let publisher: DurableEventPublisher | undefined;
+  const readAnswered = Promise.withResolvers<void>();
+  const { storage, userId, executionId } = await setup(async (request) => {
+    if (!publisher) return database.answer(request);
+    if (request.method === "POST") {
+      await readAnswered.promise;
+      return database.answer(request);
+    }
+    // The database answers the read, saves the event, and then the answer of
+    // the read arrives.
+    const answer = await database.answer(request);
+    readAnswered.resolve();
+    await publisher.flush(executionId);
+    return answer;
   });
-  const publisher = new DurableEventPublisher(storage);
-  const listEvents = storage.listEvents.bind(storage);
-  vi.spyOn(storage, "listEvents").mockImplementation(async (...args) => {
-    const rows = await listEvents(...args);
-    // The answer of the save arrives before the answer of this read.
-    await publisher.flush("execution-1");
-    return rows;
-  });
+  const execution = await storage.getExecution(userId, executionId);
+  publisher = new DurableEventPublisher(storage);
   publisher.appendLive({
-    execution: {
-      id: "execution-1",
-      userId: "user-1",
-      provider: "codex",
-      request: toolFreeRequest(),
-    } as AiExecution,
+    execution,
     payload: { type: "status", status: "running" },
   });
-  const replay = await publisher.listAfter("user-1", "execution-1", 0);
+
+  const replay = await publisher.listAfter(userId, executionId, 0);
+
   expect(replay.map((event) => [event.sequence, event.type])).toEqual([
     [1, "status"],
   ]);
+  expect(
+    await database.query(
+      "select sequence, event_type from public.ai_runtime_events where execution_id = $1",
+      [executionId],
+    ),
+  ).toEqual([{ sequence: 1, event_type: "status" }]);
 });
