@@ -50,9 +50,12 @@ async function openSettings() {
   let readsOfFullSettings = 0;
   const storedKeyRead = Promise.withResolvers<void>();
   let releaseStoredKey = Promise.resolve();
+  const readAfterKey = Promise.withResolvers<void>();
+  let releaseReadAfterKey = Promise.resolve();
   storage.user.getUserSettingsForSettingsRoute = async (userId) => {
     readsOfFullSettings++;
     const isStoredKey = readsOfFullSettings === 2;
+    const isReadAfterKey = readsOfFullSettings === 3;
     const settings = await getUserSettingsForSettingsRoute.call(
       storage.user,
       userId,
@@ -60,6 +63,10 @@ async function openSettings() {
     if (isStoredKey) {
       storedKeyRead.resolve();
       await releaseStoredKey;
+    }
+    if (isReadAfterKey) {
+      readAfterKey.resolve();
+      await releaseReadAfterKey;
     }
     return settings;
   };
@@ -84,6 +91,12 @@ async function openSettings() {
       const { promise, resolve } = Promise.withResolvers<void>();
       releaseStoredKey = promise;
       return { reached: storedKeyRead.promise, release: resolve };
+    },
+    /** Holds the read that shows the new key, which follows the write. */
+    holdReadAfterKey: () => {
+      const { promise, reject } = Promise.withResolvers<void>();
+      releaseReadAfterKey = promise;
+      return { reached: readAfterKey.promise, fail: reject };
     },
     storedMcpApiKey: async () => {
       const { rows } = await sql.query<{ key: string | null }>(
@@ -143,6 +156,20 @@ it("shows a failed X connection and lets the person try again", async () => {
   expect(page.visited).toEqual([]);
   expect(page.logic.state.xSyncState).toBe("error");
   expect(page.logic.state.xSyncError).toBe("X is not available");
+  expect(page.failures).toEqual(["settings-connect-x"]);
+}, 30000);
+
+it("reports a failed X connection and does not show it to the next account", async () => {
+  const page = await openSettings();
+  const connect = page.logic.connectXSync();
+  await page.linkRequested;
+
+  await page.signInSecond();
+  page.linkReply.reject(new Error("X is not available"));
+  await connect;
+
+  expect(page.logic.state.xSyncError).toBeNull();
+  expect(page.failures).toEqual(["settings-connect-x"]);
 }, 30000);
 
 it("stores the new MCP key after the page closes and starts no read for it", async () => {
@@ -177,6 +204,37 @@ it("does not show the next account the new MCP key", async () => {
   await generated;
 
   expect(page.logic.state.revealedMcpApiKey).toBeNull();
+}, 30000);
+
+it("never shows the next account a key while its reads run", async () => {
+  const page = await openSettings();
+  const read = page.holdReadAfterKey();
+  const shownKeys: unknown[] = [];
+  const generated = page.logic.generateMcpApiKey();
+  await read.reached;
+  shownKeys.push(page.logic.state.revealedMcpApiKey);
+
+  await page.signInSecond();
+  shownKeys.push(page.logic.state.revealedMcpApiKey);
+  read.fail(new Error("offline"));
+  await generated;
+  shownKeys.push(page.logic.state.revealedMcpApiKey);
+
+  expect(shownKeys).toEqual([null, null, null]);
+  expect(page.logic.state.generateMcpApiKeyError).toBeNull();
+}, 30000);
+
+it("shows the new key when a read after it fails", async () => {
+  const page = await openSettings();
+  const read = page.holdReadAfterKey();
+  const generated = page.logic.generateMcpApiKey();
+  await read.reached;
+  read.fail(new Error("offline"));
+  await generated;
+
+  expect(page.logic.state.revealedMcpApiKey).toBe(await page.storedMcpApiKey());
+  expect(page.logic.state.generateMcpApiKeyError).toBe("offline");
+  expect(page.failures).toEqual(["settings-generate-mcp-key"]);
 }, 30000);
 
 it("reports an MCP key that fails after the page closes once", async () => {

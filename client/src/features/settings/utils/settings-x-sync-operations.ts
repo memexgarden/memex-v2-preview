@@ -1,5 +1,8 @@
 import { Effect } from "effect";
-import type { SettingsOperationContext } from "./settings-operation-context";
+import {
+  reportActionFailure,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import {
   X_SYNC_OAUTH_SCOPES,
   type ManageXSyncInput,
@@ -83,11 +86,12 @@ export function connectXSync(
 ): Promise<void> {
   const { bgModules, globalLogic } = ctx.deps;
   const { auth } = bgModules;
+  const userId = globalLogic.state.user?.id;
+  const isSameAccount = () => globalLogic.state.user?.id === userId;
   return ctx
     .runSettingsEffect("xSync", () =>
       Effect.gen(function* () {
-        const userId = globalLogic.state.user?.id;
-        const isSameAccount = () => globalLogic.state.user?.id === userId;
+        if (!isSameAccount()) return;
         const connectId = yield* Effect.tryPromise({
           try: () => auth.startXSyncConnect(),
           catch: (error) => error,
@@ -117,7 +121,9 @@ export function connectXSync(
           try: () => window.location.assign(url),
           catch: (error) => error,
         });
-      }),
+      }).pipe(
+        reportActionFailure(ctx, { context: "settings-connect-x", userId }),
+      ),
     )
     .catch(() => {
       // The task shows the failure in the X sync row.

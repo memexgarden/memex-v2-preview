@@ -1,11 +1,14 @@
 import { Effect, Exit } from "effect";
-import type { SettingsOperationContext } from "./settings-operation-context";
+import {
+  reportActionFailure,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { RESTORE_PURCHASE_SOURCE } from "../ui/logic-types";
 import {
   getCurrentRouteSettings,
-  loadSettingsForSettingsRoute,
-  loadSensitiveSettingHints,
+  readRouteSettings,
+  readSensitiveSettingHints,
 } from "./settings-route-operations";
 
 export async function checkInstanceAdminAccess(
@@ -241,7 +244,7 @@ export async function deleteAccount(
 export function generateMcpApiKey(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask" | "runSettingsEffect"
+    "deps" | "getState" | "setState" | "runSettingsEffect"
   >,
 ): Promise<void> {
   const userId = ctx.deps.globalLogic.state.user?.id;
@@ -255,11 +258,10 @@ export function generateMcpApiKey(
           Effect.flatMap(({ apiKey }) =>
             restore(showMcpApiKey(ctx, { apiKey, userId })),
           ),
-          Effect.tapError((error) =>
-            Effect.sync(() =>
-              reportFailedMcpApiKey(ctx.deps.bgModules.errorHandling, error),
-            ),
-          ),
+          reportActionFailure(ctx, {
+            context: "settings-generate-mcp-key",
+            userId,
+          }),
         ),
       ),
     )
@@ -268,58 +270,29 @@ export function generateMcpApiKey(
     });
 }
 
+/** The account can change during each read, so the key shows after the reads. */
 function showMcpApiKey(
-  ctx: Pick<
-    SettingsOperationContext,
-    "deps" | "getState" | "setState" | "runSettingsTask"
-  >,
+  ctx: Pick<SettingsOperationContext, "deps" | "getState" | "setState">,
   { apiKey, userId }: { apiKey: string; userId: string | undefined },
 ): Effect.Effect<void, unknown> {
-  const isSameAccount = () => ctx.deps.globalLogic.state.user?.id === userId;
+  const { globalLogic } = ctx.deps;
   return Effect.gen(function* () {
-    if (!isSameAccount()) return;
+    if (globalLogic.state.user?.id !== userId) return;
+    const hints = yield* Effect.result(readSensitiveSettingHints(ctx));
+    const settings = yield* Effect.result(readRouteSettings(ctx));
+    if (globalLogic.state.user?.id !== userId) return;
+    // The key is stored, so a failed read does not hide it.
     ctx.setState({ revealedMcpApiKey: apiKey });
-    yield* Effect.tryPromise({
-      try: () => loadSensitiveSettingHints(ctx),
-      catch: (error) => error,
-    });
-    yield* Effect.tryPromise({
-      try: () => loadSettingsForSettingsRoute(ctx),
-      catch: (error) => error,
-    });
-    if (!isSameAccount()) {
-      ctx.setState({ revealedMcpApiKey: null });
-      return;
-    }
-    yield* Effect.try({
-      try: () => {
-        const settings = getCurrentRouteSettings(ctx);
-        ctx.setState({
-          settingsForSettingsRoute: {
-            ...settings,
-            mcpServer: {
-              ...settings.mcpServer,
-              config: { ...settings.mcpServer.config, apiKey },
-            },
-          },
-        });
+    const sensitiveSettingHints = yield* Effect.fromResult(hints);
+    const settingsForSettingsRoute = yield* Effect.fromResult(settings);
+    ctx.setState({ sensitiveSettingHints, settingsForSettingsRoute });
+    const { mcpServer, ...others } = getCurrentRouteSettings(ctx);
+    ctx.setState({
+      settingsForSettingsRoute: {
+        ...others,
+        mcpServer: { ...mcpServer, config: { ...mcpServer.config, apiKey } },
       },
-      catch: (error) => error,
     });
-  });
-}
-
-function reportFailedMcpApiKey(
-  errorHandling: SettingsOperationContext["deps"]["bgModules"]["errorHandling"],
-  error: unknown,
-): void {
-  errorHandling.events.emitDetached({
-    type: "captureError",
-    error,
-    options: {
-      context: "settings-generate-mcp-key",
-      errorClass: "yellow",
-    },
   });
 }
 
