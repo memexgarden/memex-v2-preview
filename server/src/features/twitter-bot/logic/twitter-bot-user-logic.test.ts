@@ -83,17 +83,31 @@ it("updates the changed handle of a known X account and never adopts by handle",
   expect(other!.id).not.toBe(id);
 });
 
+/** Without triggers, so the delete leaves the rows that belong to the account. */
+async function changeProfileRow(sql: string, value: unknown) {
+  const client = await backend.db.connect();
+  try {
+    await client.query("begin");
+    await client.query("set local session_replication_role = replica");
+    const { rows } = await client.query<{ profile: object }>(sql, [value]);
+    await client.query("commit");
+    return rows;
+  } finally {
+    client.release(true);
+  }
+}
+
 async function takeProfileOut(xUserId: string) {
-  const { rows } = await backend.db.query<{ profile: object }>(
+  const [row] = await changeProfileRow(
     `delete from public.user_profiles where twitter_user_id = $1
      returning to_jsonb(user_profiles) as profile`,
-    [xUserId],
+    xUserId,
   );
   return () =>
-    backend.db.query(
+    changeProfileRow(
       `insert into public.user_profiles
        select * from jsonb_populate_record(null::public.user_profiles, $1)`,
-      [rows[0]!.profile],
+      row!.profile,
     );
 }
 
@@ -134,16 +148,17 @@ it("waits until the profile of the new account is visible", async () => {
     onRead: (read, putBack) => (read === 3 ? putBack() : undefined),
   });
 
-  const { id } = await result;
+  const { id, twitterHandle: handle } = await result;
+  expect(handle).toBe(author.twitterHandle);
   expect(reads()).toBe(3);
-  expect(await readXBotAccounts(backend, author.twitterUserId)).toMatchObject([
-    { id },
+  expect(await readXBotAccounts(backend, author.twitterUserId)).toEqual([
+    { id, handle, placeholder: true },
   ]);
 });
 
 it("stops the wait for the profile when its caller stops", async () => {
   const caller = new AbortController();
-  const { result, reads, putBack } = createWithLateProfile({
+  const { author, result, reads, putBack } = createWithLateProfile({
     onRead: (read) => (read === 2 ? caller.abort() : undefined),
     signal: caller.signal,
   });
@@ -151,4 +166,7 @@ it("stops the wait for the profile when its caller stops", async () => {
   await expect(result).rejects.toThrow();
   await putBack();
   expect(reads()).toBe(2);
+  expect(await readXBotAccounts(backend, author.twitterUserId)).toMatchObject([
+    { handle: author.twitterHandle, placeholder: true },
+  ]);
 });
