@@ -1,16 +1,17 @@
 import type { ReactNode } from "@/features/core/logic/react-types";
 import type { ExternalAgentLaunchPreference } from "@app/common/features/users/types";
 
-export type ExternalAgentLaunchTarget = ExternalAgentLaunchPreference;
+/** An agent with an app of its own that a request can open. */
+export interface ExternalAgentLaunchTarget {
+  provider: Exclude<ExternalAgentLaunchPreference["provider"], "openrouter">;
+  destination: ExternalAgentLaunchPreference["destination"];
+}
 
 export type AgentPluginId = "chatgpt" | "claude" | "grok";
 export interface AgentPluginLaunchContext {
   target: ExternalAgentLaunchTarget;
   window: Window | null;
 }
-
-type ExternalAgentLaunchProvider =
-  ExternalAgentLaunchPreference["provider"] | "grok";
 
 export interface AgentPluginSetupProps {
   source: "onboarding" | "dashboard-ask";
@@ -25,6 +26,8 @@ export interface AgentPluginSetupProps {
   isMobile?: boolean;
   /** Only the AI subscription sign-in, without the agent plugin (MCP) steps. */
   subscriptionOnly?: boolean;
+  /** Offers OpenRouter, which has no app of its own and runs in Memex's AI chat. */
+  onUseOpenRouter?: () => void;
   onConnected?: (
     agentPlugin: AgentPluginId,
     launchContext?: AgentPluginLaunchContext,
@@ -32,13 +35,8 @@ export interface AgentPluginSetupProps {
   onClose?: () => void;
 }
 
-export type ExternalAgentOpenTarget = {
-  provider: ExternalAgentLaunchProvider;
-  destination: ExternalAgentLaunchPreference["destination"];
-};
-
 export function buildExternalAgentLaunchUrl(params: {
-  target: ExternalAgentOpenTarget;
+  target: ExternalAgentLaunchTarget;
   prompt: string;
 }): string {
   const encodedPrompt = encodeURIComponent(params.prompt);

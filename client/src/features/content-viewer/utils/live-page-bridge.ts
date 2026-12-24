@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -97,7 +98,28 @@ export class ViewerLivePageBridge {
   }
 
   /** Resolves once the frame listens and holds the page's state. */
-  async start(): Promise<void> {
+  start(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.try({
+        try: () => this.listenToFrame(),
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () => this.parentBridge.waitUntilReady,
+        catch: (error) => error,
+      });
+      if (this.isDestroyed || this.hasDocumentLeft) {
+        return;
+      }
+      this.isFrameReady = true;
+      yield* Effect.tryPromise({
+        try: () => this.pageBridge.pushInitialState(),
+        catch: (error) => error,
+      });
+    });
+  }
+
+  private listenToFrame(): void {
     this.pageBridge.start();
     this.cleanups.push(
       this.parentBridge.transport.on(
@@ -107,12 +129,6 @@ export class ViewerLivePageBridge {
       ),
     );
     void this.parentBridge.waitUntilLeaving.then(() => this.markDocumentLeft());
-    await this.parentBridge.waitUntilReady;
-    if (this.isDestroyed || this.hasDocumentLeft) {
-      return;
-    }
-    this.isFrameReady = true;
-    await this.pageBridge.pushInitialState();
   }
 
   /**

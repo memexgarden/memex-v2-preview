@@ -1,5 +1,10 @@
 import { Effect, Result } from "effect";
-import { isAccountChangedError } from "@/features/core/utils/require-current-account";
+import {
+  AccountChangedError,
+  isAccountChangedError,
+} from "@/features/core/utils/require-current-account";
+import { trackAccount } from "@/features/core/utils/track-account";
+import type { ImportAccount } from "@/features/core/utils/import-pdf-to-library";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { bytesToDataUrl } from "@app/common/features/core/utils/blob-utils";
 import {
@@ -16,7 +21,7 @@ export type DroppedFilesUploadDeps = {
   globalLogic: Pick<
     ExtUIContextType["globalLogic"],
     "addContentEntitiesToCache"
-  >;
+  > & { state: Pick<ExtUIContextType["globalLogic"]["state"], "user"> };
   /** The events of the current inputs, read at each emit. */
   getEvents: () => Pick<ExtUIContextType["events"], "emitDetached">;
   addActiveImageUploads: (count: number) => void;
@@ -128,7 +133,10 @@ function uploadImageFile(
 
 function importPdfFile(
   deps: DroppedFilesUploadDeps,
-  file: File,
+  {
+    file,
+    ...account
+  }: { file: File; isSameAccount: () => boolean } & ImportAccount,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     const contentId = yield* call(() =>
@@ -146,19 +154,23 @@ function importPdfFile(
       const { importPdfToLibrary } = yield* call(
         () => import("@/features/core/utils/import-pdf-to-library"),
       );
-      const entity = yield* call(() =>
-        importPdfToLibrary({
-          localFile: file,
-          pageInteractions: deps.bgModules.pageInteractions,
-          onMetadataExtracted: (metadata) => {
-            deps.getEvents().emitDetached({
-              type: "dashboardPdfImportMetadataReady",
-              tempId,
-              metadata,
-            });
-          },
-        }),
-      );
+      const entity = yield* importPdfToLibrary({
+        localFile: file,
+        pageInteractions: deps.bgModules.pageInteractions,
+        ...account,
+        onMetadataExtracted: (metadata) => {
+          if (!account.isSameAccount()) return;
+          deps.getEvents().emitDetached({
+            type: "dashboardPdfImportMetadataReady",
+            tempId,
+            metadata,
+          });
+        },
+      });
+      // The next account does not get the PDF of the previous one.
+      if (!account.isSameAccount()) {
+        return yield* Effect.fail(new AccountChangedError());
+      }
       yield* attempt(() => {
         deps.getEvents().emitDetached({
           type: "dashboardPdfImportCompleted",
@@ -168,6 +180,10 @@ function importPdfFile(
         deps.globalLogic.addContentEntitiesToCache([entity]);
       });
     }).pipe(
+      // The card ends also for another account, but without the failure.
+      Effect.mapError((error) =>
+        account.isSameAccount() ? error : new AccountChangedError(),
+      ),
       Effect.tapError((error) =>
         Effect.sync(() =>
           deps.getEvents().emitDetached({
@@ -197,6 +213,8 @@ export function uploadDashboardDroppedFiles(
   });
   const pdfs =
     expectedUserId === undefined ? dropFiles.filter(isSupportedPdfFile) : [];
+  const userId = deps.globalLogic.state.user?.id;
+  const isSameAccount = trackAccount(() => deps.globalLogic.state);
   const showResult = (errorCategory: "red" | "green", message: string) =>
     deps
       .getEvents()
@@ -220,7 +238,15 @@ export function uploadDashboardDroppedFiles(
     const [imageErrors, pdfErrors] = yield* Effect.all(
       [
         collectErrors(images.map((image) => uploadImageFile(deps, image))),
-        collectErrors(pdfs.map((file) => importPdfFile(deps, file))),
+        collectErrors(
+          pdfs.map((file) =>
+            importPdfFile(deps, {
+              file,
+              expectedUserId: userId,
+              isSameAccount,
+            }),
+          ),
+        ),
       ],
       { concurrency: "unbounded" },
     ).pipe(
@@ -228,6 +254,11 @@ export function uploadDashboardDroppedFiles(
         Effect.sync(() => deps.removeActiveImageUploads(images.length)),
       ),
     );
+    const accountChange = imageErrors.find(isAccountChangedError);
+    if (!isSameAccount()) {
+      if (accountChange) return yield* Effect.fail(accountChange);
+      return;
+    }
     const failures = [
       ...imageErrors.filter((error) => !isAccountChangedError(error)),
       ...pdfErrors,
@@ -242,7 +273,6 @@ export function uploadDashboardDroppedFiles(
           : `Failed to import ${failures.length} dropped files. First error: ${firstMessage}`,
       );
     }
-    const accountChange = imageErrors.find(isAccountChangedError);
     if (accountChange) return yield* Effect.fail(accountChange);
     if (failures.length === 0 && pdfs.length > 0) {
       showResult(

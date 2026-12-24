@@ -152,6 +152,7 @@ export interface SearchLogicState {
   isShareModalOpen: boolean;
   isExternalAgentConnectionGateOpen: boolean;
   externalAgentConnectionGateProvider: AgentPluginId | null;
+  isOpenRouterOfferedInAgentSetup: boolean;
   isExternalAgentConnectionGateSubscriptionConnected: boolean;
   shareCreationState: TaskState;
   shareUrl?: string;

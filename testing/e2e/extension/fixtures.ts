@@ -13,6 +13,8 @@ import { expect } from "e2e";
 import { Pool } from "pg";
 import { evidenceFixture, type Evidence } from "../evidence.ts";
 import { ExtensionHarness } from "./helpers.ts";
+import { RestartedBrowser } from "./restarted-browser.ts";
+import { SecondServer } from "./second-server.ts";
 import { ExtensionSignInPageObject } from "../page-objects/extension-sign-in-page-object.ts";
 import {
   resolveExtensionNamespace,
@@ -29,6 +31,11 @@ import type { ExtensionDatabase, ExtensionTestUser } from "./fixture-types.ts";
 
 export type { ExtensionDatabase, ExtensionTestUser };
 export { createCitedPageChatThreadAsAccount } from "./fixtures-cited-chat.ts";
+export {
+  connectSecondServer,
+  signInOnSecondServer,
+  waitForExtensionAccount,
+} from "./second-server-setup.ts";
 
 /**
  * Brings a new account past onboarding so it lands on the dashboard.
@@ -406,6 +413,8 @@ export const test = base.extend<
     extension: ExtensionHarness;
     signedInExtension: ExtensionTestUser;
     evidence: Evidence;
+    secondServer: SecondServer;
+    restartBrowser: () => Promise<RestartedBrowser>;
   },
   {
     extensionNamespace: ExtensionNamespace;
@@ -456,6 +465,26 @@ export const test = base.extend<
     },
     { scope: "worker" },
   ],
+  secondServer: async ({ extensionNamespace }, use) => {
+    const server = await SecondServer.start(extensionNamespace.serverOrigin);
+    try {
+      await use(server);
+    } finally {
+      await server.close();
+    }
+  },
+  restartBrowser: async ({ extensionNamespace }, use) => {
+    const started: RestartedBrowser[] = [];
+    try {
+      await use(async () => {
+        const restarted = await RestartedBrowser.start(extensionNamespace);
+        started.push(restarted);
+        return restarted;
+      });
+    } finally {
+      for (const restarted of started) await restarted.close();
+    }
+  },
   extension: async ({ extensionNamespace }, use) => {
     await use(new ExtensionHarness(extensionNamespace));
   },

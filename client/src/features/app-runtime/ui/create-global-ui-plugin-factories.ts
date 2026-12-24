@@ -167,6 +167,7 @@ export function createGlobalUIPluginFactories(
         },
         isExtensionContextInvalid: () => getHost().checkExtensionValidity(),
       }),
+    highlightSaves: () => new KeyedSavesPlugin({ services: deps.services }),
     onboarding: () => {
       const saves = new KeyedSavesPlugin({ services: deps.services });
       return new OnboardingGlobalPlugin({

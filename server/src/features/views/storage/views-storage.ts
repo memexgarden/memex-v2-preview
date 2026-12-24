@@ -34,48 +34,51 @@ function chunkArray<T>(items: readonly T[], size: number): T[][] {
 export class ViewsStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
-  async listCurrentRelevanceClassifications(params: {
+  listCurrentRelevanceClassifications(params: {
     userId: string;
     viewId: string;
     aiFilterId: string;
     revision: number;
     contentEntityIds: string[];
-  }): Promise<Map<string, ViewRelevanceClassification>> {
-    const result = new Map<string, ViewRelevanceClassification>();
-    for (const ids of chunkArray(
-      [...new Set(params.contentEntityIds)],
-      VIEW_QUERY_CHUNK_SIZE,
-    )) {
-      if (ids.length === 0) continue;
-      const { data, error } = await this.deps.db
-        .from("view_ai_filter_classifications")
-        .select(
-          "content_entity_id, relevance_score, explanation, classified_at",
-        )
-        .eq("user_id", params.userId)
-        .eq("view_id", params.viewId)
-        .eq("ai_filter_id", params.aiFilterId)
-        .eq("classification_revision", params.revision)
-        .in("content_entity_id", ids);
-      if (error) throw error;
-      for (const row of data ?? []) {
-        const score = row.relevance_score;
-        result.set(row.content_entity_id, {
-          contentEntityId: row.content_entity_id,
-          relevanceScore:
-            score === 1 ||
-            score === 2 ||
-            score === 3 ||
-            score === 4 ||
-            score === 5
-              ? score
-              : null,
-          explanation: row.explanation,
-          classifiedAt: row.classified_at,
-        });
+  }): Effect.Effect<Map<string, ViewRelevanceClassification>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const result = new Map<string, ViewRelevanceClassification>();
+      for (const ids of chunkArray(
+        [...new Set(params.contentEntityIds)],
+        VIEW_QUERY_CHUNK_SIZE,
+      )) {
+        const rows = yield* readPostgrestEffect((signal) =>
+          this.deps.db
+            .from("view_ai_filter_classifications")
+            .select(
+              "content_entity_id, relevance_score, explanation, classified_at",
+            )
+            .eq("user_id", params.userId)
+            .eq("view_id", params.viewId)
+            .eq("ai_filter_id", params.aiFilterId)
+            .eq("classification_revision", params.revision)
+            .in("content_entity_id", ids)
+            .abortSignal(signal),
+        );
+        for (const row of rows ?? []) {
+          const score = row.relevance_score;
+          result.set(row.content_entity_id, {
+            contentEntityId: row.content_entity_id,
+            relevanceScore:
+              score === 1 ||
+              score === 2 ||
+              score === 3 ||
+              score === 4 ||
+              score === 5
+                ? score
+                : null,
+            explanation: row.explanation,
+            classifiedAt: row.classified_at,
+          });
+        }
       }
-    }
-    return result;
+      return result;
+    });
   }
 
   private async getUserLibraryIdForContentEntity(params: {
@@ -212,14 +215,16 @@ export class ViewsStorage {
     return new Set((data ?? []).map((row) => row.auto_tagging_rule_id));
   }
 
-  async listAiFilterTagIds(userId: string): Promise<Set<string>> {
-    const { data, error } = await this.deps.db
-      .from("view_ai_filter_artifacts")
-      .select("tag_id")
-      .eq("user_id", userId);
-
-    if (error) throw error;
-    return new Set((data ?? []).map((row) => row.tag_id));
+  listAiFilterTagIds(userId: string): Effect.Effect<Set<string>, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("view_ai_filter_artifacts")
+        .select("tag_id")
+        .eq("user_id", userId)
+        .abortSignal(signal),
+    ).pipe(
+      Effect.map((rows) => new Set((rows ?? []).map((row) => row.tag_id))),
+    );
   }
 
   listGrantedViewResources(userId: string): Effect.Effect<

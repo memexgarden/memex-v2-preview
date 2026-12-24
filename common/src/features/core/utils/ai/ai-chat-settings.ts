@@ -90,7 +90,8 @@ export function normalizeExternalAgentLaunchPreference(
   if (
     (record?.provider === "codex" ||
       record?.provider === "claude" ||
-      record?.provider === "grok") &&
+      record?.provider === "grok" ||
+      record?.provider === "openrouter") &&
     (record.destination === "web" || record.destination === "desktop")
   ) {
     return {

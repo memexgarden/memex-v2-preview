@@ -1,8 +1,6 @@
-import { Effect, Exit } from "effect";
-import {
-  KeyedSavesPlugin,
-  PAGE_SAVE_SKIPPED,
-} from "@/features/core/logic/keyed-saves-plugin";
+import { Cause, Effect, Result } from "effect";
+import { TaskExitError } from "@app/common/features/core/logic/logic-task";
+import { PAGE_SAVE_SKIPPED } from "@/features/core/logic/keyed-saves-plugin";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type {
   PdfRendererContext,
@@ -10,7 +8,8 @@ import type {
 } from "./pdf-renderer-types";
 
 type SelectorWrites = {
-  queue: KeyedSavesPlugin;
+  /** The key of the queue. It stays when the user loads. */
+  queueKey: string;
   /** The account and the selector. */
   key: string;
   /** The number of writes that run or wait. */
@@ -20,8 +19,6 @@ type SelectorWrites = {
   stored: PersistedEmbedPdfSelector | null;
   /** Whether a save of the annotation replaced the stored selector. */
   rebuilt: boolean;
-  /** Whether the last write failed or was skipped. */
-  hasFailed: boolean;
 };
 
 type SelectorWriteTurn = {
@@ -31,6 +28,24 @@ type SelectorWriteTurn = {
   isNewest(): boolean;
 };
 
+/**
+ * The failure that the caller of a write gets. The queue logs a defect, so the
+ * caller gets it in the form that says so.
+ */
+function failForCaller(cause: Cause.Cause<unknown>) {
+  const defect = Cause.findDefect(cause);
+  return Result.isSuccess(Cause.findError(cause)) || Result.isFailure(defect)
+    ? Effect.failCause(cause)
+    : Effect.fail(
+        new TaskExitError({
+          kind: "defect",
+          error: defect.success,
+          message: "An unexpected error occurred",
+          reported: true,
+        }),
+      );
+}
+
 // The app owns the writes, because a write can run longer than its viewer.
 const writesByApp = new WeakMap<object, Map<string, SelectorWrites>>();
 
@@ -38,14 +53,19 @@ const writesByApp = new WeakMap<object, Map<string, SelectorWrites>>();
  * Runs the writes of one selector in the order of the reader's actions. A
  * write that waits does not run for another account.
  *
- * As in `KeyedSavesPlugin`, a write that waits behind a failed write does not
- * run, and its caller gets a failure. It was made from what the reader saw,
- * so it can have the values of the failed write, or change a selector that
- * was never stored. Only a write with `runsAfterFailure` still runs.
+ * `KeyedSavesPlugin` of the app is the queue. A write that waits behind a
+ * failed write does not run, and its caller gets a failure. It was made from
+ * what the reader saw, so it can have the values of the failed write, or
+ * change a selector that was never stored. Only a write with
+ * `runsAfterFailure` still runs.
  */
 export function submitSelectorWrite<A>(params: {
   globalLogic: {
     state: Pick<PdfRendererContext["globalLogic"]["state"], "user">;
+    plugins: Pick<
+      PdfRendererContext["globalLogic"]["plugins"],
+      "highlightSaves"
+    >;
   };
   selectorId: string;
   /** The account of the reader's action. */
@@ -72,13 +92,12 @@ export function submitSelectorWrite<A>(params: {
     // The writes from before the user loaded are writes of this user.
     const writes: SelectorWrites = bySelector.get(key) ??
       bySelector.get(keyOf()) ?? {
-        queue: new KeyedSavesPlugin(),
+        queueKey: key,
         key,
         open: 0,
         lastTurn: 0,
         stored: params.stored ?? null,
         rebuilt: false,
-        hasFailed: false,
       };
     bySelector.delete(writes.key);
     writes.key = key;
@@ -89,37 +108,50 @@ export function submitSelectorWrite<A>(params: {
     // The user can still load when the write is submitted.
     const isSameAccount = () =>
       userId === undefined || globalLogic.state.user?.id === userId;
+    const undo = Effect.sync(() => {
+      if (isSameAccount()) params.undo?.(writes.stored);
+    });
+    let hasStarted = false;
+    let result: Effect.Effect<A, unknown> | null = null;
     const write = Effect.suspend(() => {
+      hasStarted = true;
       if (!isSameAccount()) return Effect.fail(new AccountChangedError());
-      if (writes.hasFailed && !params.runsAfterFailure) {
-        return Effect.fail(new Error(PAGE_SAVE_SKIPPED));
-      }
       return params.write({
         writes,
         isSameAccount,
         isNewest: () => writes.lastTurn === turn,
       });
     }).pipe(
-      Effect.tapError(() =>
+      Effect.tapCause(() => undo),
+      Effect.tap((value) =>
         Effect.sync(() => {
-          if (isSameAccount()) params.undo?.(writes.stored);
+          result = Effect.succeed(value);
         }),
       ),
-    );
-    // The queue skips each save after a failed one, also a delete. So it gets
-    // no failure, and `hasFailed` decides what is skipped.
-    let result: Exit.Exit<A, unknown> = Exit.interrupt();
-    return Effect.promise(() =>
-      writes.queue.save(params.selectorId, () =>
-        Effect.exit(write).pipe(
-          Effect.map((exit) => {
-            result = exit;
-            writes.hasFailed = Exit.isFailure(exit);
-          }),
-        ),
+      Effect.tapCause((cause) =>
+        Effect.sync(() => {
+          result = failForCaller(cause);
+        }),
       ),
-    ).pipe(
-      Effect.flatMap(() => result),
+      Effect.asVoid,
+    );
+    const save = Effect.promise(() =>
+      globalLogic.plugins.highlightSaves.save(writes.queueKey, () => write),
+    );
+    return Effect.gen(function* () {
+      // The queue skips each write behind a failed one, also a delete. A
+      // delete sends only the ID, so it asks again until the queue starts it.
+      yield* Effect.repeat(save, {
+        while: () => params.runsAfterFailure === true && !hasStarted,
+      });
+      if (result) return yield* result;
+      yield* undo;
+      return yield* Effect.fail(
+        isSameAccount()
+          ? new Error(PAGE_SAVE_SKIPPED)
+          : new AccountChangedError(),
+      );
+    }).pipe(
       Effect.ensuring(
         Effect.sync(() => {
           writes.open -= 1;
