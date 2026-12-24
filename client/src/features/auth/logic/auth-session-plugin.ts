@@ -10,6 +10,7 @@ export class AuthSessionPlugin extends LogicPlugin<
 > {
   private account = new AbortController();
   private readonly profileReads = new Map<string | null, AbortController>();
+  private signOut = new AbortController();
   private currentAuthUser: AuthUser | null | undefined = undefined;
   private isInitialReadCompleted = false;
   private linkRun: Promise<void> | null = null;
@@ -24,6 +25,17 @@ export class AuthSessionPlugin extends LogicPlugin<
 
   get accountSignal(): AbortSignal {
     return this.account.signal;
+  }
+
+  /** Aborts at the next request to sign out; cleanup does not abort it. */
+  get signOutSignal(): AbortSignal {
+    return this.signOut.signal;
+  }
+
+  /** Ends the sign-ins that run now. A later sign-in gets a new signal. */
+  startSignOut(): void {
+    this.signOut.abort();
+    this.signOut = new AbortController();
   }
 
   /**
