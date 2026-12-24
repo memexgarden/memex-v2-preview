@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import capture from "./__fixtures__/shared-catalogs-capture.json" with { type: "json" };
 import { ModelCatalogRefreshLogic } from "./model-catalog-refresh-logic";
+import { Effect } from "effect";
 
 const { openRouterModel, aiIqCatalog } = capture;
 
@@ -27,7 +28,7 @@ it("lists an account's models without the shared catalogs, and prices them after
   let isFilled = false;
   const logic = new ModelCatalogRefreshLogic({
     storage: {
-      aiRuntime: { getConnection: async () => connection },
+      aiRuntime: { getConnection: () => Effect.succeed(connection) },
       providerModelCatalog: {
         listPriceRows: async () =>
           isFilled

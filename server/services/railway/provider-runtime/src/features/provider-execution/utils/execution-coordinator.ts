@@ -1,16 +1,13 @@
 import { Effect, type Scope } from "effect";
 import { parseAiExecutionSourceEffectsProtocolVersion } from "../../core/utils/common-runtime-values";
+import { attempt } from "../../core/utils/attempt";
 import type {
   AiExecution,
   AiExecutionApprovalDecision,
   AiExecutionRequest,
   AiRuntimeConnection,
 } from "../../core/types";
-import {
-  forkInRuntimeScope,
-  runRuntimeEffect,
-  sleepUnrefEffect,
-} from "../../core/utils/runtime-scope";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import {
   runExecutionAttempt,
   type ExecutionAttemptControl,
@@ -34,6 +31,7 @@ import {
   persistInitialChatOnce,
 } from "./persist-initial-chat";
 import type { ChatIndexingServiceInterface } from "../services/types";
+import { ExecutionWatcher } from "./execution-watcher";
 import {
   ExecutionScopeRegistry,
   type AdmittedExecution,
@@ -46,6 +44,7 @@ type ExecutionCoordinatorStorage = ExecutionAttemptDeps["storage"] &
     AiRuntimeStorageInterface,
     | "decideApproval"
     | "getAuthorizedConnectionOwners"
+    | "listCancelledExecutions"
     | "getConnection"
     | "getExecution"
     | "getExecutionIfExists"
@@ -53,8 +52,17 @@ type ExecutionCoordinatorStorage = ExecutionAttemptDeps["storage"] &
     | "updateExecution"
   >;
 
-const MAX_FAILED_CONNECTION_CHECKS = 5;
 const STOP_GRACE_PERIOD_MS = 5_000;
+const STOPPABLE_STATUSES: AiExecution["status"][] = [
+  "queued",
+  "starting",
+  "running",
+  "waiting_for_input",
+  "waiting_for_approval",
+  "waiting_for_authentication",
+  "waiting_for_quota",
+  "checkpointing",
+];
 
 export class ExecutionCoordinator {
   private readonly active = new Map<string, ActiveExecution>();
@@ -67,8 +75,7 @@ export class ExecutionCoordinator {
   private readonly runStops = new Map<string, AbortController>();
   private readonly conversationAdmissions = new Map<string, Promise<void>>();
   private readonly scopes: ExecutionScopeRegistry;
-  private connectionWatcherActive = false;
-  private failedConnectionChecks = 0;
+  private readonly watcher: ExecutionWatcher;
   private stopping = false;
 
   constructor(
@@ -87,6 +94,11 @@ export class ExecutionCoordinator {
     processScope?: Scope.Scope,
   ) {
     this.scopes = new ExecutionScopeRegistry(processScope);
+    this.watcher = new ExecutionWatcher({
+      storage,
+      scopes: this.scopes,
+      stop: (executionId) => this.stop(executionId),
+    });
   }
 
   hasActiveExecutions(): boolean {
@@ -103,9 +115,8 @@ export class ExecutionCoordinator {
   ): Promise<AiExecution> {
     return this.createForTask(userId, request.taskKind, async () => ({
       request,
-      connection: await this.storage.getConnection(
-        userId,
-        request.connectionId,
+      connection: await runRuntimeEffect(
+        this.storage.getConnection(userId, request.connectionId),
       ),
     }));
   }
@@ -140,10 +151,12 @@ export class ExecutionCoordinator {
       typeof threadId === "string" ? threadId : undefined,
       async () => {
         if (request.conversationRestart) {
-          const existing = await this.storage.getExecutionIfExists(
-            userId,
-            request.executionId,
-            connection.capabilities,
+          const existing = await runRuntimeEffect(
+            this.storage.getExecutionIfExists(
+              userId,
+              request.executionId,
+              connection.capabilities,
+            ),
           );
           if (existing) {
             assertRestartRequestMatches(existing, request);
@@ -197,10 +210,12 @@ export class ExecutionCoordinator {
     acquireCapacity: () => () => void,
   ): Effect.Effect<AiExecution, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const admitted = yield* Effect.tryPromise({
-        try: () => this.admit(userId, request, connection, acquireCapacity),
-        catch: (error) => error,
-      });
+      const admitted = yield* this.admit(
+        userId,
+        request,
+        connection,
+        acquireCapacity,
+      );
       if ("existing" in admitted) return admitted.existing;
       const { execution, session, previousRun, releaseCapacity } = admitted;
       const persistInitialChat = yield* persistInitialChatOnce(
@@ -222,62 +237,67 @@ export class ExecutionCoordinator {
         releaseCapacity,
         runEffect: (admission) => this.runEffect(admission, persistInitialChat),
       });
-      this.watchConnections();
+      this.watcher.start();
       return execution;
     });
   }
 
-  private async admit(
+  private admit(
     userId: string,
     request: AiExecutionRequest,
     connection: AiRuntimeConnection,
     acquireCapacity: () => () => void,
-  ) {
-    const executionRequest: AiExecutionRequest = {
-      ...request,
-      sourceEffectsProtocolVersion:
-        parseAiExecutionSourceEffectsProtocolVersion(
-          request.sourceEffectsProtocolVersion,
-        ),
-    };
-    if (
-      connection.userId !== userId ||
-      connection.id !== executionRequest.connectionId
-    ) {
-      throw new Error("Execution credential account mismatch");
-    }
-    if (connection.status !== "connected") {
-      throw new Error("Runtime connection requires authentication");
-    }
-    const control = {
-      isStopping: () => this.stopping || this.scopes.isClosed(),
-      cancelActiveExecutions: (owner: string, threadId: string) =>
-        runRuntimeEffect(
-          this.cancelActiveExecutionsForRestart(owner, threadId),
-        ),
-      acquireCapacity,
-    };
-    const restart = executionRequest.conversationRestart;
-    return restart
-      ? admitConversationRestart(
-          { ...control, storage: this.storage, stateHomes: this.stateHomes },
-          { userId, connection, request: executionRequest, restart },
-        )
-      : admitExecution(
-          {
-            ...control,
-            storage: this.storage,
-            getSessionRun: (sessionId) => this.scopes.getSessionRun(sessionId),
-          },
-          { userId, connection, request: executionRequest },
+  ): ReturnType<typeof admitConversationRestart> {
+    return Effect.suspend(() => {
+      const executionRequest: AiExecutionRequest = {
+        ...request,
+        sourceEffectsProtocolVersion:
+          parseAiExecutionSourceEffectsProtocolVersion(
+            request.sourceEffectsProtocolVersion,
+          ),
+      };
+      if (
+        connection.userId !== userId ||
+        connection.id !== executionRequest.connectionId
+      ) {
+        return Effect.fail(new Error("Execution credential account mismatch"));
+      }
+      if (connection.status !== "connected") {
+        return Effect.fail(
+          new Error("Runtime connection requires authentication"),
         );
+      }
+      const control = {
+        isStopping: () => this.stopping || this.scopes.isClosed(),
+        cancelActiveExecutions: (owner: string, threadId: string) =>
+          this.cancelActiveExecutionsForRestart(owner, threadId),
+        acquireCapacity,
+      };
+      const restart = executionRequest.conversationRestart;
+      return restart
+        ? admitConversationRestart(
+            { ...control, storage: this.storage, stateHomes: this.stateHomes },
+            { userId, connection, request: executionRequest, restart },
+          )
+        : admitExecution(
+            {
+              ...control,
+              storage: this.storage,
+              getSessionRun: (sessionId) =>
+                this.scopes.getSessionRun(sessionId),
+            },
+            { userId, connection, request: executionRequest },
+          );
+    });
   }
 
   shutdown(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       this.stopping = true;
       this.credentials.shutdown();
-      for (const stop of this.runStops.values()) stop.abort();
+      for (const stop of this.runStops.values()) {
+        stop.abort(new Error("Provider runtime is shutting down"));
+      }
       for (const active of this.active.values()) active.process.cancel();
       yield* this.scopes.awaitAllRunning();
       yield* Effect.promise(() => this.chatIndexing.settled());
@@ -296,82 +316,11 @@ export class ExecutionCoordinator {
     }
   }
 
-  // Disconnect can be committed by another replica while a CLI is silent.
-  // Keep at most one batched check in flight, only while runs are admitted.
-  private watchConnections(): void {
-    if (this.connectionWatcherActive || this.scopes.isClosed()) return;
-    if (!this.scopes.admittedCount()) {
-      this.failedConnectionChecks = 0;
-      return;
-    }
-    this.connectionWatcherActive = true;
-    const loop = Effect.gen({ self: this }, function* () {
-      while (this.scopes.admittedCount() > 0 && !this.scopes.isClosed()) {
-        yield* sleepUnrefEffect(1_000);
-        const admitted = this.scopes.admittedValues();
-        if (!admitted.length) break;
-        const result = yield* Effect.result(
-          Effect.tryPromise({
-            try: () => this.verifyConnections(admitted),
-            catch: (error) => error,
-          }),
-        );
-        if (result._tag === "Success") {
-          this.failedConnectionChecks = 0;
-        } else {
-          // One slow database response must not end every running task.
-          this.failedConnectionChecks += 1;
-          if (this.failedConnectionChecks >= MAX_FAILED_CONNECTION_CHECKS) {
-            for (const { authority } of admitted) {
-              authority.abort(result.failure);
-            }
-          }
-        }
-      }
-    }).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          this.connectionWatcherActive = false;
-          if (!this.scopes.admittedCount()) {
-            this.failedConnectionChecks = 0;
-          } else if (!this.scopes.isClosed()) {
-            this.watchConnections();
-          }
-        }),
-      ),
-    );
-    forkInRuntimeScope(this.scopes.coordinatorScope, loop);
-  }
-
-  private async verifyConnections(
-    admitted: AdmittedExecution[],
-  ): Promise<void> {
-    const ids = new Set(
-      admitted.map(({ execution }) => execution.connectionId),
-    );
-    if (!ids.size) return;
-    let owners: Map<string, string>;
-    try {
-      owners = await this.storage.getAuthorizedConnectionOwners([...ids]);
-    } catch (error) {
-      console.error("Provider connection authorization check failed", {
-        connectionCount: ids.size,
-        errorType: error instanceof Error ? error.name : typeof error,
-      });
-      throw new Error("Could not verify provider connection");
-    }
-    for (const { execution, authority } of admitted) {
-      if (owners.get(execution.connectionId) !== execution.userId) {
-        authority.abort(new ConnectionRevokedError());
-      }
-    }
-  }
-
   private async verifyActiveConnection(active: ActiveExecution): Promise<void> {
     const admission = this.scopes.getExecution(active.execution.id);
     if (!admission) throw new Error("Active execution not found");
     try {
-      await this.verifyConnections([admission]);
+      await runRuntimeEffect(this.watcher.verifyConnections([admission]));
     } catch (error) {
       admission.authority.abort(error);
     }
@@ -408,7 +357,7 @@ export class ExecutionCoordinator {
 
   private requestStop(executionId: string): void {
     this.pendingCancellations.add(executionId);
-    this.runStops.get(executionId)?.abort();
+    this.runStops.get(executionId)?.abort(new Error("Execution cancelled"));
   }
 
   private dispatchStopToActive(
@@ -447,17 +396,21 @@ export class ExecutionCoordinator {
     if (!active || active.execution.userId !== userId) {
       throw new Error("Active execution not found");
     }
-    await this.storage.decideApproval({
-      executionId,
-      userId,
-      decision,
-    });
-    await this.storage.updateExecution({
-      userId,
-      executionId,
-      status: "running",
-      expectedStatuses: ["waiting_for_approval", "running"],
-    });
+    await runRuntimeEffect(
+      this.storage.decideApproval({
+        executionId,
+        userId,
+        decision,
+      }),
+    );
+    await runRuntimeEffect(
+      this.storage.updateExecution({
+        userId,
+        executionId,
+        status: "running",
+        expectedStatuses: ["waiting_for_approval", "running"],
+      }),
+    );
     await this.events.append({
       execution: active.execution,
       payload: { type: "approval_decided", decision },
@@ -470,35 +423,48 @@ export class ExecutionCoordinator {
     active.process.write(active.protocol.encodeApproval(decision));
   }
 
+  /**
+   * Stops a run of this process. For another run, this saves the Stop: its
+   * own replica finds it, and a run whose replica is gone ends with it.
+   */
   cancel(userId: string, executionId: string): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      if (!this.active.has(executionId)) {
-        const admitted = this.scopes.getExecution(executionId);
-        if (admitted && admitted.execution.userId !== userId) {
-          return yield* Effect.fail(new Error("Active execution not found"));
+      const isOwn = () => {
+        const run =
+          this.active.get(executionId) ?? this.scopes.getExecution(executionId);
+        if (run && run.execution.userId !== userId) {
+          throw new Error("Active execution not found");
         }
+        return Boolean(run);
+      };
+      if (!this.active.has(executionId)) {
+        yield* attempt(isOwn);
         const execution = yield* this.storage.getExecution(userId, executionId);
-        if (
-          [
-            "completed",
-            "failed",
-            "cancelled",
-            "interrupted",
-            "outcome_unknown",
-          ].includes(execution.status)
-        ) {
+        if (!STOPPABLE_STATUSES.includes(execution.status)) {
           return yield* Effect.fail(new Error("Execution is already terminal"));
         }
       }
-      // The provider can start during the read above.
-      const active = this.active.get(executionId);
-      if (active && active.execution.userId !== userId) {
-        return yield* Effect.fail(new Error("Active execution not found"));
-      }
-      this.requestStop(executionId);
-      // A successful provider result can still complete during the cancellation grace period.
-      if (active) this.dispatchStopToActive(active, false);
+      // The run can start here during the read above.
+      if (yield* attempt(isOwn)) return this.stop(executionId);
+      yield* this.storage.updateExecution({
+        userId,
+        executionId,
+        status: "cancelled",
+        error: {
+          code: "cancelled",
+          message: "Execution cancelled",
+          retryable: false,
+        },
+        expectedStatuses: STOPPABLE_STATUSES,
+      });
     });
+  }
+
+  private stop(executionId: string): void {
+    this.requestStop(executionId);
+    // A successful provider result can still complete during the cancellation grace period.
+    const active = this.active.get(executionId);
+    if (active) this.dispatchStopToActive(active, false);
   }
 
   async steer(
@@ -548,7 +514,8 @@ export class ExecutionCoordinator {
       isCancellationPending: () => this.pendingCancellations.has(execution.id),
       dispatchPendingStop: (active) => this.dispatchStopToActive(active, true),
       isStopping: () => this.stopping,
-      verifyConnection: () => this.verifyConnections([admission]),
+      verifyConnection: () => this.watcher.verifyConnections([admission]),
+      findStop: () => this.watcher.findStops([admission]),
       onProviderStarted: (active) => this.active.set(execution.id, active),
       onAttemptEnded: ({ retrying }) => {
         const active = this.active.get(execution.id);
@@ -578,6 +545,7 @@ export class ExecutionCoordinator {
                 session,
                 persistInitialChat,
                 signal,
+                stopSignal,
               }),
           },
           { execution, signal, stopSignal },

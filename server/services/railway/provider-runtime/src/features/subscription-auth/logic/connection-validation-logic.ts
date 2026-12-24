@@ -1,9 +1,13 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AiRuntimeConnection, AiRuntimeProvider } from "../../core/types";
-import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import type {
+  AiRuntimeConnectionCredential,
+  AiRuntimeStorageInterface,
+} from "../../provider-state/types";
 import type { SubscriptionCredentialOwner } from "../types";
 import type { SubscriptionConnectionValidationServiceInterface } from "../services/types";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 interface ConnectionValidationLogicDeps {
   storage: Pick<
@@ -32,9 +36,8 @@ export class ConnectionValidationLogic extends Logic<
     userId: string,
     connectionId: string,
   ): Promise<AiRuntimeConnection> {
-    const stored = await this.deps.storage.getConnectionCredential(
-      userId,
-      connectionId,
+    const stored = await runRuntimeEffect(
+      this.deps.storage.getConnectionCredential(userId, connectionId),
     );
     const connection = await this.validateStored(userId, connectionId, stored);
     if (
@@ -48,11 +51,7 @@ export class ConnectionValidationLogic extends Logic<
   private async validateStored(
     userId: string,
     connectionId: string,
-    stored: Awaited<
-      ReturnType<
-        ConnectionValidationLogicDeps["storage"]["getConnectionCredential"]
-      >
-    >,
+    stored: AiRuntimeConnectionCredential,
   ): Promise<AiRuntimeConnection> {
     const { provider, authMode } = stored.connection;
     if (
@@ -83,7 +82,9 @@ export class ConnectionValidationLogic extends Logic<
       } finally {
         await lease.close();
       }
-      return this.deps.storage.getConnection(userId, connectionId);
+      return runRuntimeEffect(
+        this.deps.storage.getConnection(userId, connectionId),
+      );
     }
 
     try {
@@ -101,21 +102,25 @@ export class ConnectionValidationLogic extends Logic<
           error instanceof Error ? error.message : "",
         )
       ) {
-        await this.deps.storage.setConnectionValidation({
-          userId,
-          connectionId,
-          credentialIv: stored.credentialIv,
-          valid: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        await runRuntimeEffect(
+          this.deps.storage.setConnectionValidation({
+            userId,
+            connectionId,
+            credentialIv: stored.credentialIv,
+            valid: false,
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
       }
       throw error;
     }
-    return this.deps.storage.setConnectionValidation({
-      userId,
-      connectionId,
-      credentialIv: stored.credentialIv,
-      valid: true,
-    });
+    return runRuntimeEffect(
+      this.deps.storage.setConnectionValidation({
+        userId,
+        connectionId,
+        credentialIv: stored.credentialIv,
+        valid: true,
+      }),
+    );
   }
 }

@@ -245,29 +245,21 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
     return Effect.gen({ self: this }, function* () {
       const { execution, payload, providerEventId } = event;
       if (payload.type === "approval_requested") {
-        yield* Effect.tryPromise({
-          try: () =>
-            this.storage.createApproval({
-              execution,
-              sessionGeneration: execution.request.expectedStateGeneration ?? 0,
-              approval: payload.approval,
-            }),
-          catch: (error) => error,
+        yield* this.storage.createApproval({
+          execution,
+          sessionGeneration: execution.request.expectedStateGeneration ?? 0,
+          approval: payload.approval,
         });
       } else if (payload.type === "artifact_created") {
-        yield* Effect.tryPromise({
-          try: () =>
-            this.storage.createArtifact({
-              execution,
-              artifact: payload.artifact,
-            }),
-          catch: (error) => error,
+        yield* this.storage.createArtifact({
+          execution,
+          artifact: payload.artifact,
         });
       }
-      return yield* Effect.tryPromise({
-        try: () =>
-          this.storage.appendEvent({ execution, payload, providerEventId }),
-        catch: (error) => error,
+      return yield* this.storage.appendEvent({
+        execution,
+        payload,
+        providerEventId,
       });
     });
   }

@@ -264,14 +264,16 @@ export class SubscriptionAuthCoordinator {
         await runRuntimeEffect(captureMuseCredential(credential, nativeHome));
         const current = this.beginCredentialSave(ceremony.id);
         if (!current) return;
-        const connection = await this.storage.createConnection({
-          userId: ceremony.userId,
-          provider: "muse",
-          authMode: "subscription",
-          displayName,
-          credential,
-          capabilities: this.capabilities.muse,
-        });
+        const connection = await runRuntimeEffect(
+          this.storage.createConnection({
+            userId: ceremony.userId,
+            provider: "muse",
+            authMode: "subscription",
+            displayName,
+            credential,
+            capabilities: this.capabilities.muse,
+          }),
+        );
         this.update(ceremony.id, {
           ...current,
           status: "completed",
@@ -335,20 +337,24 @@ export class SubscriptionAuthCoordinator {
       const connection = onCredentials
         ? await onCredentials(credential).then(() => undefined)
         : ceremony.provider === "codex"
-          ? await this.storage.connectCodexSubscription({
-              userId: ceremony.userId,
-              displayName,
-              credential,
-              capabilities: this.capabilities.codex,
-            })
-          : await this.storage.createConnection({
-              userId: ceremony.userId,
-              provider: ceremony.provider,
-              authMode: "subscription",
-              displayName,
-              credential,
-              capabilities: this.capabilities[ceremony.provider],
-            });
+          ? await runRuntimeEffect(
+              this.storage.connectCodexSubscription({
+                userId: ceremony.userId,
+                displayName,
+                credential,
+                capabilities: this.capabilities.codex,
+              }),
+            )
+          : await runRuntimeEffect(
+              this.storage.createConnection({
+                userId: ceremony.userId,
+                provider: ceremony.provider,
+                authMode: "subscription",
+                displayName,
+                credential,
+                capabilities: this.capabilities[ceremony.provider],
+              }),
+            );
       this.update(ceremony.id, {
         ...saving,
         status: "completed",

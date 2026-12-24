@@ -8,6 +8,7 @@ import type {
   AiExecutionSessionBinding,
   AiRuntimeConnection,
 } from "../../core/types";
+import { attempt } from "../../core/utils/attempt";
 import type { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
@@ -190,6 +191,10 @@ export function setupCoordinator(
     onWorkspaceAcquire?: () => Promise<void>;
     closeCredential?: () => Promise<void>;
     processScope?: Scope.Scope;
+    /** Real owners of files, instead of the ones below that only record. */
+    stateHomes?: CoordinatorParameters[3];
+    workspaces?: ExecutionWorkspaceManager;
+    credentials?: CoordinatorParameters[7];
   } = {},
 ) {
   const request = options.request ?? toolFreeRequest();
@@ -251,6 +256,7 @@ export function setupCoordinator(
     }),
     getAuthorizedConnectionOwners: () =>
       new Map([[connection.id, connection.userId]]),
+    listCancelledExecutions: () => [],
     issueMcpToken: () => "run-token",
     appendEvent: (params: {
       execution: AiExecution;
@@ -278,25 +284,20 @@ export function setupCoordinator(
         log.push(describeCall(name, params));
       };
       if (realStorage)
-        return (...args: never[]) => {
+        return (...args: never[]) =>
+          Effect.suspend(() => {
+            record(args);
+            return Reflect.apply(
+              Reflect.get(realStorage, name),
+              realStorage,
+              args,
+            ) as Effect.Effect<unknown, unknown>;
+          });
+      return (...args: never[]) =>
+        attempt(() => {
           record(args);
-          return Reflect.apply(
-            Reflect.get(realStorage, name),
-            realStorage,
-            args,
-          );
-        };
-      const call = async (...args: never[]) => {
-        record(args);
-        return answers[name]?.(...args);
-      };
-      return name === "getExecution" || name === "listEvents"
-        ? (...args: never[]) =>
-            Effect.tryPromise({
-              try: () => call(...args),
-              catch: (error) => error,
-            })
-        : call;
+          return answers[name]?.(...args);
+        });
     },
   });
   const events = new DurableEventPublisher(storage);
@@ -305,11 +306,14 @@ export function setupCoordinator(
 
   const home = {
     path: "/homes/run",
-    capture: async (generation: number, excluded?: readonly string[]) => {
-      log.push(`home.capture ${generation} without ${excluded?.join() ?? "-"}`);
-      return { objectPath: "bundles/3", checksum: "checksum-3", generation };
-    },
-    dispose: async () => void log.push("home.dispose"),
+    capture: (generation: number, excluded?: readonly string[]) =>
+      Effect.sync(() => {
+        log.push(
+          `home.capture ${generation} without ${excluded?.join() ?? "-"}`,
+        );
+        return { objectPath: "bundles/3", checksum: "checksum-3", generation };
+      }),
+    dispose: Effect.sync(() => void log.push("home.dispose")),
   };
   const leaseController = new AbortController();
   const credentials = {
@@ -358,43 +362,48 @@ export function setupCoordinator(
     },
   ]);
   const processRunner = {
-    start: async (spec) => {
-      log.push("process.start");
-      if (spec.process.signal) signals.push(spec.process.signal);
-      await options.onProcessStart?.();
-      const process = new ScriptedProcess(context, log);
-      processes.push(process);
-      // As the process executor does, an aborted run ends its process.
-      spec.process.signal?.addEventListener("abort", () => process.cancel());
-      const turn = options.turns?.[processes.length - 1];
-      void Promise.resolve().then(() => turn?.(process));
-      return process;
-    },
+    start: (spec) =>
+      attempt(async () => {
+        log.push("process.start");
+        if (spec.process.signal) signals.push(spec.process.signal);
+        await options.onProcessStart?.();
+        const process = new ScriptedProcess(context, log);
+        processes.push(process);
+        // As the process executor does, an aborted run ends its process.
+        spec.process.signal?.addEventListener("abort", () => process.cancel());
+        const turn = options.turns?.[processes.length - 1];
+        void Promise.resolve().then(() => turn?.(process));
+        return process;
+      }),
   } as ProviderProcessRunner;
   const indexedChats: { userId: string; threadId: string }[] = [];
   const coordinator = new ExecutionCoordinator(
     storage,
     adapters,
     processRunner,
-    {
-      acquire: async () => {
-        log.push("home.acquire");
-        return home;
-      },
-    } as unknown as CoordinatorParameters[3],
-    {
-      acquire: async () => {
-        if (options.onWorkspaceAcquire) await options.onWorkspaceAcquire();
-        log.push("workspace.acquire");
-        return {
-          path: "/workspaces/run",
-          dispose: async () => void log.push("workspace.dispose"),
-        };
-      },
-    } as unknown as ExecutionWorkspaceManager,
+    options.stateHomes ??
+      ({
+        acquire: () =>
+          Effect.sync(() => {
+            log.push("home.acquire");
+            return home;
+          }),
+      } as unknown as CoordinatorParameters[3]),
+    options.workspaces ??
+      ({
+        acquire: () =>
+          attempt(async () => {
+            if (options.onWorkspaceAcquire) await options.onWorkspaceAcquire();
+            log.push("workspace.acquire");
+            return {
+              path: "/workspaces/run",
+              dispose: Effect.sync(() => void log.push("workspace.dispose")),
+            };
+          }),
+      } as unknown as ExecutionWorkspaceManager),
     events,
     "http://127.0.0.1:9/mcp-server",
-    credentials,
+    options.credentials ?? credentials,
     {
       start: (chat) => {
         log.push("chat.index");

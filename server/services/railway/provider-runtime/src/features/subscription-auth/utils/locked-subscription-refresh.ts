@@ -15,7 +15,8 @@ import {
   readUnsavedCredential,
   saveRefreshedCredential,
 } from "./save-refreshed-credential";
-import { attempt, sleepWithSignal } from "./subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
+import { sleepWithSignal } from "./subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "./subscription-refresh-policy";
 
 export const REFRESH_CLAIM_LEASE_SECONDS = 60;
@@ -74,14 +75,12 @@ function claimRefresh(
         catch: (error) => error,
       });
       const leaseEndsAt = Date.now() + REFRESH_CLAIM_LEASE_SECONDS * 1_000;
-      const { claimed } = yield* attempt(() =>
-        params.storage.claimSubscriptionRefresh({
-          userId: params.userId,
-          connectionId: params.connectionId,
-          claimToken,
-          leaseSeconds: REFRESH_CLAIM_LEASE_SECONDS,
-        }),
-      );
+      const { claimed } = yield* params.storage.claimSubscriptionRefresh({
+        userId: params.userId,
+        connectionId: params.connectionId,
+        claimToken,
+        leaseSeconds: REFRESH_CLAIM_LEASE_SECONDS,
+      });
       if (claimed) return { leaseEndsAt };
       if (Date.now() >= deadline) {
         return yield* Effect.fail(
@@ -96,11 +95,9 @@ function claimRefresh(
           params.shutdownSignal,
         ),
       );
-      const observed = yield* attempt(() =>
-        params.storage.getConnectionCredential(
-          params.userId,
-          params.connectionId,
-        ),
+      const observed = yield* params.storage.getConnectionCredential(
+        params.userId,
+        params.connectionId,
       );
       if (observed.connection.status !== "connected") {
         return yield* Effect.fail(
@@ -137,39 +134,37 @@ export function releaseRefresh(
   },
   claimToken: string,
 ): Effect.Effect<void> {
-  return attempt(() =>
-    params.storage.releaseSubscriptionRefresh({
+  return params.storage
+    .releaseSubscriptionRefresh({
       userId: params.userId,
       connectionId: params.connectionId,
       claimToken,
-    }),
-  ).pipe(
-    Effect.catch((releaseError) =>
-      Effect.sync(() =>
-        console.warn(
-          "[provider-runtime] subscription_credential_refresh_release_failed",
-          {
-            connectionId: params.connectionId,
-            reason:
-              releaseError instanceof Error
-                ? releaseError.message
-                : String(releaseError),
-          },
+    })
+    .pipe(
+      Effect.catch((releaseError) =>
+        Effect.sync(() =>
+          console.warn(
+            "[provider-runtime] subscription_credential_refresh_release_failed",
+            {
+              connectionId: params.connectionId,
+              reason:
+                releaseError instanceof Error
+                  ? releaseError.message
+                  : String(releaseError),
+            },
+          ),
         ),
       ),
-    ),
-  );
+    );
 }
 
 function refreshClaimedCredential(
   params: LockedRefreshParams & { claimToken: string; leaseEndsAt: number },
 ): Effect.Effect<RefreshSubscriptionConnectionResult, unknown> {
   return Effect.gen(function* () {
-    let latest = yield* attempt(() =>
-      params.storage.getConnectionCredential(
-        params.userId,
-        params.connectionId,
-      ),
+    let latest = yield* params.storage.getConnectionCredential(
+      params.userId,
+      params.connectionId,
     );
     if (
       latest.connection.userId !== params.userId ||
@@ -289,15 +284,13 @@ function rejectFailedRefresh(
       reason: error instanceof Error ? error.message : String(error),
     });
     if (!authFailure) return yield* Effect.fail(error);
-    yield* attempt(() =>
-      params.storage.updateSubscriptionAuthWork({
-        userId: params.userId,
-        connectionId: params.connectionId,
-        leaseToken: params.claimToken,
-        action: "invalidate",
-        expectedVersion: params.credentialVersion,
-      }),
-    );
+    yield* params.storage.updateSubscriptionAuthWork({
+      userId: params.userId,
+      connectionId: params.connectionId,
+      leaseToken: params.claimToken,
+      action: "invalidate",
+      expectedVersion: params.credentialVersion,
+    });
     return yield* Effect.fail(new Error(authFailure, { cause: error }));
   });
 }

@@ -3,7 +3,7 @@ import type { EncryptedValue } from "../../core/utils/encryption";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { assertLoginCanStart } from "./login-capacity";
 import type { SubscriptionAuthCeremony } from "./subscription-auth-coordinator";
-import { attempt } from "./subscription-credential-helpers";
+import { attempt } from "../../core/utils/attempt";
 
 interface StartableLogin<Identity> {
   id: string;

@@ -16,6 +16,7 @@ import {
   captureMuseCredential,
   restoreNativeHomeBundle,
 } from "../../core/utils/native-home-bundle";
+import { attempt } from "../../core/utils/attempt";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { MUSE_AUTH_FILE } from "../../provider-execution/types";
 import type {
@@ -27,10 +28,7 @@ import type {
 import { runLockedSubscriptionRefresh } from "../utils/locked-subscription-refresh";
 import { failureCategory } from "../utils/save-refreshed-credential";
 import { removeObsoleteRecoveryFiles } from "../utils/remove-obsolete-recovery-files";
-import {
-  attempt,
-  joinWithSignal,
-} from "../utils/subscription-credential-helpers";
+import { joinWithSignal } from "../utils/subscription-credential-helpers";
 import { needsSubscriptionRefresh } from "../utils/subscription-refresh-policy";
 
 const DEFAULT_PRE_CLI_REFRESH_LEAD_MS = 10 * 60_000;
@@ -108,8 +106,9 @@ export class SubscriptionCredentialLogic
       yield* checkActive;
       const initial =
         params.connectionCredential ??
-        (yield* attempt(() =>
-          this.deps.storage.getConnectionCredential(userId, connectionId),
+        (yield* this.deps.storage.getConnectionCredential(
+          userId,
+          connectionId,
         ));
       if (
         initial.connection.userId !== userId ||
@@ -239,11 +238,9 @@ export class SubscriptionCredentialLogic
         yield* checkActive;
         let stored =
           params.connectionCredential ??
-          (yield* attempt(() =>
-            this.deps.storage.getConnectionCredential(
-              params.userId,
-              params.connectionId,
-            ),
+          (yield* this.deps.storage.getConnectionCredential(
+            params.userId,
+            params.connectionId,
           ));
         if (
           stored.connection.userId !== params.userId ||
@@ -289,19 +286,15 @@ export class SubscriptionCredentialLogic
           );
           const recovered = yield* capture(previous, previousPath);
           const expectedVersion = stored.credentialVersion;
-          yield* attempt(() =>
-            this.deps.storage.updateSubscriptionAuthWork({
-              ...owner,
-              action: "commit",
-              expectedVersion,
-              credential: recovered,
-            }),
-          );
-          stored = yield* attempt(() =>
-            this.deps.storage.getConnectionCredential(
-              params.userId,
-              params.connectionId,
-            ),
+          yield* this.deps.storage.updateSubscriptionAuthWork({
+            ...owner,
+            action: "commit",
+            expectedVersion,
+            credential: recovered,
+          });
+          stored = yield* this.deps.storage.getConnectionCredential(
+            params.userId,
+            params.connectionId,
           );
         }
         let superseded = false;
@@ -338,14 +331,14 @@ export class SubscriptionCredentialLogic
               this.deps.files.syncNativeCredential(path, fileName),
             );
             yield* attempt(() => this.deps.files.persist(path, credential));
-            const version = yield* attempt(() =>
-              this.deps.storage.updateSubscriptionAuthWork({
+            const version = yield* this.deps.storage.updateSubscriptionAuthWork(
+              {
                 ...owner,
                 action: "commit",
                 workId,
                 expectedVersion: stored.credentialVersion,
                 credential,
-              }),
+              },
             );
             if (version < 0) {
               // Never rebase an old native home's writes onto another run's
@@ -437,14 +430,12 @@ export class SubscriptionCredentialLogic
             return yield* Effect.fail(rejectedCredential);
         });
         const markConnection = (action: "validate" | "invalidate") =>
-          attempt(() =>
-            this.deps.storage.updateSubscriptionAuthWork({
-              ...owner,
-              action,
-              workId,
-              expectedVersion: stored.credentialVersion,
-            }),
-          );
+          this.deps.storage.updateSubscriptionAuthWork({
+            ...owner,
+            action,
+            workId,
+            expectedVersion: stored.credentialVersion,
+          });
         const confirmCredential = Effect.gen(function* () {
           yield* commit(workId, path);
           if (rejectedCredential) return yield* Effect.fail(rejectedCredential);

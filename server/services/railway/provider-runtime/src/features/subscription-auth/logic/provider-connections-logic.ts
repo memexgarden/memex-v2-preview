@@ -13,6 +13,7 @@ import type {
   AiRuntimeProvider,
 } from "../../core/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 interface ProviderConnectionsDeps {
   storage: Pick<
@@ -53,15 +54,19 @@ export class ProviderConnectionsLogic extends Logic<
   }
 
   list(userId: string) {
-    return this.deps.storage.listConnections(userId);
+    return runRuntimeEffect(this.deps.storage.listConnections(userId));
   }
 
   get(userId: string, connectionId: string) {
-    return this.deps.storage.getConnection(userId, connectionId);
+    return runRuntimeEffect(
+      this.deps.storage.getConnection(userId, connectionId),
+    );
   }
 
   async revoke(userId: string, connectionId: string): Promise<void> {
-    await this.deps.storage.revokeConnection(userId, connectionId);
+    await runRuntimeEffect(
+      this.deps.storage.revokeConnection(userId, connectionId),
+    );
     this.deps.cancelConnection(userId, connectionId);
   }
 
@@ -89,25 +94,29 @@ export class ProviderConnectionsLogic extends Logic<
           "An encrypted OpenRouter billing credential is required",
         );
       }
-      const connection = await this.deps.storage.saveOpenRouterCredential({
-        userId,
-        credential,
-        capabilities,
-        billing,
-      });
+      const connection = await runRuntimeEffect(
+        this.deps.storage.saveOpenRouterCredential({
+          userId,
+          credential,
+          capabilities,
+          billing,
+        }),
+      );
       const created = connection.createdAt === connection.updatedAt;
       if (created) this.deps.initializeModels(connection);
       this.deps.onConnected(connection);
       return { connection, created };
     }
-    const connection = await this.deps.storage.createConnection({
-      userId,
-      provider,
-      authMode: "api_key",
-      displayName: label?.trim() || `${provider} API key`,
-      credential,
-      capabilities,
-    });
+    const connection = await runRuntimeEffect(
+      this.deps.storage.createConnection({
+        userId,
+        provider,
+        authMode: "api_key",
+        displayName: label?.trim() || `${provider} API key`,
+        credential,
+        capabilities,
+      }),
+    );
     this.deps.initializeModels(connection);
     this.deps.onConnected(connection);
     return { connection, created: true };
@@ -120,11 +129,10 @@ export class ProviderConnectionsLogic extends Logic<
   }): Effect.Effect<AiRuntimeModel[], unknown> {
     const { userId, connectionId, signal } = params;
     return Effect.gen({ self: this }, function* () {
-      const stored = yield* Effect.tryPromise({
-        try: () =>
-          this.deps.storage.getConnectionCredential(userId, connectionId),
-        catch: (error) => error,
-      });
+      const stored = yield* this.deps.storage.getConnectionCredential(
+        userId,
+        connectionId,
+      );
       const refreshableSubscription =
         stored.connection.authMode === "subscription" &&
         (stored.connection.provider === "codex" ||

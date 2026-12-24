@@ -67,12 +67,14 @@ it.each([
         }),
       );
     });
-    await storage.appendEvent({
-      execution: await runRuntimeEffect(
-        storage.getExecution(userId, executionId),
-      ),
-      payload: { type: "status", status: "running" },
-    });
+    await runRuntimeEffect(
+      storage.appendEvent({
+        execution: await runRuntimeEffect(
+          storage.getExecution(userId, executionId),
+        ),
+        payload: { type: "status", status: "running" },
+      }),
+    );
     counting = true;
     const finished = Promise.withResolvers<void>();
     const runtime = createServer((request, response) => {

@@ -86,9 +86,11 @@ export class ModelCatalogRefreshLogic extends Logic<
   ): Promise<AiRuntimeModel[]> {
     const connection =
       account.connection ??
-      (await this.deps.storage.aiRuntime.getConnection(
-        account.userId,
-        account.connectionId,
+      (await runRuntimeEffect(
+        this.deps.storage.aiRuntime.getConnection(
+          account.userId,
+          account.connectionId,
+        ),
       ));
     if (
       connection.status !== "connected" ||
@@ -133,9 +135,11 @@ export class ModelCatalogRefreshLogic extends Logic<
   }
 
   async initializeConnection(account: Account): Promise<void> {
-    const connection = await this.deps.storage.aiRuntime.getConnection(
-      account.userId,
-      account.connectionId,
+    const connection = await runRuntimeEffect(
+      this.deps.storage.aiRuntime.getConnection(
+        account.userId,
+        account.connectionId,
+      ),
     );
     if (connection.provider === "openrouter" || cachedModels(connection))
       return;
@@ -144,9 +148,11 @@ export class ModelCatalogRefreshLogic extends Logic<
 
   /** Discovers the connection's models now and returns the stored list. */
   async refresh(account: Account): Promise<AiRuntimeModel[]> {
-    const connection = await this.deps.storage.aiRuntime.getConnection(
-      account.userId,
-      account.connectionId,
+    const connection = await runRuntimeEffect(
+      this.deps.storage.aiRuntime.getConnection(
+        account.userId,
+        account.connectionId,
+      ),
     );
     if (connection.status !== "connected")
       throw new Error("Runtime connection is not connected");
@@ -240,11 +246,10 @@ export class ModelCatalogRefreshLogic extends Logic<
     const { aiRuntime } = this.deps.storage;
     return Effect.gen({ self: this }, function* () {
       if (signal.aborted) return yield* Effect.fail(signal.reason);
-      const connection = yield* Effect.tryPromise({
-        try: () =>
-          aiRuntime.getConnection(account.userId, account.connectionId),
-        catch: (error) => error,
-      });
+      const connection = yield* aiRuntime.getConnection(
+        account.userId,
+        account.connectionId,
+      );
       if (connection.status !== "connected")
         return yield* Effect.fail(
           new Error("Runtime connection is not connected"),
@@ -262,22 +267,18 @@ export class ModelCatalogRefreshLogic extends Logic<
         ),
       );
       if (signal.aborted) return yield* Effect.fail(signal.reason);
-      const applied = yield* Effect.tryPromise({
-        try: () =>
-          aiRuntime.replaceConnectionModelCatalog({
-            ...account,
-            expectedLastAttemptAt: previous.lastAttemptAt,
-            catalog: {
-              version: 1,
-              refreshedAt: attemptedAt,
-              lastAttemptAt: attemptedAt,
-              lastError: null,
-              refreshState: "ready",
-              // Prices live in the shared catalog, not duplicated into account records.
-              models: JSON.parse(JSON.stringify(models)),
-            },
-          }),
-        catch: (error) => error,
+      const applied = yield* aiRuntime.replaceConnectionModelCatalog({
+        ...account,
+        expectedLastAttemptAt: previous.lastAttemptAt,
+        catalog: {
+          version: 1,
+          refreshedAt: attemptedAt,
+          lastAttemptAt: attemptedAt,
+          lastError: null,
+          refreshState: "ready",
+          // Prices live in the shared catalog, not duplicated into account records.
+          models: JSON.parse(JSON.stringify(models)),
+        },
       });
       if (!applied)
         return yield* Effect.fail(
@@ -299,30 +300,28 @@ export class ModelCatalogRefreshLogic extends Logic<
     error: unknown;
   }): Effect.Effect<void> {
     const { account, previous, attemptedAt, error } = params;
-    return Effect.tryPromise({
-      try: () =>
-        this.deps.storage.aiRuntime.replaceConnectionModelCatalog({
-          ...account,
-          expectedLastAttemptAt: previous.lastAttemptAt,
-          catalog: {
-            ...previous,
-            version: 1,
-            lastAttemptAt: attemptedAt,
-            lastError: error instanceof Error ? error.message : String(error),
-            refreshState: "failed",
-          },
-        }),
-      catch: (recordError) => recordError,
-    }).pipe(
-      Effect.catch((recordError) =>
-        Effect.sync(() =>
-          console.error("Recording a model discovery failure failed", {
-            connectionId: account.connectionId,
-            error: recordError,
-          }),
+    return this.deps.storage.aiRuntime
+      .replaceConnectionModelCatalog({
+        ...account,
+        expectedLastAttemptAt: previous.lastAttemptAt,
+        catalog: {
+          ...previous,
+          version: 1,
+          lastAttemptAt: attemptedAt,
+          lastError: error instanceof Error ? error.message : String(error),
+          refreshState: "failed",
+        },
+      })
+      .pipe(
+        Effect.catch((recordError) =>
+          Effect.sync(() =>
+            console.error("Recording a model discovery failure failed", {
+              connectionId: account.connectionId,
+              error: recordError,
+            }),
+          ),
         ),
-      ),
-      Effect.asVoid,
-    );
+        Effect.asVoid,
+      );
   }
 }

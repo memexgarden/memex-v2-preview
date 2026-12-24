@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiRuntimeConnection } from "../../core/types";
+import { attempt } from "../../core/utils/attempt";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type {
@@ -92,37 +93,38 @@ class ConnectionRow {
     };
   }
 
-  getConnectionCredential = async () => this.stored;
+  getConnectionCredential = () => Effect.sync(() => this.stored);
 
-  claimSubscriptionRefresh = async (params: { claimToken: string }) => {
-    this.claimTokens.push(params.claimToken);
-    const claimed = this.heldClaims === 0;
-    if (!claimed) this.heldClaims -= 1;
-    return {
-      claimed,
-      credentialVersion: this.stored.credentialVersion,
-      claimExpiresAt: "",
-    };
-  };
+  claimSubscriptionRefresh = (params: { claimToken: string }) =>
+    Effect.sync(() => {
+      this.claimTokens.push(params.claimToken);
+      const claimed = this.heldClaims === 0;
+      if (!claimed) this.heldClaims -= 1;
+      return {
+        claimed,
+        credentialVersion: this.stored.credentialVersion,
+        claimExpiresAt: "",
+      };
+    });
 
-  releaseSubscriptionRefresh = async (params: { claimToken: string }) => {
-    this.released.push(params.claimToken);
-  };
+  releaseSubscriptionRefresh = (params: { claimToken: string }) =>
+    Effect.sync(() => {
+      this.released.push(params.claimToken);
+    });
 
-  updateSubscriptionAuthWork = async (
-    params: UpdateSubscriptionAuthWorkParams,
-  ): Promise<number> => {
-    this.attempts += 1;
-    this.beforeWrite?.();
-    this.beforeWrite = undefined;
-    if (params.expectedVersion !== this.stored.credentialVersion) return -1;
-    this.writes.push(params);
-    if (params.action === "commit") {
-      this.replace(params.credential!);
-      this.stored = { ...this.stored, credentialWorkId: undefined };
-    }
-    return this.stored.credentialVersion;
-  };
+  updateSubscriptionAuthWork = (params: UpdateSubscriptionAuthWorkParams) =>
+    attempt(() => {
+      this.attempts += 1;
+      this.beforeWrite?.();
+      this.beforeWrite = undefined;
+      if (params.expectedVersion !== this.stored.credentialVersion) return -1;
+      this.writes.push(params);
+      if (params.action === "commit") {
+        this.replace(params.credential!);
+        this.stored = { ...this.stored, credentialWorkId: undefined };
+      }
+      return this.stored.credentialVersion;
+    });
 }
 
 let root: string;
