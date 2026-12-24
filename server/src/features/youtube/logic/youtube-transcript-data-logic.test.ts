@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { YoutubeService } from "../services/youtube-service";
 import { createYoutubeCloudflareFallbackProviderError } from "../testing/fixtures";
 import {
   contextsOf,
@@ -243,15 +245,16 @@ describe("metadata of a video", () => {
   it("keeps the video when the avatar request does not answer", async () => {
     vi.useFakeTimers();
     try {
-      let request: AbortSignal | undefined;
-      const world = createLogic({
-        "services.youtube.fetchChannelAvatar": (
-          _url: string,
-          signal: AbortSignal,
-        ) => {
-          request = signal;
+      let request: AbortSignal | null | undefined;
+      const youtube = new YoutubeService({
+        fetch: (_url, init) => {
+          request = init?.signal;
           return new Promise(() => {});
         },
+      });
+      const world = createLogic({
+        "services.youtube.fetchChannelAvatar": (url: string) =>
+          youtube.fetchChannelAvatar(url),
       });
 
       const read = world.logic.getYoutubeMetadataData("reader", videoId);
@@ -273,7 +276,9 @@ describe("metadata of a video", () => {
       "services.youtubeChannels.fetchChannelInfo": refuse("status 500"),
     });
     const avatarFailure = createLogic({
-      "services.youtube.fetchChannelAvatar": refuse("avatar failed"),
+      "services.youtube.fetchChannelAvatar": Effect.fail(
+        new Error("avatar failed"),
+      ),
     });
 
     for (const world of [channelFailure, avatarFailure]) {
