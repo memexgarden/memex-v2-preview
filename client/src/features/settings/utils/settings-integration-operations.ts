@@ -45,6 +45,7 @@ export async function setXIntegrationSaveTypeEnabled(
     | "getState"
     | "setState"
     | "runSettingsTask"
+    | "runSettingsWrite"
   >,
   saveType: TwitterSaveType,
   enabled: boolean,

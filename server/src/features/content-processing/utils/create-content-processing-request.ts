@@ -10,10 +10,24 @@ import type {
   ContentProcessingOverallStatus,
 } from "../types";
 
-function shouldSkipAutoTaggingForContentType(
-  contentType?: string | null,
-): boolean {
+/** Nothing tags a selector, so its request must not wait for that stage. */
+function isSelectorRequest(params: {
+  contentType?: string | null;
+  payload: unknown;
+}): boolean {
+  const contentType =
+    params.contentType ?? getPayloadData(params.payload)?.type;
   return contentType === "selector";
+}
+
+function getPayloadData(payload: unknown): Record<string, unknown> | null {
+  const data =
+    payload != null && typeof payload === "object" && !Array.isArray(payload)
+      ? (payload as { data?: unknown }).data
+      : null;
+  return data != null && typeof data === "object" && !Array.isArray(data)
+    ? (data as Record<string, unknown>)
+    : null;
 }
 
 function stableJsonValue(value: unknown): unknown {
@@ -84,9 +98,7 @@ export async function createContentProcessingRequest(params: {
   const source = params.source ?? "save-content-entity";
   const userId =
     params.userId !== undefined ? params.userId : (params.deps.userId ?? null);
-  const contentTypeSkipsAutoTagging = shouldSkipAutoTaggingForContentType(
-    params.contentType,
-  );
+  const contentTypeSkipsAutoTagging = isSelectorRequest(params);
   const shouldSkipAutoTagging =
     contentTypeSkipsAutoTagging || params.skipAutoTagging === true;
   const autoTaggingSkipReason =
@@ -210,7 +222,6 @@ export async function restartFailedContentProcessingRequestById(params: {
   deps: FunctionHandlerDeps;
   request: ContentProcessingRequestRow;
   userId: string;
-  shouldSkipAutoTagging: boolean;
 }): Promise<void> {
   const { request } = params;
   if (
@@ -233,7 +244,9 @@ export async function restartFailedContentProcessingRequestById(params: {
     contentType: null,
     currentStage: "fetch",
     resultPayload: {},
-    shouldSkipAutoTagging: params.shouldSkipAutoTagging,
+    shouldSkipAutoTagging: isSelectorRequest({
+      payload: request.original_payload,
+    }),
   });
   if (!restarted) {
     throw new Error("Failed save request is no longer retryable");
@@ -248,14 +261,10 @@ export async function restartFailedContentProcessingRequestById(params: {
 function getContentProcessingPayloadIdentity(
   payload: unknown,
 ): ContentProcessingPayloadIdentity | null {
-  const data =
-    payload != null && typeof payload === "object" && !Array.isArray(payload)
-      ? (payload as { data?: unknown }).data
-      : null;
-  if (data == null || typeof data !== "object" || Array.isArray(data)) {
+  const fields = getPayloadData(payload);
+  if (!fields) {
     return null;
   }
-  const fields = data as Record<string, unknown>;
   const type =
     typeof fields.type === "string" && fields.type.length > 0
       ? fields.type

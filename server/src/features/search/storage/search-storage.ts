@@ -234,6 +234,12 @@ export class SearchStorage {
     return indexingWork.updatePdfEmbeddingJob(this.deps.db, ...args);
   }
 
+  listPdfProcessingRequestIds(
+    ...args: Args<typeof indexingWork.listPdfProcessingRequestIds>
+  ) {
+    return indexingWork.listPdfProcessingRequestIds(this.deps.db, ...args);
+  }
+
   getContentEntityIdentity(
     ...args: Args<typeof entities.getContentEntityIdentity>
   ) {
@@ -369,15 +375,6 @@ export class SearchStorage {
     return indexingWork.getContentEmbeddingQueueSummary(this.deps.db, ...args);
   }
 
-  listUnfinishedContentIndexingRequests(
-    ...args: Args<typeof indexingWork.listUnfinishedContentIndexingRequests>
-  ) {
-    return indexingWork.listUnfinishedContentIndexingRequests(
-      this.deps.db,
-      ...args,
-    );
-  }
-
   listRunningContentIndexingEntityIds(
     ...args: Args<typeof indexingWork.listRunningContentIndexingEntityIds>
   ) {
@@ -429,6 +426,12 @@ export class SearchStorage {
     ...args: Args<typeof chunks.cleanupStaleContentIndexRows>
   ) {
     return chunks.cleanupStaleContentIndexRows(this.deps.db, ...args);
+  }
+
+  deleteContentIndexSelectors(
+    ...args: Args<typeof chunks.deleteContentIndexSelectors>
+  ) {
+    return chunks.deleteContentIndexSelectors(this.deps.db, ...args);
   }
 
   hasPriorContentIndexRows(

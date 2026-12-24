@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { UsersStorage, type UserImageObjectStore } from "./users-storage";
@@ -38,25 +39,33 @@ describe("UsersStorage user images", () => {
     const { users, objects } = createObjectStore();
     const image = { path: "a.png", contentType: "image/png" };
 
-    await users.uploadUserImageAsset({ ...image, bytes: new Uint8Array([1]) });
-    await users.uploadUserImageAsset({ ...image, bytes: new Uint8Array([2]) });
-    await users.moveUserImageAsset("a.png", "b.png");
+    await Effect.runPromise(
+      users.uploadUserImageAsset({ ...image, bytes: new Uint8Array([1]) }),
+    );
+    await Effect.runPromise(
+      users.uploadUserImageAsset({ ...image, bytes: new Uint8Array([2]) }),
+    );
+    await Effect.runPromise(users.moveUserImageAsset("a.png", "b.png"));
 
     expect([...objects]).toEqual([
       ["images/b.png", { body: new Uint8Array([2]), contentType: "image/png" }],
     ]);
-    expect(await users.hasUserImageAsset("b.png")).toBe(true);
-    expect(await users.hasUserImageAsset("a.png")).toBe(false);
+    expect(await Effect.runPromise(users.hasUserImageAsset("b.png"))).toBe(
+      true,
+    );
+    expect(await Effect.runPromise(users.hasUserImageAsset("a.png"))).toBe(
+      false,
+    );
   });
 
   it("throws the errors of the object store, except a missing image", async () => {
     const { users } = createObjectStore();
 
-    await expect(users.hasUserImageAsset("locked.png")).rejects.toThrow(
-      "AccessDenied",
-    );
-    await expect(users.moveUserImageAsset("a.png", "b.png")).rejects.toThrow(
-      "NoSuchKey",
-    );
+    await expect(
+      Effect.runPromise(users.hasUserImageAsset("locked.png")),
+    ).rejects.toThrow("AccessDenied");
+    await expect(
+      Effect.runPromise(users.moveUserImageAsset("a.png", "b.png")),
+    ).rejects.toThrow("NoSuchKey");
   });
 });

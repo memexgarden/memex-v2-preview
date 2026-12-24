@@ -94,18 +94,22 @@ export class AuthPageLogic extends Logic<
           deps.themePreference.state.colorThemePreference ?? "system",
         supportChatState: "pristine",
         supportChatError: null,
+        startHostedPopupState: "pristine",
+        startHostedPopupError: null,
       },
     });
   }
   protected async onInitialize(): Promise<void> {
     this.setupMobileOAuthResultListener();
-    startHostedPopupOAuth({
-      auth: this.deps.bgModules.auth,
-      getSignal: () => this.signal,
-      getRuntimeConfig: () => this.getRuntimeConfig(),
-      signIn: this.signInWithOAuth,
-      reportError: (error, context) => this.reportError(error, context),
-    });
+    void this.executeTask("startHostedPopup", () =>
+      startHostedPopupOAuth({
+        auth: this.deps.bgModules.auth,
+        getSignal: () => this.signal,
+        getRuntimeConfig: () => this.getRuntimeConfig(),
+        signIn: this.signInWithOAuth,
+        reportError: (error, context) => this.reportError(error, context),
+      }),
+    );
     this.registerCleanup(
       this.deps.themePreference.subscribe(() => {
         this.setState({
@@ -178,14 +182,16 @@ export class AuthPageLogic extends Logic<
         runtimeConfig.oauthMode === "mobile-bridge"
           ? {
               requestOAuth: (providerId) =>
-                requestMobileOAuth({
-                  providerId,
-                  returnUrl: mobileOAuthCallbackUrl,
-                  auth: this.deps.bgModules.auth,
-                  nativeAuthBridge: this.deps.services.nativeAuthBridge,
-                  pendingRequest: this.pendingMobileOAuthRequest,
-                  getSignal: () => this.signal,
-                }),
+                Effect.runPromise(
+                  requestMobileOAuth({
+                    providerId,
+                    returnUrl: mobileOAuthCallbackUrl,
+                    auth: this.deps.bgModules.auth,
+                    nativeAuthBridge: this.deps.services.nativeAuthBridge,
+                    pendingRequest: this.pendingMobileOAuthRequest,
+                    getSignal: () => this.signal,
+                  }),
+                ),
             }
           : undefined,
       preflight: runtimeConfig.shouldEnableExtensionPreflight

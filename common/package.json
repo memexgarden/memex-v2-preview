@@ -6,6 +6,7 @@
     "exports": {
         "./features/agent-actions/types": "./src/features/agent-actions/types.ts",
         "./features/agent-runs/types": "./src/features/agent-runs/types.ts",
+        "./features/ai-chat/handlers/types": "./src/features/ai-chat/handlers/types.ts",
         "./features/ai-chat/storage/ai-chat-storage": "./src/features/ai-chat/storage/ai-chat-storage.ts",
         "./features/ai-chat/storage/types": "./src/features/ai-chat/storage/types.ts",
         "./features/ai-chat/types": "./src/features/ai-chat/types.ts",

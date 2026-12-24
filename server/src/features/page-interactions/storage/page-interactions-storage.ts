@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   Database,
   Json,
@@ -5,6 +6,7 @@ import type {
 import { isRecord } from "@app/common/features/page-interactions/utils/is-record";
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import {
   offloadContentBodies,
   type PageBodyStorage,
@@ -276,16 +278,16 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return Boolean(data?.id);
   }
 
-  async listContentEntityLookupRows(
+  listContentEntityLookupRows(
     contentEntityIds: string[],
-  ): Promise<ContentEntityLookupRow[]> {
-    const { data, error } = await this.deps.db
-      .from("content_entities")
-      .select("id, type, user_id, external_id")
-      .in("id", contentEntityIds);
-
-    if (error) throw error;
-    return data ?? [];
+  ): Effect.Effect<ContentEntityLookupRow[], unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities")
+        .select("id, type, user_id, external_id")
+        .in("id", contentEntityIds)
+        .abortSignal(signal),
+    );
   }
 
   getStoredContentEntity(params: {
@@ -392,26 +394,15 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     );
   }
 
-  listClaimableBulkImportItems(params: {
-    sources: string[];
-    limit: number;
-    parentRequestId?: string;
-    staleCutoff: string;
+  failQueuedBulkImportItems(params: {
+    parentRequestId: string;
+    source: string;
+    message: string;
   }) {
-    return contentProcessingRequests.listClaimableBulkImportItems(
+    return contentProcessingRequests.failQueuedBulkImportItems(
       this.deps.db,
       params,
     );
-  }
-
-  claimBulkImportItem(params: {
-    requestId: string;
-    userId?: string;
-    sources: string[];
-    staleCutoff: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-  }) {
-    return contentProcessingRequests.claimBulkImportItem(this.deps.db, params);
   }
 
   listMediaTranscriptionRequests(params: {
@@ -420,19 +411,6 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     userId?: string;
   }) {
     return contentProcessingRequests.listMediaTranscriptionRequests(
-      this.deps.db,
-      params,
-    );
-  }
-
-  claimMediaTranscriptionRequest(params: {
-    requestId: string;
-    overallStatus: string;
-    patch: Database["public"]["Tables"]["content_processing_requests"]["Update"];
-    fetchAttempts: number;
-    expectedUpdatedAt?: string;
-  }) {
-    return contentProcessingRequests.claimMediaTranscriptionRequest(
       this.deps.db,
       params,
     );

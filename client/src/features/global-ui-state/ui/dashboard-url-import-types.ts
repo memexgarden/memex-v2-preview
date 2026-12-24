@@ -4,7 +4,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { ExtDependencies } from "@/features/core/live/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import type { CachedSaveContentBulkImportProgressJob } from "./bulk-import-progress-cache";
+import type { CachedSaveContentBulkImportProgressJob } from "../utils/bulk-import-progress-cache";
 import type { EnsureCreditsResult } from "./global-ui-logic-types";
 import type {
   PendingSearchEntry,

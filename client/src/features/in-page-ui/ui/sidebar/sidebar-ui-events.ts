@@ -1,3 +1,5 @@
+import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { resolveOnboardingSubstepIdForAction } from "@/features/onboarding/utils/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import {
@@ -17,7 +19,8 @@ import {
   markSidebarDashboardReady,
 } from "./sidebar-dashboard-events";
 import {
-  openSidebarForRequest,
+  openSidebarForRequestEffect,
+  sidebarStep,
   type SidebarOpenEventDeps,
 } from "./sidebar-open-event";
 import {
@@ -76,52 +79,52 @@ function askAIShortcut(deps: SidebarUIEventDeps, shiftKey?: boolean) {
   );
 }
 
-async function runSidebarShortcut(
+function runSidebarShortcutEffect(
   deps: SidebarUIEventDeps,
   event: Extract<ExtUIEvent, { type: "shortcutTriggered" }>,
-) {
-  const { signal } = deps;
-  switch (event.shortcutId) {
-    case "savePage":
-      if (event.shiftKey) {
-        deps.globalLogic.showCurrentWindowTabImportOverlay();
-        break;
-      }
-
-      {
-        const previousMode = deps.getState().mode;
-        const didSave = await deps.savePage();
-        if (didSave && !signal.aborted) {
-          await deps.revealShortcutSaveRibbon(previousMode);
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { signal } = deps;
+    switch (event.shortcutId) {
+      case "savePage": {
+        if (event.shiftKey) {
+          deps.globalLogic.showCurrentWindowTabImportOverlay();
+          break;
         }
-      }
-      break;
-    case "addTag":
-      if (signal.aborted) return;
-      if (!deps.globalLogic.openSaveNotificationTagPicker()) {
-        await deps.openTagPicker();
-      }
-      break;
-    case "askAi":
-      await askAIShortcut(deps, event.shiftKey);
-      break;
-    case "search":
-      if (event.shiftKey) {
-        await deps.openDashboard();
+        const previousMode = deps.getState().mode;
+        const didSave = yield* sidebarStep(deps.savePage);
+        if (didSave && !signal.aborted) {
+          yield* sidebarStep(() => deps.revealShortcutSaveRibbon(previousMode));
+        }
         break;
       }
-      await emitSidebarDashboardEvents(deps, {
-        dashboardEvents: [
-          {
-            type: "dashboardRouteRequested",
-            route: "search",
-            queryMode: "search",
-          } as ExtUIEvent,
-        ],
-        forceOpen: true,
-      });
-      if (signal.aborted) return;
-      {
+      case "addTag":
+        if (signal.aborted) return;
+        if (!deps.globalLogic.openSaveNotificationTagPicker()) {
+          yield* sidebarStep(() => deps.openTagPicker());
+        }
+        break;
+      case "askAi":
+        yield* sidebarStep(() => askAIShortcut(deps, event.shiftKey));
+        break;
+      case "search": {
+        if (event.shiftKey) {
+          yield* sidebarStep(deps.openDashboard);
+          break;
+        }
+        yield* sidebarStep(() =>
+          emitSidebarDashboardEvents(deps, {
+            dashboardEvents: [
+              {
+                type: "dashboardRouteRequested",
+                route: "search",
+                queryMode: "search",
+              } as ExtUIEvent,
+            ],
+            forceOpen: true,
+          }),
+        );
+        if (signal.aborted) return;
         const onboardingSubstepId = resolveOnboardingSubstepIdForAction({
           action: "open-search",
           url: window.location.href,
@@ -132,39 +135,41 @@ async function runSidebarShortcut(
             substepIds: [onboardingSubstepId],
           });
         }
+        break;
       }
-      break;
-    case "showNotes": {
-      await emitSidebarDashboardEvents(deps, {
-        dashboardEvents: [
-          {
-            type: "showNotes",
-          } as ExtUIEvent,
-        ],
-        forceOpen: true,
-      });
-      break;
+      case "showNotes":
+        yield* sidebarStep(() =>
+          emitSidebarDashboardEvents(deps, {
+            dashboardEvents: [
+              {
+                type: "showNotes",
+              } as ExtUIEvent,
+            ],
+            forceOpen: true,
+          }),
+        );
+        break;
+      case "showTranscript":
+        if (signal.aborted) return;
+        yield* sidebarStep(() =>
+          deps.getInputs().events.emit({
+            type: "sidebarOpen",
+            route: "transcript",
+            mode: "sidebar",
+            forceOpen: true,
+          }),
+        );
+        break;
     }
-    case "showTranscript": {
-      if (signal.aborted) return;
-      await deps.getInputs().events.emit({
-        type: "sidebarOpen",
-        route: "transcript",
-        mode: "sidebar",
-        forceOpen: true,
-      });
-      break;
-    }
-  }
+  });
 }
 
-/** Handles one UI event for the sidebar; a failure is reported and shown. */
-export async function handleSidebarUIEvent(
+function runSidebarUIEventEffect(
   deps: SidebarUIEventDeps,
   event: ExtUIEvent,
-) {
-  const { signal } = deps;
-  try {
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const { signal } = deps;
     if (event.type === "dashboardReady" && event.context === "sidebar") {
       markSidebarDashboardReady(deps);
     } else if (event.type === "autoHighlightModeChanged") {
@@ -172,7 +177,7 @@ export async function handleSidebarUIEvent(
         isAutoHighlightActive: event.isActive,
       });
       if (event.isActive && deps.getState().mode !== "ribbon") {
-        await deps.setMode("ribbon");
+        yield* sidebarStep(() => deps.setMode("ribbon"));
         if (signal.aborted) return;
       }
       if (
@@ -180,66 +185,102 @@ export async function handleSidebarUIEvent(
         deps.getState().mode === "ribbon" &&
         !deps.globalLogic.state.isMobile
       ) {
-        await deps.setMode("default");
+        yield* sidebarStep(() => deps.setMode("default"));
       }
     } else if (event.type === "dashboardPageTagRequested") {
-      await deps.openTagPicker({
-        targetElement: event.targetElement,
-      });
+      yield* sidebarStep(() =>
+        deps.openTagPicker({
+          targetElement: event.targetElement,
+        }),
+      );
     } else if (event.type === "dashboardSidebarCloseRequested") {
-      await deps.setMode(
-        (deps.globalLogic.state.isMobile &&
-          deps.getInputs().renderMode === "mobile-browser") ||
-          deps.getInputs().hideMobileActionSidebarOnClose === true
-          ? "hidden"
-          : "default",
+      yield* sidebarStep(() =>
+        deps.setMode(
+          (deps.globalLogic.state.isMobile &&
+            deps.getInputs().renderMode === "mobile-browser") ||
+            deps.getInputs().hideMobileActionSidebarOnClose === true
+            ? "hidden"
+            : "default",
+        ),
       );
     } else if (event.type === "dashboardSidebarDisplayModeToggleRequested") {
-      await deps.setDisplayMode(
-        deps.getState().displayMode === "overlay" ? "sideBySide" : "overlay",
+      yield* sidebarStep(() =>
+        deps.setDisplayMode(
+          deps.getState().displayMode === "overlay" ? "sideBySide" : "overlay",
+        ),
       );
     } else if (event.type === "shortcutTriggered") {
-      await runSidebarShortcut(deps, event);
+      yield* runSidebarShortcutEffect(deps, event);
     } else if (event.type === "selectorReferenceAddRequested") {
-      await addSelectorReference(deps, event);
+      yield* sidebarStep(() => addSelectorReference(deps, event));
     } else if (event.type === "editorCommandRequested") {
       if (deps.getState().mode !== "sidebar" || !deps.queue.isReady) {
-        await emitSidebarDashboardEvents(deps, {
-          dashboardEvents: [event],
-          forceOpen: true,
-        });
+        yield* sidebarStep(() =>
+          emitSidebarDashboardEvents(deps, {
+            dashboardEvents: [event],
+            forceOpen: true,
+          }),
+        );
       }
     } else if (event.type === "sidebarOpen") {
-      await openSidebarForRequest(deps, event);
+      yield* openSidebarForRequestEffect(
+        deps,
+        event,
+        deps.agentChatProviderGate.start(),
+      );
     } else if (event.type === "sidebarClose") {
       deps.agentChatProviderGate.cancel();
       if (deps.getState().mode === "sidebar") {
-        await deps.setMode("default");
+        yield* sidebarStep(() => deps.setMode("default"));
       }
     } else if (event.type === "scrollToHighlight") {
       if (
         deps.isMobileActionSidebarRuntime() &&
         deps.getState().mode === "sidebar"
       ) {
-        await deps.setMode("default");
+        yield* sidebarStep(() => deps.setMode("default"));
       }
     }
-  } catch (error) {
-    // oxlint-disable-next-line architecture/logic-signal -- Rule W: the person's page save by shortcut runs here too, so a failed action is reported also when the sidebar closed meanwhile.
-    deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: `sidebar-event-${event.type}`,
-        errorClass: "red",
-      },
+  });
+}
+
+function reportSidebarEventError(
+  deps: Pick<SidebarUIEventDeps, "bgModules" | "getInputs" | "signal">,
+  { error, eventType }: { error: unknown; eventType: ExtUIEvent["type"] },
+): void {
+  deps.bgModules.errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: { context: `sidebar-event-${eventType}`, errorClass: "red" },
+  });
+  if (!deps.signal.aborted) {
+    deps.getInputs().events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message: "The sidebar could not complete the action.",
     });
-    if (!signal.aborted) {
-      deps.getInputs().events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "The sidebar could not complete the action.",
-      });
-    }
   }
+}
+
+/**
+ * Handles one UI event for the sidebar; a failure is reported and shown.
+ * Rule W: the person's page save by shortcut runs here too, so the work has no
+ * signal, and a failure is reported also when the sidebar closed meanwhile.
+ */
+export function handleSidebarUIEvent(
+  deps: SidebarUIEventDeps,
+  event: ExtUIEvent,
+): Promise<void> {
+  return runBoundaryEffect(
+    runSidebarUIEventEffect(deps, event).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() =>
+          reportSidebarEventError(deps, {
+            error: Cause.squash(cause),
+            eventType: event.type,
+          }),
+        ),
+      ),
+    ),
+  );
 }

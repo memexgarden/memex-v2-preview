@@ -49,7 +49,10 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
       requireTools?: boolean;
     },
   ): Promise<OpenRouterModelSummary[]>;
-  generateMcpApiKey(): Promise<{
+  /** Reads the shared list from OpenRouter again, when an OpenRouter key exists. */
+  refreshOpenRouterModels(): Promise<void>;
+  /** Fails when `expectedUserId` is not the signed-in account, so its key stays valid. */
+  generateMcpApiKey(options?: { expectedUserId: string }): Promise<{
     apiKey: string;
   }>;
   /** Masked versions of the stored secrets that settings never carries. */

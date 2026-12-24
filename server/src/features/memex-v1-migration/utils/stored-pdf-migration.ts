@@ -36,7 +36,7 @@ export async function migrateStoredPdfContent(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   runId: string,
   options: MemexV1StoredPdfMigrationOptions = {},
@@ -44,7 +44,7 @@ export async function migrateStoredPdfContent(
   const { data: runData, error: runError } = await context.db
     .from("user_data_migration_runs")
     .select(
-      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, lease_owner, lease_expires_at",
+      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage",
     )
     .eq("id", runId)
     .single();
@@ -53,13 +53,6 @@ export async function migrateStoredPdfContent(
     throw new Error(
       `Stored-PDF migration requires a paused, item-failed, or completed migration; ${runId} is at ${runData.stage}`,
     );
-  }
-  if (
-    runData.lease_owner &&
-    runData.lease_expires_at &&
-    Date.parse(runData.lease_expires_at) > Date.now()
-  ) {
-    throw new Error("Stored-PDF migration requires an unleased run");
   }
 
   const run = runData as MigrationRun;
@@ -96,7 +89,6 @@ export async function migrateStoredPdfContent(
         annotations: [],
         annotationTagRelationships: [],
       },
-      workerId: null,
       options: {
         continueOnError: true,
         concurrency: 2,
@@ -107,7 +99,6 @@ export async function migrateStoredPdfContent(
   const resolvedTagIds = await persistTags(context, {
     run,
     projection,
-    workerId: null,
   });
   await persistContentTagRelationships(context, {
     run,
@@ -120,7 +111,6 @@ export async function migrateStoredPdfContent(
     },
     resolvedTagIds,
     resolvedContentIds: context.progress.completedContent,
-    workerId: null,
   });
 
   const failures = selected.flatMap((item) => {

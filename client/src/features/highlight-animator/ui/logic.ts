@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import type {
   HighlightAnimatorExportFormat,
   HighlightAnimatorStyle,
@@ -473,34 +474,43 @@ export class HighlightAnimatorLogic extends Logic<
       frameLoadError: null,
     });
     this.clearLivePreview();
-    void this.currentInputs.proxy
-      .fetchFrameHtml(proxyHtmlFetchUrl, signal)
-      .then(async (response) => {
-        const responseText = await response.text();
-        if (!response.ok)
-          throw new Error(
-            responseText || `Reader proxy returned ${response.status}.`,
-          );
-        return responseText;
-      })
-      .then((proxyFrameHtml) => {
-        if (!signal.aborted)
-          this.setState({
-            proxyFrameHtml,
-            frameLoadState: "success",
-          });
-      })
-      .catch((error) => {
-        if (!signal.aborted) {
-          this.setState({
-            frameLoadState: "error",
-            frameLoadError:
-              error instanceof Error
-                ? error.message
-                : "Could not load the website page.",
-          });
-        }
+    void runTask({
+      name: "loadProxyFrame",
+      deps: this.deps,
+      signal,
+      task: () => this.loadProxyFrameEffect(proxyHtmlFetchUrl),
+    });
+  }
+  private loadProxyFrameEffect(url: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* Effect.tryPromise({
+        try: (signal) => this.currentInputs.proxy.fetchFrameHtml(url, signal),
+        catch: (error) => error,
       });
+      const responseText = yield* Effect.tryPromise({
+        try: () => response.text(),
+        catch: (error) => error,
+      });
+      if (!response.ok)
+        return yield* Effect.fail(
+          new Error(
+            responseText || `Reader proxy returned ${response.status}.`,
+          ),
+        );
+      return responseText;
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof Error
+          ? error.message
+          : "Could not load the website page.",
+      ),
+      Effect.match({
+        onSuccess: (proxyFrameHtml) =>
+          this.setState({ proxyFrameHtml, frameLoadState: "success" }),
+        onFailure: (frameLoadError) =>
+          this.setState({ frameLoadState: "error", frameLoadError }),
+      }),
+    );
   }
   private installDirectSelectionListener(): void {
     this.cleanupDirectSelectionListener?.();

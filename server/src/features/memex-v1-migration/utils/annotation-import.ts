@@ -21,11 +21,6 @@ import {
   saveMigrationItem,
 } from "./migration-item-save";
 import {
-  MigrationLeaseLostError,
-  renewLease,
-  updateRun,
-} from "./migration-lease";
-import {
   checkpointItem,
   loadRequests,
   persistProgress,
@@ -35,6 +30,12 @@ import type {
   MigrationRun,
   MigrationWorkerContext,
 } from "./migration-worker-context";
+import {
+  confirmRunActive,
+  MigrationStoppedError,
+  setRunStage,
+} from "./migration-run-state";
+import { createSaveWork } from "./save-work";
 import { convertSvgAnnotationImageToWebp } from "./svg-annotation-image-conversion";
 import { loadUserOwnedContentIds } from "./user-owned-content-ids";
 
@@ -53,21 +54,19 @@ export async function persistAnnotations(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   {
     run,
     projection,
     resolvedTagIds,
     resolvedContentIds,
-    workerId,
     options = {},
   }: {
     run: MigrationRun;
     projection: MemexV1Projection;
     resolvedTagIds: Map<string, string>;
     resolvedContentIds: Map<string, string>;
-    workerId: string | null;
     options?: {
       continueOnError?: boolean;
       persistProgress?: boolean;
@@ -83,27 +82,28 @@ export async function persistAnnotations(
     tagIds.push(tagId);
     tagIdsByAnnotation.set(relationship.annotationId, tagIds);
   }
-  const deps = context.createFunctionDeps(run.destination_user_id);
-  const durable = Boolean(workerId || options.persistProgress);
+  const { deps, settled } = createSaveWork(context, run.destination_user_id);
+  const durable = options.persistProgress === true;
   const failures: AnnotationPersistenceFailure[] = [];
   let pendingError: Error | null = null;
   if (durable) {
-    await context.progressStorage.seedRequests(
-      projection.annotations.map((annotation) => ({
-        id: randomUUID(),
-        user_id: run.destination_user_id,
-        source: "memex-v1-migration",
-        migration_run_id: run.id,
-        migration_item_id: annotation.id,
-        migration_item_kind: "annotation",
-        original_payload: {},
-        content_type: "annotation",
-        overall_status: "queued",
-        current_stage: "fetch",
-        fetch_status: "pending",
-        fetch_attempts: 0,
-      })),
-      workerId ?? undefined,
+    await runBoundaryEffect(
+      context.progressStorage.seedRequests(
+        projection.annotations.map((annotation) => ({
+          id: randomUUID(),
+          user_id: run.destination_user_id,
+          source: "memex-v1-migration",
+          migration_run_id: run.id,
+          migration_item_id: annotation.id,
+          migration_item_kind: "annotation",
+          original_payload: {},
+          content_type: "annotation",
+          overall_status: "queued",
+          current_stage: "fetch",
+          fetch_status: "pending",
+          fetch_attempts: 0,
+        })),
+      ),
     );
     await runBoundaryEffect(loadRequests(context, run.id));
     for (const itemId of options.retryItemIds ?? []) {
@@ -123,11 +123,10 @@ export async function persistAnnotations(
   // Completion is recorded only after the final canonical relationship save.
   for (const annotation of mediaAnnotations) {
     if (existingAnnotations.has(annotation.id)) continue;
-    await renewLease(context, run.id, workerId);
+    await confirmRunActive(context, run.id);
     await saveAnnotationIdentity(annotation, deps);
   }
-  if (workerId)
-    await updateRun(context, run.id, { stage: "v1_annotation_images" });
+  await setRunStage(context, run.id, "v1_annotation_images");
   const uniqueImages = new Map(
     mediaAnnotations.flatMap((annotation) =>
       (annotation.images ?? []).map(
@@ -155,19 +154,20 @@ export async function persistAnnotations(
     waitForIndexing: false,
   });
   if (durable && uniqueImages.size) {
-    await context.progressStorage.seedRequests(
-      [...uniqueImages.values()].map((item) => ({
-        id: randomUUID(),
-        user_id: run.destination_user_id,
-        source: "memex-v1-migration",
-        migration_run_id: run.id,
-        migration_item_id: `image:${item.image.id}`,
-        migration_item_kind: "image",
-        content_type: "image",
-        original_payload: toCommonJson(imagePayload(item)),
-        overall_status: "queued",
-      })),
-      workerId ?? undefined,
+    await runBoundaryEffect(
+      context.progressStorage.seedRequests(
+        [...uniqueImages.values()].map((item) => ({
+          id: randomUUID(),
+          user_id: run.destination_user_id,
+          source: "memex-v1-migration",
+          migration_run_id: run.id,
+          migration_item_id: `image:${item.image.id}`,
+          migration_item_kind: "image",
+          content_type: "image",
+          original_payload: toCommonJson(imagePayload(item)),
+          overall_status: "queued",
+        })),
+      ),
     );
     await runBoundaryEffect(loadRequests(context, run.id));
   }
@@ -185,7 +185,7 @@ export async function persistAnnotations(
       )
         return;
       try {
-        await renewLease(context, run.id, workerId);
+        await confirmRunActive(context, run.id);
         const asset = item.image.sourceUrl
           ? await deps.services.images.fetchRemoteImageAsset(
               item.image.sourceUrl,
@@ -210,7 +210,7 @@ export async function persistAnnotations(
           kind: "image",
           deps,
           durable,
-          waitForExistingProcessing: false,
+          resumeProcessing: false,
           payload: imagePayload(item),
         });
         if (durable) {
@@ -218,10 +218,7 @@ export async function persistAnnotations(
           checkpointItem(context, itemId, null, item.image.id);
         }
       } catch (error) {
-        if (error instanceof MigrationLeaseLostError) {
-          context.lease.error = error;
-          return;
-        }
+        if (error instanceof MigrationStoppedError) return;
         if (isContentProcessingPending(error)) {
           pendingError = error;
           return;
@@ -232,13 +229,11 @@ export async function persistAnnotations(
       }
     },
   });
-  if (context.lease.error) throw context.lease.error;
+  await runBoundaryEffect(settled);
+  if (context.activity.stopped) throw context.activity.stopped;
   if (durable) await persistProgress(context, run.id);
   if (pendingError) throw pendingError;
-  if (workerId)
-    await updateRun(context, run.id, {
-      stage: "v1_annotation_relationships",
-    });
+  await setRunStage(context, run.id, "v1_annotation_relationships");
   for (const batch of chunks(
     projection.annotations,
     MIGRATION_SAVE_CONCURRENCY,
@@ -247,7 +242,7 @@ export async function persistAnnotations(
       items: batch,
       concurrency: MIGRATION_SAVE_CONCURRENCY,
       mapper: async (annotation) => {
-        if (context.lease.error) return;
+        if (context.activity.stopped) return;
         const hasFailedImage = annotation.images?.some((image) =>
           Boolean(
             context.progress.requests.get(`image:${image.id}`)?.migration_error,
@@ -291,11 +286,15 @@ export async function persistAnnotations(
             !Array.isArray(annotation.selector.metadata)
               ? annotation.selector.metadata
               : {};
+          const annotationWork = createSaveWork(
+            context,
+            run.destination_user_id,
+          );
           await saveMigrationItem(context, {
             run,
             itemId: annotation.id,
             kind: "annotation",
-            deps,
+            deps: annotationWork.deps,
             durable,
             reprocess: Boolean(
               annotation.images?.length ||
@@ -378,6 +377,7 @@ export async function persistAnnotations(
               waitForIndexing: false,
             },
           });
+          await runBoundaryEffect(annotationWork.settled);
           const expectedReferenceTargetIds = new Set([
             targetContentId,
             ...(annotation.selector ? [annotation.selector.id] : []),
@@ -422,10 +422,7 @@ export async function persistAnnotations(
             checkpointItem(context, annotation.id, null, annotation.id);
           }
         } catch (error) {
-          if (error instanceof MigrationLeaseLostError) {
-            context.lease.error = error;
-            return;
-          }
+          if (error instanceof MigrationStoppedError) return;
           if (isContentProcessingPending(error)) {
             pendingError = error;
             return;
@@ -444,9 +441,9 @@ export async function persistAnnotations(
         }
       },
     });
-    if (context.lease.error) throw context.lease.error;
+    if (context.activity.stopped) throw context.activity.stopped;
     if (durable) await persistProgress(context, run.id);
-    await renewLease(context, run.id, workerId);
+    await confirmRunActive(context, run.id);
     if (pendingError) throw pendingError;
   }
   return failures;

@@ -6,6 +6,7 @@ import {
   createTestPdfIngestionDeps,
   paperBytes,
   paperRecording,
+  recordedChat,
 } from "../utils/test-pdf-ingestion-deps";
 import { PdfIngestionLogic } from "./pdf-ingestion-logic";
 
@@ -80,6 +81,36 @@ describe("PDF job initialization", () => {
       message,
     });
     expect(documents.opened).toBe(0);
+  });
+
+  it("stores the page jobs that a stopped worker did not store", async () => {
+    const { logic, storage } = setupQueuedPaper();
+    Object.assign(storage.jobs.get("job-1")!, {
+      status: "running",
+      total_pages: 12,
+    });
+    storage.pages.set("saved-paper:1", recordedChat("page", 1).content);
+
+    await logic.initializePdfIngestionJob(input);
+
+    expect(storage.pageJobs.map(({ status }) => status)).toEqual([
+      "completed",
+      ...Array.from({ length: 11 }, () => "pending"),
+    ]);
+  });
+
+  it("does not open a PDF again that stopped the worker at each attempt", async () => {
+    const { logic, storage, documents } = setupQueuedPaper();
+    Object.assign(storage.jobs.get("job-1")!, {
+      status: "running",
+      options: { initialization_attempts: 5 },
+    });
+
+    await expect(logic.initializePdfIngestionJob(input)).resolves.toMatchObject(
+      { status: "failed" },
+    );
+    expect(documents.opened).toBe(0);
+    expect(storage.jobs.get("job-1")?.status).toBe("failed");
   });
 
   it("reports a job that no longer exists", async () => {

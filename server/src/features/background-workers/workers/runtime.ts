@@ -16,6 +16,7 @@ import type {
   BackgroundWorkerRunner,
 } from "../types";
 import { handleImageRenderRequest } from "./image-render-route";
+import { createModelCatalogRefreshRoute } from "./model-catalog-route";
 import { handlePdfInitializeRequest } from "./pdf-initialize-route";
 import { installBackgroundWorkerProcessErrorHandlers } from "./process-error-handlers";
 import { handleRunRequest } from "./run-route";
@@ -85,7 +86,17 @@ async function closeDirectSearchPgPool() {
   }
 }
 
-export async function startBackgroundWorkersRuntime(port = PORT) {
+export async function startBackgroundWorkersRuntime(
+  port = PORT,
+  options: {
+    /**
+     * Resolves when the process that this one replaces has ended. Runners
+     * start only then, so recovery sees all work that it left. Direct calls do
+     * not wait for it.
+     */
+    waitForPredecessor?: (signal: AbortSignal) => Promise<void>;
+  } = {},
+) {
   const {
     captureException,
     loadTranscriptionHandler,
@@ -95,6 +106,9 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
   installBackgroundWorkerProcessErrorHandlers({ captureException });
   const handleTranscriptionRequest = await loadTranscriptionHandler();
   const imageRenderLogic = createImageRenderLogic();
+  const handleModelCatalogRefresh = createModelCatalogRefreshRoute({
+    captureException,
+  });
   const availableRunnerNames = getAvailableBackgroundRunnerNames();
   const enabledRunnerNames = parseEnabledRunnerNames();
   const unknownRunnerNames = enabledRunnerNames.filter(
@@ -116,6 +130,7 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
   const runnersWithPendingWork = new Set<string>();
   let stopping = false;
   let shutdownPromise: Promise<void> | null = null;
+  const lifetime = new AbortController();
 
   const idleSleepMinutes = parseIdleSleepMinutes(
     process.env.MEMEX_IDLE_SLEEP_MINUTES,
@@ -245,6 +260,14 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
       return;
     }
 
+    if (
+      request.method === "POST" &&
+      url.pathname === "/internal/model-catalog/refresh"
+    ) {
+      await handleModelCatalogRefresh(workerRequest);
+      return;
+    }
+
     if (request.method === "POST" && url.pathname === "/image/render") {
       await handleImageRenderRequest(workerRequest, {
         captureException,
@@ -335,6 +358,8 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
       }
 
       await closeDirectSearchPgPool();
+      // The next process may recover what is left from here on.
+      lifetime.abort();
 
       if (server.listening) {
         await new Promise<void>((resolve, reject) => {
@@ -391,13 +416,43 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
         activityReporter ? { activity: activityReporter } : undefined,
       );
       startedRunners.push({ name: runnerName, runner });
-      await runner.start();
       startedRunnersByName.set(runnerName, runner);
     }
   } catch (error) {
     await shutdown("startup failed");
     throw error;
   }
+
+  const startRunners = async () => {
+    try {
+      await options.waitForPredecessor?.(lifetime.signal);
+    } catch (error) {
+      if (stopping) return;
+      // Recovery still skips each item that another process holds.
+      backendLogger.error("[background-workers] predecessor wait failed", {
+        error,
+      });
+      void captureException(error, {
+        context: "background-workers.predecessor-wait",
+      });
+    }
+    for (const { name, runner } of startedRunners) {
+      if (stopping) return;
+      try {
+        await runner.start();
+      } catch (error) {
+        // One runner that cannot recover must not stop direct calls.
+        backendLogger.error("[background-workers] runner start failed", {
+          error,
+          name,
+        });
+        void captureException(error, {
+          context: "background-workers.runner-start",
+          extras: { runnerName: name },
+        });
+      }
+    }
+  };
 
   const handleSignal = (signal: string) => {
     void shutdown(signal).finally(() => {
@@ -412,6 +467,7 @@ export async function startBackgroundWorkersRuntime(port = PORT) {
   });
 
   idleSleep.start();
+  void startRunners();
 
   backendLogger.info("[background-workers] runtime started", {
     availableRunnerNames,

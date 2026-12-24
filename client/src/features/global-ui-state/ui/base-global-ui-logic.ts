@@ -391,6 +391,8 @@ export abstract class BaseGlobalUILogic<
   protected readonly setUserEntitlementsState =
     this.parts.entitlements.setUserEntitlementsState;
   protected readonly withTabBlocking = this.parts.tabGuards.withTabBlocking;
+  protected readonly withTabBlockingEffect =
+    this.parts.tabGuards.withTabBlockingEffect;
   protected readonly hasInFlightSourceContentSave =
     this.parts.noteReferences.hasInFlightSourceContentSave;
 

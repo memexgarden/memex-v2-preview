@@ -1,5 +1,12 @@
+import { Effect } from "effect";
+import { waitForTabLoad } from "@/features/web-extension-api/utils/tab-load";
 import { SUBSTACK_IMPORT_START_MESSAGE_TYPE } from "../utils/messages";
 import type { SubstackImportBrowserServiceInterface } from "./types";
+
+const POPUP_LOAD_TIMEOUT_MS = 30_000;
+
+const request = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 export class SubstackImportBrowserService implements SubstackImportBrowserServiceInterface {
   constructor(
@@ -50,51 +57,49 @@ export class SubstackImportBrowserService implements SubstackImportBrowserServic
     return this.deps.webExtension.permissions.request({ origins: [origin] });
   }
 
-  async extractHtmlFromPopup(url: string): Promise<string | null> {
-    const created = await this.deps.webExtension.windows.create({
-      url,
-      type: "popup",
-      focused: false,
-      width: 960,
-      height: 900,
-    });
-    if (!created) {
-      return null;
-    }
-    try {
-      const tabId = created.tabs?.[0]?.id;
-      if (tabId == null) return null;
+  extractHtmlFromPopup(url: string): Effect.Effect<string | null, unknown> {
+    const { scripting, tabs, windows } = this.deps.webExtension;
+    return Effect.acquireUseRelease(
+      request(() =>
+        windows.create({
+          url,
+          type: "popup",
+          focused: false,
+          width: 960,
+          height: 900,
+        }),
+      ),
+      (created) => {
+        const tabId = created?.tabs?.[0]?.id;
+        if (tabId == null) return Effect.succeed(null);
 
-      await new Promise<void>((resolve) => {
-        const listener = (
-          updatedTabId: number,
-          changeInfo: { status?: string },
-        ) => {
-          if (updatedTabId !== tabId || changeInfo.status !== "complete") {
-            return;
-          }
-          globalThis.clearTimeout(timeout);
-          this.deps.webExtension.tabs.onUpdated.removeListener(listener);
-          resolve();
-        };
-        const timeout = globalThis.setTimeout(() => {
-          this.deps.webExtension.tabs.onUpdated.removeListener(listener);
-          resolve();
-        }, 30_000);
-        this.deps.webExtension.tabs.onUpdated.addListener(listener);
-      });
-
-      const [result] = await this.deps.webExtension.scripting.executeScript({
-        target: { tabId },
-        func: () => document.documentElement.outerHTML,
-      });
-      return typeof result?.result === "string" ? result.result : null;
-    } finally {
-      if (created.id != null) {
-        await this.deps.webExtension.windows
-          .remove(created.id)
-          .catch(() => undefined);
-      }
-    }
+        return waitForTabLoad({ tabs, tabId }).pipe(
+          // A page that still loads after this time can already have its text.
+          Effect.timeoutOrElse({
+            duration: POPUP_LOAD_TIMEOUT_MS,
+            orElse: () => Effect.void,
+          }),
+          Effect.andThen(
+            request(() =>
+              scripting.executeScript({
+                target: { tabId },
+                func: () => document.documentElement.outerHTML,
+              }),
+            ),
+          ),
+          Effect.map(([result]) =>
+            typeof result?.result === "string" ? result.result : null,
+          ),
+        );
+      },
+      (created) => {
+        const windowId = created?.id;
+        return windowId == null
+          ? Effect.void
+          : Effect.promise(() =>
+              windows.remove(windowId).catch(() => undefined),
+            );
+      },
+    );
   }
 }

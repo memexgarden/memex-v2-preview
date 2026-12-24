@@ -1,0 +1,332 @@
+import { describe, expect, it } from "vitest";
+import type {
+  NamedEntityFilterOptionsPage,
+  NamedEntityKind,
+} from "@app/common/features/named-entities/types";
+import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { setupSearchApp } from "./test-search-app";
+
+const ENTITY_READ = "search-named-entity-filter-options";
+const DOMAIN_READ = "search_user_web_domains";
+
+type SearchApp = Awaited<ReturnType<typeof setupSearchApp>>;
+
+const savePages = async (
+  { sql }: SearchApp,
+  userId: string,
+  domains: string[],
+) => {
+  for (const domain of domains) {
+    await sql.query(
+      `with page as (
+         insert into public.content_entities (type, external_id, metadata)
+         values ('web', $2, jsonb_build_object('url', $2::text)) returning id
+       )
+       insert into public.user_content_entities (user_id, content_id)
+       select $1, id from page`,
+      [userId, `https://${domain}/`],
+    );
+  }
+};
+
+/** Products and companies that a captured public post names. */
+const post = loadFacebookTomBilyeuPostFixture().expected;
+const postEntities = [
+  { name: "Claude", kind: "product" },
+  { name: "Reddit", kind: "organization" },
+  { name: "Amazon", kind: "organization" },
+  { name: "Quest Nutrition", kind: "organization" },
+].filter(({ name }) => post.text.includes(name));
+
+const savePostEntities = async ({ sql, firstUser }: SearchApp) => {
+  for (const { name, kind } of postEntities) {
+    await sql.query(
+      `with entity as (
+         insert into public.named_entities (canonical_name, kind)
+         values ($2, $3) returning id
+       ), alias as (
+         insert into public.named_entity_aliases
+           (named_entity_id, alias, normalized_alias, is_primary)
+         select id, $2, lower($2), true from entity
+       )
+       insert into public.user_named_entities
+         (user_id, named_entity_id, saved_content_count)
+       select $1, id, 1 from entity`,
+      [firstUser.id, name, kind],
+    );
+  }
+};
+
+const readEntityPage = async (
+  { sql, firstUser }: SearchApp,
+  names: string[],
+  { hasMore = false } = {},
+): Promise<NamedEntityFilterOptionsPage> => {
+  const { rows } = await sql.query<{
+    id: string;
+    name: string;
+    normalized_name: string;
+    kind: NamedEntityKind;
+    association_count: string;
+  }>(
+    `select options.* from
+       (select set_config('request.jwt.claims', $2, true) as claims offset 0) session,
+       lateral public.search_named_entity_filter_options(
+         p_user_id => $1::uuid,
+         p_named_entity_ids => array(
+           select id from public.named_entities
+           where canonical_name = any($3) and session.claims is not null
+         )
+       ) options`,
+    [
+      firstUser.id,
+      JSON.stringify({ sub: firstUser.id, role: "authenticated" }),
+      names,
+    ],
+  );
+  const options = rows.map((row) => ({
+    id: row.id,
+    canonicalName: row.name,
+    normalizedName: row.normalized_name,
+    kind: row.kind,
+    associationCount: Number(row.association_count),
+  }));
+  const last = options.at(-1);
+  if (!last) throw new Error(`No saved entity for ${names.join(", ")}`);
+  return {
+    options,
+    hasMore,
+    nextCursor: {
+      associationCount: last.associationCount,
+      namedEntityId: last.id,
+    },
+  };
+};
+
+/** A started search whose domains are loaded. Entity reads wait for the test. */
+async function startSearch() {
+  const app = await setupSearchApp();
+  await savePages(app, app.firstUser.id, [
+    "developer.mozilla.org",
+    "en.wikipedia.org",
+    "support.mozilla.org",
+  ]);
+  await savePages(app, app.secondUser.id, ["postgresql.org"]);
+  await savePostEntities(app);
+  const entities = holdCloudCalls<{ query: string; cursor?: unknown }>(
+    app.cloud,
+    ENTITY_READ,
+  );
+  const { logic } = app;
+  await logic.initialize();
+  await expect.poll(() => logic.state.domainFiltersLoadState).toBe("success");
+  return {
+    ...app,
+    entities,
+    entityPage: (...names: string[]) => readEntityPage(app, names),
+    entityNames: () =>
+      logic.state.namedEntityFilterOptions.map(
+        ({ canonicalName }) => canonicalName,
+      ),
+    loadFirstEntities: async () => {
+      const index = entities.calls.length;
+      logic.setNamedEntityFilterQuery("");
+      const { reply } = await entities.next(index);
+      reply.resolve(await readEntityPage(app, ["Claude"], { hasMore: true }));
+      await expect.poll(() => logic.state.namedEntityFilterHasMore).toBe(true);
+    },
+  };
+}
+
+/** Lets late answers and their reports arrive. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+describe("search filter option reads", () => {
+  it("drops the late failure of a domain search that newer text replaced", async () => {
+    const { logic, holdNext, reportsOf, shownErrors } = await startSearch();
+    const older = holdNext(DOMAIN_READ);
+    logic.setDomainFilterQuery("wiki");
+    await older.reached;
+
+    logic.setDomainFilterQuery("mozilla");
+    older.fail(new Error("Server unavailable"));
+    await expect.poll(() => logic.state.domainFiltersLoadState).toBe("success");
+    await settle();
+
+    expect(logic.state.domainFilterOptions).toEqual([
+      "developer.mozilla.org",
+      "support.mozilla.org",
+    ]);
+    expect(reportsOf("domain-filter")).toEqual([]);
+    expect(shownErrors).toEqual([]);
+  }, 30_000);
+
+  it("shows and reports the failure of the current domain search one time", async () => {
+    const { logic, holdNext, reportsOf, shownErrors } = await startSearch();
+    const read = holdNext(DOMAIN_READ);
+    logic.setDomainFilterQuery("wiki");
+    await read.reached;
+    read.fail(new Error("Server unavailable"));
+
+    await expect.poll(() => logic.state.domainFiltersLoadState).toBe("error");
+    await expect
+      .poll(() => reportsOf("domain-filter"))
+      .toEqual(["search-domain-filter-options-load-failed"]);
+    expect(shownErrors).toHaveLength(1);
+  }, 30_000);
+
+  it("drops the late failure of an entity search that newer text replaced", async () => {
+    const { logic, entities, entityPage, entityNames, reportsOf, shownErrors } =
+      await startSearch();
+    logic.setNamedEntityFilterQuery("re");
+    const older = await entities.next();
+
+    logic.setNamedEntityFilterQuery("reddit");
+    older.reply.reject(new Error("Server unavailable"));
+    const newer = await entities.next(1);
+    expect(newer.input.query).toBe("reddit");
+    newer.reply.resolve(await entityPage("Reddit"));
+
+    await expect.poll(entityNames).toEqual(["Reddit"]);
+    await settle();
+    expect(reportsOf("named-entity-filter")).toEqual([]);
+    expect(shownErrors).toEqual([]);
+  }, 30_000);
+
+  it("loads one more page at a time and drops it when the text changes", async () => {
+    const { logic, entities, entityPage, entityNames, loadFirstEntities } =
+      await startSearch();
+    await loadFirstEntities();
+
+    const more = logic.loadMoreNamedEntityFilters();
+    void logic.loadMoreNamedEntityFilters();
+    const page = await entities.next(1);
+    logic.setNamedEntityFilterQuery("reddit");
+    void logic.loadMoreNamedEntityFilters();
+    page.reply.resolve(await entityPage("Amazon"));
+    await more;
+
+    expect(entityNames()).toEqual(["Claude"]);
+    expect(logic.state.loadMoreNamedEntityFiltersState).toBe("pristine");
+    const newer = await entities.next(2);
+    expect(newer.input).toMatchObject({ query: "reddit" });
+    expect(newer.input.cursor).toBeUndefined();
+    newer.reply.resolve(await entityPage("Reddit"));
+    await expect.poll(entityNames).toEqual(["Reddit"]);
+    expect(entities.calls).toHaveLength(3);
+  }, 30_000);
+
+  it("appends the next page of entities and shows its failure", async () => {
+    const {
+      logic,
+      entities,
+      entityPage,
+      entityNames,
+      loadFirstEntities,
+      reportsOf,
+    } = await startSearch();
+    await loadFirstEntities();
+
+    const failed = logic.loadMoreNamedEntityFilters();
+    (await entities.next(1)).reply.reject(new Error("Server unavailable"));
+    await failed;
+    expect(logic.state.loadMoreNamedEntityFiltersError).toBe(
+      "Server unavailable",
+    );
+    await expect
+      .poll(() => reportsOf("named-entity-filter"))
+      .toEqual(["search-named-entity-filter-options-load-failed"]);
+
+    const loaded = logic.loadMoreNamedEntityFilters();
+    (await entities.next(2)).reply.resolve(await entityPage("Amazon"));
+    await loaded;
+    expect(entityNames()).toEqual(["Claude", "Amazon"]);
+    expect(logic.state.loadMoreNamedEntityFiltersError).toBeNull();
+  }, 30_000);
+
+  it("keeps an entity search when the domain text changes", async () => {
+    const { logic, entities, entityPage, entityNames } = await startSearch();
+    logic.setNamedEntityFilterQuery("claude");
+    const { reply } = await entities.next();
+
+    logic.setDomainFilterQuery("wiki");
+    await expect
+      .poll(() => logic.state.domainFilterOptions)
+      .toEqual(["en.wikipedia.org"]);
+    reply.resolve(await entityPage("Claude"));
+
+    await expect.poll(entityNames).toEqual(["Claude"]);
+  }, 30_000);
+
+  it("replaces the options when the account changes during the reads", async () => {
+    const app = await startSearch();
+    const { logic, entities, entityPage, entityNames } = app;
+    const domains = app.holdNext(DOMAIN_READ);
+    logic.setDomainFilterQuery("org");
+    logic.setNamedEntityFilterQuery("claude");
+    await domains.reached;
+    const first = await entities.next();
+
+    await app.switchTo(app.second);
+    app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+    expect(logic.state.domainFilterOptions).toEqual([]);
+    domains.release();
+    first.reply.resolve(await entityPage("Claude"));
+
+    await expect
+      .poll(() => logic.state.domainFilterOptions)
+      .toEqual(["postgresql.org"]);
+    await settle();
+    expect(entityNames()).toEqual([]);
+  }, 30_000);
+
+  it("keeps the options of the shown text when the search scope changes", async () => {
+    const { logic, globalLogic, entities, entityPage, entityNames, paths } =
+      await startSearch();
+    logic.openFilters();
+    logic.setDomainFilterQuery("mozilla");
+    logic.setNamedEntityFilterQuery("reddit");
+    (await entities.next(entities.calls.length)).reply.resolve(
+      await entityPage("Reddit"),
+    );
+    await expect.poll(entityNames).toEqual(["Reddit"]);
+    const domainReads = () => paths.filter((path) => path === DOMAIN_READ);
+    const before = domainReads().length;
+
+    logic.receiveInputs({
+      globalState: globalLogic.state,
+      events: globalLogic.events,
+      uiCapabilities: createAppUICapabilities(),
+      displayContext: "dashboard",
+      contentEntitySet: { key: "tab", ids: [] },
+    });
+    await expect.poll(() => domainReads().length).toBeGreaterThan(before);
+    await expect.poll(() => logic.state.domainFiltersLoadState).toBe("success");
+
+    expect(logic.state.domainFilterOptions).toEqual([
+      "developer.mozilla.org",
+      "support.mozilla.org",
+    ]);
+    expect(entities.calls.at(-1)?.input.query).toBe("reddit");
+  }, 30_000);
+
+  it("stops the reads and reports nothing after the page closes", async () => {
+    const { logic, entities, holdNext, reportsOf, shownErrors } =
+      await startSearch();
+    const domains = holdNext(DOMAIN_READ);
+    logic.setDomainFilterQuery("wiki");
+    logic.setNamedEntityFilterQuery("claude");
+    await domains.reached;
+    const { reply } = await entities.next();
+
+    await logic.cleanup();
+    domains.fail(new Error("Server unavailable"));
+    reply.reject(new Error("Server unavailable"));
+    await settle();
+
+    expect(reportsOf("filter-options")).toEqual([]);
+    expect(shownErrors).toEqual([]);
+  }, 30_000);
+});

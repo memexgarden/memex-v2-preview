@@ -366,7 +366,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
         MEMEX_RUNTIME_MODE: config.mode,
         ENABLED_BACKGROUND_RUNNERS:
           config.env.ENABLED_BACKGROUND_RUNNERS ||
-          "pdf-ingestion,auto-tagging-backfill,named-entity-indexing,save-content-bulk-import,media-transcription,chat-thread-indexing",
+          "pdf-ingestion,auto-tagging-backfill,named-entity-indexing,save-content-bulk-import,media-transcription",
         // The workers load <root>/server/services/local/.env for
         // unset keys; an isolated stack points them at its home,
         // which has no such file.

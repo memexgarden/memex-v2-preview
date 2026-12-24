@@ -1,3 +1,4 @@
+import { Effect, Semaphore } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
@@ -19,9 +20,7 @@ import {
   KINDLE_IMPORT_AUTH_QUERY_PARAM,
   KINDLE_IMPORT_AUTH_QUERY_VALUE,
 } from "@/features/kindle-import/types";
-import type { StoredKindleClippingsImportState } from "@/features/kindle-clippings/storage/types";
 import {
-  buildCompiledResultState,
   getEmptyCompiledResultState,
   getKindleClippingsExportContentType,
   getKindleClippingsOutput,
@@ -33,24 +32,30 @@ import {
   toCandidateMetadata,
 } from "../utils/kindle-clippings-book-lookup";
 import {
-  getDateFilterFromPresetOptions,
   getDateFilterFromPresetUpdate,
   getDateFilterToPresetUpdate,
 } from "../utils/kindle-clippings-date-filter";
-import { changeKindleClippingsEnrichment } from "../utils/kindle-clippings-enrichment-toggle";
+import {
+  enrichParsedImportEffect,
+  showPlainBooks,
+} from "../utils/kindle-clippings-enrichment-toggle";
 import {
   buildStoredKindleClippingsImportState,
   getDefaultKindleClippingsLandingInputs,
   getInitialKindleClippingsToolLandingState,
-  getRestoredKindleClippingsToolLandingState,
   type KindleClippingsLandingOperationContext,
   type StoreLastImportStateOverrides,
 } from "../utils/kindle-clippings-landing-state";
-import { processKindleClippingsText } from "../utils/kindle-clippings-process-text";
 import {
-  canRestoreImportState,
-  shouldRefreshRestoredImportState,
-} from "../utils/kindle-clippings-restore-checks";
+  processKindleClippingsTextEffect,
+  type ProcessedImport,
+} from "../utils/kindle-clippings-process-text";
+import {
+  loadParseTimeEffect,
+  refreshRestoredImportEffect,
+  restoreImportEffect,
+} from "../utils/kindle-clippings-restore-import";
+import { saveAndSearchEffect } from "../utils/kindle-clippings-save-and-search";
 
 export type {
   KindleClippingsDateFilterFromPreset,
@@ -132,7 +137,8 @@ export class KindleClippingsToolLandingLogic extends Logic<
   KindleClippingsToolLandingLogicState
 > {
   private inputs: KindleClippingsToolLandingLogicDependencies;
-  private lastImportStateSave: Promise<void> = Promise.resolve();
+  private readonly writeLock = Semaphore.makeUnsafe(1);
+  private chosenFile: File | null = null;
 
   constructor(deps: KindleClippingsToolLandingLogicDeps) {
     const props = deps.initialInputs;
@@ -154,117 +160,177 @@ export class KindleClippingsToolLandingLogic extends Logic<
 
   protected async onInitialize(): Promise<void> {
     const signal = this.signal;
-    const persistence = this.inputs.persistence;
-
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("loadTimestamp", async () => {
-      try {
-        if (persistence) {
-          const lastSuccessfulParseAt =
-            await persistence.getLastSuccessfulParseTime();
-          this.setState({
-            lastSuccessfulParseAt,
-            dateFilterFromPresetOptions: getDateFilterFromPresetOptions(
-              lastSuccessfulParseAt,
-            ),
-          });
-        }
-      } catch (storageError) {
-        if (signal.aborted) return;
-        this.deps.services.logger.warn(
-          "Failed to load Kindle clipping parse timestamp",
-          { error: storageError },
-        );
-        throw storageError;
-      }
-    });
-
-    if (this.signal.aborted) return;
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("restore", async () => {
-      try {
-        const storedImportState =
-          persistence && this.inputs.persistImportState !== false
-            ? await persistence.getLastImportState()
-            : null;
-        if (this.signal.aborted) return;
-        if (canRestoreImportState(storedImportState)) {
-          this.setState(
-            getRestoredKindleClippingsToolLandingState({
-              storedImportState,
-              inputs: this.inputs,
-            }),
-          );
-          if (shouldRefreshRestoredImportState(storedImportState)) {
-            await this.refreshRestoredImportStateMetadata(storedImportState);
-          }
-          return;
-        }
-      } catch (storageError) {
-        if (signal.aborted) return;
-        this.deps.services.logger.warn(
-          "Failed to restore Kindle clipping import",
-          { error: storageError },
-        );
-        throw storageError;
-      }
-    });
+    const { persistence, persistImportState } = this.inputs;
+    const ctx = this.getOperationContext();
+    await this.executeTask("loadTimestamp", () =>
+      persistence
+        ? loadParseTimeEffect(ctx, { persistence, signal })
+        : Effect.void,
+    );
+    if (signal.aborted) return;
+    const stale: { parsed?: KindleClippingsParseResult } = {};
+    await this.executeTask("restore", () =>
+      persistence && persistImportState !== false
+        ? restoreImportEffect(ctx, {
+            persistence,
+            onStaleBooks: (parsed) => {
+              stale.parsed = parsed;
+            },
+            signal,
+          })
+        : Effect.void,
+    );
+    if (signal.aborted) return;
+    const { parsed } = stale;
+    if (parsed) {
+      await this.executeTask("enrichRestored", () =>
+        refreshRestoredImportEffect(ctx, {
+          parsed,
+          save: this.saveImport,
+          signal,
+        }),
+      );
+    }
 
     if (this.state.status === "restoring") {
       this.setState({ status: "pristine" });
     }
   }
 
-  private storeLastImportState = (
-    overrides: StoreLastImportStateOverrides = {},
-  ): Promise<void> => {
-    const persistence = this.inputs.persistence;
-    const state = {
-      ...this.state,
-      ...overrides,
-    };
-    const parsed = state.parsed;
+  /**
+   * A new run replaces a running one, which then finds that its import is not
+   * the newest.
+   */
+  private replaceTask(
+    name: "parse" | "enrich" | "persistImport",
+    task: () => Effect.Effect<void, unknown>,
+  ): Promise<void> {
+    this.setState({ [`${name}State`]: "pristine" });
+    return this.executeTask(name, task);
+  }
+
+  private storeLastImportState(overrides: StoreLastImportStateOverrides): void {
+    const write = this.getChangeWrite(overrides);
+    if (write) void this.replaceTask("persistImport", () => write);
+  }
+
+  /** The import stays on the page when its save fails. */
+  private saveImport = (
+    overrides: StoreLastImportStateOverrides,
+  ): Effect.Effect<void> =>
+    Effect.suspend(() =>
+      Effect.ignore(this.getChangeWrite(overrides) ?? Effect.void),
+    );
+
+  /** Both saves join the queue together, before the next action of the user. */
+  private saveProcessedImport = (
+    processed: ProcessedImport,
+  ): Effect.Effect<void> =>
+    Effect.all(
+      [
+        Effect.ignore(
+          this.queueWrite({
+            name: "saveTimestamp",
+            write: Effect.tryPromise({
+              try: async () =>
+                this.inputs.persistence?.storeLastSuccessfulParseTime(
+                  processed.lastSuccessfulParseAt,
+                ),
+              catch: (error) => error,
+            }),
+            context: "kindle-clippings:save-timestamp",
+          }),
+        ),
+        this.saveImport(processed),
+      ],
+      { concurrency: "unbounded", discard: true },
+    );
+
+  /** Save and search stores the import itself. */
+  private getChangeWrite(
+    overrides: StoreLastImportStateOverrides,
+  ): Effect.Effect<void, unknown> | null {
+    if (this.state.saveAndSearchState === "running") return null;
+    const write = this.getImportWrite(overrides);
+    return write && this.queueImportWrite(write);
+  }
+
+  private getImportWrite(
+    overrides: StoreLastImportStateOverrides,
+  ): Effect.Effect<void, unknown> | null {
+    const { persistence, persistImportState } = this.inputs;
+    const state = { ...this.state, ...overrides };
+    const { parsed } = state;
     if (
       !persistence ||
-      this.inputs.persistImportState === false ||
+      persistImportState === false ||
       !parsed ||
-      !state.canExport ||
-      (state.saveAndSearchState === "running" &&
-        overrides.manualImportStartedAt == null)
+      !state.canExport
     ) {
-      return Promise.resolve();
+      return null;
     }
+    const { now } = this.getInputsWithDefaults();
+    return Effect.tryPromise({
+      try: () =>
+        persistence.saveLastImportState(
+          buildStoredKindleClippingsImportState({
+            state,
+            parsed,
+            bookMetadata: getBookMetadataForStorage(state.books),
+            savedAt: now().getTime(),
+          }),
+        ),
+      catch: (error) => error,
+    });
+  }
 
-    const deps = this.getInputsWithDefaults();
-    return this.queueImportStateWrite(async () => {
-      await persistence.saveLastImportState(
-        buildStoredKindleClippingsImportState({
-          state,
-          parsed,
-          bookMetadata: getBookMetadataForStorage(state.books),
-          savedAt: deps.now().getTime(),
+  private queueImportWrite(
+    write: Effect.Effect<void, unknown>,
+  ): Effect.Effect<void, unknown> {
+    return this.queueWrite({
+      name: "persistImport",
+      write,
+      context: "kindle-clippings:write-import-state",
+    });
+  }
+
+  /** Shows and reports the result of a write that can wait for other writes. */
+  private queueWrite(options: {
+    name: "persistImport" | "saveTimestamp";
+    write: Effect.Effect<void, unknown>;
+    context: string;
+  }): Effect.Effect<void, unknown> {
+    const { name, write, context } = options;
+    const show = (state: "running" | "success" | "error", error?: string) =>
+      Effect.sync(() =>
+        this.setState({
+          [`${name}State`]: state,
+          [`${name}Error`]: error ?? null,
         }),
       );
-    });
-  };
+    return this.runInOrder(
+      show("running").pipe(
+        Effect.andThen(write),
+        Effect.tap(() => show("success")),
+        Effect.tapError((error) => {
+          this.captureError(error, context);
+          return show(
+            "error",
+            error instanceof Error ? error.message : `${error}`,
+          );
+        }),
+      ),
+    );
+  }
 
-  private queueImportStateWrite(write: () => Promise<void>): Promise<void> {
-    const result = this.lastImportStateSave.then(async () => {
-      // Rule W: write even if the Logic has unmounted.
-      const operation = Promise.resolve().then(write);
-      const task = this.executeTask("persistImport", () => operation);
-      try {
-        await operation;
-      } catch (error) {
-        this.captureError(error, "kindle-clippings:write-import-state");
-        throw error;
-      } finally {
-        await task;
-      }
-    });
-    // The task records failures. Keep the queue open for the next write.
-    this.lastImportStateSave = result.catch(() => {});
-    return result;
+  /**
+   * The writes run in the order of the actions, also after a failed write and
+   * after the page closes.
+   */
+  private runInOrder(
+    write: Effect.Effect<void, unknown>,
+  ): Effect.Effect<void, unknown> {
+    return this.writeLock.withPermit(write).pipe(Effect.uninterruptible);
   }
 
   private captureError(error: unknown, context: string): void {
@@ -284,55 +350,9 @@ export class KindleClippingsToolLandingLogic extends Logic<
       getState: () => this.state,
       setState: (update) => this.setState(update),
       inputs: this.getInputsWithDefaults(),
-      deps: {
-        logger: this.deps.services.logger,
-        storeLastImportState: this.storeLastImportState,
-      },
+      deps: { logger: this.deps.services.logger },
     };
   }
-
-  private refreshRestoredImportStateMetadata = async (
-    storedImportState: StoredKindleClippingsImportState,
-  ): Promise<void> => {
-    const signal = this.signal;
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only added a signal check to an existing Promise operation. Follow-up: memex-ey6t.
-    await this.executeTask("enrichRestored", async () => {
-      this.setState({ status: "enriching" });
-      try {
-        const deps = this.getInputsWithDefaults();
-        const enrichedBooks = await deps.enrichBooks(storedImportState.parsed);
-        const compiledState = buildCompiledResultState({
-          parsed: storedImportState.parsed,
-          books: enrichedBooks,
-          selectedBookKey: storedImportState.selectedBookKey,
-          query: storedImportState.query,
-          imageSupport: this.inputs.imageSupport ?? null,
-          uiCapabilities: this.inputs.uiCapabilities,
-        });
-        this.setState({
-          ...compiledState,
-          bookMetadataEnrichmentStatus: "complete",
-          status: "success",
-        });
-        // The write queue records persistence failures separately.
-        void this.storeLastImportState({
-          parsed: storedImportState.parsed,
-          ...compiledState,
-          bookMetadataEnrichmentStatus: "complete",
-          status: "success",
-        });
-      } catch (enrichmentError) {
-        // A restart takes this state change, so it ends the enriching status.
-        this.setState({ status: "success" });
-        if (signal.aborted) return;
-        this.deps.services.logger.warn(
-          "Failed to refresh restored Kindle clipping book metadata",
-          { error: enrichmentError },
-        );
-        throw enrichmentError;
-      }
-    });
-  };
 
   setSourceText = (sourceText: string) => {
     this.setState({ sourceText });
@@ -350,7 +370,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
 
   setFormat = (format: KindleClippingsOutputFormat) => {
     this.setState({ format });
-    void this.storeLastImportState({ format });
+    this.storeLastImportState({ format });
   };
 
   setQuery = (query: string) => {
@@ -364,7 +384,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
       query,
       ...selectedBookView,
     });
-    void this.storeLastImportState({
+    this.storeLastImportState({
       query,
       ...selectedBookView,
     });
@@ -378,7 +398,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
       query: this.state.query,
     });
     this.setState(selectedBookView);
-    void this.storeLastImportState(selectedBookView);
+    this.storeLastImportState(selectedBookView);
   };
 
   setDateFilterFromPreset = (value: string) => {
@@ -453,31 +473,21 @@ export class KindleClippingsToolLandingLogic extends Logic<
     });
   };
 
-  processText = async (text: string) => {
-    const inputs = this.getInputsWithDefaults();
-    const context = this.getOperationContext();
-    await processKindleClippingsText(
-      {
-        ...context,
-        now: () => inputs.now(),
-        deps: {
-          ...context.deps,
-          saveParseTime: (successfulParseAt) =>
-            this.executeTask("saveTimestamp", async () => {
-              try {
-                await this.inputs.persistence?.storeLastSuccessfulParseTime(
-                  successfulParseAt,
-                );
-              } catch (error) {
-                this.captureError(error, "kindle-clippings:save-timestamp");
-                throw error;
-              }
-            }),
-        },
-      },
-      text,
-    );
+  processText = (text: string): Promise<void> => {
+    this.chosenFile = null;
+    if (this.state.readFileState === "running") {
+      this.setState({ readFileState: "pristine" });
+    }
+    return this.replaceTask("parse", () => this.processTextEffect(text));
   };
+
+  private processTextEffect(text: string): Effect.Effect<void, unknown> {
+    const { now } = this.getInputsWithDefaults();
+    return processKindleClippingsTextEffect(
+      { ...this.getOperationContext(), now },
+      { text, save: this.saveProcessedImport },
+    );
+  }
 
   onInputChange = (event: FileInputChangeEvent) => {
     const file = event.target.files?.[0] ?? null;
@@ -512,20 +522,38 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   private readClippingsFile(file: File): void {
-    this.setState({ filename: file.name });
-    this.setState({ readFileState: "running", readFileError: null });
-    void file
-      .text()
-      .then((text) => {
+    this.chosenFile = file;
+    this.setState({
+      filename: file.name,
+      readFileState: "running",
+      readFileError: null,
+    });
+    void this.replaceTask("parse", () => this.importFileEffect(file));
+  }
+
+  /** Finishes also after the page closes. The file that came last wins. */
+  private importFileEffect(file: File): Effect.Effect<void, unknown> {
+    const isChosen = () => this.chosenFile === file;
+    return Effect.tryPromise({
+      try: () => file.text(),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (!isChosen()) return;
+          this.setState({
+            readFileState: "error",
+            readFileError: error instanceof Error ? error.message : `${error}`,
+          });
+        }),
+      ),
+      Effect.flatMap((text) => {
+        if (!isChosen()) return Effect.void;
         this.setState({ sourceText: text, readFileState: "success" });
-        void this.processText(text);
-      })
-      .catch((error) => {
-        this.setState({
-          readFileState: "error",
-          readFileError: error instanceof Error ? error.message : String(error),
-        });
-      });
+        return this.processTextEffect(text);
+      }),
+      Effect.uninterruptible,
+    );
   }
 
   onDragOver = (event: FileDragOverEvent) => {
@@ -536,8 +564,18 @@ export class KindleClippingsToolLandingLogic extends Logic<
     void this.processText(this.state.sourceText);
   };
 
-  onEnrichChange = (nextValue: boolean) => {
-    changeKindleClippingsEnrichment(this.getOperationContext(), nextValue);
+  onEnrichChange = (shouldEnrich: boolean) => {
+    const ctx = this.getOperationContext();
+    const { parsed } = this.state;
+    this.setState({ shouldEnrich, enrichState: "pristine", enrichError: null });
+    if (!parsed) return;
+    if (!shouldEnrich) {
+      this.storeLastImportState(showPlainBooks(ctx, parsed));
+      return;
+    }
+    void this.replaceTask("enrich", () =>
+      enrichParsedImportEffect(ctx, { parsed, save: this.saveImport }),
+    );
   };
 
   onDownloadFormatClick = (nextFormat: KindleClippingsOutputFormat) => {
@@ -565,39 +603,38 @@ export class KindleClippingsToolLandingLogic extends Logic<
   };
 
   onSaveAndSearchClick = async () => {
-    // oxlint-disable-next-line stack/effect-factory -- this refactor only changed the defaults call to getInputsWithDefaults(). Follow-up: memex-ey6t.
-    await this.executeTask("saveAndSearch", async () => {
-      try {
-        const { persistence, persistImportState } = this.inputs;
-        if (!persistence || persistImportState === false) {
-          throw new Error("Kindle import storage is unavailable.");
-        }
-        if (!this.state.parsed || !this.state.canExport) {
-          throw new Error("There are no Kindle clippings to save.");
-        }
-        const deps = this.getInputsWithDefaults();
-        const manualImportStartedAt = deps.now().getTime();
-        const previousManualImportStartedAt =
-          await persistence.getLastManualImportStartedAt();
-
-        await this.storeLastImportState({
-          manualImportStartedAt,
-          previousManualImportStartedAt,
-        });
-        deps.redirectTo(
-          `/dashboard?${KINDLE_IMPORT_AUTH_QUERY_PARAM}=${KINDLE_IMPORT_AUTH_QUERY_VALUE}`,
-        );
-      } catch (error) {
-        this.captureError(error, "kindle-clippings:save-and-search");
-        throw error;
-      }
-    });
+    const inputs = this.getInputsWithDefaults();
+    const signal = this.signal;
+    await this.executeTask("saveAndSearch", () =>
+      this.runInOrder(
+        saveAndSearchEffect({
+          inputs,
+          signal,
+          getState: () => this.state,
+          saveImport: (startTimes) =>
+            this.getImportWrite(startTimes) ?? Effect.void,
+          openDashboard: () =>
+            inputs.redirectTo(
+              `/dashboard?${KINDLE_IMPORT_AUTH_QUERY_PARAM}=${KINDLE_IMPORT_AUTH_QUERY_VALUE}`,
+            ),
+          reportError: (error) =>
+            this.captureError(error, "kindle-clippings:save-and-search"),
+        }),
+      ),
+    );
   };
 
   onNewClick = () => {
     if (this.state.saveAndSearchState === "running") return;
+    this.chosenFile = null;
     this.setState({
       saveAndSearchError: null,
+      parseState: "pristine",
+      parseError: null,
+      readFileState: "pristine",
+      readFileError: null,
+      enrichState: "pristine",
+      enrichError: null,
       sourceText: "",
       filename: null,
       status: "pristine",
@@ -609,8 +646,13 @@ export class KindleClippingsToolLandingLogic extends Logic<
     });
     const { persistence, persistImportState } = this.inputs;
     if (persistence && persistImportState !== false) {
-      void this.queueImportStateWrite(() =>
-        persistence.deleteLastImportState(),
+      void this.replaceTask("persistImport", () =>
+        this.queueImportWrite(
+          Effect.tryPromise({
+            try: () => persistence.deleteLastImportState(),
+            catch: (error) => error,
+          }),
+        ),
       );
     }
   };

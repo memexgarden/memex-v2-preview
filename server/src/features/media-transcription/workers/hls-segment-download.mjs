@@ -39,27 +39,17 @@ function waitForAbortEffect(signal) {
 export function createConcurrencyLimiter(maxConcurrency) {
   const semaphore = Semaphore.makeUnsafe(maxConcurrency);
 
-  function runEffect(effect, signal) {
-    if (signal?.aborted) {
-      return Effect.fail(signal.reason);
-    }
-    const guarded = semaphore.withPermit(effect);
-    return signal
-      ? Effect.raceFirst(guarded, waitForAbortEffect(signal))
-      : guarded;
-  }
-
-  function runInQueue(task, signal) {
-    return Effect.runPromise(
-      runEffect(
-        tryPromise(() => task()),
-        signal,
-      ),
-    );
-  }
-
-  runInQueue.runEffect = runEffect;
-  return runInQueue;
+  return {
+    runEffect(effect, signal) {
+      if (signal?.aborted) {
+        return Effect.fail(signal.reason);
+      }
+      const guarded = semaphore.withPermit(effect);
+      return signal
+        ? Effect.raceFirst(guarded, waitForAbortEffect(signal))
+        : guarded;
+    },
+  };
 }
 
 export function localSegmentName(prefix, index, url) {

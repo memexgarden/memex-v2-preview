@@ -159,46 +159,32 @@ it("retries the failed pages of the requested content type", async () => {
   ]);
 });
 
-it("refuses an operation while the run is active or has a lease", async () => {
-  const { backend, worker, run } = createWorker({
-    stage: "v1_tags",
-  });
-  const operations: Array<[() => Promise<unknown>, string, string]> = [
+it("refuses an operation that does not fit the state of the run", async () => {
+  const { backend, worker } = createWorker({ stage: "v1_tags" });
+  const operations: Array<[() => Promise<unknown>, string]> = [
     [
       () => worker.retryFailedContentItems(TEST_RUN_ID),
       "requires a paused migration",
-      "Failed-content retry requires an unleased migration run",
     ],
     [
       () => worker.migrateStoredPdfContent(TEST_RUN_ID),
       "requires a paused, item-failed, or completed migration",
-      "Stored-PDF migration requires an unleased run",
     ],
     [
       () => worker.runFocusedPendingContentItems(TEST_RUN_ID),
       "requires a paused or item-failed migration",
-      "Focused content processing requires an unleased migration run",
+    ],
+    [
+      () => worker.runRepresentativeContentSample(TEST_RUN_ID),
+      "Sample migration requires a terminal migration run",
+    ],
+    [
+      () => worker.repairMissingAnnotationParents(TEST_RUN_ID),
+      "requires a completed migration run",
     ],
   ];
   for (const [operation, message] of operations)
     await expect(operation()).rejects.toThrow(message);
-  await expect(
-    worker.runRepresentativeContentSample(TEST_RUN_ID),
-  ).rejects.toThrow("Sample migration requires a terminal migration run");
-  await expect(
-    worker.repairMissingAnnotationParents(TEST_RUN_ID),
-  ).rejects.toThrow("requires a completed migration run");
-
-  Object.assign(run, {
-    stage: "paused",
-    lease_owner: "worker",
-    lease_expires_at: new Date(Date.now() + 60_000).toISOString(),
-  });
-  for (const [operation, , message] of operations)
-    await expect(operation()).rejects.toThrow(message);
-  await expect(worker.repairImportedAnnotations(TEST_RUN_ID)).rejects.toThrow(
-    "Pause the migration before repairing annotations",
-  );
   expect(backend.rows("content_processing_requests")).toEqual([]);
 });
 

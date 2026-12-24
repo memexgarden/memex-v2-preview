@@ -8,7 +8,6 @@ import { extractPeopleSearchTerms } from "@app/common/features/search/utils/stre
 import { collectViewExpressionTagIds } from "@app/common/features/views/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getEnv } from "../../core/utils/env";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { hasJevKeyEffect } from "./has-jev-key";
 import { isReadOnlyDemoSearch } from "./resolve-effective-search-user";
 import { resolveSearchRetrievalBackend } from "./retrieval-backend";
@@ -117,7 +116,7 @@ const resolveSearchSessionBaseInput = (params: {
   };
 };
 
-function prepareSearchFlowEffect(
+export function prepareSearchFlow(
   input: SearchFlowInput,
   deps: FunctionHandlerDeps,
   options: SearchFlowOptions = {},
@@ -304,16 +303,6 @@ function prepareSearchFlowEffect(
   });
 }
 
-export function prepareSearchFlow(
-  input: SearchFlowInput,
-  deps: FunctionHandlerDeps,
-  options: SearchFlowOptions = {},
-  helpers: PrepareSearchFlowHelpers,
-) {
-  return runBoundaryEffect(
-    prepareSearchFlowEffect(input, deps, options, helpers),
-    { signal: deps.request?.signal },
-  );
-}
-
-export type SearchFlowContext = Awaited<ReturnType<typeof prepareSearchFlow>>;
+export type SearchFlowContext = Effect.Success<
+  ReturnType<typeof prepareSearchFlow>
+>;

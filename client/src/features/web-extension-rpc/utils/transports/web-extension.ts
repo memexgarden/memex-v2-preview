@@ -314,10 +314,8 @@ export class WebExtensionRpcTransport implements RpcTransport {
     };
   };
 
-  emit: RpcTransport["emit"] = async (moduleName, event, args) => {
-    if (this.shouldShortCircuitRuntimeChannel()) {
-      return;
-    }
+  emit: RpcTransport["emit"] = (moduleName, event, args) => {
+    if (this.shouldShortCircuitRuntimeChannel()) return Promise.resolve();
 
     const message: RpcEvent = {
       type: "RPC_EVENT",
@@ -325,33 +323,30 @@ export class WebExtensionRpcTransport implements RpcTransport {
       event,
       args,
     };
+    // A context that is not ready, or has no listener, misses the event.
+    const send = (work: () => Promise<unknown>) =>
+      Effect.ignore(Effect.tryPromise({ try: work, catch: (error) => error }));
 
-    const promises: Promise<unknown>[] = [];
-
-    // Essentially: if being run from BG, broadcast message to all content-scripts + other ext scripts
-    if (chrome.tabs) {
-      const tabs = await new Promise<chrome.tabs.Tab[]>((resolve) => {
-        chrome.tabs.query({}, resolve);
-      });
-      for (const tab of tabs) {
-        if (tab.id) {
-          promises.push(
-            chrome.tabs.sendMessage(tab.id, message).catch(() => {
-              // Ignore errors if content script is not ready
-              // TODO: Maybe there's a better way to handle this
-            }),
-          );
-        }
-      }
-    }
-
-    promises.push(
-      chrome.runtime.sendMessage(message).catch(() => {
-        // Ignore errors if no listeners
+    return Effect.runPromise(
+      Effect.gen(function* () {
+        // The background also reaches the content scripts.
+        const tabs = chrome.tabs
+          ? yield* Effect.callback<chrome.tabs.Tab[] | undefined>((resume) => {
+              chrome.tabs.query({}, (found) => resume(Effect.succeed(found)));
+            })
+          : [];
+        const tabIds = (tabs ?? []).flatMap((tab) => tab.id || []);
+        yield* Effect.all(
+          [
+            ...tabIds.map((tabId) =>
+              send(() => chrome.tabs.sendMessage(tabId, message)),
+            ),
+            send(() => chrome.runtime.sendMessage(message)),
+          ],
+          { concurrency: "unbounded", discard: true },
+        );
       }),
     );
-
-    await Promise.allSettled(promises);
   };
 
   private setupListener() {

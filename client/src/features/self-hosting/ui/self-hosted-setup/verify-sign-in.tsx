@@ -1,4 +1,5 @@
-import { Logic } from "@app/common/features/core/logic/logic";
+import { Effect } from "effect";
+import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 import { getPublishableKey } from "@/features/core/utils/api-url";
 import { useLogic } from "@/features/core/logic/use-logic";
@@ -58,42 +59,48 @@ type CheckDependencies = {
   errorHandling: Pick<ErrorHandlingServiceInterface, "captureError">;
 };
 
-class VerifySignInLogic extends Logic<
+export class VerifySignInLogic extends Logic<
   CheckDependencies,
-  { loading: boolean; error: string | null }
+  { verifyState: TaskState; verifyError: string | null }
 > {
   constructor(deps: CheckDependencies) {
     super({
       deps,
-      initialState: { loading: true, error: null },
+      initialState: { verifyState: "pristine", verifyError: null },
     });
   }
 
-  protected async onInitialize() {
-    const { accessToken, provider, service, errorHandling } = this.deps;
-    if (!accessToken) {
-      this.complete(
-        "Sign-up did not complete. Check the client credentials and callback URL in your provider settings.",
-      );
-      return;
-    }
-    try {
-      await service.verify(provider, accessToken, this.signal);
-      if (!this.signal.aborted) this.complete(null);
-    } catch (error) {
-      if (this.signal.aborted) return;
-      errorHandling.captureError(error, {
-        context: "self-hosted-setup-verify-sign-in",
-        errorClass: "yellow",
-      });
-      this.complete(
-        error instanceof Error ? error.message : "The sign-in check failed.",
-      );
-    }
+  protected onInitialize() {
+    return this.executeTask("verify", () => this.verifyEffect());
   }
 
-  private complete(error: string | null) {
-    this.setState({ loading: false, error });
+  private verifyEffect(): Effect.Effect<void, Error> {
+    const { signal } = this;
+    const { accessToken, provider, service, errorHandling } = this.deps;
+    if (!accessToken) {
+      return Effect.fail(
+        new Error(
+          "Sign-up did not complete. Check the client credentials and callback URL in your provider settings.",
+        ),
+      );
+    }
+    return Effect.tryPromise({
+      try: () => service.verify(provider, accessToken, signal),
+      catch: (error) =>
+        error instanceof Error
+          ? error
+          : new Error("The sign-in check failed.", { cause: error }),
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          errorHandling.captureError(error, {
+            context: "self-hosted-setup-verify-sign-in",
+            errorClass: "yellow",
+          });
+        }),
+      ),
+    );
   }
 }
 
@@ -107,18 +114,20 @@ function VerifySignInPage({
     deps: { provider, accessToken, service: providerCheck, errorHandling },
   });
   const label = SIGN_UP_PROVIDERS[provider].label;
-  const title = state.loading
+  const isChecking =
+    state.verifyState === "pristine" || state.verifyState === "running";
+  const title = isChecking
     ? "Checking sign-up"
-    : state.error
+    : state.verifyError
       ? "Sign-up check failed"
       : `${label} sign-up verified`;
   return (
     <StepLayout prompt={renderAnimatedQuestionTitle(title)}>
-      {state.loading ? (
+      {isChecking ? (
         <Spinner aria-label="Checking sign-up" />
-      ) : state.error ? (
+      ) : state.verifyError ? (
         <Alert variant="error" role="alert">
-          <AlertDescription>{state.error}</AlertDescription>
+          <AlertDescription>{state.verifyError}</AlertDescription>
         </Alert>
       ) : (
         <p className="m-0 text-sm text-muted-foreground">

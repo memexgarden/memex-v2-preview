@@ -177,7 +177,7 @@ describe("a repeated save request", () => {
 
     expect(saved).toMatchObject({ jobId: "request-1" });
     expect(backend.inputsOf(RESTART)).toEqual([
-      { request: stored, userId: TEST_USER_ID, shouldSkipAutoTagging: false },
+      { request: stored, userId: TEST_USER_ID },
     ]);
     expect(backend.inputsOf(CREATE)).toEqual([]);
   });

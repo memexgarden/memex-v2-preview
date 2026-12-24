@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   XSyncAuthMode,
   XSyncImportState,
@@ -30,7 +31,10 @@ export interface XSyncStorageInterface {
   deleteConnection(userId: string): Promise<void>;
   claimDueConnections(batchSize: number): Promise<XSyncConnection[]>;
   claimConnection(userId: string): Promise<XSyncConnection | null>;
-  claimImports(batchSize: number): Promise<XSyncConnection[]>;
+  /** Users whose import a stopped process left, changed since `since`. */
+  listUnfinishedImportUserIds(params: {
+    since: string;
+  }): Effect.Effect<string[], unknown>;
   saveRefreshToken(params: {
     userId: string;
     refreshToken: string;
@@ -42,6 +46,11 @@ export interface XSyncStorageInterface {
   }): Promise<void>;
   takeResyncRequest(userId: string): Promise<boolean>;
   failSync(params: { userId: string; errorMessage: string }): Promise<void>;
+  turnOff(params: {
+    userId: string;
+    errorMessage: string;
+    importState: XSyncImportState;
+  }): Effect.Effect<void, unknown>;
   touchActivity(params: { userId: string; memexUse: boolean }): Promise<void>;
   setLikeSubscriptionId(params: {
     userId: string;
@@ -61,7 +70,6 @@ export interface XSyncStorageInterface {
   saveImportState(params: {
     userId: string;
     importState: XSyncImportState;
-    releaseLease?: boolean;
   }): Promise<void>;
   findTaggedExternalIds(params: {
     tagId: string;
@@ -81,6 +89,7 @@ export type XSyncConnection = {
   xUsername: string | null;
   authMode: XSyncAuthMode;
   refreshToken: string | null;
+  enabled: boolean;
   status: ConnectionRow["status"];
   likeSubscriptionId: string | null;
   ownWebhookId: string | null;
@@ -103,6 +112,7 @@ export type ConnectionRow = {
   auth_mode: XSyncAuthMode;
   refresh_token_ciphertext: string | null;
   refresh_token_iv: string | null;
+  enabled: boolean;
   status: "connected" | "syncing" | "failed";
   like_subscription_id: string | null;
   own_webhook_id: string | null;

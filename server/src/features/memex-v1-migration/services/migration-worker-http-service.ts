@@ -13,6 +13,11 @@ type MigrationAdminHandler = (
   input: MigrationAdminRequest,
 ) => Promise<MigrationAdminResponse>;
 
+type MigrationStartHandler = (
+  token: string | undefined,
+  payload: unknown,
+) => MigrationAdminResponse;
+
 const ADMIN_ROUTES: Readonly<Record<string, MigrationAdminOperation>> = {
   "/admin/migrate-stored-pdfs": "migrate-stored-pdfs",
   "/admin/retry-failed-content": "retry-failed-content",
@@ -46,14 +51,14 @@ function sendJson(
 interface MigrationWorkerHttpServiceInterface {
   createServer(
     handleAdminRequest: MigrationAdminHandler,
-    wakeQueue?: (token: string | undefined) => Promise<MigrationAdminResponse>,
+    startRun: MigrationStartHandler,
   ): Server;
 }
 
 export class MigrationWorkerHttpService implements MigrationWorkerHttpServiceInterface {
   createServer(
     handleAdminRequest: MigrationAdminHandler,
-    wakeQueue?: (token: string | undefined) => Promise<MigrationAdminResponse>,
+    startRun: MigrationStartHandler,
   ): Server {
     return http.createServer(async (request, response) => {
       if (request.method === "GET" && request.url === "/ping") {
@@ -65,14 +70,13 @@ export class MigrationWorkerHttpService implements MigrationWorkerHttpServiceInt
       }
 
       const route = request.url ?? "";
-      if (
-        request.method === "POST" &&
-        route === "/admin/drain-queue" &&
-        wakeQueue
-      ) {
+      if (request.method === "POST" && route === "/admin/run-migration") {
         const token = request.headers["x-memex-migration-worker-token"];
-        const result = await wakeQueue(
+        // An unreadable body names no run, which the handler refuses.
+        const payload = await readJsonBody(request).catch(() => undefined);
+        const result = startRun(
           typeof token === "string" ? token : undefined,
+          payload,
         );
         sendJson(response, result.status, result.body);
         return;

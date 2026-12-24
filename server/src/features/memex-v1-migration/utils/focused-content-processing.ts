@@ -45,7 +45,7 @@ export async function runFocusedPendingContentItems(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   runId: string,
   limit = 300,
@@ -55,7 +55,7 @@ export async function runFocusedPendingContentItems(
   const { data: runData, error: runError } = await context.db
     .from("user_data_migration_runs")
     .select(
-      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage, lease_owner, lease_expires_at",
+      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, status, stage",
     )
     .eq("id", runId)
     .single();
@@ -63,15 +63,6 @@ export async function runFocusedPendingContentItems(
   if (!["paused", "items_failed"].includes(runData.stage)) {
     throw new Error(
       `Focused content processing requires a paused or item-failed migration; ${runId} is at ${runData.stage}`,
-    );
-  }
-  if (
-    runData.lease_owner &&
-    runData.lease_expires_at &&
-    Date.parse(runData.lease_expires_at) > Date.now()
-  ) {
-    throw new Error(
-      "Focused content processing requires an unleased migration run",
     );
   }
 
@@ -137,7 +128,6 @@ export async function runFocusedPendingContentItems(
           annotations: [],
           annotationTagRelationships: [],
         },
-        workerId: null,
         options: {
           continueOnError: true,
           concurrency: MIGRATION_SAVE_CONCURRENCY,

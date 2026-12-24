@@ -10,6 +10,8 @@ import type { UserDoc } from "@app/common/features/users/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
+import { GlobalUIBackgroundLogic } from "@/features/global-ui-state/logic/global-ui-background-logic";
 import type { GlobalUICachedBulkImportProgressState } from "@/features/global-ui-state/storage/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
@@ -17,6 +19,7 @@ import type {
   KindleImportBackgroundEvent,
   KindleImportBackgroundState,
 } from "@/features/kindle-import/logic/types";
+import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 import {
   createRpcClient,
@@ -58,14 +61,39 @@ export async function setupImportProgressTest(options?: {
   });
   const kindleImportEvents = new EventEmitter<KindleImportBackgroundEvent>();
 
-  let storedCache: unknown =
-    options?.initialCachedProgress !== undefined
-      ? structuredClone(options.initialCachedProgress)
-      : null;
-  const clearCache = async (): Promise<void> => {
-    storedCache = null;
-    cacheClears.push(undefined);
-  };
+  // The browser storage is the only double of the stored progress.
+  const stored = new Map<string, unknown>();
+  const initialProgress = options?.initialCachedProgress;
+  if (initialProgress) {
+    const userId =
+      initialProgress.userId ?? options.initialUser?.id ?? "signed-out";
+    stored.set(
+      `dashboardSaveContentBulkImportProgressJobs:v1:${userId}`,
+      structuredClone(initialProgress),
+    );
+  }
+  const storageArea = {
+    get: async (keys: string | string[]) =>
+      Object.fromEntries(
+        [keys].flat().map((key) => [key, structuredClone(stored.get(key))]),
+      ),
+    set: async (values: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(values))
+        stored.set(key, structuredClone(value));
+    },
+    remove: async (key: string) => {
+      stored.delete(key);
+      cacheClears.push(undefined);
+    },
+  } as BrowserStorageArea;
+  // The test page has no lock manager. This one grants each lock to its only tab.
+  const locks = {
+    request: async (_name: string, run: LockGrantedCallback<unknown>) =>
+      run(null),
+  } as LockManager;
+  const globalUIBackground = new GlobalUIBackgroundLogic({
+    globalUIStorage: new GlobalUIStorage({ storage: storageArea, locks }),
+  } as never);
 
   const getSaveContentBulkImportProgress: PageInteractionsBackgroundRemoteInterface["getSaveContentBulkImportProgress"] =
     bulkReads.call;
@@ -85,19 +113,7 @@ export async function setupImportProgressTest(options?: {
       events: kindleImportEvents,
       remoteInterface: { getStatus: () => kindleReads.call(undefined) },
     },
-    globalUI: {
-      events: new EventEmitter<unknown>(),
-      remoteInterface: {
-        getSaveContentBulkImportProgressCache: async () =>
-          structuredClone(storedCache),
-        setSaveContentBulkImportProgressCache: async (
-          value: GlobalUICachedBulkImportProgressState,
-        ) => {
-          storedCache = structuredClone(value);
-        },
-        clearSaveContentBulkImportProgressCache: clearCache,
-      },
-    },
+    globalUI: globalUIBackground,
     pageInteractions: {
       events: new EventEmitter<unknown>(),
       remoteInterface: {
@@ -174,7 +190,7 @@ export async function setupImportProgressTest(options?: {
     logger,
     hydrate: () => globalLogic.hydrateSaveContentBulkImportProgressFromCache(),
     bulkJob: () => globalLogic.state.saveContentBulkImportProgress?.jobs[0],
-    getCache: () => storedCache,
+    getCache: () => [...stored.values()][0] ?? null,
     expectNoErrors: () => {
       expect(capturedErrors).toEqual([]);
       expect(logger.entries).toEqual([]);

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "../../core/utils/read-effect";
 import { QDRANT_BM25_ENGLISH_STOPWORDS } from "../../core/utils/qdrant-keyword-match";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import type { QdrantChunkScore } from "../types";
@@ -53,16 +55,15 @@ function chunksWithAllWords(
  * Qdrant answers for single words. The texts decide whether words that share a
  * chunk also stand next to each other.
  */
-export async function collectMatchEvidence(params: {
+export const collectMatchEvidence = Effect.fnUntraced(function* (params: {
   plan: SearchMatchPlan;
   lexical: QdrantChunkScore[];
   qdrant: Pick<QdrantSearchStorageInterface, "queryChunkScores">;
   getSearchChunkTexts: (
     ids: string[],
   ) => Promise<Array<{ id: string; text: string }>>;
-  signal?: AbortSignal;
-}): Promise<SearchMatchChunks[]> {
-  const { plan, qdrant, signal } = params;
+}): Effect.fn.Return<SearchMatchChunks[], unknown> {
+  const { plan, qdrant } = params;
   const targets: SearchMatchConcept[] = [...plan.concepts, ...plan.phrases];
   const chunkIds = params.lexical.map(({ id }) => id);
   if (chunkIds.length === 0) return [];
@@ -72,21 +73,28 @@ export async function collectMatchEvidence(params: {
     ),
   ];
   const chunksByWord = new Map(
-    await Promise.all(
-      words.map(async (word): Promise<[string, ChunkScores]> => {
-        const hits = await qdrant.queryChunkScores(
-          {
-            kind: "lexical",
-            text: word,
-            // These ids came from the scoped keyword query, so they are in
-            // scope.
-            filter: { must: [{ has_id: chunkIds }] },
-            limit: chunkIds.length,
-          },
-          { signal },
-        );
-        return [word, new Map(hits.map(({ id, score }) => [id, score]))];
-      }),
+    yield* Effect.all(
+      words.map((word) =>
+        readEffect((signal) =>
+          qdrant.queryChunkScores(
+            {
+              kind: "lexical",
+              text: word,
+              // These ids came from the scoped keyword query, so they are in
+              // scope.
+              filter: { must: [{ has_id: chunkIds }] },
+              limit: chunkIds.length,
+            },
+            { signal },
+          ),
+        ).pipe(
+          Effect.map((hits): [string, ChunkScores] => [
+            word,
+            new Map(hits.map(({ id, score }) => [id, score])),
+          ]),
+        ),
+      ),
+      { concurrency: "unbounded" },
     ),
   );
 
@@ -107,13 +115,14 @@ export async function collectMatchEvidence(params: {
     .sort(([, left], [, right]) => right - left)
     .slice(0, MAX_PHRASE_CHECK_TEXTS)
     .map(([id]) => id);
-  const reads: Array<Promise<Array<{ id: string; text: string }>>> = [];
+  const reads: string[][] = [];
   for (let start = 0; start < textIds.length; start += TEXTS_PER_READ) {
-    reads.push(
-      params.getSearchChunkTexts(textIds.slice(start, start + TEXTS_PER_READ)),
-    );
+    reads.push(textIds.slice(start, start + TEXTS_PER_READ));
   }
-  const checkedTexts = (await Promise.all(reads))
+  const checkedTexts = (yield* Effect.all(
+    reads.map((ids) => readEffect(() => params.getSearchChunkTexts(ids))),
+    { concurrency: "unbounded" },
+  ))
     .flat()
     .map(({ id, text }) => ({ id, tokens: tokenizeMatchText(text) }));
 
@@ -160,4 +169,4 @@ export async function collectMatchEvidence(params: {
         .map(([id]) => id),
     },
   ];
-}
+});

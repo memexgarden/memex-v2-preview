@@ -40,7 +40,7 @@ export async function repairImportedAnnotations(
     | "backendSentry"
     | "createFunctionDeps"
     | "progress"
-    | "lease"
+    | "activity"
   >,
   runId: string,
   options: MemexV1AnnotationRepairOptions = {},
@@ -48,19 +48,12 @@ export async function repairImportedAnnotations(
   const { data, error } = await context.db
     .from("user_data_migration_runs")
     .select(
-      "id, legacy_firebase_uid, destination_user_id, consecutive_failures, lease_owner, lease_expires_at",
+      "id, legacy_firebase_uid, destination_user_id, consecutive_failures",
     )
     .eq("id", runId)
     .single();
   if (error) throw error;
   const run = data as MigrationRun;
-  if (
-    run.lease_owner &&
-    run.lease_expires_at &&
-    Date.parse(run.lease_expires_at) > Date.now()
-  ) {
-    throw new Error("Pause the migration before repairing annotations");
-  }
   await loadProgress(context, run.id);
   const snapshot = await context.source.readSnapshot(run.legacy_firebase_uid);
   const projection = await projectMemexV1Snapshot({
@@ -180,7 +173,6 @@ export async function repairImportedAnnotations(
   const resolvedTagIds = await persistTags(context, {
     run,
     projection: eligibleRepairProjection,
-    workerId: null,
   });
   let pendingProjection = eligibleRepairProjection;
   let failures: AnnotationPersistenceFailure[] = [];
@@ -191,7 +183,6 @@ export async function repairImportedAnnotations(
       projection: pendingProjection,
       resolvedTagIds,
       resolvedContentIds,
-      workerId: null,
       options: { continueOnError: true, persistProgress: true },
     });
     if (failures.length === 0) break;

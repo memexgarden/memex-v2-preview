@@ -74,6 +74,12 @@ function signatureMatches(expected: string, provided: string): boolean {
   );
 }
 
+/** X names the end of a limit window in seconds. */
+function readRetryAt(response: Response): number | undefined {
+  const reset = Number(response.headers.get("x-rate-limit-reset"));
+  return response.status === 429 && reset > 0 ? reset * 1000 : undefined;
+}
+
 export class XSyncApiService implements XSyncApiServiceInterface {
   constructor(
     private readonly deps: {
@@ -145,6 +151,10 @@ export class XSyncApiService implements XSyncApiServiceInterface {
       throw new XSyncApiError(
         `X API ${params.method} ${url.pathname} failed (${response.status}): ${detail}`,
         response.status,
+        {
+          credentialsRejected: response.status === 401 && params.auth !== "app",
+          retryAt: readRetryAt(response),
+        },
       );
     }
 
@@ -263,6 +273,13 @@ export class XSyncApiService implements XSyncApiServiceInterface {
           "no details"
         }`,
         response.status,
+        {
+          // X sends invalid_request for a used or revoked refresh token.
+          // invalid_client means that Memex's own app is set up wrong.
+          credentialsRejected:
+            payload?.error === "invalid_request" ||
+            payload?.error === "invalid_grant",
+        },
       );
     }
 

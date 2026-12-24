@@ -1,6 +1,6 @@
-import { saveCurrentPage } from "./get-or-create-page";
+import { saveCurrentPageEffect } from "./get-or-create-page";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
-import { Cause, Effect, Exit, Schedule } from "effect";
+import { Cause, Effect, Schedule } from "effect";
 import { requireCurrentUserId } from "./require-current-user-id";
 import type {
   ContentEntity,
@@ -88,10 +88,10 @@ const resolveTagAttachContentEntityId = Effect.fnUntraced(function* (
   );
 });
 
-function startTargetSave(ctx: TagAttachContext) {
+function startTargetSave(ctx: TagAttachContext, userId: string) {
   // This submitted write can finish after the tag request settles.
   return Effect.forkDetach(
-    tryAsync(() => saveCurrentPage(ctx)).pipe(
+    saveCurrentPageEffect(ctx, undefined, userId).pipe(
       Effect.catch((cause) =>
         Effect.sync(() => {
           ctx.deps.services.errorHandling.captureError(normalizeError(cause), {
@@ -105,21 +105,30 @@ function startTargetSave(ctx: TagAttachContext) {
   );
 }
 
-export async function attachTagToContentWithRetry(
+interface TagAttachParams {
+  userId: string;
+  targetId: string;
+  tagId: string;
+  name?: string;
+  url?: string;
+  externalId?: ContentEntity["external_id"];
+  savedId?: string;
+  contentType?: ContentType;
+  startSaveIfMissing: boolean;
+  retryIfTargetNotReady?: boolean;
+}
+
+export function attachTagToContentWithRetry(
   ctx: TagAttachContext,
-  params: {
-    userId: string;
-    targetId: string;
-    tagId: string;
-    name?: string;
-    url?: string;
-    externalId?: ContentEntity["external_id"];
-    savedId?: string;
-    contentType?: ContentType;
-    startSaveIfMissing: boolean;
-    retryIfTargetNotReady?: boolean;
-  },
+  params: TagAttachParams,
 ): Promise<ContentEntity> {
+  return Effect.runPromise(attachTagToContentEffect(ctx, params));
+}
+
+export function attachTagToContentEffect(
+  ctx: TagAttachContext,
+  params: TagAttachParams,
+): Effect.Effect<ContentEntity, Error> {
   const { userId, tagId, startSaveIfMissing } = params;
   const checkAccount = tryAsync(() => requireCurrentUserId(ctx.deps, userId));
   const retryable = (error: unknown) =>
@@ -127,7 +136,7 @@ export async function attachTagToContentWithRetry(
       retryIfTargetNotReady: params.retryIfTargetNotReady ?? true,
     });
 
-  const attach = Effect.gen(function* () {
+  return Effect.gen(function* () {
     let saveStarted = false;
     let provisionedId: string | undefined;
 
@@ -158,7 +167,7 @@ export async function attachTagToContentWithRetry(
     const saveMissingTarget = Effect.gen(function* () {
       yield* checkAccount;
       saveStarted = true;
-      yield* startTargetSave(ctx);
+      yield* startTargetSave(ctx, userId);
     });
 
     const entity = yield* attempt.pipe(
@@ -179,14 +188,14 @@ export async function attachTagToContentWithRetry(
     yield* checkAccount;
     ctx.events.emitDetached({ type: "entityUpdated", entity });
     return entity;
-  });
-
-  const exit = await Effect.runPromiseExit(attach);
-  if (Exit.isSuccess(exit)) return exit.value;
-  const error = normalizeError(Cause.squash(exit.cause));
-  ctx.deps.services.errorHandling.captureError(error, {
-    context: "page-interactions:attach-tag-to-content",
-    errorClass: "red",
-  });
-  throw error;
+  }).pipe(
+    Effect.catchCause((cause) => {
+      const error = normalizeError(Cause.squash(cause));
+      ctx.deps.services.errorHandling.captureError(error, {
+        context: "page-interactions:attach-tag-to-content",
+        errorClass: "red",
+      });
+      return Effect.fail(error);
+    }),
+  );
 }

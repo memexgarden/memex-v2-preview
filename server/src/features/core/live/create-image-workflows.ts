@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type { ImageAnalysisLogic } from "~/features/images/logic/image-analysis-logic";
 import { PrepareImageUploadLogic } from "~/features/images/logic/prepare-image-upload-logic";
 import { UploadImageLogic } from "~/features/images/logic/upload-image-logic";
@@ -11,13 +12,14 @@ export function createImageAnalysisWorkflow(
   imageAnalysis: Pick<ImageAnalysisLogic, keyof ImageAnalysisWorkflow>,
 ): ImageAnalysisWorkflow {
   return {
-    analyzeImage: imageAnalysis.analyzeImage.bind(imageAnalysis),
-    analyzeRemoteImageForIndexing:
-      imageAnalysis.analyzeRemoteImageForIndexing.bind(imageAnalysis),
-    analyzeTransformedStorageImage:
-      imageAnalysis.analyzeTransformedStorageImage.bind(imageAnalysis),
-    downloadTransformedStorageImage:
-      imageAnalysis.downloadTransformedStorageImage.bind(imageAnalysis),
+    analyzeImage: (input) =>
+      runBoundaryEffect(imageAnalysis.analyzeImage(input)),
+    analyzeRemoteImageForIndexing: (params) =>
+      runBoundaryEffect(imageAnalysis.analyzeRemoteImageForIndexing(params)),
+    analyzeTransformedStorageImage: (params) =>
+      runBoundaryEffect(imageAnalysis.analyzeTransformedStorageImage(params)),
+    downloadTransformedStorageImage: (params) =>
+      runBoundaryEffect(imageAnalysis.downloadTransformedStorageImage(params)),
   };
 }
 
@@ -34,15 +36,17 @@ export function createUploadImageWorkflow({
   const uploadImage = new UploadImageLogic({ images, services });
 
   return (input, deps) =>
-    uploadImage.execute({
-      input,
-      userId: deps.userId,
-      saveContentEntity: (payload) =>
-        deps.sharingRuntimeWorkflow.saveContentEntity(payload, deps),
-      syncSearchContentUserIds: (contentId) =>
-        deps.searchWorkflow.syncSearchContentUserIds({
-          deps,
-          contentId,
-        }),
-    });
+    runBoundaryEffect(
+      uploadImage.execute({
+        input,
+        userId: deps.userId,
+        saveContentEntity: (payload) =>
+          deps.sharingRuntimeWorkflow.saveContentEntity(payload, deps),
+        syncSearchContentUserIds: (contentId) =>
+          deps.searchWorkflow.syncSearchContentUserIds({
+            deps,
+            contentId,
+          }),
+      }),
+    );
 }

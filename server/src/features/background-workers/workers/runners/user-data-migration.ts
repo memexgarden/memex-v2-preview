@@ -1,22 +1,36 @@
 import { Effect } from "effect";
 import { createRunnerLogger } from "../../utils/runner-logger";
+import type { MemexV1MigrationRecoveryLogic } from "../../../memex-v1-migration/logic/memex-v1-migration-recovery-logic";
 import type { MemexV1MigrationWorkerService } from "../../../memex-v1-migration/utils/memex-v1-migration-worker-service";
+import { MAX_CONCURRENT_MIGRATION_RUNS } from "../../../memex-v1-migration/types";
+import type { WorkOwnershipServiceInterface } from "../../../core/services/types";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../../core/utils/boundary-effect";
 import { getWorkerPayload, parsePositiveInteger } from "../../types";
+import {
+  createDirectWork,
+  WorkerStoppingError,
+} from "../../../core/utils/direct-work";
 
-const DEFAULT_IDLE_INTERVAL_MS = 5_000;
-const MIN_IDLE_INTERVAL_MS = 1_000;
-const DEFAULT_BATCH_SIZE = 1;
-const ON_DEMAND_IDLE_MS = 2 * 60_000;
-// The worker's retry backoff can defer a failed run for up to 15 minutes.
-const ON_DEMAND_RETRY_IDLE_MS = 16 * 60_000;
+const RUNNER_NAME = "user-data-migration";
 
-function buildRunInput(payload: unknown = {}) {
-  const safePayload = getWorkerPayload(payload);
-  return parsePositiveInteger(
-    safePayload.batchSize ?? process.env.USER_DATA_MIGRATION_BATCH_SIZE,
-    DEFAULT_BATCH_SIZE,
-  );
-}
+type MigrationLogic = Pick<
+  MemexV1MigrationWorkerService,
+  | "importRun"
+  | "retryFailedContentItems"
+  | "repairImportedAnnotations"
+  | "repairMissingAnnotationParents"
+  | "runFocusedPendingContentItems"
+  | "migrateStoredPdfContent"
+>;
+
+type MigrationCall = {
+  runId: string;
+  /** Started by the service, not by a user: only for a run that nobody does. */
+  recovering: boolean;
+};
 
 function getRequiredRunId(payload: unknown = {}): string {
   const value = getWorkerPayload(payload).runId;
@@ -25,18 +39,10 @@ function getRequiredRunId(payload: unknown = {}): string {
   return runId;
 }
 
-function getIdleIntervalMs() {
-  return parsePositiveInteger(
-    process.env.USER_DATA_MIGRATION_IDLE_INTERVAL_MS,
-    DEFAULT_IDLE_INTERVAL_MS,
-    MIN_IDLE_INTERVAL_MS,
-  );
-}
-
-function createLogicEffect() {
+function createLogic(): Effect.Effect<MigrationLogic, unknown> {
   return Effect.gen(function* () {
     // Both modules load the save pipeline. A cold worker must accept the
-    // wake request before that work consumes the caller's timeout.
+    // request before that work consumes the caller's timeout.
     const [
       { createMemexV1MigrationWorker },
       { getRequiredEnv, pdfSourceStorageBucket },
@@ -66,134 +72,111 @@ function createLogicEffect() {
   });
 }
 
-// The runner methods are the worker's Promise boundary.
-function createLogic() {
-  return Effect.runPromise(createLogicEffect());
-}
-
-function wait(delayMs: number): Promise<void> {
-  return new Promise<void>((resolve) => setTimeout(resolve, delayMs));
-}
-
 export function createUserDataMigrationRunner({
   consoleLike,
-  createMigrationLogic: suppliedFactory,
-  waitFn = wait,
-  reportSweepError,
+  createMigrationLogic = createLogic,
+  recovery,
+  reportError,
+  workOwnership,
 }: {
   consoleLike?: Pick<Console, "log" | "error">;
-  createMigrationLogic?: () => Pick<
-    MemexV1MigrationWorkerService,
-    | "runBatch"
-    | "retryFailedContentItems"
-    | "repairImportedAnnotations"
-    | "repairMissingAnnotationParents"
-    | "runFocusedPendingContentItems"
-    | "migrateStoredPdfContent"
-  >;
-  waitFn?: (delayMs: number) => Promise<void>;
-  reportSweepError?: (error: unknown) => void;
-} = {}) {
+  createMigrationLogic?: () => Effect.Effect<MigrationLogic, unknown>;
+  recovery: Pick<MemexV1MigrationRecoveryLogic, "findRunsToResume">;
+  reportError: (error: unknown) => void;
+  workOwnership: WorkOwnershipServiceInterface;
+}) {
   const logger = createRunnerLogger(consoleLike);
-  const createMigrationLogic = suppliedFactory ?? createLogic;
-  let stopping = false;
-  let lastWakeAt = 0;
-  let loopPromise: Promise<void> | null = null;
-  let activeSweepPromise: Promise<
-    { ok: true } & Awaited<
-      ReturnType<MemexV1MigrationWorkerService["runBatch"]>
-    >
-  > | null = null;
+  const ownershipKey = (runId: string) => `${RUNNER_NAME}:${runId}`;
 
-  async function runSweep(reason: string, payload: unknown = {}) {
-    if (activeSweepPromise) {
-      return {
-        ok: true,
-        skipped: true,
-        reason: "already-running",
-        claimed: 0,
-        advanced: 0,
-        failed: 0,
-      };
-    }
+  const imports = createDirectWork<MigrationCall, void>({
+    runnerName: RUNNER_NAME,
+    concurrency: MAX_CONCURRENT_MIGRATION_RUNS,
+    keyOf: ({ runId }) => runId,
+    run: ({ runId, recovering }) => {
+      const work = Effect.gen(function* () {
+        const logic = yield* createMigrationLogic();
+        const outcome = yield* logic.importRun(runId, { recovering });
+        logger.info("[user-data-migration-runner] run ended", {
+          runId,
+          recovering,
+          outcome,
+        });
+      });
+      const key = ownershipKey(runId);
+      if (!recovering) return workOwnership.hold(key, work);
+      return workOwnership.waitUntilFree(key).pipe(
+        Effect.andThen(workOwnership.runIfFree(key, work)),
+        Effect.map(({ acquired }) => {
+          if (!acquired)
+            logger.info("[user-data-migration-runner] run is already owned", {
+              runId,
+            });
+        }),
+      );
+    },
+  });
 
-    activeSweepPromise = (async () => {
-      try {
-        const logic = await createMigrationLogic();
-        const result = await logic.runBatch(buildRunInput(payload));
-        if (result.claimed > 0 || result.failed > 0) {
-          logger.info("[user-data-migration-runner] sweep completed", {
-            reason,
-            claimed: result.claimed,
-            advanced: result.advanced,
-            failed: result.failed,
-          });
-        }
-        return { ok: true as const, ...result };
-      } finally {
-        activeSweepPromise = null;
-      }
-    })();
-
-    return activeSweepPromise;
+  function submit(call: MigrationCall): void {
+    void imports.submit(call).catch((error: unknown) => {
+      // The next service start resumes an interrupted run.
+      if (
+        error instanceof WorkerStoppingError ||
+        error instanceof RequestCancelledError
+      )
+        return;
+      logger.error("[user-data-migration-runner] run failed", {
+        runId: call.runId,
+        error,
+      });
+      reportError(error);
+    });
   }
 
-  async function runLoop(untilIdle: boolean) {
-    let lastClaimAt = performance.now();
-    let retryUntil = 0;
-    let reportedSweepError = false;
-    const isWithinWindow = () =>
-      !untilIdle ||
-      performance.now() <
-        Math.max(
-          Math.max(lastClaimAt, lastWakeAt) + ON_DEMAND_IDLE_MS,
-          retryUntil,
+  /** Keeps an admin operation away from a run that is still being imported. */
+  function operate<Result>(
+    payload: unknown,
+    operation: (logic: MigrationLogic, runId: string) => Promise<Result>,
+  ): Promise<Result> {
+    return runBoundaryEffect(
+      Effect.gen(function* () {
+        const runId = yield* Effect.try({
+          try: () => getRequiredRunId(payload),
+          catch: (error) => error,
+        });
+        const outcome = yield* workOwnership.runIfFree(
+          ownershipKey(runId),
+          Effect.gen(function* () {
+            const logic = yield* createMigrationLogic();
+            return yield* Effect.tryPromise({
+              try: () => operation(logic, runId),
+              catch: (error) => error,
+            });
+          }),
         );
-    // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- stopping is mutated asynchronously by stop() while awaiting
-    while (!stopping && isWithinWindow()) {
-      try {
-        const result = await runSweep("continuous");
-        if (stopping) {
-          break;
-        }
-        if (result.claimed > 0) lastClaimAt = performance.now();
-        if (result.failed > 0)
-          retryUntil = performance.now() + ON_DEMAND_RETRY_IDLE_MS;
-        if (result.claimed === 0 || result.failed > 0) {
-          await waitFn(getIdleIntervalMs());
-        }
-      } catch (error) {
-        if (!stopping) {
-          if (!reportedSweepError) {
-            reportSweepError?.(error);
-            reportedSweepError = true;
-          }
-          logger.error("[user-data-migration-runner] sweep failed", {
-            error,
-          });
-          await waitFn(getIdleIntervalMs());
-        }
-      }
-    }
+        if (outcome.acquired) return outcome.result;
+        return yield* Effect.fail(
+          new Error(
+            `Migration ${runId} is still being processed. Pause it and try again when it has stopped.`,
+          ),
+        );
+      }),
+    );
   }
 
   return {
-    async start({ untilIdle = false } = {}) {
-      lastWakeAt = performance.now();
-      if (loopPromise) {
-        return;
+    /** Resumes the runs that the last stop interrupted, once per process. */
+    async start() {
+      try {
+        const runIds = await runBoundaryEffect(recovery.findRunsToResume());
+        for (const runId of runIds) submit({ runId, recovering: true });
+      } catch (error) {
+        logger.error("[user-data-migration-runner] recovery failed", { error });
+        reportError(error);
       }
-      stopping = false;
-      loopPromise = runLoop(untilIdle).finally(() => {
-        loopPromise = null;
-      });
     },
-    async stop() {
-      stopping = true;
-      await loopPromise;
-    },
-    async run(payload: unknown = {}) {
-      return runSweep("manual", payload);
+    stop: () => imports.stop(),
+    startRun(runId: string) {
+      submit({ runId, recovering: false });
     },
     async retryFailedContent(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
@@ -203,17 +186,17 @@ export function createUserDataMigrationRunner({
               typeof contentType === "string",
           )
         : undefined;
-      const logic = await createMigrationLogic();
-      return logic.retryFailedContentItems(getRequiredRunId(payload), {
-        contentTypes,
-      });
+      return operate(payload, (logic, runId) =>
+        logic.retryFailedContentItems(runId, { contentTypes }),
+      );
     },
     async repairAnnotationImages(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
-      const logic = await createMigrationLogic();
-      return logic.repairImportedAnnotations(getRequiredRunId(payload), {
-        imagesOnly: payload.imagesOnly !== false,
-      });
+      return operate(payload, (logic, runId) =>
+        logic.repairImportedAnnotations(runId, {
+          imagesOnly: payload.imagesOnly !== false,
+        }),
+      );
     },
     async repairMissingAnnotationParents(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
@@ -230,41 +213,44 @@ export function createUserDataMigrationRunner({
           "Parent content selection must be a non-empty ID array",
         );
       }
-      const logic = await createMigrationLogic();
-      return logic.repairMissingAnnotationParents(getRequiredRunId(payload), {
-        dryRun: payload.dryRun !== false,
-        expectedPlanHash:
-          typeof payload.expectedPlanHash === "string"
-            ? payload.expectedPlanHash
+      return operate(payload, (logic, runId) =>
+        logic.repairMissingAnnotationParents(runId, {
+          dryRun: payload.dryRun !== false,
+          expectedPlanHash:
+            typeof payload.expectedPlanHash === "string"
+              ? payload.expectedPlanHash
+              : undefined,
+          parentContentIds: Array.isArray(parentContentIds)
+            ? parentContentIds.filter(
+                (id): id is string => typeof id === "string",
+              )
             : undefined,
-        parentContentIds: Array.isArray(parentContentIds)
-          ? parentContentIds.filter(
-              (id): id is string => typeof id === "string",
-            )
-          : undefined,
-      });
+        }),
+      );
     },
     async runFocusedPendingContent(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
-      const logic = await createMigrationLogic();
-      return logic.runFocusedPendingContentItems(
-        getRequiredRunId(payload),
-        parsePositiveInteger(payload.limit, 300),
-        {
-          excludeAttemptedSince:
-            typeof payload.excludeAttemptedSince === "string"
-              ? payload.excludeAttemptedSince
-              : undefined,
-          includePreviouslyFailed: payload.includePreviouslyFailed !== false,
-        },
+      return operate(payload, (logic, runId) =>
+        logic.runFocusedPendingContentItems(
+          runId,
+          parsePositiveInteger(payload.limit, 300),
+          {
+            excludeAttemptedSince:
+              typeof payload.excludeAttemptedSince === "string"
+                ? payload.excludeAttemptedSince
+                : undefined,
+            includePreviouslyFailed: payload.includePreviouslyFailed !== false,
+          },
+        ),
       );
     },
     async migrateStoredPdfs(rawPayload: unknown = {}) {
       const payload = getWorkerPayload(rawPayload);
-      const logic = await createMigrationLogic();
-      return logic.migrateStoredPdfContent(getRequiredRunId(payload), {
-        dryRun: payload.dryRun === true,
-      });
+      return operate(payload, (logic, runId) =>
+        logic.migrateStoredPdfContent(runId, {
+          dryRun: payload.dryRun === true,
+        }),
+      );
     },
   };
 }

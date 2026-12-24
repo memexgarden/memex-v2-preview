@@ -16,12 +16,6 @@ export interface ImagesStorageInterface {
     storagePath: string,
     transform: ImageRenderTransform,
   ): string;
-  downloadImageAsset(params: {
-    bucket?: string;
-    storagePath: string;
-    transform?: ImageRenderTransform;
-    throwOnError?: boolean;
-  }): Promise<Blob | null>;
   downloadImageAssetEffect(params: {
     bucket?: string;
     storagePath: string;

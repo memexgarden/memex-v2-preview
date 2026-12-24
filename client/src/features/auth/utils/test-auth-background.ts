@@ -200,8 +200,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     loginWithOAuth: (provider: string) =>
       signIn("auth.loginWithOAuth", provider),
     completeOAuthFromCallbackUrl: async (url: string) => {
-      await signIn("auth.completeOAuthFromCallbackUrl", url);
-      return completedSession();
+      const user = await signIn("auth.completeOAuthFromCallbackUrl", url);
+      return { ...completedSession(), user };
     },
     signInWithOAuth: async (provider: string) => {
       await call("auth.signInWithOAuth", provider);

@@ -91,7 +91,7 @@ import {
   requestExtensionOAuth,
 } from "../utils/extension-oauth";
 import { ExtensionSessionLinkPlugin } from "./extension-session-link-plugin";
-import { unlinkExtensionSessionForSignOut } from "../utils/extension-session-link";
+import { deleteAccount, signOut } from "../utils/end-session";
 import { UserInitializationPlugin } from "./user-initialization-plugin";
 type AuthBackgroundPlugins = {
   authSession: AuthSessionPlugin;
@@ -110,7 +110,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async initializeUserFn(
     options?: InitializeUserOptions,
   ): Promise<InitializeUserFunctionOutput> {
-    return initializeUser(this.deps.services, options);
+    return Effect.runPromise(initializeUser(this.deps.services, options));
   }
   async refreshIdToken() {
     return this.deps.services.auth.refreshIdToken();
@@ -129,15 +129,21 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     session: AuthSessionPayload,
     options?: { skipUserInitialization?: boolean },
   ) {
-    return loginWithToken(this.operationContext(), session, options);
+    return Effect.runPromise(
+      loginWithToken(this.operationContext(), session, options),
+    );
   }
   async completeOAuthFromCallbackUrl(callbackUrl: string) {
-    return completeOAuthFromCallbackUrl(this.operationContext(), callbackUrl);
+    return Effect.runPromise(
+      completeOAuthFromCallbackUrl(this.operationContext(), callbackUrl),
+    );
   }
   async claimTwitterBotAccount(
     params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
   ) {
-    return claimTwitterBotAccount(this.operationContext(), params);
+    return Effect.runPromise(
+      claimTwitterBotAccount(this.operationContext(), params),
+    );
   }
   async resolveTwitterBotDashboardViewer(params: { tid: string }) {
     return this.deps.services.cloudFunctions.callFunction(
@@ -164,7 +170,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     this.plugins.extensionOAuth.resolve();
   }
   markCurrentUserFeaturebaseSignedUp = async (): Promise<UserDoc | null> =>
-    markCurrentUserFeaturebaseSignedUp(this.operationContext());
+    Effect.runPromise(
+      markCurrentUserFeaturebaseSignedUp(this.operationContext()),
+    );
   remoteInterface: AuthBackgroundRemoteInterface = this.createRemoteInterface({
     getCurrentAuthUser: this.getCurrentAuthUser,
     hydrateCurrentUserProfile: this.hydrateCurrentUserProfile,
@@ -334,10 +342,14 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return getCurrentAuthUser(this.operationContext());
   }
   async hydrateCurrentUserProfile(): Promise<UserDoc | null> {
-    return hydrateCurrentUserProfile(this.operationContext());
+    return Effect.runPromise(
+      hydrateCurrentUserProfile(this.operationContext()),
+    );
   }
   async hydrateCurrentUserBootBundle(): Promise<CurrentUserBootResult | null> {
-    return hydrateCurrentUserBootBundle(this.operationContext());
+    return Effect.runPromise(
+      hydrateCurrentUserBootBundle(this.operationContext()),
+    );
   }
   getCurrentUserMemexHandle() {
     return this.withRpcReadSignal((signal) =>
@@ -353,22 +365,26 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return this.plugins.currentUser.readStoredUser();
   }
   async getCachedCurrentUser(): Promise<UserDoc | null> {
-    return getCachedCurrentUser(this.plugins);
+    return Effect.runPromise(getCachedCurrentUser(this.plugins));
   }
   async updateCachedCurrentUserSettings(params: {
     userId: string;
     settings: UserSettings;
   }): Promise<void> {
-    return updateStoredUserSettings(this.operationContext(), params);
+    return Effect.runPromise(
+      updateStoredUserSettings(this.operationContext(), params),
+    );
   }
   async updateCachedCurrentUserOnboardingPath(
     onboardingPath: OnboardingPathDoc,
     expectedUserId?: string,
   ): Promise<void> {
-    return updateStoredUserOnboardingPath(
-      this.operationContext(),
-      onboardingPath,
-      expectedUserId,
+    return Effect.runPromise(
+      updateStoredUserOnboardingPath(
+        this.operationContext(),
+        onboardingPath,
+        expectedUserId,
+      ),
     );
   }
   async getCurrentUser(
@@ -383,32 +399,34 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     return refreshCurrentUser(this.operationContext(), openIfNotLoggedIn);
   }
   async ensureAnonymousUser(): Promise<UserDoc | null> {
-    return ensureAnonymousUser(this.operationContext());
+    return Effect.runPromise(ensureAnonymousUser(this.operationContext()));
   }
   async ensureLandingDemoUser(): Promise<UserDoc> {
-    return ensureLandingDemoUser(this.operationContext());
+    return Effect.runPromise(ensureLandingDemoUser(this.operationContext()));
   }
   async startLandingDemoConversionOnboarding(params: {
     expectedUserId: string;
   }): Promise<UserDoc> {
-    return startLandingDemoConversionOnboarding(
-      this.operationContext(),
-      params,
+    return Effect.runPromise(
+      startLandingDemoConversionOnboarding(this.operationContext(), params),
     );
   }
   async ensureAnonymousUserForSharedInvite(params: { key: string }) {
-    return ensureAnonymousUserForSharedInvite(this.operationContext(), params);
+    return Effect.runPromise(
+      ensureAnonymousUserForSharedInvite(this.operationContext(), params),
+    );
   }
   async authWithEmailAndPassword(
     email: string,
     password: string,
     method: "login" | "signup",
   ) {
-    return authWithEmailAndPassword(
-      this.operationContext(),
-      email,
-      password,
-      method,
+    return Effect.runPromise(
+      authWithEmailAndPassword(this.operationContext(), {
+        email,
+        password,
+        method,
+      }),
     );
   }
   signInWithPasswordOrChallenge(email: string, password: string) {
@@ -446,42 +464,37 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     await this.deps.services.auth.updatePassword(password);
   }
   async updateAnonymousEmail(email: string) {
-    await updateAnonymousEmail(this.deps.services, email);
+    await Effect.runPromise(updateAnonymousEmail(this.deps.services, email));
   }
   async convertAnonymousUserWithEmailAndPassword(
     email: string,
     password: string,
   ) {
-    return convertAnonymousUserWithEmailAndPassword(
-      this.operationContext(),
-      email,
-      password,
+    return Effect.runPromise(
+      convertAnonymousUserWithEmailAndPassword(
+        this.operationContext(),
+        email,
+        password,
+      ),
     );
   }
   async setCurrentUserEntitlements(
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    if (!this.plugins.currentUser.user) {
-      return;
-    }
-    await this.setCurrentUserEntitlementsInMemory(entitlements);
+    return this.setCurrentUserEntitlementsInMemory(entitlements);
   }
   async setCurrentUserEntitlementsInMemory(
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    return setCurrentUserEntitlementsInMemory(
-      this.operationContext(),
-      entitlements,
+    return Effect.runPromise(
+      setCurrentUserEntitlementsInMemory(this.operationContext(), entitlements),
     );
   }
   async signOut() {
-    await unlinkExtensionSessionForSignOut(this.operationContext());
-    await this.plugins.currentUser.clear();
-    await this.deps.services.auth.signOut();
+    await Effect.runPromise(signOut(this.operationContext()));
   }
   async deleteAccount() {
-    await this.deps.services.cloudFunctions.call("delete-user-account", {});
-    await this.plugins.currentUser.clear();
+    await Effect.runPromise(deleteAccount(this.operationContext()));
   }
   async requestOAuth(
     provider: OAuthProviderId,
@@ -496,7 +509,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       // Auth completion and user initialization happen on the callback round-trip
       // through the auth listener of startAuthSession().
     }
-    return requestExtensionOAuth(this.operationContext(), provider, options);
+    return Effect.runPromise(
+      requestExtensionOAuth(this.operationContext(), provider, options),
+    );
   }
   async linkOAuthIdentity(
     provider: OAuthProviderId,
@@ -504,10 +519,19 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   ): Promise<{
     url?: string;
   } | void> {
-    const authUser = await this.deps.services.auth.getCurrentUser();
-    if (!authUser) {
-      return this.requestOAuth(provider, options);
-    }
-    return this.deps.services.auth.linkOAuthIdentity(provider, options);
+    const { auth } = this.deps.services;
+    const call = <A>(work: () => Promise<A>) =>
+      Effect.tryPromise({ try: work, catch: (error) => error });
+    return Effect.runPromise(
+      call(() => auth.getCurrentUser()).pipe(
+        Effect.flatMap((authUser) =>
+          call(() =>
+            authUser
+              ? auth.linkOAuthIdentity(provider, options)
+              : this.requestOAuth(provider, options),
+          ),
+        ),
+      ),
+    );
   }
 }

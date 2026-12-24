@@ -100,7 +100,7 @@ export class TwitterInteractionLogic extends Logic<
           });
           return;
         }
-        if (syncStatus.status.connected) {
+        if (syncStatus.status.connected && syncStatus.status.enabled) {
           this.completeOnboardingSubstep(params);
           return;
         }

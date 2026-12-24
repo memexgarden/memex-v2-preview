@@ -53,25 +53,14 @@ export async function loadContentEntity(params: {
   return params.storage.loadContentEntity(params.entityId);
 }
 
-function getCurrentNamedEntityGeneration(
-  row: ContentEntityRow | null,
-): string | null {
-  const metadata = isObjectRecord(row?.metadata) ? row.metadata : {};
-  return typeof metadata.named_entity_generation_id === "string"
-    ? metadata.named_entity_generation_id
-    : null;
-}
-
-export async function isCurrentGeneration(params: {
-  storage: Pick<NamedEntityIndexingStorageInterface, "loadContentEntity">;
+export function isCurrentGeneration(params: {
+  contentEntity: ContentEntityRow;
   job: NamedEntityIndexingJobRow;
-}): Promise<boolean> {
-  const row = await loadContentEntity({
-    storage: params.storage,
-    entityId: params.job.entity_id,
-  });
+}): boolean {
+  const { metadata } = params.contentEntity;
   return (
-    getCurrentNamedEntityGeneration(row) === params.job.indexing_generation_id
+    isObjectRecord(metadata) &&
+    metadata.named_entity_generation_id === params.job.indexing_generation_id
   );
 }
 

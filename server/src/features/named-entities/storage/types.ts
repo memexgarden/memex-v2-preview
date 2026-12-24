@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   NamedEntityKind,
   NamedEntityExtractionCertainty,
@@ -10,7 +11,7 @@ import type {
 } from "../types";
 
 export interface NamedEntitiesStorageInterface {
-  getUserNamedEntityIds(userId: string): Promise<string[]>;
+  getUserNamedEntityIds(userId: string): Effect.Effect<string[], unknown>;
   getFilterOptions(params: {
     userId: string;
     limit: number;
@@ -19,7 +20,7 @@ export interface NamedEntitiesStorageInterface {
       associationCount: number;
       namedEntityId: string;
     } | null;
-  }): Promise<NamedEntityFilterOptionRow[]>;
+  }): Effect.Effect<NamedEntityFilterOptionRow[], unknown>;
   findCandidatesByAliases(
     normalizedAliases: string[],
   ): Promise<Map<string, NamedEntityCandidateRecord[]>>;
@@ -132,29 +133,30 @@ export interface NamedEntityIndexingStorageInterface {
   loadSearchChunks(entityId: string): Promise<SearchChunkRecord[]>;
   hasExtractionBatchJobs(parentJobId: string): Promise<boolean>;
   insertExtractionBatchJobs(records: ExtractionBatchJobRecord[]): Promise<void>;
-  updateIndexingJob(
+  /** Null when the job does not exist or already ended. */
+  loadUnfinishedIndexingJob(
+    jobId: string,
+  ): Effect.Effect<NamedEntityIndexingJob | null, unknown>;
+  listUnfinishedIndexingJobIds(params: {
+    updatedSince: string;
+  }): Effect.Effect<string[], unknown>;
+  /**
+   * False when the job already ended, so work of an older generation cannot
+   * reopen a job that a newer one cancelled.
+   */
+  updateUnfinishedIndexingJob(
     jobId: string,
     update: NamedEntityIndexingJobUpdate,
-  ): Promise<void>;
+  ): Effect.Effect<boolean, unknown>;
   updateExtractionBatchJob(
     batchJobId: string,
     update: ExtractionBatchJobUpdate,
   ): Promise<void>;
   clearStagedMentions(batchJobId: string): Promise<void>;
   insertStagedMentions(records: StagedMentionWrite[]): Promise<void>;
-  loadPendingExtractionBatches(
+  loadUnfinishedExtractionBatches(
     parentJobId: string,
-  ): Promise<ExtractionBatchJob[]>;
-  loadNextPendingExtractionBatchRetryAt(
-    parentJobId: string,
-    params?: { nullsFirst?: boolean },
-  ): Promise<string | null>;
-  resetRunningExtractionBatches(parentJobId: string): Promise<void>;
-  loadExtractionBatchStatusCounts(
-    parentJobId: string,
-  ): Promise<Map<string, number>>;
-  claimExtractionJobs(limit: number): Promise<NamedEntityIndexingJob[]>;
-  claimResolutionJob(): Promise<NamedEntityIndexingJob | null>;
+  ): Effect.Effect<ExtractionBatchJob[], unknown>;
   loadStagedMentions(parentJobId: string): Promise<StagedMentionRecord[]>;
   loadExtractionBatchUnits(parentJobId: string): Promise<unknown[]>;
 }
@@ -254,12 +256,12 @@ export interface QdrantNamedEntitiesStorageInterface {
     mentions: QdrantNamedEntityMentionInput[];
     permittedEntityIds: string[];
     maxCandidatesPerMention?: number;
-  }): Promise<QdrantNamedEntityCandidateMatch[]>;
+  }): Effect.Effect<QdrantNamedEntityCandidateMatch[], unknown>;
   matchFilterQuery(params: {
     query: string;
     permittedEntityIds: string[];
     limit?: number;
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
 }
 
 export interface QdrantNamedEntityAliasRecord {

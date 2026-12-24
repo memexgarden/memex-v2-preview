@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { TagsGlobalLogicPluginDependencies } from "./tags-global-plugin-types";
 
 /**
@@ -6,12 +8,12 @@ import type { TagsGlobalLogicPluginDependencies } from "./tags-global-plugin-typ
  * Rule W: these are parts of one user write. When cleanup starts after the tag
  * is created, the tag still goes to its folder, so there is no signal.
  */
-export async function saveNewTagOrFolder(
+export function saveNewTagOrFolder(
   deps: {
-    pageInteractions: Pick<
-      TagsGlobalLogicPluginDependencies["pageInteractions"],
-      "createNewTag"
-    >;
+    createTag(tag: {
+      id: string;
+      tagName: string;
+    }): Effect.Effect<{ tagId: string }, unknown>;
     folders: Pick<
       TagsGlobalLogicPluginDependencies["folders"],
       "createFolder" | "reorderFolderChild"
@@ -25,30 +27,25 @@ export async function saveNewTagOrFolder(
     folderId: string | undefined;
     position: number;
   },
-): Promise<string> {
+): Effect.Effect<string, unknown> {
   const { id, name, type, folderId, position } = params;
-  if (type === "folder") {
-    if (!folderId) {
-      throw new Error("No target folder available for creating tag/folder");
+  return Effect.gen(function* () {
+    if (type === "folder") {
+      yield* cacheRead(() =>
+        deps.folders.createFolder(name, folderId, id, position),
+      );
+      return id;
     }
-    await deps.folders.createFolder(name, folderId, id, position);
-  } else {
-    const { tagId: newTagId } = await deps.pageInteractions.createNewTag({
-      id,
-      tagName: name,
-    });
-
+    const { tagId } = yield* deps.createTag({ id, tagName: name });
     if (folderId) {
-      await deps.folders.reorderFolderChild({
-        sourceLocationId: undefined,
-        targetLocationId: folderId,
-        reorderedEntity: {
-          id: newTagId,
-          type: "tag",
-          newOrder: position,
-        },
-      });
+      yield* cacheRead(() =>
+        deps.folders.reorderFolderChild({
+          sourceLocationId: undefined,
+          targetLocationId: folderId,
+          reorderedEntity: { id: tagId, type: "tag", newOrder: position },
+        }),
+      );
     }
-  }
-  return id;
+    return id;
+  });
 }

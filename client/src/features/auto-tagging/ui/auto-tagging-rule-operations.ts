@@ -143,6 +143,12 @@ export function saveRuleDraft(
   );
 }
 
+export const DELETE_RULE_QUESTION = {
+  title: "Delete auto-tag rule",
+  description: "Delete this auto-tag rule?",
+  confirmLabel: "Delete",
+};
+
 /** Rule W: a submitted deletion finishes and reports its failure after cleanup. */
 export function deleteRule(
   deps: AutoTaggingManagerLogicDeps,

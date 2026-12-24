@@ -140,9 +140,9 @@ describe("TwitterService", () => {
       requestTimeoutMs: 100,
     });
 
-    const timedOut = service.fetchTweet(TWEET_FIXTURE_ID, {
-      provider: "rapidapi",
-    });
+    const timedOut = Effect.runPromise(
+      service.fetchTweetEffect(TWEET_FIXTURE_ID, { provider: "rapidapi" }),
+    );
     const timeoutAssertion = expect(timedOut).rejects.toThrow(
       "Twitter RapidAPI fetchTweet request timed out after 100ms",
     );
@@ -206,13 +206,17 @@ describe("TwitterService", () => {
     });
 
     const service = new TwitterService({});
-    const resolved = await service.resolveTcoUrl("https://t.co/example");
+    const resolved = await Effect.runPromise(
+      service.resolveTcoUrlEffect("https://t.co/example"),
+    );
     expect(resolved).toBe("https://x.com/signulll/status/2033205282717741395");
     expect(tcoBodyCancelled).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
 
-    const image = await service.fetchRemoteImageAsset(
-      "https://pbs.twimg.com/media/valid.png",
+    const image = await Effect.runPromise(
+      service.fetchRemoteImageAssetEffect(
+        "https://pbs.twimg.com/media/valid.png",
+      ),
     );
     expect(image.contentType).toBe("image/png");
     expect(

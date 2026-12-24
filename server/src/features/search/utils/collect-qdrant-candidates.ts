@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readEffect } from "../../core/utils/read-effect";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import type {
   QdrantCandidateQueries,
@@ -8,7 +10,7 @@ import {
   type SearchMatchChunks,
 } from "./collect-match-evidence";
 import type { SearchMatchPlan } from "./search-match-plan";
-import { queryDenseGroups } from "./qdrant-dense-groups";
+import { queryDenseGroupsEffect } from "./qdrant-dense-groups";
 import { clampCosine } from "./search-retrieval-helpers";
 import type {
   QdrantSearchHit,
@@ -38,7 +40,7 @@ export interface QdrantCandidates {
 }
 
 /** Reads one round of candidates from Qdrant. */
-export async function collectQdrantCandidates(params: {
+export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
   qdrant: Pick<
     QdrantSearchStorageInterface,
     "queryBatch" | "queryChunkScores" | "queryGroupsBatch"
@@ -50,32 +52,30 @@ export async function collectQdrantCandidates(params: {
   getSearchChunkTexts: Parameters<
     typeof collectMatchEvidence
   >[0]["getSearchChunkTexts"];
-  signal?: AbortSignal;
-}): Promise<QdrantCandidates> {
-  const { qdrant, embedding, anchors, matchPlan, signal } = params;
+}): Effect.fn.Return<QdrantCandidates, unknown> {
+  const { qdrant, embedding, anchors, matchPlan } = params;
   const { lexicalQuery, denseQueries, anchorStart } = params.queries;
-  const lexicalHits = lexicalQuery
-    ? qdrant.queryChunkScores(lexicalQuery, {
-        signal,
-      })
-    : Promise.resolve([]);
-  // As ids only. Postgres maps them to their documents.
-  const matchEvidenceRead = matchPlan
-    ? lexicalHits.then((hits) =>
-        collectMatchEvidence({
+  const readKeywordHits = Effect.gen(function* () {
+    const lexical = lexicalQuery
+      ? yield* readEffect((signal) =>
+          qdrant.queryChunkScores(lexicalQuery, { signal }),
+        )
+      : [];
+    // As ids only. Postgres maps them to their documents.
+    const matchEvidence = matchPlan
+      ? yield* collectMatchEvidence({
           plan: matchPlan,
-          lexical: hits,
+          lexical,
           qdrant,
           getSearchChunkTexts: params.getSearchChunkTexts,
-          signal,
-        }),
-      )
-    : undefined;
-  const [lexical, groupResults, matchEvidence] = await Promise.all([
-    lexicalHits,
-    queryDenseGroups(qdrant, denseQueries, signal),
-    matchEvidenceRead,
-  ]);
+        })
+      : undefined;
+    return { lexical, matchEvidence };
+  });
+  const [{ lexical, matchEvidence }, groupResults] = yield* Effect.all(
+    [readKeywordHits, queryDenseGroupsEffect(qdrant, denseQueries)],
+    { concurrency: "unbounded" },
+  );
   const denseById = new Map(
     groupResults
       .slice(0, anchorStart)
@@ -111,18 +111,20 @@ export async function collectQdrantCandidates(params: {
   ];
   const anchorOnlyIds = anchorIds.filter((id) => !denseById.has(id));
   if (embedding && anchorOnlyIds.length) {
-    const [rescored] = await qdrant.queryBatch(
-      [
-        {
-          kind: "dense",
-          vector: embedding,
-          // The anchor queries were scoped, so their
-          // chunk ids are in scope.
-          filter: { must: [{ has_id: anchorOnlyIds }] },
-          limit: anchorOnlyIds.length,
-        },
-      ],
-      { signal },
+    const [rescored] = yield* readEffect((signal) =>
+      qdrant.queryBatch(
+        [
+          {
+            kind: "dense",
+            vector: embedding,
+            // The anchor queries were scoped, so their
+            // chunk ids are in scope.
+            filter: { must: [{ has_id: anchorOnlyIds }] },
+            limit: anchorOnlyIds.length,
+          },
+        ],
+        { signal },
+      ),
     );
     for (const hit of rescored) denseById.set(hit.id, hit);
   }
@@ -135,4 +137,4 @@ export async function collectQdrantCandidates(params: {
     anchorScores,
     anchorIds,
   };
-}
+});

@@ -15,6 +15,7 @@ import { ConnectionValidationLogic } from "../../subscription-auth/logic/connect
 import { NativeSubscriptionValidationService } from "../../subscription-auth/services/native-subscription-validation-service";
 import { KimiSubscriptionValidationService } from "../../subscription-auth/services/kimi-subscription-validation-service";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
+import { AutoTaggingRetryService } from "../../subscription-auth/services/auto-tagging-retry-service";
 import { ChatgptIdentityService } from "../../subscription-auth/services/chatgpt-identity-service";
 import { ClaudeIdentityService } from "../../subscription-auth/services/claude-identity-service";
 import { GrokIdentityService } from "../../subscription-auth/services/grok-identity-service";
@@ -28,6 +29,7 @@ import { OpenRouterCodexAdapter } from "../../provider-adapters/adapters/openrou
 import { MuseSessionAdapter } from "../../provider-adapters/adapters/muse-session-adapter";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import { TaskSelectionLogic } from "../../provider-execution/logic/task-selection-logic";
+import { ChatIndexingService } from "../../provider-execution/services/chat-indexing-service";
 import { ExecutionCoordinator } from "../../provider-execution/utils/execution-coordinator";
 import { TaskPreferenceLogic } from "../../provider-execution/logic/task-preference-logic";
 import { ExecutionRequestLogic } from "../../provider-execution/logic/execution-request-logic";
@@ -94,7 +96,8 @@ export function createProviderRuntime(
       aiRuntime: storage,
       providerModelCatalog: new ProviderModelCatalogStorage({ db }),
     },
-    discover: (account) => connections.discoverModels(account),
+    discover: (account, signal) =>
+      connections.discoverModels({ ...account, signal }),
   });
   const codexSessionState = new CodexSessionStateStorage();
   const adapters = new ProviderAdapterRegistry([
@@ -130,6 +133,11 @@ export function createProviderRuntime(
     eventPublisher,
     env.memexMcpUrl,
     credentials,
+    new ChatIndexingService({
+      fetch: withMemexApiRequests(fetch, [env.apiUrl]),
+      apiUrl: env.apiUrl,
+      internalServiceToken: env.internalServiceToken,
+    }),
     executionCapacity,
     options.processScope,
   );
@@ -146,6 +154,13 @@ export function createProviderRuntime(
       executionCoordinator.createForTask(userId, taskKind, prepareRequest),
     resolveForExecution: (params) => taskSelection.resolveForExecution(params),
   });
+  const autoTaggingRetry = new AutoTaggingRetryService({
+    fetch: withMemexApiRequests(fetch, [env.apiUrl]),
+    apiUrl: env.apiUrl,
+    internalServiceToken: env.internalServiceToken,
+  });
+  const retryAutoTagging = (connection: AiRuntimeConnection) =>
+    autoTaggingRetry.start(connection);
   const subscriptionAuth = new SubscriptionAuthCoordinator(
     processes,
     storage,
@@ -167,6 +182,7 @@ export function createProviderRuntime(
       qwen: adapters.get("qwen").capabilities,
       openrouter: adapters.get("openrouter").capabilities,
     },
+    retryAutoTagging,
   );
 
   const connections = new ProviderConnectionsLogic({
@@ -174,6 +190,7 @@ export function createProviderRuntime(
     validateApiKey,
     capabilities: (provider) => adapters.get(provider).capabilities,
     initializeModels: initializeConnectionModels,
+    onConnected: retryAutoTagging,
     cancelConnection: (userId, connectionId) =>
       executionCoordinator.cancelConnection(userId, connectionId),
     acquireCredentials: (params) => credentials.acquire(params),
@@ -205,6 +222,7 @@ export function createProviderRuntime(
       },
     },
     validateApiKey,
+    onConnected: retryAutoTagging,
   });
   const logins = createLoginBridges({
     env,
@@ -219,7 +237,10 @@ export function createProviderRuntime(
       storage,
       authAdmin,
       capabilities: (provider) => adapters.get(provider).capabilities,
-      onConnected: initializeConnectionModels,
+      onConnected: (connection) => {
+        initializeConnectionModels(connection);
+        retryAutoTagging(connection);
+      },
     },
   });
 
@@ -273,6 +294,7 @@ export function createProviderRuntime(
   };
 
   return {
+    autoTaggingRetry,
     executionCapacity,
     executionCoordinator,
     subscriptionAuth,

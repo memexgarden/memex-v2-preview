@@ -220,4 +220,14 @@ describe("SettingsLogic model refresh", () => {
     await settled();
     expect(reports()).toHaveLength(1);
   });
+
+  it("reports a failed list and does not show it to the next account", async () => {
+    const { app, logic, runtime, refresh, reports } = await startRefresh();
+    await app.switchTo(app.second);
+    app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+    runtime.models.reject(new Error("read failed"));
+    expect(await refresh).toBe("done");
+    expect(logic.state.aiRuntimeError).toBeNull();
+    expect(reports()).toHaveLength(1);
+  });
 });

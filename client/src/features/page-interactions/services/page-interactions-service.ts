@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { BackgroundServicesDeps } from "@/features/core/live/services/background/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
@@ -16,6 +17,9 @@ interface Deps extends Pick<
 > {
   logger: LoggerServiceInterface;
 }
+
+const tryAsync = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 
 export class PageInteractionsService implements PageInteractionsServiceInterface {
   constructor(private readonly deps: Deps) {}
@@ -52,164 +56,152 @@ export class PageInteractionsService implements PageInteractionsServiceInterface
     return "Only http and https pages can be imported.";
   }
 
-  private async getTabsForCurrentWindow(
+  private getTabsForCurrentWindow(
     callingTabId?: number,
-  ): Promise<chrome.tabs.Tab[]> {
-    if (callingTabId != null) {
-      const callingTab = await this.deps.webExtAPIs.tabs.get(callingTabId);
-      if (callingTab.windowId != null) {
-        return this.deps.webExtAPIs.tabs.query({
-          windowId: callingTab.windowId,
-        });
+  ): Effect.Effect<chrome.tabs.Tab[], unknown> {
+    const { tabs } = this.deps.webExtAPIs;
+    return Effect.gen(function* () {
+      if (callingTabId != null) {
+        const callingTab = yield* tryAsync(() => tabs.get(callingTabId));
+        if (callingTab.windowId != null) {
+          return yield* tryAsync(() =>
+            tabs.query({ windowId: callingTab.windowId }),
+          );
+        }
       }
-    }
 
-    const [activeTab] = await this.deps.webExtAPIs.tabs.query({
-      active: true,
-      currentWindow: true,
+      const [activeTab] = yield* tryAsync(() =>
+        tabs.query({ active: true, currentWindow: true }),
+      );
+      return yield* tryAsync(() =>
+        tabs.query(
+          activeTab?.windowId != null
+            ? { windowId: activeTab.windowId }
+            : { currentWindow: true },
+        ),
+      );
     });
-    if (activeTab?.windowId != null) {
-      return this.deps.webExtAPIs.tabs.query({
-        windowId: activeTab.windowId,
-      });
-    }
-
-    return this.deps.webExtAPIs.tabs.query({ currentWindow: true });
   }
 
   getPageEntityDataFromTab: PageInteractionsServiceInterface["getPageEntityDataFromTab"] =
-    async (tabId: number) => {
-      try {
-        return await this.deps
+    (tabId) =>
+      tryAsync(() =>
+        this.deps
           .contentScriptRpcClient({ tabId })
-          .contentExtraction.getCurrentPageData();
-      } catch (error) {
-        this.deps.logger.error("Failed to get page entity data via messaging", {
-          error,
-        });
-        // Fallback to basic tab data if content script is not available
-        const tab = await this.deps.webExtAPIs.tabs.get(tabId);
-        return {
-          url: tab.url ?? "",
-          user_id: "",
-          title: tab.title ?? "",
-          favicon_url: tab.favIconUrl,
-          normalized_url: normalizeUrl(tab.url ?? ""),
-          created_at: Date.now(),
-          updated_at: Date.now(),
-        } as Partial<PageEntity | SubstackPostEntity>;
-      }
-    };
+          .contentExtraction.getCurrentPageData(),
+      ).pipe(
+        Effect.catch((error) => {
+          this.deps.logger.error(
+            "Failed to get page entity data via messaging",
+            { error },
+          );
+          // Fallback to basic tab data if content script is not available
+          return tryAsync(() => this.deps.webExtAPIs.tabs.get(tabId)).pipe(
+            Effect.map(
+              (tab) =>
+                ({
+                  url: tab.url ?? "",
+                  user_id: "",
+                  title: tab.title ?? "",
+                  favicon_url: tab.favIconUrl,
+                  normalized_url: normalizeUrl(tab.url ?? ""),
+                  created_at: Date.now(),
+                  updated_at: Date.now(),
+                }) as Partial<PageEntity | SubstackPostEntity>,
+            ),
+          );
+        }),
+      );
 
   getCurrentWindowTabImportPreview: PageInteractionsServiceInterface["getCurrentWindowTabImportPreview"] =
-    async (callingTabId) => {
-      const tabs = await this.getTabsForCurrentWindow(callingTabId);
-      const preview: CurrentWindowTabImportPreview = {
-        supportedTabs: [],
-        unsupportedTabs: [],
-      };
+    (callingTabId) =>
+      this.getTabsForCurrentWindow(callingTabId).pipe(
+        Effect.map((tabs) => this.buildTabImportPreview(tabs)),
+      );
 
-      for (const tab of tabs) {
-        const title = tab.title?.trim() || tab.url || "Untitled tab";
-        const faviconUrl = tab.favIconUrl;
+  private buildTabImportPreview(
+    tabs: chrome.tabs.Tab[],
+  ): CurrentWindowTabImportPreview {
+    const preview: CurrentWindowTabImportPreview = {
+      supportedTabs: [],
+      unsupportedTabs: [],
+    };
 
-        if (tab.id == null) {
-          preview.unsupportedTabs.push({
-            title,
-            url: tab.url,
-            faviconUrl,
-            reason: "This tab has no browser tab id.",
-          });
-          continue;
-        }
+    for (const tab of tabs) {
+      const title = tab.title?.trim() || tab.url || "Untitled tab";
+      const faviconUrl = tab.favIconUrl;
 
-        const url = tab.url?.trim();
-        if (!url) {
-          preview.unsupportedTabs.push({
-            tabId: tab.id,
-            title,
-            faviconUrl,
-            reason: this.getUnsupportedTabReason(url),
-          });
-          continue;
-        }
+      if (tab.id == null) {
+        preview.unsupportedTabs.push({
+          title,
+          url: tab.url,
+          faviconUrl,
+          reason: "This tab has no browser tab id.",
+        });
+        continue;
+      }
 
-        let parsedUrl: URL;
-        try {
-          parsedUrl = new URL(url);
-        } catch {
-          preview.unsupportedTabs.push({
-            tabId: tab.id,
-            title,
-            url,
-            faviconUrl,
-            reason: this.getUnsupportedTabReason(url),
-          });
-          continue;
-        }
+      const url = tab.url?.trim();
+      if (!url) {
+        preview.unsupportedTabs.push({
+          tabId: tab.id,
+          title,
+          faviconUrl,
+          reason: this.getUnsupportedTabReason(url),
+        });
+        continue;
+      }
 
-        if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-          preview.unsupportedTabs.push({
-            tabId: tab.id,
-            title,
-            url,
-            faviconUrl,
-            reason: this.getUnsupportedTabReason(url),
-          });
-          continue;
-        }
-
-        preview.supportedTabs.push({
+      let parsedUrl: URL;
+      try {
+        parsedUrl = new URL(url);
+      } catch {
+        preview.unsupportedTabs.push({
           tabId: tab.id,
           title,
           url,
           faviconUrl,
+          reason: this.getUnsupportedTabReason(url),
         });
+        continue;
       }
 
-      return preview;
-    };
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+        preview.unsupportedTabs.push({
+          tabId: tab.id,
+          title,
+          url,
+          faviconUrl,
+          reason: this.getUnsupportedTabReason(url),
+        });
+        continue;
+      }
+
+      preview.supportedTabs.push({
+        tabId: tab.id,
+        title,
+        url,
+        faviconUrl,
+      });
+    }
+
+    return preview;
+  }
 
   extractPageContentFromTabId: PageInteractionsServiceInterface["extractPageContentFromTabId"] =
-    async (tabId) => {
-      try {
-        return await this.deps
+    (tabId) =>
+      tryAsync(() =>
+        this.deps
           .contentScriptRpcClient({ tabId })
-          .contentExtraction.extractPageContent();
-      } catch (error) {
-        this.deps.logger.error("Failed to extract page content via messaging", {
-          error,
-        });
-        throw error;
-      }
-    };
-
-  scrollToSelector: PageInteractionsServiceInterface["scrollToSelector"] =
-    async (contentId: string, providedTabId?: number) => {
-      let tabIdToFind = providedTabId;
-
-      if (!tabIdToFind) {
-        const currentTab = await this.deps.webExtAPIs.tabs.query({
-          active: true,
-          currentWindow: true,
-        });
-        tabIdToFind = currentTab[0]?.id;
-      }
-      if (!tabIdToFind) {
-        throw new Error("Unable to determine tab ID for current page");
-      }
-
-      try {
-        await this.deps
-          .contentScriptRpcClient({ tabId: tabIdToFind })
-          .ui.anchorAndScrollToSelector({
-            contentId,
-          });
-      } catch (error) {
-        this.deps.logger.error("Failed to send scroll to selector message", {
-          error,
-        });
-        throw error;
-      }
-    };
+          .contentExtraction.extractPageContent(),
+      ).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.deps.logger.error(
+              "Failed to extract page content via messaging",
+              { error },
+            ),
+          ),
+        ),
+      );
 }

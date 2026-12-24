@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { PdfSourceFetchError } from "../utils/pdf-source-fetch-error";
 import type { PageInteractionsServiceInterface } from "../services/types";
@@ -124,43 +125,34 @@ function shouldInspectPdfMagicBytes(rangeHeader: string | null): boolean {
   return !Number.isNaN(startByte) && startByte === 0;
 }
 
-async function readLeadingBytes(
-  response: Response,
+function readLeadingBytes(
+  body: ReadableStream<Uint8Array>,
   byteCount: number,
-): Promise<Uint8Array> {
-  if (!response.body) {
-    return new Uint8Array();
-  }
-
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalLength = 0;
-
-  try {
-    while (totalLength < byteCount) {
-      const { done, value } = await reader.read();
-      if (done || !value) {
-        break;
-      }
-
-      chunks.push(value);
-      totalLength += value.byteLength;
-    }
-  } finally {
-    reader.cancel().catch(() => undefined);
-  }
-
-  const output = new Uint8Array(Math.min(totalLength, byteCount));
-  let offset = 0;
-  for (const chunk of chunks) {
-    if (offset >= output.byteLength) {
-      break;
-    }
-    const sliceLength = Math.min(chunk.byteLength, output.byteLength - offset);
-    output.set(chunk.subarray(0, sliceLength), offset);
-    offset += sliceLength;
-  }
-  return output;
+): Effect.Effect<Uint8Array, unknown> {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => body.getReader()),
+    (reader) =>
+      Effect.gen(function* () {
+        const output = new Uint8Array(byteCount);
+        let length = 0;
+        while (length < byteCount) {
+          const { done, value } = yield* Effect.tryPromise({
+            try: () => reader.read(),
+            catch: (error) => error,
+          });
+          if (done) break;
+          const chunk = value.subarray(0, byteCount - length);
+          output.set(chunk, length);
+          length += chunk.byteLength;
+        }
+        return output.subarray(0, length);
+      }),
+    (reader) =>
+      Effect.sync(() => {
+        // No wait: the cancel settles only after the other branch closes.
+        reader.cancel().catch(() => undefined);
+      }),
+  );
 }
 
 function startsWithPdfMagicBytes(bytes: Uint8Array): boolean {
@@ -175,125 +167,89 @@ function startsWithPdfMagicBytes(bytes: Uint8Array): boolean {
   return true;
 }
 
-async function validatePdfResponse(params: {
-  response: Response;
-  rangeHeader: string | null;
-}): Promise<PdfSourceFetchError | null> {
-  if (!isPdfLikeContentType(params.response.headers.get("content-type"))) {
-    return new PdfSourceFetchError(
-      415,
-      "Upstream response is not a supported PDF content type",
-    );
-  }
-
-  // An upstream may ignore Range and answer 200, so only a real partial
-  // response can skip the check, and it must describe the range it returned.
-  if (
-    params.response.status === 206 &&
-    !shouldInspectPdfMagicBytes(params.rangeHeader)
-  ) {
-    return /^bytes\s+\d+-\d+\/(?:\d+|\*)$/i.test(
-      params.response.headers.get("content-range") ?? "",
-    )
-      ? null
-      : new PdfSourceFetchError(415, "Upstream range response is invalid");
-  }
-
-  const leadingBytes = await readLeadingBytes(
-    params.response.clone(),
-    PDF_MAGIC_BYTES.byteLength,
-  );
-  if (!startsWithPdfMagicBytes(leadingBytes)) {
-    return new PdfSourceFetchError(415, "Upstream content is not a PDF");
-  }
-
-  return null;
-}
-
-async function fetchValidatedPdfSourceResponse(params: {
-  sourceUrl: URL;
-  rangeHeader: string | null;
-  service: PageInteractionsServiceInterface;
-}): Promise<{ response: Response; sourceUrl: URL }> {
-  const upstreamResponse = await params.service.fetchPdfSource({
-    url: params.sourceUrl.toString(),
-    rangeHeader: params.rangeHeader,
-    timeoutMs: REQUEST_TIMEOUT_MS,
-    maxResponseBytes: MAX_PDF_CONTENT_LENGTH_BYTES,
-  });
-
-  try {
-    if (upstreamResponse.status !== 200 && upstreamResponse.status !== 206) {
-      throw new PdfSourceFetchError(
-        502,
-        `PDF source request failed with status ${upstreamResponse.status}`,
+function validatePdfResponse(
+  response: Response,
+  rangeHeader: string | null,
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    if (response.status !== 200 && response.status !== 206) {
+      return yield* Effect.fail(
+        new PdfSourceFetchError(
+          502,
+          `PDF source request failed with status ${response.status}`,
+        ),
       );
     }
 
-    const contentLengthHeader = upstreamResponse.headers.get("content-length");
-    const parsedContentLength = contentLengthHeader
-      ? Number.parseInt(contentLengthHeader, 10)
-      : Number.NaN;
-    if (
-      !Number.isNaN(parsedContentLength) &&
-      parsedContentLength > MAX_PDF_CONTENT_LENGTH_BYTES
-    ) {
-      throw new PdfSourceFetchError(413, "PDF source is too large to proxy");
+    const contentLength = Number.parseInt(
+      response.headers.get("content-length") ?? "",
+      10,
+    );
+    if (contentLength > MAX_PDF_CONTENT_LENGTH_BYTES) {
+      return yield* Effect.fail(
+        new PdfSourceFetchError(413, "PDF source is too large to proxy"),
+      );
     }
 
-    const validationError = await validatePdfResponse({
-      response: upstreamResponse,
-      rangeHeader: params.rangeHeader,
-    });
-    if (validationError) {
-      throw validationError;
+    if (!isPdfLikeContentType(response.headers.get("content-type"))) {
+      return yield* Effect.fail(
+        new PdfSourceFetchError(
+          415,
+          "Upstream response is not a supported PDF content type",
+        ),
+      );
     }
-  } catch (error) {
-    await upstreamResponse.body?.cancel().catch(() => undefined);
-    throw error;
-  }
 
-  return { response: upstreamResponse, sourceUrl: params.sourceUrl };
+    // An upstream may ignore Range and answer 200, so only a real partial
+    // response can skip the check, and it must describe the range it returned.
+    if (response.status === 206 && !shouldInspectPdfMagicBytes(rangeHeader)) {
+      if (
+        !/^bytes\s+\d+-\d+\/(?:\d+|\*)$/i.test(
+          response.headers.get("content-range") ?? "",
+        )
+      ) {
+        return yield* Effect.fail(
+          new PdfSourceFetchError(415, "Upstream range response is invalid"),
+        );
+      }
+      return;
+    }
+
+    const { body } = response.clone();
+    const leadingBytes = body
+      ? yield* readLeadingBytes(body, PDF_MAGIC_BYTES.byteLength)
+      : new Uint8Array();
+    if (!startsWithPdfMagicBytes(leadingBytes)) {
+      return yield* Effect.fail(
+        new PdfSourceFetchError(415, "Upstream content is not a PDF"),
+      );
+    }
+  });
 }
 
-export async function fetchValidatedPdfSourceBytes(
-  rawUrl: string,
-  service: PageInteractionsServiceInterface,
-): Promise<{
-  bytes: Uint8Array;
-  sourceUrl: string;
-  contentDisposition?: string;
-}> {
-  let sourceUrl: URL;
-  try {
-    sourceUrl = resolveAndValidatePdfProxyUrl(rawUrl);
-  } catch (error) {
-    throw new PdfSourceFetchError(
-      400,
-      error instanceof Error ? error.message : "Invalid PDF source URL",
+function fetchValidatedPdfSourceResponse(params: {
+  sourceUrl: URL;
+  rangeHeader: string | null;
+  service: PageInteractionsServiceInterface;
+}): Effect.Effect<{ response: Response; sourceUrl: URL }, unknown> {
+  return Effect.gen(function* () {
+    const response = yield* params.service.fetchPdfSource({
+      url: params.sourceUrl.toString(),
+      rangeHeader: params.rangeHeader,
+      timeoutMs: REQUEST_TIMEOUT_MS,
+      maxResponseBytes: MAX_PDF_CONTENT_LENGTH_BYTES,
+    });
+
+    yield* validatePdfResponse(response, params.rangeHeader).pipe(
+      Effect.onError(() =>
+        Effect.sync(() => {
+          response.body?.cancel().catch(() => undefined);
+        }),
+      ),
     );
-  }
 
-  const { response } = await fetchValidatedPdfSourceResponse({
-    sourceUrl,
-    rangeHeader: null,
-    service,
+    return { response, sourceUrl: params.sourceUrl };
   });
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > MAX_PDF_CONTENT_LENGTH_BYTES) {
-    throw new PdfSourceFetchError(413, "PDF source is too large to proxy");
-  }
-
-  return {
-    bytes,
-    sourceUrl: response.url || sourceUrl.toString(),
-    ...(response.headers.get("content-disposition")
-      ? {
-          contentDisposition:
-            response.headers.get("content-disposition") ?? undefined,
-        }
-      : {}),
-  };
 }
 
 type FetchPdfProxyLogicDeps = { service: PageInteractionsServiceInterface };

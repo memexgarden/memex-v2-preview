@@ -260,12 +260,14 @@ export class FetchSocialContentLogic extends Logic<
     youtubeId: string,
   ): Effect.Effect<Fetched, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const metadata = yield* this.fromPromise(() =>
-        this.deps.providers.getYoutubeMetadata({ userId, youtubeId }),
-      );
-      const captions = yield* this.fromPromise(() =>
-        this.deps.providers.getYoutubeCaptions({ userId, youtubeId }),
-      );
+      const metadata = yield* this.deps.providers.getYoutubeMetadata({
+        userId,
+        youtubeId,
+      });
+      const captions = yield* this.deps.providers.getYoutubeCaptions({
+        userId,
+        youtubeId,
+      });
       const relatedEntities: Related = [];
       if (metadata.channel_id) {
         relatedEntities.push({

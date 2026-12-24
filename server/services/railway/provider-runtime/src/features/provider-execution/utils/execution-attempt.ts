@@ -38,6 +38,8 @@ import {
   readProviderOutput,
   type ActiveExecution,
 } from "./provider-output";
+import type { ChatIndexingServiceInterface } from "../services/types";
+import { startChatIndexing } from "./start-chat-indexing";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
 
 export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
@@ -50,6 +52,7 @@ export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
       ): Promise<AiRuntimeEncryptedConnectionCredential>;
     };
   events: ExecutionEventSink;
+  chatIndexing: ChatIndexingServiceInterface;
 }
 
 /** What the attempt shares with the owner of the running executions. */
@@ -77,7 +80,7 @@ export function runExecutionAttempt(
   params: AttemptRetryOptions & {
     execution: AiExecution;
     session: AiExecutionSessionBinding;
-    persistInitialChat: () => Promise<void>;
+    persistInitialChat: Effect.Effect<void, unknown>;
     signal: AbortSignal;
   },
 ): Effect.Effect<void, unknown> {
@@ -138,10 +141,7 @@ export function runExecutionAttempt(
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
           if (!chatSaved && !retrying) {
-            yield* Effect.tryPromise({
-              try: () => persistInitialChat(),
-              catch: (error) => error,
-            });
+            yield* persistInitialChat;
             yield* Effect.tryPromise({
               try: () =>
                 deps.storage.persistChatExecution({
@@ -157,6 +157,7 @@ export function runExecutionAttempt(
                 }),
               catch: (error) => error,
             });
+            startChatIndexing(deps.chatIndexing, execution, session);
           }
         }).pipe(Effect.orDie),
       );
@@ -174,10 +175,7 @@ export function runExecutionAttempt(
           },
           catch: (error) => error,
         });
-        yield* Effect.tryPromise({
-          try: () => persistInitialChat(),
-          catch: (error) => error,
-        });
+        yield* persistInitialChat;
         yield* Effect.try({
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
@@ -319,12 +317,12 @@ export function runExecutionAttempt(
               checkpoint,
               nativeSessionId: turn.nativeSessionId,
               getStateChanges,
-              persistInitialChat,
               latency,
             }),
           catch: (error) => error,
         });
         chatSaved = true;
+        startChatIndexing(deps.chatIndexing, execution, session);
         yield* Effect.try({
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
