@@ -1,11 +1,10 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import type { SaveChatThreadInput } from "@app/common/features/ai-chat/handlers/types";
 import {
   AI_CHAT_AUTO_MODEL_ID,
   type ChatMessageEntity,
 } from "@app/common/features/ai-chat/types";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { createStoredReferenceToken } from "@app/common/features/core/utils/ai/reference-tokens";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtime-client-service";
@@ -15,10 +14,10 @@ import { buildReferenceRuntime } from "@/features/editor/utils/reference-utils";
 import {
   createServerStorage,
   holdCloudCalls,
+  seedOwnNote,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { RemoteClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
-import { SaveChatThreadLogic } from "../../../../../server/src/features/ai-chat/logic/save-chat-thread-logic";
 import { AIChatLogic } from "./ai-chat-logic";
 import {
   buildPersistedSteveJobsThread,
@@ -48,6 +47,21 @@ function buildReply(threadId: string, text: string): ChatMessageEntity {
     content: { ...reply.content, parts: [{ type: "text", text }] },
   };
 }
+
+function buildThread(userId: string, replyText: string) {
+  const id = crypto.randomUUID();
+  const thread = buildPersistedSteveJobsThread();
+  return {
+    ...thread,
+    id,
+    user_id: userId,
+    agent_state: { ...thread.agent_state, revision: 0 },
+    messages: [buildReply(id, replyText)],
+  };
+}
+
+const toCommonJson = (value: unknown): CommonJson =>
+  JSON.parse(JSON.stringify(value));
 
 /** The provider runtime server. A test can hold its next answer to a path. */
 function createProviderServer() {
@@ -96,7 +110,7 @@ async function setupAccounts() {
   const app = await setupSharedReadApp();
   vi.stubGlobal("requestAnimationFrame", window.requestAnimationFrame);
   vi.stubGlobal("cancelAnimationFrame", window.cancelAnimationFrame);
-  const { sql, globalLogic, bgModules, modules, cloud } = app;
+  const { sql, globalLogic, bgModules, modules } = app;
   const { aiChat } = createServerStorage();
   const server = createProviderServer();
   const { auth } = app.services;
@@ -109,49 +123,26 @@ async function setupAccounts() {
     buildProviderRuntimeSettings(structuredClone(SETTINGS_CONFIG)),
   );
 
-  const serverSave = new SaveChatThreadLogic({ storage: { aiChat } });
-  /** The server saves the chat for the account of the request. */
-  const storeChat = async (input: SaveChatThreadInput) => {
-    const userId = (await auth.getCurrentUser())!.uid;
-    return runBoundaryEffect(
-      // The search index is an outside service of the save.
-      serverSave.execute({ input, userId, startIndexing: () => {} }),
-    );
-  };
-  cloud.setMockResponse("save-chat-thread", storeChat);
-
+  /** Stores a chat with one reply in the database. */
   const saveThread = async (
     owner = app.first,
-    remote: Pick<typeof bgModules, "aiChat"> = bgModules,
+    replyText = "Steve Jobs opens the interview.",
   ) => {
-    const id = crypto.randomUUID();
-    const thread = buildPersistedSteveJobsThread();
-    await app.switchTo(owner);
-    await remote.aiChat.saveThread(
-      {
-        ...thread,
-        id,
-        user_id: owner.user.id,
-        agent_state: { ...thread.agent_state, revision: 0 },
-        messages: [buildReply(id, "Steve Jobs opens the interview.")],
-        referenceContentIds: [],
-      },
-      false,
-    );
-    await app.switchTo(app.first);
-    return id;
-  };
-  /** The server stores a reply that cites content without a relationship. */
-  const saveCitingReply = (threadId: string) =>
-    aiChat.persistThreadMessages({
-      userId: app.first.user.id,
-      threadId,
-      messages: JSON.parse(
-        JSON.stringify([
-          buildReply(threadId, createStoredReferenceToken(crypto.randomUUID())),
-        ]),
-      ),
+    const { messages, ...thread } = buildThread(owner.user.id, replyText);
+    const chat = { userId: owner.user.id, threadId: thread.id };
+    await aiChat.persistThreadState({
+      ...chat,
+      metadata: toCommonJson(thread),
+      expectedRevision: 0,
+      createdAt: new Date().toISOString(),
+      idempotencyKey: crypto.randomUUID(),
     });
+    await aiChat.persistThreadMessages({
+      ...chat,
+      messages: toCommonJson(messages),
+    });
+    return thread.id;
+  };
   const signIn = async (session: typeof app.first) => {
     Object.assign(auth, { getCurrentUser, getCurrentSession });
     await app.switchTo(session);
@@ -203,9 +194,7 @@ async function setupAccounts() {
   return {
     ...app,
     server,
-    storeChat,
     saveThread,
-    saveCitingReply,
     signIn,
     signOut,
     storedChatConfig,
@@ -227,10 +216,12 @@ describe(
   { timeout: 30_000 },
   () => {
     it("looks up no citations of a thread that is not open any more", async () => {
-      const { openChat, holdNext, paths, saveThread, saveCitingReply } =
+      const { openChat, first, holdNext, paths, saveThread } =
         await setupAccounts();
-      const cited = await saveThread();
-      await saveCitingReply(cited);
+      const cited = await saveThread(
+        first,
+        createStoredReferenceToken(crypto.randomUUID()),
+      );
       const next = await saveThread();
       const logic = await openChat();
       const read = holdNext(THREAD_READ);
@@ -265,38 +256,33 @@ describe(
     });
 
     it("finishes a chat save when the page that asked for it leaves", async () => {
-      const { openChat, cloud, bgModules, first, saveThread, storeChat } =
-        await setupAccounts();
-      const reached = Promise.withResolvers<void>();
-      const answer = Promise.withResolvers<void>();
-      const stored = Promise.withResolvers<string>();
-      cloud.setMockResponse(
-        "save-chat-thread",
-        async (input: SaveChatThreadInput) => {
-          reached.resolve();
-          await answer.promise;
-          const saved = await storeChat(input);
-          stored.resolve(input.threadId);
-          return saved;
+      const app = await setupAccounts();
+      const { page } = await seedOwnNote(app);
+      const saves = holdCloudCalls(app.cloud, "save-chat-thread");
+      const caller = new AbortController();
+      const { aiChat } = (app.bgModules as RemoteClient<typeof app.bgModules>)({
+        signal: caller.signal,
+      });
+      const threadId = await app.saveThread();
+      const saving = aiChat.saveThread(
+        {
+          ...buildThread(app.first.user.id, "The interview goes on."),
+          id: threadId,
+          referenceContentIds: [page],
         },
+        true,
       );
-      const page = new AbortController();
-      const remote = bgModules as RemoteClient<typeof bgModules>;
-      const saving = Promise.allSettled([
-        saveThread(first, remote({ signal: page.signal })),
-      ]);
-      await reached.promise;
-      page.abort();
-      answer.resolve();
-      const threadId = await stored.promise;
+      const request = await saves.next();
+      caller.abort();
+      request.reply.resolve({ success: true });
       await saving;
 
-      const logic = await openChat();
-      await logic.loadThread(threadId);
-      expect(logic.state).toMatchObject({
-        threadId,
-        threadLoadState: "success",
-      });
+      // The background links the page to the chat after the server's answer.
+      const { rows } = await app.sql.query(
+        "select target_id from public.content_entities_relationships where source_id = $1 and relationship_type = 'reference'",
+        [threadId],
+      );
+      expect(rows).toEqual([{ target_id: page }]);
     });
 
     it("shows no links that arrive after the thread changed or the menu closed", async () => {
