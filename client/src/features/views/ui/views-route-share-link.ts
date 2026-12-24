@@ -6,7 +6,6 @@ import type {
 import { trackAccount } from "@/features/core/logic/track-account";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
-import { failOnThrow } from "@/features/global-ui-state/utils/fail-on-throw";
 import {
   buildViewInviteUrl,
   normalizeErrorMessage,
@@ -158,42 +157,42 @@ function shareView(
     const isSameAccount = trackAccount(() => globalReader.state);
     const isCurrentModal = () =>
       !signal.aborted && generation === core.getShareModalGeneration();
-    yield* failOnThrow(
-      Effect.gen(function* () {
-        const result = yield* cacheRead(() =>
-          bgModules.search.shareView({
-            viewId: view.id,
-            accessMode: core.getState().shareAccessMode,
-            title: view.title,
-            description: view.description,
-          }),
+    yield* Effect.gen(function* () {
+      const result = yield* cacheRead(() =>
+        bgModules.search.shareView({
+          viewId: view.id,
+          accessMode: core.getState().shareAccessMode,
+          title: view.title,
+          description: view.description,
+        }),
+      );
+      if (!result.publicToken) {
+        return yield* Effect.fail(
+          new Error("Shared view did not return a public token"),
         );
-        if (!result.publicToken) {
-          return yield* Effect.fail(
-            new Error("Shared view did not return a public token"),
-          );
-        }
-        if (!isSameAccount()) return;
-        const link: ViewSharingLinkListItem = {
-          sharedResourceId: result.sharedResourceId,
-          accessMode: result.accessMode,
-          publicToken: result.publicToken,
-          createdAt: new Date().toISOString(),
-          grants: [],
-        };
-        const shareUrl = buildViewInviteUrl(result.publicToken, view);
-        syncSharedViewLinkToLists(core, { viewId: view.id, link, signal });
-        const copied = yield* cacheRead(() =>
-          copyTextToClipboard(services.clipboard, shareUrl),
-        ).pipe(Effect.result);
-        if (!isCurrentModal() || !isSameAccount()) return;
+      }
+      if (!isSameAccount()) return;
+      const link: ViewSharingLinkListItem = {
+        sharedResourceId: result.sharedResourceId,
+        accessMode: result.accessMode,
+        publicToken: result.publicToken,
+        createdAt: new Date().toISOString(),
+        grants: [],
+      };
+      const shareUrl = buildViewInviteUrl(result.publicToken, view);
+      syncSharedViewLinkToLists(core, { viewId: view.id, link, signal });
+      const copied = yield* cacheRead(() =>
+        copyTextToClipboard(services.clipboard, shareUrl),
+      ).pipe(Effect.result);
+      if (!isCurrentModal() || !isSameAccount()) return;
 
-        core.setState({ shareUrl });
-        if (Result.isSuccess(copied)) {
-          core.markSharedViewLinkCopied("created-link");
-        }
-      }),
-    ).pipe(
+      core.setState({ shareUrl });
+      if (Result.isSuccess(copied)) {
+        core.markSharedViewLinkCopied("created-link");
+      }
+    }).pipe(
+      // A thrown error is a failed share too.
+      Effect.catchDefect((error) => Effect.fail(error)),
       Effect.catch((error) =>
         Effect.suspend(() => {
           bgModules.errorHandling.events.emitDetached({
