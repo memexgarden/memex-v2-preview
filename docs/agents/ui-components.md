@@ -153,7 +153,9 @@ Keep these directories under `client/src/features/core/ui/`.
   them. Move legacy project entries and source together. The template-owned
   files check flags project entries left in `registry.json`. Keep names unique
   across lists and files within their folders. Show both in the gallery. Run
-  `pnpm run check:registry`.
+  `pnpm run check:registry`. A project leaves out a template item only when
+  `ownPaths` names all its files and none exists. The check prints each omitted
+  item and rejects other missing files.
 - Preserve project-owned `vendor/<registry>/` and its upstream `LICENSE` files.
   Pages import registry wrappers only. Install only audiocn hooks and libraries.
   Discard vendor themes. `pnpm run check:vendor` compares exact upstream files
