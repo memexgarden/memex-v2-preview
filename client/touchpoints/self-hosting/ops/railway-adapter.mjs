@@ -1,9 +1,11 @@
 /* global process, fetch, AbortSignal */
+import { Clock, Effect, Schedule } from "effect";
+import { io } from "./backup-retention.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
 const defaultApiUrl = "https://backboard.railway.com/graphql/v2";
 const defaultDeploymentTimeoutMs = 15 * 60 * 1000;
-const deploymentPollIntervalMs = 5_000;
+const deploymentPollInterval = "5 seconds";
 const automaticDeploymentGraceMs = 15_000;
 
 const failedDeploymentStates = new Set([
@@ -105,6 +107,8 @@ function deploymentTargets(services) {
   return targets;
 }
 
+const attempt = (work) => Effect.try({ try: work, catch: (error) => error });
+
 /** Railway answered, and the same request would get the same answer. */
 class RailwayRefusal extends Error {}
 
@@ -112,60 +116,71 @@ function createRailwayClient() {
   const token = requiredEnvironment("MEMEX_RAILWAY_PROJECT_TOKEN");
   const apiUrl = process.env.MEMEX_RAILWAY_API_URL?.trim() || defaultApiUrl;
 
-  const request = async (query, variables = {}) => {
-    const response = await fetch(apiUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "project-access-token": token,
-      },
-      body: JSON.stringify({ query, variables }),
-      signal: AbortSignal.timeout(30_000),
+  const request = (query, variables = {}) =>
+    io(async (signal) => {
+      const response = await fetch(apiUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "project-access-token": token,
+        },
+        body: JSON.stringify({ query, variables }),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+      });
+      if (!response.ok) {
+        const isRefusal =
+          response.status < 500 && ![408, 429].includes(response.status);
+        throw new (isRefusal ? RailwayRefusal : Error)(
+          `Railway API returned ${response.status} ${response.statusText}`,
+        );
+      }
+      const result = await response.json();
+      if (result.errors?.length) {
+        throw new RailwayRefusal(
+          `Railway API rejected the operation: ${result.errors
+            .map((error) => error.message)
+            .join("; ")}`,
+        );
+      }
+      return result.data;
     });
-    if (!response.ok) {
-      const isRefusal =
-        response.status < 500 && ![408, 429].includes(response.status);
-      throw new (isRefusal ? RailwayRefusal : Error)(
-        `Railway API returned ${response.status} ${response.statusText}`,
-      );
-    }
-    const result = await response.json();
-    if (result.errors?.length) {
-      throw new RailwayRefusal(
-        `Railway API rejected the operation: ${result.errors
-          .map((error) => error.message)
-          .join("; ")}`,
-      );
-    }
-    return result.data;
-  };
 
-  return { request };
+  return {
+    request,
+    /** Sends a change. A stop waits for its answer. */
+    write: (query, variables) =>
+      Effect.uninterruptible(request(query, variables)),
+  };
 }
 
 /**
  * Repeats a read that got no answer, because a half-finished update is worse
  * than a late one. Never use it for a mutation: Railway can have accepted it.
  */
-async function repeatRead(read, params) {
-  const deadline = params.deadline ?? Date.now() + deploymentTimeoutMs();
-  for (let isFirst = true; ; isFirst = false) {
-    try {
-      return await read();
-    } catch (error) {
-      if (error instanceof RailwayRefusal || Date.now() >= deadline) {
-        throw error;
-      }
-      if (isFirst) {
-        params.log(`Railway did not answer, asking again: ${error.message}`);
-      }
-      await params.sleep(deploymentPollIntervalMs);
-    }
-  }
-}
+const repeatRead = Effect.fnUntraced(function* (read, params) {
+  const deadline =
+    params.deadline ?? (yield* Clock.currentTimeMillis) + deploymentTimeoutMs();
+  let isFirst = true;
+  return yield* read.pipe(
+    Effect.retry({
+      schedule: Schedule.spaced(deploymentPollInterval),
+      while: (error) =>
+        Effect.map(Clock.currentTimeMillis, (now) => {
+          if (error instanceof RailwayRefusal || now >= deadline) return false;
+          if (isFirst) {
+            params.log(
+              `Railway did not answer, asking again: ${error.message}`,
+            );
+          }
+          isFirst = false;
+          return true;
+        }),
+    }),
+  );
+});
 
-async function loadContext(client) {
-  const tokenData = await client.request(`
+const loadContext = Effect.fnUntraced(function* (client) {
+  const tokenData = yield* client.request(`
         query MemexRailwayProjectToken {
             projectToken {
                 projectId
@@ -176,24 +191,30 @@ async function loadContext(client) {
   const projectId = tokenData.projectToken?.projectId;
   const environmentId = tokenData.projectToken?.environmentId;
   if (!projectId || !environmentId) {
-    throw new Error(
-      "MEMEX_RAILWAY_PROJECT_TOKEN must be a project token for this Railway environment",
+    return yield* Effect.fail(
+      new Error(
+        "MEMEX_RAILWAY_PROJECT_TOKEN must be a project token for this Railway environment",
+      ),
     );
   }
   if (
     process.env.RAILWAY_PROJECT_ID &&
     process.env.RAILWAY_PROJECT_ID !== projectId
   ) {
-    throw new Error("Railway project token belongs to another project");
+    return yield* Effect.fail(
+      new Error("Railway project token belongs to another project"),
+    );
   }
   if (
     process.env.RAILWAY_ENVIRONMENT_ID &&
     process.env.RAILWAY_ENVIRONMENT_ID !== environmentId
   ) {
-    throw new Error("Railway project token belongs to another environment");
+    return yield* Effect.fail(
+      new Error("Railway project token belongs to another environment"),
+    );
   }
 
-  const projectData = await client.request(
+  const projectData = yield* client.request(
     `
             query MemexRailwayServices($projectId: String!) {
                 project(id: $projectId) {
@@ -214,17 +235,18 @@ async function loadContext(client) {
     (edge) => edge.node,
   );
   if (!Array.isArray(services)) {
-    throw new Error("Railway project services could not be loaded");
+    return yield* Effect.fail(
+      new Error("Railway project services could not be loaded"),
+    );
   }
   return { projectId, environmentId, services };
-}
+});
 
-async function loadServiceInstance(params) {
+const loadServiceInstance = Effect.fnUntraced(function* (params) {
   const { serviceId, environmentId } = params;
-  const data = await repeatRead(
-    () =>
-      params.client.request(
-        `
+  const data = yield* repeatRead(
+    params.client.request(
+      `
             query MemexRailwayServiceInstance(
                 $serviceId: String!
                 $environmentId: String!
@@ -243,21 +265,22 @@ async function loadServiceInstance(params) {
                 }
             }
         `,
-        { serviceId, environmentId },
-      ),
+      { serviceId, environmentId },
+    ),
     params,
   );
   if (!data.serviceInstance) {
-    throw new Error(`Railway service instance ${serviceId} was not found`);
+    return yield* Effect.fail(
+      new Error(`Railway service instance ${serviceId} was not found`),
+    );
   }
   return data.serviceInstance;
-}
+});
 
-async function loadVariables(params, context, serviceId) {
-  const data = await repeatRead(
-    () =>
-      params.client.request(
-        `
+const loadVariables = Effect.fnUntraced(function* (params, context, serviceId) {
+  const data = yield* repeatRead(
+    params.client.request(
+      `
             query MemexRailwayVariables(
                 $projectId: String!
                 $environmentId: String!
@@ -270,42 +293,45 @@ async function loadVariables(params, context, serviceId) {
                 )
             }
         `,
-        {
-          projectId: context.projectId,
-          environmentId: context.environmentId,
-          serviceId,
-        },
-      ),
+      {
+        projectId: context.projectId,
+        environmentId: context.environmentId,
+        serviceId,
+      },
+    ),
     params,
   );
   return data.variables ?? {};
-}
+});
 
-async function updateVariables(client, context, serviceId, variables) {
-  await client.request(
-    `
+const updateVariables = Effect.fnUntraced(
+  function* (client, context, serviceId, variables) {
+    yield* client.write(
+      `
             mutation MemexRailwayVariableCollectionUpsert(
                 $input: VariableCollectionUpsertInput!
             ) {
                 variableCollectionUpsert(input: $input)
             }
         `,
-    {
-      input: {
-        projectId: context.projectId,
-        environmentId: context.environmentId,
-        serviceId,
-        variables,
-        replace: false,
-        skipDeploys: true,
+      {
+        input: {
+          projectId: context.projectId,
+          environmentId: context.environmentId,
+          serviceId,
+          variables,
+          replace: false,
+          skipDeploys: true,
+        },
       },
-    },
-  );
-}
+    );
+  },
+);
 
-async function deployService(client, environmentId, serviceId) {
-  const data = await client.request(
-    `
+const deployService = Effect.fnUntraced(
+  function* (client, environmentId, serviceId) {
+    const data = yield* client.write(
+      `
             mutation MemexRailwayServiceDeploy(
                 $serviceId: String!
                 $environmentId: String!
@@ -316,30 +342,32 @@ async function deployService(client, environmentId, serviceId) {
                 )
             }
         `,
-    { serviceId, environmentId },
-  );
-  return data.serviceInstanceDeployV2;
-}
+      { serviceId, environmentId },
+    );
+    return data.serviceInstanceDeployV2;
+  },
+);
 
-async function waitForNewDeployment(params) {
-  const deadline = Date.now() + automaticDeploymentGraceMs;
-  while (Date.now() < deadline) {
-    const instance = await loadServiceInstance(params);
+const waitForNewDeployment = Effect.fnUntraced(function* (params) {
+  const deadline =
+    (yield* Clock.currentTimeMillis) + automaticDeploymentGraceMs;
+  while ((yield* Clock.currentTimeMillis) < deadline) {
+    const instance = yield* loadServiceInstance(params);
     if (
       instance.latestDeployment?.id &&
       instance.latestDeployment.id !== params.previousDeploymentId
     ) {
       return instance.latestDeployment.id;
     }
-    await params.sleep(1_000);
+    yield* Effect.sleep("1 second");
   }
   return null;
-}
+});
 
-async function waitForSuccessfulDeployment(params) {
-  const deadline = Date.now() + deploymentTimeoutMs();
-  while (Date.now() < deadline) {
-    const instance = await loadServiceInstance({ ...params, deadline });
+const waitForSuccessfulDeployment = Effect.fnUntraced(function* (params) {
+  const deadline = (yield* Clock.currentTimeMillis) + deploymentTimeoutMs();
+  while ((yield* Clock.currentTimeMillis) < deadline) {
+    const instance = yield* loadServiceInstance({ ...params, deadline });
     const deployment = instance.latestDeployment;
     if (deployment?.id === params.deploymentId) {
       if (
@@ -349,68 +377,75 @@ async function waitForSuccessfulDeployment(params) {
       )
         return;
       if (failedDeploymentStates.has(deployment.status)) {
-        throw new Error(
-          `Railway deployment for ${params.serviceName} ended in ${deployment.status}`,
+        return yield* Effect.fail(
+          new Error(
+            `Railway deployment for ${params.serviceName} ended in ${deployment.status}`,
+          ),
         );
       }
     }
-    await params.sleep(deploymentPollIntervalMs);
+    yield* Effect.sleep(deploymentPollInterval);
   }
-  throw new Error(
-    `Railway deployment for ${params.serviceName} did not become ready in time`,
+  return yield* Effect.fail(
+    new Error(
+      `Railway deployment for ${params.serviceName} did not become ready in time`,
+    ),
   );
-}
+});
 
-async function redeployService(params) {
+const redeployService = Effect.fnUntraced(function* (params) {
   const service = {
     client: params.client,
     environmentId: params.context.environmentId,
     serviceId: params.service.id,
     log: params.log,
-    sleep: params.sleep,
   };
-  const before = await loadServiceInstance(service);
-  let deploymentId = await waitForNewDeployment({
+  const before = yield* loadServiceInstance(service);
+  let deploymentId = yield* waitForNewDeployment({
     ...service,
     previousDeploymentId: before.latestDeployment?.id,
   });
   if (!deploymentId) {
     params.log(`Deploying Railway service ${params.service.name}`);
-    deploymentId = await deployService(
+    deploymentId = yield* deployService(
       params.client,
       params.context.environmentId,
       params.service.id,
     );
   }
-  await waitForSuccessfulDeployment({
+  yield* waitForSuccessfulDeployment({
     ...service,
     serviceName: params.service.name,
     deploymentId,
   });
-}
+});
 
-export async function applyRailwayRelease(params) {
+export const applyRailwayRelease = Effect.fnUntraced(function* (params) {
   if (
     !isSelfHostedOpsEnabled(process.env) ||
     process.env.MEMEX_MANAGED_DEPLOYMENT?.trim().toLowerCase() === "false"
   ) {
-    throw new Error(
-      "Railway self-updates are disabled (MEMEX_MANAGED_DEPLOYMENT=false or MEMEX_ENABLE_SELF_HOSTED_OPS=false)",
+    return yield* Effect.fail(
+      new Error(
+        "Railway self-updates are disabled (MEMEX_MANAGED_DEPLOYMENT=false or MEMEX_ENABLE_SELF_HOSTED_OPS=false)",
+      ),
     );
   }
-  const client = createRailwayClient();
-  const context = await loadContext(client);
-  const targets = deploymentTargets(context.services);
+  const client = yield* attempt(createRailwayClient);
+  const context = yield* loadContext(client);
+  const targets = yield* attempt(() => deploymentTargets(context.services));
   const server =
     targets.find((target) => target.name === "memex-core") ??
     targets.find((target) => target.name === "memex-server");
-  const currentVariables = await loadVariables(
+  const currentVariables = yield* loadVariables(
     { ...params, client },
     context,
     server.id,
   );
   const previousVersion = currentVariables.MEMEX_SERVER_VERSION?.trim() || null;
-  await params.recordPreviousVersion?.(previousVersion);
+  if (params.recordPreviousVersion) {
+    yield* io(() => params.recordPreviousVersion(previousVersion));
+  }
 
   const desiredVariables = releaseEnvironment(params.release);
   const variablesChanged = Object.entries(desiredVariables).some(
@@ -418,30 +453,25 @@ export async function applyRailwayRelease(params) {
   );
   if (variablesChanged) {
     params.log("Updating Railway release variables");
-    await updateVariables(client, context, server.id, desiredVariables);
+    yield* updateVariables(client, context, server.id, desiredVariables);
   }
 
   for (const target of targets) {
-    await redeployService({
+    yield* redeployService({
       client,
       context,
       service: target,
       log: params.log,
-      sleep: params.sleep,
     });
   }
 
   return { previousVersion };
-}
+});
 
-async function updateServiceInstanceSleep(
-  client,
-  environmentId,
-  serviceId,
-  sleepApplication,
-) {
-  await client.request(
-    `
+const updateServiceInstanceSleep = Effect.fnUntraced(
+  function* (client, environmentId, serviceId, sleepApplication) {
+    yield* client.write(
+      `
             mutation MemexRailwayServiceInstanceSleepUpdate(
                 $serviceId: String!
                 $environmentId: String!
@@ -454,13 +484,14 @@ async function updateServiceInstanceSleep(
                 )
             }
         `,
-    {
-      serviceId,
-      environmentId,
-      input: { sleepApplication },
-    },
-  );
-}
+      {
+        serviceId,
+        environmentId,
+        input: { sleepApplication },
+      },
+    );
+  },
+);
 
 function parseIdleSleepSetting(envVars) {
   const raw = envVars?.MEMEX_IDLE_SLEEP_MINUTES;
@@ -548,29 +579,33 @@ function resolvePerformanceRailwayTargets({
   return ordered;
 }
 
-export async function applyRailwayPerformance(params) {
+export const applyRailwayPerformance = Effect.fnUntraced(function* (params) {
   if (
     !isSelfHostedOpsEnabled(process.env) ||
     process.env.MEMEX_MANAGED_DEPLOYMENT?.trim().toLowerCase() === "false"
   ) {
-    throw new Error(
-      "Railway self-hosted operations are disabled (MEMEX_MANAGED_DEPLOYMENT=false or MEMEX_ENABLE_SELF_HOSTED_OPS=false)",
+    return yield* Effect.fail(
+      new Error(
+        "Railway self-hosted operations are disabled (MEMEX_MANAGED_DEPLOYMENT=false or MEMEX_ENABLE_SELF_HOSTED_OPS=false)",
+      ),
     );
   }
-  const client = params.client ?? createRailwayClient();
-  const context = await loadContext(client);
-  const targets = resolvePerformanceRailwayTargets({
-    services: context.services,
-    restartServices: params.restartServices,
-    profiles: params.profiles,
-    envVars: params.envVars,
-  });
+  const client = yield* attempt(createRailwayClient);
+  const context = yield* loadContext(client);
+  const targets = yield* attempt(() =>
+    resolvePerformanceRailwayTargets({
+      services: context.services,
+      restartServices: params.restartServices,
+      profiles: params.profiles,
+      envVars: params.envVars,
+    }),
+  );
 
   const updatedServices = [];
   for (const target of targets) {
     const desiredEntries = Object.entries(target.variables);
     if (desiredEntries.length > 0) {
-      const currentVariables = await loadVariables(
+      const currentVariables = yield* loadVariables(
         { ...params, client },
         context,
         target.service.id,
@@ -582,7 +617,7 @@ export async function applyRailwayPerformance(params) {
         params.log(
           `Updating Railway performance variables for ${target.service.name}`,
         );
-        await updateVariables(
+        yield* updateVariables(
           client,
           context,
           target.service.id,
@@ -594,22 +629,21 @@ export async function applyRailwayPerformance(params) {
       params.log(
         `${target.sleepApplication ? "Enabling" : "Disabling"} Railway App Sleeping for ${target.service.name}`,
       );
-      await updateServiceInstanceSleep(
+      yield* updateServiceInstanceSleep(
         client,
         context.environmentId,
         target.service.id,
         target.sleepApplication,
       );
     }
-    await redeployService({
+    yield* redeployService({
       client,
       context,
       service: target.service,
       log: params.log,
-      sleep: params.sleep,
     });
     updatedServices.push(target.service.name);
   }
 
   return { updatedServices };
-}
+});

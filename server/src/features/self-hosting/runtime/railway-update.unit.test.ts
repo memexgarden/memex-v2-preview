@@ -3,12 +3,33 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
+import { Clock, Duration, Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 const adapter = new URL(
   "../../../../../client/touchpoints/self-hosting/ops/railway-adapter.mjs",
   import.meta.url,
 ).href;
+
+/** A clock on which each wait ends at once and moves the time on. */
+function createClock() {
+  let now = 0;
+  const currentTimeMillisUnsafe = () => now;
+  const currentTimeNanosUnsafe = () => BigInt(now) * 1_000_000n;
+  const clock: Clock.Clock = {
+    currentTimeMillisUnsafe,
+    currentTimeMillis: Effect.sync(currentTimeMillisUnsafe),
+    currentTimeNanosUnsafe,
+    currentTimeNanos: Effect.sync(currentTimeNanosUnsafe),
+    monotonicTimeNanosUnsafe: currentTimeNanosUnsafe,
+    monotonicTimeNanos: Effect.sync(currentTimeNanosUnsafe),
+    sleep: (duration) =>
+      Effect.sync(() => {
+        now += Duration.toMillis(duration);
+      }),
+  };
+  return { clock, minutes: () => now / 60_000 };
+}
 
 type Fault = (response: ServerResponse) => void;
 const answer =
@@ -93,25 +114,23 @@ async function createProject() {
   vi.stubEnv("MEMEX_RAILWAY_API_URL", `http://127.0.0.1:${port}`);
   vi.stubEnv("MEMEX_RAILWAY_PROJECT_TOKEN", randomUUID());
   vi.stubEnv("MEMEX_MANAGED_DEPLOYMENT", "true");
-  vi.useFakeTimers({ toFake: ["Date"] });
   onTestFinished(() => {
-    vi.useRealTimers();
     vi.unstubAllEnvs();
     api.close();
     api.closeAllConnections();
   });
   const { applyRailwayRelease } = await import(adapter);
-  const startedAt = Date.now();
+  const { clock, minutes } = createClock();
   return {
     writes,
     faults,
-    minutes: () => (Date.now() - startedAt) / 60_000,
-    update: (): Promise<unknown> =>
-      applyRailwayRelease({
-        release: { version: "9.9.9" },
-        log() {},
-        sleep: async (ms: number) => vi.setSystemTime(Date.now() + ms),
-      }),
+    minutes,
+    update: () =>
+      Effect.runPromise(
+        applyRailwayRelease({ release: { version: "9.9.9" }, log() {} }).pipe(
+          Effect.provideService(Clock.Clock, clock),
+        ),
+      ),
   };
 }
 
