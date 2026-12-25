@@ -1,8 +1,13 @@
+import { Client } from "pg";
 import { expect, it, onTestFinished } from "vitest";
 import type { AutoTaggingBackfillTarget } from "@app/common/features/auto-tagging/types";
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import { createPageInteractionsStorage } from "../../core/live/create-page-interactions-storage";
-import { createAutoTaggingRulesRequestLogic } from "../../core/live/request-logic-factories";
+import {
+  createAutoTaggingRequestLogic,
+  createAutoTaggingRulesRequestLogic,
+} from "../../core/live/request-logic-factories";
+import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { createTestBackend } from "../../core/tests/api";
 import { createCaller } from "../../core/tests/leaving-caller";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
@@ -71,6 +76,14 @@ async function createLibrary() {
           services: {
             autoTaggingBackfillRunner:
               new TestAutoTaggingBackfillRunnerService(),
+            workOwnership: new PostgresWorkOwnershipService({
+              createClient: async () =>
+                new Client({ connectionString: backend.stack.databaseUrl }),
+              onError: (error) => {
+                throw error;
+              },
+              idleCloseMs: 0,
+            }),
           },
           contentBillingWorkflow: {
             getTotalRemainingUsageBalanceMicros: async () => {
@@ -78,6 +91,7 @@ async function createLibrary() {
               return 0;
             },
           },
+          autoTaggingWorkflow: createAutoTaggingRequestLogic(),
           autoTaggingRulesWorkflow: createAutoTaggingRulesRequestLogic(),
         };
       },

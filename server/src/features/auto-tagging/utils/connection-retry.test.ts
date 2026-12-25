@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { openIsolatedDatabase } from "../../core/tests/isolated-database";
+import { AutoTaggingBackfillQueueLogic } from "../logic/auto-tagging-backfill-queue-logic";
 import { AutoTaggingStorage } from "../storage/auto-tagging-storage";
 import { retryConnectionFailedAutoTagging } from "./connection-retry";
 
@@ -58,12 +60,30 @@ async function createUserWithFailedPage() {
 }
 
 async function retry(userId: string, trigger: () => Promise<void>) {
+  const workOwnership = new PostgresWorkOwnershipService({
+    createClient: async () => ({
+      connect: async () => undefined,
+      query: async (sql, values = []) => ({
+        rows: await database.query(sql, values),
+      }),
+      end: async () => undefined,
+      on: () => undefined,
+    }),
+    onError: (error) => {
+      throw error;
+    },
+  });
   const result = await Effect.runPromise(
     retryConnectionFailedAutoTagging({ userId }, {
       storage: { autoTagging: new AutoTaggingStorage({ db: database.db }) },
       services: {
+        workOwnership,
         autoTaggingBackfillRunner: { trigger },
         backendSentry: { captureException: vi.fn() },
+      },
+      autoTaggingWorkflow: {
+        createBackfillQueueLogic: (deps: FunctionHandlerDeps) =>
+          Effect.succeed(new AutoTaggingBackfillQueueLogic(deps)),
       },
     } as unknown as FunctionHandlerDeps),
   );
