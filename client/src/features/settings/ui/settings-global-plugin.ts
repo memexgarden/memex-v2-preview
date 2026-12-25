@@ -2,8 +2,6 @@ import { Effect, Exit } from "effect";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { TaskQueue } from "@/features/core/utils/tasks";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import type { ShortcutActionId } from "@app/common/features/users/types";
-import type { KeyboardShortcut } from "@app/common/features/users/types";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
 import { createReader } from "@/features/core/logic/global-reader";
 import type {
@@ -19,6 +17,8 @@ import {
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type {
   FeatureFlagsConfig,
+  KeyboardShortcut,
+  ShortcutActionId,
   SidebarModeLocalConfig,
   UserSettings,
 } from "@app/common/features/users/types";
@@ -351,10 +351,6 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     }
   }
   private upsertAiProviderConnection(connection: AiRuntimeConnection): void {
-    if (connection.status === "revoked") {
-      this.removeAiProviderConnection(connection.id);
-      return;
-    }
     this.setAiRuntimeConnectionSummaries(
       upsertAiProviderConnectionSummary(
         getAiRuntimeConnectionSummaries(this.state.settings),
