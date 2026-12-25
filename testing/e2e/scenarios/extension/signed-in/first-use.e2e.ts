@@ -30,7 +30,7 @@ const readButtonLook = (browser: Browser, host: string) =>
       .querySelector(selector)
       ?.shadowRoot?.querySelector('[aria-label="Open Memex actions"]');
     const frame = button?.parentElement;
-    const logo = button?.querySelector("svg, .logo");
+    const logo = button?.querySelector('[aria-hidden="true"]');
     if (!button || !frame || !logo) return null;
     // Both builds of the button write the same color in another notation.
     const context = new OffscreenCanvas(1, 1).getContext("2d");
@@ -53,7 +53,7 @@ const readButtonLook = (browser: Browser, host: string) =>
       logo: box(logo),
       surface: toPixel(frameStyle.backgroundColor),
       border: toPixel(frameStyle.borderTopColor),
-      borderWidth: frameStyle.borderTopWidth,
+      borderWidth: [parseFloat(frameStyle.borderTopWidth)],
       tint:
         tintStyle.content === "none"
           ? null
@@ -61,6 +61,26 @@ const readButtonLook = (browser: Browser, host: string) =>
       ink: toPixel(getComputedStyle(logo).color),
     };
   }, host);
+
+type ButtonLook = Awaited<ReturnType<typeof readButtonLook>>;
+
+/** The parts that differ by more than the rounding of a color or a position. */
+const lookDifferences = (before: ButtonLook, after: ButtonLook) => {
+  if (!before || !after) return ["one of the buttons is not on the page"];
+  const parts = Object.keys(before) as (keyof typeof before)[];
+  return parts
+    .filter((part) => {
+      const was = before[part];
+      const is = after[part];
+      if (!was || !is) return was !== is;
+      const rounding = ["frame", "button", "logo"].includes(part) ? 0.5 : 2;
+      return was.some((value, index) => Math.abs(value - is[index]) > rounding);
+    })
+    .map(
+      (part) =>
+        `${part}: ${JSON.stringify(before[part])} became ${JSON.stringify(after[part])}`,
+    );
+};
 
 test("a page that nobody saved loads the in-page UI only when the person uses Memex", async ({
   browser,
@@ -122,7 +142,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       .poll(async () => {
         const previous = JSON.stringify(standbyLook);
         standbyLook = await readButtonLook(browser, STANDBY_HOST);
-        return JSON.stringify(standbyLook) === previous;
+        return standbyLook !== null && JSON.stringify(standbyLook) === previous;
       })
       .toBe(true);
     expect(await isOnPage(browser, UI_HOST)).toBe(false);
@@ -131,8 +151,10 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect.poll(() => isOnPage(browser, STANDBY_HOST)).toBe(false);
     await expect(trigger).toBeVisible();
     await expect
-      .poll(() => readButtonLook(browser, UI_HOST))
-      .toEqual(standbyLook);
+      .poll(async () =>
+        lookDifferences(standbyLook, await readButtonLook(browser, UI_HOST)),
+      )
+      .toEqual([]);
   });
 }
 

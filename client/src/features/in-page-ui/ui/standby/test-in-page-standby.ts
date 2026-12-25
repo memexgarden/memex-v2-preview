@@ -51,9 +51,12 @@ export const UNSAVED: PageStandbyStatus["status"] = {
 export async function setupStandby({
   readPagePlan = async () => STANDBY_PLAN,
   readStatus = async () => UNSAVED,
+  shownTrigger,
 }: {
   readPagePlan?: () => Promise<PageStandbyPlan>;
   readStatus?: () => Promise<PageStandbyStatus["status"]>;
+  /** Replaces the fake corner button. */
+  shownTrigger?: InPageStandbyDeps["trigger"];
 } = {}) {
   installFakeChromeRuntime();
   // The test page has no layout.
@@ -104,7 +107,7 @@ export async function setupStandby({
       rebind: rebindSettingsShortcuts,
       unbind: unbindSettingsShortcuts,
     },
-    trigger,
+    trigger: shownTrigger ?? trigger,
     isExtensionConnected: () => isConnected,
     startUi: (handoff) =>
       new Promise((resolve, reject) => {

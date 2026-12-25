@@ -35,6 +35,8 @@ export class StandbyView {
   private revealPosition: "top" | "bottom" = "bottom";
   private progressTimer: ReturnType<typeof setTimeout> | undefined;
   private isProgressDue = false;
+  private pointer: { x: number; y: number } | null = null;
+  private releasedButtonBox: DOMRect | null = null;
 
   constructor(
     private readonly pageWindow: Window,
@@ -80,15 +82,29 @@ export class StandbyView {
     });
     this.button.addEventListener(
       "mouseenter",
-      () => logic.openActions({ byPointer: true }),
+      (event) => {
+        this.followPointer(event);
+        logic.openActions({ byPointer: true });
+      },
       { signal },
     );
     this.pageWindow.addEventListener(
       "mousemove",
       (event) => {
+        this.followPointer(event);
         if (this.isPointerNear(event)) logic.prepareUi();
       },
       { capture: true, passive: true, signal },
+    );
+    // The page reports no move over a frame, or outside the window.
+    const losePointer = () => {
+      this.pointer = null;
+    };
+    this.button.addEventListener("mouseleave", losePointer, { signal });
+    this.pageWindow.document.documentElement.addEventListener(
+      "mouseleave",
+      losePointer,
+      { signal },
     );
     const render = () => this.render(logic);
     signal.addEventListener("abort", logic.subscribe(render));
@@ -99,10 +115,26 @@ export class StandbyView {
   readonly isRevealed = (): boolean =>
     !this.trigger.hidden && this.trigger.hasAttribute("data-visible");
 
-  readonly isHovered = (): boolean => this.button.matches(":hover");
+  /**
+   * Whether the pointer is where the button is, or was until the release. The
+   * UI takes the button off the page before it asks, which ends `:hover`.
+   */
+  readonly isHovered = (): boolean => {
+    const { pointer } = this;
+    if (!pointer) return false;
+    const { left, right, top, bottom } =
+      this.releasedButtonBox ?? this.button.getBoundingClientRect();
+    return (
+      pointer.x >= left &&
+      pointer.x < right &&
+      pointer.y >= top &&
+      pointer.y < bottom
+    );
+  };
 
   /** The corner button of the in-page UI shows now. */
   readonly release = (): void => {
+    this.releasedButtonBox ??= this.button.getBoundingClientRect();
     this.trigger.remove();
     this.trigger.hidden = true;
     this.stopReveal?.abort();
@@ -138,6 +170,10 @@ export class StandbyView {
     const element = this.pageWindow.document.createElement(tag);
     element.className = className;
     return element;
+  }
+
+  private followPointer({ clientX, clientY }: MouseEvent): void {
+    this.pointer = { x: clientX, y: clientY };
   }
 
   private isPointerNear({ clientX, clientY }: MouseEvent): boolean {
@@ -217,7 +253,7 @@ export class StandbyView {
     } else if (isLoading && !isLoadingInButton) {
       this.notice.replaceChildren(
         this.createElement("span", "spinner"),
-        "Loading Memex…",
+        this.createText("Loading Memex…"),
       );
       this.placeNotice(noticePlace);
     } else {
@@ -231,11 +267,17 @@ export class StandbyView {
     action: { label: string; run(): void },
   ): void {
     this.notice.replaceChildren(
-      message,
+      this.createText(message),
       this.createNoticeButton(action.label, action.run),
       this.createNoticeButton("Close", logic.closeNotice, "close"),
     );
     this.placeNotice(logic.state.noticePlace);
+  }
+
+  private createText(text: string): HTMLElement {
+    const element = this.createElement("span", "text");
+    element.textContent = text;
+    return element;
   }
 
   private createNoticeButton(
