@@ -349,6 +349,8 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     waitForFirstFill?: boolean;
   }): Effect.Effect<AiRuntimeTaskSelection, unknown> {
     return Effect.gen({ self: this }, function* () {
+      // A stop must also end an answer whose body is still on its way.
+      const signal = yield* Effect.abortSignal;
       const url = yield* Effect.try({
         try: () =>
           new URL(
@@ -362,7 +364,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
       if (params.waitForFirstFill === false)
         url.searchParams.set("waitForFirstFill", "false");
       const response = yield* Effect.tryPromise({
-        try: (signal) =>
+        try: () =>
           (this.deps.fetch ?? fetch)(url.toString(), {
             method: "GET",
             headers: this.getHeaders(params),
@@ -380,7 +382,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
         catch: (error) => error,
       });
       return body.selection;
-    });
+    }).pipe(Effect.scoped);
   }
 
   async getTaskPreferenceForUser(params: {
