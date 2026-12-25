@@ -12,13 +12,9 @@ import {
   parsePort,
   sendJson,
 } from "./core-http.mjs";
-import {
-  createAcceptedWork,
-  createServerClose,
-  stopParts,
-  waitUntil,
-} from "./core-stop.mjs";
+import { createAcceptedWork, stopParts, waitUntil } from "./core-stop.mjs";
 import { applyBackendNetworkDefaults } from "./network-defaults.mjs";
+import { createServerClose } from "./server-close.mjs";
 import { resolveStopLimitMs } from "./stop-windows.mjs";
 import {
   startIdleRestartIfEnabled,
@@ -276,11 +272,10 @@ function createStorageModule({ env, host }) {
           fd,
         }),
       ),
-    // The handler returns before its write ends. `drain` is an Effect that
-    // waits for the writes; a gateway without it has no way to wait.
+    // The handler returns before its write ends.
     finish: Effect.gen(function* () {
       yield* accepted.finished;
-      if (handlerInstance?.drain) yield* handlerInstance.drain;
+      if (handlerInstance) yield* io(() => handlerInstance.drain());
     }),
   };
 }

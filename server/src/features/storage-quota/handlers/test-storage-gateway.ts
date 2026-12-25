@@ -6,7 +6,7 @@ import http, {
   type Server,
   type ServerResponse,
 } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { onTestFinished } from "vitest";
 import { createStorageGatewayServer } from "../../../../services/railway/storage-gateway/server.mjs";
@@ -16,6 +16,9 @@ const entryPoint = fileURLToPath(
     "../../../../services/railway/storage-gateway/server.mjs",
     import.meta.url,
   ),
+);
+const coreEntryPoint = fileURLToPath(
+  new URL("../../../../launcher/core.mjs", import.meta.url),
 );
 const gatewaySecret = randomUUID();
 const callerKey = randomUUID();
@@ -99,7 +102,8 @@ export async function startGateway(
       status: number;
       body: unknown;
     };
-    asProcess?: boolean;
+    /** `core` is the process of a self-hosted server that has the gateway. */
+    asProcess?: true | "core";
   } = {},
 ) {
   const objects = new Map<string, StoredObject>();
@@ -163,11 +167,35 @@ export async function startGateway(
     MEMEX_STORAGE_WORKER_TOKEN: randomUUID(),
   };
   const started = options.asProcess
-    ? await startProcess(env)
+    ? await startProcess(env, options.asProcess === "core")
     : { origin: await listen(createStorageGatewayServer(env)) };
 
   return {
     ...started,
+    /** One connection whose requests do not wait for the answers before them. */
+    openPipeline() {
+      const { hostname, port } = new URL(started.origin);
+      const socket = connect(Number(port), hostname);
+      onTestFinished(() => void socket.destroy());
+      let answers = "";
+      socket.on("data", (chunk) => (answers += chunk.toString("latin1")));
+      socket.on("error", () => undefined);
+      return {
+        get(path: string) {
+          socket.write(
+            [
+              `GET /api/v1/storage${path} HTTP/1.1`,
+              "Host: gateway.invalid",
+              `Authorization: Bearer ${callerKey}`,
+              `x-memex-storage-gateway-secret: ${gatewaySecret}`,
+              "\r\n",
+            ].join("\r\n"),
+          );
+        },
+        /** Everything that the gateway sent until the connection closed. */
+        closed: once(socket, "close").then(() => answers),
+      };
+    },
     objects,
     quota,
     store,
@@ -212,21 +240,33 @@ export async function startGateway(
   };
 }
 
-async function startProcess(env: Record<string, string>) {
+async function startProcess(env: Record<string, string>, inCore: boolean) {
   const reserved = http.createServer().listen(0, "127.0.0.1");
   await once(reserved, "listening");
   const { port } = reserved.address() as AddressInfo;
   reserved.close();
   await once(reserved, "close");
-  const child = spawn(process.execPath, [entryPoint], {
-    env: {
-      ...env,
-      PATH: process.env.PATH,
-      HOST: "127.0.0.1",
-      PORT: String(port),
+  const processEnv = inCore
+    ? {
+        MEMEX_CORE_ENABLE_AUTH: "false",
+        MEMEX_CORE_ENABLE_FUNCTIONS: "false",
+        MEMEX_CORE_STORAGE_ENTRY: entryPoint,
+        MEMEX_CORE_STORAGE_PORT: String(port),
+      }
+    : { PORT: String(port) };
+  const child = spawn(
+    process.execPath,
+    [inCore ? coreEntryPoint : entryPoint],
+    {
+      env: {
+        ...env,
+        ...processEnv,
+        PATH: process.env.PATH,
+        HOST: "127.0.0.1",
+      },
+      stdio: ["ignore", "ignore", "pipe"],
     },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
+  );
   const exited = once(child, "exit").then(([code]) => code as number | null);
   onTestFinished(async () => {
     child.kill("SIGKILL");

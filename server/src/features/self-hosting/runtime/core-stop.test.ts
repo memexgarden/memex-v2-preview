@@ -10,7 +10,6 @@ import { expect, it, onTestFinished } from "vitest";
 
 const REPO_ROOT = path.resolve(__dirname, "../../../../..");
 const LAUNCHER = path.join(REPO_ROOT, "server/launcher");
-const EFFECT_URL = import.meta.resolve("effect");
 
 /** Lines of standard input release the work that waits for them. */
 const ON_INPUT = `
@@ -22,20 +21,21 @@ const released = (name) => new Promise((resolve) => waiting.set(name, resolve));
 const say = (text) => process.stdout.write(text + "\\n");
 `;
 
-/** A server entry whose one request waits until the test lets it finish. */
+/** A server entry whose requests wait until the test lets them finish. */
 const SERVER_ENTRY = `
 import { createServer } from "node:http";
 ${ON_INPUT}
 export const loadSelfHostedServerConfig = (env) => ({ port: Number(env.PORT) });
 export const hasRunningBackup = () => process.env.TEST_BACKUP === "true";
 export const startSelfHostedServer = ({ port }) => {
-  let answered = false;
+  const answered = new Set();
   const server = createServer(async (request, response) => {
-    say("request started");
+    const name = request.url.slice(1) || "request";
+    say(name + " started");
     if (process.env.TEST_EARLY_HEADERS === "true") response.write("early");
-    if (!answered) await released("request");
-    answered = true;
-    response.end("saved");
+    if (!answered.has(name)) await released(name);
+    answered.add(name);
+    response.end(name + " saved");
   });
   server.on("upgrade", (_request, socket) => {
     socket.on("error", () => {});
@@ -58,8 +58,7 @@ export const createAuthRuntime = () => ({
 });
 `;
 
-const storageEntry = (hasDrain: boolean) => `
-import { Effect } from ${JSON.stringify(EFFECT_URL)};
+const STORAGE_ENTRY = `
 ${ON_INPUT}
 export const createStorageGatewayHandler = () => {
   let write;
@@ -68,7 +67,7 @@ export const createStorageGatewayHandler = () => {
     say("write started");
     write = released("write").then(() => say("write finished"));
   };
-  ${hasDrain ? "handler.drain = Effect.promise(async () => write);" : ""}
+  handler.drain = async () => write;
   return handler;
 };
 `;
@@ -218,7 +217,7 @@ it("finishes the open request when core gets the stop signal two times", async (
   core.kill("SIGTERM");
   release("request");
 
-  expect(await answer).toBe("saved");
+  expect(await answer).toBe("request saved");
   expect(await exited).toEqual([0, null]);
 });
 
@@ -251,6 +250,64 @@ it.each(["before", "after"])(
     expect(readOutput().match(/request started/g)).toHaveLength(1);
   },
 );
+
+/** One connection whose requests do not wait for the answers before them. */
+function openPipeline(port: number) {
+  const socket = connect(port, "127.0.0.1");
+  onTestFinished(() => void socket.destroy());
+  let answers = "";
+  socket.on("data", (chunk) => (answers += String(chunk)));
+  socket.on("error", () => undefined);
+  return {
+    get: (name: string) =>
+      socket.write(`GET /${name} HTTP/1.1\r\nHost: memex.example\r\n\r\n`),
+    readAnswers: () => answers,
+    closed: once(socket, "close").then(() => answers),
+  };
+}
+
+it("finishes each accepted answer of one connection before it closes it", async () => {
+  const { core, ports, exited, release, waitForOutput } = await startCore({
+    server: SERVER_ENTRY,
+  });
+  const pipeline = openPipeline(ports.server);
+  pipeline.get("first");
+  pipeline.get("second");
+  await waitForOutput("first started");
+  await waitForOutput("second started");
+
+  core.kill("SIGTERM");
+  await waitUntilClosed(ports.server);
+  release("first");
+  await expect.poll(pipeline.readAnswers).toContain("first saved");
+  release("second");
+
+  const [firstAnswer, secondAnswer] = (await pipeline.closed).split(
+    "first saved",
+  );
+  expect(firstAnswer).not.toMatch(/connection: close/i);
+  expect(secondAnswer).toMatch(/connection: close[^]*second saved$/i);
+  expect(await exited).toEqual([0, null]);
+});
+
+it("takes no request that comes behind an accepted one after the stop", async () => {
+  const { core, ports, exited, release, readOutput, waitForOutput } =
+    await startCore({ server: SERVER_ENTRY });
+  const pipeline = openPipeline(ports.server);
+  pipeline.get("first");
+  await waitForOutput("first started");
+
+  core.kill("SIGTERM");
+  await waitUntilClosed(ports.server);
+  pipeline.get("late");
+  // The late request has reached core before the first answer ends.
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  release("first");
+
+  expect(await pipeline.closed).toMatch(/connection: close[^]*first saved$/i);
+  expect(await exited).toEqual([0, null]);
+  expect(readOutput()).not.toContain("late started");
+});
 
 it("does not wait for a connection that has sent no request", async () => {
   const { core, ports, exited } = await startCore({ server: SERVER_ENTRY });
@@ -329,7 +386,7 @@ it("reports a module that failed to stop", async () => {
 
 it("finishes the accepted storage write whose client left", async () => {
   const { core, ports, exited, release, leaveDuring, readOutput } =
-    await startCore({ storage: storageEntry(true) });
+    await startCore({ storage: STORAGE_ENTRY });
   await leaveDuring(ports.storage, "write started");
 
   core.kill("SIGTERM");
@@ -340,22 +397,11 @@ it("finishes the accepted storage write whose client left", async () => {
   expect(readOutput()).toContain("write finished");
 });
 
-it("stops with a storage gateway that has no drain", async () => {
-  const { core, ports, exited } = await startCore({
-    storage: storageEntry(false),
-  });
-  await (await fetch(`http://127.0.0.1:${ports.storage}/object`)).text();
-
-  core.kill("SIGTERM");
-
-  expect(await exited).toEqual([0, null]);
-});
-
 it("keeps auth and storage open for the functions that still work", async () => {
   const { core, ports, exited, release, leaveDuring, waitForOutput } =
     await startCore({
       auth: AUTH_ENTRY,
-      storage: storageEntry(true),
+      storage: STORAGE_ENTRY,
       functions: FUNCTIONS_ENTRY,
     });
   await leaveDuring(ports.functions, "function started");

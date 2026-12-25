@@ -9,11 +9,10 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import { BUCKETS, imageProcessingError, VALID_KEY } from "./config.mjs";
 import { consoleLogger } from "./console-logger.mjs";
-import { attemptSync } from "./effects.mjs";
+import { attempt, attemptSync } from "./effects.mjs";
 import { errors, GatewayError } from "./errors.mjs";
 import { ImageRenderLogic } from "./image-render-logic.mjs";
 import { ImageRenderService } from "./image-render-service.mjs";
-import { createServerClose } from "./server-close.mjs";
 import { StorageGatewayLogic } from "./storage-gateway-logic.mjs";
 import { StorageQuotaLogic } from "./storage-quota-logic.mjs";
 import { StorageQuotaService } from "./storage-quota-service.mjs";
@@ -22,6 +21,7 @@ import { readJson, readUpload, sendJson } from "./request.mjs";
 import { sendObject, sendRenderedImage } from "./responses.mjs";
 import { verifySignedToken } from "./tokens.mjs";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
+import { createServerClose } from "../../../launcher/server-close.mjs";
 
 // Memex Storage Gateway: the storage HTTP API Memex clients and functions use,
 // served from one bucket of any S3-compatible object store. Each Memex bucket
@@ -462,9 +462,11 @@ export function createStorageGatewayHandler(env = process.env) {
 
   // A write goes on after its client left, so a closed server can still have
   // work that must finish before the process ends.
-  handleStorageGatewayRequest.drain = Effect.gen(function* () {
+  // The core has its own copy of Effect, so it gets a Promise.
+  const drain = Effect.gen(function* () {
     while (running.size > 0) yield* Fiber.awaitAll([...running]);
   });
+  handleStorageGatewayRequest.drain = () => Effect.runPromise(drain);
   return handleStorageGatewayRequest;
 }
 
@@ -530,8 +532,10 @@ if (isEntrypoint) {
     if (stopping) return;
     stopping = true;
     Effect.runFork(
-      closeServer.pipe(
-        Effect.andThen(handler.drain),
+      Effect.callback((resume) => {
+        closeServer(() => resume(Effect.void));
+      }).pipe(
+        Effect.andThen(attempt(() => handler.drain())),
         Effect.as(0),
         Effect.timeoutOrElse({
           duration: SHUTDOWN_TIMEOUT_MS,

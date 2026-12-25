@@ -311,32 +311,91 @@ describe("a failed upload", () => {
 });
 
 describe("the gateway process", () => {
-  it("settles an upload of a client that left before it stops", async () => {
+  it.each([
+    { name: "the service", asProcess: true },
+    { name: "the self-hosted core", asProcess: "core" },
+  ] as const)(
+    "settles an upload of a client that left before $name stops",
+    async ({ asProcess }) => {
+      const gateway = await startGateway({
+        asProcess,
+        hold: ({ method }) => method === "PUT",
+      });
+      if (!("stop" in gateway)) throw new Error("No process");
+      const request = gateway.request("PUT", `/object/${pendingPdf}`, {
+        headers: {
+          "content-length": pdf.length,
+          "content-type": "application/pdf",
+        },
+      });
+      request.end(pdf);
+      const write = await gateway.store.next(({ method }) => method === "PUT");
+      request.destroy();
+      await settle();
+      gateway.stop();
+      await settle();
+      write.response.writeHead(200).end();
+      expect(await gateway.exited).toBe(0);
+      expect(
+        gateway.quota.map(({ action, success }) => [action, success]),
+      ).toEqual([
+        ["reserve", undefined],
+        ["finish", true],
+      ]);
+    },
+  );
+
+  it("finishes each accepted answer of one connection before it closes it", async () => {
     const gateway = await startGateway({
       asProcess: true,
-      hold: ({ method }) => method === "PUT",
+      hold: ({ method }) => method === "GET",
     });
     if (!("stop" in gateway)) throw new Error("No process");
-    const request = gateway.request("PUT", `/object/${pendingPdf}`, {
-      headers: {
-        "content-length": pdf.length,
-        "content-type": "application/pdf",
-      },
-    });
-    request.end(pdf);
-    const write = await gateway.store.next(({ method }) => method === "PUT");
-    request.destroy();
-    await settle();
+    const pipeline = gateway.openPipeline();
+    pipeline.get("/object/content-bodies/first.html");
+    pipeline.get("/object/content-bodies/second.html");
+    const first = await gateway.store.next(({ path }) =>
+      path.includes("first"),
+    );
+    const second = await gateway.store.next(({ path }) =>
+      path.includes("second"),
+    );
     gateway.stop();
     await settle();
-    write.response.writeHead(200).end();
+    first.response.writeHead(200, { "content-length": 9 }).end("body one.");
+    await settle();
+    second.response.writeHead(200, { "content-length": 9 }).end("body two.");
+
+    const answers = await pipeline.closed;
+    const [firstAnswer, secondAnswer] = answers.split("body one.");
+    expect(firstAnswer).toContain("HTTP/1.1 200 OK");
+    expect(firstAnswer).not.toMatch(/connection: close/i);
+    expect(secondAnswer).toContain("HTTP/1.1 200 OK");
+    expect(secondAnswer).toMatch(/connection: close/i);
+    expect(secondAnswer).toMatch(/body two\.$/);
     expect(await gateway.exited).toBe(0);
-    expect(
-      gateway.quota.map(({ action, success }) => [action, success]),
-    ).toEqual([
-      ["reserve", undefined],
-      ["finish", true],
-    ]);
+  });
+
+  it("takes no request that comes behind an accepted one after the stop", async () => {
+    const gateway = await startGateway({
+      asProcess: true,
+      hold: ({ method }) => method === "GET",
+    });
+    if (!("stop" in gateway)) throw new Error("No process");
+    const pipeline = gateway.openPipeline();
+    pipeline.get("/object/content-bodies/first.html");
+    const first = await gateway.store.next(({ path }) =>
+      path.includes("first"),
+    );
+    gateway.stop();
+    await settle();
+    pipeline.get("/object/content-bodies/late.html");
+    await settle();
+    first.response.writeHead(200, { "content-length": 9 }).end("body one.");
+
+    expect(await pipeline.closed).toMatch(/connection: close[^]*body one\.$/i);
+    expect(await gateway.exited).toBe(0);
+    expect(gateway.store.received).toHaveLength(1);
   });
 
   it("answers accepted requests, takes no new ones and stops", async () => {
