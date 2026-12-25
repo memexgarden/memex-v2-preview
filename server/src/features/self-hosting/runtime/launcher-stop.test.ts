@@ -96,6 +96,11 @@ describe.concurrent("a provider runtime that needs a long stop", () => {
       { env, stdio: "ignore" },
     );
     const exited = once(supervisor, "exit");
+    // The stop command cannot find a foreground supervisor.
+    context.onTestFinished(async () => {
+      supervisor.kill("SIGTERM");
+      await exited;
+    }, 30_000);
     await expect.poll(askRuntime, { timeout: 20_000 }).toBe("ok");
 
     supervisor.kill("SIGTERM");
