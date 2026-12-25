@@ -318,7 +318,7 @@ function chunkArray<T>(items: T[], size: number): T[][] {
  * `qdrant_rerank_candidates_v1_internal`).
  */
 export async function computeStrictNamedEntityChunkRequirements(params: {
-  qdrant: Pick<QdrantSearchStorageInterface, "queryBatch">;
+  qdrant: Pick<QdrantSearchStorageInterface, "queryChunkScoresBatch">;
   queryText: string;
   matchMode: string;
   candidateChunkIds: string[];
@@ -375,7 +375,7 @@ export async function computeStrictNamedEntityChunkRequirements(params: {
   }
 
   if (queries.length > 0) {
-    const batchResults = await params.qdrant.queryBatch(queries, {
+    const batchResults = await params.qdrant.queryChunkScoresBatch(queries, {
       signal: params.signal,
     });
     for (let i = 0; i < batchResults.length; i += 1) {

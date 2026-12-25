@@ -220,8 +220,7 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
                 matchMode,
                 payload,
                 ranking,
-                namedEntityContentIds: scope.namedEntityContentIds,
-                dense: candidates.dense,
+                namedEntityCandidateChunkIds: candidates.namedEntityDenseIds,
                 signal,
               }),
             )

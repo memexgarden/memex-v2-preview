@@ -5,7 +5,6 @@ import {
   type StrictNamedEntityAnchorGroupInput,
   type StrictNamedEntityChunkRequirement,
 } from "./strict-named-entity-filter";
-import type { QdrantSearchHit } from "../types";
 
 /** Whether the query names a person or a thing that the ranking must use. */
 export function hasActiveNamedEntities(
@@ -33,20 +32,22 @@ export function hasActiveNamedEntities(
  * words of the query are necessary.
  */
 export function resolveNamedEntityChunkRequirements(params: {
-  qdrant: Pick<QdrantSearchStorageInterface, "queryBatch">;
+  qdrant: Pick<QdrantSearchStorageInterface, "queryChunkScoresBatch">;
   text: string;
   matchMode: string;
   payload: Record<string, unknown>;
   ranking: Record<string, unknown>;
-  namedEntityContentIds: string[];
-  dense: QdrantSearchHit[];
+  namedEntityCandidateChunkIds: string[];
   signal?: AbortSignal;
 }): Promise<StrictNamedEntityChunkRequirement[]> {
-  const { qdrant, matchMode, payload, ranking, dense, signal } = params;
-  const namedEntityContentIdSet = new Set(params.namedEntityContentIds);
-  const namedEntityCandidateChunkIds = dense
-    .filter((hit) => namedEntityContentIdSet.has(hit.payload.content_id))
-    .map((hit) => hit.id);
+  const {
+    qdrant,
+    matchMode,
+    payload,
+    ranking,
+    namedEntityCandidateChunkIds,
+    signal,
+  } = params;
   const rawAnchorGroups =
     Array.isArray(payload.p_anchor_groups) && payload.p_anchor_groups.length > 0
       ? payload.p_anchor_groups

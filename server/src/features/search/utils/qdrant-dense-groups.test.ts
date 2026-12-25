@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import type {
+  QdrantChunkScore,
+  QdrantGroupedSearchQuery,
   QdrantSearchGroup,
   QdrantSearchHit,
   QdrantSearchQuery,
@@ -33,21 +35,34 @@ function makeHit(docId: string): QdrantSearchHit {
   };
 }
 
+function makeChunkScore(docId: string): QdrantChunkScore {
+  return {
+    id: `chunk-${docId}`,
+    score: 0.9,
+  };
+}
+
 describe("queryDenseGroupsEffect", () => {
-  test("bounds dense batch concurrency to 4 and preserves document order", async () => {
+  test("bounds dense batch concurrency to 4, disables rescoring, and preserves document order", async () => {
     // 6 batches of 128 documents = 768 discovered documents.
     const docIds = Array.from({ length: 768 }, (_, index) => `doc-${index}`);
     let active = 0;
     let maxActive = 0;
     let batchCount = 0;
+    const seenGroupQueries: QdrantGroupedSearchQuery[] = [];
+    const seenBatchQueries: QdrantSearchQuery[] = [];
 
     const qdrant = {
-      queryGroupsBatch: async (): Promise<QdrantSearchGroup[][]> => [
-        docIds.map((id) => ({ id, hits: [makeHit(id)] })),
-      ],
-      queryBatch: async (
+      queryGroupsBatch: async (
+        queries: QdrantGroupedSearchQuery[],
+      ): Promise<QdrantSearchGroup[][]> => {
+        seenGroupQueries.push(...queries);
+        return [docIds.map((id) => ({ id, hits: [makeHit(id)] }))];
+      },
+      queryChunkScoresBatch: async (
         queries: QdrantSearchQuery[],
-      ): Promise<QdrantSearchHit[][]> => {
+      ): Promise<QdrantChunkScore[][]> => {
+        seenBatchQueries.push(...queries);
         const currentBatch = batchCount;
         batchCount += 1;
         active += 1;
@@ -63,7 +78,7 @@ describe("queryDenseGroupsEffect", () => {
               condition && "match" in condition && "value" in condition.match
                 ? String(condition.match.value)
                 : "unknown";
-            return [makeHit(docId)];
+            return [makeChunkScore(docId)];
           });
         } finally {
           active -= 1;
@@ -78,6 +93,14 @@ describe("queryDenseGroupsEffect", () => {
     expect(batchCount).toBe(6);
     expect(maxActive).toBe(4);
     expect(groups.map((group) => group.id)).toEqual(docIds);
+    expect(seenGroupQueries[0]).toMatchObject({
+      groupSize: 1,
+      hnswEf: 1024,
+      quantizationRescore: false,
+    });
+    expect(
+      seenBatchQueries.every((query) => query.quantizationRescore === false),
+    ).toBe(true);
   });
 
   test("aborts peer dense batches and skips remaining batches on failure", async () => {
@@ -92,10 +115,10 @@ describe("queryDenseGroupsEffect", () => {
       queryGroupsBatch: async (): Promise<QdrantSearchGroup[][]> => [
         docIds.map((id) => ({ id, hits: [makeHit(id)] })),
       ],
-      queryBatch: async (
+      queryChunkScoresBatch: async (
         _queries: QdrantSearchQuery[],
         options?: { signal?: AbortSignal },
-      ): Promise<QdrantSearchHit[][]> => {
+      ): Promise<QdrantChunkScore[][]> => {
         const current = batchIndex;
         batchIndex += 1;
         startedBatches.push(current);
@@ -103,7 +126,7 @@ describe("queryDenseGroupsEffect", () => {
           await new Promise((resolve) => setTimeout(resolve, 10));
           throw failure;
         }
-        return new Promise<QdrantSearchHit[][]>((_resolve, reject) => {
+        return new Promise<QdrantChunkScore[][]>((_resolve, reject) => {
           options?.signal?.addEventListener(
             "abort",
             () => {
