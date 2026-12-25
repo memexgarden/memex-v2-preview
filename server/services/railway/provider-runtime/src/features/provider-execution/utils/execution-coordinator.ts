@@ -29,6 +29,7 @@ import type { ProviderProcessRunner } from "./provider-process-runner";
 import { ProviderStops } from "./provider-stops";
 import { ExecutionWorkspaceManager } from "./workspace-manager";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import { assertNoLocalTools, STOPPABLE_STATUSES } from "./execution-limits";
 import { ConversationAdmissions } from "./conversation-admissions";
 import { assertRestartRequestMatches } from "./conversation-restart";
 import {
@@ -63,17 +64,6 @@ type ExecutionCoordinatorStorage = ExecutionAttemptDeps["storage"] &
     | "persistChatExecution"
     | "updateExecution"
   >;
-
-const STOPPABLE_STATUSES: AiExecution["status"][] = [
-  "queued",
-  "starting",
-  "running",
-  "waiting_for_input",
-  "waiting_for_approval",
-  "waiting_for_authentication",
-  "waiting_for_quota",
-  "checkpointing",
-];
 
 export class ExecutionCoordinator {
   private readonly active = new Map<string, ActiveExecution>();
@@ -153,19 +143,9 @@ export class ExecutionCoordinator {
           new Error("Execution user id or task kind mismatch"),
         );
       }
-      // Provider CLIs run as this server's own user. One that can still run
-      // commands or read files here could read this server's secrets.
-      const provider = connection.provider;
-      const { capabilities } = yield* attempt(() =>
-        this.adapters.get(provider),
+      yield* attempt(() =>
+        assertNoLocalTools(this.adapters.get(connection.provider)),
       );
-      if (capabilities.supportsShell || capabilities.supportsFilesystem) {
-        return yield* Effect.fail(
-          new Error(
-            `${provider} runs are turned off until its local tools can be disabled`,
-          ),
-        );
-      }
       const threadId = request.metadata?.memexThreadId;
       const admit = this.admitOnce(userId, request, connection);
       return yield* typeof threadId === "string" && threadId
