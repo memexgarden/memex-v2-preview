@@ -250,57 +250,59 @@ it("describes, transcribes and stores the media of a post", async () => {
   `);
   expect(world.world.inputs("transcribeMediaUrlCandidatesWithBilling"))
     .toMatchInlineSnapshot(`
-    [
-      {
-        "billing": {
-          "action": "reddit_initial_transcription",
-          "details": {
-            "audioFileUrl": "https://v.redd.it/two/audio.mp4",
-            "contentEntityId": "reddit-1",
-            "videoUrl": "https://v.redd.it/two/DASH_720.mp4",
+      [
+        {
+          "billing": {
+            "action": "reddit_initial_transcription",
+            "details": {
+              "audioFileUrl": "https://v.redd.it/two/audio.mp4",
+              "contentEntityId": "reddit-1",
+              "videoUrl": "https://v.redd.it/two/DASH_720.mp4",
+            },
+            "userId": "payer",
           },
-          "userId": "payer",
-        },
-        "deps": "[deps]",
-        "mapResult": "[function]",
-        "mediaDurationMs": undefined,
-        "speakerId": true,
-        "transcriptionProgress": {
-          "mediaKey": "1",
-          "processingRequestId": "request-1",
-        },
-        "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
-        "urls": [
-          "https://v.redd.it/two/audio.mp4",
-          "https://v.redd.it/two/DASH_720.mp4",
-        ],
-      },
-      {
-        "billing": {
-          "action": "reddit_initial_transcription",
-          "details": {
-            "audioFileUrl": "https://v.redd.it/one/audio.mp4",
-            "contentEntityId": "reddit-1",
-            "videoUrl": "https://v.redd.it/one/DASH_720.mp4",
+          "deps": "[deps]",
+          "mapResult": "[function]",
+          "mediaDurationMs": undefined,
+          "signal": {},
+          "speakerId": true,
+          "transcriptionProgress": {
+            "mediaKey": "1",
+            "processingRequestId": "request-1",
           },
-          "userId": "payer",
+          "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
+          "urls": [
+            "https://v.redd.it/two/audio.mp4",
+            "https://v.redd.it/two/DASH_720.mp4",
+          ],
         },
-        "deps": "[deps]",
-        "mapResult": "[function]",
-        "mediaDurationMs": 3000,
-        "speakerId": true,
-        "transcriptionProgress": {
-          "mediaKey": "0",
-          "processingRequestId": "request-1",
+        {
+          "billing": {
+            "action": "reddit_initial_transcription",
+            "details": {
+              "audioFileUrl": "https://v.redd.it/one/audio.mp4",
+              "contentEntityId": "reddit-1",
+              "videoUrl": "https://v.redd.it/one/DASH_720.mp4",
+            },
+            "userId": "payer",
+          },
+          "deps": "[deps]",
+          "mapResult": "[function]",
+          "mediaDurationMs": 3000,
+          "signal": {},
+          "speakerId": true,
+          "transcriptionProgress": {
+            "mediaKey": "0",
+            "processingRequestId": "request-1",
+          },
+          "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
+          "urls": [
+            "https://v.redd.it/one/audio.mp4",
+            "https://v.redd.it/one/DASH_720.mp4",
+          ],
         },
-        "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
-        "urls": [
-          "https://v.redd.it/one/audio.mp4",
-          "https://v.redd.it/one/DASH_720.mp4",
-        ],
-      },
-    ]
-  `);
+      ]
+    `);
   expect(
     world.world.inputs(
       "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources",

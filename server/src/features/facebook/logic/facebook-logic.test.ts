@@ -234,32 +234,33 @@ it("describes, transcribes and stores the media of a post", async () => {
   });
   expect(inputs("transcribeMediaUrlCandidatesWithBilling"))
     .toMatchInlineSnapshot(`
-    [
-      {
-        "billing": {
-          "action": "facebook_initial_transcription",
-          "details": {
-            "contentEntityId": "facebook-row",
-            "videoUrl": "https://video.example/one.m4a",
+      [
+        {
+          "billing": {
+            "action": "facebook_initial_transcription",
+            "details": {
+              "contentEntityId": "facebook-row",
+              "videoUrl": "https://video.example/one.m4a",
+            },
+            "userId": "payer",
           },
-          "userId": "payer",
+          "deps": "[deps]",
+          "mapResult": "[function]",
+          "mediaDurationMs": 3000,
+          "signal": {},
+          "speakerId": true,
+          "transcriptionProgress": {
+            "mediaKey": "1",
+            "processingRequestId": "request-1",
+          },
+          "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
+          "urls": [
+            "https://video.example/one.m4a",
+            "https://video.example/one.mp4",
+          ],
         },
-        "deps": "[deps]",
-        "mapResult": "[function]",
-        "mediaDurationMs": 3000,
-        "speakerId": true,
-        "transcriptionProgress": {
-          "mediaKey": "1",
-          "processingRequestId": "request-1",
-        },
-        "transcriptionWorkflow": "[mediaEnrichmentWorkflow]",
-        "urls": [
-          "https://video.example/one.m4a",
-          "https://video.example/one.mp4",
-        ],
-      },
-    ]
-  `);
+      ]
+    `);
   expect(inputs("identifyTranscriptSpeakerIds")).toMatchInlineSnapshot(`
     [
       {
@@ -270,6 +271,7 @@ it("describes, transcribes and stores the media of a post", async () => {
           "text": "A post",
         },
         "deps": "[deps]",
+        "signal": {},
         "transcript": {
           "en": [
             {

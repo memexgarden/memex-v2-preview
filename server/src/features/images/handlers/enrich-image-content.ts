@@ -8,6 +8,7 @@ import {
   runEnrichment,
   type EnrichContentResult,
   type EnrichmentPlan,
+  type EnrichmentStopOptions,
 } from "../../core/utils/deferred-enrichment";
 
 type EnrichImageContentInput = {
@@ -76,16 +77,22 @@ function buildOutput(params: {
 export async function enrichImageContent(
   payload: EnrichImageContentInput & { waitForEnrichment: true },
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult>;
 export async function enrichImageContent(
   payload: EnrichImageContentInput,
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput>;
 export async function enrichImageContent(
   payload: EnrichImageContentInput,
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult> {
-  return runEnrichment(prepareImageEnrichment(payload, deps), payload);
+  return runEnrichment(prepareImageEnrichment(payload, deps), {
+    waitForEnrichment: payload.waitForEnrichment,
+    ...options,
+  });
 }
 
 function prepareImageEnrichment(
@@ -127,14 +134,16 @@ function prepareImageEnrichment(
     const description =
       sourceUrl && metadata.description?.trim().length
         ? metadata.description
-        : yield* attempt(async () =>
+        : yield* attempt(async (signal) =>
             sourceUrl
-              ? deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing({
-                  sourceUrl,
-                })
-              : deps.imageAnalysisWorkflow.analyzeTransformedStorageImage({
-                  path: `images/${row.user_id}/${row.id}`,
-                }),
+              ? deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
+                  { sourceUrl },
+                  { signal },
+                )
+              : deps.imageAnalysisWorkflow.analyzeTransformedStorageImage(
+                  { path: `images/${row.user_id}/${row.id}` },
+                  { signal },
+                ),
           );
     const patch = description ? { description } : {};
     const output = buildOutput({
