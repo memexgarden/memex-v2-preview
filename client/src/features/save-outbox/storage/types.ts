@@ -66,6 +66,8 @@ export interface SaveOutboxStorageInterface {
     isDue: (row: QueuedSaveRequest) => boolean;
     leaseUntil: number;
     limit?: number;
+    /** Forgets the earlier outages, so that the next pause is short again. */
+    restartsPauses?: boolean;
   }): Effect.Effect<QueuedSaveRequest[], unknown>;
   getSaveRequest(
     id: string,

@@ -324,15 +324,27 @@ export function withAnnotationWrite<A>(
   );
 }
 
+/**
+ * True for a save that failed and waits for its next replay. Only the pause or
+ * the lease of a replay keeps it back, and the lock of the row stops a second
+ * sender. A save without a failure can still be on its way.
+ */
+const waitsAfterFailure = (row: QueuedSaveRequest) =>
+  row.nextRetryAt !== SAVE_OUTBOX_STOPPED_RETRYING_AT &&
+  row.lastErrorMessage !== undefined;
+
+/** Returns true when a full batch arrived, so that more saves can wait. */
 function replayQueuedSaveRequests({
   ctx,
   signal,
   userId,
+  endsPauses,
 }: {
   ctx: SaveContext;
   signal: AbortSignal;
   userId: string;
-}) {
+  endsPauses: boolean;
+}): Effect.Effect<boolean, unknown> {
   return Effect.gen(function* () {
     const { services, storage } = ctx.deps;
 
@@ -342,10 +354,16 @@ function replayQueuedSaveRequests({
     const requests = yield* storage.saveOutbox.claimSaveRequests({
       userId,
       publicOrigin: services.runtimeConfig.publicOrigin,
-      isDue: (row) => row.nextRetryAt <= now || isStoppedByOutage(row),
+      isDue: (row) =>
+        row.nextRetryAt <= now ||
+        isStoppedByOutage(row) ||
+        (endsPauses && waitsAfterFailure(row)),
       leaseUntil: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
       limit: SAVE_OUTBOX_REPLAY_BATCH_LIMIT,
+      restartsPauses: endsPauses,
     });
+    let arrivedCount = 0;
+    let hasFailure = false;
 
     for (const claimed of requests) {
       const data =
@@ -415,6 +433,7 @@ function replayQueuedSaveRequests({
           }
 
           if (failure) {
+            hasFailure = true;
             const { error, remainingBatch } = failure;
             const failedAt = Date.now();
             const isDown = Result.isFailure(reply) && isCloudOutage(error);
@@ -429,7 +448,7 @@ function replayQueuedSaveRequests({
             // One outage can last for many repeats with the same error.
             if (
               !isDown ||
-              !request.outageCount ||
+              !claimed.outageCount ||
               request.lastErrorMessage !== errorMessage
             )
               reportFailure(ctx.deps, REPLAY_CONTEXT, error);
@@ -442,6 +461,7 @@ function replayQueuedSaveRequests({
               });
             }
             yield* storage.saveOutbox.deleteSaveRequest(request.id);
+            arrivedCount += 1;
           }
           yield* publishSaveEvents({ ctx, signal, userId, events });
           return true;
@@ -491,6 +511,11 @@ function replayQueuedSaveRequests({
         events: [{ type: "queuedSavesReplayed" }],
       });
     }
+    return (
+      requests.length === SAVE_OUTBOX_REPLAY_BATCH_LIMIT &&
+      arrivedCount > 0 &&
+      !hasFailure
+    );
   });
 }
 
@@ -501,6 +526,7 @@ export function replayQueuedSaveRequestsAndReport(
   ctx: SaveContext,
   signal: AbortSignal,
   replayed: ReplayedAccount,
+  { endsPauses = false } = {},
 ) {
   // A pending interruption can hide a failure when the claim finishes.
   // Keep reporting inside the mask and release only the account lookup.
@@ -512,7 +538,16 @@ export function replayQueuedSaveRequestsAndReport(
       if (signal.aborted) return yield* Effect.interrupt;
       if (!user?.uid || user.uid === replayed.userId) return;
       replayed.userId = user.uid;
-      yield* replayQueuedSaveRequests({ ctx, signal, userId: user.uid });
+      const replayBatch = () =>
+        replayQueuedSaveRequests({
+          ctx,
+          signal,
+          userId: user.uid,
+          endsPauses,
+        });
+      let mayHaveMore = yield* replayBatch();
+      while (endsPauses && mayHaveMore && !signal.aborted)
+        mayHaveMore = yield* replayBatch();
     }).pipe(
       Effect.tapCause((cause) =>
         Effect.sync(() => {
