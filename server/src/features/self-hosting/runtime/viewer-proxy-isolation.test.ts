@@ -6,15 +6,16 @@
  * Proxied pages share the app's URL origin, so every response must carry the
  * sandbox CSP (opaque origin, no allow-same-origin), drop upstream cookies,
  * never forward the app's cookies or credentials upstream, and refuse
- * private network targets. The proxied page comes from the public website. Its
- * title is a fixed value here, because Wikimedia can answer a second request
- * of the test with an error page.
+ * private network targets. The proxied page is a recorded answer of Wikipedia
+ * that sets cookies. The test backend gives it to the proxy in place of the live
+ * site (testing/e2e/fake-openrouter/recorded-page.ts).
  */
 import { describe, expect, it } from "vitest";
 import { resolveTestStack } from "../../core/tests/index";
 
-const PUBLIC_ARTICLE_URL = "https://en.wikipedia.org/wiki/Sourdough";
-const PUBLIC_ARTICLE_TITLE = "<title>Sourdough - Wikipedia</title>";
+const PUBLIC_ARTICLE_URL = "https://simple.wikipedia.org/wiki/Crumpet";
+const PUBLIC_ARTICLE_TITLE =
+  "<title>Crumpet - Simple English Wikipedia, the free encyclopedia</title>";
 const SANDBOX_CSP = "sandbox allow-scripts allow-popups";
 
 async function proxy(
