@@ -3,7 +3,6 @@ import { once } from "node:events";
 import { expect, it } from "vitest";
 import { watchProcess } from "../../../../../testing/e2e/pglite/watched-process";
 
-/** A server that prints a line and then does `onRequest` for each request. */
 async function startServer(onRequest: string) {
   const child = spawn(
     process.execPath,
@@ -16,7 +15,11 @@ async function startServer(onRequest: string) {
   );
   const server = watchProcess(child);
   const [port] = await once(child.stdout, "data");
-  return { ...server, address: `http://127.0.0.1:${String(port).trim()}` };
+  return {
+    ...server,
+    child,
+    address: `http://127.0.0.1:${String(port).trim()}`,
+  };
 }
 
 it("fails a request with the exit code and the last output of the server", async () => {
@@ -32,6 +35,16 @@ it("fails a request with the signal that ended the server", async () => {
   const server = await startServer('process.kill(process.pid, "SIGKILL")');
 
   await expect(server.fetch(server.address)).rejects.toThrow(
+    "ended before its stop with signal SIGKILL",
+  );
+});
+
+it("fails the stop of a server that ended without a request", async () => {
+  const server = await startServer("");
+  server.child.kill("SIGKILL");
+  await once(server.child, "exit");
+
+  await expect(server.stop()).rejects.toThrow(
     "ended before its stop with signal SIGKILL",
   );
 });
