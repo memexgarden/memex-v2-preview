@@ -418,17 +418,22 @@ function replayQueuedSaveRequests({
           if (failure) {
             const { error, remainingBatch } = failure;
             const failedAt = Date.now();
+            const isDown = Result.isFailure(reply) && isCloudOutage(error);
+            const errorMessage = normalizeFailureMessage(error);
             yield* storage.saveOutbox.markSaveRequestFailed({
-              ...planRetry(request, {
-                isDown: Result.isFailure(reply) && isCloudOutage(error),
-                failedAt,
-              }),
+              ...planRetry(request, { isDown, failedAt }),
               id: request.id,
-              errorMessage: normalizeFailureMessage(error),
+              errorMessage,
               payload: remainingBatch,
               now: failedAt,
             });
-            reportFailure(ctx.deps, REPLAY_CONTEXT, error);
+            // One outage can last for many repeats with the same error.
+            if (
+              !isDown ||
+              !request.outageCount ||
+              request.lastErrorMessage !== errorMessage
+            )
+              reportFailure(ctx.deps, REPLAY_CONTEXT, error);
           } else {
             if (annotationId && !Result.isFailure(reply)) {
               yield* ctx.deps.annotationBackups.removeDraft({

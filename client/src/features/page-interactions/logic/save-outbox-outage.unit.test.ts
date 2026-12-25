@@ -71,6 +71,27 @@ describe("save outbox during an outage", () => {
     await logic.cleanup();
   });
 
+  it("reports an outage one time until its error changes", async () => {
+    const { logic, outbox, answerWith, captureError } = setUp(unreachable);
+    await expect(logic.saveContentEntity(page)).rejects.toThrow();
+    const replay = async () => {
+      await logic.replayQueuedSaveRequests();
+      const [row] = await outbox.rows();
+      vi.setSystemTime(row.nextRetryAt);
+    };
+
+    await replay();
+    await replay();
+    await replay();
+    expect(captureError).toHaveBeenCalledOnce();
+
+    answerWith(() => json({ error: "Too many" }, 429));
+    await replay();
+    await replay();
+    expect(captureError).toHaveBeenCalledTimes(2);
+    await logic.cleanup();
+  });
+
   it.each([400, 500])(
     "stops a save that the server refuses two times with %s",
     async (status) => {
