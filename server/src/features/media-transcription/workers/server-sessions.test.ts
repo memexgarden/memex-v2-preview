@@ -303,6 +303,33 @@ describe("transcription sessions", () => {
     expect(transcription.waveform).toBeTruthy();
   });
 
+  it("says that an HLS session gives no single chunks", async () => {
+    stubProviders(() => groqReply(SPEECH));
+    const { mediaHost, worker } = await start();
+    const sessionId = await startSession(worker, {
+      url: `${mediaHost.origin}/${SHORT_FIXTURE_ID}/master.m3u8`,
+    });
+
+    const chunk = await worker.post(
+      "/next-chunk",
+      { sessionId },
+      {},
+      AbortSignal.timeout(5_000),
+    );
+    expect(chunk.status).toBe(409);
+    expect(await chunk.json()).toEqual({
+      error: "An HLS session gives no single chunks. Use /transcribe-session",
+      requestId: "request-1",
+    });
+
+    const response = await worker.post(
+      "/transcribe-session",
+      { sessionId },
+      { "x-groq-api-key": "session-key" },
+    );
+    expect((await response.json()).text).toBe(SPEECH_TEXT);
+  });
+
   it("rejects a session without a source and an unknown session", async () => {
     const { worker } = await start();
     const missing = await worker.post("/start-session");
