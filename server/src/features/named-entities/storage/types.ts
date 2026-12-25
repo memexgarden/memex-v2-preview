@@ -66,12 +66,12 @@ export interface NamedEntitiesStorageInterface {
   ): Promise<void>;
   getContentEntityRollups(
     contentEntityId: string,
-  ): Promise<ContentEntityNamedEntityRecord[]>;
+  ): Effect.Effect<ContentEntityNamedEntityRecord[], unknown>;
   deleteContentEntityRollups(params: {
     contentEntityId: string;
     namedEntityIds: string[];
-  }): Promise<void>;
-  clearEvidence(contentEntityId: string): Promise<void>;
+  }): Effect.Effect<void, unknown>;
+  clearEvidence(contentEntityId: string): Effect.Effect<void, unknown>;
   upsertContentEntityRollups(
     records: ContentEntityNamedEntityRecord[],
   ): Promise<void>;

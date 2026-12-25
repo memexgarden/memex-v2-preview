@@ -6,6 +6,7 @@ import type {
 } from "@app/common/features/named-entities/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 import type {
   NamedEntityFilterOptionRow,
   NamedEntityCandidateRecord,
@@ -318,52 +319,53 @@ export class NamedEntitiesStorage {
     }
   }
 
-  async getContentEntityRollups(
+  getContentEntityRollups(
     contentEntityId: string,
-  ): Promise<ContentEntityNamedEntityRecord[]> {
-    const { data, error } = await this.deps.db
-      .from("content_entity_named_entities")
-      .select("named_entity_id, extraction_certainty, evidence_count")
-      .eq("content_entity_id", contentEntityId);
-    if (error) {
-      throw error;
-    }
-    return data.map((row) => ({
-      contentEntityId,
-      namedEntityId: row.named_entity_id,
-      extractionCertainty:
-        row.extraction_certainty as NamedEntityExtractionCertainty,
-      evidenceCount: row.evidence_count,
-    }));
+  ): Effect.Effect<ContentEntityNamedEntityRecord[], unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entity_named_entities")
+        .select("named_entity_id, extraction_certainty, evidence_count")
+        .eq("content_entity_id", contentEntityId)
+        .abortSignal(signal),
+    ).pipe(
+      Effect.map((rows) =>
+        rows.map((row) => ({
+          contentEntityId,
+          namedEntityId: row.named_entity_id,
+          extractionCertainty:
+            row.extraction_certainty as NamedEntityExtractionCertainty,
+          evidenceCount: row.evidence_count,
+        })),
+      ),
+    );
   }
 
-  async deleteContentEntityRollups(params: {
+  deleteContentEntityRollups(params: {
     contentEntityId: string;
     namedEntityIds: string[];
-  }): Promise<void> {
-    for (const ids of chunkValues(
-      params.namedEntityIds,
-      MAX_IN_FILTER_VALUES,
-    )) {
-      const { error } = await this.deps.db
-        .from("content_entity_named_entities")
-        .delete()
-        .eq("content_entity_id", params.contentEntityId)
-        .in("named_entity_id", ids);
-      if (error) {
-        throw error;
-      }
-    }
+  }): Effect.Effect<void, unknown> {
+    return Effect.forEach(
+      chunkValues(params.namedEntityIds, MAX_IN_FILTER_VALUES),
+      (ids) =>
+        writePostgrestEffect(() =>
+          this.deps.db
+            .from("content_entity_named_entities")
+            .delete()
+            .eq("content_entity_id", params.contentEntityId)
+            .in("named_entity_id", ids),
+        ),
+      { discard: true },
+    );
   }
 
-  async clearEvidence(contentEntityId: string): Promise<void> {
-    const { error } = await this.deps.db
-      .from("content_search_chunk_named_entities")
-      .delete()
-      .eq("content_entity_id", contentEntityId);
-    if (error) {
-      throw error;
-    }
+  clearEvidence(contentEntityId: string): Effect.Effect<void, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db
+        .from("content_search_chunk_named_entities")
+        .delete()
+        .eq("content_entity_id", contentEntityId),
+    ).pipe(Effect.asVoid);
   }
 
   async upsertContentEntityRollups(

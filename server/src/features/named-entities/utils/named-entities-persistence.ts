@@ -26,9 +26,7 @@ export function persistNamedEntityResolution({
 }): Effect.Effect<void, unknown> {
   const { contentEntityId } = params;
   return Effect.gen(function* () {
-    const previous = yield* attempt(() =>
-      storage.getContentEntityRollups(contentEntityId),
-    );
+    const previous = yield* storage.getContentEntityRollups(contentEntityId);
     const evidence = buildEvidenceRows(params);
     const current = buildRollupRows(params, evidence);
     const skippedMentions = buildSkippedMentionRows(params);
@@ -40,7 +38,7 @@ export function persistNamedEntityResolution({
     if (current.length > 0) {
       yield* attempt(() => storage.upsertContentEntityRollups(current));
     }
-    yield* attempt(() => storage.clearEvidence(contentEntityId));
+    yield* storage.clearEvidence(contentEntityId);
     if (evidence.length > 0) {
       yield* attempt(() => storage.insertEvidence(evidence));
     }
@@ -56,12 +54,10 @@ export function persistNamedEntityResolution({
     if (affectedIds.length === 0) return;
     yield* Effect.gen(function* () {
       if (removed.length > 0) {
-        yield* attempt(() =>
-          storage.deleteContentEntityRollups({
-            contentEntityId,
-            namedEntityIds: removed.map((row) => row.namedEntityId),
-          }),
-        );
+        yield* storage.deleteContentEntityRollups({
+          contentEntityId,
+          namedEntityIds: removed.map((row) => row.namedEntityId),
+        });
       }
       yield* databaseStep(() =>
         storage.refreshUserRollupsForContent({

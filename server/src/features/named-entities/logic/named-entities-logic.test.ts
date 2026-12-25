@@ -118,16 +118,20 @@ class InMemoryNamedEntitiesStorage implements NamedEntitiesStorageInterface {
   async insertSkippedMentions(records: NamedEntitySkippedMentionRecord[]) {
     this.skipped.push(...records);
   }
-  async getContentEntityRollups() {
-    return [...this.rollups];
+  getContentEntityRollups() {
+    return Effect.sync(() => [...this.rollups]);
   }
-  async deleteContentEntityRollups(params: { namedEntityIds: string[] }) {
-    this.rollups = this.rollups.filter(
-      ({ namedEntityId }) => !params.namedEntityIds.includes(namedEntityId),
-    );
+  deleteContentEntityRollups(params: { namedEntityIds: string[] }) {
+    return Effect.sync(() => {
+      this.rollups = this.rollups.filter(
+        ({ namedEntityId }) => !params.namedEntityIds.includes(namedEntityId),
+      );
+    });
   }
-  async clearEvidence() {
-    this.evidence = [];
+  clearEvidence() {
+    return Effect.sync(() => {
+      this.evidence = [];
+    });
   }
   async upsertContentEntityRollups(records: ContentEntityNamedEntityRecord[]) {
     this.rollups.push(...records);
