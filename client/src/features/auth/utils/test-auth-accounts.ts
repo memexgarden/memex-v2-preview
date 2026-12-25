@@ -95,7 +95,7 @@ export async function setupAuthAccounts(
     /** An expired token cannot be renewed. */
     isOffline: false,
     /** Replaces the answer to a read of the session. */
-    answerSessionRead: null as (() => Response) | null,
+    answerSessionRead: null as (() => Response | Promise<Response>) | null,
     sessionReads: 0,
   };
   /** Each account update that the auth server got, with the account of its token. */
