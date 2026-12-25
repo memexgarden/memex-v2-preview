@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { Effect } from "effect";
 import { github, google, twitter } from "better-auth/social-providers";
+import { attempt } from "./operation.mjs";
+import { limitProviderRequest } from "./provider-requests.mjs";
 import { authError, authJson } from "./session-wire.mjs";
 
 const providers = { github, google, twitter };
@@ -11,9 +14,9 @@ export function createSetupProviderVerification(publicOrigin) {
   const redirectURI = new URL(callbackPath, publicOrigin).href;
 
   return {
-    async start(input) {
-      for (const [id, attempt] of attempts) {
-        if (attempt.expires <= Date.now()) attempts.delete(id);
+    start: Effect.fnUntraced(function* (input) {
+      for (const [id, entry] of attempts) {
+        if (entry.expires <= Date.now()) attempts.delete(id);
       }
       const { provider, clientId, clientSecret } = input;
       if (
@@ -47,11 +50,13 @@ export function createSetupProviderVerification(publicOrigin) {
       });
       const id = randomBytes(32).toString("base64url");
       const codeVerifier = randomBytes(32).toString("base64url");
-      const url = await adapter.createAuthorizationURL({
-        state: id,
-        codeVerifier,
-        redirectURI,
-      });
+      const url = yield* attempt(() =>
+        adapter.createAuthorizationURL({
+          state: id,
+          codeVerifier,
+          redirectURI,
+        }),
+      );
       attempts.set(id, {
         adapter,
         codeVerifier,
@@ -59,53 +64,54 @@ export function createSetupProviderVerification(publicOrigin) {
         status: "pending",
       });
       return authJson({ id, url: String(url) });
-    },
+    }),
     status(id) {
-      const attempt = attempts.get(id);
-      if (!attempt || attempt.expires <= Date.now()) {
+      const entry = attempts.get(id);
+      if (!entry || entry.expires <= Date.now()) {
         attempts.delete(id);
         return authJson({ status: "failed" });
       }
-      return authJson({ status: attempt.status });
+      return authJson({ status: entry.status });
     },
-    async handleCallback(request) {
+    handleCallback: Effect.fnUntraced(function* (request) {
       const url = new URL(request.url);
       if (url.pathname !== callbackPath || request.method !== "GET")
         return null;
       const id = url.searchParams.get("state");
-      const attempt = attempts.get(id);
-      if (!attempt) return null;
-      if (attempt.expires <= Date.now() || attempt.status !== "pending") {
+      const entry = attempts.get(id);
+      if (!entry) return null;
+      if (entry.expires <= Date.now() || entry.status !== "pending") {
         return new Response("This credential check is no longer active.", {
           status: 410,
         });
       }
 
-      const { adapter, codeVerifier } = attempt;
-      attempt.status = "checking";
-      delete attempt.adapter;
-      delete attempt.codeVerifier;
+      const { adapter, codeVerifier } = entry;
+      entry.status = "checking";
+      delete entry.adapter;
+      delete entry.codeVerifier;
       const code = url.searchParams.get("code");
-      let verified = false;
-      if (code && !url.searchParams.has("error")) {
-        try {
-          const tokens = await adapter.validateAuthorizationCode({
-            code,
-            codeVerifier,
-            redirectURI,
-          });
-          verified = Boolean(tokens.accessToken);
-        } catch {
-          // Provider failures can contain secrets. Report only the outcome.
-        }
-      }
-      attempt.status = verified ? "verified" : "failed";
+      const verified =
+        code && !url.searchParams.has("error")
+          ? yield* limitProviderRequest(() =>
+              adapter.validateAuthorizationCode({
+                code,
+                codeVerifier,
+                redirectURI,
+              }),
+            ).pipe(
+              Effect.map((tokens) => Boolean(tokens.accessToken)),
+              // Provider failures can contain secrets. Report only the outcome.
+              Effect.orElseSucceed(() => false),
+            )
+          : false;
+      entry.status = verified ? "verified" : "failed";
       return new Response(
         verified
           ? "Credentials verified. Return to Memex setup."
           : "Verification failed. Return to Memex setup to check the credentials.",
         { status: verified ? 200 : 400 },
       );
-    },
+    }),
   };
 }

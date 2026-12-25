@@ -20,7 +20,6 @@ import { TwitterVideoSummaryAssetService } from "@/features/twitter-video-summar
 import { PdfSourceService } from "@/features/content-viewer/services/pdf-source-service";
 import { getFunctionsUrl, getApiUrl } from "@/features/core/utils/api-url";
 import { KindleImportBridgeService } from "@/features/kindle-import/services/kindle-import-bridge-service";
-import { SubstackImportBridgeService } from "@/features/substack-import/services/substack-import-bridge-service";
 import { ExtensionUninstallBridgeService } from "@/features/settings/services/extension-uninstall-bridge-service";
 import { BrowserLocationService } from "@/features/settings/services/browser-location-service";
 import { BrowserFileService } from "@/features/ui-environment/services/browser-file-service";
@@ -76,7 +75,6 @@ export function setupContentScriptTestServices(
     annotations: new AnnotationHighlightingTestService(),
     audioExtraction: new TestAudioExtractionService(),
     kindleImportBridge: new KindleImportBridgeService(importBridgeDeps),
-    substackImportBridge: new SubstackImportBridgeService(importBridgeDeps),
     extensionUninstallBridge: new ExtensionUninstallBridgeService({
       window: deps.window,
     }),
