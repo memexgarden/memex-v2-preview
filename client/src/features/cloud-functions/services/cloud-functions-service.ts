@@ -5,7 +5,6 @@ import {
 } from "../utils/cloud-function-task";
 import { runCacheRead } from "@/features/core/utils/cache-read";
 import type { MemexAuthSession } from "@/features/auth/types";
-import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
 import type { CommonClientServiceDeps } from "@/features/core/live/services/types";
 import type {
   CloudFunctionsServiceInterface,
@@ -435,60 +434,6 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
 
   fetchTweet: CloudFunctionsServiceInterface["fetchTweet"] = (input) =>
     this.callFunction("fetch-tweet", input, { captureError: true });
-
-  fetchFavicon: CloudFunctionsServiceInterface["fetchFavicon"] = (input) =>
-    runCacheRead(
-      this.readCachedFaviconEffect(input.domain).pipe(
-        Effect.flatMap((cached) =>
-          cached
-            ? Effect.succeed(cached)
-            : Effect.tryPromise({
-                try: () =>
-                  this.callFunction("fetch-favicon", input, {
-                    captureError: true,
-                  }),
-                catch: (error) => error,
-              }),
-        ),
-      ),
-    );
-
-  private readCachedFaviconEffect(domain: string) {
-    return Effect.gen({ self: this }, function* () {
-      const assetPath = getFaviconAssetPathForHost(domain);
-      if (!assetPath) return null;
-      const url = getCloudFunctionUrl(
-        this.deps.getFunctionsUrl(),
-        `public-image/${assetPath}`,
-      );
-      const response = yield* Effect.tryPromise({
-        try: (signal) => (this.deps.fetch ?? fetch)(url, { signal }),
-        catch: (error) => error,
-      });
-      if (!response.ok) return null;
-      const bytes = yield* Effect.tryPromise({
-        try: () => response.arrayBuffer(),
-        catch: (error) => error,
-      });
-      return {
-        status: "success" as const,
-        domain,
-        favicon_url: url,
-        mimeType: response.headers.get("content-type") || "image/png",
-        data: new Uint8Array(bytes),
-      };
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          this.deps.getServices().errorHandling.captureError(error, {
-            errorClass: "yellow",
-            context: "Reading a cached favicon",
-          });
-          return null;
-        }),
-      ),
-    );
-  }
 
   fetchYoutubeTranscript: CloudFunctionsServiceInterface["fetchYoutubeTranscript"] =
     (input) =>
