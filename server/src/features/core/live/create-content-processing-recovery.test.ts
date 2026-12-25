@@ -67,7 +67,6 @@ async function setUp() {
   });
   return {
     requestId,
-    /** The errors that the recovery logged and those that it reported. */
     readErrors: () => ({
       logged: logger.entries
         .filter(({ level }) => level === "error")
