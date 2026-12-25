@@ -112,8 +112,8 @@ slower one.
 3. **Agents review the code.** This starts after the intent is accepted and the
    checks pass. A maintainer runs the agents on their own computer with their
    own models, so you need no AI subscription. The "Agent review" check of a
-   pull request from a fork stays red until a maintainer has done this. You do
-   not have to act on it.
+   pull request from a fork stays red until a maintainer signs off the review of
+   the last commit. A new push makes it red again. You do not have to act on it.
 4. **You get one round of feedback.** A maintainer collects the results in one
    review. It separates the required fixes from the suggestions, which you can
    skip.
