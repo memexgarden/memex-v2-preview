@@ -82,11 +82,6 @@ function reportHighlightFailure(
       errorClass: "yellow",
     },
   });
-  deps.events.emitDetached({
-    type: "showError",
-    errorCategory: "yellow",
-    message: "Failed to display highlights.",
-  });
 }
 
 function showImageSaveStart(deps: ContentScriptRemoteInterfaceDeps): void {

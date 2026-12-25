@@ -206,7 +206,7 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
 
   it("reports a jump to a highlight that cannot be drawn", async () => {
     const contentEntities: SelectorEntity[] = [];
-    const { logic, services, capturedErrors, eventsOfType } =
+    const { logic, services, capturedErrors } =
       await setupContentScriptLogicTest({
         url: "https://example.com/highlight",
         remote: {
@@ -243,13 +243,6 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
           errorClass: "yellow",
         },
       }),
-    ]);
-    expect(eventsOfType("showError")).toEqual([
-      {
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Failed to display highlights.",
-      },
     ]);
   });
 });

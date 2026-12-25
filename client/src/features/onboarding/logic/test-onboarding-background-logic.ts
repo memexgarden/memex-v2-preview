@@ -64,8 +64,6 @@ export function setupOnboardingBackgroundLogic(
   options: {
     path?: OnboardingPathDoc | null;
     signedIn?: boolean;
-    /** Runs before the auth service answers, and can fail the answer. */
-    onReadSession?: () => void;
     canScript?: boolean;
     tabs?: FakeTab[];
     activeTabs?: FakeTab[];
@@ -226,10 +224,8 @@ export function setupOnboardingBackgroundLogic(
     contentScriptRpcClient,
     services: {
       auth: {
-        getCurrentUser: async () => {
-          options.onReadSession?.();
-          return session.userId ? { uid: session.userId } : null;
-        },
+        getCurrentUser: async () =>
+          session.userId ? { uid: session.userId } : null,
       },
       permissions: {
         hasScriptingAccess: async () => options.canScript ?? true,

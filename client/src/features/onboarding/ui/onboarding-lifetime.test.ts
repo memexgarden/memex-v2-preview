@@ -1,6 +1,7 @@
 import { resolveOnboardingState } from "@app/common/features/core/utils/onboarding/onboarding-flow";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { ONBOARDING_DASHBOARD_SEARCH_URL } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
@@ -15,10 +16,12 @@ type PluginEvent = Parameters<
   Parameters<OnboardingGlobalLogicPluginDependencies["events"]["listen"]>[0]
 >[0];
 
-async function setupTest() {
+async function setupTest({
+  path = startedPath(["web"]),
+  currentUrl = "https://en.wikipedia.org/wiki/Memex",
+} = {}) {
   const app = await setupSharedReadApp();
   const { sql, first, globalLogic, modules, logger } = app;
-  const path = startedPath(["web"]);
   await sql.query(
     "update public.user_profiles set onboarding_path=$1::jsonb where id=$2",
     [JSON.stringify(path), first.user.id],
@@ -41,7 +44,7 @@ async function setupTest() {
     onboarding: modules.onboarding.remoteInterface,
     getCurrentUserId: () => globalLogic.state.user?.id,
     getUserOnboardingPath: () => undefined,
-    getCurrentUrl: () => "https://en.wikipedia.org/wiki/Memex",
+    getCurrentUrl: () => currentUrl,
     applyTrackedOnboardingPath: (value) => {
       tracked.push(value);
     },
@@ -207,4 +210,42 @@ it("does not apply a saved search step to another account", async () => {
   expect(globalLogic.state.user?.onboardingPath).toEqual(
     secondUser.onboardingPath,
   );
+}, 30000);
+
+it("keeps the tutorial and its polls when polls fail, and reports it once", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { logic, tracked, path, storage, holdNext, modules } = await setupTest({
+    path: startedPath(["pdf"]),
+    currentUrl: ONBOARDING_DASHBOARD_SEARCH_URL,
+  });
+  const reports: unknown[] = [];
+  modules.errorHandling.events.listen((event) => void reports.push(event));
+  await logic.refreshForCurrentPage();
+  // The plugin loads the steps first. It polls on the PDF step.
+  await vi.dynamicImportSettled();
+  expect(logic.state.isActiveOnboardingPage).toBe(true);
+
+  const poll = async (isOnline: boolean) => {
+    storage.user.clearUserCache();
+    const gate = holdNext("user_profiles");
+    vi.advanceTimersByTime(3_000);
+    await gate.reached;
+    if (isOnline) gate.release();
+    else gate.fail(new Error("offline"));
+    while (logic.state.refreshPathState === "running") {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    return logic.state.refreshPathState;
+  };
+
+  expect(await poll(false)).toBe("error");
+  expect(await poll(false)).toBe("error");
+  expect(logic.state.isActiveOnboardingPage).toBe(true);
+  expect(tracked.at(-1)).toEqual(path);
+  expect(reports).toHaveLength(1);
+
+  expect(await poll(true)).toBe("success");
+  expect(await poll(false)).toBe("error");
+  expect(reports).toHaveLength(2);
 }, 30000);

@@ -1,16 +1,10 @@
-// @vitest-environment happy-dom
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import { ONBOARDING_DASHBOARD_SEARCH_URL } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
 import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { OnboardingBackgroundEvent } from "../logic/types";
-import {
-  setupOnboardingBackgroundLogic,
-  startedPath,
-} from "../logic/test-onboarding-background-logic";
 import {
   OnboardingGlobalPlugin,
   type OnboardingGlobalLogicPluginDependencies,
@@ -32,10 +26,7 @@ const PATH: OnboardingPathDoc = {
   progress: {},
 };
 
-async function setup(
-  readPath: () => Promise<OnboardingPathDoc | null>,
-  currentUrl = "https://en.wikipedia.org/wiki/Memex",
-) {
+async function setup(readPath: () => Promise<OnboardingPathDoc | null>) {
   const saves = new KeyedSavesPlugin();
   const captured: unknown[] = [];
   const logger = new MemoryLoggerService();
@@ -56,7 +47,7 @@ async function setup(
           completeSubsteps: async () => null,
           trackContentSaved: async () => null,
         },
-        getCurrentUrl: () => currentUrl,
+        getCurrentUrl: () => "https://en.wikipedia.org/wiki/Memex",
         getCurrentUserId: () => "me",
         // The profile did not load, so the plugin reads the path itself.
         getUserOnboardingPath: () => undefined,
@@ -112,53 +103,4 @@ it("applies and logs nothing when it stops during the read", async () => {
 
   expect(trackedPaths).toEqual([]);
   expect(logger.entries).toEqual([]);
-});
-
-it("keeps the tutorial and its polls when polls fail, and reports it once", async () => {
-  vi.useFakeTimers();
-  const marker = document.createElement("div");
-  marker.id = "memex-installed";
-  document.body.append(marker);
-  onTestFinished(() => {
-    marker.remove();
-    vi.useRealTimers();
-  });
-  const path = startedPath(["pdf"]);
-  let isOnline = true;
-  let readCount = 0;
-  const background = setupOnboardingBackgroundLogic({
-    path,
-    onReadSession: () => {
-      readCount += 1;
-      if (!isOnline) throw new Error("offline");
-    },
-  });
-  const { logic, trackedPaths, captured } = await setup(
-    background.logic.getCurrentOnboardingPath,
-    ONBOARDING_DASHBOARD_SEARCH_URL,
-  );
-  await logic.initialize();
-  await logic.refreshForCurrentPage();
-  // The plugin loads the steps first. It polls on the PDF step.
-  await vi.dynamicImportSettled();
-  expect(logic.state.isActiveOnboardingPage).toBe(true);
-
-  isOnline = false;
-  await vi.advanceTimersByTimeAsync(9_000);
-
-  expect(readCount).toBe(4);
-  expect(logic.state).toMatchObject({
-    isActiveOnboardingPage: true,
-    refreshPathState: "error",
-  });
-  expect(trackedPaths.at(-1)).toEqual(path);
-  expect(captured).toHaveLength(1);
-
-  isOnline = true;
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(logic.state.refreshPathState).toBe("success");
-  isOnline = false;
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(captured).toHaveLength(2);
-  await logic.cleanup();
 });
