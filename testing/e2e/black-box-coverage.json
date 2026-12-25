@@ -781,10 +781,6 @@
         }
       }
     },
-    "favicons": {
-      "status": "not-applicable",
-      "reason": "Internal favicon lookup."
-    },
     "global-ui-state": {
       "status": "not-applicable",
       "reason": "Shared UI state container; exercised through feature workflows."
