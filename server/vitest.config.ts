@@ -9,9 +9,12 @@ import path from "path";
 //   keeps it awake (it needs its own short-idle namespace anyway).
 // - function-runtime-authorization counts every processing row for the shared
 //   Sourdough URL since its start; another file's save of that URL counts too.
+// - core-idle-waker asks whether any user has an interrupted save or a recent
+//   chat; one that another file stores during the test counts too.
 const SERIAL_FILES = [
   "src/features/self-hosting/runtime/launcher-idle-sleep.test.ts",
   "src/features/self-hosting/runtime/function-runtime-authorization.test.ts",
+  "src/features/self-hosting/runtime/core-idle-waker.test.ts",
 ];
 // MEMEX_BACKEND_TEST_WORKERS=1 restores the old one-file-at-a-time run.
 const PARALLEL_WORKERS = Number(process.env.MEMEX_BACKEND_TEST_WORKERS || 4);

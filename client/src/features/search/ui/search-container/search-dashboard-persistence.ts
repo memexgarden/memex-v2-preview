@@ -231,6 +231,7 @@ export function createSearchDashboardPersistence(
   };
 
   return {
+    reportDashboardPreferenceSaveFailure,
     reportResultCardsPreloadFailure,
     persistDashboardSearchState,
     persistBootSearchParams,

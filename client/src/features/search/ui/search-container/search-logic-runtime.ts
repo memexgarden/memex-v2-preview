@@ -10,7 +10,6 @@ export interface SearchLogicRuntime {
     entity: ContentEntity;
   }> | null;
   libraryBrowseCursor: string | undefined;
-  pendingTimeRangeSearchTimeout: ReturnType<typeof setTimeout> | null;
   hasPendingLoadMoreRequest: boolean;
   inputsReady: boolean;
   pendingScopeRefresh: boolean;
@@ -51,7 +50,6 @@ export function createSearchLogicRuntime(
   return {
     pendingEntityEvents: null,
     libraryBrowseCursor: undefined,
-    pendingTimeRangeSearchTimeout: null,
     hasPendingLoadMoreRequest: false,
     inputsReady: false,
     pendingScopeRefresh: false,

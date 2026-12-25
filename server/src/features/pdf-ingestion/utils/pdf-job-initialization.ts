@@ -26,7 +26,10 @@ import type {
   PdfInitializeJobOptions,
 } from "./pdf-ingestion-logic-types";
 import { recordPdfIngestionProgress } from "./pdf-job-finalization";
-import { getPdfIngestionJobOptions } from "./pdf-job-options";
+import {
+  getPdfIngestionJobOptions,
+  type PdfJobUpload,
+} from "./pdf-job-options";
 import { openPdfIngestionJobDocument } from "./pdf-source-opening";
 import {
   DEFAULT_PDF_VISION_MODEL,
@@ -308,6 +311,7 @@ export function createPdfIngestionJobForInitialize(
     sourceUrl,
     sourceFileName,
     processingRequestId,
+    upload,
   }: {
     contentEntityId: string;
     userId: string;
@@ -315,12 +319,11 @@ export function createPdfIngestionJobForInitialize(
     sourceUrl?: string | null | undefined;
     sourceFileName: string;
     processingRequestId?: string | undefined;
+    upload: PdfJobUpload | null;
   },
 ): Effect.Effect<string, unknown> {
   const { storage } = deps;
-  const findActiveJob = attempt(() =>
-    storage.findActiveIngestionJob(contentEntityId),
-  );
+  const findActiveJob = storage.findActiveIngestionJob(contentEntityId);
   const insertJob = attempt(() =>
     storage.insertIngestionJob({
       content_entity_id: contentEntityId,
@@ -335,6 +338,12 @@ export function createPdfIngestionJobForInitialize(
         source_file_name: sourceFileName,
         canonical_content_entity_id: contentEntityId,
         processing_request_id: processingRequestId ?? null,
+        ...(upload && {
+          source_upload: {
+            bucket: upload.bucket,
+            storage_path: upload.storagePath,
+          },
+        }),
       },
     }),
   ).pipe(

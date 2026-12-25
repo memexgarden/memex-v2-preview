@@ -268,7 +268,7 @@ export type PdfViewerSourceOperation = {
   resolvePublicSharedAccessContext: (
     publicToken: string,
   ) => ReturnType<
-    FunctionHandlerDeps["sharingAccessWorkflow"]["resolvePublicSharedAccessContext"]
+    FunctionHandlerDeps["sharingAccessWorkflow"]["resolvePublicSharedAccessContextEffect"]
   >;
   isContentIdWithinSharedLibraryEntryReadScope: (
     input: Omit<
@@ -277,7 +277,7 @@ export type PdfViewerSourceOperation = {
       >[0],
       "deps"
     >,
-  ) => Promise<boolean>;
+  ) => Effect.Effect<boolean, unknown>;
   getPublicStorageUrl: (signedUrl: string) => string | null;
 };
 

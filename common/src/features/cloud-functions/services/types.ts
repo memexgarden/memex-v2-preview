@@ -1,9 +1,5 @@
 import type { NamedEntitySearchEvidence } from "../../named-entities/types";
 import type {
-  FetchFaviconInput,
-  FetchFaviconOutput,
-} from "@app/common/features/favicons/types";
-import type {
   FetchTweetInput,
   FetchTweetOutput,
 } from "@app/common/features/twitter/handlers/types";
@@ -659,8 +655,6 @@ export interface CloudFunctionsServiceInterface {
 
   /** @deprecated Use `callFunction` instead.  */
   fetchTweet(input: FetchTweetInput): Promise<FetchTweetOutput>;
-  /** @deprecated Use `callFunction` instead.  */
-  fetchFavicon(input: FetchFaviconInput): Promise<FetchFaviconOutput>;
   /** @deprecated Use `callFunction` instead.  */
   analyzeImageContent(
     input: AnalyzeImageContentInput,

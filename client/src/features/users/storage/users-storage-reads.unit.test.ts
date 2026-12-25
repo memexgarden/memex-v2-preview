@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Effect } from "effect";
 
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import {
@@ -181,13 +182,9 @@ describe("UsersStorage user reads", () => {
       ],
     }));
 
-    const profiles = await users.getPublicUserProfilesByIds([
-      " a ",
-      "",
-      "b",
-      "a",
-      "c",
-    ]);
+    const profiles = await Effect.runPromise(
+      users.getPublicUserProfilesByIds([" a ", "", "b", "a", "c"]),
+    );
 
     expect(profiles.map(({ userId }) => userId)).toEqual(["a", "b"]);
     expect(profiles[0]).toMatchObject({
@@ -196,7 +193,9 @@ describe("UsersStorage user reads", () => {
       socials: { memex: "ada", x_com: "ada_x", website: null },
     });
     expect(calls[0]!.steps[1]).toEqual(["in", "user_id", ["a", "b", "c"]]);
-    expect(await users.getPublicUserProfilesByIds([" "])).toEqual([]);
+    expect(
+      await Effect.runPromise(users.getPublicUserProfilesByIds([" "])),
+    ).toEqual([]);
   });
 });
 

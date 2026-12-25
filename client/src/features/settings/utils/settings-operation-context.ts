@@ -142,6 +142,20 @@ export function reportActionFailure<Output>(
   );
 }
 
+/** The row of the linked account shows the error; `null` removes it. */
+export function showConnectionError(
+  ctx: Pick<SettingsOperationContext, "getState" | "setState">,
+  connectionId: string,
+  error: string | null,
+): void {
+  const { [connectionId]: _previous, ...others } =
+    ctx.getState().aiConnectionErrors;
+  ctx.setState({
+    aiConnectionErrors:
+      error === null ? others : { ...others, [connectionId]: error },
+  });
+}
+
 /** Fixes the context of an operation function, so that the Logic exposes it as a method. */
 export function bindOp<Args extends unknown[], Result>(
   ctx: SettingsOperationContext,

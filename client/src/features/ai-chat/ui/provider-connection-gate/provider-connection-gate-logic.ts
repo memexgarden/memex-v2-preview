@@ -159,19 +159,21 @@ export class ProviderConnectionGateLogic extends Logic<
       for (const id of this.pendingSubscriptionCancellations) {
         if (attempted.has(id)) continue;
         attempted.add(id);
+        // A gate that opens again meanwhile does not cancel this one twice.
+        this.pendingSubscriptionCancellations.delete(id);
         yield* Effect.tryPromise({
           try: () => this.deps.bgModules.aiExecutions.cancelSubscription(id),
           catch: (error) => error,
         }).pipe(
           Effect.match({
-            onSuccess: () => {
-              this.pendingSubscriptionCancellations.delete(id);
-            },
-            onFailure: (error) =>
+            onSuccess: () => {},
+            onFailure: (error) => {
+              this.pendingSubscriptionCancellations.add(id);
               reportChatError({ deps: this.deps }, error, {
                 context: "provider-connection-gate:cancel-subscription",
                 errorClass: "yellow",
-              }),
+              });
+            },
           }),
         );
       }
@@ -301,14 +303,15 @@ export class ProviderConnectionGateLogic extends Logic<
       Effect.gen({ self: this }, function* () {
         const openRouterKeyStatus = yield* this.saveApiKey(provider, apiKey);
         if (signal.aborted || attemptId !== this.connectionAttemptId) return;
-        if (this.state.apiKeyDrafts[provider].trim() === apiKey) {
-          this.setApiKeyDraft(provider, "");
-        }
         yield* Effect.tryPromise({
           try: () => this.currentInputs.onConnected(openRouterKeyStatus),
           catch: (error) => error,
         });
         if (signal.aborted || attemptId !== this.connectionAttemptId) return;
+        // Until here a failure asks the user to try again with this key.
+        if (this.state.apiKeyDrafts[provider].trim() === apiKey) {
+          this.setApiKeyDraft(provider, "");
+        }
         this.setState({ connectionState: "success" });
       }).pipe(
         Effect.catch((error) =>

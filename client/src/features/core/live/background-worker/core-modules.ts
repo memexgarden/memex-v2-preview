@@ -240,17 +240,6 @@ export function setupCoreBackgroundModules(
           EXPERIMENTAL_COVERAGE_RANKING_SETTING_KEY,
         )) === true,
     }),
-    favicons: lazyBackgroundModule(
-      errorHandling,
-      async () => {
-        const { FaviconsBackgroundLogic } =
-          await import("@/features/favicons/logic/favicons-background-logic");
-        return new FaviconsBackgroundLogic(deps);
-      },
-      {
-        getFaviconDataUrlForDomain: "call",
-      },
-    ).module,
     promptTemplates: lazyBackgroundModule(
       errorHandling,
       async () => {

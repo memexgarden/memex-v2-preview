@@ -10,10 +10,15 @@ import type {
   PdfOpenJobOptions,
 } from "./pdf-ingestion-logic-types";
 import { resolveInitializeSourceUrl } from "./pdf-initialize-mapping";
-import { getPdfIngestionJobSourceUrl } from "./pdf-job-options";
+import {
+  getPdfIngestionJobSourceUrl,
+  getPdfIngestionJobUpload,
+  type PdfJobUpload,
+} from "./pdf-job-options";
 import { extractPdfFileMetadataPatch } from "./pdf-metadata-normalization";
 import { hasPdfMagicBytes, hashPdfBytes } from "./pdf-source-identity";
 import {
+  canonicalizePdfSourceObjectBestEffort,
   downloadPdfSourceStorageBytes,
   uploadPdfSourceBytes,
 } from "./pdf-source-objects";
@@ -188,7 +193,6 @@ function restorePdfSource(
   jobRow: PdfOpenJobOptions["jobRow"],
   downloadError: unknown,
 ): Effect.Effect<Uint8Array, unknown> {
-  const { storage } = deps;
   return Effect.gen(function* () {
     const sourceUrl = getPdfIngestionJobSourceUrl(jobRow);
     if (!sourceUrl) {
@@ -201,24 +205,52 @@ function restorePdfSource(
       "[pdf-ingestion-runner] Fetching source PDF from queued source URL",
       { jobId: jobRow.id },
     );
-    const userId =
-      "ingestion_job_id" in jobRow
-        ? (yield* attempt(() =>
-            storage.getIngestionJob(jobRow.ingestion_job_id),
-          ))?.user_id
-        : jobRow.user_id;
-    if (!userId) {
-      return yield* Effect.fail(new Error("Missing PDF ingestion owner"));
-    }
     const bytes = yield* fetchPdfSourceBytes(deps, sourceUrl);
     yield* attemptWrite(() =>
       uploadPdfSourceBytes(deps, {
-        userId,
+        userId: jobRow.user_id,
         sourceStoragePath: jobRow.source_storage_path,
         bytes,
       }),
     );
     return bytes;
+  });
+}
+
+type StoredPdfSource = Awaited<
+  ReturnType<PdfSourceOpeningDeps["storage"]["downloadObject"]>
+>;
+
+/** An outage of the object store is not an answer about the object. */
+const isAbsent = ({ error }: StoredPdfSource) => error?.code === "NoSuchKey";
+
+/**
+ * Reads the upload of a job whose save has not moved it yet, and moves it. The
+ * save can do the same move at the same time.
+ */
+function takeUploadOfJob(
+  deps: PdfSourceOpeningDeps,
+  jobRow: PdfOpenJobOptions["jobRow"],
+  { bucket, storagePath }: PdfJobUpload,
+): Effect.Effect<StoredPdfSource, unknown> {
+  return Effect.gen(function* () {
+    const uploaded = yield* attempt(() =>
+      deps.storage.downloadObject({ bucket, path: storagePath }),
+    );
+    const { data } = uploaded;
+    if (!data) return uploaded;
+    const bytes = new Uint8Array(yield* attempt(() => data.arrayBuffer()));
+    yield* attemptWrite(() =>
+      canonicalizePdfSourceObjectBestEffort(deps, {
+        userId: jobRow.user_id,
+        fromPath: storagePath,
+        toPath: jobRow.source_storage_path,
+        bytes,
+        bucket,
+        jobId: jobRow.id,
+      }),
+    );
+    return uploaded;
   });
 }
 
@@ -232,6 +264,12 @@ export function openPdfIngestionJobDocument(
     attempt(() => deps.storage.downloadObject({ bucket, path }));
   return Effect.gen(function* () {
     let stored = yield* download(sourceBucket);
+    const upload = getPdfIngestionJobUpload(jobRow);
+    if (upload && isAbsent(stored)) {
+      stored = yield* takeUploadOfJob(deps, jobRow, upload);
+      // The save moved the upload after the first look.
+      if (isAbsent(stored)) stored = yield* download(sourceBucket);
+    }
     if (stored.error && sourceBucket !== LEGACY_PDF_SOURCE_STORAGE_BUCKET) {
       deps.logger.warn(
         "[pdf-ingestion-runner] Source download failed; trying legacy bucket",

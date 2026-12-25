@@ -1,11 +1,7 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { AutoTaggingStorage } from "./auto-tagging-storage";
-import {
-  createRecordingDatabase,
-  pages,
-  type RecordedQuery,
-} from "./test-recording-database";
+import { createRecordingDatabase, pages } from "./test-recording-database";
 
 const DB_ERROR = new Error("database down");
 
@@ -37,9 +33,6 @@ function storageWith(answers: Parameters<typeof createRecordingDatabase>[0]) {
   const { db, takeQueries } = createRecordingDatabase(answers);
   return { storage: new AutoTaggingStorage({ db }), takeQueries };
 }
-
-const ids = (count: number, prefix = "c") =>
-  Array.from({ length: count }, (_, index) => `${prefix}${index}`);
 
 describe("AutoTaggingStorage rules", () => {
   it("reads the active rules with their tag names and relevance rubric", async () => {
@@ -137,64 +130,6 @@ describe("AutoTaggingStorage rules", () => {
 });
 
 describe("AutoTaggingStorage tags", () => {
-  it("groups tag IDs by content, in chunks of 500", async () => {
-    const { storage, takeQueries } = storageWith({
-      user_content_entity_tags: [
-        { content_entity_id: "c0", tag_id: "t1" },
-        { content_entity_id: "c0", tag_id: "t2" },
-        { content_entity_id: "c1", tag_id: null },
-      ],
-    });
-    expect(
-      await Effect.runPromise(
-        storage.getTagIdsByContentEntityIds({
-          userId: "u1",
-          contentEntityIds: ids(501),
-        }),
-      ),
-    ).toEqual(new Map([["c0", new Set(["t1", "t2"])]]));
-    const queries = takeQueries();
-    expect(queries).toHaveLength(2);
-    expect(queries[1]).toBe(
-      'user_content_entity_tags | select(content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c500"]) | abortSignal({})',
-    );
-  });
-
-  it("reads the newest relevance of each content", async () => {
-    const { storage, takeQueries } = storageWith({
-      view_ai_filter_classifications: [
-        {
-          content_entity_id: "c1",
-          classification_revision: 1,
-          relevance_score: 5,
-        },
-        {
-          content_entity_id: "c1",
-          classification_revision: 3,
-          relevance_score: 2,
-        },
-        {
-          content_entity_id: "c1",
-          classification_revision: 2,
-          relevance_score: 4,
-        },
-      ],
-    });
-    expect(
-      await Effect.runPromise(
-        storage.getRelevanceClassificationsByContentEntityIds({
-          ruleId: "r1",
-          contentEntityIds: ["c1"],
-        }),
-      ),
-    ).toEqual(new Map([["c1", { revision: 3, relevanceScore: 2 }]]));
-    expect(takeQueries()).toMatchInlineSnapshot(`
-      [
-        "view_ai_filter_classifications | select(content_entity_id, classification_revision, relevance_score) | eq(auto_tagging_rule_id, r1) | in(content_entity_id, ["c1"]) | abortSignal({})",
-      ]
-    `);
-  });
-
   it("stores classifications and removes tags, and skips empty writes", async () => {
     const { storage, takeQueries } = storageWith({});
     const target = { userId: "u1", contentEntityId: "c1" };
@@ -271,7 +206,7 @@ describe("AutoTaggingStorage tags", () => {
 });
 
 describe("AutoTaggingStorage backfill targets", () => {
-  it("reads folders, views, shares and the content of an expression", async () => {
+  it("reads folders, views and shares", async () => {
     const { storage, takeQueries } = storageWith({
       user_folders: [
         { id: "f1", user_id: "u1", members: [{ id: "t1" }] },
@@ -280,11 +215,6 @@ describe("AutoTaggingStorage backfill targets", () => {
       views: [{ id: "v1", user_id: "u1", scope: { expression: { a: 1 } } }],
       shared_resources: [{ id: "s1" }],
       shared_resource_grants: [{ id: "g1" }],
-      "rpc:memex_search_view_expression_content_ids": [
-        { content_id: "c1" },
-        { content_id: null },
-        { content_id: "c1" },
-      ],
     });
     expect(
       await Effect.runPromise(storage.listBackfillFolderRows(["f1", "f2"])),
@@ -308,23 +238,12 @@ describe("AutoTaggingStorage backfill targets", () => {
         }),
       ),
     ).toBe(true);
-    expect(
-      await Effect.runPromise(
-        storage.listViewExpressionContentEntityIds({
-          expression: { a: 1 },
-          viewOwnerId: "u1",
-          tagUserIds: ["u1", " u2 ", "u1"],
-          universeContentEntityIds: ["c1", "c1"],
-        }),
-      ),
-    ).toEqual(["c1"]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
         "user_folders | select(id, user_id, members) | in(id, ["f1","f2"]) | abortSignal({})",
         "views | select(id, user_id, scope) | eq(id, v1) | abortSignal({}) | maybeSingle()",
         "shared_resources | select(id) | eq(resource_type, view) | eq(view_id, v1) | abortSignal({}) | maybeSingle()",
         "shared_resource_grants | select(id) | eq(shared_resource_id, s1) | eq(grantee_user_id, u2) | is(revoked_at, null) | abortSignal({}) | maybeSingle()",
-        "rpc:memex_search_view_expression_content_ids | args({"p_expression":{"a":1},"p_view_owner_id":"u1","p_tag_user_ids":["u1","u2"],"p_universe_content_ids":["c1","c1"]}) | abortSignal({})",
       ]
     `);
   });

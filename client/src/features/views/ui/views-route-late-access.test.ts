@@ -209,3 +209,37 @@ it.each(["answer", "failure"] as const)(
     expect(page.logic.state.shareUrl).toBeUndefined();
   },
 );
+
+it("does not delete a View that the next account confirms", async () => {
+  const page = await setupViewsPage({ savedTitle: "Old" });
+  const deletion = page.logic.deleteView(page.logic.state.views[0]!);
+  await expect
+    .poll(() => page.logic.plugins.confirmation.state.request)
+    .not.toBeNull();
+
+  await page.signInSecondAccount();
+  page.logic.plugins.confirmation.confirm();
+  await deletion;
+
+  expect(page.paths).not.toContain("delete_view_with_ai");
+  expect(page.logic.state.deletingViewId).toBeNull();
+});
+
+it("shows no failed View deletion to the next account", async () => {
+  const page = await setupViewsPage({ savedTitle: "Old" });
+  const { reports } = collectResults(page);
+  const gate = page.holdNext("delete_view_with_ai");
+  const deletion = page.logic.deleteView(page.logic.state.views[0]!);
+  await page.confirm();
+  await gate.reached;
+
+  await page.signInSecondAccount();
+  gate.fail(new Error("Server unavailable"));
+  await deletion;
+
+  await expect.poll(reports).toEqual(["View deletion failed"]);
+  expect(page.logic.state).toMatchObject({
+    createError: null,
+    deletingViewId: null,
+  });
+});

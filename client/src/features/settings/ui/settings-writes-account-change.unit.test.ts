@@ -12,6 +12,10 @@ import {
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { SettingsLogic } from "./logic";
+import {
+  SettingsViewLogic,
+  type SettingsViewLogicDependencies,
+} from "./settings-view-logic";
 
 const savedCredential: XDeveloperCredentialStatus = {
   configured: true,
@@ -58,8 +62,15 @@ async function openSettings() {
       }),
   );
   failures.length = 0;
+  const viewLogic = new SettingsViewLogic({
+    bgModules,
+    initialInputs: {
+      settingsLogic: logic,
+    } as Partial<SettingsViewLogicDependencies> as SettingsViewLogicDependencies,
+  });
   return {
     logic,
+    viewLogic,
     failures,
     uiCapabilities,
     holdCalls: (name: string) =>
@@ -86,6 +97,18 @@ async function openSettings() {
       await app.switchTo(app.second);
       globalLogic.acceptAuthenticatedUser(app.secondUser);
     },
+    loadGlobalSettings: () => globalLogic.plugins.settings.loadSettings(),
+    /** The profile has settings, so the provider accounts load on request. */
+    signInSecondWithSettings: async () => {
+      await app.switchTo(app.second);
+      globalLogic.acceptAuthenticatedUser({
+        ...app.secondUser,
+        settings: structuredClone(SETTINGS_CONFIG),
+      });
+      await globalLogic.plugins.settings.loadSettings();
+    },
+    connectionsLoadState: () =>
+      globalLogic.plugins.settings.state.aiProviderConnectionsLoadState,
     firstSettings: () => storage.user.getCurrentUserSettings(app.firstUser.id),
     connectXSync: async () => {
       const actions: string[] = [];
@@ -146,16 +169,24 @@ it("does not store a queued setting for the next account", async () => {
 
 it("does not show the next account the settings of a late key save", async () => {
   const page = await openSettings();
+  const shownPrompt = () =>
+    page.logic.state.settingsForSettingsRoute?.aiChat.config.masterPrompt;
+  await page.logic.setAIChatMasterPrompt("First account");
+  const settings = await page.firstSettings();
+  expect(settings?.aiChat.config.masterPrompt).toBe("First account");
+  const secondSettings = structuredClone(SETTINGS_CONFIG);
+  secondSettings.aiChat.config.masterPrompt = "Second account";
+  await page.storeSettings(secondSettings);
   const calls = page.holdCalls("manage-openrouter-key");
   const save = page.logic.setAIChatOpenRouterApiKey("sk-or-first");
   const { reply } = await calls.next();
 
   await page.signInSecond();
-  const shown = page.logic.state.settingsForSettingsRoute;
-  reply.resolve({ settings: await page.firstSettings() });
+  await expect.poll(shownPrompt).toBe("Second account");
+  reply.resolve({ settings });
   await save;
 
-  expect(page.logic.state.settingsForSettingsRoute).toBe(shown);
+  expect(shownPrompt()).toBe("Second account");
   expect(page.failures).toEqual([]);
 }, 30000);
 
@@ -401,4 +432,47 @@ it("does not show the next account the MCP key of the previous one", async () =>
   expect(
     page.logic.state.settingsForSettingsRoute?.mcpServer.config.apiKey,
   ).not.toBe(revealedMcpApiKey);
+}, 30000);
+
+it("loads the AI provider accounts of the next account", async () => {
+  const page = await openSettings();
+
+  await page.loadGlobalSettings();
+  await expect.poll(page.connectionsLoadState).toBe("success");
+
+  await page.signInSecondWithSettings();
+
+  await expect.poll(page.connectionsLoadState).toBe("success");
+}, 30000);
+
+it("closes the provider dialog of the previous account", async () => {
+  const page = await openSettings();
+  page.logic.openAiProviderConnection();
+
+  await page.signInSecond();
+
+  expect(page.logic.state.aiProviderConnectionDialog).toBeNull();
+}, 30000);
+
+it("shows and reports a failed removal of the OpenRouter key one time", async () => {
+  const page = await openSettings();
+  const calls = page.holdCalls("manage-openrouter-key");
+  const key = { provider: "openrouter", id: "key-1" };
+  page.viewLogic.removeAiProviderConnection(key);
+  const { reply } = await calls.next();
+
+  reply.reject(new Error("The key could not be removed"));
+
+  await expect
+    .poll(() => page.logic.state.aiConnectionErrors)
+    .toEqual({ "key-1": "Could not remove the OpenRouter key. Try again." });
+  expect(page.failures).toEqual(["settings-openrouter-key-removal-failed"]);
+
+  page.viewLogic.removeAiProviderConnection(key);
+  const next = await calls.next(1);
+  next.reply.resolve({ settings: await page.firstSettings() });
+  await expect
+    .poll(() => page.logic.state.updateOpenRouterKeyState)
+    .toBe("success");
+  expect(page.logic.state.aiConnectionErrors).toEqual({});
 }, 30000);

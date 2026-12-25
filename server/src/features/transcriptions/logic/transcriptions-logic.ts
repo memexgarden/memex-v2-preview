@@ -46,7 +46,7 @@ function readOrder(payload: TranscribeMediaInput, userId: string | null) {
   // has to be a real positive amount before it gets there.
   if (!Number.isSafeInteger(usageMicros) || usageMicros <= 0)
     throw new Error("Transcription charge could not be calculated");
-  if (audioUrl && !URL.canParse(audioUrl))
+  if (audioUrl && !/^https?:$/.test(URL.parse(audioUrl)?.protocol ?? ""))
     throw new Error("Invalid audioUrl format");
   return {
     userId,
@@ -87,14 +87,12 @@ export class TranscriptionsLogic
       );
 
       return yield* Effect.gen({ self: this }, function* () {
-        const result = yield* attempt(() =>
-          order.audioUrl
-            ? services.assemblyAI.transcribeAudioFile(order.audioUrl, limit)
-            : services.assemblyAI.transcribeAudioBuffer(
-                Buffer.from(order.audioBase64!, "base64"),
-                limit,
-              ),
-        );
+        const result = yield* order.audioUrl
+          ? services.assemblyAI.transcribeAudioFile(order.audioUrl, limit)
+          : services.assemblyAI.transcribeAudioBuffer(
+              Buffer.from(order.audioBase64!, "base64"),
+              limit,
+            );
         if (!result) {
           return yield* Effect.fail(
             new Error("Transcription failed: No result returned"),

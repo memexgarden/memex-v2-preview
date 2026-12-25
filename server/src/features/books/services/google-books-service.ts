@@ -26,6 +26,7 @@ type OpenLibraryAuthorResponse = {
   docs?: OpenLibraryAuthorDoc[];
 };
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 const MAX_BOOK_COVER_BYTES = 20 * 1024 * 1024;
 const OPEN_LIBRARY_SEARCH_URL = "https://openlibrary.org/search.json";
 const OPEN_LIBRARY_AUTHOR_SEARCH_URL =
@@ -106,7 +107,7 @@ export class GoogleBooksService implements BookMetadataProviderServiceInterface 
         {
           allowedProtocols: ["http:", "https:"],
           maxResponseBytes: MAX_BOOK_COVER_BYTES,
-          timeoutMs: null,
+          timeoutMs: this.deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
           headers: {
             Accept:
               "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
@@ -153,7 +154,7 @@ export class GoogleBooksService implements BookMetadataProviderServiceInterface 
         return (await response.json()) as T;
       }).pipe(
         Effect.timeoutOrElse({
-          duration: this.deps.requestTimeoutMs ?? 10_000,
+          duration: this.deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
           orElse: () => Effect.fail(new Error("This operation was aborted")),
         }),
       ),
