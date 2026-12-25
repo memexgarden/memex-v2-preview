@@ -75,12 +75,15 @@ echo dump > "$2"
           PATH: `${programs}:${process.env.PATH}`,
           MEMEX_MANAGED_DEPLOYMENT: "true",
           MEMEX_BACKUP_RETENTION_COUNT: "2",
+          MEMEX_OPERATION_HISTORY_RETENTION_COUNT: "20",
           MEMEX_INSTALL_DIR: root,
           MEMEX_HOME: root,
           MEMEX_STATE_ROOT: state,
         },
         timeout: 15_000,
       }),
+    readCleanupFailure: async () =>
+      (await Effect.runPromise(readOperations(state))).backupCleanupFailure,
     readLastBackup: async (): Promise<{ backupId: string; reason: string }> =>
       JSON.parse(await readFile(path.join(state, "last-backup.json"), "utf8")),
   };
@@ -188,6 +191,25 @@ it(
 );
 
 it(
+  "removes an unfinished backup and says why it failed",
+  async () => {
+    const app = await createInstallation();
+    await rm(app.copies, { recursive: true });
+
+    await expect(app.run("backup")).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringMatching(
+        /^Error: This folder does not exist on the server\.$/m,
+      ),
+    });
+
+    expect(await app.list(app.backups)).toEqual([]);
+    expect(await app.list(app.state)).not.toContain("last-backup.json");
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
   "completes a backup when an old backup cannot be removed, and reports it",
   async () => {
     const app = await createInstallation();
@@ -208,10 +230,21 @@ it(
       oldBackupId(3),
       first.backupId,
     ]);
-    const { failures } = await Effect.runPromise(readOperations(app.state));
-    expect(failures).toMatchObject([
-      { operation: "backup-cleanup.json.failed", error: expect.any(String) },
-    ]);
+    expect(await app.readCleanupFailure()).toMatchObject({
+      failedAt: expect.any(String),
+      error: expect.stringContaining(oldBackupId(1)),
+    });
+
+    // Later failures fill the history, which drops its oldest entries.
+    for (let number = 0; number < 25; number += 1) {
+      await writeFile(
+        path.join(app.operations, `backup-request-${number}.json`),
+        "not a request",
+      );
+    }
+    await app.run("process-backup-requests");
+    expect((await app.list(app.operations)).length).toBe(20);
+    expect(await app.readCleanupFailure()).not.toBeNull();
 
     await rm(blockedCopy, { recursive: true });
     await app.run("backup");
@@ -221,9 +254,7 @@ it(
       first.backupId,
       second.backupId,
     ]);
-    expect(
-      (await Effect.runPromise(readOperations(app.state))).failures,
-    ).toEqual([]);
+    expect(await app.readCleanupFailure()).toBeNull();
   },
   TEST_TIMEOUT_MS,
 );

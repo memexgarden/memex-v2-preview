@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import {
   access,
   chmod,
-  copyFile,
   cp,
   mkdir,
   open,
@@ -17,6 +16,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { Effect } from "effect";
 import {
   applyRailwayPerformance,
   applyRailwayRelease,
@@ -25,7 +25,7 @@ import {
   createBackupLocation,
   readBackupSettings,
 } from "./backup-location.mjs";
-import { cleanUpBackups } from "./backup-retention.mjs";
+import { createBackup as createBackupEffect } from "./backup.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
@@ -378,122 +378,32 @@ async function waitForPublicReadiness(timeoutMs = 120_000, explicitUrl = null) {
   throw new Error(`Instance ${readinessError}`);
 }
 
-async function createBackup(reason = "scheduled") {
-  const backupId = timestamp();
-  const destination = path.join(backupsDirectory, backupId);
-  const staging = path.join(destination, "staging");
-  await mkdir(staging, { recursive: true });
-  const startedAt = new Date().toISOString();
-  log(`Creating ${reason} backup ${backupId}`);
-  const location = createBackupLocation(
-    await readBackupSettings(stateRoot),
-    installRoot,
-  );
-  let metadata;
-
-  try {
-    await run(
-      await resolvePostgresTool("pg_dump"),
-      [
-        ...postgresConnectionArguments(
-          operationsEnv.POSTGRES_DB || "postgres",
-          "postgres",
-        ),
-        "--format=custom",
-        "--file",
-        path.join(staging, "database.dump"),
-      ],
-      { env: postgresEnvironment() },
-    );
-
-    const configurationIncluded = await pathExists(envPath);
-    if (configurationIncluded) {
-      await copyFile(envPath, path.join(staging, "instance.env"));
-    }
-    for (const filename of [
-      "migration-status.json",
-      "update-preferences.json",
-      "backup-recovery-key",
-    ]) {
-      const source = path.join(stateRoot, filename);
-      if (await pathExists(source)) {
-        await copyFile(source, path.join(staging, filename));
-      }
-    }
-    const storageRoot = storageBackupRoot();
-    const localStorageIncluded =
-      operationsEnv.MEMEX_STORAGE_MODE !== "s3" &&
-      (await pathExists(storageRoot));
-    if (localStorageIncluded) {
-      await cp(storageRoot, path.join(staging, "storage"), {
-        recursive: true,
-      });
-    }
-
-    const archivePath = path.join(destination, "backup.tar.gz");
-    await run("tar", ["-czf", archivePath, "-C", staging, "."]);
-    const passphrase = backupPassphrase();
-    const encryptedPath = `${archivePath}.enc`;
-    await run(
-      "openssl",
-      [
-        "enc",
-        "-aes-256-cbc",
-        "-salt",
-        "-pbkdf2",
-        "-iter",
-        "250000",
-        "-in",
-        archivePath,
-        "-out",
-        encryptedPath,
-        "-pass",
-        passphrase.argument,
-      ],
-      { env: passphrase.env },
-    );
-    await rm(staging, { recursive: true, force: true });
-    await rm(archivePath, { force: true });
-    if (location) {
-      await location.upload(backupId, encryptedPath);
-      await rm(encryptedPath, { force: true });
-    }
-    metadata = {
-      backupId,
+function createBackup(reason) {
+  return Effect.runPromise(
+    createBackupEffect({
       reason,
-      // Null: the archive stays in the state folder.
-      location: location?.id ?? null,
-      startedAt,
-      completedAt: new Date().toISOString(),
-      encrypted: true,
-      compression: "gzip",
-      configurationIncluded,
-      localStorageIncluded,
-      externalStorageBackupRequired: operationsEnv.MEMEX_STORAGE_MODE === "s3",
-      serverVersion: operationsEnv.MEMEX_SERVER_VERSION ?? null,
-      instanceId: operationsEnv.MEMEX_INSTANCE_ID ?? null,
-    };
-    await atomicJson(path.join(destination, "metadata.json"), metadata);
-    await atomicJson(path.join(stateRoot, "last-backup.json"), metadata);
-  } catch (error) {
-    await rm(destination, { recursive: true, force: true });
-    throw error;
-  }
-  log(`Backup ${backupId} completed`);
-  await cleanUpBackups({
-    log,
-    atomicJson,
-    stateRoot,
-    location,
-    newBackupId: backupId,
-    retention: positiveInteger(
-      operationsEnv.MEMEX_BACKUP_RETENTION_COUNT,
-      7,
-      2,
-      7,
-    ),
-  });
-  return metadata;
+      backupId: timestamp(),
+      stateRoot,
+      installRoot,
+      envPath,
+      storageRoot: storageBackupRoot(),
+      retention: positiveInteger(
+        operationsEnv.MEMEX_BACKUP_RETENTION_COUNT,
+        7,
+        2,
+        7,
+      ),
+      operationsEnv,
+      log,
+      run,
+      atomicJson,
+      pathExists,
+      resolvePostgresTool,
+      postgresConnectionArguments,
+      postgresEnvironment,
+      backupPassphrase,
+    }),
+  );
 }
 
 async function createBackupBeforeMigration() {

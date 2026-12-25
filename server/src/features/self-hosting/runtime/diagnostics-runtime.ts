@@ -82,18 +82,20 @@ function readJsonFile(filePath: string): Effect.Effect<unknown, unknown> {
 export function readOperations(stateRoot: string) {
   return Effect.gen(function* () {
     const operationsDirectory = path.join(stateRoot, "operations");
-    const [lastBackup, lastUpdate, lastRestore, entries] = yield* Effect.all(
-      [
-        readJsonFile(path.join(stateRoot, "last-backup.json")),
-        readJsonFile(path.join(stateRoot, "last-update.json")),
-        readJsonFile(path.join(stateRoot, "last-restore.json")),
-        Effect.tryPromise({
-          try: () => readdir(operationsDirectory),
-          catch: (error) => error,
-        }).pipe(Effect.catch(() => Effect.succeed<string[]>([]))),
-      ],
-      { concurrency: "unbounded" },
-    );
+    const [lastBackup, lastUpdate, lastRestore, backupCleanupFailure, entries] =
+      yield* Effect.all(
+        [
+          readJsonFile(path.join(stateRoot, "last-backup.json")),
+          readJsonFile(path.join(stateRoot, "last-update.json")),
+          readJsonFile(path.join(stateRoot, "last-restore.json")),
+          readJsonFile(path.join(stateRoot, "backup-cleanup-failure.json")),
+          Effect.tryPromise({
+            try: () => readdir(operationsDirectory),
+            catch: (error) => error,
+          }).pipe(Effect.catch(() => Effect.succeed<string[]>([]))),
+        ],
+        { concurrency: "unbounded" },
+      );
     const pending = entries.filter((entry) => entry.endsWith(".json")).sort();
     const failedOperations = entries.filter((entry) =>
       entry.endsWith(".failed"),
@@ -131,6 +133,10 @@ export function readOperations(stateRoot: string) {
       lastBackup: lastBackup as Record<string, unknown> | null,
       lastUpdate: lastUpdate as Record<string, unknown> | null,
       lastRestore: lastRestore as Record<string, unknown> | null,
+      backupCleanupFailure: backupCleanupFailure as {
+        failedAt: string;
+        error: string;
+      } | null,
       pending,
       failures,
     };
