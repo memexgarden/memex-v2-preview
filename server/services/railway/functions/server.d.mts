@@ -15,4 +15,3 @@ export function createFunctionsTierServer(
   manifest: { tier: string },
   handler: RequestListener,
 ): Server;
-export function closeFunctionsServer(server: Server): Promise<void>;

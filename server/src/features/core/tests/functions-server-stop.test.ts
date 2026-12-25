@@ -1,43 +1,61 @@
 /** The stop of the functions process while a caller keeps its connection. */
 import { once } from "node:events";
-import { Agent, get, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
-import { expect, test } from "vitest";
-import {
-  closeFunctionsServer,
-  createFunctionsTierServer,
-} from "../../../../services/railway/functions/server.mjs";
+import type { ServerResponse } from "node:http";
+import { connect, type AddressInfo } from "node:net";
+import { expect, onTestFinished, test } from "vitest";
+import { runBoundaryEffect } from "../utils/boundary-effect";
+import { createServerClose } from "../../../../services/railway/functions/server-close.mjs";
+import { createFunctionsTierServer } from "../../../../services/railway/functions/server.mjs";
 
-test("answers the accepted request and takes no more on its connection", async () => {
+const REQUEST = "GET / HTTP/1.1\r\nHost: memex.example\r\n\r\n";
+
+async function startServer() {
   const accepted: ServerResponse[] = [];
   const server = createFunctionsTierServer(
     { tier: "always-on" },
     (_request, response) => {
       accepted.push(response);
+      if (accepted.length > 1) response.end("saved");
     },
   );
+  const close = createServerClose(server);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
+  onTestFinished(() => server.closeAllConnections());
   const { port } = server.address() as AddressInfo;
-  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
-  try {
-    const caller = get({ host: "127.0.0.1", port, agent });
-    const answered = once(caller, "response");
+  const caller = connect(port, "127.0.0.1");
+  caller.on("error", () => undefined);
+  await once(caller, "connect");
+  return { accepted, caller, stop: () => runBoundaryEffect(close) };
+}
+
+test.each([false, true])(
+  "serves no request that comes directly after an answer, headers sent before the stop: %s",
+  async (hasHeaders) => {
+    const { accepted, caller, stop } = await startServer();
+    let answers = "";
+    caller.on("data", (chunk) => {
+      answers += String(chunk);
+      if (String(chunk).includes("saved")) caller.write(REQUEST);
+    });
+    caller.write(REQUEST);
     await expect.poll(() => accepted.length).toBe(1);
+    if (hasHeaders) accepted[0]!.write("first part, ");
 
-    const closed = closeFunctionsServer(server);
+    const ended = once(caller, "close");
+    const closed = stop();
     accepted[0]!.end("saved");
-    const [response] = await answered;
-    expect((await response.toArray()).join("")).toBe("saved");
-
-    // The caller still holds its connection, for up to 60 seconds.
     await closed;
-    const late = get({ host: "127.0.0.1", port, agent });
-    const [error] = await once(late, "error");
-    expect(error.code).toMatch(/^ECONN(REFUSED|RESET)$/);
+    await ended;
+
+    expect(answers.match(/saved/g)).toHaveLength(1);
     expect(accepted).toHaveLength(1);
-  } finally {
-    agent.destroy();
-    server.closeAllConnections();
-  }
+  },
+  5_000,
+);
+
+test("does not wait for a connection that has sent no request", async () => {
+  const { accepted, stop } = await startServer();
+  await stop();
+  expect(accepted).toEqual([]);
 }, 5_000);
