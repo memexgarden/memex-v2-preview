@@ -304,6 +304,5 @@ if (
   }
 
   const summary: WorkerSummary = { compiled, skipped, failures };
-  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node worker_threads MessagePort has no targetOrigin argument.
-  parentPort.postMessage(summary);
+  parentPort.postMessage(summary, []);
 }
