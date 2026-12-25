@@ -1,3 +1,5 @@
+import type { RequestListener, Server } from "node:http";
+
 export function createFunctionsRuntime(options?: {
   env?: Record<string, string | undefined>;
   baseUrl?: string;
@@ -9,3 +11,7 @@ export function createFunctionsRuntime(options?: {
   waitForBackgroundTasks(): Promise<void>;
   backgroundTasks: Set<Promise<unknown>>;
 };
+export function createFunctionsTierServer(
+  manifest: { tier: string },
+  handler: RequestListener,
+): Server;

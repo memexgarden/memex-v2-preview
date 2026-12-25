@@ -169,7 +169,7 @@ function checkCredential<A>(params: {
   );
 }
 
-function resolveUserIdFromJwt(params: {
+export function resolveUserIdFromJwt(params: {
   accessToken: string;
   authAdmin: WrapperDeps["services"]["authAdmin"];
   logger: WrapperDeps["services"]["logger"];

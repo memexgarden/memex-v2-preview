@@ -89,47 +89,37 @@ async function setup(url: string) {
   };
 }
 
-type TestApp = Awaited<ReturnType<typeof setup>>;
-
-const saves = [
-  ["and waits", ({ logic }: TestApp) => logic.saveCurrentPageAndWait()],
-  ["for a receipt", ({ logic }: TestApp) => logic.saveCurrentPage()],
-] as const;
-
-it.each(saves)("saves the page one time %s", async (_name, save) => {
+it("saves the page one time", async () => {
   const app = await setup(PAGE_URL);
 
-  await save(app);
+  await app.logic.saveCurrentPage();
 
   expect(app.requests).toEqual([{ userId: app.first.user.id, url: PAGE_URL }]);
   expect(app.capturedErrors).toEqual([]);
 });
 
-it.each(saves)(
-  "does not save the page %s in an account that signs in while it is read",
-  async (_name, save) => {
-    const app = await setup(PAGE_URL);
-    const read = app.holdPageRead();
-    const saving = save(app);
-    await read.reached;
-    await app.switchTo(app.second);
-    read.release();
+it("does not save the page in an account that signs in while it is read", async () => {
+  const app = await setup(PAGE_URL);
+  const read = app.holdPageRead();
+  const saving = app.logic.saveCurrentPage();
+  await read.reached;
+  await app.switchTo(app.second);
+  read.release();
 
-    await Promise.allSettled([saving]);
+  await saving;
 
-    expect(app.requests).toEqual([]);
-    expect(await app.readQueue()).toEqual([]);
-    expect(app.capturedErrors).toMatchObject([
-      { error: { message: "Your account changed." } },
-    ]);
-  },
-);
+  expect(app.requests).toEqual([]);
+  expect(await app.readQueue()).toEqual([]);
+  expect(app.capturedErrors).toMatchObject([
+    { error: { message: "Your account changed." } },
+  ]);
+});
 
 it("does not save a PDF in an account that signs in before the request", async () => {
   const app = await setup(PDF_URL);
   app.onRequest(() => app.switchTo(app.second));
 
-  await Promise.allSettled([app.logic.saveCurrentPageAndWait()]);
+  await app.logic.saveCurrentPage();
 
   expect(app.requests).toEqual([]);
   expect(app.capturedErrors).toMatchObject([

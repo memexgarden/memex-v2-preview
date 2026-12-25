@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import type {
   AvatarMediaEntry,
   TweetContentEntity,
@@ -63,7 +63,7 @@ function resolveTwitterAvatarFallbackSourceUrl(params: {
   );
 }
 
-/** Whether the author got a new avatar. */
+/** Whether the author got a new avatar. A tweet without it is complete. */
 export function enrichTweetAuthorAvatar(params: {
   deps: FunctionHandlerDeps;
   contentEnrichment: TwitterContentEnrichmentCollaborators;
@@ -71,171 +71,149 @@ export function enrichTweetAuthorAvatar(params: {
   userId?: string | null;
   authorHandle: string | undefined;
   provider?: SaveContentProvider;
-}): Effect.Effect<boolean, unknown> {
-  return Effect.gen(function* () {
-    const { deps } = params;
-    const authorHandle = params.authorHandle?.trim();
-    if (!authorHandle) {
-      return false;
-    }
+}): Effect.Effect<boolean> {
+  const { deps } = params;
+  const profileAssets = deps.socialProfileAssetsWorkflow;
+  const authorHandle = params.authorHandle?.trim();
+  if (!authorHandle) return Effect.succeed(false);
 
-    const assetPath = getTwitterAvatarAssetPath(authorHandle);
-    if (
-      yield* attempt(() =>
-        deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-          deps,
-          assetPath,
-        }),
-      )
-    ) {
-      return false;
-    }
+  const assetPath = getTwitterAvatarAssetPath(authorHandle);
+  return Effect.gen(function* () {
+    const isStored = yield* attempt(async () =>
+      profileAssets.hasStoredImageAssetPath({ deps, assetPath }),
+    );
+    if (isStored) return false;
 
     const fallbackSourceUrl = yield* resolveTwitterAvatarFallbackSourceUrl({
       deps,
       authorHandle,
       provider: params.provider,
     });
-
-    return yield* attempt(() =>
-      deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
-        {
-          deps,
-          sourceUrls: [
-            fallbackSourceUrl,
-            deps.socialProfileAssetsWorkflow.buildUnavatarUrl({
-              network: "twitter",
-              handle: authorHandle,
-            }),
-          ],
-          assetPath,
-        },
-      ),
-    ).pipe(
-      Effect.as(true),
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          deps.services.logger.error("Failed to upload Twitter author avatar", {
-            authorHandle,
-            error,
-          });
-          params.contentEnrichment.reportAsyncEnrichmentIssue({
-            backendSentry: deps.services.backendSentry,
-            error,
-            contentType: "twitter",
-            stage: "upload-avatar",
-            userId: params.userId ?? deps.userId,
-            entityId: params.entityId,
-            extras: { authorHandle },
-          });
-          return false;
-        }),
-      ),
+    yield* attemptWrite(async () =>
+      profileAssets.uploadRemoteProfileImageAssetFromSources({
+        deps,
+        sourceUrls: [
+          fallbackSourceUrl,
+          profileAssets.buildUnavatarUrl({
+            network: "twitter",
+            handle: authorHandle,
+          }),
+        ],
+        assetPath,
+      }),
     );
-  });
+    return true;
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.services.logger.error("Failed to upload Twitter author avatar", {
+          authorHandle,
+          error,
+        });
+        params.contentEnrichment.reportAsyncEnrichmentIssue({
+          backendSentry: deps.services.backendSentry,
+          error,
+          contentType: "twitter",
+          stage: "upload-avatar",
+          userId: params.userId ?? deps.userId,
+          entityId: params.entityId,
+          extras: { authorHandle },
+        });
+        return false;
+      }),
+    ),
+  );
 }
 
-export async function ensureTwitterProfileSaved(params: {
+export function ensureTwitterProfileSaved(params: {
   deps: FunctionHandlerDeps;
   metadata: Partial<TweetContentEntity>;
   provider?: SaveContentProvider;
-}): Promise<boolean> {
+}): Effect.Effect<boolean, unknown> {
   const authorHandle = normalizeTwitterHandle(params.metadata.author_handle);
-  if (!authorHandle) {
-    return false;
-  }
+  if (!authorHandle) return Effect.succeed(false);
 
-  const saveResult =
-    await params.deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
+  return attemptWrite(async () =>
+    params.deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
       {
-        data: {
-          type: "twitterProfile",
-          external_id: authorHandle,
-        },
+        data: { type: "twitterProfile", external_id: authorHandle },
         skipUserLibrary: true,
         skipBilling: true,
         provider: params.provider,
       },
       params.deps,
-    );
-
-  return saveResult.isNew;
+    ),
+  ).pipe(Effect.map(({ isNew }) => isNew));
 }
 
-export async function ensureMentionedTwitterProfilesSaved(params: {
+/** A profile that is not saved still gives its handle. */
+export function ensureMentionedTwitterProfilesSaved(params: {
   deps: FunctionHandlerDeps;
   contentEnrichment: TwitterContentEnrichmentCollaborators;
   metadata: Partial<TweetContentEntity>;
   entityId: string;
   userId?: string | null;
   provider?: SaveContentProvider;
-}): Promise<MentionedTwitterProfilesResult> {
+}): Effect.Effect<MentionedTwitterProfilesResult> {
+  const { deps } = params;
   const handles = [
     ...new Set([
       normalizeTwitterHandle(params.metadata.author_handle),
       ...extractMentionedTwitterHandles(params.metadata),
     ]),
   ].filter((handle): handle is string => Boolean(handle));
-  if (!handles.length) {
-    return { profiles: [], updated: false };
-  }
 
-  const results = await Promise.all(
-    handles.map(async (handle) => {
-      try {
-        const saveResult =
-          await params.deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
-            {
-              data: {
-                type: "twitterProfile",
-                external_id: handle,
-              },
-              skipUserLibrary: true,
-              skipBilling: true,
-              waitForFetch: true,
-              provider: params.provider,
-            },
-            params.deps,
+  const save = (handle: string) =>
+    attemptWrite(async () =>
+      deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
+        {
+          data: { type: "twitterProfile", external_id: handle },
+          skipUserLibrary: true,
+          skipBilling: true,
+          waitForFetch: true,
+          provider: params.provider,
+        },
+        deps,
+      ),
+    ).pipe(
+      Effect.map(({ entity, isNew }) => ({
+        profile: mapTwitterProfileSpeakerCandidate({
+          handle,
+          profile:
+            entity?.type === "twitterProfile"
+              ? (entity as Partial<TwitterProfileContentEntity>)
+              : null,
+        }),
+        updated: isNew,
+      })),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          deps.services.logger.error(
+            "Failed to save mentioned Twitter profile",
+            { handle, error },
           );
-        const entity =
-          saveResult.entity?.type === "twitterProfile"
-            ? (saveResult.entity as Partial<TwitterProfileContentEntity>)
-            : null;
+          params.contentEnrichment.reportAsyncEnrichmentIssue({
+            backendSentry: deps.services.backendSentry,
+            error,
+            contentType: "twitter",
+            stage: "save-mentioned-twitter-profile",
+            userId: params.userId ?? deps.userId,
+            entityId: params.entityId,
+            extras: { handle },
+          });
+          return {
+            profile: mapTwitterProfileSpeakerCandidate({ handle }),
+            updated: false,
+          };
+        }),
+      ),
+    );
 
-        return {
-          profile: mapTwitterProfileSpeakerCandidate({
-            handle,
-            profile: entity,
-          }),
-          updated: saveResult.isNew,
-        };
-      } catch (error) {
-        params.deps.services.logger.error(
-          "Failed to save mentioned Twitter profile",
-          { handle, error },
-        );
-        params.contentEnrichment.reportAsyncEnrichmentIssue({
-          backendSentry: params.deps.services.backendSentry,
-          error,
-          contentType: "twitter",
-          stage: "save-mentioned-twitter-profile",
-          userId: params.userId ?? params.deps.userId,
-          entityId: params.entityId,
-          extras: {
-            handle,
-          },
-        });
-
-        return {
-          profile: mapTwitterProfileSpeakerCandidate({ handle }),
-          updated: false,
-        };
-      }
+  return Effect.map(
+    Effect.forEach(handles, save, { concurrency: "unbounded" }),
+    (results) => ({
+      profiles: results.map(({ profile }) => profile),
+      updated: results.some(({ updated }) => updated),
     }),
   );
-
-  return {
-    profiles: results.map((result) => result.profile),
-    updated: results.some((result) => result.updated),
-  };
 }

@@ -168,7 +168,7 @@ describe.each(Object.keys(STOPS) as Array<keyof typeof STOPS>)(
         remote: {
           pageInteractions: {
             getPersonalPageStatus: unsavedStatus,
-            createPageFromData: () => {
+            saveContentEntity: () => {
               pageSaveStarted.resolve();
               return pageSave.promise;
             },
@@ -177,24 +177,20 @@ describe.each(Object.keys(STOPS) as Array<keyof typeof STOPS>)(
       });
       const error = new Error("Save refused");
 
-      const save = logic.saveCurrentPageAndWait();
-      const saveResult = save.catch((reason: unknown) => reason);
+      const save = logic.saveCurrentPage();
       await pageSaveStarted.promise;
       await STOPS[stop](logic);
       const events = collectEvents(logic);
       pageSave.reject(error);
 
-      await expect(saveResult).resolves.toBe(error);
-      // The page save reports the failure, and the caller that waits for
-      // it reports it again.
-      const pageSaveError = {
-        type: "showError",
-        errorCategory: "red",
-        message: formatSavePageErrorMessage(error),
-      };
+      await save;
+
       expect(events.filter((event) => event.type === "showError")).toEqual([
-        pageSaveError,
-        pageSaveError,
+        {
+          type: "showError",
+          errorCategory: "red",
+          message: formatSavePageErrorMessage(error),
+        },
       ]);
     });
   },

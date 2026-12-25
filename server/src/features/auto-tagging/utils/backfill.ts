@@ -9,7 +9,6 @@ import type {
 } from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { readEffect } from "../../core/utils/read-effect";
-import type { AutoTaggingStorageInterface } from "../storage/types";
 import {
   clampPositiveInteger,
   getBatchId,
@@ -58,16 +57,6 @@ function estimateSelection(
   });
 }
 
-function queueRows(
-  storage: AutoTaggingStorageInterface,
-  rows: Parameters<AutoTaggingStorageInterface["upsertBackfillQueueRows"]>[0],
-) {
-  return Effect.tryPromise({
-    try: () => storage.upsertBackfillQueueRows(rows),
-    catch: (error) => error,
-  });
-}
-
 export function getAutoTaggingBackfillEstimate(
   input: GetAutoTaggingBackfillEstimateInput,
   deps: FunctionHandlerDeps,
@@ -109,8 +98,10 @@ export function enqueueAutoTaggingBackfill(
     }
 
     const estimate = yield* estimateSelection(selection, userId, deps);
+    const queue =
+      yield* deps.autoTaggingWorkflow.createBackfillQueueLogic(deps);
     const batchId = getBatchId();
-    const { queuedCount, updatedCount } = yield* queueRows(storage, {
+    const { queuedCount, updatedCount } = yield* queue.queueRows({
       userId,
       ruleId: rule.id,
       target: selection.target,
@@ -165,6 +156,8 @@ export function enqueueAutoTaggingBackfillForContentEntities(params: {
       return result;
     }
 
+    const queue =
+      yield* deps.autoTaggingWorkflow.createBackfillQueueLogic(deps);
     const rules = yield* storage.getActiveRules(userId);
     result.ruleCount = rules.length;
     for (const rule of rules) {
@@ -186,17 +179,18 @@ export function enqueueAutoTaggingBackfillForContentEntities(params: {
       result.eligibleCount += selection.eligibleCandidates.length;
       result.skippedAlreadyTaggedCount += selection.alreadyTaggedCount;
       const batchId = getBatchId();
-      const { queuedCount, updatedCount } = yield* queueRows(storage, {
+      const { queuedCount, updatedCount } = yield* queue.queueRows({
         userId,
         ruleId: selection.rule.id,
         target: selection.target,
         batchId,
         candidates: selection.eligibleCandidates,
       });
-      result.queuedCount += queuedCount;
-      result.updatedCount += updatedCount;
-      if (queuedCount + updatedCount > 0) {
-        yield* startAutoTaggingBackfill({ deps, batchId });
+      if (queuedCount + updatedCount === 0) continue;
+      // A backfill that did not start has closed its items as failed.
+      if (yield* startAutoTaggingBackfill({ deps, batchId })) {
+        result.queuedCount += queuedCount;
+        result.updatedCount += updatedCount;
       }
     }
 

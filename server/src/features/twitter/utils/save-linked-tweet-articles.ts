@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
 import { mapPublicWebContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import {
@@ -7,6 +8,7 @@ import {
 import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import { isUrlOnDomain } from "@app/common/features/core/utils/url-utils/url-host";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptWrite, databaseStep } from "../../core/utils/attempt";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 
 function getLinkedArticleUrls(tweet: Partial<TweetContentEntity>): string[] {
@@ -42,99 +44,125 @@ function getLinkedArticleUrls(tweet: Partial<TweetContentEntity>): string[] {
   return [...urls.values()];
 }
 
-export async function saveLinkedTweetArticles(params: {
+type LinkedArticles = { updated: boolean; failed: number };
+
+/** Saves one article at a time. A stop waits for the article that is open. */
+export function saveLinkedTweetArticles(params: {
   deps: FunctionHandlerDeps;
   tweetId: string;
   tweet: Partial<TweetContentEntity>;
   existingTargets?: Set<string>;
-}): Promise<{ updated: boolean; failed: number }> {
-  const { deps, tweetId, tweet } = params;
-  let updated = false;
-  let failed = 0;
-  for (const url of getLinkedArticleUrls(tweet)) {
-    try {
-      if (
-        params.existingTargets?.has(
+}): Effect.Effect<LinkedArticles> {
+  const { deps, tweetId, tweet, existingTargets } = params;
+  return Effect.gen(function* () {
+    let updated = false;
+    let failed = 0;
+    for (const url of getLinkedArticleUrls(tweet)) {
+      const article = Effect.gen(function* () {
+        const isLinked = existingTargets?.has(
           mapPublicWebContentIdDeterministicSync({
             externalId: getContentIdForUrl(url),
           }),
-        )
-      )
-        continue;
-      const type = detectContentType(url) === "substack" ? "substack" : "web";
-      const { entity } =
-        await deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
-          {
-            data: { type, url },
-            requireSharedWebPage: true,
-            skipUserLibrary: !deps.userId,
-            skipBilling: true,
-            waitForIndexing: true,
-          },
-          deps,
-          { source: "tweet-linked-article" },
         );
-      if (
-        !("contentEntityId" in entity) ||
-        typeof entity.contentEntityId !== "string"
-      ) {
-        throw new Error("Linked article save did not return a content ID");
-      }
-      await deps.storage.pageInteractions.upsertContentEntityRelationship({
-        sourceContentId: tweetId,
-        targetContentId: entity.contentEntityId,
-        relationshipType: "reference",
+        if (isLinked) return;
+        const { entity } = yield* attemptWrite(async () =>
+          deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
+            {
+              data: {
+                type:
+                  detectContentType(url) === "substack" ? "substack" : "web",
+                url,
+              },
+              requireSharedWebPage: true,
+              skipUserLibrary: !deps.userId,
+              skipBilling: true,
+              waitForIndexing: true,
+            },
+            deps,
+            { source: "tweet-linked-article" },
+          ),
+        );
+        const contentId =
+          "contentEntityId" in entity ? entity.contentEntityId : undefined;
+        if (typeof contentId !== "string") {
+          return yield* Effect.fail(
+            new Error("Linked article save did not return a content ID"),
+          );
+        }
+        yield* databaseStep(async () =>
+          deps.storage.pageInteractions.upsertContentEntityRelationship({
+            sourceContentId: tweetId,
+            targetContentId: contentId,
+            relationshipType: "reference",
+          }),
+        );
+        // The link is stored, also when the next step fails.
+        updated = true;
+        // The new edge also grants membership to anyone who already
+        // saved the post, including saves concurrent with this fetch.
+        yield* databaseStep(async () =>
+          deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+            deps,
+            contentId,
+          }),
+        );
       });
-      // The new edge also grants membership to anyone who already
-      // saved the post, including saves concurrent with this fetch.
-      await deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-        deps,
-        contentId: entity.contentEntityId,
-      });
-      updated = true;
-    } catch (error) {
-      // The article has its own processing request. An inaccessible
-      // article must still leave the saved tweet available to search.
-      failed += 1;
-      reportAsyncEnrichmentIssue({
-        backendSentry: deps.services.backendSentry,
-        error,
-        contentType: "twitter",
-        stage: "linked-article",
-        entityId: tweetId,
-        userId: deps.userId,
-        extras: { articleOrigin: new URL(url).origin },
-      });
+      yield* article.pipe(
+        Effect.uninterruptible,
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            // The article has its own processing request. An inaccessible
+            // article must still leave the saved tweet available to search.
+            failed += 1;
+            reportAsyncEnrichmentIssue({
+              backendSentry: deps.services.backendSentry,
+              error,
+              contentType: "twitter",
+              stage: "linked-article",
+              entityId: tweetId,
+              userId: deps.userId,
+              extras: { articleOrigin: new URL(url).origin },
+            });
+          }),
+        ),
+      );
     }
-  }
-  return { updated, failed };
+    return { updated, failed };
+  });
 }
 
 // A save by ID or a second reader's save skips post enrichment. The library
 // write has already established any known links. Only fetch URLs missing
 // from older posts, and refresh membership on the existing search points.
-export async function syncSavedSocialPostTargets(params: {
+export function syncSavedSocialPostTargets(params: {
   deps: FunctionHandlerDeps;
   postId: string;
   libraryId: string;
   tweet?: Partial<TweetContentEntity>;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   const { deps, tweet, postId, libraryId } = params;
-  const ids = await deps.storage.search.getSavedSocialTargetIds(libraryId);
-  await Promise.all(
-    ids.map((contentId) =>
-      deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+  return Effect.gen(function* () {
+    const ids = yield* attempt(async () =>
+      deps.storage.search.getSavedSocialTargetIds(libraryId),
+    );
+    yield* Effect.forEach(
+      ids,
+      (contentId) =>
+        databaseStep(async () =>
+          deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+            deps,
+            contentId,
+          }),
+        ),
+      { concurrency: "unbounded", discard: true },
+    );
+    if (tweet) {
+      yield* saveLinkedTweetArticles({
         deps,
-        contentId,
-      }),
-    ),
-  );
-  if (tweet) {
-    await saveLinkedTweetArticles({
-      deps,
-      tweetId: postId,
-      tweet,
-      existingTargets: new Set(ids),
-    });
-  }
+        tweetId: postId,
+        tweet,
+        existingTargets: new Set(ids),
+      });
+    }
+  });
 }

@@ -407,8 +407,11 @@ export function transcribeMediaUrlCandidates<T>(
 }
 
 /** For the callers that still work with Promises. */
-export function transcribeMediaUrlCandidatesWithBilling<T>(
-  params: MediaCandidateTranscriptionParams<T>,
-): Promise<MediaCandidateTranscriptionResult<T>> {
-  return runBoundaryEffect(transcribeMediaUrlCandidates(params));
+export function transcribeMediaUrlCandidatesWithBilling<T>({
+  signal,
+  ...params
+}: MediaCandidateTranscriptionParams<T> & {
+  signal?: AbortSignal;
+}): Promise<MediaCandidateTranscriptionResult<T>> {
+  return runBoundaryEffect(transcribeMediaUrlCandidates(params), { signal });
 }

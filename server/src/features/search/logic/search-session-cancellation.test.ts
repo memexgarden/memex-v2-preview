@@ -183,3 +183,25 @@ test("a runtime without waitUntil still builds the full ranked list", async () =
   });
   expect(world.reported).toEqual([]);
 });
+
+test("a server that stops waits for the record of the query", async () => {
+  const world = await setup();
+  const tasks: Promise<unknown>[] = [];
+  world.edgeRuntime.getWaitUntil = () => (task) => {
+    tasks.push(task);
+  };
+  world.control.hold = "user_query_events";
+  await world.readPage({});
+  await vi.waitFor(() => expect(world.held).toHaveLength(1));
+
+  let finished = false;
+  const stopped = Promise.all(tasks).then(() => {
+    finished = true;
+  });
+  await settled();
+  expect(finished).toBe(false);
+
+  world.release();
+  await stopped;
+  expect(await world.queryEvents()).toBe(1);
+});
