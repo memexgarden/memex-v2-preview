@@ -291,11 +291,17 @@ const BookContent = ({
               className={cn(
                 "w-full h-full min-h-57.5 overflow-hidden bg-card @sm:min-h-47",
                 "flex items-center justify-center bg-muted",
-                // The title covers the lower part of the narrow card.
-                titleSectionVisibility !== "hover" && "pb-20 @sm:pb-0",
               )}
             >
-              {<BookOpenIcon size="26px" className="shrink-0" />}
+              <BookOpenIcon
+                size="26px"
+                className={cn(
+                  "shrink-0",
+                  // The title covers the lower part of the narrow card.
+                  titleSectionVisibility !== "hover" &&
+                    "-translate-y-10 @sm:translate-y-0",
+                )}
+              />
             </div>
           )}
         </div>
