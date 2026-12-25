@@ -143,6 +143,14 @@ export function createContentProcessingRecoveryLogic(
           recordSaveFailure({ deps: asOwner(request), request, error }),
         ),
       ),
+    isWaitingForPdf: ({ content_entity_id: contentEntityId, content_type }) =>
+      contentEntityId && content_type === "pdf"
+        ? deps.storage.pageInteractions.hasUnfinishedPdfIngestionJob(
+            contentEntityId,
+          )
+        : Effect.succeed(false),
+    recordFailure: (request, error) =>
+      recordSaveFailure({ deps: asOwner(request), request, error }),
     embedPendingEntity: ({ entityId, userId }) =>
       syncAndEmbedContentEntityEffect({
         deps,

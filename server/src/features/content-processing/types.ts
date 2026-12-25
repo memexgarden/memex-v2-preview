@@ -47,6 +47,28 @@ export type ContentProcessingOperations = {
     requestId?: string;
     error: unknown;
   }) => Promise<void>;
+  /**
+   * Ends requests that are too old for a recovery. Returns the ones it ended.
+   * `updatedBefore` keeps a request that changed after it was listed.
+   */
+  endOldContentProcessingRequests: (params: {
+    deps: ContentProcessingStorageDeps & {
+      services: Pick<
+        FunctionHandlerDeps["services"],
+        "backendSentry" | "logger" | "workOwnership"
+      >;
+    };
+    kind: string;
+    requestIds: string[];
+    updatedBefore?: string;
+    error: Error;
+    isOwnedElsewhere?: (
+      request: ContentProcessingRequestRow,
+    ) => Effect.Effect<boolean, unknown>;
+    onEnded?: (
+      request: ContentProcessingRequestRow,
+    ) => Effect.Effect<void, unknown>;
+  }) => Effect.Effect<string[]>;
   findActiveContentProcessingRequestForContentEntity: (params: {
     deps: FunctionHandlerDeps;
     contentEntityId: string;
@@ -176,6 +198,7 @@ export type ContentProcessingOverallStatus =
 export type ContentProcessingRecoveryResult = {
   unfinishedRequestCount: number;
   resumedRequestCount: number;
+  endedRequestCount: number;
   failedRequestCount: number;
   embeddedEntityCount: number;
   failedEmbeddingEntityCount: number;

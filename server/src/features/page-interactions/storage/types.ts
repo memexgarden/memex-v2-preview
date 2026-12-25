@@ -154,6 +154,9 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   getLatestPdfIngestionSourcePath(
     contentEntityId: string,
   ): Effect.Effect<string | null>;
+  hasUnfinishedPdfIngestionJob(
+    contentEntityId: string,
+  ): Effect.Effect<boolean, unknown>;
   getFailureInboxContentEntity(
     contentEntityId: string,
   ): Effect.Effect<

@@ -28,6 +28,12 @@ export interface ContentProcessingStorageInterface {
     updatedSince: string;
     excludedSources: string[];
   }): Effect.Effect<InterruptedContentProcessingRequestRow[], unknown>;
+  /** Open save requests that did not change since then, oldest first. */
+  listOldRequests(params: {
+    updatedBefore: string;
+    excludedSources: string[];
+    limit: number;
+  }): Effect.Effect<string[], unknown>;
   updateRequestIfUnchanged(params: {
     requestId: string;
     updatedAt: string;

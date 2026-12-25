@@ -144,6 +144,38 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     }
   }
 
+  private selectOpenSaves(excludedSources: string[]) {
+    return (
+      this.deps.db
+        .from("content_processing_requests")
+        .select("id, updated_at")
+        .eq("overall_status", "running")
+        .not("source", "in", `(${excludedSources.join(",")})`)
+        .not("source", "like", "memex-v1-%")
+        // The bulk import runner fetches its own unfinished items again.
+        .or(
+          "source.neq.save-content-bulk-import-item,fetch_status.not.in.(pending,running)",
+        )
+    );
+  }
+
+  listOldRequests(params: {
+    updatedBefore: string;
+    excludedSources: string[];
+    limit: number;
+  }): Effect.Effect<string[], unknown> {
+    return attempt(async (signal) => {
+      const { data, error } = await this.selectOpenSaves(params.excludedSources)
+        .lt("updated_at", params.updatedBefore)
+        .order("updated_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(params.limit)
+        .abortSignal(signal);
+      if (error) throw error;
+      return data.map(({ id }) => id);
+    });
+  }
+
   listInterruptedRequests(params: {
     updatedSince: string;
     excludedSources: string[];
@@ -152,17 +184,10 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
       try: async (signal) => {
         const requests: InterruptedContentProcessingRequestRow[] = [];
         for (let from = 0; ; from += INTERRUPTED_REQUEST_PAGE_SIZE) {
-          const { data, error } = await this.deps.db
-            .from("content_processing_requests")
-            .select("id, updated_at")
-            .eq("overall_status", "running")
+          const { data, error } = await this.selectOpenSaves(
+            params.excludedSources,
+          )
             .gte("updated_at", params.updatedSince)
-            .not("source", "in", `(${params.excludedSources.join(",")})`)
-            .not("source", "like", "memex-v1-%")
-            // The bulk import runner fetches its own unfinished items again.
-            .or(
-              "source.neq.save-content-bulk-import-item,fetch_status.not.in.(pending,running)",
-            )
             .order("created_at", { ascending: true })
             .order("id", { ascending: true })
             .range(from, from + INTERRUPTED_REQUEST_PAGE_SIZE - 1)
