@@ -9,6 +9,8 @@ import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { buildVideoTimestampSelector } from "@/features/core/utils/video-timestamp-note";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
+import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
+import { getActionFailureMessage } from "@/features/web-extension-api/utils/invalidated-extension-message";
 import { pickActiveVideo } from "@/features/social-media/utils/social-post-video";
 import { isXVideoSummaryHost } from "../utils/content-script-host";
 import type {
@@ -41,6 +43,7 @@ type SelectorReferenceRouting = "new-note" | "last-active-editor";
 
 type XVideoSummaryContentScriptLogicDeps = ContentScriptServicesDeps & {
   assetService: TwitterVideoSummaryAssetServiceInterface;
+  services: { webExtension: WebExtensionServiceInterface };
   /** `CSS.supports` of the page. */
   supportsCss: (condition: string) => boolean;
 };
@@ -456,7 +459,10 @@ export class XVideoSummaryContentScriptLogic extends Logic<
           uiEvents.emitDetached({
             type: "showError",
             errorCategory: "red",
-            message: "Could not add the video timestamp. Try again.",
+            message: getActionFailureMessage(
+              this.deps.services.webExtension,
+              "Could not add the video timestamp. Try again.",
+            ),
           });
         }),
       ),
@@ -552,7 +558,10 @@ export class XVideoSummaryContentScriptLogic extends Logic<
           uiEvents.emitDetached({
             type: "showError",
             errorCategory: "red",
-            message: "Could not load the X post for this video.",
+            message: getActionFailureMessage(
+              this.deps.services.webExtension,
+              "Could not load the X post for this video. Try again.",
+            ),
           });
         }),
       ),

@@ -48,6 +48,7 @@ export function createTestDeps({
   trackStart = () => Promise.resolve(),
   target = document,
   supportsCss = () => true,
+  isExtensionLost = false,
 }: {
   loadLogo?: (signal?: AbortSignal) => Promise<string>;
   storedPage?: object;
@@ -55,6 +56,8 @@ export function createTestDeps({
   trackStart?: () => Promise<void>;
   target?: Document;
   supportsCss?: () => boolean;
+  /** The extension was updated or removed while the tab stayed open. */
+  isExtensionLost?: boolean;
 } = {}) {
   const emitted: Record<string, unknown>[] = [];
   const reported: unknown[] = [];
@@ -81,6 +84,9 @@ export function createTestDeps({
       errorHandling: {
         events: { emitDetached: (event: unknown) => reported.push(event) },
       },
+    },
+    services: {
+      webExtension: { isRuntimeContextInvalidated: () => isExtensionLost },
     },
     assetService: {
       fetchSvg: (url: string) =>

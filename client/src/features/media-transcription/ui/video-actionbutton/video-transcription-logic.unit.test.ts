@@ -148,6 +148,7 @@ async function setup() {
     others,
     reports: capturedErrors,
     request,
+    services,
   };
 }
 
@@ -211,6 +212,32 @@ describe("VideoTranscriptionLogic", () => {
       }),
     ]);
   });
+
+  it.each(["ask", "note"] as const)(
+    "asks for a reload when a failed %s runs in a tab without its extension",
+    async (action) => {
+      const { answers, others, reports, request, services } = await setup();
+      const message = "Extension context invalidated.";
+      vi.spyOn(
+        services.webExtension,
+        "isRuntimeContextInvalidated",
+      ).mockReturnValue(true);
+      answers.post = async () => Response.json({ message }, { status: 400 });
+      await withExpectedConsoleCalls({
+        expectations: [{ method: "error", messageIncludes: message }],
+        run: async () => {
+          request(action);
+          await vi.waitFor(() => expect(reports).toHaveLength(1));
+        },
+      });
+      expect(others()).toEqual([
+        expect.objectContaining({
+          type: "showError",
+          message: "Extension context invalidated. Please reload the page.",
+        }),
+      ]);
+    },
+  );
 
   it("shows an error for each action on a video that it cannot find", async () => {
     const { events, request } = await setup();

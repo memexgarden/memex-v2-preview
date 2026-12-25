@@ -21,6 +21,7 @@ import {
   type SocialPageVideo,
   type SocialVideoPostType,
 } from "@/features/social-media/utils/social-post-video";
+import { getActionFailureMessage } from "@/features/web-extension-api/utils/invalidated-extension-message";
 import { buildVideoTimestampSelector } from "@/features/core/utils/video-timestamp-note";
 
 const VIDEO_OVERLAY_SIZE_PX = 32;
@@ -482,7 +483,12 @@ export class VideoTranscriptionLogic extends Logic<
                 },
               });
               if (this.deps.globalLogic.state.user?.id !== userId) return;
-              this.showError(failureMessage);
+              this.showError(
+                getActionFailureMessage(
+                  this.deps.services.webExtension,
+                  failureMessage,
+                ),
+              );
             }),
           ),
         ),

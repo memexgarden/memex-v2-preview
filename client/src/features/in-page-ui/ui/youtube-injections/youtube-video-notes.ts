@@ -12,7 +12,7 @@ import {
 import { hasConnectedAIProvider } from "@/features/ai-runtime/types";
 import { getApiUrl } from "@/features/core/utils/api-url";
 import type { VideoPlayer } from "@/features/video/types";
-import { reportYoutubeError } from "./youtube-error-report";
+import { reportYoutubeError, showNoYoutubeVideo } from "./youtube-error-report";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";
 import type { YoutubeVideoCache } from "./youtube-video-cache";
@@ -159,7 +159,10 @@ function summarizeYoutubeVideoEffect(
 
     const videoMetadata = ctx.videoCache.getVideoMetadata();
     const videoId = videoMetadata?.videoId;
-    if (!videoId) return;
+    if (!videoId) {
+      showNoYoutubeVideo(ctx);
+      return;
+    }
 
     const settings = ctx.deps.globalLogic.plugins.settings.state.settings;
     if (
@@ -238,6 +241,11 @@ function addYoutubeNoteFromRangeEffect(
     if (ctx.shouldBlockEmbedNote()) {
       return;
     }
+    const videoId = ctx.videoCache.getVideoMetadata()?.videoId;
+    if (!videoId) {
+      showNoYoutubeVideo(ctx);
+      return;
+    }
 
     const selectorReferenceRouting =
       options?.selectorReferenceRouting ??
@@ -278,10 +286,6 @@ function addYoutubeNoteFromRangeEffect(
         new Error("Failed to resolve video timestamp for selector"),
       );
     }
-
-    const videoMetadata = ctx.videoCache.getVideoMetadata();
-    let videoId = videoMetadata?.videoId;
-    if (!videoId) return;
 
     const videoEntity = ctx.videoCache.cacheVideoLocally(videoId);
     const contentId = videoEntity.id;

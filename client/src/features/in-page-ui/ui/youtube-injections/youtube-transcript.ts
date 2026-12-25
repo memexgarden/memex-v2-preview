@@ -1,4 +1,5 @@
 import { isOnboardingYoutubeUrl } from "@app/common/features/core/utils/onboarding/onboarding-tutorial-urls";
+import { showNoYoutubeVideo } from "./youtube-error-report";
 import type { YoutubeVideoCache } from "./youtube-video-cache";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";
 
@@ -13,12 +14,7 @@ export function openYoutubeTranscriptInSidebar(
   const videoId = videoMetadata?.videoId;
 
   if (!videoId) {
-    events.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message:
-        "Could not find a YouTube video on this page. Open a video and try again.",
-    });
+    showNoYoutubeVideo(ctx);
     return;
   }
 

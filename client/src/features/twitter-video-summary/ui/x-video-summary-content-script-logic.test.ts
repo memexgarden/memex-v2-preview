@@ -267,12 +267,33 @@ it("reports each failure of a summary", async () => {
   expect(broken.emitted.at(-1)).toEqual({
     type: "showError",
     errorCategory: "red",
-    message: "Could not load the X post for this video.",
+    message: "Could not load the X post for this video. Try again.",
   });
   expect(untracked.reported).toMatchObject([
     { options: { context: "onboarding X summary progress" } },
   ]);
 });
+
+it.each(["ask", "timestamp"] as const)(
+  "asks for a reload when %s fails in a tab without its extension",
+  async (action) => {
+    const { events, emitted } = await start({
+      findPage: () =>
+        Promise.reject(new Error("Extension context invalidated.")),
+      isExtensionLost: true,
+    });
+    post(11);
+    await settle();
+    events.emit(request(action, { startTime: 3 }));
+    await settle();
+
+    expect(emitted.at(-1)).toEqual({
+      type: "showError",
+      errorCategory: "red",
+      message: "Extension context invalidated. Please reload the page.",
+    });
+  },
+);
 
 it("opens the transcript of the post", async () => {
   const { events, emitted } = await start();
