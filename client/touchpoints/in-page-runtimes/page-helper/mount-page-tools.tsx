@@ -82,6 +82,8 @@ function setupPageTools(options: PageToolsOptions) {
   const mockChrome = setupMockChrome({
     tabId: options.tabId,
     baseUrl: options.baseUrl,
+    // A website's content policy can block files of the Memex origin.
+    resolveRuntimeUrl: (path) => options.inlineIcons?.[path] ?? null,
   });
   globalThis.chrome = mockChrome;
   const bgModules = createPageHelperBackground({
@@ -90,13 +92,28 @@ function setupPageTools(options: PageToolsOptions) {
     window,
   });
   // The site scripts start before the page state exists.
-  const pageState: { globalLogic?: ContentScriptGlobalUILogic } = {};
+  const pageState: {
+    globalLogic?: ContentScriptGlobalUILogic;
+    errorListener?: AbortSignal;
+  } = {};
   const attachSiteEvents = () => {
-    const events = pageState.globalLogic?.events;
-    if (!events) return;
+    const { globalLogic, errorListener } = pageState;
+    if (!globalLogic) return;
+    const { events } = globalLogic;
+    services.facebook.attachEvents(events);
     services.youtubeShorts.attachEvents(events);
     services.tiktok?.attachEvents(events);
     services.linkedin?.attachEvents(events);
+    services.xVideoSummary?.attachEvents(events, {
+      getUserId: () => globalLogic.state.user?.id,
+      getHighlightColor: () =>
+        globalLogic.plugins.settings.state.settings?.highlightColors
+          ?.localConfig?.defaultColor,
+      cacheEntities: (entities) =>
+        globalLogic.addContentEntitiesToCache(entities),
+    });
+    if (errorListener)
+      services.xVideoSummary?.onErrorListenerReady(errorListener);
   };
   const services = setupContentScriptServicesWithLazySiteLogic(
     {
@@ -162,6 +179,10 @@ function mountPageTools(
           renderMode={options.renderMode}
           renderLinkedInPostTagPickerBridge={options.linkedInBridge}
           mobilePageHelper={options.sidebar}
+          onErrorListenerReady={(signal) => {
+            pageState.errorListener = signal;
+            services.xVideoSummary?.onErrorListenerReady(signal);
+          }}
         />
       </UIFrontendAppProvider>
     </PageToolsErrorBoundary>,
