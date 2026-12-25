@@ -5,7 +5,6 @@ import path from "node:path";
 
 const operationsLockHeartbeatMs = 5_000;
 const operationsLockStaleMs = 30_000;
-const waitIntervalMs = 1_000;
 
 const pathOfLock = (stateRoot) => path.join(stateRoot, "operations.lock");
 export const messageOf = (error) =>
@@ -71,10 +70,10 @@ async function removeExpiredLock(expired, isExpired) {
  */
 export async function acquireOperationsLock({
   stateRoot,
+  lockPath = pathOfLock(stateRoot),
   log,
   isExpired = isPastItsTime,
 }) {
-  const lockPath = pathOfLock(stateRoot);
   let handle = await createFile(lockPath);
   if (!handle) {
     const lock = await readLock(lockPath);
@@ -120,7 +119,14 @@ export async function acquireOperationsLock({
   };
 }
 
-async function waitForOperationsLock({ stateRoot, log }) {
+async function waitForLock({
+  lockPath,
+  log,
+  signal,
+  waitIntervalMs,
+  waitLimitMs,
+}) {
+  const startedAt = performance.now();
   const seen = new Map();
   // The time of a file can be in the future, if the clock was ahead. A lock or
   // a claim that does not change has no living owner.
@@ -134,22 +140,39 @@ async function waitForOperationsLock({ stateRoot, log }) {
       now - seen.get(lock.filePath).since > operationsLockStaleMs
     );
   };
-  await mkdir(stateRoot, { recursive: true });
+  await mkdir(path.dirname(lockPath), { recursive: true });
   for (let isWaiting = false; ; isWaiting = true) {
-    const endTurn = await acquireOperationsLock({ stateRoot, log, isExpired });
+    signal?.throwIfAborted();
+    const endTurn = await acquireOperationsLock({ lockPath, log, isExpired });
     if (endTurn) return endTurn;
+    if (performance.now() - startedAt > waitLimitMs) {
+      throw new Error(`It was in use for ${waitLimitMs / 1_000} seconds`);
+    }
     if (!isWaiting) log("Waiting for another operation to end");
     await new Promise((resolve) => setTimeout(resolve, waitIntervalMs));
   }
 }
 
 /** Gives the function that ends the turn, when no other operation runs. */
-export async function waitForTurn({ stateRoot, log }) {
+export async function waitForTurn({
+  stateRoot,
+  lockPath = pathOfLock(stateRoot),
+  log,
+  signal,
+  waitIntervalMs = 1_000,
+  waitLimitMs = Infinity,
+}) {
   try {
-    return await waitForOperationsLock({ stateRoot, log });
+    return await waitForLock({
+      lockPath,
+      log,
+      signal,
+      waitIntervalMs,
+      waitLimitMs,
+    });
   } catch (error) {
     throw new Error(
-      `Nothing was changed, because the lock file ${pathOfLock(stateRoot)} cannot be used: ${messageOf(error)}. Make sure that no other operation runs, remove the file, and try again.`,
+      `Nothing was changed, because the lock file ${lockPath} cannot be used: ${messageOf(error)}. Make sure that no other operation runs, remove the file, and try again.`,
       { cause: error },
     );
   }

@@ -3,7 +3,6 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   access,
-  chmod,
   cp,
   mkdir,
   readdir,
@@ -11,7 +10,6 @@ import {
   rename,
   rm,
   stat,
-  writeFile,
 } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,6 +21,7 @@ import {
   createBackupLocation,
   readBackupSettings,
 } from "./backup-location.mjs";
+import { changeEnvFile, replaceFile } from "./env-file.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
 import {
   acquireOperationsLock,
@@ -108,15 +107,15 @@ function replaceEnvironmentValue(source, key, value) {
     : `${source.replace(/\n*$/, "\n")}${line}\n`;
 }
 
+const replaceEnvironmentValues = (source, values) =>
+  Object.entries(values).reduce(
+    (text, [name, value]) => replaceEnvironmentValue(text, name, value),
+    source,
+  );
+
 async function atomicJson(filePath, value) {
   await mkdir(path.dirname(filePath), { recursive: true });
-  // A fresh exclusive name cannot follow a link planted in the state tree.
-  const temporary = `${filePath}.${randomUUID()}.tmp`;
-  await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, {
-    mode: 0o600,
-    flag: "wx",
-  });
-  await rename(temporary, filePath);
+  await replaceFile(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 function sleep(milliseconds) {
@@ -408,7 +407,7 @@ async function applyUpdate(request) {
             pathExists,
             hasSystemdTarget,
             launcherCliPath,
-            replaceEnvironmentValue,
+            replaceEnvironmentValues,
           });
     previousVersion ??= updateResult.previousVersion ?? null;
     await waitForPublicReadiness();
@@ -769,16 +768,10 @@ export async function applyPerformanceRequest(request, options = {}) {
     };
   }
 
-  const previousEnvironment = (await pathExists(targetEnvPath))
-    ? await readFile(targetEnvPath, "utf8")
-    : "";
-  let nextEnvironment = previousEnvironment;
-  for (const [name, value] of Object.entries(validated.envVars)) {
-    nextEnvironment = replaceEnvironmentValue(nextEnvironment, name, value);
-  }
-  await mkdir(path.dirname(targetEnvPath), { recursive: true });
-  await writeFile(targetEnvPath, nextEnvironment, { mode: 0o600 });
-  await chmod(targetEnvPath, 0o600);
+  const nextEnvironment = await changeEnvFile(
+    { envPath: targetEnvPath, log },
+    (source) => replaceEnvironmentValues(source, validated.envVars),
+  );
 
   const readEnvKeyFromText = (source, key) => {
     const match = source.match(new RegExp(`^${key}=(.*)$`, "m"));
