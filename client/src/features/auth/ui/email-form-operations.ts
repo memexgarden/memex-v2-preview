@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, type Exit } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import type {
@@ -60,12 +60,14 @@ export function requestPasswordReset({
   );
 }
 
-/** The account whose password the recovery form changes, if one is signed in. */
+/** The account that was signed in when the form opened, or why it is unknown. */
+export type FormUserId = Exit.Exit<string | undefined, unknown>;
+
 export function readFormUserId(
   authService: Pick<AuthService, "getCurrentUser">,
-): Effect.Effect<string | undefined> {
-  return call(async () => (await authService.getCurrentUser?.())?.uid).pipe(
-    Effect.catch(() => Effect.succeed(undefined)),
+): Effect.Effect<FormUserId> {
+  return Effect.exit(
+    call(async () => (await authService.getCurrentUser?.())?.uid),
   );
 }
 
@@ -78,8 +80,7 @@ export function saveNewPassword({
   onSaved,
 }: {
   authService: Pick<AuthService, "updatePassword">;
-  /** The account that was signed in when the form opened. */
-  userId: string | undefined;
+  userId: FormUserId;
   password: string;
   logger: ErrorLogger;
   setState: SetState;
@@ -88,8 +89,12 @@ export function saveNewPassword({
   return submit(
     setState,
     Effect.gen(function* () {
-      if (!userId) return yield* Effect.fail(new Error("No user logged in"));
-      yield* call(() => authService.updatePassword(password, { userId }));
+      const formUserId = yield* userId;
+      if (!formUserId)
+        return yield* Effect.fail(new Error("No user logged in"));
+      yield* call(() =>
+        authService.updatePassword(password, { userId: formUserId }),
+      );
       onSaved();
     }).pipe(
       Effect.tapError((error) =>

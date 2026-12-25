@@ -17,12 +17,14 @@ afterEach(() => {
 });
 
 /** The form for a new password, opened with the given account signed in. */
-async function openRecoveryForm(uid: string | null = "account") {
+async function openRecoveryForm(
+  getCurrentUser: () => Promise<{ uid: string } | null> = async () => ({
+    uid: "account",
+  }),
+) {
   window.history.replaceState(null, "", "/?mode=recovery");
   const form = createAuthFormLogic();
-  Object.assign(form.authService, {
-    getCurrentUser: async () => (uid ? { uid } : null),
-  });
+  Object.assign(form.authService, { getCurrentUser });
   await form.logic.initialize();
   return form;
 }
@@ -245,7 +247,7 @@ describe("auth form email sign-in", () => {
     },
     {
       request: "updatePassword" as const,
-      open: openRecoveryForm,
+      open: () => openRecoveryForm(),
       report: "Failed to save the new password",
     },
   ])(
@@ -299,7 +301,7 @@ describe("auth form email sign-in", () => {
   });
 
   it("sets no password when nobody was signed in as the form opened", async () => {
-    const form = await openRecoveryForm(null);
+    const form = await openRecoveryForm(async () => null);
     // Another account signs in later, in another tab.
     Object.assign(form.authService, {
       getCurrentUser: async () => ({ uid: "next" }),
@@ -311,6 +313,23 @@ describe("auth form email sign-in", () => {
     expect(form.logic.state.error).toBe("No user logged in");
     expect(form.authService.updatePassword).not.toHaveBeenCalled();
     expect(form.onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("shows and reports why the account of the form is unknown", async () => {
+    const error = new Error("Auth session lookup timed out");
+    const form = await openRecoveryForm(async () => {
+      throw error;
+    });
+    fillIn(form);
+
+    await form.logic.updatePassword();
+
+    expect(form.logic.state.error).toBe(error.message);
+    expect(form.logger.error).toHaveBeenCalledExactlyOnceWith(
+      "Failed to save the new password",
+      { error },
+    );
+    expect(form.authService.updatePassword).not.toHaveBeenCalled();
   });
 });
 

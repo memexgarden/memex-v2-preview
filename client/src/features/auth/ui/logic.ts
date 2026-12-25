@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -25,6 +25,7 @@ import {
 import {
   requestPasswordReset,
   readFormUserId,
+  type FormUserId,
   saveNewPassword,
   signInWithEmail,
 } from "./email-form-operations";
@@ -70,7 +71,7 @@ export class AuthPageLogic extends Logic<
   /** Ends with the next sign-in, a finished sign-in and on cleanup. */
   private readonly closedWindowWait = new LatestRequest(() => this.signal);
   private claudeLoginSignal: AbortSignal | undefined;
-  private recoveryUserId: string | undefined;
+  private recoveryUserId: FormUserId = Exit.succeed(undefined);
   private loginCancelCount = 0;
   private readonly subscriptionLoginFrame: { current: AbortController | null } =
     { current: null };
