@@ -25,7 +25,7 @@ import {
   createBackupLocation,
   readBackupSettings,
 } from "./backup-location.mjs";
-import { removeOldBackups } from "./backup-retention.mjs";
+import { cleanUpBackups } from "./backup-retention.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
@@ -480,9 +480,10 @@ async function createBackup(reason = "scheduled") {
     throw error;
   }
   log(`Backup ${backupId} completed`);
-  await removeOldBackups({
+  await cleanUpBackups({
+    log,
+    atomicJson,
     stateRoot,
-    backupsDirectory,
     location,
     newBackupId: backupId,
     retention: positiveInteger(

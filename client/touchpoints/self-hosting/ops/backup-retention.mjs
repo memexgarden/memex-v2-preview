@@ -16,15 +16,15 @@ async function readJson(filePath) {
 /**
  * Removes the oldest backups at the current location; those at an earlier one
  * stay. The new backup and the one that a running update can go back to stay
- * also when the clock was changed.
+ * also when the clock was changed. One failed removal does not stop the others.
  */
-export async function removeOldBackups({
+async function removeOldBackups({
   stateRoot,
-  backupsDirectory,
   location,
   newBackupId,
   retention,
 }) {
+  const backupsDirectory = path.join(stateRoot, "backups");
   const update = await readJson(path.join(stateRoot, "last-update.json"));
   const needed = [newBackupId];
   if (update?.state === "running") needed.push(update.backupId);
@@ -51,11 +51,44 @@ export async function removeOldBackups({
     .toReversed()
     .slice(retention)
     .filter((backupId) => !needed.includes(backupId));
+  const errors = [];
   for (const backupId of [...incomplete, ...expired]) {
-    if (expired.includes(backupId)) await location?.remove(backupId);
-    await rm(path.join(backupsDirectory, backupId), {
-      recursive: true,
-      force: true,
-    });
+    try {
+      if (expired.includes(backupId)) await location?.remove(backupId);
+      await rm(path.join(backupsDirectory, backupId), {
+        recursive: true,
+        force: true,
+      });
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length > 0) throw errors[0];
+}
+
+/**
+ * The new backup is complete, so a failed cleanup must not fail it. The status
+ * of the instance shows the failure until a later cleanup works.
+ */
+export async function cleanUpBackups({ log, atomicJson, ...options }) {
+  const report = path.join(
+    options.stateRoot,
+    "operations",
+    "backup-cleanup.json",
+  );
+  try {
+    await removeOldBackups(options);
+    await rm(`${report}.failed`, { force: true });
+    await rm(`${report}.error`, { force: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log(`Could not remove old backups: ${message}`);
+    const failure = { failedAt: new Date().toISOString(), error: message };
+    try {
+      await atomicJson(`${report}.error`, failure);
+      await atomicJson(`${report}.failed`, failure);
+    } catch (reportError) {
+      log(`Could not record the failed cleanup: ${reportError}`);
+    }
   }
 }

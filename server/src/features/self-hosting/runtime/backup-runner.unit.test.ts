@@ -11,7 +11,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
+import { readOperations } from "./diagnostics-runtime";
 
 const runner = fileURLToPath(
   new URL(
@@ -181,6 +183,47 @@ it(
       oldBackupId(2),
       backupId,
     ]);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  "completes a backup when an old backup cannot be removed, and reports it",
+  async () => {
+    const app = await createInstallation();
+    for (const day of [1, 2, 3]) await app.addBackup(oldBackupId(day));
+    // The runner can remove a file here, but not a folder.
+    const blockedCopy = path.join(app.copies, copyName(oldBackupId(1)));
+    await rm(blockedCopy);
+    await mkdir(blockedCopy);
+
+    const { stdout } = await app.run("backup-before-migrate");
+
+    const first = await app.readLastBackup();
+    expect(first.reason).toBe("before-migration");
+    expect(stdout).toContain("Could not remove old backups");
+    // The other old backup is removed, and the next cleanup finds this one again.
+    expect(await app.list(app.backups)).toEqual([
+      oldBackupId(1),
+      oldBackupId(3),
+      first.backupId,
+    ]);
+    const { failures } = await Effect.runPromise(readOperations(app.state));
+    expect(failures).toMatchObject([
+      { operation: "backup-cleanup.json.failed", error: expect.any(String) },
+    ]);
+
+    await rm(blockedCopy, { recursive: true });
+    await app.run("backup");
+
+    const second = await app.readLastBackup();
+    expect(await app.list(app.backups)).toEqual([
+      first.backupId,
+      second.backupId,
+    ]);
+    expect(
+      (await Effect.runPromise(readOperations(app.state))).failures,
+    ).toEqual([]);
   },
   TEST_TIMEOUT_MS,
 );

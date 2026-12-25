@@ -79,7 +79,7 @@ function readJsonFile(filePath: string): Effect.Effect<unknown, unknown> {
   });
 }
 
-function readOperations(stateRoot: string) {
+export function readOperations(stateRoot: string) {
   return Effect.gen(function* () {
     const operationsDirectory = path.join(stateRoot, "operations");
     const [lastBackup, lastUpdate, lastRestore, entries] = yield* Effect.all(
