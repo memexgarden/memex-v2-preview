@@ -93,7 +93,7 @@ export function retryYoutubeScreenshotEffect({
       image.setImageSrc(
         `data:${screenshot.mimeType};base64,${screenshot.base64}`,
       );
-      const upload = yield* Effect.tryPromise({
+      yield* Effect.tryPromise({
         try: () =>
           deps.bgModules.imageSupport.uploadImage({
             id: imageId,
@@ -108,9 +108,6 @@ export function retryYoutubeScreenshotEffect({
           }),
         catch: (error) => error,
       });
-      if (!upload.success) {
-        return yield* Effect.fail(new Error("The image was not saved."));
-      }
       image.setImageLoadFailed(false);
     }).pipe(
       Effect.tapCause((cause) =>
