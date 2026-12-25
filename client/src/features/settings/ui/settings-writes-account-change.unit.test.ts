@@ -444,8 +444,8 @@ it("shows and reports a failed removal of the OpenRouter key one time", async ()
   reply.reject(new Error("The key could not be removed"));
   await removal;
 
-  expect(page.logic.state.aiRuntimeError).toContain(
-    "The key could not be removed",
+  expect(page.logic.state.aiRuntimeError).toBe(
+    "Could not remove the OpenRouter key. Try again.",
   );
   expect(page.failures).toEqual(["settings-openrouter-key-removal-failed"]);
 
