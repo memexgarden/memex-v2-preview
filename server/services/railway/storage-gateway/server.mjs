@@ -1,10 +1,14 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { once } from "node:events";
 import { createServer } from "node:http";
 import path from "node:path";
 import process from "node:process";
-import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import { BUCKETS, imageProcessingError, VALID_KEY } from "./config.mjs";
+import { attemptSync } from "./effects.mjs";
 import { errors, GatewayError } from "./errors.mjs";
 import { ImageRenderLogic } from "./image-render-logic.mjs";
 import { ImageRenderService } from "./image-render-service.mjs";
@@ -13,6 +17,7 @@ import { StorageQuotaLogic } from "./storage-quota-logic.mjs";
 import { StorageQuotaService } from "./storage-quota-service.mjs";
 import { createObjectStore } from "./object-store.mjs";
 import { readJson, readUpload, sendJson } from "./request.mjs";
+import { sendObject, sendRenderedImage } from "./responses.mjs";
 import { verifySignedToken } from "./tokens.mjs";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
 
@@ -24,9 +29,10 @@ import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.
 // `/api/v1/storage/render/image/...`.
 
 const prefix = "/api/v1/storage";
+// The launcher's watchdog kills a service 10 seconds after its stop signal,
+// the shortest time of all ways to run this service.
+const SHUTDOWN_TIMEOUT_MS = 9_000;
 const hash = (value) => createHash("sha256").update(value).digest();
-
-import { BUCKETS, imageProcessingError, VALID_KEY } from "./config.mjs";
 
 function parseIntegerParam(searchParams, name) {
   const raw = searchParams.get(name);
@@ -55,87 +61,6 @@ function parseTransform(searchParams) {
   if (quality !== undefined) transform.quality = quality;
   if (format !== undefined) transform.format = format;
   return transform;
-}
-
-async function sendRenderedImage({ method, res, head, response }) {
-  if (response.status === 304) {
-    const headers = {
-      "cache-control": head.CacheControl ?? "no-cache",
-    };
-    for (const header of ["etag", "vary", "last-modified"]) {
-      const value = response.headers.get(header);
-      if (value) headers[header] = value;
-    }
-    if (!headers.etag && head.ETag) headers.etag = head.ETag;
-    if (!headers["last-modified"] && head.LastModified) {
-      headers["last-modified"] = head.LastModified.toUTCString();
-    }
-    await response.body?.cancel().catch(() => {});
-    res.writeHead(304, headers).end();
-    return;
-  }
-  if (!response.ok) {
-    const rawText = (await response.text().catch(() => "")).trim();
-    let message = rawText;
-    try {
-      const parsed = JSON.parse(rawText);
-      if (typeof parsed?.error === "string" && parsed.error.trim()) {
-        message = parsed.error.trim();
-      } else if (typeof parsed?.message === "string" && parsed.message.trim()) {
-        message = parsed.message.trim();
-      }
-    } catch {
-      // Keep raw text when the worker did not return JSON.
-    }
-    throw imageProcessingError(
-      response.status >= 500 ? 500 : 400,
-      response.status,
-      message,
-    );
-  }
-  const headers = {
-    "cache-control": head.CacheControl ?? "no-cache",
-    ...(head.ETag ? { etag: head.ETag } : {}),
-    ...(head.LastModified
-      ? { "last-modified": head.LastModified.toUTCString() }
-      : {}),
-  };
-  for (const header of [
-    "content-type",
-    "content-length",
-    "etag",
-    "vary",
-    "last-modified",
-  ]) {
-    const value = response.headers.get(header);
-    if (value) headers[header] = value;
-  }
-  await sendObjectResponse(res, {
-    status: 200,
-    headers,
-    openBody:
-      method === "HEAD" || !response.body
-        ? undefined
-        : () => Readable.fromWeb(response.body),
-    discardBody: () => response.body?.cancel().catch(() => {}),
-  });
-}
-
-async function sendObjectResponse(res, result) {
-  res.writeHead(result.status, result.headers);
-  if (!result.openBody) {
-    if (result.discardBody) await result.discardBody();
-    res.end();
-    return;
-  }
-  const body = result.openBody();
-  body.on("error", () => res.destroy());
-  if (result.destroyBodyOnClose) {
-    res.on("close", () => {
-      if (!res.writableFinished) body.destroy();
-    });
-  }
-  body.pipe(res);
 }
 
 export function createStorageGatewayHandler(env = process.env) {
@@ -232,20 +157,70 @@ export function createStorageGatewayHandler(env = process.env) {
     return { bucket, name: decodeObjectName(rest.slice(slash + 1)) };
   }
 
-  async function sendObject(req, res, bucket, name, url) {
-    const object = await logic.readObject({
-      bucket,
-      name,
-      isHead: req.method === "HEAD",
-      ifNoneMatch: req.headers["if-none-match"],
-      ifModifiedSince: req.headers["if-modified-since"],
-      range: req.headers.range,
-      download: url.searchParams.get("download"),
-    });
-    await sendObjectResponse(res, object);
+  function readSignInput({ expiresIn, transform }) {
+    if (!Number.isInteger(expiresIn) || expiresIn < 1) {
+      throw errors.invalidRequest("body/expiresIn must be an integer >= 1");
+    }
+    if (transform) {
+      throw errors.invalidRequest(
+        "Signed URLs with image transformations are not supported",
+      );
+    }
+    return expiresIn;
   }
 
-  async function handle(req, res, url) {
+  function readMoveInput(body, canAccess) {
+    const sourceBucket = String(body.bucketId ?? "");
+    const destinationBucket = String(body.destinationBucket ?? sourceBucket);
+    if (!canAccess(sourceBucket) || !canAccess(destinationBucket))
+      throw errors.noSuchKey();
+    resolveBucket(sourceBucket);
+    resolveBucket(destinationBucket);
+    const sourceName = validateObjectName(String(body.sourceKey ?? ""));
+    const destinationName = validateObjectName(
+      String(body.destinationKey ?? ""),
+    );
+    return {
+      source: { bucket: sourceBucket, name: sourceName },
+      destination: { bucket: destinationBucket, name: destinationName },
+    };
+  }
+
+  function readNames({ prefixes }) {
+    if (!Array.isArray(prefixes) || prefixes.length === 0) {
+      throw errors.invalidRequest(
+        "body/prefixes must NOT have fewer than 1 items",
+      );
+    }
+    return prefixes.map((value) =>
+      attemptSync(() => validateObjectName(String(value))),
+    );
+  }
+
+  const sendStoredObject = (req, res, { bucket, name, url }) =>
+    logic
+      .readObject({
+        bucket,
+        name,
+        isHead: req.method === "HEAD",
+        ifNoneMatch: req.headers["if-none-match"],
+        ifModifiedSince: req.headers["if-modified-since"],
+        range: req.headers.range,
+        download: url.searchParams.get("download"),
+      })
+      .pipe(Effect.flatMap((object) => sendObject(res, object)));
+
+  /**
+   * Checks the address and the access of a request, and returns the work that
+   * answers it. A read stops when the client leaves. A write does not.
+   */
+  function route(req, res) {
+    const url = new URL(req.url ?? "/", "http://storage.invalid");
+    if (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) {
+      return Effect.sync(() => res.writeHead(404).end());
+    }
+    const answer = (createBody) =>
+      Effect.map((value) => sendJson(res, 200, createBody(value)));
     const method = req.method ?? "GET";
     const pathname = url.pathname.slice(prefix.length) || "/";
     const isRead = method === "GET" || method === "HEAD";
@@ -258,50 +233,36 @@ export function createStorageGatewayHandler(env = process.env) {
     let match;
 
     if (pathname === "/status" && isRead) {
-      res.writeHead(200).end();
-      return;
+      return Effect.sync(() => res.writeHead(200).end());
     }
 
     if (pathname === "/bucket" && method === "GET") {
-      sendJson(
-        res,
-        200,
-        caller
-          ? [...BUCKETS]
-              .filter(([id]) => canAccess(id))
-              .map(([id, config]) => ({
-                id,
-                name: id,
-                public: config.public,
-              }))
-          : [],
-      );
-      return;
+      const buckets = caller
+        ? [...BUCKETS]
+            .filter(([id]) => canAccess(id))
+            .map(([id, config]) => ({
+              id,
+              name: id,
+              public: config.public,
+            }))
+        : [];
+      return Effect.sync(() => sendJson(res, 200, buckets));
     }
 
     if ((match = /^\/object\/sign\/(.+)$/.exec(pathname))) {
-      const { bucket, name } = splitBucketPath(match[1]);
+      const path = match[1];
+      const { bucket, name } = splitBucketPath(path);
       resolveBucket(bucket);
       if (method === "POST") {
         if (!canAccess(bucket)) throw errors.noSuchKey();
-        const { expiresIn, transform } = await readJson(req);
-        if (!Number.isInteger(expiresIn) || expiresIn < 1) {
-          throw errors.invalidRequest("body/expiresIn must be an integer >= 1");
-        }
-        if (transform) {
-          throw errors.invalidRequest(
-            "Signed URLs with image transformations are not supported",
-          );
-        }
-        const token = await logic.signDownload({
-          bucket,
-          name,
-          expiresIn,
-        });
-        sendJson(res, 200, {
-          signedURL: `/object/sign/${match[1]}?token=${token}`,
-        });
-        return;
+        return readJson(req, readSignInput).pipe(
+          Effect.flatMap((expiresIn) =>
+            logic.signDownload({ bucket, name, expiresIn }),
+          ),
+          answer((token) => ({
+            signedURL: `/object/sign/${path}?token=${token}`,
+          })),
+        );
       }
       if (isRead) {
         verifySignedToken(
@@ -311,18 +272,17 @@ export function createStorageGatewayHandler(env = process.env) {
           name,
           "download",
         );
-        await sendObject(req, res, bucket, name, url);
-        return;
+        return sendStoredObject(req, res, { bucket, name, url });
       }
     }
 
     if (readOnly && !isRead) {
-      res.writeHead(405).end();
-      return;
+      return Effect.sync(() => res.writeHead(405).end());
     }
 
     if ((match = /^\/object\/upload\/sign\/(.+)$/.exec(pathname))) {
-      const { bucket, name } = splitBucketPath(match[1]);
+      const path = match[1];
+      const { bucket, name } = splitBucketPath(path);
       resolveBucket(bucket);
       if (method === "POST") {
         if (!canAccess(bucket)) {
@@ -331,12 +291,12 @@ export function createStorageGatewayHandler(env = process.env) {
           );
         }
         const upsert = req.headers["x-upsert"] === "true";
-        const token = await logic.signUpload({ bucket, name, upsert });
-        sendJson(res, 200, {
-          url: `/object/upload/sign/${match[1]}?token=${token}`,
-          token,
-        });
-        return;
+        return logic.signUpload({ bucket, name, upsert }).pipe(
+          answer((token) => ({
+            url: `/object/upload/sign/${path}?token=${token}`,
+            token,
+          })),
+        );
       }
       if (method === "PUT") {
         const payload = verifySignedToken(
@@ -346,14 +306,18 @@ export function createStorageGatewayHandler(env = process.env) {
           name,
           "upload",
         );
-        await logic.putObject({
-          bucket,
-          name,
-          upsert: payload.upsert === true,
-          upload: await readUpload(req, { bucket, name }),
-        });
-        sendJson(res, 200, { Key: `${bucket}/${name}` });
-        return;
+        return readUpload(req, { bucket, name }).pipe(
+          Effect.flatMap((upload) =>
+            logic.putObject({
+              bucket,
+              name,
+              upsert: payload.upsert === true,
+              upload,
+            }),
+          ),
+          answer(() => ({ Key: `${bucket}/${name}` })),
+          Effect.uninterruptible,
+        );
       }
     }
 
@@ -370,84 +334,54 @@ export function createStorageGatewayHandler(env = process.env) {
           ? errors.noSuchBucket()
           : errors.noSuchKey();
       }
-      const { head, response } = await logic.renderImage({
-        bucket,
-        name,
-        accept:
-          typeof req.headers.accept === "string"
-            ? req.headers.accept
-            : undefined,
-        ifNoneMatch:
-          typeof req.headers["if-none-match"] === "string"
-            ? req.headers["if-none-match"]
-            : undefined,
-        readTransform: () => parseTransform(url.searchParams),
-        createSignal: () => {
-          const controller = new AbortController();
-          res.on("close", () => {
-            if (!res.writableFinished) controller.abort();
-          });
-          return controller.signal;
-        },
-      });
-      await sendRenderedImage({ method, res, head, response });
-      return;
+      return logic
+        .renderImage({
+          bucket,
+          name,
+          accept:
+            typeof req.headers.accept === "string"
+              ? req.headers.accept
+              : undefined,
+          ifNoneMatch:
+            typeof req.headers["if-none-match"] === "string"
+              ? req.headers["if-none-match"]
+              : undefined,
+          readTransform: () => parseTransform(url.searchParams),
+        })
+        .pipe(
+          Effect.flatMap(({ head, response }) =>
+            sendRenderedImage({ method, res, head, response }),
+          ),
+        );
     }
 
     if ((match = /^\/object\/public\/(.+)$/.exec(pathname)) && isRead) {
       const { bucket, name } = splitBucketPath(match[1]);
       if (!resolveBucket(bucket).public) throw errors.noSuchBucket();
-      await sendObject(req, res, bucket, name, url);
-      return;
+      return sendStoredObject(req, res, { bucket, name, url });
     }
 
     if (pathname === "/object/move" && method === "POST") {
       if (!service) throw errors.noSuchKey();
-      const body = await readJson(req);
-      const sourceBucket = String(body.bucketId ?? "");
-      const destinationBucket = String(body.destinationBucket ?? sourceBucket);
-      if (!canAccess(sourceBucket) || !canAccess(destinationBucket))
-        throw errors.noSuchKey();
-      resolveBucket(sourceBucket);
-      resolveBucket(destinationBucket);
-      const sourceName = validateObjectName(String(body.sourceKey ?? ""));
-      const destinationName = validateObjectName(
-        String(body.destinationKey ?? ""),
+      return readJson(req, (body) => readMoveInput(body, canAccess)).pipe(
+        Effect.flatMap((input) => logic.moveObject(input)),
+        answer(() => ({ message: "Successfully moved" })),
+        Effect.uninterruptible,
       );
-      await logic.moveObject({
-        source: { bucket: sourceBucket, name: sourceName },
-        destination: {
-          bucket: destinationBucket,
-          name: destinationName,
-        },
-      });
-      sendJson(res, 200, { message: "Successfully moved" });
-      return;
     }
 
     if ((match = /^\/object\/([^/]+)$/.exec(pathname)) && method === "DELETE") {
       const bucket = match[1];
       resolveBucket(bucket);
-      const { prefixes } = await readJson(req);
-      if (!Array.isArray(prefixes) || prefixes.length === 0) {
-        throw errors.invalidRequest(
-          "body/prefixes must NOT have fewer than 1 items",
-        );
-      }
-      if (!canAccess(bucket)) {
-        sendJson(res, 200, []);
-        return;
-      }
-      function* names() {
-        for (const prefixValue of prefixes)
-          yield validateObjectName(String(prefixValue));
-      }
-      const deleted = await logic.deleteObjects({
-        bucket,
-        names: names(),
-      });
-      sendJson(res, 200, deleted);
-      return;
+      return readJson(req, readNames).pipe(
+        Effect.flatMap((names) =>
+          canAccess(bucket)
+            ? logic.deleteObjects({ bucket, names })
+            : Effect.succeed([]),
+        ),
+        answer((deleted) => deleted),
+        Effect.uninterruptible,
+      );
     }
 
     if ((match = /^\/object\/(?:authenticated\/)?(.+)$/.exec(pathname))) {
@@ -456,8 +390,7 @@ export function createStorageGatewayHandler(env = process.env) {
       const config = resolveBucket(bucket);
       if (isRead) {
         if (!config.public && !canAccess(bucket)) throw errors.noSuchKey();
-        await sendObject(req, res, bucket, name, url);
-        return;
+        return sendStoredObject(req, res, { bucket, name, url });
       }
       if (!isAuthenticatedPath && (method === "POST" || method === "PUT")) {
         if (!canAccess(bucket)) {
@@ -465,7 +398,7 @@ export function createStorageGatewayHandler(env = process.env) {
             "new row violates row-level security policy",
           );
         }
-        await logic.putObject({
+        const target = {
           bucket,
           name,
           owner: req.headers["x-memex-storage-owner"],
@@ -473,26 +406,28 @@ export function createStorageGatewayHandler(env = process.env) {
             ? decodeObjectName(req.headers["x-memex-storage-source"])
             : undefined,
           upsert: method === "PUT" || req.headers["x-upsert"] === "true",
-          upload: await readUpload(req, { bucket, name }),
-        });
-        sendJson(res, 200, {
-          Id: randomUUID(),
-          Key: `${bucket}/${name}`,
-        });
-        return;
+        };
+        return readUpload(req, { bucket, name }).pipe(
+          Effect.flatMap((upload) => logic.putObject({ ...target, upload })),
+          answer(() => ({ Id: randomUUID(), Key: `${bucket}/${name}` })),
+          Effect.uninterruptible,
+        );
       }
       if (!isAuthenticatedPath && method === "DELETE") {
         if (!canAccess(bucket)) throw errors.noSuchKey();
-        await logic.deleteObject({ bucket, name });
-        sendJson(res, 200, { message: "Successfully deleted" });
-        return;
+        return logic.deleteObject({ bucket, name }).pipe(
+          answer(() => ({ message: "Successfully deleted" })),
+          Effect.uninterruptible,
+        );
       }
     }
 
     throw errors.routeNotFound(method, pathname);
   }
 
-  return function handleStorageGatewayRequest(req, res) {
+  const running = new Set();
+
+  function handleStorageGatewayRequest(req, res) {
     if (req.url === "/healthz" && req.method === "GET") {
       res.writeHead(200).end("ok");
       return;
@@ -506,37 +441,58 @@ export function createStorageGatewayHandler(env = process.env) {
       return;
     }
 
-    const url = new URL(req.url ?? "/", "http://storage.invalid");
-    if (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) {
-      res.writeHead(404).end();
-      return;
-    }
+    const client = new AbortController();
+    const onClose = () => {
+      if (!res.writableFinished) client.abort();
+    };
+    // The core loads this handler with the first request. The client of that
+    // request can already have left.
+    if (res.destroyed) onClose();
+    else res.once("close", onClose);
 
-    handle(req, res, url).catch((error) => {
-      if (res.headersSent) {
-        res.destroy();
-        return;
-      }
-      if (error instanceof GatewayError) {
-        if (error.body.code === "EntityTooLarge" && !req.readableEnded) {
-          res.setHeader("connection", "close");
-        }
-        sendJson(res, error.httpStatus, error.body);
-        return;
-      }
-      console.error("[storage-gateway] request failed:", error);
-      sendJson(res, 500, {
-        statusCode: "500",
-        error: "Internal",
-        message: "Internal server error",
-        code: "InternalError",
-      });
+    const request = Effect.runFork(
+      attemptSync(() => route(req, res)).pipe(Effect.flatten, Effect.scoped),
+      { signal: client.signal },
+    );
+    running.add(request);
+    request.addObserver((exit) => {
+      running.delete(request);
+      if (Exit.isFailure(exit)) answerFailure({ req, res, cause: exit.cause });
     });
-  };
+  }
+
+  // A write goes on after its client left, so a closed server can still have
+  // work that must finish before the process ends.
+  handleStorageGatewayRequest.drain = Effect.gen(function* () {
+    while (running.size > 0) yield* Fiber.awaitAll([...running]);
+  });
+  return handleStorageGatewayRequest;
 }
 
-export function createStorageGatewayServer(env = process.env) {
-  const server = createServer(createStorageGatewayHandler(env));
+function answerFailure({ req, res, cause }) {
+  if (Cause.hasInterruptsOnly(cause) || res.headersSent) {
+    res.destroy();
+    return;
+  }
+  const error = Cause.squash(cause);
+  if (error instanceof GatewayError) {
+    if (error.body.code === "EntityTooLarge" && !req.readableEnded) {
+      res.setHeader("connection", "close");
+    }
+    sendJson(res, error.httpStatus, error.body);
+    return;
+  }
+  console.error("[storage-gateway] request failed:", error);
+  sendJson(res, 500, {
+    statusCode: "500",
+    error: "Internal",
+    message: "Internal server error",
+    code: "InternalError",
+  });
+}
+
+function createGatewayServer(handler) {
+  const server = createServer(handler);
   // Keep headersTimeout strictly above keepAliveTimeout and bound
   // requestTimeout so large uploads are not cut short.
   server.keepAliveTimeout = 60_000;
@@ -544,6 +500,24 @@ export function createStorageGatewayServer(env = process.env) {
   server.requestTimeout = 130_000;
   return server;
 }
+
+export function createStorageGatewayServer(env = process.env) {
+  return createGatewayServer(createStorageGatewayHandler(env));
+}
+
+/** Takes no new requests and waits for the accepted ones. */
+const stopServer = ({ server, handler }) => {
+  const closed = Effect.callback((resume) => {
+    server.close(() => resume(Effect.void));
+  });
+  // A connection that is busy now stays open for its next request.
+  const closeIdleConnections = Effect.sync(() =>
+    server.closeIdleConnections(),
+  ).pipe(Effect.delay(100), Effect.forever);
+  return Effect.raceFirst(closed, closeIdleConnections).pipe(
+    Effect.andThen(handler.drain),
+  );
+};
 
 const isEntrypoint =
   process.argv[1] &&
@@ -561,15 +535,28 @@ if (isEntrypoint) {
     );
   });
 
-  const server = createStorageGatewayServer(process.env);
+  const handler = createStorageGatewayHandler(process.env);
+  const server = createGatewayServer(handler);
   let stopping = false;
-  async function shutdown() {
+  function shutdown() {
     if (stopping) return;
     stopping = true;
-    const closed = once(server, "close");
-    server.close();
-    await closed;
-    process.exit(0);
+    Effect.runFork(
+      stopServer({ server, handler }).pipe(
+        Effect.as(0),
+        Effect.timeoutOrElse({
+          duration: SHUTDOWN_TIMEOUT_MS,
+          orElse: () =>
+            Effect.sync(() => {
+              console.error(
+                "[storage-gateway] stopped before all accepted requests finished",
+              );
+              return 1;
+            }),
+        }),
+        Effect.tap((code) => Effect.sync(() => process.exit(code))),
+      ),
+    );
   }
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);

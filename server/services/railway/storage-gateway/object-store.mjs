@@ -1,5 +1,11 @@
+import * as Effect from "effect/Effect";
+import { attempt, attemptSync } from "./effects.mjs";
 import { errors } from "./errors.mjs";
 
+const READ_TIMEOUT_MS = 30_000;
+// Keep an interrupted mutation bounded well below the reservation's
+// reconciliation window, including the copy and delete phases of a move.
+const MUTATION_TIMEOUT_MS = 90_000;
 const RENDER_SOURCE_URL_TTL_SECONDS = 600;
 // Objects keep the type the uploader declared and are served on the app
 // origin, so only inert media types render inline. The hosted edge router
@@ -46,87 +52,136 @@ function isS3NotFound(error) {
   );
 }
 
+function describeObject(object, { name, download }) {
+  const headers = {
+    "content-type": object.ContentType ?? "application/octet-stream",
+    "cache-control": object.CacheControl ?? "no-cache",
+    "accept-ranges": "bytes",
+    ...(object.ContentLength !== undefined
+      ? { "content-length": String(object.ContentLength) }
+      : {}),
+    ...(object.ETag ? { etag: object.ETag } : {}),
+    ...(object.LastModified
+      ? { "last-modified": object.LastModified.toUTCString() }
+      : {}),
+    ...(object.ContentRange ? { "content-range": object.ContentRange } : {}),
+  };
+  if (download !== null) {
+    const filename = download || name.split("/").at(-1);
+    headers["content-disposition"] =
+      `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`;
+  }
+  const mimeType = headers["content-type"].split(";")[0].trim().toLowerCase();
+  headers["content-security-policy"] = ASSET_CONTENT_SECURITY_POLICY;
+  headers["x-content-type-options"] = "nosniff";
+  // The declared type stays: internal readers take it from the response.
+  if (!INLINE_ASSET_MIME_TYPE.test(mimeType)) {
+    headers["content-disposition"] ??= "attachment";
+  }
+  return headers;
+}
+
 // Memex objects in one S3 bucket, each Memex bucket a key prefix in it.
 export function createObjectStore(env) {
   const s3Config = readS3Config(env);
   // The S3 SDK loads with the first object request, not with the gateway:
   // the bucket list and status routes never reach S3.
   let clientPromise = null;
-  const loadS3 = () =>
-    (clientPromise ??= import("@aws-sdk/client-s3").then((sdk) => ({
-      sdk,
-      s3: new sdk.S3Client({
-        ...(s3Config.endpoint ? { endpoint: s3Config.endpoint } : {}),
-        region: s3Config.region,
-        forcePathStyle: s3Config.forcePathStyle,
-        credentials: {
-          accessKeyId: s3Config.accessKeyId,
-          secretAccessKey: s3Config.secretAccessKey,
-        },
-        // Many S3-compatible stores reject the SDK's default trailing checksums.
-        requestChecksumCalculation: "WHEN_REQUIRED",
-        responseChecksumValidation: "WHEN_REQUIRED",
-      }),
-    })));
+  const loadS3 = attempt(
+    () =>
+      (clientPromise ??= import("@aws-sdk/client-s3").then((sdk) => ({
+        sdk,
+        s3: new sdk.S3Client({
+          ...(s3Config.endpoint ? { endpoint: s3Config.endpoint } : {}),
+          region: s3Config.region,
+          forcePathStyle: s3Config.forcePathStyle,
+          credentials: {
+            accessKeyId: s3Config.accessKeyId,
+            secretAccessKey: s3Config.secretAccessKey,
+          },
+          // Many S3-compatible stores reject the SDK's default trailing checksums.
+          requestChecksumCalculation: "WHEN_REQUIRED",
+          responseChecksumValidation: "WHEN_REQUIRED",
+        }),
+      }))),
+  );
   const s3Bucket = s3Config.bucket;
   const objectKey = (bucket, name) => `${bucket}/${name}`;
-  // Keep an interrupted mutation bounded well below the reservation's
-  // reconciliation window, including the copy and delete phases of a move.
-  const mutationOptions = () => ({ abortSignal: AbortSignal.timeout(90_000) });
 
-  async function* listObjectSizes(prefix) {
-    const { sdk, s3 } = await loadS3();
-    for await (const page of sdk.paginateListObjectsV2(
-      { client: s3 },
-      { Bucket: s3Bucket, Prefix: prefix },
-    )) {
-      for (const object of page.Contents ?? []) {
-        if (
-          !object.Key?.startsWith(prefix) ||
-          !Number.isSafeInteger(object.Size)
-        ) {
-          throw new Error("Invalid storage inventory");
-        }
-        yield { key: object.Key, size: object.Size };
-      }
+  /** One request whose answer has no body that a caller reads later. */
+  const send = (createCommand, { timeoutMs, signal: owner }) =>
+    Effect.flatMap(loadS3, ({ sdk, s3 }) =>
+      attempt((signal) =>
+        s3.send(createCommand(sdk), {
+          abortSignal: AbortSignal.any([
+            signal,
+            AbortSignal.timeout(timeoutMs),
+            ...(owner ? [owner] : []),
+          ]),
+        }),
+      ),
+    );
+
+  /** One page of the sizes under a prefix, and the token of the next page. */
+  const listObjectSizes = Effect.fnUntraced(function* (prefix, pageToken) {
+    const page = yield* send(
+      (sdk) =>
+        new sdk.ListObjectsV2Command({
+          Bucket: s3Bucket,
+          Prefix: prefix,
+          ContinuationToken: pageToken,
+        }),
+      { timeoutMs: READ_TIMEOUT_MS },
+    );
+    const objects = page.Contents ?? [];
+    if (
+      objects.some(
+        (object) =>
+          !object.Key?.startsWith(prefix) || !Number.isSafeInteger(object.Size),
+      )
+    ) {
+      return yield* Effect.fail(new Error("Invalid storage inventory"));
     }
-  }
+    return {
+      items: objects.map(({ Key: key, Size: size }) => ({ key, size })),
+      nextPageToken: page.NextContinuationToken,
+    };
+  });
 
-  async function headObject(bucket, name) {
-    const { sdk, s3 } = await loadS3();
-    try {
-      return await s3.send(
+  const headObject = (bucket, name) =>
+    send(
+      (sdk) =>
         new sdk.HeadObjectCommand({
           Bucket: s3Bucket,
           Key: objectKey(bucket, name),
         }),
-        { abortSignal: AbortSignal.timeout(30_000) },
-      );
-    } catch (error) {
-      if (isS3NotFound(error)) return null;
-      throw error;
-    }
-  }
-
-  async function signRenderSourceUrl(bucket, name) {
-    const [{ sdk, s3 }, { getSignedUrl }] = await Promise.all([
-      loadS3(),
-      import("@aws-sdk/s3-request-presigner"),
-    ]);
-    return getSignedUrl(
-      s3,
-      new sdk.GetObjectCommand({
-        Bucket: s3Bucket,
-        Key: objectKey(bucket, name),
-      }),
-      { expiresIn: RENDER_SOURCE_URL_TTL_SECONDS },
+      { timeoutMs: READ_TIMEOUT_MS },
+    ).pipe(
+      Effect.catch((error) =>
+        isS3NotFound(error) ? Effect.succeed(null) : Effect.fail(error),
+      ),
     );
-  }
 
-  async function putObject(bucket, name, upsert, upload) {
-    const { sdk, s3 } = await loadS3();
-    try {
-      await s3.send(
+  const signRenderSourceUrl = Effect.fnUntraced(function* (bucket, name) {
+    const { sdk, s3 } = yield* loadS3;
+    const { getSignedUrl } = yield* attempt(
+      () => import("@aws-sdk/s3-request-presigner"),
+    );
+    return yield* attempt(() =>
+      getSignedUrl(
+        s3,
+        new sdk.GetObjectCommand({
+          Bucket: s3Bucket,
+          Key: objectKey(bucket, name),
+        }),
+        { expiresIn: RENDER_SOURCE_URL_TTL_SECONDS },
+      ),
+    );
+  });
+
+  const putObject = (bucket, name, upsert, upload) =>
+    send(
+      (sdk) =>
         new sdk.PutObjectCommand({
           Bucket: s3Bucket,
           Key: objectKey(bucket, name),
@@ -136,15 +191,15 @@ export function createObjectStore(env) {
           CacheControl: upload.cacheControl,
           ...(upsert ? {} : { IfNoneMatch: "*" }),
         }),
-        mutationOptions(),
-      );
-    } catch (error) {
-      if (!upsert && s3Status(error) === 412) throw errors.duplicate();
-      throw error;
-    }
-  }
+      { timeoutMs: MUTATION_TIMEOUT_MS, signal: upload.incomplete },
+    ).pipe(
+      Effect.mapError((error) =>
+        !upsert && s3Status(error) === 412 ? errors.duplicate() : error,
+      ),
+    );
 
-  async function readObject({
+  /** The object of a scope. Its body and its connection close with the scope. */
+  const readObject = Effect.fnUntraced(function* ({
     bucket,
     name,
     isHead,
@@ -161,84 +216,69 @@ export function createObjectStore(env) {
         ? { IfModifiedSince: new Date(ifModifiedSince) }
         : {}),
     };
-    const { sdk, s3 } = await loadS3();
-    let object;
-    try {
-      object = await s3.send(
+    const { sdk, s3 } = yield* loadS3;
+    const released = yield* Effect.abortSignal;
+    const opened = yield* attempt(() =>
+      s3.send(
         isHead
           ? new sdk.HeadObjectCommand(input)
           : new sdk.GetObjectCommand({
               ...input,
               ...(range ? { Range: range } : {}),
             }),
-      );
-    } catch (error) {
-      if (s3Status(error) === 304) {
-        return { status: 304 };
-      }
-      if (isS3NotFound(error)) throw errors.noSuchKey();
-      if (s3Status(error) === 416) throw errors.invalidRange();
-      throw error;
-    }
-    const headers = {
-      "content-type": object.ContentType ?? "application/octet-stream",
-      "cache-control": object.CacheControl ?? "no-cache",
-      "accept-ranges": "bytes",
-      ...(object.ContentLength !== undefined
-        ? { "content-length": String(object.ContentLength) }
-        : {}),
-      ...(object.ETag ? { etag: object.ETag } : {}),
-      ...(object.LastModified
-        ? { "last-modified": object.LastModified.toUTCString() }
-        : {}),
-      ...(object.ContentRange ? { "content-range": object.ContentRange } : {}),
-    };
-    if (download !== null) {
-      const filename = download || name.split("/").at(-1);
-      headers["content-disposition"] =
-        `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`;
-    }
-    const mimeType = headers["content-type"].split(";")[0].trim().toLowerCase();
-    headers["content-security-policy"] = ASSET_CONTENT_SECURITY_POLICY;
-    headers["x-content-type-options"] = "nosniff";
-    // The declared type stays: internal readers take it from the response.
-    if (!INLINE_ASSET_MIME_TYPE.test(mimeType)) {
-      headers["content-disposition"] ??= "attachment";
-    }
+        { abortSignal: released },
+      ),
+    ).pipe(
+      // The limit ends with the headers: a large download can take longer.
+      Effect.timeoutOrElse({
+        duration: READ_TIMEOUT_MS,
+        orElse: () =>
+          Effect.fail(new Error("The object store did not answer in time")),
+      }),
+      Effect.map((object) => ({ object })),
+      Effect.catch((error) => {
+        if (s3Status(error) === 304) return Effect.succeed({ status: 304 });
+        if (isS3NotFound(error)) return Effect.fail(errors.noSuchKey());
+        if (s3Status(error) === 416) return Effect.fail(errors.invalidRange());
+        return Effect.fail(error);
+      }),
+    );
+    if (!opened.object) return opened;
+    const { object } = opened;
     return {
       status: object.ContentRange ? 206 : 200,
-      headers,
-      openBody: !isHead && object.Body ? () => object.Body : undefined,
-      destroyBodyOnClose: true,
+      headers: yield* attemptSync(() =>
+        describeObject(object, { name, download }),
+      ),
+      body: isHead ? undefined : object.Body,
     };
-  }
+  });
 
-  async function deleteObject(bucket, name) {
-    const { sdk, s3 } = await loadS3();
-    await s3.send(
-      new sdk.DeleteObjectCommand({
-        Bucket: s3Bucket,
-        Key: objectKey(bucket, name),
-      }),
-      mutationOptions(),
+  const deleteObject = (bucket, name) =>
+    send(
+      (sdk) =>
+        new sdk.DeleteObjectCommand({
+          Bucket: s3Bucket,
+          Key: objectKey(bucket, name),
+        }),
+      { timeoutMs: MUTATION_TIMEOUT_MS },
     );
-  }
 
-  async function moveObject(source, destination) {
-    const { sdk, s3 } = await loadS3();
-    await s3.send(
-      new sdk.CopyObjectCommand({
-        Bucket: s3Bucket,
-        Key: objectKey(destination.bucket, destination.name),
-        CopySource: `${s3Bucket}/${objectKey(source.bucket, source.name)
-          .split("/")
-          .map(encodeURIComponent)
-          .join("/")}`,
-      }),
-      mutationOptions(),
+  const moveObject = Effect.fnUntraced(function* (source, destination) {
+    yield* send(
+      (sdk) =>
+        new sdk.CopyObjectCommand({
+          Bucket: s3Bucket,
+          Key: objectKey(destination.bucket, destination.name),
+          CopySource: `${s3Bucket}/${objectKey(source.bucket, source.name)
+            .split("/")
+            .map(encodeURIComponent)
+            .join("/")}`,
+        }),
+      { timeoutMs: MUTATION_TIMEOUT_MS },
     );
-    await deleteObject(source.bucket, source.name);
-  }
+    yield* deleteObject(source.bucket, source.name);
+  });
 
   return {
     headObject,

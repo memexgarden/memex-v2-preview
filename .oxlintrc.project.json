@@ -130,6 +130,7 @@
           "server/launcher/state-dirs.mjs",
           "server/launcher/supervisor.mjs",
           "server/launcher/watchdog.mjs",
+          "server/services/railway/storage-gateway/server.mjs",
           "server/src/features/media-transcription/workers/groq-chunk-retry.mjs",
           "server/src/features/media-transcription/workers/hls-segment-download.mjs",
           "server/src/features/media-transcription/workers/hls-streaming-groq.mjs",

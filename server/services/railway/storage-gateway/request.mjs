@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { attempt, attemptSync } from "./effects.mjs";
 import { errors } from "./errors.mjs";
 import { validateUpload } from "./validate-upload.mjs";
 import { classifyUserFile } from "./user-file.mjs";
@@ -5,19 +7,26 @@ import { classifyUserFile } from "./user-file.mjs";
 const FILE_SIZE_LIMIT = 50 * 1024 * 1024;
 const MULTIPART_OVERHEAD_LIMIT = 1024 * 1024;
 
-async function readBody(req, limit) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-    if (size > limit) throw errors.tooLarge();
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
-}
+// Node fails the next read when the client leaves.
+const readBody = Effect.fnUntraced(function* (req, limit) {
+  const iterator = req.iterator({ destroyOnReturn: false });
+  const readChunks = Effect.gen(function* () {
+    const chunks = [];
+    let size = 0;
+    while (true) {
+      const { done, value } = yield* attempt(() => iterator.next());
+      if (done) return Buffer.concat(chunks);
+      size += value.length;
+      if (size > limit) return yield* Effect.fail(errors.tooLarge());
+      chunks.push(value);
+    }
+  });
+  return yield* readChunks.pipe(
+    Effect.ensuring(Effect.ignore(attempt(() => iterator.return()))),
+  );
+});
 
-export async function readJson(req) {
-  const body = await readBody(req, 1024 * 1024);
+function parseJson(body) {
   if (body.length === 0) return {};
   let value;
   try {
@@ -30,6 +39,12 @@ export async function readJson(req) {
   }
   return value;
 }
+
+/** `parse` turns the JSON object of the body into the input of the route. */
+export const readJson = (req, parse) =>
+  Effect.flatMap(readBody(req, 1024 * 1024), (body) =>
+    attemptSync(() => parse(parseJson(body))),
+  );
 
 export function sendJson(res, status, body) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -89,35 +104,51 @@ function parseMultipart(body, contentType) {
   return { fields, file };
 }
 
-export async function readUpload(req, { bucket, name }) {
-  const file = classifyUserFile(bucket, name);
-  const upload = await readUploadBody(req, file != null);
-  if (file) {
-    upload.contentType = await validateUpload(file.kind, upload);
-  }
-  return upload;
+/**
+ * Aborts when the client leaves before it sent the full body. Without it the
+ * store waits for the rest of a stream that never comes.
+ */
+function incompleteSignal(req) {
+  const controller = new AbortController();
+  const stop = () => {
+    if (!req.complete) controller.abort();
+  };
+  if (req.destroyed) stop();
+  else req.once("close", stop);
+  return controller.signal;
 }
 
-async function readUploadBody(req, inspectBytes) {
+export const readUpload = Effect.fnUntraced(function* (req, { bucket, name }) {
+  const file = classifyUserFile(bucket, name);
+  const upload = yield* readUploadBody(req, file != null);
+  if (!file) return upload;
+  return { ...upload, contentType: yield* validateUpload(file.kind, upload) };
+});
+
+function readForm(body, contentType) {
+  const form = parseMultipart(body, contentType);
+  if (!form.file) throw errors.invalidRequest("No file provided");
+  if (form.file.body.length > FILE_SIZE_LIMIT) throw errors.tooLarge();
+  const cacheTime = form.fields.get("cacheControl");
+  return {
+    body: form.file.body,
+    contentLength: form.file.body.length,
+    contentType:
+      form.fields.get("contentType") ||
+      form.file.contentType ||
+      "application/octet-stream",
+    cacheControl: cacheTime ? `max-age=${cacheTime}` : "no-cache",
+  };
+}
+
+const readUploadBody = Effect.fnUntraced(function* (req, inspectBytes) {
   const contentType = req.headers["content-type"] ?? "";
   if (/^multipart\/form-data/i.test(contentType)) {
-    const body = await readBody(
+    const body = yield* readBody(
       req,
       FILE_SIZE_LIMIT + MULTIPART_OVERHEAD_LIMIT,
     );
-    const form = parseMultipart(body, contentType);
-    if (!form.file) throw errors.invalidRequest("No file provided");
-    if (form.file.body.length > FILE_SIZE_LIMIT) throw errors.tooLarge();
-    const cacheTime = form.fields.get("cacheControl");
-    return {
-      body: form.file.body,
-      contentLength: form.file.body.length,
-      contentType:
-        form.fields.get("contentType") ||
-        form.file.contentType ||
-        "application/octet-stream",
-      cacheControl: cacheTime ? `max-age=${cacheTime}` : "no-cache",
-    };
+    return yield* attemptSync(() => readForm(body, contentType));
   }
 
   const declaredLength = Number(req.headers["content-length"]);
@@ -126,16 +157,22 @@ async function readUploadBody(req, inspectBytes) {
     Number.isSafeInteger(declaredLength) &&
     declaredLength >= 0;
   if (hasLength && declaredLength > FILE_SIZE_LIMIT) {
-    throw errors.tooLarge();
+    return yield* Effect.fail(errors.tooLarge());
   }
-  // Keep streaming internal objects. User files must pass inspection before
-  // any bytes reach storage, including requests with a Content-Length.
-  const body =
-    hasLength && !inspectBytes ? req : await readBody(req, FILE_SIZE_LIMIT);
-  return {
-    body,
-    contentLength: body === req ? declaredLength : body.length,
+  const upload = {
     contentType: contentType || "application/octet-stream",
     cacheControl: req.headers["cache-control"] ?? "no-cache",
   };
-}
+  // Keep streaming internal objects. User files must pass inspection before
+  // any bytes reach storage, including requests with a Content-Length.
+  if (hasLength && !inspectBytes) {
+    return {
+      ...upload,
+      body: req,
+      contentLength: declaredLength,
+      incomplete: incompleteSignal(req),
+    };
+  }
+  const body = yield* readBody(req, FILE_SIZE_LIMIT);
+  return { ...upload, body, contentLength: body.length };
+});
