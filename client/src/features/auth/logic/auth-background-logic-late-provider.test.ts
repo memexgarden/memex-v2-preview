@@ -36,7 +36,7 @@ async function requestFromTab42() {
 async function signInWithHeldProfile() {
   const { t, ...tab } = await requestFromTab42();
   const profile = holdProfileRead(t);
-  t.outside.runtimeMessages.send(resultOf(t.first, "google"));
+  t.outside.sendOAuthResult(resultOf(t.first, "google"));
   await profile.reached;
   return { t, ...tab, release: profile.release };
 }
@@ -53,7 +53,7 @@ describe("AuthBackgroundLogic provider sign-ins that end late", TIMEOUT, () => {
     expect(pagesTold(t)).toEqual([]);
     expect(t.logic.state.pendingOAuthProvider).toBe("github");
 
-    t.outside.runtimeMessages.send(resultOf(t.second, "github"));
+    t.outside.sendOAuthResult(resultOf(t.second, "github"));
     expect(await newer).toMatchObject({ result: { isNewUser: false } });
     expect(pagesTold(t)).toHaveLength(1);
     await t.expectAccount(t.second.user.id);
@@ -89,7 +89,7 @@ describe("AuthBackgroundLogic with a slow offscreen page", TIMEOUT, () => {
     const confirmStart = t.outside.hold("runtime.send");
     const reply = requestFromTab(t.logic, 42)("requestOAuth", ["google"]);
     await settle();
-    t.outside.runtimeMessages.send(resultOf(t.first, "google"));
+    t.outside.sendOAuthResult(resultOf(t.first, "google"));
     await t.expectAccount(t.first.user.id);
     confirmStart();
     expect(await reply).toMatchObject({ result: { isNewUser: false } });
@@ -115,7 +115,7 @@ describe("AuthBackgroundLogic with a slow offscreen page", TIMEOUT, () => {
       pendingOAuthTabId: 42,
       pendingOAuthProvider: "github",
     });
-    t.outside.runtimeMessages.send(resultOf(t.first, "github"));
+    t.outside.sendOAuthResult(resultOf(t.first, "github"));
     expect(await newer).toMatchObject({ result: { isNewUser: false } });
     await t.expectAccount(t.first.user.id);
   });
@@ -123,7 +123,7 @@ describe("AuthBackgroundLogic with a slow offscreen page", TIMEOUT, () => {
   it("reports an error that its tab cannot take", async () => {
     const { t, reply } = await requestFromTab42();
     t.outside.failures.set("options.oauthError", new Error("no tab"));
-    t.outside.runtimeMessages.send({
+    t.outside.sendOAuthResult({
       type: "MEMEX_OFFSCREEN_AUTH_ERROR",
       provider: "google",
       error: { message: "closed" },

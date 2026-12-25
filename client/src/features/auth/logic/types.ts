@@ -197,11 +197,13 @@ export interface AuthBackgroundState {
 export type OffscreenAuthResponseMessage =
   | {
       type: "MEMEX_OFFSCREEN_AUTH_RESULT";
+      requestId: string;
       provider: OAuthProviderId;
       credential: AuthSessionPayload;
     }
   | {
       type: "MEMEX_OFFSCREEN_AUTH_ERROR";
+      requestId: string;
       provider: OAuthProviderId;
       error: {
         code?: string | null;

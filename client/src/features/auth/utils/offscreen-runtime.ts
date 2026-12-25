@@ -5,25 +5,13 @@ import type {
 } from "@app/common/features/auth/services/types";
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
 import type { RuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import type { OffscreenAuthResponseMessage } from "../logic/types";
 import { isEmulator } from "@/features/core/utils/env";
 import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
-type ResultMessage = {
-  type: "MEMEX_OFFSCREEN_AUTH_RESULT";
-  provider: OAuthProviderId;
-  credential: AuthSessionPayload;
-};
-type ErrorMessage = {
-  type: "MEMEX_OFFSCREEN_AUTH_ERROR";
-  provider: OAuthProviderId;
-  error: {
-    code?: string | null;
-    message?: string | null;
-  };
-};
 let cancelActiveAuth: (() => void) | null = null;
 function sendToBackground(
   webExtension: WebExtensionServiceInterface,
-  message: ResultMessage | ErrorMessage,
+  message: OffscreenAuthResponseMessage,
   logger: LoggerServiceInterface,
 ): void {
   void webExtension
@@ -35,12 +23,14 @@ function sendToBackground(
     });
 }
 export function startOffscreenAuth({
+  requestId,
   provider,
   scopes,
   webExtension,
   runtimeConfig,
   logger,
 }: {
+  requestId: string;
   provider: OAuthProviderId;
   scopes: string | null;
   webExtension: WebExtensionServiceInterface;
@@ -100,6 +90,7 @@ export function startOffscreenAuth({
         webExtension,
         {
           type: "MEMEX_OFFSCREEN_AUTH_RESULT",
+          requestId,
           provider: data.provider,
           credential: data.credential,
         },
@@ -111,6 +102,7 @@ export function startOffscreenAuth({
       webExtension,
       {
         type: "MEMEX_OFFSCREEN_AUTH_ERROR",
+        requestId,
         provider: data.provider || provider,
         error: data.error,
       },
@@ -135,6 +127,7 @@ export function startOffscreenAuth({
       webExtension,
       {
         type: "MEMEX_OFFSCREEN_AUTH_ERROR",
+        requestId,
         provider,
         error: {
           message: "OAuth timeout - popup may have been blocked",
