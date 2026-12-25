@@ -75,7 +75,7 @@ interface AddTagRelationshipParams {
 export function addTagRelationship(
   ctx: TagAttachContext,
   params: AddTagRelationshipParams,
-): Promise<void> {
+): Promise<{ tagId: string }> {
   const { contentEntityId, tagId, name, url } = params;
   return runBoundaryEffect(
     Effect.gen(function* () {
@@ -83,6 +83,7 @@ export function addTagRelationship(
       if (!tagId) {
         return yield* Effect.fail(new Error("Tag ID is required"));
       }
+      let storedTagId = tagId;
       if (name) {
         const existingTags = yield* request(() =>
           ctx.deps.storage.pageInteractions.getTagEntities([tagId], {
@@ -90,7 +91,9 @@ export function addTagRelationship(
           }),
         );
         if (existingTags.length === 0) {
-          yield* createTag(ctx, { id: tagId, tagName: name });
+          // The account can have the name already, with another ID.
+          const stored = yield* createTag(ctx, { id: tagId, tagName: name });
+          storedTagId = stored.tagId;
         }
       }
       if (!contentEntityId) {
@@ -100,7 +103,7 @@ export function addTagRelationship(
       yield* attachTagToContentEffect(ctx, {
         userId,
         targetId: contentEntityId,
-        tagId,
+        tagId: storedTagId,
         name,
         url:
           url ??
@@ -111,6 +114,7 @@ export function addTagRelationship(
         startSaveIfMissing,
         retryIfTargetNotReady: startSaveIfMissing,
       });
+      return { tagId: storedTagId };
     }),
   );
 }

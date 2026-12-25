@@ -136,7 +136,9 @@ export class ThreadPersistencePlugin extends LogicPlugin<
     return Effect.forEach(
       uniqueReferenceIds,
       (referenceId) =>
-        step(() => this.deps.storage.resolveContentEntityId(referenceId)).pipe(
+        this.deps.storage.resolveContentEntityId(referenceId).pipe(
+          // The storage reports a refused read as a defect. The save handles it.
+          Effect.catchDefect(Effect.fail),
           Effect.map((contentId) => contentId ?? referenceId),
         ),
       { concurrency: "unbounded" },

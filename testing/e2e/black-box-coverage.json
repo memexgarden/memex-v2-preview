@@ -1840,9 +1840,10 @@
           "scenarios": ["testing/e2e/scenarios/sharing/share-view-link.e2e.ts"]
         },
         "keyless-view-access": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
-          "note": "owner switch covered in sharing/keyless-view-access.e2e.ts; the signed-out visit fails on a product bug (stream-search 500 \"User not authenticated\"), case marked fail"
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/sharing/keyless-view-access.e2e.ts"
+          ]
         },
         "claim-invite-link": {
           "status": "covered",

@@ -173,6 +173,7 @@ export function deleteSelectorOfDeletedEmbedPdfAnnotation(params: {
           try: () =>
             context.bgModules.pageInteractions.deleteSelector({
               selectorContentId: selectorId,
+              expectedUserId: userId,
             }),
           catch: (error) => error,
         }),

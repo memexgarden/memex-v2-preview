@@ -198,6 +198,7 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
           try: () =>
             bgModules.pageInteractions.saveContentEntityToUserLibrary({
               contentId,
+              expectedUserId: userId,
             }),
           catch: (error) => error,
         }).pipe(Effect.map((entity) => ({ ...entity, unsaved: false })));

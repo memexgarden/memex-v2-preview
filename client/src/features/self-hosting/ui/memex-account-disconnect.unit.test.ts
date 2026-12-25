@@ -13,11 +13,13 @@ async function setup() {
     .fn()
     .mockResolvedValueOnce({ accessToken: "token-1" })
     .mockReturnValue(session.promise);
-  const disconnectMemexServices = vi.fn(async () => undefined);
+  const disconnectMemexServices = vi.fn(
+    (): Effect.Effect<void, Error> => Effect.void,
+  );
   const plugin = new FeatureSettingsGlobalPlugin({
     services: {
       adminUpdate: {
-        getMemexServices: async () => ACCOUNT,
+        getMemexServices: () => Effect.succeed(ACCOUNT),
         disconnectMemexServices,
       },
       auth: { getCurrentSession },
@@ -50,7 +52,9 @@ it("sends an accepted disconnect after the page stops waiting", async () => {
 
 it("shows the account again when the disconnect fails", async () => {
   const { plugin, session, disconnectMemexServices, account } = await setup();
-  disconnectMemexServices.mockRejectedValueOnce(new Error("offline"));
+  disconnectMemexServices.mockReturnValueOnce(
+    Effect.fail(new Error("offline")),
+  );
   session.resolve({ accessToken: "token-2" });
   await expect(
     Effect.runPromise(plugin.reader.disconnectMemexAccountEffect(ORIGIN)),
