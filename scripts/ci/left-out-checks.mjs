@@ -22,8 +22,6 @@ export const leftOutChecks = {
   "check:ext:watch": WATCHES,
   "check:backend:watch": WATCHES,
   "check:coss": LIVE_REGISTRY,
-  "check:style-guide":
-    "the project has not taken over its generated UI style guide yet",
   "check:vendor": LIVE_REGISTRY,
   "check:template-owned-files": "`template-owned-files.yml` runs it",
 };

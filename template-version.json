@@ -1184,6 +1184,10 @@
     {
       "path": ".agents/core/development/sync-source.md",
       "reason": "Memex keeps its own core instructions; forks inherit them (route B)"
+    },
+    {
+      "path": "docs/agents/ui-style-guide.md",
+      "reason": "Memex uses a different set of UI components from the template."
     }
   ]
 }
