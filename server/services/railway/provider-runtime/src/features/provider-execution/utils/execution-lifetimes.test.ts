@@ -241,8 +241,11 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
       },
     );
     await expect.poll(() => scenario.launches[0].signal?.aborted).toBe(true);
-    // The command can still use its home and workspace.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The clean-up comes next. The command can still use its home and
+    // workspace, so it must wait.
+    await expect.poll(() => scenario.log).toContain("chat final");
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    expect(scenario.log).not.toContain("session released");
     expect(await scenario.openFiles()).toHaveLength(2);
     expect(closed).toBe(false);
 
