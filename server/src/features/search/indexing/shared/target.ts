@@ -1,7 +1,14 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import { attempt } from "../../../core/utils/attempt";
 import type { ContentEntityRow } from "../../../core/utils/content-entity";
 import { fetchWithInFilter } from "./in-filter";
 import type { IndexContentPayload, NormalizedIndexRequest } from "./types";
+
+type IndexingRowStorage = Pick<
+  FunctionHandlerDeps["storage"]["search"],
+  "getIndexingContentEntity"
+>;
 
 export const EMBED_DEBOUNCE_SECONDS = 30;
 
@@ -64,33 +71,19 @@ export function normalizeIndexContentPayload(
   };
 }
 
-export async function fetchIndexingRow(
-  deps: FunctionHandlerDeps,
+/** A request to index can arrive before the save of its content is visible. */
+export function fetchIndexingRow(
+  deps: { storage: { search: IndexingRowStorage } },
   entityId: string,
-): Promise<ContentEntityRow | null> {
-  let row: ContentEntityRow | null | undefined;
-  let fetchError: unknown;
-
-  const maxAttempts = 3;
-  for (let i = 0; i < maxAttempts; i += 1) {
-    try {
-      row = await deps.storage.search.getIndexingContentEntity(entityId);
-      fetchError = undefined;
-    } catch (error) {
-      fetchError = error;
-    }
-    if (row || fetchError || i === maxAttempts - 1) {
-      break;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, 1000 * (i + 1)));
-  }
-
-  if (fetchError) {
-    throw fetchError;
-  }
-
-  return row ?? null;
+): Effect.Effect<ContentEntityRow | null, unknown> {
+  const read = attempt(() =>
+    deps.storage.search.getIndexingContentEntity(entityId),
+  );
+  const readAfter = (seconds: number) =>
+    Effect.flatMap((row: ContentEntityRow | null) =>
+      row ? Effect.succeed(row) : read.pipe(Effect.delay(`${seconds} seconds`)),
+    );
+  return read.pipe(readAfter(1), readAfter(2));
 }
 
 export async function resolveEffectiveUserId(params: {

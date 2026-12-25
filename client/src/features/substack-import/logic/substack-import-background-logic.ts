@@ -63,6 +63,11 @@ function extensionOriginPattern(url: string): string {
   return `${parsed.origin}/*`;
 }
 
+const request = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+const parse = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (error) => error });
+
 export class SubstackImportBackgroundLogic extends LogicWithRPC<
   SubstackImportBackgroundDeps,
   SubstackImportBackgroundState,
@@ -155,17 +160,21 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  private async ensureHostPermission(url: string): Promise<void> {
-    const origin = extensionOriginPattern(url);
-    const hasPermission =
-      await this.deps.browserService.hasHostPermission(origin);
-    if (hasPermission) return;
-
-    const granted =
-      await this.deps.browserService.requestHostPermission(origin);
-    if (!granted) {
-      throw new Error(`Substack import requires access to ${origin}`);
-    }
+  private ensureHostPermission(url: string): Effect.Effect<void, unknown> {
+    const { browserService } = this.deps;
+    return Effect.gen(function* () {
+      const origin = yield* parse(() => extensionOriginPattern(url));
+      if (yield* request(() => browserService.hasHostPermission(origin))) {
+        return;
+      }
+      if (
+        !(yield* request(() => browserService.requestHostPermission(origin)))
+      ) {
+        yield* Effect.fail(
+          new Error(`Substack import requires access to ${origin}`),
+        );
+      }
+    });
   }
 
   // The parsers (cheerio, fast-xml-parser, marked, turndown) load on the
@@ -236,10 +245,6 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
   private runImport(
     input: SubstackImportInput,
   ): Effect.Effect<SubstackImportBackgroundState, unknown> {
-    const request = <A>(run: () => Promise<A>) =>
-      Effect.tryPromise({ try: run, catch: (error) => error });
-    const parse = <A>(run: () => A) =>
-      Effect.try({ try: run, catch: (error) => error });
     return Effect.gen({ self: this }, function* () {
       const url = input.url.trim();
       this.setImportState({
@@ -256,7 +261,7 @@ export class SubstackImportBackgroundLogic extends LogicWithRPC<
       const publicationUrl = yield* parse(() =>
         substack2markdown.getPublicationUrl(url),
       );
-      yield* request(() => this.ensureHostPermission(publicationUrl));
+      yield* this.ensureHostPermission(publicationUrl);
       const verification = yield* request(() =>
         substack2markdown.verifySubstackPublication({
           url: publicationUrl,

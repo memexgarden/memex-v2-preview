@@ -22,7 +22,7 @@ export interface VoiceCaptureServiceInterface {
     onSample: (sample: VoiceCaptureSample) => void;
     signal?: AbortSignal;
   }): Effect.Effect<void, unknown>;
-  stop(): Promise<Blob>;
+  stop(): Effect.Effect<Blob, unknown>;
   release(): void;
 }
 

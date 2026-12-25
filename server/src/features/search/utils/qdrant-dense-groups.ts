@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { mapReadsWithConcurrencyEffect } from "../../core/utils/map-with-concurrency";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import { stripRedundantDocumentConditions } from "./qdrant-document-conditions";
@@ -20,6 +19,14 @@ export type QdrantDenseGroupedSearchQuery = QdrantGroupedSearchQuery & {
   kind: "dense";
 };
 
+/**
+ * Dense grouped search in two steps. Qdrant's grouped search keeps searching
+ * until each of the best groups holds `groupSize` chunks, which a document
+ * with fewer chunks never does, so it spends all its rounds. Instead, find
+ * the documents with one chunk each, as wide as the grouped search's first
+ * round, then score each found document's best chunks with a search filtered
+ * to that document (exact, since it covers only that document's chunks).
+ */
 export function queryDenseGroupsEffect(
   qdrant: Pick<QdrantSearchStorageInterface, "queryBatch" | "queryGroupsBatch">,
   queries: QdrantDenseGroupedSearchQuery[],
@@ -87,26 +94,4 @@ export function queryDenseGroupsEffect(
       }),
     );
   });
-}
-
-/**
- * Dense grouped search in two steps. Qdrant's grouped search keeps searching
- * until each of the best groups holds `groupSize` chunks, which a document
- * with fewer chunks never does, so it spends all its rounds. Instead, find
- * the documents with one chunk each, as wide as the grouped search's first
- * round, then score each found document's best chunks with a search filtered
- * to that document (exact, since it covers only that document's chunks).
- */
-export function queryDenseGroups(
-  qdrant: Pick<QdrantSearchStorageInterface, "queryBatch" | "queryGroupsBatch">,
-  queries: QdrantDenseGroupedSearchQuery[],
-  signal?: AbortSignal,
-): Promise<QdrantSearchGroup[][]> {
-  if (signal?.aborted) {
-    return runBoundaryEffect(Effect.interrupt, { signal });
-  }
-  return runBoundaryEffect(
-    queryDenseGroupsEffect(qdrant, queries),
-    signal ? { signal } : undefined,
-  );
 }

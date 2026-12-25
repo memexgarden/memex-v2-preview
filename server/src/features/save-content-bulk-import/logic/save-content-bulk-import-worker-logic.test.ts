@@ -27,9 +27,9 @@ function setUp(params: {
       },
     },
     pageInteractionsRuntimeWorkflow: {
-      refreshSaveContentBulkImportParent: async (input: {
+      refreshSaveContentBulkImportParent: (input: {
         parentRequestId: string;
-      }) => refreshed.push(input.parentRequestId),
+      }) => Effect.sync(() => refreshed.push(input.parentRequestId)),
       contentProcessing: {
         loadContentProcessingRequest: async () => ({ fetch_status: "pending" }),
         failCurrentContentProcessingStage: async (input: {

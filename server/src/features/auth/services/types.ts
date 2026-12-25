@@ -7,19 +7,11 @@ export interface AuthServiceInterface {
   fetchSignupAvatar(
     sourceUrl: string,
   ): Effect.Effect<SignupAvatarAsset, unknown>;
-  refreshGoogleProviderToken(
-    refreshToken: string,
-  ): Promise<GoogleProviderTokenRefresh>;
 }
 
 export type SignupAvatarAsset = {
   bytes: Uint8Array;
   contentType: string;
-};
-
-export type GoogleProviderTokenRefresh = {
-  accessToken: string;
-  refreshToken?: string;
 };
 
 export interface AuthAdminServiceInterface {

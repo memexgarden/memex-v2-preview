@@ -89,7 +89,9 @@ export interface NamedEntityResolutionWorkflow {
   resolveMentions(
     params: ResolveNamedEntityMentionsParams,
   ): Promise<ResolvedMentionsResult>;
-  persistResolution(params: PersistNamedEntityResolutionParams): Promise<void>;
+  persistResolution(
+    params: PersistNamedEntityResolutionParams,
+  ): Effect.Effect<void, unknown>;
 }
 
 /** Hands one recorded job to the process that does named-entity indexing. */

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
@@ -75,7 +76,9 @@ it("reports a refused image read one time after the page stops", async () => {
   const read = Promise.withResolvers<never>();
   const fetchImage = vi
     .spyOn(contentExtraction, "fetchImage")
-    .mockReturnValue(read.promise);
+    .mockReturnValue(
+      Effect.tryPromise({ try: () => read.promise, catch: (error) => error }),
+    );
   const save = logic.remoteInterface.contextMenu.saveImage({
     imageUrl: IMAGE_URL,
   });

@@ -254,8 +254,6 @@ jobs:
         uses: ./.github/actions/backend-programs
 
       - name: Run tests
-        env:
-          MEMEX_BACKEND_TEST_WORKERS: 2
         run: pnpm run test:app --shard=4/4
 
   # Web and backend changes build in the job above. The native apps have

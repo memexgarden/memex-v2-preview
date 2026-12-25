@@ -159,12 +159,10 @@ export class SaveContentBulkImportWorkerLogic extends Logic<
             }),
           ).pipe(
             Effect.andThen(
-              attempt(() =>
-                workflow.refreshSaveContentBulkImportParent({
-                  deps,
-                  parentRequestId: call.parentRequestId,
-                }),
-              ),
+              workflow.refreshSaveContentBulkImportParent({
+                deps,
+                parentRequestId: call.parentRequestId,
+              }),
             ),
             Effect.uninterruptible,
           );

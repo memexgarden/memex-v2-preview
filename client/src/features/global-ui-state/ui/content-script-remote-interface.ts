@@ -34,14 +34,13 @@ function fetchImageAsBase64Effect(
     return Effect.succeed(imageUrl);
   }
 
-  return Effect.tryPromise({
-    try: () => services.contentExtraction.fetchImage(imageUrl),
-    catch: (error) => error,
-  }).pipe(
-    Effect.map(({ bytesBase64, mimeType }) =>
-      base64ToDataUrl(bytesBase64, mimeType),
-    ),
-  );
+  return services.contentExtraction
+    .fetchImage(imageUrl)
+    .pipe(
+      Effect.map(({ bytesBase64, mimeType }) =>
+        base64ToDataUrl(bytesBase64, mimeType),
+      ),
+    );
 }
 
 /** The upload that the open sidebar shows. A closed sidebar has none. */

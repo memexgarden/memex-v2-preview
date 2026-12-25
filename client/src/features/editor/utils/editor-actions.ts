@@ -37,7 +37,6 @@ import { type EditorContext, readSelectedText } from "./live-editor";
 import {
   type InsertImageParams,
   insertAndUploadImage,
-  insertImageFromBase64,
   updateReferenceNodeAttrs,
 } from "./editor-image-upload";
 
@@ -101,8 +100,6 @@ export const createEditorActions = (context: EditorContext) => ({
   ) => updateReferenceNodeAttrs(context, contentId, updates),
   insertAndUploadImage: (params: InsertImageParams) =>
     insertAndUploadImage(context, params),
-  insertImageFromBase64: (imageBase64: string) =>
-    insertImageFromBase64(context, imageBase64),
 });
 
 export type EditorActions = ReturnType<typeof createEditorActions>;

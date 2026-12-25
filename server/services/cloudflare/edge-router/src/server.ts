@@ -14,6 +14,7 @@ import {
   resolvePublicGatewayRoute,
 } from "@app/common/features/core/utils/instance/public-gateway-routes";
 import { renderMemexRuntimeConfigScript } from "@app/common/features/self-hosting/utils/runtime-config";
+import { runScheduled } from "./features/core/handlers/handler-effect";
 import { setClientLocationHeaders } from "./features/edge-router/utils/client-location-headers";
 import {
   SEARCH_WARM_UP_FUNCTION_PATH,
@@ -521,10 +522,12 @@ export default {
   fetch: fetchPublicGatewayRequest,
   scheduled: async (_controller: unknown, env: Env): Promise<void> => {
     const [warmUpResult, healthResult] = await Promise.allSettled([
-      warmUpSearchFunction({
-        origin: resolveUpstreamOrigin(env, SEARCH_WARM_UP_FUNCTION_PATH),
-        publishableKey: env.MEMEX_PUBLISHABLE_KEY,
-      }),
+      runScheduled(
+        warmUpSearchFunction({
+          origin: resolveUpstreamOrigin(env, SEARCH_WARM_UP_FUNCTION_PATH),
+          publishableKey: env.MEMEX_PUBLISHABLE_KEY,
+        }),
+      ),
       checkCoreServicesHealth(env, createHealthMonitorHttpService()),
     ]);
 
