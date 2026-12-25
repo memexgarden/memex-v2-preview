@@ -69,39 +69,27 @@ function reportImageInsertFailure(
   });
 }
 
-function publicImageUrl(
-  context: Pick<EditorContext, "deps">,
-  { imageId, userId }: { imageId: string; userId: string | undefined },
-): string | null {
-  return userId
-    ? getPublicImageUrl(
-        { userId, imageId },
-        context.deps.services.runtimeConfig,
-      )
-    : null;
-}
-
-/** uploadImage reports its own failure. */
+/**
+ * Returns the account that has the image, or undefined when none has it.
+ * uploadImage reports its own failure.
+ */
 function uploadImageFile(
   context: Pick<EditorContext, "deps">,
   imageId: string,
   { file, originalUrl }: InsertImageParams,
-): Effect.Effect<boolean> {
+): Effect.Effect<string | undefined> {
   return Effect.uninterruptible(
-    Effect.gen(function* () {
-      yield* Effect.tryPromise({
-        try: () =>
-          context.deps.globalLogic.uploadImage({
-            imageId,
-            file,
-            description: "",
-            originalUrl,
-            isReference: true,
-          }),
-        catch: (error) => error,
-      });
-      return true;
-    }).pipe(Effect.catch(() => Effect.succeed(false))),
+    Effect.tryPromise({
+      try: () =>
+        context.deps.globalLogic.uploadImage({
+          imageId,
+          file,
+          description: "",
+          originalUrl,
+          isReference: true,
+        }),
+      catch: (error) => error,
+    }).pipe(Effect.catch(() => Effect.succeed(undefined))),
   );
 }
 
@@ -240,17 +228,19 @@ function insertAndUploadImageEffect(
         return;
       }
 
-      const userId = context.deps.globalLogic.state.user?.id;
-      const isUploaded = yield* uploadImageFile(context, imageId, params);
+      const userId = yield* uploadImageFile(context, imageId, params);
       if (!isCurrentLiveEditor(context, editor)) {
         return;
       }
       updateReferenceNodeAttrs(
         context,
         imageId,
-        isUploaded
+        userId
           ? {
-              imageUrl: publicImageUrl(context, { imageId, userId }),
+              imageUrl: getPublicImageUrl(
+                { userId, imageId },
+                context.deps.services.runtimeConfig,
+              ),
               referenceType: "image",
               renderType: "big",
             }

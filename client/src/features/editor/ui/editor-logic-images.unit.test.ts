@@ -11,7 +11,6 @@ import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/back
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
-import { buildTestUser } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import steveJobsVideo from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
 import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
@@ -231,6 +230,7 @@ function setupImages(options?: {
         uploadImage: async (upload: Record<string, unknown>) => {
           uploads.push(upload);
           await options?.upload?.();
+          return { userId: "test-user" };
         },
       },
     },
@@ -324,30 +324,12 @@ describe("MemexEditorLogic images", () => {
 
     gate.resolve();
     await done;
-    // Without a signed-in user there is no public URL for the image.
     expect(imageAttrs(editor)).toMatchObject({
       contentId: IMAGE_ID,
-      imageUrl: null,
+      imageUrl: expect.stringContaining(`test-user/${IMAGE_ID}`),
       renderType: "big",
       comment: "",
     });
-  });
-
-  it("keeps the image address of the account that uploaded it", async () => {
-    const gate = deferred();
-    const { globalLogic, logic, mount } = setupImages({
-      upload: () => gate.promise,
-    });
-    const editor = await mount();
-    globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "first-user" }));
-
-    const done = logic.insertAndUploadImage({ file: imageFile() });
-    await settle();
-    globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "second-user" }));
-    gate.resolve();
-    await done;
-
-    expect(imageAttrs(editor)?.imageUrl).toContain("first-user");
   });
 
   it("puts a pasted chat image where the paste happened", async () => {
