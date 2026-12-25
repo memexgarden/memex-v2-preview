@@ -90,6 +90,7 @@ describe("global UI writes that outlive the Logic run", () => {
         },
         auth: {
           setCurrentUserEntitlements: async (
+            _userId: string,
             value: UsageEntitlement | null,
           ) => {
             saved.push(value);

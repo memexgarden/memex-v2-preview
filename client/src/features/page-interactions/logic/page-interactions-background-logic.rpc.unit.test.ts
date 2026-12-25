@@ -166,7 +166,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
     callFunction.mockResolvedValueOnce({ results: [] });
     await logic.saveContentEntityBatch({ items: [] });
-    expect(await outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toMatchObject([{ payload: input }]);
     await logic.cleanup();
     getCurrentUser.mockResolvedValue(null);
     reject(failure);
@@ -247,9 +247,10 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
       payload,
       attemptCount: 0,
     });
+    callFunction.mockRejectedValueOnce(new Error("refused"));
     await logic.replayQueuedSaveRequests();
     expect(await outbox.rows()).toMatchObject([
-      { id: initial.id, payload, attemptCount: 1, lastErrorMessage: "offline" },
+      { id: initial.id, payload, attemptCount: 1, lastErrorMessage: "refused" },
     ]);
     let finish!: () => void;
     callFunction.mockReturnValueOnce(

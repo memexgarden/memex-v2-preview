@@ -96,6 +96,33 @@ it("closes the upstream of a function stream when the client leaves", async () =
   await expect(proxied).resolves.toBe(true);
 });
 
+const SERVICES = [
+  ["auth", "/api/v1/auth/sign-in/email"],
+  ["the database API", "/api/v1/rest/rpc/search_library"],
+  ["storage", "/api/v1/storage/object/sign/images/one"],
+  ["transcription", "/api/transcription/transcribe"],
+  ["the provider runtime", "/api/provider/connections/events"],
+];
+
+it.each(SERVICES)(
+  "closes an answer of %s when the client leaves",
+  async (_name, path) => {
+    const { post, received, proxied } = await startGateway();
+    const client = post(path, { command: path });
+    const [, response] = await received;
+    const upstreamClosed = once(response, "close");
+    response.writeHead(200).write("first part");
+    const [answer] = (await once(client, "response")) as [IncomingMessage];
+    await once(answer, "data");
+
+    client.destroy();
+
+    await upstreamClosed;
+    expect(response.writableFinished).toBe(false);
+    await expect(proxied).resolves.toBe(true);
+  },
+);
+
 it("closes the upstream of a function read when the client leaves before the answer", async () => {
   const { post, received, proxied } = await startGateway();
   const client = post("/api/v1/functions/get-view", { viewId: "view" });
@@ -132,6 +159,7 @@ it.each([
     "/api/provider/executions/run/approvals/approval/decision",
   ],
   ["a cancel command", "/api/provider/executions/run/cancel"],
+  ...SERVICES,
 ])(
   "sends %s one time and keeps its upstream open after the client left",
   async (_name, path) => {

@@ -28,6 +28,7 @@ async function startSite(options: {
   hold?: boolean;
   beforeUpload?: () => Promise<void>;
   port?: string;
+  refuseUpload?: boolean;
 }) {
   const requested = Promise.withResolvers<void>();
   let open = 0;
@@ -58,6 +59,11 @@ async function startSite(options: {
     serviceKey: backend.stack.serviceRoleKey,
     fetch,
   });
+  const strangerObjects = new ObjectStorageService({
+    publicOrigin: backend.stack.baseUrl,
+    serviceKey: "not-the-service-key",
+    fetch,
+  });
   // The test stack keeps its objects, so each site has its own name.
   const host = `news-${randomUUID()}.example.com`;
   const asset = { bucket: "images", path: getFaviconAssetPathForHost(host)! };
@@ -73,7 +79,9 @@ async function startSite(options: {
     storage: new FaviconStorage({
       uploadObject: async (upload) => {
         await options.beforeUpload?.();
-        return objects.upload(upload);
+        return (options.refuseUpload ? strangerObjects : objects).upload(
+          upload,
+        );
       },
     }),
     logger,
@@ -132,6 +140,18 @@ it("finishes a started save when the caller leaves", async () => {
   const { data, error } = await site.storedIcon();
   expect(error).toBeNull();
   expect(Buffer.from(await data!.arrayBuffer()).equals(icon)).toBe(true);
+});
+
+it("reports an icon that the object storage refused", async () => {
+  const site = await startSite({ refuseUpload: true });
+  await expect(site.result).resolves.toEqual({
+    domain: "example.com",
+    status: "error",
+  });
+  expect(site.logger.entries).toMatchObject([
+    { level: "warn", message: "Error fetching favicon" },
+  ]);
+  expect((await site.storedIcon()).error).toMatchObject({ status: 404 });
 });
 
 it("reports a refused save as an error status and not as a crash", async () => {

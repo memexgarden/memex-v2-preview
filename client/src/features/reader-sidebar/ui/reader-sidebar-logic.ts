@@ -13,6 +13,7 @@ import type {
 import type { CachedContentEntity } from "@/features/core/utils/content-entity-cache";
 import type { ReaderSidebarContent } from "../types";
 import { resolveReaderContent } from "./reader-content";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import type { FetchTranscriptResult } from "@/features/youtube/logic/types";
 import { getReaderContentKey } from "../utils/reader-content-key";
 import {
@@ -272,10 +273,10 @@ export class ReaderSidebarLogic extends Logic<
 
       const result = yield* Effect.tryPromise({
         try: () =>
-          this.deps.api.background.youtubeTranscripts.fetchTranscript(
-            content.videoId,
-            "en",
-          ),
+          withRpcSignal(
+            this.deps.api.background.youtubeTranscripts,
+            signal,
+          ).fetchTranscript(content.videoId, "en"),
         catch: (error) => error,
       });
       if (signal.aborted || this.state.contentKey !== contentKey) {

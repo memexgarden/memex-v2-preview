@@ -63,7 +63,7 @@ describe("PdfToolLandingLogic", () => {
     expect(page.window.location.pathname).toBe(`/read/${library[0].id}`);
   }, 30000);
 
-  it("shows why the import failed and stores nothing", async () => {
+  it("shows and reports why the import failed and stores nothing", async () => {
     vi.spyOn(console, "error").mockReturnValue(undefined);
     const { page, logic } = await openPdfTool();
     page.answerPdfRequest(
@@ -76,6 +76,12 @@ describe("PdfToolLandingLogic", () => {
       .toBe("error");
 
     expect(logic.state.importError).toBe("Failed to fetch PDF (404 Not Found)");
+    expect(page.capturedErrors).toMatchObject([
+      {
+        type: "captureError",
+        options: { context: "Failed to import a PDF in the PDF tool" },
+      },
+    ]);
     expect(await page.library()).toEqual([]);
     expect(page.window.location.pathname).toBe(TOOL_PATH);
   }, 30000);

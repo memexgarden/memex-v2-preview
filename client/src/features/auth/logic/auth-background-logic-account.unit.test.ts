@@ -98,13 +98,13 @@ describe("AuthBackgroundLogic stored profile", () => {
     const entitlements = { status: "active" } as unknown as NonNullable<
       UserDoc["entitlements"]
     >;
-    await t.logic.setCurrentUserEntitlements(entitlements);
+    await t.logic.setCurrentUserEntitlements("a", entitlements);
     expect(t.trace).toEqual([]);
 
     await t.logic.getCurrentUser();
     t.takeTrace();
     t.failures.set("content.entitlements", new Error("closed"));
-    await t.logic.setCurrentUserEntitlements(entitlements);
+    await t.logic.setCurrentUserEntitlements("a", entitlements);
     expect(t.takeTrace()).toEqual([
       "cache.set a",
       "event a true",
@@ -115,7 +115,7 @@ describe("AuthBackgroundLogic stored profile", () => {
       entitlements,
     );
     t.failures.set("tabs.query", new Error("no tabs"));
-    await t.logic.setCurrentUserEntitlementsInMemory(null);
+    await t.logic.setCurrentUserEntitlementsInMemory("a", null);
     expect(t.trace).toEqual(["cache.set a", "event a true"]);
     expect(
       (await t.logic.getCachedCurrentUser())?.entitlements,

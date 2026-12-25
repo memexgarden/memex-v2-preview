@@ -394,6 +394,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       name: "provider-runtime",
       port: config.ports.providerRuntime,
       dependsOn: ["postgres", "core"],
+      stopWindowMs: STOP_WINDOW_MS.providerRuntime,
       command: config.nodeBin,
       args: existsSync(bundledProviderEntry)
         ? useLocalWatch

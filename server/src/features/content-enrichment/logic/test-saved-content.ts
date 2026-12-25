@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { Effect } from "effect";
 import { loadFacebookReelFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { createInstagramContentDataLogic } from "../../core/live/create-instagram-content-data";
 import { TestFacebookService } from "../../core/tests/test-facebook-service";
@@ -55,8 +56,8 @@ function toLinkedInContent(entity: object): SavedContent {
     },
     services: {
       linkedIn: Object.assign(createTestBackendServices().linkedIn, {
-        fetchPublicPostHtml: async () =>
-          loadLinkedInDimaDurahProfileHtmlFixture(),
+        fetchPublicPostHtmlEffect: () =>
+          Effect.sync(loadLinkedInDimaDurahProfileHtmlFixture),
       }),
     },
   };

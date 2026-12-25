@@ -1,38 +1,19 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { CreateConnectionParams } from "../../provider-state/types";
-import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { RuntimeEncryption } from "../utils/encryption";
-import { createProviderRuntime } from "../live/create-provider-runtime";
 import { stopProviderRuntime } from "../live/stop-provider-runtime";
-import { createRuntimeScope, runRuntimeEffect } from "../utils/runtime-scope";
+import { runRuntimeEffect } from "../utils/runtime-scope";
+import {
+  claudeLogin,
+  createHold,
+  ENCRYPTION_KEY,
+  openTestRuntime,
+} from "./test-shutdown-runtime";
 
-const claudeLogin = (refreshToken: string) =>
-  JSON.stringify({
-    claudeAiOauth: { accessToken: "access", refreshToken, expiresAt: 1 },
-  });
-const encryption = new RuntimeEncryption("server-shutdown-test");
-
-/** A request that waits until the test lets it reach the database. */
-function createHold(isHeld: (request: Request) => boolean) {
-  const reached = Promise.withResolvers<void>();
-  const released = Promise.withResolvers<void>();
-  return {
-    reached: reached.promise,
-    release: () => released.resolve(),
-    pass: async (request: Request) => {
-      if (!isHeld(request)) return;
-      reached.resolve();
-      await released.promise;
-    },
-  };
-}
+const encryption = new RuntimeEncryption(ENCRYPTION_KEY);
 const refreshSave = createHold(({ url }) =>
   url.endsWith("/rpc/update_ai_runtime_subscription_auth"),
 );
@@ -42,43 +23,11 @@ const loginSave = createHold(
     new URL(url).pathname.endsWith("/ai_runtime_connections"),
 );
 
-let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
-let directory: string;
-let runtime: ReturnType<typeof createProviderRuntime>;
-const processScope = createRuntimeScope();
+let opened: Awaited<ReturnType<typeof openTestRuntime>>;
 let userId: string;
 
-/** The gateway gives the paths and the key of the database library back. */
-async function answerRequest(
-  input: string | URL | Request,
-  init?: RequestInit,
-): Promise<Response> {
-  const url = new URL(input instanceof Request ? input.url : input);
-  if (url.hostname === "platform.claude.com") {
-    return Response.json({
-      access_token: "access",
-      refresh_token: "renewed",
-      expires_in: 3_600,
-    });
-  }
-  if (url.origin !== database.origin)
-    return new Response(null, { status: 404 });
-  if (url.pathname.startsWith(MEMEX_PUBLIC_ENDPOINT_PATHS.functions)) {
-    return Response.json({});
-  }
-  url.pathname = url.pathname.replace(
-    MEMEX_PUBLIC_ENDPOINT_PATHS.rest,
-    "/rest/v1",
-  );
-  const request = new Request(url, init);
-  request.headers.set("apikey", database.secretKey);
-  await refreshSave.pass(request);
-  await loginSave.pass(request);
-  return database.answer(request);
-}
-
 const storedCredentials = async () => {
-  const rows = await database.query<{ ciphertext: string; iv: string }>(
+  const rows = await opened.database.query<{ ciphertext: string; iv: string }>(
     "select credential_ciphertext as ciphertext, credential_iv as iv from public.ai_runtime_connections where user_id = $1 order by created_at",
     [userId],
   );
@@ -90,53 +39,19 @@ const storedCredentials = async () => {
 };
 
 beforeAll(async () => {
-  database = await openIsolatedDatabase();
-  userId = await database.createUser();
-  directory = await mkdtemp(join(tmpdir(), "provider-runtime-shutdown-"));
-  // Stands in for the login command of the provider, which ends at once.
-  const loginCommand = join(directory, "login.sh");
-  await writeFile(
-    loginCommand,
-    `#!/bin/sh\necho '${claudeLogin("login")}' > "$CLAUDE_CONFIG_DIR/.credentials.json"\n`,
-    { mode: 0o755 },
-  );
-  runtime = createProviderRuntime(
-    {
-      port: 0,
-      idleSleepMinutes: null,
-      allowedOrigins: [],
-      internalServiceToken: "service-token",
-      apiUrl: database.origin,
-      authOrigin: "http://auth.test",
-      storageKey: "storage-key",
-      authCallbackUrl: "http://app.test/callback",
-      additionalAuthCallbackUrls: [],
-      publishableKey: "publishable-key",
-      serviceRoleKey: database.secretKey,
-      authKey: "auth-key",
-      encryptionKey: "server-shutdown-test",
-      stateRoot: join(directory, "state"),
-      authRoot: join(directory, "auth"),
-      workspaceRoot: join(directory, "workspaces"),
-      codexCommand: "unused",
-      claudeCommand: loginCommand,
-      grokCommand: "unused",
-      museCommand: "unused",
-      kimiCommand: "unused",
-      qwenCommand: "unused",
-      memexMcpUrl: "http://mcp.test",
-      maxConcurrentSummariesPerUser: 1,
-      maxConcurrentExecutionsPerUser: 1,
-      maxConcurrentExecutions: 1,
-      chatgptLogin: null,
-      claudeLogin: null,
-      grokLogin: null,
+  opened = await openTestRuntime({
+    onRequest: async (request) => {
+      await refreshSave.pass(request);
+      await loginSave.pass(request);
     },
-    { processScope, fetch: answerRequest },
-  );
+  });
+  userId = await opened.database.createUser();
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   await runRuntimeEffect(
-    new AiRuntimeStorage({ db: database.db, encryption }).createConnection({
+    new AiRuntimeStorage({
+      db: opened.database.db,
+      encryption,
+    }).createConnection({
       userId,
       provider: "claude",
       authMode: "subscription",
@@ -157,11 +72,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   vi.restoreAllMocks();
-  await rm(directory, { recursive: true, force: true });
-  await database.close();
+  await opened?.close();
 });
 
 it("ends only after a renewed credential and a finished login are saved", async () => {
+  const { runtime, processScope } = opened;
   runtime.subscriptionKeepAlive.start();
   await refreshSave.reached;
   await runRuntimeEffect(

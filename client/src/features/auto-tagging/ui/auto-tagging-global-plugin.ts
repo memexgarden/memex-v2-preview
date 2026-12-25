@@ -143,10 +143,10 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
    * Rule W: rule writes finish even after plugin cleanup. A refresh that
    * cleanup stops cannot undo the rule that the server accepted.
    */
-  private writeRule<A>(write: () => Promise<A>): Promise<A> {
-    const owner = this.signal;
-    return Effect.runPromise(
+  private writeRule<A>(write: () => Promise<A>): Effect.Effect<A, unknown> {
+    return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
+        const owner = this.signal;
         const result = yield* Effect.tryPromise({
           try: write,
           catch: (error) => error,
@@ -163,7 +163,7 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     );
   }
 
-  createRule = async (data: {
+  createRule = (data: {
     tag_id?: string;
     add_tag_ids?: string[];
     enabled?: boolean;
@@ -171,12 +171,10 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     ai_prompt?: string | null;
     content_types?: AutoTaggingRuleEntity["content_types"];
     condition_expression?: AutoTaggingRuleEntity["condition_expression"];
-  }): Promise<string> => {
-    const { ruleId } = await this.writeRule(() =>
+  }): Effect.Effect<string, unknown> =>
+    this.writeRule(() =>
       this.deps.pageInteractions.createAutoTaggingRule({ data }),
-    );
-    return ruleId;
-  };
+    ).pipe(Effect.map(({ ruleId }) => ruleId));
 
   updateRule = (
     ruleId: string,
@@ -192,13 +190,13 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
         | "condition_expression"
       >
     >,
-  ): Promise<void> => {
+  ): Effect.Effect<void, unknown> => {
     return this.writeRule(() =>
       this.deps.pageInteractions.updateAutoTaggingRule({ ruleId, data }),
     );
   };
 
-  deleteRule = (ruleId: string): Promise<void> => {
+  deleteRule = (ruleId: string): Effect.Effect<void, unknown> => {
     return this.writeRule(() =>
       this.deps.pageInteractions.deleteAutoTaggingRule({ ruleId }),
     );
