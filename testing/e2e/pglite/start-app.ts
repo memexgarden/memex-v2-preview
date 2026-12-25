@@ -7,6 +7,7 @@ import { ConsoleLoggerService } from "@app/common/features/core/services/console
 import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/runtime/config.ts";
 import * as functionNames from "../../../server/src/features/cloud-functions/utils/registry.ts";
 import { createTestBackendServices } from "../../../server/src/features/core/tests/test-services.ts";
+import { loadTiktokFixture } from "../../../server/src/features/tiktok/testing/fixtures.ts";
 import { TypeSafeService } from "../../../server/src/features/typesafe/services/type-safe-service.ts";
 import { createSelfHostedFunctionRuntime } from "../../../server/src/features/self-hosting/runtime/function-runtime.ts";
 import { createSelfHostedStaticWebRuntime } from "../../../server/src/features/self-hosting/runtime/static-web.ts";
@@ -142,6 +143,13 @@ const approvePage: typeof fetch = async (_input, init) => {
     usage: { input_tokens: 1, output_tokens: 1 },
   });
 };
+/** The recorded TikTok video, under the ID that the save asks for. */
+const fetchRecordedTiktok = async (videoId: string): Promise<unknown> => {
+  const { mockedPayload, videoId: recordedId } = loadTiktokFixture();
+  return JSON.parse(
+    JSON.stringify(mockedPayload).replaceAll(recordedId, videoId),
+  );
+};
 const staticWeb = createSelfHostedStaticWebRuntime(config);
 const logger = new ConsoleLoggerService({ minLevel: "info" });
 const functions = createSelfHostedFunctionRuntime({
@@ -149,7 +157,9 @@ const functions = createSelfHostedFunctionRuntime({
   logger,
   functionNames,
   createServices: () => ({
-    ...createTestBackendServices(),
+    ...createTestBackendServices({
+      overrides: { tiktok: { fetchPostDetail: fetchRecordedTiktok } },
+    }),
     typeSafe: new TypeSafeService({ apiKey: "test", fetch: approvePage }),
     pdfIngestionRunner: {
       initializePdfSource: async (input) =>
