@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   attachContainerRequestLifecycleLogging,
   readJsonBody,
@@ -15,8 +16,9 @@ import { transcribeUploadedMedia } from "./transcribe-upload-route.mjs";
 import { transcribeRemoteMedia } from "./transcribe-url-route.mjs";
 import { parsePublicTranscriptionTestMode } from "./transcription-fixtures.mjs";
 import { createTranscriptionProgressReporter } from "./transcription-progress.mjs";
+import { attempt } from "./worker-effects.mjs";
 
-export async function handleTranscribe({
+export function handleTranscribe({
   loadFixtureChunkResponses,
   logger,
   probeFixtureAudio,
@@ -27,109 +29,115 @@ export async function handleTranscribe({
   transcribeMediaUrlDirect,
   transcribeMp4UrlChunkedAudioFileWithXai,
 }) {
-  const route = "/transcribe";
-  const { method } = request;
-  attachContainerRequestLifecycleLogging({
-    method,
-    request,
-    requestId,
-    response,
-    route,
-  });
-  logStage(requestId, "Received public transcription API request", {
-    method,
-    route,
-  });
-  if (rejectUnauthorizedRequest({ request, requestId, response })) {
-    return;
-  }
-
-  const payload = await readJsonBody(request);
-  const testMode = parsePublicTranscriptionTestMode(payload?.testMode);
-  const mediaUrl = typeof payload?.url === "string" ? payload.url.trim() : "";
-  const mediaBytes = getMediaBytesPayload(payload);
-  if (!mediaUrl && !mediaBytes && !(testMode?.enabled && testMode.fixtureId)) {
-    sendRequestError({
-      error: "Missing url or mediaBase64",
+  return Effect.gen(function* () {
+    const route = "/transcribe";
+    const { method } = request;
+    attachContainerRequestLifecycleLogging({
+      method,
+      request,
       requestId,
       response,
-      status: 400,
+      route,
     });
-    return;
-  }
+    logStage(requestId, "Received public transcription API request", {
+      method,
+      route,
+    });
+    if (rejectUnauthorizedRequest({ request, requestId, response })) {
+      return;
+    }
 
-  const groqLimits = parseGroqLimits(request);
-  if (testMode?.enabled) {
-    await replayTranscriptionFixture({
-      groqLimits,
-      loadFixtureChunkResponses,
-      mediaUrl,
-      probeFixtureAudio,
+    const payload = yield* attempt(() => readJsonBody(request));
+    const testMode = parsePublicTranscriptionTestMode(payload?.testMode);
+    const mediaUrl = typeof payload?.url === "string" ? payload.url.trim() : "";
+    const mediaBytes = getMediaBytesPayload(payload);
+    if (
+      !mediaUrl &&
+      !mediaBytes &&
+      !(testMode?.enabled && testMode.fixtureId)
+    ) {
+      sendRequestError({
+        error: "Missing url or mediaBase64",
+        requestId,
+        response,
+        status: 400,
+      });
+      return;
+    }
+
+    const groqLimits = parseGroqLimits(request);
+    if (testMode?.enabled) {
+      yield* replayTranscriptionFixture({
+        groqLimits,
+        loadFixtureChunkResponses,
+        mediaUrl,
+        probeFixtureAudio,
+        requestId,
+        resolveFixture,
+        response,
+        testMode,
+        transcribeMediaUrlDirect,
+      });
+      return;
+    }
+
+    const includeSpeakerId =
+      payload?.speakerId === true || payload?.includeSpeakerId === true;
+    const elevenLabsApiKey =
+      (typeof payload?.elevenLabsApiKey === "string"
+        ? payload.elevenLabsApiKey.trim()
+        : "") ||
+      process.env.ELEVENLABS_API_KEY?.trim() ||
+      "";
+    const providerSelection = resolvePublicTranscriptionProvider(
+      payload,
+      includeSpeakerId,
+    );
+    if (providerSelection.error) {
+      sendRequestError({
+        error: providerSelection.error,
+        requestId,
+        response,
+        status: 400,
+      });
+      return;
+    }
+
+    const { provider } = providerSelection;
+    if (mediaBytes) {
+      yield* transcribeUploadedMedia({
+        elevenLabsApiKey,
+        groqLimits,
+        includeSpeakerId,
+        mediaBytes,
+        payload,
+        provider,
+        requestId,
+        response,
+      });
+      return;
+    }
+
+    const progressReporter = yield* createTranscriptionProgressReporter({
+      progress: payload?.progress,
       requestId,
-      resolveFixture,
-      response,
-      testMode,
-      transcribeMediaUrlDirect,
     });
-    return;
-  }
-
-  const includeSpeakerId =
-    payload?.speakerId === true || payload?.includeSpeakerId === true;
-  const elevenLabsApiKey =
-    (typeof payload?.elevenLabsApiKey === "string"
-      ? payload.elevenLabsApiKey.trim()
-      : "") ||
-    process.env.ELEVENLABS_API_KEY?.trim() ||
-    "";
-  const providerSelection = resolvePublicTranscriptionProvider(
-    payload,
-    includeSpeakerId,
-  );
-  if (providerSelection.error) {
-    sendRequestError({
-      error: providerSelection.error,
-      requestId,
-      response,
-      status: 400,
-    });
-    return;
-  }
-
-  const { provider } = providerSelection;
-  if (mediaBytes) {
-    await transcribeUploadedMedia({
+    if (progressReporter) {
+      response.once("close", progressReporter.close);
+    }
+    yield* transcribeRemoteMedia({
       elevenLabsApiKey,
       groqLimits,
       includeSpeakerId,
-      mediaBytes,
+      logger,
+      mediaUrl,
       payload,
+      progressHooks: progressReporter?.hooks ?? {},
       provider,
       requestId,
       response,
+      transcribeMediaUrlDirect,
+      transcribeMp4UrlChunkedAudioFileWithXai,
     });
-    return;
-  }
-
-  const progressReporter = createTranscriptionProgressReporter({
-    progress: payload?.progress,
-    requestId,
-  });
-  if (progressReporter) {
-    response.once("close", progressReporter.close);
-  }
-  await transcribeRemoteMedia({
-    elevenLabsApiKey,
-    groqLimits,
-    includeSpeakerId,
-    logger,
-    mediaUrl,
-    payload,
-    progressHooks: progressReporter?.hooks ?? {},
-    provider,
-    requestId,
-    response,
-    transcribeMediaUrlDirect,
-    transcribeMp4UrlChunkedAudioFileWithXai,
   });
 }

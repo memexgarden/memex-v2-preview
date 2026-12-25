@@ -1,12 +1,10 @@
+import { Effect } from "effect";
 import { readFile } from "node:fs/promises";
 import { parseM3u8AttributeList } from "./hls-playlist.mjs";
 import { fileURLToPath } from "node:url";
 import { isRetryableOperationError, runWithRetry } from "./operation-retry.mjs";
-import {
-  GroqUpstreamError,
-  createStageError,
-  createTimeoutError,
-} from "./worker-errors.mjs";
+import { attempt, attemptSync, withTimeLimit } from "./worker-effects.mjs";
+import { GroqUpstreamError, createStageError } from "./worker-errors.mjs";
 import {
   DEFAULT_HLS_LONG_FORM_DURATION_THRESHOLD_MS,
   GROQ_BACKPRESSURE_STATUSES,
@@ -66,7 +64,34 @@ function normalizeParsedBitrate(value) {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-async function fetchHlsPlaylist({ requestId, url }) {
+function readRemotePlaylist(url) {
+  const failStage = (error) =>
+    createStageError("hls-playlist-fetch", error, { url });
+  return withTimeLimit(
+    Effect.gen(function* () {
+      const { response, finalUrl } = yield* fetchPublicRemoteUrl(url);
+      const contents = yield* attempt(() => response.text());
+      if (!response.ok) {
+        return yield* Effect.fail(
+          createStageError(
+            "hls-playlist-fetch",
+            new Error(
+              `Failed to fetch playlist URL ${url} (status ${response.status}): ${contents.slice(0, 300)}`,
+            ),
+            { responseStatus: response.status, url },
+          ),
+        );
+      }
+      return { contents, finalUrl };
+    }).pipe(Effect.scoped),
+    {
+      message: "playlist fetch timed out",
+      milliseconds: HLS_PLAYLIST_FETCH_TIMEOUT_MS,
+    },
+  ).pipe(Effect.mapError(failStage));
+}
+
+function fetchHlsPlaylist({ requestId, url }) {
   return runWithRetry({
     details: {
       timeoutMs: HLS_PLAYLIST_FETCH_TIMEOUT_MS,
@@ -84,49 +109,16 @@ async function fetchHlsPlaylist({ requestId, url }) {
 
       return isRetryableOperationError(error);
     },
-    operation: async () => {
-      try {
-        if (isFixtureFileUrl(url)) {
-          return {
-            contents: await readFile(fileURLToPath(new URL(url)), "utf8"),
-            finalUrl: url,
-          };
-        }
-      } catch {
-        // A fixture URL parse or file read failure falls through to
-        // the remote URL fetch below.
-      }
-
-      const controller = new AbortController();
-      const timeoutHandle = setTimeout(() => {
-        controller.abort(
-          createTimeoutError(
-            `playlist fetch timed out after ${HLS_PLAYLIST_FETCH_TIMEOUT_MS}ms`,
-          ),
-        );
-      }, HLS_PLAYLIST_FETCH_TIMEOUT_MS);
-
-      try {
-        const { response, finalUrl } = await fetchPublicRemoteUrl(url, {
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          const body = await response.text();
-          const error = new Error(
-            `Failed to fetch playlist URL ${url} (status ${response.status}): ${body.slice(0, 300)}`,
-          );
-          error.status = response.status;
-          throw createStageError("hls-playlist-fetch", error, {
-            responseStatus: response.status,
-            url,
-          });
-        }
-        return { contents: await response.text(), finalUrl };
-      } catch (error) {
-        throw createStageError("hls-playlist-fetch", error, { url });
-      } finally {
-        clearTimeout(timeoutHandle);
-      }
+    operation: () => {
+      if (!isFixtureFileUrl(url)) return readRemotePlaylist(url);
+      // A fixture file that cannot be read falls through to the remote fetch.
+      return attempt(async (signal) => ({
+        contents: await readFile(fileURLToPath(new URL(url)), {
+          encoding: "utf8",
+          signal,
+        }),
+        finalUrl: url,
+      })).pipe(Effect.catch(() => readRemotePlaylist(url)));
     },
   });
 }
@@ -262,88 +254,93 @@ function resolveHlsAudioPlaylistUrl(
   };
 }
 
-export async function resolveHlsMediaPlaylist(params) {
-  const startedAt = Date.now();
-  const { contents: masterContents, finalUrl: masterUrl } =
-    await fetchHlsPlaylist({
-      requestId: params.requestId,
-      url: params.sourceUrl,
-    });
-  const sourceUrlClassification = classifyHlsSourceUrl(params.sourceUrl);
-  if (masterContents.includes("#EXTINF:")) {
-    logStage(
-      params.requestId,
-      "Resolved HLS source playlist without master expansion",
-      {
+export function resolveHlsMediaPlaylist(params) {
+  return Effect.gen(function* () {
+    const startedAt = Date.now();
+    const { contents: masterContents, finalUrl: masterUrl } =
+      yield* fetchHlsPlaylist({
+        requestId: params.requestId,
+        url: params.sourceUrl,
+      });
+    const sourceUrlClassification = classifyHlsSourceUrl(params.sourceUrl);
+    if (masterContents.includes("#EXTINF:")) {
+      logStage(
+        params.requestId,
+        "Resolved HLS source playlist without master expansion",
+        {
+          mediaPlaylistUrl: masterUrl,
+          sourceUrl: params.sourceUrl,
+          sourceUrlClassification,
+        },
+      );
+      return {
+        audioCandidateCount: 0,
         mediaPlaylistUrl: masterUrl,
-        sourceUrl: params.sourceUrl,
+        mediaPlaylistContents: masterContents,
+        preferredAudioBitrateBitsPerSecond:
+          DEFAULT_HLS_TARGET_AUDIO_BITRATE_BITS_PER_SECOND,
+        selectedAudioSelectionReason: "source-is-media-playlist",
+        selectedAudioBitrateBitsPerSecond: normalizeParsedBitrate(
+          parseAudioBitrate(params.sourceUrl, null),
+        ),
         sourceUrlClassification,
-      },
+        resolutionDurationMs: Date.now() - startedAt,
+      };
+    }
+
+    const resolved = yield* attemptSync(() =>
+      resolveHlsAudioPlaylistUrl(masterUrl, masterContents),
     );
-    return {
-      audioCandidateCount: 0,
-      mediaPlaylistUrl: masterUrl,
-      mediaPlaylistContents: masterContents,
-      preferredAudioBitrateBitsPerSecond:
-        DEFAULT_HLS_TARGET_AUDIO_BITRATE_BITS_PER_SECOND,
-      selectedAudioSelectionReason: "source-is-media-playlist",
-      selectedAudioBitrateBitsPerSecond: normalizeParsedBitrate(
-        parseAudioBitrate(params.sourceUrl, null),
-      ),
-      sourceUrlClassification,
-      resolutionDurationMs: Date.now() - startedAt,
-    };
-  }
-
-  const resolved = resolveHlsAudioPlaylistUrl(masterUrl, masterContents);
-  let mediaPlaylist = await fetchHlsPlaylist({
-    requestId: params.requestId,
-    url: resolved.mediaPlaylistUrl,
-  });
-  let selectedResolution = resolved;
-  let selectedAudioSelectionReason = resolved.selectionReason;
-  const defaultCandidateDurationMs = estimatePlaylistDurationMsFromContents(
-    mediaPlaylist.contents,
-  );
-
-  if (
-    resolved.audioCandidateCount > 1 &&
-    defaultCandidateDurationMs != null &&
-    defaultCandidateDurationMs > DEFAULT_HLS_LONG_FORM_DURATION_THRESHOLD_MS
-  ) {
-    const longFormPreferredResolution = resolveHlsAudioPlaylistUrl(
-      masterUrl,
-      masterContents,
-      DEFAULT_HLS_LONG_FORM_TARGET_AUDIO_BITRATE_BITS_PER_SECOND,
+    let mediaPlaylist = yield* fetchHlsPlaylist({
+      requestId: params.requestId,
+      url: resolved.mediaPlaylistUrl,
+    });
+    let selectedResolution = resolved;
+    let selectedAudioSelectionReason = resolved.selectionReason;
+    const defaultCandidateDurationMs = estimatePlaylistDurationMsFromContents(
+      mediaPlaylist.contents,
     );
 
     if (
-      longFormPreferredResolution.mediaPlaylistUrl !==
-      selectedResolution.mediaPlaylistUrl
+      resolved.audioCandidateCount > 1 &&
+      defaultCandidateDurationMs != null &&
+      defaultCandidateDurationMs > DEFAULT_HLS_LONG_FORM_DURATION_THRESHOLD_MS
     ) {
-      mediaPlaylist = await fetchHlsPlaylist({
-        requestId: params.requestId,
-        url: longFormPreferredResolution.mediaPlaylistUrl,
-      });
-      selectedResolution = longFormPreferredResolution;
-      selectedAudioSelectionReason = "long-form-lower-bitrate-audio-rendition";
-    } else {
-      selectedAudioSelectionReason = "long-form-default-audio-rendition";
-    }
-  }
+      const longFormPreferredResolution = resolveHlsAudioPlaylistUrl(
+        masterUrl,
+        masterContents,
+        DEFAULT_HLS_LONG_FORM_TARGET_AUDIO_BITRATE_BITS_PER_SECOND,
+      );
 
-  return {
-    audioCandidateCount: selectedResolution.audioCandidateCount,
-    mediaPlaylistUrl: mediaPlaylist.finalUrl,
-    mediaPlaylistContents: mediaPlaylist.contents,
-    preferredAudioBitrateBitsPerSecond:
-      selectedResolution.preferredBitrateBitsPerSecond,
-    selectedAudioBitrateBitsPerSecond:
-      selectedResolution.selectedAudioBitrateBitsPerSecond,
-    selectedAudioSelectionReason,
-    sourceUrlClassification,
-    resolutionDurationMs: Date.now() - startedAt,
-  };
+      if (
+        longFormPreferredResolution.mediaPlaylistUrl !==
+        selectedResolution.mediaPlaylistUrl
+      ) {
+        mediaPlaylist = yield* fetchHlsPlaylist({
+          requestId: params.requestId,
+          url: longFormPreferredResolution.mediaPlaylistUrl,
+        });
+        selectedResolution = longFormPreferredResolution;
+        selectedAudioSelectionReason =
+          "long-form-lower-bitrate-audio-rendition";
+      } else {
+        selectedAudioSelectionReason = "long-form-default-audio-rendition";
+      }
+    }
+
+    return {
+      audioCandidateCount: selectedResolution.audioCandidateCount,
+      mediaPlaylistUrl: mediaPlaylist.finalUrl,
+      mediaPlaylistContents: mediaPlaylist.contents,
+      preferredAudioBitrateBitsPerSecond:
+        selectedResolution.preferredBitrateBitsPerSecond,
+      selectedAudioBitrateBitsPerSecond:
+        selectedResolution.selectedAudioBitrateBitsPerSecond,
+      selectedAudioSelectionReason,
+      sourceUrlClassification,
+      resolutionDurationMs: Date.now() - startedAt,
+    };
+  });
 }
 
 export function findHlsPlanningBitrateBitsPerSecond(params) {

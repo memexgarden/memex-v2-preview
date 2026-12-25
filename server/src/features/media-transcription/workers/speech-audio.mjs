@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { Effect } from "effect";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runFfmpegCommandWithTimeout } from "./ffmpeg-process.mjs";
 import { TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS } from "./worker-config.mjs";
 import { logStage } from "./stage-log.mjs";
+import { attempt, withTempDir } from "./worker-effects.mjs";
 
 const TRANSCRIPTION_AUDIO_SAMPLE_RATE = 16_000;
 const TRANSCRIPTION_AUDIO_BYTES_PER_SECOND =
@@ -55,22 +56,26 @@ export function createNoSpeechTranscriptionResponse(durationAfterVadMs) {
   };
 }
 
-export async function prepareAudioForSpeechTranscription({
+export function prepareAudioForSpeechTranscription(params) {
+  return withTempDir("memex-transcription-preprocess-", (tempDir) =>
+    prepareAudioInDirectory({ ...params, tempDir }),
+  );
+}
+
+function prepareAudioInDirectory({
   audioBuffer,
   outputFormat = "wav",
   requestId,
+  tempDir,
 }) {
-  const tempDir = await mkdtemp(
-    join(tmpdir(), "memex-transcription-preprocess-"),
-  );
   const inputPath = join(tempDir, "input");
   const cleanedPath = join(tempDir, "cleaned.wav");
   const cleanedFlacPath = join(tempDir, "cleaned.flac");
   const speechOnlyPath = join(tempDir, "speech-only.wav");
 
-  try {
-    await writeFile(inputPath, audioBuffer);
-    await runFfmpegCommandWithTimeout({
+  return Effect.gen(function* () {
+    yield* attempt((signal) => writeFile(inputPath, audioBuffer, { signal }));
+    yield* runFfmpegCommandWithTimeout({
       args: [
         "-hide_banner",
         "-nostdin",
@@ -99,49 +104,56 @@ export async function prepareAudioForSpeechTranscription({
     // The VAD pass keeps reading the canonical 16-bit WAV so its speech
     // duration stays measurable from the WAV data chunk; FLAC is only the
     // lossless upload encoding of the same denoised samples.
-    await Promise.all([
-      runFfmpegCommandWithTimeout({
-        args: [
-          "-hide_banner",
-          "-nostdin",
-          "-y",
-          "-i",
-          cleanedPath,
-          "-af",
-          `silenceremove=start_periods=1:start_duration=${TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS / 1000}:start_threshold=${TRANSCRIPTION_VAD_SILENCE_THRESHOLD_DB}dB:stop_periods=-1:stop_duration=${TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS / 1000}:stop_threshold=${TRANSCRIPTION_VAD_SILENCE_THRESHOLD_DB}dB`,
-          "-c:a",
-          "pcm_s16le",
-          speechOnlyPath,
-        ],
-        cwd: tempDir,
-        requestId,
-        stage: "transcription-vad-analysis",
-        timeoutMs: AUDIO_RECORDING_TRANSCRIPTION_FFMPEG_TIMEOUT_MS,
-      }),
-      outputFormat === "flac"
-        ? runFfmpegCommandWithTimeout({
-            args: [
-              "-hide_banner",
-              "-nostdin",
-              "-y",
-              "-i",
-              cleanedPath,
-              "-c:a",
-              "flac",
-              cleanedFlacPath,
-            ],
-            cwd: tempDir,
-            requestId,
-            stage: "transcription-audio-flac-encode",
-            timeoutMs: AUDIO_RECORDING_TRANSCRIPTION_FFMPEG_TIMEOUT_MS,
-          })
-        : null,
-    ]);
+    yield* Effect.all(
+      [
+        runFfmpegCommandWithTimeout({
+          args: [
+            "-hide_banner",
+            "-nostdin",
+            "-y",
+            "-i",
+            cleanedPath,
+            "-af",
+            `silenceremove=start_periods=1:start_duration=${TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS / 1000}:start_threshold=${TRANSCRIPTION_VAD_SILENCE_THRESHOLD_DB}dB:stop_periods=-1:stop_duration=${TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS / 1000}:stop_threshold=${TRANSCRIPTION_VAD_SILENCE_THRESHOLD_DB}dB`,
+            "-c:a",
+            "pcm_s16le",
+            speechOnlyPath,
+          ],
+          cwd: tempDir,
+          requestId,
+          stage: "transcription-vad-analysis",
+          timeoutMs: AUDIO_RECORDING_TRANSCRIPTION_FFMPEG_TIMEOUT_MS,
+        }),
+        outputFormat === "flac"
+          ? runFfmpegCommandWithTimeout({
+              args: [
+                "-hide_banner",
+                "-nostdin",
+                "-y",
+                "-i",
+                cleanedPath,
+                "-c:a",
+                "flac",
+                cleanedFlacPath,
+              ],
+              cwd: tempDir,
+              requestId,
+              stage: "transcription-audio-flac-encode",
+              timeoutMs: AUDIO_RECORDING_TRANSCRIPTION_FFMPEG_TIMEOUT_MS,
+            })
+          : Effect.void,
+      ],
+      { concurrency: "unbounded", discard: true },
+    );
 
-    const [cleanedAudio, speechOnlyAudio] = await Promise.all([
-      readFile(outputFormat === "flac" ? cleanedFlacPath : cleanedPath),
-      readFile(speechOnlyPath),
-    ]);
+    const [cleanedAudio, speechOnlyAudio] = yield* attempt((signal) =>
+      Promise.all([
+        readFile(outputFormat === "flac" ? cleanedFlacPath : cleanedPath, {
+          signal,
+        }),
+        readFile(speechOnlyPath, { signal }),
+      ]),
+    );
     const speechDurationMs = getCanonicalWavDurationMs(speechOnlyAudio);
 
     logStage(requestId, "Prepared audio for transcription", {
@@ -159,7 +171,5 @@ export async function prepareAudioForSpeechTranscription({
       fileName: `transcription.${outputFormat}`,
       speechDurationMs,
     };
-  } finally {
-    await rm(tempDir, { force: true, recursive: true });
-  }
+  });
 }

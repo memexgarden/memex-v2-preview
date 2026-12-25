@@ -1,5 +1,5 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { Effect } from "effect";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isRecord, safeJsonParse } from "./request-values.mjs";
 import { runFfmpegCommandWithTimeout } from "./ffmpeg-process.mjs";
@@ -12,11 +12,8 @@ import {
 import { downloadRemoteMediaToFile } from "./remote-destination.mjs";
 import { prepareAudioForSpeechTranscription } from "./speech-audio.mjs";
 import { logStage } from "./stage-log.mjs";
-import {
-  createStageError,
-  createTimeoutError,
-  serializeErrorDetails,
-} from "./worker-errors.mjs";
+import { attempt, withTempDir, withTimeLimit } from "./worker-effects.mjs";
+import { createStageError, serializeErrorDetails } from "./worker-errors.mjs";
 import { isTransientHttpStatus, runWithRetry } from "./operation-retry.mjs";
 
 const XAI_SPEECH_TO_TEXT_URL = "https://api.x.ai/v1/stt";
@@ -57,14 +54,14 @@ function summarizeXaiSpeechToTextResponse(value) {
   };
 }
 
-export async function extractAudioTrackFromMp4({
+export function extractAudioTrackFromMp4({
   audioBitrate = "64k",
   inputPath,
   outputPath,
   requestId,
   stage,
 }) {
-  await runFfmpegCommandWithTimeout({
+  return runFfmpegCommandWithTimeout({
     args: [
       "-hide_banner",
       "-y",
@@ -89,37 +86,106 @@ export async function extractAudioTrackFromMp4({
   });
 }
 
-async function extractAudioFileFromMp4UrlForXai({
+function extractAudioFileFromMp4UrlForXai({
   audioBitrate = "64k",
   mediaUrl,
   requestId,
   tempDir,
 }) {
-  const audioPath = join(tempDir, "audio.m4a");
-  const sourcePath = join(tempDir, "source-media");
-  const startedAt = Date.now();
+  return Effect.gen(function* () {
+    const audioPath = join(tempDir, "audio.m4a");
+    const sourcePath = join(tempDir, "source-media");
+    const startedAt = Date.now();
 
-  await downloadRemoteMediaToFile({ mediaUrl, outputPath: sourcePath });
-  await extractAudioTrackFromMp4({
-    audioBitrate,
-    inputPath: sourcePath,
-    outputPath: audioPath,
-    requestId,
-    stage: "xai-file-stt-audio-extraction",
+    yield* downloadRemoteMediaToFile({ mediaUrl, pathFor: () => sourcePath });
+    yield* extractAudioTrackFromMp4({
+      audioBitrate,
+      inputPath: sourcePath,
+      outputPath: audioPath,
+      requestId,
+      stage: "xai-file-stt-audio-extraction",
+    });
+
+    const audioBuffer = yield* attempt((signal) =>
+      readFile(audioPath, { signal }),
+    );
+
+    return {
+      audioBuffer,
+      audioPath,
+      contentType: "audio/mp4",
+      durationMs: Date.now() - startedAt,
+      fileName: "audio.m4a",
+    };
   });
-
-  const audioBuffer = await readFile(audioPath);
-
-  return {
-    audioBuffer,
-    audioPath,
-    contentType: "audio/mp4",
-    durationMs: Date.now() - startedAt,
-    fileName: "audio.m4a",
-  };
 }
 
-async function transcribeAudioFileWithXai({
+function requestXaiTranscription({
+  diarize,
+  language,
+  preparedAudio,
+  requestId,
+  xaiApiKey,
+}) {
+  const startedAt = Date.now();
+  return withTimeLimit(
+    attempt(async (signal) => {
+      const formData = new FormData();
+      formData.set(
+        "file",
+        new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
+          type: preparedAudio.contentType,
+        }),
+      );
+      formData.set("diarize", diarize ? "true" : "false");
+
+      if (typeof language === "string" && language.trim().length > 0) {
+        formData.set("language", language.trim());
+      }
+
+      const response = await fetch(XAI_SPEECH_TO_TEXT_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${xaiApiKey}`,
+        },
+        body: formData,
+        signal,
+      });
+      const bodyText = await response.text();
+      const parsedBody = safeJsonParse(bodyText);
+
+      return {
+        elapsedMs: Date.now() - startedAt,
+        ok: response.ok,
+        response: parsedBody ?? bodyText,
+        responseContentType: response.headers.get("content-type"),
+        responseTextLength: bodyText.length,
+        status: response.status,
+        summary:
+          parsedBody != null
+            ? summarizeXaiSpeechToTextResponse(parsedBody)
+            : null,
+        upstreamRequestId:
+          response.headers.get("x-request-id") ??
+          response.headers.get("xai-request-id"),
+      };
+    }),
+    {
+      message: "xAI speech-to-text fetch timed out",
+      milliseconds: XAI_FILE_STT_FETCH_TIMEOUT_MS,
+    },
+  ).pipe(
+    Effect.mapError((error) =>
+      createStageError("xai-file-stt-fetch", error, {
+        contentType: preparedAudio.contentType,
+        fileName: preparedAudio.fileName,
+        requestId,
+      }),
+    ),
+  );
+}
+
+function transcribeAudioFileWithXai({
   audioBuffer,
   contentType,
   diarize = true,
@@ -129,101 +195,51 @@ async function transcribeAudioFileWithXai({
   requestId,
   xaiApiKey,
 }) {
-  const preparedAudio = preserveSourceEncoding
-    ? { audioBuffer, contentType, fileName }
-    : await prepareAudioForSpeechTranscription({ audioBuffer, requestId });
-  if (
-    !preserveSourceEncoding &&
-    preparedAudio.speechDurationMs < TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS
-  ) {
-    logStage(requestId, "Skipped xAI transcription for non-speech audio", {
-      speechDurationMs: preparedAudio.speechDurationMs,
-    });
-    return {
-      elapsedMs: 0,
-      ok: true,
-      response: {
-        text: "",
-        words: [],
-      },
-      responseContentType: "application/json",
-      responseTextLength: 0,
-      status: 200,
-      summary: {
-        duration: preparedAudio.speechDurationMs / 1000,
-        firstWord: null,
-        hasText: false,
-        speakers: [],
-        topLevelKeys: ["text", "words"],
-        wordCount: 0,
-        wordsWithSpeaker: 0,
-      },
-      upstreamRequestId: null,
-    };
-  }
+  return Effect.gen(function* () {
+    const preparedAudio = preserveSourceEncoding
+      ? { audioBuffer, contentType, fileName }
+      : yield* prepareAudioForSpeechTranscription({ audioBuffer, requestId });
+    if (
+      !preserveSourceEncoding &&
+      preparedAudio.speechDurationMs < TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS
+    ) {
+      logStage(requestId, "Skipped xAI transcription for non-speech audio", {
+        speechDurationMs: preparedAudio.speechDurationMs,
+      });
+      return {
+        elapsedMs: 0,
+        ok: true,
+        response: {
+          text: "",
+          words: [],
+        },
+        responseContentType: "application/json",
+        responseTextLength: 0,
+        status: 200,
+        summary: {
+          duration: preparedAudio.speechDurationMs / 1000,
+          firstWord: null,
+          hasText: false,
+          speakers: [],
+          topLevelKeys: ["text", "words"],
+          wordCount: 0,
+          wordsWithSpeaker: 0,
+        },
+        upstreamRequestId: null,
+      };
+    }
 
-  const startedAt = Date.now();
-  const formData = new FormData();
-  formData.set(
-    "file",
-    new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
-      type: preparedAudio.contentType,
-    }),
-  );
-  formData.set("diarize", diarize ? "true" : "false");
-
-  if (typeof language === "string" && language.trim().length > 0) {
-    formData.set("language", language.trim());
-  }
-
-  const controller = new AbortController();
-  const timeoutHandle = setTimeout(() => {
-    controller.abort(
-      createTimeoutError(
-        `xAI speech-to-text fetch timed out after ${XAI_FILE_STT_FETCH_TIMEOUT_MS}ms`,
-      ),
-    );
-  }, XAI_FILE_STT_FETCH_TIMEOUT_MS);
-
-  try {
-    const response = await fetch(XAI_SPEECH_TO_TEXT_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${xaiApiKey}`,
-      },
-      body: formData,
-      signal: controller.signal,
-    });
-    const bodyText = await response.text();
-    const parsedBody = safeJsonParse(bodyText);
-
-    return {
-      elapsedMs: Date.now() - startedAt,
-      ok: response.ok,
-      response: parsedBody ?? bodyText,
-      responseContentType: response.headers.get("content-type"),
-      responseTextLength: bodyText.length,
-      status: response.status,
-      summary:
-        parsedBody != null
-          ? summarizeXaiSpeechToTextResponse(parsedBody)
-          : null,
-      upstreamRequestId:
-        response.headers.get("x-request-id") ??
-        response.headers.get("xai-request-id"),
-    };
-  } catch (error) {
-    throw createStageError("xai-file-stt-fetch", error, {
-      contentType: preparedAudio.contentType,
-      fileName: preparedAudio.fileName,
+    return yield* requestXaiTranscription({
+      diarize,
+      language,
+      preparedAudio,
       requestId,
+      xaiApiKey,
     });
-  } finally {
-    clearTimeout(timeoutHandle);
-  }
+  });
 }
 
-export async function transcribeAudioFileWithXaiRetry({
+export function transcribeAudioFileWithXaiRetry({
   maxAttempts = XAI_FILE_STT_MAX_ATTEMPTS,
   retryDetails = {},
   ...args
@@ -235,32 +251,35 @@ export async function transcribeAudioFileWithXaiRetry({
       ...retryDetails,
     },
     maxAttempts,
-    operation: async (attempt) => {
-      const result = await transcribeAudioFileWithXai(args);
+    operation: (attemptNumber) =>
+      Effect.gen(function* () {
+        const result = yield* transcribeAudioFileWithXai(args);
 
-      if (!result.ok && isTransientHttpStatus(result.status)) {
-        throw createStageError(
-          "xai-file-stt-upstream-status",
-          new Error(
-            `xAI speech-to-text returned retryable HTTP ${result.status}`,
-          ),
-          {
-            attempt,
-            contentType: args.contentType,
-            fileName: args.fileName,
-            responseTextLength: result.responseTextLength,
-            status: result.status,
-            upstreamRequestId: result.upstreamRequestId,
-            ...retryDetails,
-          },
-        );
-      }
+        if (!result.ok && isTransientHttpStatus(result.status)) {
+          return yield* Effect.fail(
+            createStageError(
+              "xai-file-stt-upstream-status",
+              new Error(
+                `xAI speech-to-text returned retryable HTTP ${result.status}`,
+              ),
+              {
+                attempt: attemptNumber,
+                contentType: args.contentType,
+                fileName: args.fileName,
+                responseTextLength: result.responseTextLength,
+                status: result.status,
+                upstreamRequestId: result.upstreamRequestId,
+                ...retryDetails,
+              },
+            ),
+          );
+        }
 
-      return {
-        ...result,
-        attempts: attempt,
-      };
-    },
+        return {
+          ...result,
+          attempts: attemptNumber,
+        };
+      }),
     requestId: args.requestId,
     stage: "xai-file-stt",
   });
@@ -290,7 +309,7 @@ export function buildFailedXaiFileSttResult({
   };
 }
 
-export async function transcribeMp4UrlAudioFileWithXai({
+export function transcribeMp4UrlAudioFileWithXai({
   audioBitrate = "64k",
   diarize = true,
   language = null,
@@ -298,49 +317,44 @@ export async function transcribeMp4UrlAudioFileWithXai({
   requestId,
   xaiApiKey,
 }) {
-  const tempDir = await mkdtemp(join(tmpdir(), "xai-file-stt-"));
-  const startedAt = Date.now();
-
-  try {
-    const extractedAudio = await extractAudioFileFromMp4UrlForXai({
-      audioBitrate,
-      mediaUrl,
-      requestId,
-      tempDir,
-    });
-    const xai = await transcribeAudioFileWithXai({
-      audioBuffer: extractedAudio.audioBuffer,
-      contentType: extractedAudio.contentType,
-      diarize,
-      fileName: extractedAudio.fileName,
-      language,
-      requestId,
-      xaiApiKey,
-    });
-
-    return {
-      audio: {
-        bitrate: audioBitrate,
-        bytes: extractedAudio.audioBuffer.length,
+  return withTempDir("xai-file-stt-", (tempDir) =>
+    Effect.gen(function* () {
+      const startedAt = Date.now();
+      const extractedAudio = yield* extractAudioFileFromMp4UrlForXai({
+        audioBitrate,
+        mediaUrl,
+        requestId,
+        tempDir,
+      });
+      const xai = yield* transcribeAudioFileWithXai({
+        audioBuffer: extractedAudio.audioBuffer,
         contentType: extractedAudio.contentType,
-        extractionElapsedMs: extractedAudio.durationMs,
-        fileName: extractedAudio.fileName,
-      },
-      elapsedMs: Date.now() - startedAt,
-      request: {
         diarize,
-        language:
-          typeof language === "string" && language.trim().length > 0
-            ? language.trim()
-            : null,
-        sourceUrl: mediaUrl,
-      },
-      xai,
-    };
-  } finally {
-    await rm(tempDir, {
-      force: true,
-      recursive: true,
-    });
-  }
+        fileName: extractedAudio.fileName,
+        language,
+        requestId,
+        xaiApiKey,
+      });
+
+      return {
+        audio: {
+          bitrate: audioBitrate,
+          bytes: extractedAudio.audioBuffer.length,
+          contentType: extractedAudio.contentType,
+          extractionElapsedMs: extractedAudio.durationMs,
+          fileName: extractedAudio.fileName,
+        },
+        elapsedMs: Date.now() - startedAt,
+        request: {
+          diarize,
+          language:
+            typeof language === "string" && language.trim().length > 0
+              ? language.trim()
+              : null,
+          sourceUrl: mediaUrl,
+        },
+        xai,
+      };
+    }),
+  );
 }

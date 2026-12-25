@@ -1,15 +1,18 @@
-import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { Effect } from "effect";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   IMAGE_CONVERSION_DEFAULT_QUALITY,
   IMAGE_CONVERSION_MAX_INPUT_BYTES,
 } from "./worker-config.mjs";
-import { resolveFfmpegBin } from "./ffmpeg-process.mjs";
+import {
+  collectOutput,
+  resolveFfmpegBin,
+  spawnFfmpeg,
+} from "./ffmpeg-process.mjs";
+import { attempt, withTempDir, withTimeLimit } from "./worker-effects.mjs";
 import {
   createStageError,
-  createTimeoutError,
   normalizeErrorBodySnippet,
 } from "./worker-errors.mjs";
 import { logStage } from "./stage-log.mjs";
@@ -46,65 +49,84 @@ function buildImageScaleFilter({ maxHeight, maxWidth }) {
   return `scale=-2:'min(ih,${maxHeight})'`;
 }
 
-export async function convertImageBufferToWebp({
+export function convertImageBufferToWebp({
   inputBuffer,
   maxHeight = null,
   maxWidth = null,
   quality = IMAGE_CONVERSION_DEFAULT_QUALITY,
   requestId,
 }) {
-  if (!Buffer.isBuffer(inputBuffer) || inputBuffer.length === 0) {
-    throw Object.assign(new Error("Missing image body"), {
-      statusCode: 400,
-    });
-  }
+  return Effect.gen(function* () {
+    if (!Buffer.isBuffer(inputBuffer) || inputBuffer.length === 0) {
+      return yield* Effect.fail(
+        Object.assign(new Error("Missing image body"), { statusCode: 400 }),
+      );
+    }
 
-  return new Promise((resolve, reject) => {
     const startedAt = Date.now();
     const ffmpegBin = resolveFfmpegBin();
-    const scaleFilter = buildImageScaleFilter({ maxHeight, maxWidth });
-    let tempDir;
-    let outputPath;
-    let ffmpeg;
-    const stderrChunks = [];
-    let settled = false;
+    const failStage = (error, details = {}) =>
+      createStageError("image-to-webp", error, {
+        ffmpegBin,
+        requestId,
+        ...details,
+      });
+    logStage(requestId, "image-to-webp ffmpeg started", {
+      inputBytes: inputBuffer.length,
+      maxHeight,
+      maxWidth,
+      quality,
+      timeoutMs: IMAGE_CONVERSION_TIMEOUT_MS,
+      ffmpegBin,
+    });
 
-    const settle = (handler) => (value) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timeoutHandle);
-      Promise.resolve(
-        tempDir ? rm(tempDir, { force: true, recursive: true }) : undefined,
-      )
-        .catch(() => {})
-        .finally(() => handler(value));
+    const outputBuffer = yield* withTimeLimit(
+      withTempDir("memex-image-webp-", (tempDir) =>
+        encodeWebp({
+          failStage,
+          inputBuffer,
+          outputPath: join(tempDir, "output.webp"),
+          quality,
+          scaleFilter: buildImageScaleFilter({ maxHeight, maxWidth }),
+        }),
+      ),
+      {
+        message: "image conversion timed out",
+        milliseconds: IMAGE_CONVERSION_TIMEOUT_MS,
+        toError: (error) =>
+          failStage(error, { timeoutMs: IMAGE_CONVERSION_TIMEOUT_MS }),
+      },
+    );
+
+    const durationMs = Date.now() - startedAt;
+    logStage(requestId, "image-to-webp ffmpeg succeeded", {
+      durationMs,
+      inputBytes: inputBuffer.length,
+      outputBytes: outputBuffer.length,
+      quality,
+    });
+    return {
+      buffer: outputBuffer,
+      durationMs,
+      inputBytes: inputBuffer.length,
+      outputBytes: outputBuffer.length,
+      quality,
     };
-    const rejectOnce = settle(reject);
-    const resolveOnce = settle(resolve);
+  });
+}
 
-    const timeoutHandle = setTimeout(() => {
-      ffmpeg?.kill("SIGKILL");
-      rejectOnce(
-        createStageError(
-          "image-to-webp",
-          createTimeoutError(
-            `image conversion timed out after ${IMAGE_CONVERSION_TIMEOUT_MS}ms`,
-          ),
-          {
-            ffmpegBin,
-            requestId,
-            timeoutMs: IMAGE_CONVERSION_TIMEOUT_MS,
-          },
-        ),
-      );
-    }, IMAGE_CONVERSION_TIMEOUT_MS);
-
-    (async () => {
-      tempDir = await mkdtemp(join(tmpdir(), "memex-image-webp-"));
-      outputPath = join(tempDir, "output.webp");
-      const args = [
+function encodeWebp({
+  failStage,
+  inputBuffer,
+  outputPath,
+  quality,
+  scaleFilter,
+}) {
+  return Effect.gen(function* () {
+    // ffmpeg can exit before it has read the image when the format is not
+    // supported, for example an SVG. Its exit then explains the failure.
+    const { child, ended } = yield* spawnFfmpeg({
+      args: [
         "-hide_banner",
         "-loglevel",
         "error",
@@ -124,113 +146,35 @@ export async function convertImageBufferToWebp({
         "-f",
         "webp",
         outputPath,
-      ];
-      ffmpeg = spawn(ffmpegBin, args, {
-        stdio: ["pipe", "ignore", "pipe"],
-      });
+      ],
+      stdinText: inputBuffer,
+      stdio: ["pipe", "ignore", "pipe"],
+    });
+    const readStderr = collectOutput(child.stderr);
+    const { code, signal } = yield* ended.pipe(
+      Effect.mapError((error) => failStage(error)),
+    );
+    if (code !== 0) {
+      return yield* Effect.fail(
+        failStage(
+          new Error(
+            `ffmpeg exited with code ${code}, signal ${signal}: ${readStderr().toString("utf8").slice(0, 500)}`,
+          ),
+          { code, signal },
+        ),
+      );
+    }
 
-      logStage(requestId, "image-to-webp ffmpeg started", {
-        inputBytes: inputBuffer.length,
-        maxHeight,
-        maxWidth,
-        quality,
-        timeoutMs: IMAGE_CONVERSION_TIMEOUT_MS,
-        ffmpegBin,
-      });
-
-      ffmpeg.stderr.on("data", (chunk) => {
-        stderrChunks.push(Buffer.from(chunk));
-      });
-      // ffmpeg can exit before consuming stdin when the source format is
-      // unsupported (for example an SVG on an image-only build). Without
-      // a stream error handler Node treats the resulting EPIPE as
-      // unhandled and terminates this service instead of returning the
-      // ffmpeg diagnostic to the caller.
-      ffmpeg.stdin.on("error", (error) => {
-        if (error.code === "EPIPE") {
-          return;
-        }
-
-        rejectOnce(
-          createStageError("image-to-webp", error, {
-            ffmpegBin,
-            requestId,
-          }),
-        );
-      });
-      ffmpeg.on("error", (error) => {
-        rejectOnce(
-          createStageError("image-to-webp", error, {
-            ffmpegBin,
-            requestId,
-          }),
-        );
-      });
-      ffmpeg.on("close", async (code, signal) => {
-        if (code !== 0) {
-          rejectOnce(
-            createStageError(
-              "image-to-webp",
-              new Error(
-                `ffmpeg exited with code ${code}, signal ${signal}: ${Buffer.concat(stderrChunks).toString("utf8").slice(0, 500)}`,
-              ),
-              {
-                code,
-                ffmpegBin,
-                requestId,
-                signal,
-              },
-            ),
-          );
-          return;
-        }
-
-        let outputBuffer;
-        try {
-          outputBuffer = await readFile(outputPath);
-        } catch (error) {
-          rejectOnce(
-            createStageError("image-to-webp", error, {
-              ffmpegBin,
-              requestId,
-            }),
-          );
-          return;
-        }
-
-        if (outputBuffer.length === 0) {
-          rejectOnce(
-            createStageError(
-              "image-to-webp",
-              new Error("ffmpeg produced an empty WebP output"),
-              {
-                ffmpegBin,
-                requestId,
-              },
-            ),
-          );
-          return;
-        }
-
-        const durationMs = Date.now() - startedAt;
-        logStage(requestId, "image-to-webp ffmpeg succeeded", {
-          durationMs,
-          inputBytes: inputBuffer.length,
-          outputBytes: outputBuffer.length,
-          quality,
-        });
-        resolveOnce({
-          buffer: outputBuffer,
-          durationMs,
-          inputBytes: inputBuffer.length,
-          outputBytes: outputBuffer.length,
-          quality,
-        });
-      });
-
-      ffmpeg.stdin.end(inputBuffer);
-    })().catch(rejectOnce);
-  });
+    const outputBuffer = yield* attempt((abort) =>
+      readFile(outputPath, { signal: abort }),
+    ).pipe(Effect.mapError((error) => failStage(error)));
+    if (outputBuffer.length === 0) {
+      return yield* Effect.fail(
+        failStage(new Error("ffmpeg produced an empty WebP output")),
+      );
+    }
+    return outputBuffer;
+  }).pipe(Effect.scoped);
 }
 
 export function normalizeRemoteImageConversionPayload(payload) {
@@ -348,124 +292,111 @@ export function normalizeRemoteImageConversionPayload(payload) {
   };
 }
 
-async function fetchRemoteImageBuffer({ maxBytes, requestId, sourceUrl }) {
-  const fetchStartedAt = Date.now();
-  const { response } = await fetchPublicRemoteUrl(sourceUrl, {
-    headers: {
-      Accept: "image/webp,image/*,*/*;q=0.8",
-      "User-Agent":
-        "Mozilla/5.0 (compatible; MemexBot/1.0; +https://memex.garden)",
-    },
-  });
-
-  if (!response.ok) {
-    throw Object.assign(
-      new Error(`Failed to fetch remote image: ${response.status}`),
-      {
-        statusCode: 422,
-      },
-    );
-  }
-
-  const contentLength = Number.parseInt(
-    response.headers.get("content-length") ?? "",
-    10,
+function createImageSizeError(maxBytes) {
+  return Object.assign(
+    new Error(`Remote image exceeds ${maxBytes} byte image conversion limit`),
+    { statusCode: 413 },
   );
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    throw Object.assign(
-      new Error(`Remote image exceeds ${maxBytes} byte image conversion limit`),
-      {
-        statusCode: 413,
-      },
-    );
-  }
-
-  const reader = response.body?.getReader();
-  if (!reader) {
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.length > maxBytes) {
-      throw Object.assign(
-        new Error(
-          `Remote image exceeds ${maxBytes} byte image conversion limit`,
-        ),
-        {
-          statusCode: 413,
-        },
-      );
-    }
-    return buffer;
-  }
-
-  const chunks = [];
-  let totalBytes = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    const chunk = Buffer.from(value);
-    totalBytes += chunk.length;
-    if (totalBytes > maxBytes) {
-      await reader.cancel();
-      throw Object.assign(
-        new Error(
-          `Remote image exceeds ${maxBytes} byte image conversion limit`,
-        ),
-        {
-          statusCode: 413,
-        },
-      );
-    }
-    chunks.push(chunk);
-  }
-
-  const buffer = Buffer.concat(chunks);
-  logStage(requestId, "remote image download succeeded", {
-    durationMs: Date.now() - fetchStartedAt,
-    inputBytes: buffer.length,
-    sourceUrl,
-  });
-  return buffer;
 }
 
-async function uploadWebpToSignedUploadUrl({
+function fetchRemoteImageBuffer({ maxBytes, requestId, sourceUrl }) {
+  return Effect.gen(function* () {
+    const fetchStartedAt = Date.now();
+    const { response } = yield* fetchPublicRemoteUrl(sourceUrl, {
+      headers: {
+        Accept: "image/webp,image/*,*/*;q=0.8",
+        "User-Agent":
+          "Mozilla/5.0 (compatible; MemexBot/1.0; +https://memex.garden)",
+      },
+    });
+    if (!response.ok) {
+      return yield* Effect.fail(
+        Object.assign(
+          new Error(`Failed to fetch remote image: ${response.status}`),
+          { statusCode: 422 },
+        ),
+      );
+    }
+
+    const contentLength = Number.parseInt(
+      response.headers.get("content-length") ?? "",
+      10,
+    );
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      return yield* Effect.fail(createImageSizeError(maxBytes));
+    }
+
+    const buffer = yield* attempt(async () => {
+      const chunks = [];
+      let totalBytes = 0;
+      for await (const chunk of response.body ?? []) {
+        totalBytes += chunk.length;
+        if (totalBytes > maxBytes) {
+          throw createImageSizeError(maxBytes);
+        }
+        chunks.push(chunk);
+      }
+      return Buffer.concat(chunks);
+    });
+    logStage(requestId, "remote image download succeeded", {
+      durationMs: Date.now() - fetchStartedAt,
+      inputBytes: buffer.length,
+      sourceUrl,
+    });
+    return buffer;
+  }).pipe(Effect.scoped, (download) =>
+    withTimeLimit(download, {
+      message: "remote image download timed out",
+      milliseconds: IMAGE_CONVERSION_TIMEOUT_MS,
+    }),
+  );
+}
+
+function uploadWebpToSignedUploadUrl({
   buffer,
   path,
   requestId,
   signedUploadUrl,
   upsert,
 }) {
-  const uploadStartedAt = Date.now();
-  const response = await fetch(signedUploadUrl, {
-    method: "PUT",
-    headers: {
-      "cache-control": "max-age=3600",
-      "content-type": "image/webp",
-      "x-upsert": upsert ? "true" : "false",
-    },
-    body: buffer,
-  });
-
-  if (!response.ok) {
-    const responseText = await response.text().catch(() => "");
-    throw Object.assign(
-      new Error(
-        `Signed storage upload failed with status ${response.status}: ${normalizeErrorBodySnippet(responseText)}`,
-      ),
+  return Effect.gen(function* () {
+    const uploadStartedAt = Date.now();
+    yield* withTimeLimit(
+      attempt(async (signal) => {
+        const response = await fetch(signedUploadUrl, {
+          method: "PUT",
+          headers: {
+            "cache-control": "max-age=3600",
+            "content-type": "image/webp",
+            "x-upsert": upsert ? "true" : "false",
+          },
+          body: buffer,
+          signal,
+        });
+        if (!response.ok) {
+          const responseText = await response.text().catch(() => "");
+          throw Object.assign(
+            new Error(
+              `Signed storage upload failed with status ${response.status}: ${normalizeErrorBodySnippet(responseText)}`,
+            ),
+            { statusCode: 502 },
+          );
+        }
+      }),
       {
-        statusCode: 502,
+        message: "signed storage upload timed out",
+        milliseconds: IMAGE_CONVERSION_TIMEOUT_MS,
       },
     );
-  }
-
-  logStage(requestId, "remote image WebP upload succeeded", {
-    durationMs: Date.now() - uploadStartedAt,
-    outputBytes: buffer.length,
-    path,
+    logStage(requestId, "remote image WebP upload succeeded", {
+      durationMs: Date.now() - uploadStartedAt,
+      outputBytes: buffer.length,
+      path,
+    });
   });
 }
 
-export async function convertRemoteImageToWebpAndUpload({
+export function convertRemoteImageToWebpAndUpload({
   bucket,
   maxHeight,
   maxWidth,
@@ -476,35 +407,37 @@ export async function convertRemoteImageToWebpAndUpload({
   sourceUrl,
   upsert,
 }) {
-  const inputBuffer = await fetchRemoteImageBuffer({
-    maxBytes: IMAGE_CONVERSION_MAX_INPUT_BYTES,
-    requestId,
-    sourceUrl,
-  });
-  const converted = await convertImageBufferToWebp({
-    inputBuffer,
-    maxHeight,
-    maxWidth,
-    quality,
-    requestId,
-  });
-  await uploadWebpToSignedUploadUrl({
-    buffer: converted.buffer,
-    path,
-    requestId,
-    signedUploadUrl,
-    upsert,
-  });
+  return Effect.gen(function* () {
+    const inputBuffer = yield* fetchRemoteImageBuffer({
+      maxBytes: IMAGE_CONVERSION_MAX_INPUT_BYTES,
+      requestId,
+      sourceUrl,
+    });
+    const converted = yield* convertImageBufferToWebp({
+      inputBuffer,
+      maxHeight,
+      maxWidth,
+      quality,
+      requestId,
+    });
+    yield* uploadWebpToSignedUploadUrl({
+      buffer: converted.buffer,
+      path,
+      requestId,
+      signedUploadUrl,
+      upsert,
+    });
 
-  return {
-    bucket,
-    contentType: "image/webp",
-    inputBytes: converted.inputBytes,
-    maxHeight,
-    maxWidth,
-    outputBytes: converted.outputBytes,
-    path,
-    quality: converted.quality,
-    sourceUrl,
-  };
+    return {
+      bucket,
+      contentType: "image/webp",
+      inputBytes: converted.inputBytes,
+      maxHeight,
+      maxWidth,
+      outputBytes: converted.outputBytes,
+      path,
+      quality: converted.quality,
+      sourceUrl,
+    };
+  });
 }

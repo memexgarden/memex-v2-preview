@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { lookup } from "node:dns/promises";
@@ -5,9 +6,10 @@ import { createWriteStream } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import { BlockList, isIP } from "node:net";
-import { fetchPublicRemoteUrlWithEffect } from "./public-remote-fetch.mjs";
+import { fetchPublicRemoteUrlEffect } from "./public-remote-fetch.mjs";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { isFixtureFileUrl } from "./transcription-fixtures.mjs";
+import { attempt, attemptSync, withTimeLimit } from "./worker-effects.mjs";
 
 const BLOCKED_REMOTE_HOSTNAMES = new Set([
   "localhost",
@@ -166,9 +168,14 @@ function decodeRemoteResponseBody(upstream, headers) {
   return upstream.pipe(decoder);
 }
 
-// One request hop, connected to a checked address. Same transport as
+// One request hop, connected to a checked address. `init.signal` also ends the
+// response body. Same transport as
 // server/src/features/core/utils/safe-outbound-node-transport.ts.
 function requestRemoteDestination({ url, addresses }, init) {
+  return attempt(() => openRemoteRequest({ url, addresses }, init));
+}
+
+function openRemoteRequest({ url, addresses }, init) {
   return new Promise((resolvePromise, reject) => {
     const address = pickRemoteAddress(addresses);
     const family = address ? isIP(address) : 0;
@@ -252,67 +259,110 @@ export function fetchPublicRemoteUrl(
   init = {},
   resolveDestination = resolvePublicRemoteDestination,
 ) {
-  return fetchPublicRemoteUrlWithEffect(rawUrl, init, resolveDestination, {
+  return fetchPublicRemoteUrlEffect(rawUrl, init, resolveDestination, {
     createBlockedRemoteUrlError,
     maxRedirects: REMOTE_FETCH_MAX_REDIRECTS,
     requestRemoteDestination,
   });
 }
 
-export async function downloadRemoteMediaToFile({ mediaUrl, outputPath }) {
-  const { response } = await fetchPublicRemoteUrl(mediaUrl, {
-    signal: AbortSignal.timeout(REMOTE_MEDIA_FETCH_TIMEOUT_MS),
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`Failed to download remote media (${response.status})`);
-  }
-
-  let totalBytes = 0;
-  await pipeline(
-    Readable.fromWeb(response.body),
-    async function* limitBytes(source) {
-      for await (const chunk of source) {
-        totalBytes += chunk.length;
-        if (totalBytes > REMOTE_MEDIA_MAX_BYTES) {
-          throw new Error("Remote media exceeded size limit");
+/** Writes a response body to a file, up to a size. Returns the size. */
+export function saveResponseBody({
+  body,
+  createSizeError,
+  maxBytes,
+  outputPath,
+}) {
+  return attempt(async (signal) => {
+    let totalBytes = 0;
+    await pipeline(
+      Readable.fromWeb(body),
+      async function* limitBytes(source) {
+        for await (const chunk of source) {
+          totalBytes += chunk.length;
+          if (totalBytes > maxBytes) {
+            throw createSizeError();
+          }
+          yield chunk;
         }
-        yield chunk;
-      }
+      },
+      createWriteStream(outputPath),
+      { signal },
+    );
+    return totalBytes;
+  });
+}
+
+/** Saves a media file. `pathFor` gives its path for the type of the response. */
+export function downloadRemoteMediaToFile({
+  describeFailure = (status) => `Failed to download remote media (${status})`,
+  mediaUrl,
+  pathFor,
+}) {
+  return withTimeLimit(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { response } = yield* fetchPublicRemoteUrl(mediaUrl);
+        if (!response.ok || !response.body) {
+          return yield* Effect.fail(
+            new Error(describeFailure(response.status)),
+          );
+        }
+        const contentType = response.headers.get("content-type");
+        const outputPath = pathFor(contentType);
+        yield* saveResponseBody({
+          body: response.body,
+          createSizeError: () => new Error("Remote media exceeded size limit"),
+          maxBytes: REMOTE_MEDIA_MAX_BYTES,
+          outputPath,
+        });
+        return { contentType, outputPath };
+      }),
+    ),
+    {
+      message: "Remote media download timed out",
+      milliseconds: REMOTE_MEDIA_FETCH_TIMEOUT_MS,
     },
-    createWriteStream(outputPath),
   );
 }
 
 // Segment URIs come from a stranger's playlist, and ffmpeg opens whatever they
 // name. Fixture playlists are the only source allowed to reference local files.
-export async function assertHlsSegmentsAllowed({
+export function assertHlsSegmentsAllowed({
   initSegmentUrl,
   mediaPlaylistUrl,
   segmentEntries,
 }) {
-  const segmentUrls = [
-    ...(initSegmentUrl ? [initSegmentUrl] : []),
-    ...segmentEntries.flatMap((segment) =>
-      segment.initSegment
-        ? [segment.initSegment.url, segment.url]
-        : [segment.url],
-    ),
-  ];
+  return Effect.gen(function* () {
+    const segmentUrls = [
+      ...(initSegmentUrl ? [initSegmentUrl] : []),
+      ...segmentEntries.flatMap((segment) =>
+        segment.initSegment
+          ? [segment.initSegment.url, segment.url]
+          : [segment.url],
+      ),
+    ];
 
-  if (isFixtureFileUrl(mediaPlaylistUrl)) {
-    if (!segmentUrls.every(isFixtureFileUrl)) {
-      throw createBlockedRemoteUrlError();
+    if (isFixtureFileUrl(mediaPlaylistUrl)) {
+      if (!segmentUrls.every(isFixtureFileUrl)) {
+        return yield* Effect.fail(createBlockedRemoteUrlError());
+      }
+      return;
     }
-    return;
-  }
 
-  const urlsByOrigin = new Map();
-  for (const segmentUrl of segmentUrls) {
-    urlsByOrigin.set(new URL(segmentUrl).origin, segmentUrl);
-  }
-  await Promise.all(
-    [...urlsByOrigin.values()].map((segmentUrl) =>
-      resolvePublicRemoteDestination(segmentUrl),
-    ),
-  );
+    const urlsByOrigin = yield* attemptSync(
+      () =>
+        new Map(
+          segmentUrls.map((segmentUrl) => [
+            new URL(segmentUrl).origin,
+            segmentUrl,
+          ]),
+        ),
+    );
+    yield* Effect.forEach(
+      urlsByOrigin.values(),
+      (segmentUrl) => attempt(() => resolvePublicRemoteDestination(segmentUrl)),
+      { concurrency: "unbounded", discard: true },
+    );
+  });
 }

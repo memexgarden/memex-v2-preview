@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { runBoundaryEffect } from "./boundary-effect.mjs";
 import { getSessionMediaUrlHost } from "./server-helpers.mjs";
 import { getReadySegmentCount } from "./session-segments.mjs";
 import {
@@ -6,8 +6,14 @@ import {
   serializeErrorDetails,
 } from "./worker-errors.mjs";
 import { logStage } from "./stage-log.mjs";
+import { removeDirectory } from "./worker-effects.mjs";
 
 export const sessions = new Map();
+
+/** Runs a step of a session, which ends when the session closes. */
+export function runSessionStep(session, work) {
+  return runBoundaryEffect(work, { signal: session.lifetime.signal });
+}
 
 export function buildZeroOutputSessionDiagnostics({
   chunkTranscriptions,
@@ -109,11 +115,12 @@ export function getSession(sessionId) {
   return sessions.get(sessionId) ?? null;
 }
 
-export async function closeSession(session, reason) {
-  if (!session || session.isClosed) {
-    return;
-  }
+export function closeSession(session, reason) {
+  session.closed ??= releaseSession(session, reason);
+  return session.closed;
+}
 
+async function releaseSession(session, reason) {
   logStage(session.requestId, "Closing audio session", {
     sessionId: session.sessionId,
     reason,
@@ -122,9 +129,8 @@ export async function closeSession(session, reason) {
   session.isFinished = true;
   sessions.delete(session.sessionId);
 
-  if (session.producer && !session.producer.killed) {
-    session.producer.kill("SIGKILL");
-  }
+  session.lifetime.abort();
+  session.producer?.kill("SIGKILL");
   if (session.producerWatchdogInterval) {
     clearInterval(session.producerWatchdogInterval);
     session.producerWatchdogInterval = null;
@@ -133,7 +139,9 @@ export async function closeSession(session, reason) {
   flushSessionWaiters(session);
 
   try {
-    await rm(session.tempDir, { recursive: true, force: true });
+    // The process can still write its files, so it must end before the folder.
+    await session.producerEnded;
+    await runBoundaryEffect(removeDirectory(session.tempDir));
   } catch {
     // Best-effort cleanup only.
   }

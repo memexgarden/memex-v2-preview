@@ -20,7 +20,13 @@ import {
   parseSilenceBoundaryMs,
   resolveFfmpegBin,
 } from "./ffmpeg-process.mjs";
-import { handleSessionError, sessions } from "./session-state.mjs";
+import { runBoundaryEffect } from "./boundary-effect.mjs";
+import {
+  handleSessionError,
+  runSessionStep,
+  sessions,
+} from "./session-state.mjs";
+import { attempt } from "./worker-effects.mjs";
 import {
   FMP4_INIT_SEGMENT_FILE_NAME,
   LOCAL_MEDIA_INPUT_ARGS,
@@ -199,6 +205,10 @@ export function startSessionProducer(
   inputStream = null,
   options = {},
 ) {
+  if (session.isClosed) {
+    throw new Error("Audio session is closed");
+  }
+
   const inputArgs = buildProducerInputArgs(
     inputStream,
     options.inputFormatHint ?? session.inputFormatHint,
@@ -233,6 +243,11 @@ export function startSessionProducer(
   );
 
   session.producer = producer;
+  session.producerEnded = new Promise((resolve) => {
+    producer.once("close", resolve);
+    // A process that did not start has no end to wait for.
+    if (producer.pid === undefined) producer.once("error", resolve);
+  });
   session.producerStartedAt = Date.now();
   session.lastProducerProgressAt = session.producerStartedAt;
   session.producerWatchdogInterval = setInterval(() => {
@@ -388,10 +403,13 @@ export function startSessionProducer(
 
 async function acquireRemoteSessionSource(session) {
   try {
-    await downloadRemoteMediaToFile({
-      mediaUrl: session.mediaUrl,
-      outputPath: session.sourceCopyPath,
-    });
+    await runSessionStep(
+      session,
+      downloadRemoteMediaToFile({
+        mediaUrl: session.mediaUrl,
+        pathFor: () => session.sourceCopyPath,
+      }),
+    );
     if (session.isClosed) {
       return;
     }
@@ -415,83 +433,91 @@ export async function createAudioSession({
   inputFormatHint = null,
   chunkStrategy: rawChunkStrategy = null,
 }) {
-  return runLoggedStep({
-    requestId,
-    step: "create-audio-session",
-    details: {
-      hasMediaUrl: mediaUrl != null,
-      hlsDirectMode,
-      forceTranscode,
-      deferProducer,
-      sourceType,
-      inputFormatHint,
-    },
-    successDetails: (session) => ({
-      sessionId: session.sessionId,
-      mediaDurationMs: session.mediaDurationMs,
-      deliveryMode: session.profile.mode,
-      contentType: session.profile.contentType,
-      chunkStrategy: session.chunkStrategy,
-    }),
-    operation: async () => {
-      const profile = selectAudioProfile({ forceTranscode });
-      const tempDir = await mkdtemp(
-        join(tmpdir(), "memex-media-transcription-session-"),
-      );
-      const segmentsDir = join(tempDir, "segments");
-      await mkdir(segmentsDir, { recursive: true });
-
-      const sessionId = randomUUID();
-      const session = {
-        sessionId,
-        requestId,
-        mediaUrl,
-        mediaDurationMs:
-          Number.isFinite(mediaDurationMs) && mediaDurationMs > 0
-            ? mediaDurationMs
-            : null,
-        profile,
-        sourceType,
+  return runBoundaryEffect(
+    runLoggedStep({
+      requestId,
+      step: "create-audio-session",
+      details: {
+        hasMediaUrl: mediaUrl != null,
         hlsDirectMode,
+        forceTranscode,
+        deferProducer,
+        sourceType,
         inputFormatHint,
-        chunkStrategy: normalizeChunkStrategy(rawChunkStrategy),
-        tempDir,
-        segmentsDir,
-        sourceCopyPath: join(tempDir, "source-media"),
-        initSegmentPath: join(tempDir, FMP4_INIT_SEGMENT_FILE_NAME),
-        segmentListPath: join(
-          tempDir,
-          usesFragmentedMp4Segments(profile) ? "segments.m3u8" : "segments.csv",
-        ),
-        segmentEntries: [],
-        segmentListReadPromise: null,
-        nextSegmentCursor: 0,
-        producer: null,
-        producerFinished: false,
-        producerStartedAt: null,
-        sourceUploadPromise: null,
-        transcriptionInProgress: false,
-        producerStderrSnippet: "",
-        producerWatchdogInterval: null,
-        lastProducerProgressAt: null,
-        availableUntilMs: 0,
-        didLogFirstAudioBytes: false,
-        currentChunkStartMs: 0,
-        nextChunkIndex: 0,
-        silenceBoundariesMs: [],
-        chunkQueue: [],
-        waiters: [],
-        error: null,
-        isFinished: false,
-        isClosed: false,
-      };
+      },
+      successDetails: (session) => ({
+        sessionId: session.sessionId,
+        mediaDurationMs: session.mediaDurationMs,
+        deliveryMode: session.profile.mode,
+        contentType: session.profile.contentType,
+        chunkStrategy: session.chunkStrategy,
+      }),
+      operation: () =>
+        attempt(async () => {
+          const profile = selectAudioProfile({ forceTranscode });
+          const tempDir = await mkdtemp(
+            join(tmpdir(), "memex-media-transcription-session-"),
+          );
+          const segmentsDir = join(tempDir, "segments");
+          await mkdir(segmentsDir, { recursive: true });
 
-      sessions.set(sessionId, session);
-      if (!deferProducer && mediaUrl) {
-        session.sourceUploadPromise = acquireRemoteSessionSource(session);
-      }
+          const sessionId = randomUUID();
+          const session = {
+            sessionId,
+            requestId,
+            mediaUrl,
+            mediaDurationMs:
+              Number.isFinite(mediaDurationMs) && mediaDurationMs > 0
+                ? mediaDurationMs
+                : null,
+            profile,
+            sourceType,
+            hlsDirectMode,
+            inputFormatHint,
+            chunkStrategy: normalizeChunkStrategy(rawChunkStrategy),
+            tempDir,
+            segmentsDir,
+            sourceCopyPath: join(tempDir, "source-media"),
+            initSegmentPath: join(tempDir, FMP4_INIT_SEGMENT_FILE_NAME),
+            segmentListPath: join(
+              tempDir,
+              usesFragmentedMp4Segments(profile)
+                ? "segments.m3u8"
+                : "segments.csv",
+            ),
+            segmentEntries: [],
+            segmentListReadPromise: null,
+            nextSegmentCursor: 0,
+            lifetime: new AbortController(),
+            closed: null,
+            producer: null,
+            producerEnded: null,
+            producerFinished: false,
+            producerStartedAt: null,
+            sourceUploadPromise: null,
+            transcriptionInProgress: false,
+            producerStderrSnippet: "",
+            producerWatchdogInterval: null,
+            lastProducerProgressAt: null,
+            availableUntilMs: 0,
+            didLogFirstAudioBytes: false,
+            currentChunkStartMs: 0,
+            nextChunkIndex: 0,
+            silenceBoundariesMs: [],
+            chunkQueue: [],
+            waiters: [],
+            error: null,
+            isFinished: false,
+            isClosed: false,
+          };
 
-      return session;
-    },
-  });
+          sessions.set(sessionId, session);
+          if (!deferProducer && mediaUrl) {
+            session.sourceUploadPromise = acquireRemoteSessionSource(session);
+          }
+
+          return session;
+        }),
+    }),
+  );
 }

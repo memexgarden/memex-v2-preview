@@ -1,4 +1,5 @@
-import { transcribeChunkBufferWithGroqRetry as transcribeChunkBufferWithGroqRetryWithEffect } from "./groq-chunk-retry.mjs";
+import { Effect } from "effect";
+import { transcribeChunkBufferWithGroqRetryEffect } from "./groq-chunk-retry.mjs";
 import { normalizeGroqResponseWithWords } from "./groq-section-merge.mjs";
 import {
   GROQ_BACKPRESSURE_STATUSES,
@@ -10,10 +11,10 @@ import {
   prepareAudioForSpeechTranscription,
 } from "./speech-audio.mjs";
 import { logStage, runLoggedStep } from "./stage-log.mjs";
+import { attempt, withTimeLimit } from "./worker-effects.mjs";
 import {
   GroqUpstreamError,
   createStageError,
-  createTimeoutError,
   resolveErrorStage,
   serializeErrorDetails,
 } from "./worker-errors.mjs";
@@ -41,51 +42,22 @@ function parseRetryAfterHeaderMs(rawValue) {
   return Number.isFinite(targetMs) ? Math.max(0, targetMs - Date.now()) : null;
 }
 
-async function transcribeChunkBufferWithGroq({
-  audioBuffer,
-  chunkIndex = null,
-  contentType,
-  fileName,
+function requestGroqTranscription({
   groqApiKey,
-  includeWordTimestamps = false,
-  preserveSourceEncoding = false,
-  requestId,
-  timeoutMs = GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS,
+  includeWordTimestamps,
+  preparedAudio,
+  timeoutMs,
 }) {
-  const preparedAudio = preserveSourceEncoding
-    ? { audioBuffer, contentType, fileName }
-    : await prepareAudioForSpeechTranscription({
-        audioBuffer,
-        outputFormat: "flac",
-        requestId,
-      });
-  if (
-    !preserveSourceEncoding &&
-    preparedAudio.speechDurationMs < TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS
-  ) {
-    logStage(requestId, "Skipped Groq transcription for non-speech audio", {
-      chunkIndex,
-      speechDurationMs: preparedAudio.speechDurationMs,
-    });
-    return createNoSpeechTranscriptionResponse(preparedAudio.speechDurationMs);
-  }
-
-  return runLoggedStep({
-    requestId,
-    step: "groq-chunk-transcription",
-    details: {
-      chunkIndex,
+  const failStage = (stage, error) =>
+    createStageError(stage, error, {
       contentType: preparedAudio.contentType,
       fileName: preparedAudio.fileName,
-      audioBytes: preparedAudio.audioBuffer.length,
-      timeoutMs,
-    },
-    successDetails: (result) => ({
-      chunkIndex,
-      hasText: Boolean(result.text?.trim()),
-      segmentCount: result.segments?.length ?? 0,
-    }),
-    operation: async () => {
+    });
+
+  // Groq can send its headers long before the transcript, so the limit covers
+  // the body too.
+  return withTimeLimit(
+    attempt(async (signal) => {
       const formData = new FormData();
       formData.set(
         "file",
@@ -102,14 +74,6 @@ async function transcribeChunkBufferWithGroq({
       formData.set("temperature", "0");
 
       let response;
-      const controller = new AbortController();
-      const timeoutHandle = setTimeout(() => {
-        controller.abort(
-          createTimeoutError(
-            `Groq transcription fetch timed out after ${timeoutMs}ms`,
-          ),
-        );
-      }, timeoutMs);
       try {
         response = await fetch(GROQ_AUDIO_TRANSCRIPTION_URL, {
           method: "POST",
@@ -117,15 +81,10 @@ async function transcribeChunkBufferWithGroq({
             Authorization: `Bearer ${groqApiKey}`,
           },
           body: formData,
-          signal: controller.signal,
+          signal,
         });
       } catch (error) {
-        throw createStageError("groq-audio-transcription-fetch", error, {
-          contentType: preparedAudio.contentType,
-          fileName: preparedAudio.fileName,
-        });
-      } finally {
-        clearTimeout(timeoutHandle);
+        throw failStage("groq-audio-transcription-fetch", error);
       }
 
       if (!response.ok) {
@@ -146,12 +105,72 @@ async function transcribeChunkBufferWithGroq({
           ? normalizeGroqResponseWithWords(parsed, shouldDiscardWhisperSegment)
           : normalizeGroqResponse(parsed);
       } catch (error) {
-        throw createStageError("groq-audio-transcription-parse", error, {
-          contentType: preparedAudio.contentType,
-          fileName: preparedAudio.fileName,
-        });
+        throw failStage("groq-audio-transcription-parse", error);
       }
+    }),
+    {
+      message: "Groq transcription fetch timed out",
+      milliseconds: timeoutMs,
+      toError: (error) => failStage("groq-audio-transcription-fetch", error),
     },
+  );
+}
+
+function transcribeChunkBufferWithGroq({
+  audioBuffer,
+  chunkIndex = null,
+  contentType,
+  fileName,
+  groqApiKey,
+  includeWordTimestamps = false,
+  preserveSourceEncoding = false,
+  requestId,
+  timeoutMs = GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS,
+}) {
+  return Effect.gen(function* () {
+    const preparedAudio = preserveSourceEncoding
+      ? { audioBuffer, contentType, fileName }
+      : yield* prepareAudioForSpeechTranscription({
+          audioBuffer,
+          outputFormat: "flac",
+          requestId,
+        });
+    if (
+      !preserveSourceEncoding &&
+      preparedAudio.speechDurationMs < TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS
+    ) {
+      logStage(requestId, "Skipped Groq transcription for non-speech audio", {
+        chunkIndex,
+        speechDurationMs: preparedAudio.speechDurationMs,
+      });
+      return createNoSpeechTranscriptionResponse(
+        preparedAudio.speechDurationMs,
+      );
+    }
+
+    return yield* runLoggedStep({
+      requestId,
+      step: "groq-chunk-transcription",
+      details: {
+        chunkIndex,
+        contentType: preparedAudio.contentType,
+        fileName: preparedAudio.fileName,
+        audioBytes: preparedAudio.audioBuffer.length,
+        timeoutMs,
+      },
+      successDetails: (result) => ({
+        chunkIndex,
+        hasText: Boolean(result.text?.trim()),
+        segmentCount: result.segments?.length ?? 0,
+      }),
+      operation: () =>
+        requestGroqTranscription({
+          groqApiKey,
+          includeWordTimestamps,
+          preparedAudio,
+          timeoutMs,
+        }),
+    });
   });
 }
 
@@ -159,7 +178,7 @@ export function transcribeChunkBufferWithGroqRetry({
   timeoutMs = GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS,
   ...params
 }) {
-  return transcribeChunkBufferWithGroqRetryWithEffect({
+  return transcribeChunkBufferWithGroqRetryEffect({
     ...params,
     backpressureStatuses: GROQ_BACKPRESSURE_STATUSES,
     createStageError,

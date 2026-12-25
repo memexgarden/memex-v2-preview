@@ -1,13 +1,14 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { access, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { Effect } from "effect";
+import { access } from "node:fs/promises";
 import {
   buildSubsetHlsPlaylistContents,
   parseRemoteHlsMediaPlaylist,
 } from "./hls-playlist.mjs";
 import { join } from "node:path";
-import { LOCAL_MEDIA_INPUT_ARGS } from "./worker-config.mjs";
+import {
+  LOCAL_MEDIA_ANALYSIS_TIMEOUT_MS,
+  LOCAL_MEDIA_INPUT_ARGS,
+} from "./worker-config.mjs";
 import {
   isLikelyHlsUrl,
   resolveHlsMediaPlaylist,
@@ -18,7 +19,13 @@ import {
 } from "./remote-destination.mjs";
 import { buildHlsFfmpegInput } from "./hls-ffmpeg-input.mjs";
 import { runLoggedStep } from "./stage-log.mjs";
-import { resolveFfmpegBin } from "./ffmpeg-process.mjs";
+import { collectOutput, spawnFfmpeg } from "./ffmpeg-process.mjs";
+import {
+  attempt,
+  attemptSync,
+  withTempDir,
+  withTimeLimit,
+} from "./worker-effects.mjs";
 import { normalizeErrorBodySnippet } from "./worker-errors.mjs";
 
 const WAVEFORM_SAMPLE_COUNT = 256;
@@ -56,153 +63,143 @@ function buildWaveformFromPcmBuffer(buffer) {
   return buckets;
 }
 
-async function resolveWaveformFfmpegInput({ requestId, session }) {
-  const localInput = await access(session.sourceCopyPath).then(
-    () => session.sourceCopyPath,
-    () => null,
-  );
-  if (localInput) {
-    return { args: [...LOCAL_MEDIA_INPUT_ARGS, "-i", localInput] };
-  }
-  if (!session.mediaUrl) {
-    return null;
-  }
-
-  const tempDir = await mkdtemp(join(tmpdir(), "memex-waveform-source-"));
-  try {
-    if (!isLikelyHlsUrl(session.mediaUrl)) {
-      const sourcePath = join(tempDir, "source-media");
-      await downloadRemoteMediaToFile({
-        mediaUrl: session.mediaUrl,
-        outputPath: sourcePath,
-      });
+function resolveWaveformFfmpegInput({ requestId, session, tempDir }) {
+  return Effect.gen(function* () {
+    const hasLocalCopy = yield* attempt(() =>
+      access(session.sourceCopyPath),
+    ).pipe(Effect.isSuccess);
+    if (hasLocalCopy) {
       return {
-        args: [...LOCAL_MEDIA_INPUT_ARGS, "-i", sourcePath],
-        tempDir,
+        args: [...LOCAL_MEDIA_INPUT_ARGS, "-i", session.sourceCopyPath],
       };
+    }
+    if (!session.mediaUrl) {
+      return null;
+    }
+
+    if (!isLikelyHlsUrl(session.mediaUrl)) {
+      const { outputPath } = yield* downloadRemoteMediaToFile({
+        mediaUrl: session.mediaUrl,
+        pathFor: () => join(tempDir, "source-media"),
+      });
+      return { args: [...LOCAL_MEDIA_INPUT_ARGS, "-i", outputPath] };
     }
 
     const { mediaPlaylistUrl, mediaPlaylistContents } =
-      await resolveHlsMediaPlaylist({
+      yield* resolveHlsMediaPlaylist({
         requestId,
         sourceUrl: session.mediaUrl,
       });
-    const { initSegmentUrl, segmentEntries } = parseRemoteHlsMediaPlaylist({
-      mediaPlaylistUrl,
-      mediaPlaylistContents,
-    });
-    await assertHlsSegmentsAllowed({
+    const { initSegmentUrl, segmentEntries } = yield* attemptSync(() =>
+      parseRemoteHlsMediaPlaylist({
+        mediaPlaylistUrl,
+        mediaPlaylistContents,
+      }),
+    );
+    yield* assertHlsSegmentsAllowed({
       initSegmentUrl,
       mediaPlaylistUrl,
       segmentEntries,
     });
-    return {
-      ...(await buildHlsFfmpegInput({
+    return yield* attempt(() =>
+      buildHlsFfmpegInput({
         mediaPlaylistUrl,
         playlistContents: buildSubsetHlsPlaylistContents({
           mediaSequence: 0,
           segments: segmentEntries,
         }),
         playlistPath: join(tempDir, "waveform.m3u8"),
-      })),
-      tempDir,
-    };
-  } catch (error) {
-    await rm(tempDir, { recursive: true, force: true });
-    throw error;
-  }
+      }),
+    );
+  });
 }
 
-export async function generateWaveformFromSource({ requestId, session }) {
-  const ffmpegInput = await resolveWaveformFfmpegInput({
-    requestId,
-    session,
-  });
-  if (!ffmpegInput) {
-    return null;
-  }
-
-  const waveformStep = runLoggedStep({
-    requestId,
-    step: "session-waveform-generation",
-    details: {
-      sessionId: session.sessionId,
-      sampleCount: WAVEFORM_SAMPLE_COUNT,
-      sampleRate: WAVEFORM_PCM_SAMPLE_RATE,
-      source: session.mediaUrl ? "url" : "uploaded-source-copy",
-    },
-    successDetails: (waveform) => ({
-      generated: waveform != null,
-      sampleCount: waveform?.samples?.length ?? 0,
-    }),
-    operation: async () => {
-      const ffmpeg = spawn(
-        resolveFfmpegBin(),
-        [
-          "-hide_banner",
-          "-nostdin",
-          "-loglevel",
-          "error",
-          ...ffmpegInput.args,
-          "-map",
-          "0:a:0",
-          "-ac",
-          "1",
-          "-ar",
-          String(WAVEFORM_PCM_SAMPLE_RATE),
-          "-f",
-          "s16le",
-          "pipe:1",
-        ],
-        {
-          env: ffmpegInput.env,
-          stdio: [
-            ffmpegInput.stdinText == null ? "ignore" : "pipe",
-            "pipe",
-            "pipe",
-          ],
-        },
-      );
-      if (ffmpegInput.stdinText != null) {
-        ffmpeg.stdin.on("error", () => undefined);
-        ffmpeg.stdin.end(ffmpegInput.stdinText);
-      }
-      const stdoutChunks = [];
-      let stderrText = "";
-      ffmpeg.stdout.on("data", (chunk) => {
-        stdoutChunks.push(chunk);
-      });
-      ffmpeg.stderr.on("data", (chunk) => {
-        stderrText += chunk.toString();
-      });
-
-      const [code] = await once(ffmpeg, "close");
-      if (code !== 0) {
-        throw new Error(
-          stderrText.trim().length > 0
+function readWaveformPcm(ffmpegInput) {
+  return Effect.gen(function* () {
+    const stdinText = ffmpegInput.stdinText ?? null;
+    const { child, ended } = yield* spawnFfmpeg({
+      args: [
+        "-hide_banner",
+        "-nostdin",
+        "-loglevel",
+        "error",
+        ...ffmpegInput.args,
+        "-map",
+        "0:a:0",
+        "-ac",
+        "1",
+        "-ar",
+        String(WAVEFORM_PCM_SAMPLE_RATE),
+        "-f",
+        "s16le",
+        "pipe:1",
+      ],
+      env: ffmpegInput.env,
+      stdinText,
+      stdio: [stdinText == null ? "ignore" : "pipe", "pipe", "pipe"],
+    });
+    const readStdout = collectOutput(child.stdout);
+    const readStderr = collectOutput(child.stderr);
+    const { code } = yield* withTimeLimit(ended, {
+      message: "Waveform ffmpeg timed out",
+      milliseconds: LOCAL_MEDIA_ANALYSIS_TIMEOUT_MS,
+    });
+    if (code !== 0) {
+      const stderrText = readStderr().toString("utf8").trim();
+      return yield* Effect.fail(
+        new Error(
+          stderrText.length > 0
             ? `Waveform ffmpeg exited with code ${code}: ${normalizeErrorBodySnippet(stderrText)}`
             : `Waveform ffmpeg exited with code ${code}`,
-        );
-      }
+        ),
+      );
+    }
+    return readStdout();
+  }).pipe(Effect.scoped);
+}
 
-      const samples = buildWaveformFromPcmBuffer(Buffer.concat(stdoutChunks));
-      if (samples.length === 0) {
+export function generateWaveformFromSource({ requestId, session }) {
+  return withTempDir("memex-waveform-source-", (tempDir) =>
+    Effect.gen(function* () {
+      const ffmpegInput = yield* resolveWaveformFfmpegInput({
+        requestId,
+        session,
+        tempDir,
+      });
+      if (!ffmpegInput) {
         return null;
       }
 
-      return {
-        samples,
-        sampleRate: WAVEFORM_PCM_SAMPLE_RATE,
-        ...(session.mediaDurationMs
-          ? { duration: session.mediaDurationMs / 1000 }
-          : {}),
-      };
-    },
-  });
-
-  return waveformStep.finally(async () => {
-    if (ffmpegInput.tempDir) {
-      await rm(ffmpegInput.tempDir, { recursive: true, force: true });
-    }
-  });
+      return yield* runLoggedStep({
+        requestId,
+        step: "session-waveform-generation",
+        details: {
+          sessionId: session.sessionId,
+          sampleCount: WAVEFORM_SAMPLE_COUNT,
+          sampleRate: WAVEFORM_PCM_SAMPLE_RATE,
+          source: session.mediaUrl ? "url" : "uploaded-source-copy",
+        },
+        successDetails: (waveform) => ({
+          generated: waveform != null,
+          sampleCount: waveform?.samples?.length ?? 0,
+        }),
+        operation: () =>
+          readWaveformPcm(ffmpegInput).pipe(
+            Effect.map((pcm) => {
+              const samples = buildWaveformFromPcmBuffer(pcm);
+              if (samples.length === 0) {
+                return null;
+              }
+              return {
+                samples,
+                sampleRate: WAVEFORM_PCM_SAMPLE_RATE,
+                ...(session.mediaDurationMs
+                  ? { duration: session.mediaDurationMs / 1000 }
+                  : {}),
+              };
+            }),
+          ),
+      });
+    }),
+  );
 }

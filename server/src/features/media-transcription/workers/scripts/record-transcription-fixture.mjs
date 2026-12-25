@@ -3,9 +3,11 @@
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { Effect } from "effect";
 import ffmpegStatic from "ffmpeg-static";
 import { transcribeMediaUrlDirect } from "../media-url-transcription.mjs";
-import { mapWithConcurrency } from "../map-with-concurrency.mjs";
+import { runBoundaryEffect } from "../boundary-effect.mjs";
+import { attempt } from "../worker-effects.mjs";
 import {
   extractAudioAssetUrls,
   resolveAudioPlaylistUrl,
@@ -266,7 +268,7 @@ async function recordFixture() {
     console.log(`[fixture] downloading audio assets: ${assetUrls.length}`);
 
     const localPathByAssetUrl = new Map();
-    await mapWithConcurrency(assetUrls, 8, async (assetUrl, index) => {
+    const downloadAsset = async (assetUrl, index) => {
       const parsedUrl = new URL(assetUrl);
       const ext = extname(parsedUrl.pathname) || ".bin";
       const fileName = `${String(index).padStart(4, "0")}${ext}`;
@@ -275,7 +277,14 @@ async function recordFixture() {
       const bytes = await fetchBinary(assetUrl);
       await writeFile(localAbsolutePath, bytes);
       localPathByAssetUrl.set(assetUrl, localRelativePath);
-    });
+    };
+    await runBoundaryEffect(
+      Effect.forEach(
+        assetUrls,
+        (assetUrl, index) => attempt(() => downloadAsset(assetUrl, index)),
+        { concurrency: 8, discard: true },
+      ),
+    );
 
     const localAudioContents = rewriteAudioPlaylistContents({
       originalContents: sourceAudioContents,
@@ -318,30 +327,32 @@ async function recordFixture() {
 
   console.log("[fixture] recording chunk-level transcription responses");
   const recordedChunkTranscriptions = [];
-  const transcriptionBody = await transcribeMediaUrlDirect({
-    chunkStrategy: {
-      forceChunking: true,
-      strategy: "fixture-capture",
-    },
-    groqApiKey: args.groqApiKey,
-    maxAttempts: 3,
-    maxConcurrency: 30,
-    mediaUrl: pathToFileURL(localMasterPlaylistPath).toString(),
-    minConcurrency: 6,
-    onChunkTranscription: async (chunkEvent) => {
-      recordedChunkTranscriptions.push({
-        chunkIndex: chunkEvent.chunkIndex,
-        contentType: chunkEvent.contentType,
-        cutReason: chunkEvent.cutReason,
-        endMs: chunkEvent.endMs,
-        fileName: chunkEvent.fileName,
-        response: chunkEvent.response,
-        source: chunkEvent.source,
-        startMs: chunkEvent.startMs,
-      });
-    },
-    requestId: `fixture-record-${args.fixtureId}`,
-  });
+  const transcriptionBody = await runBoundaryEffect(
+    transcribeMediaUrlDirect({
+      chunkStrategy: {
+        forceChunking: true,
+        strategy: "fixture-capture",
+      },
+      groqApiKey: args.groqApiKey,
+      maxAttempts: 3,
+      maxConcurrency: 30,
+      mediaUrl: pathToFileURL(localMasterPlaylistPath).toString(),
+      minConcurrency: 6,
+      onChunkTranscription: async (chunkEvent) => {
+        recordedChunkTranscriptions.push({
+          chunkIndex: chunkEvent.chunkIndex,
+          contentType: chunkEvent.contentType,
+          cutReason: chunkEvent.cutReason,
+          endMs: chunkEvent.endMs,
+          fileName: chunkEvent.fileName,
+          response: chunkEvent.response,
+          source: chunkEvent.source,
+          startMs: chunkEvent.startMs,
+        });
+      },
+      requestId: `fixture-record-${args.fixtureId}`,
+    }),
+  );
 
   await writeFile(
     resolve(fixtureDir, "transcription.json"),

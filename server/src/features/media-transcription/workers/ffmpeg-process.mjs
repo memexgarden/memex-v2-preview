@@ -1,10 +1,12 @@
+import { Effect, Result } from "effect";
 import { Readable } from "node:stream";
 import { spawn } from "node:child_process";
 import { logStage } from "./stage-log.mjs";
+import { attempt, attemptSync, withTimeLimit } from "./worker-effects.mjs";
 import {
   createStageError,
-  createTimeoutError,
   isMissingAudioStreamError,
+  normalizeErrorBodySnippet,
 } from "./worker-errors.mjs";
 
 export function resolveFfmpegBin() {
@@ -24,60 +26,111 @@ export function getRuntimeDiagnostics() {
   };
 }
 
-export async function probeFfmpegVersion(bin = resolveFfmpegBin()) {
-  return new Promise((resolve) => {
-    const startedAt = Date.now();
-    const child = spawn(bin, ["-version"], {
+/**
+ * An ffmpeg process that belongs to a scope. The end of the scope kills a
+ * process that still runs and waits until it has ended, so its files can be
+ * removed after it. `ended` gives its exit, or the error of a failed start.
+ */
+export function spawnFfmpeg({
+  args,
+  bin = resolveFfmpegBin(),
+  stdinText = null,
+  ...options
+}) {
+  return Effect.acquireRelease(
+    attemptSync(() => {
+      const child = spawn(bin, args, options);
+      child.stdin?.on("error", () => undefined);
+      if (stdinText != null) child.stdin.end(stdinText);
+      const closed = new Promise((resolve) => {
+        child.once("close", (code, signal) => resolve({ code, signal }));
+      });
+      const failed = new Promise((_resolve, reject) => {
+        child.on("error", reject);
+      });
+      const exit = Promise.race([closed, failed]);
+      exit.catch(() => undefined);
+      return { child, closed, ended: attempt(() => exit) };
+    }),
+    ({ child, closed }) =>
+      Effect.promise(async () => {
+        if (child.pid === undefined) return;
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill("SIGKILL");
+        }
+        await closed;
+      }),
+  );
+}
+
+export function collectOutput(stream) {
+  const chunks = [];
+  stream.on("data", (chunk) => {
+    chunks.push(Buffer.from(chunk));
+  });
+  return () => Buffer.concat(chunks);
+}
+
+function readFfmpegVersion(bin) {
+  return Effect.gen(function* () {
+    const { child, ended } = yield* spawnFfmpeg({
+      args: ["-version"],
+      bin,
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const stdoutChunks = [];
-    const stderrChunks = [];
-    let settled = false;
-
-    const settle = (result) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      resolve({
-        bin,
-        durationMs: Date.now() - startedAt,
-        ...result,
-      });
+    const readStdout = collectOutput(child.stdout);
+    const readStderr = collectOutput(child.stderr);
+    const exit = yield* Effect.result(ended);
+    return {
+      exit,
+      stderr: readStderr().toString("utf8"),
+      stdout: readStdout().toString("utf8"),
     };
+  }).pipe(Effect.scoped);
+}
 
-    child.stdout.on("data", (chunk) => {
-      stdoutChunks.push(Buffer.from(chunk));
-    });
-    child.stderr.on("data", (chunk) => {
-      stderrChunks.push(Buffer.from(chunk));
-    });
-    child.on("error", (error) => {
-      settle({
-        ok: false,
-        errorMessage: error instanceof Error ? error.message : String(error),
-        errorName: error instanceof Error ? error.name : null,
-        stderrSnippet: Buffer.concat(stderrChunks)
-          .toString("utf8")
-          .slice(0, 1000),
-        stdoutSnippet: Buffer.concat(stdoutChunks)
-          .toString("utf8")
-          .slice(0, 1000),
-      });
-    });
-    child.on("close", (code, signal) => {
-      settle({
-        ok: code === 0,
-        code,
-        signal,
-        stderrSnippet: Buffer.concat(stderrChunks)
-          .toString("utf8")
-          .slice(0, 1000),
-        stdoutSnippet: Buffer.concat(stdoutChunks)
-          .toString("utf8")
-          .slice(0, 1000),
-      });
-    });
+export function probeFfmpegVersion(bin = resolveFfmpegBin()) {
+  return Effect.gen(function* () {
+    const startedAt = Date.now();
+    const { exit, stderr, stdout } = yield* readFfmpegVersion(bin);
+    return {
+      bin,
+      durationMs: Date.now() - startedAt,
+      ...(Result.isSuccess(exit)
+        ? { ok: exit.success.code === 0, ...exit.success }
+        : {
+            ok: false,
+            errorMessage:
+              exit.failure instanceof Error
+                ? exit.failure.message
+                : String(exit.failure),
+            errorName: exit.failure instanceof Error ? exit.failure.name : null,
+          }),
+      stderrSnippet: stderr.slice(0, 1000),
+      stdoutSnippet: stdout.slice(0, 1000),
+    };
+  });
+}
+
+export function checkFfmpegAvailable() {
+  return Effect.gen(function* () {
+    const ffmpegBin = resolveFfmpegBin();
+    const { exit, stderr, stdout } = yield* readFfmpegVersion(ffmpegBin);
+    if (Result.isFailure(exit)) {
+      return yield* Effect.fail(
+        createStageError("ffmpeg-availability-check", exit.failure, {
+          ffmpegBin,
+        }),
+      );
+    }
+    const { code, signal } = exit.success;
+    if (code !== 0) {
+      return yield* Effect.fail(
+        new Error(
+          `ffmpeg -version exited with code ${code}, signal ${signal}: ${normalizeErrorBodySnippet(stderr || stdout)}`,
+        ),
+      );
+    }
   });
 }
 
@@ -119,7 +172,7 @@ export function parseSilenceBoundaryMs(line) {
   return Math.round(Number.parseFloat(match[1]) * 1000);
 }
 
-export async function runFfmpegCommandWithTimeout({
+export function runFfmpegCommandWithTimeout({
   args,
   cwd,
   env,
@@ -129,20 +182,29 @@ export async function runFfmpegCommandWithTimeout({
   stdinText = null,
   timeoutMs,
 }) {
-  return new Promise((resolve, reject) => {
+  return Effect.gen(function* () {
     const startedAt = Date.now();
     const ffmpegBin = resolveFfmpegBin();
-    const ffmpeg = spawn(ffmpegBin, args, {
+    const failStage = (error, details = {}) =>
+      createStageError(stage, error, {
+        args: args.join(" "),
+        cwd,
+        ffmpegBin,
+        requestId,
+        ...details,
+      });
+    const { child, ended } = yield* spawnFfmpeg({
+      args,
+      bin: ffmpegBin,
       cwd,
       env,
+      stdinText,
       stdio: [stdinText == null ? "ignore" : "pipe", "ignore", "pipe"],
     });
-    if (stdinText != null) {
-      ffmpeg.stdin.on("error", () => undefined);
-      ffmpeg.stdin.end(stdinText);
+    const readStderr = collectOutput(child.stderr);
+    if (stderrLineHandler) {
+      attachLineHandler(child.stderr, stderrLineHandler);
     }
-    const stderrChunks = [];
-    let settled = false;
 
     logStage(requestId, `${stage} ffmpeg started`, {
       cwd,
@@ -151,90 +213,37 @@ export async function runFfmpegCommandWithTimeout({
       args: args.join(" "),
     });
 
-    const settle = (handler) => (value) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timeoutHandle);
-      handler(value);
-    };
-
-    const rejectOnce = settle(reject);
-    const resolveOnce = settle(resolve);
-
-    const timeoutHandle = setTimeout(() => {
-      ffmpeg.kill("SIGKILL");
-      rejectOnce(
-        createStageError(
-          stage,
-          createTimeoutError(`ffmpeg timed out after ${timeoutMs}ms`),
-          {
-            args: args.join(" "),
-            cwd,
-            ffmpegBin,
-            requestId,
-            timeoutMs,
-          },
+    const { code, signal } = yield* withTimeLimit(
+      ended.pipe(Effect.mapError((error) => failStage(error))),
+      {
+        message: "ffmpeg timed out",
+        milliseconds: timeoutMs,
+        toError: (error) => failStage(error, { timeoutMs }),
+      },
+    );
+    const stderrText = readStderr().toString("utf8");
+    if (code !== 0) {
+      const stderrSnippet = stderrText.slice(-2_000);
+      return yield* Effect.fail(
+        failStage(
+          new Error(
+            isMissingAudioStreamError(stderrText)
+              ? "Missing audio stream"
+              : `ffmpeg exited with code ${code}, signal ${signal}: ${stderrSnippet}`,
+          ),
+          { code, signal, stderrSnippet },
         ),
       );
-    }, timeoutMs);
-
-    ffmpeg.stderr.on("data", (chunk) => {
-      stderrChunks.push(Buffer.from(chunk));
-    });
-
-    if (stderrLineHandler) {
-      attachLineHandler(ffmpeg.stderr, stderrLineHandler);
     }
 
-    ffmpeg.on("error", (error) => {
-      rejectOnce(
-        createStageError(stage, error, {
-          args: args.join(" "),
-          cwd,
-          ffmpegBin,
-          requestId,
-        }),
-      );
+    logStage(requestId, `${stage} ffmpeg succeeded`, {
+      cwd,
+      durationMs: Date.now() - startedAt,
+      ffmpegBin,
+      timeoutMs,
     });
-    ffmpeg.on("close", (code, signal) => {
-      if (code !== 0) {
-        const stderr = Buffer.concat(stderrChunks).toString("utf8");
-        const stderrSnippet = stderr.slice(-2_000);
-        rejectOnce(
-          createStageError(
-            stage,
-            new Error(
-              isMissingAudioStreamError(stderr)
-                ? "Missing audio stream"
-                : `ffmpeg exited with code ${code}, signal ${signal}: ${stderrSnippet}`,
-            ),
-            {
-              args: args.join(" "),
-              cwd,
-              code,
-              ffmpegBin,
-              requestId,
-              signal,
-              stderrSnippet,
-            },
-          ),
-        );
-        return;
-      }
-
-      logStage(requestId, `${stage} ffmpeg succeeded`, {
-        cwd,
-        durationMs: Date.now() - startedAt,
-        ffmpegBin,
-        timeoutMs,
-      });
-      resolveOnce({
-        stderrText: Buffer.concat(stderrChunks).toString("utf8"),
-      });
-    });
-  });
+    return { stderrText };
+  }).pipe(Effect.scoped);
 }
 
 export function formatSeconds(milliseconds) {

@@ -1,67 +1,87 @@
+import { Effect } from "effect";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { logStage, startWaitWarning } from "./stage-log.mjs";
+import { logStage, withWaitWarning } from "./stage-log.mjs";
 import {
   findChunkEndEntryIndex,
   refreshSegmentEntries,
   usesFragmentedMp4Segments,
 } from "./session-segments.mjs";
-import { delay } from "./operation-retry.mjs";
+import { runSessionStep } from "./session-state.mjs";
+import { LOCAL_MEDIA_ANALYSIS_TIMEOUT_MS } from "./worker-config.mjs";
+import { attempt, withTimeLimit } from "./worker-effects.mjs";
 import { runFfmpegCommandWithTimeout } from "./ffmpeg-process.mjs";
 
-async function waitForChunkSegments(session, chunk) {
-  const startedAt = Date.now();
-  const clearWaitWarning = startWaitWarning({
-    requestId: session.requestId,
-    message: "Still waiting for session chunk segments",
-    details: {
+const SEGMENT_POLL_MS = 25;
+
+function pollChunkSegments(session, chunk) {
+  return Effect.gen(function* () {
+    while (true) {
+      if (session.error) {
+        return yield* Effect.fail(session.error);
+      }
+      if (session.isClosed) {
+        return yield* Effect.fail(
+          new Error("Audio session closed before chunk was ready"),
+        );
+      }
+
+      // Read before the segment list: segments that the producer writes
+      // while the list is read count only in the next round.
+      const { producerFinished } = session;
+      yield* attempt(() => refreshSegmentEntries(session));
+      const endEntryIndex = findChunkEndEntryIndex(session, chunk);
+      if (endEntryIndex != null) {
+        return endEntryIndex;
+      }
+      if (producerFinished) {
+        return yield* Effect.fail(
+          new Error(
+            "Audio session finished before expected chunk segments were written",
+          ),
+        );
+      }
+
+      yield* Effect.sleep(SEGMENT_POLL_MS);
+    }
+  });
+}
+
+function waitForChunkSegments(session, chunk) {
+  return Effect.gen(function* () {
+    const startedAt = Date.now();
+    const details = {
       sessionId: session.sessionId,
       chunkIndex: chunk.chunkIndex,
       startMs: chunk.startMs,
       endMs: chunk.endMs,
-      nextSegmentCursor: session.nextSegmentCursor,
-    },
+    };
+    logStage(session.requestId, "Waiting for session chunk segments", details);
+
+    const endEntryIndex = yield* pollChunkSegments(session, chunk).pipe(
+      (poll) =>
+        withTimeLimit(poll, {
+          message: "Session chunk segments timed out",
+          milliseconds: LOCAL_MEDIA_ANALYSIS_TIMEOUT_MS,
+        }),
+      (poll) =>
+        withWaitWarning(poll, {
+          requestId: session.requestId,
+          message: "Still waiting for session chunk segments",
+          details: {
+            ...details,
+            nextSegmentCursor: session.nextSegmentCursor,
+          },
+        }),
+    );
+    logStage(session.requestId, "Session chunk segments ready", {
+      sessionId: session.sessionId,
+      chunkIndex: chunk.chunkIndex,
+      endEntryIndex,
+      waitDurationMs: Date.now() - startedAt,
+    });
+    return endEntryIndex;
   });
-  logStage(session.requestId, "Waiting for session chunk segments", {
-    sessionId: session.sessionId,
-    chunkIndex: chunk.chunkIndex,
-    startMs: chunk.startMs,
-    endMs: chunk.endMs,
-  });
-
-  while (true) {
-    if (session.error) {
-      clearWaitWarning();
-      throw session.error;
-    }
-
-    if (session.isClosed) {
-      clearWaitWarning();
-      throw new Error("Audio session closed before chunk was ready");
-    }
-
-    await refreshSegmentEntries(session);
-
-    const endEntryIndex = findChunkEndEntryIndex(session, chunk);
-    if (endEntryIndex != null) {
-      clearWaitWarning();
-      logStage(session.requestId, "Session chunk segments ready", {
-        sessionId: session.sessionId,
-        chunkIndex: chunk.chunkIndex,
-        endEntryIndex,
-        waitDurationMs: Date.now() - startedAt,
-      });
-      return endEntryIndex;
-    }
-
-    if (session.producerFinished) {
-      throw new Error(
-        "Audio session finished before expected chunk segments were written",
-      );
-    }
-
-    await delay(25);
-  }
 }
 
 function formatFfmpegConcatFilePath(filePath) {
@@ -96,23 +116,26 @@ async function buildTranscodedChunkBuffer(session, chunk, segmentEntries) {
     `${segmentPaths.map(formatFfmpegConcatFilePath).join("\n")}\n`,
     "utf8",
   );
-  await runFfmpegCommandWithTimeout({
-    args: [
-      "-f",
-      "concat",
-      "-safe",
-      "0",
-      "-i",
-      concatListPath,
-      "-c",
-      "copy",
-      outputPath,
-    ],
-    cwd: session.tempDir,
-    requestId: session.requestId,
-    stage: "session-chunk-remux",
-    timeoutMs: 60_000,
-  });
+  await runSessionStep(
+    session,
+    runFfmpegCommandWithTimeout({
+      args: [
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        concatListPath,
+        "-c",
+        "copy",
+        outputPath,
+      ],
+      cwd: session.tempDir,
+      requestId: session.requestId,
+      stage: "session-chunk-remux",
+      timeoutMs: 60_000,
+    }),
+  );
 
   const audioBuffer = await readFile(outputPath);
   await removeSessionChunkFiles(chunkDir, segmentPaths);
@@ -141,30 +164,33 @@ async function buildFragmentedMp4ChunkBuffer(session, chunk, segmentEntries) {
   }
   await writeFile(rawFragmentPath, Buffer.concat(buffers));
 
-  await runFfmpegCommandWithTimeout({
-    args: [
-      "-hide_banner",
-      "-nostdin",
-      "-loglevel",
-      "error",
-      "-y",
-      "-i",
-      rawFragmentPath,
-      "-map",
-      "0:a:0",
-      "-c:a",
-      "copy",
-      "-movflags",
-      "+faststart",
-      "-avoid_negative_ts",
-      "make_zero",
-      outputPath,
-    ],
-    cwd: session.tempDir,
-    requestId: session.requestId,
-    stage: "session-fmp4-chunk-remux",
-    timeoutMs: 60_000,
-  });
+  await runSessionStep(
+    session,
+    runFfmpegCommandWithTimeout({
+      args: [
+        "-hide_banner",
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        rawFragmentPath,
+        "-map",
+        "0:a:0",
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        "-avoid_negative_ts",
+        "make_zero",
+        outputPath,
+      ],
+      cwd: session.tempDir,
+      requestId: session.requestId,
+      stage: "session-fmp4-chunk-remux",
+      timeoutMs: 60_000,
+    }),
+  );
 
   const audioBuffer = await readFile(outputPath);
   await removeSessionChunkFiles(chunkDir, segmentPaths);
@@ -179,7 +205,10 @@ export async function buildChunkBuffer(session, chunk) {
     startMs: chunk.startMs,
     endMs: chunk.endMs,
   });
-  const endEntryIndex = await waitForChunkSegments(session, chunk);
+  const endEntryIndex = await runSessionStep(
+    session,
+    waitForChunkSegments(session, chunk),
+  );
   const segmentEntries = session.segmentEntries.slice(
     session.nextSegmentCursor,
     endEntryIndex,

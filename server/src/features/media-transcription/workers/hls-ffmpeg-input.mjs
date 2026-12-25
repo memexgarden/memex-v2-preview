@@ -5,7 +5,7 @@ import {
   createServer as createNetServer,
 } from "node:net";
 import {
-  buildSegmentHlsFfmpegInput as buildSegmentHlsFfmpegInputWithEffect,
+  buildSegmentHlsFfmpegInputEffect,
   createConcurrencyLimiter,
 } from "./hls-segment-download.mjs";
 import {
@@ -179,7 +179,7 @@ export function createHlsSegmentDownloads() {
 }
 
 export function buildSegmentHlsFfmpegInput(params) {
-  return buildSegmentHlsFfmpegInputWithEffect({
+  return buildSegmentHlsFfmpegInputEffect({
     ...params,
     buildHlsFfmpegInput,
     isFixtureFileUrl,

@@ -1,12 +1,15 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "./boundary-effect.mjs";
 import {
   flushSessionWaiters,
   getSessionMediaDurationMs,
   maybeMarkSessionFinished,
+  runSessionStep,
 } from "./session-state.mjs";
-import { logStage, startWaitWarning } from "./stage-log.mjs";
+import { logStage, withWaitWarning } from "./stage-log.mjs";
 import { MIN_MERGEABLE_CHUNK_DURATION_MS } from "./worker-config.mjs";
 import { refreshSegmentEntries } from "./session-segments.mjs";
-import { delay } from "./operation-retry.mjs";
+import { attempt } from "./worker-effects.mjs";
 import { serializeErrorDetails } from "./worker-errors.mjs";
 
 const SESSION_SEGMENT_LIST_FINALIZATION_TIMEOUT_MS = 1000;
@@ -221,7 +224,10 @@ export async function hydrateSessionDurationFromSegmentList(
       break;
     }
 
-    await delay(SESSION_SEGMENT_LIST_FINALIZATION_POLL_MS);
+    await runSessionStep(
+      session,
+      Effect.sleep(SESSION_SEGMENT_LIST_FINALIZATION_POLL_MS),
+    );
   }
 
   if (session.segmentEntries.length === 0) {
@@ -265,16 +271,6 @@ export async function hydrateSessionDurationFromSegmentList(
 
 export async function getNextSessionChunk(session) {
   const startedAt = Date.now();
-  const clearWaitWarning = startWaitWarning({
-    requestId: session.requestId,
-    message: "Still waiting for next session chunk",
-    details: {
-      sessionId: session.sessionId,
-      queueDepth: session.chunkQueue.length,
-      availableUntilMs: session.availableUntilMs,
-      producerFinished: session.producerFinished,
-    },
-  });
   logStage(session.requestId, "Waiting for next session chunk", {
     sessionId: session.sessionId,
     queueDepth: session.chunkQueue.length,
@@ -283,14 +279,12 @@ export async function getNextSessionChunk(session) {
   });
 
   if (session.error) {
-    clearWaitWarning();
     throw session.error;
   }
 
   if (session.chunkQueue.length > 0) {
     const nextChunk = session.chunkQueue.shift();
     maybeMarkSessionFinished(session);
-    clearWaitWarning();
     logStage(session.requestId, "Resolved next session chunk immediately", {
       sessionId: session.sessionId,
       chunkIndex: nextChunk.chunkIndex,
@@ -301,7 +295,6 @@ export async function getNextSessionChunk(session) {
   }
 
   if (session.isFinished || session.isClosed) {
-    clearWaitWarning();
     logStage(session.requestId, "No next session chunk available", {
       sessionId: session.sessionId,
       waitDurationMs: Date.now() - startedAt,
@@ -311,34 +304,47 @@ export async function getNextSessionChunk(session) {
     return null;
   }
 
-  return new Promise((resolve, reject) => {
-    session.waiters.push({
-      resolve: (chunk) => {
-        logStage(
-          session.requestId,
-          chunk
-            ? "Resolved next session chunk after wait"
-            : "Resolved next session chunk wait with no chunk",
-          {
+  const waitForChunk = () =>
+    new Promise((resolve, reject) => {
+      session.waiters.push({
+        resolve: (chunk) => {
+          logStage(
+            session.requestId,
+            chunk
+              ? "Resolved next session chunk after wait"
+              : "Resolved next session chunk wait with no chunk",
+            {
+              sessionId: session.sessionId,
+              chunkIndex: chunk?.chunkIndex ?? null,
+              waitDurationMs: Date.now() - startedAt,
+              queueDepth: session.chunkQueue.length,
+            },
+          );
+          resolve(chunk);
+        },
+        reject: (error) => {
+          logStage(session.requestId, "Next session chunk wait failed", {
             sessionId: session.sessionId,
-            chunkIndex: chunk?.chunkIndex ?? null,
             waitDurationMs: Date.now() - startedAt,
-            queueDepth: session.chunkQueue.length,
-          },
-        );
-        clearWaitWarning();
-        resolve(chunk);
-      },
-      reject: (error) => {
-        logStage(session.requestId, "Next session chunk wait failed", {
-          sessionId: session.sessionId,
-          waitDurationMs: Date.now() - startedAt,
-          message: error instanceof Error ? error.message : String(error),
-          errorDetails: serializeErrorDetails(error),
-        });
-        clearWaitWarning();
-        reject(error);
-      },
+            message: error instanceof Error ? error.message : String(error),
+            errorDetails: serializeErrorDetails(error),
+          });
+          reject(error);
+        },
+      });
     });
-  });
+
+  // Without the signal of the session: its end answers all waiters itself.
+  return runBoundaryEffect(
+    withWaitWarning(attempt(waitForChunk), {
+      requestId: session.requestId,
+      message: "Still waiting for next session chunk",
+      details: {
+        sessionId: session.sessionId,
+        queueDepth: session.chunkQueue.length,
+        availableUntilMs: session.availableUntilMs,
+        producerFinished: session.producerFinished,
+      },
+    }),
+  );
 }

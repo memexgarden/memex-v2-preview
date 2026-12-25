@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -125,6 +132,7 @@ export function diarizedReply(
 export interface ProviderCall {
   body: BodyInit | null | undefined;
   headers: Headers;
+  signal: AbortSignal | null | undefined;
   url: string;
 }
 
@@ -141,7 +149,12 @@ export function stubProviders(
     if (new URL(url).hostname === "127.0.0.1") {
       return realFetch(input, init);
     }
-    const call = { body: init?.body, headers: new Headers(init?.headers), url };
+    const call = {
+      body: init?.body,
+      headers: new Headers(init?.headers),
+      signal: init?.signal,
+      url,
+    };
     calls.push(call);
     return reply(call, calls.length - 1);
   });
@@ -193,6 +206,7 @@ export async function startWorker(
       path: string,
       body: unknown = {},
       headers: Record<string, string> = {},
+      signal?: AbortSignal,
     ) =>
       fetch(`${origin}${path}`, {
         method: "POST",
@@ -205,8 +219,103 @@ export async function startWorker(
           body instanceof Uint8Array
             ? new Uint8Array(body)
             : JSON.stringify(body),
+        signal,
       }),
     stop: () => close(server),
+    stopWork: server.stopWork,
+  };
+}
+
+/** The worker refuses private addresses unless the operator names the host. */
+function allowPrivateHost(host: string) {
+  const hosts = [process.env.MEMEX_OUTBOUND_PRIVATE_HOSTS, host];
+  vi.stubEnv("MEMEX_OUTBOUND_PRIVATE_HOSTS", hosts.filter(Boolean).join(","));
+}
+
+/**
+ * A host that never completes an answer: it sends nothing, or the headers and
+ * the first byte. `openCount` tells how many callers still wait.
+ */
+export async function startStallingHost(answer: "none" | "first byte") {
+  const requests: string[] = [];
+  let openCount = 0;
+  const server = http.createServer((request, response) => {
+    requests.push(request.url ?? "/");
+    openCount += 1;
+    response.once("close", () => {
+      openCount -= 1;
+    });
+    request.resume();
+    if (answer === "none") return;
+    response.writeHead(200, { "content-type": "application/octet-stream" });
+    response.write("{");
+  });
+  const host = await listen(server);
+  allowPrivateHost(host);
+  return {
+    openCount: () => openCount,
+    origin: `http://${host}`,
+    /** Gives a provider call to this host, with the signal of the caller. */
+    reply: (call: ProviderCall) =>
+      fetch(`http://${host}/provider`, {
+        method: "POST",
+        body: call.body,
+        signal: call.signal,
+      }),
+    requests,
+    stop: () => close(server),
+  };
+}
+
+const isRunning = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * An ffmpeg that runs `script` and then hangs when its arguments contain
+ * `argument`. Other calls get the real ffmpeg.
+ */
+export function stallFfmpeg(argument: string, script = ":") {
+  const directory = mkdtempSync(join(tmpdir(), "stalling-ffmpeg-"));
+  const bin = join(directory, "ffmpeg");
+  const pidFile = join(directory, "pids");
+  writeFileSync(
+    bin,
+    `#!/bin/sh
+case "$*" in
+  *"${argument}"*) echo $$ >> "${pidFile}"; ${script}; exec sleep 600;;
+esac
+exec "${String(ffmpegStatic)}" "$@"
+`,
+    { mode: 0o755 },
+  );
+  vi.stubEnv("FFMPEG_BIN", bin);
+  const readPids = () =>
+    existsSync(pidFile)
+      ? readFileSync(pidFile, "utf8").trim().split("\n").map(Number)
+      : [];
+  return {
+    runningCount: () => readPids().filter(isRunning).length,
+    startCount: () => readPids().length,
+    stop: async () => {
+      for (const pid of readPids().filter(isRunning)) process.kill(pid);
+      rmSync(directory, { recursive: true, force: true });
+    },
+  };
+}
+
+/** A temporary folder of the test alone, to see what the worker leaves. */
+export function useOwnTempFolder() {
+  const directory = mkdtempSync(join(tmpdir(), "media-transcription-temp-"));
+  vi.stubEnv("TMPDIR", directory);
+  return {
+    list: () => readdirSync(directory),
+    stop: async () => rmSync(directory, { recursive: true, force: true }),
   };
 }
 
@@ -233,8 +342,7 @@ export async function startMediaHost(
     response.end(request.method === "HEAD" ? undefined : body);
   });
   const host = await listen(server);
-  // The worker refuses private addresses unless the operator names the host.
-  vi.stubEnv("MEMEX_OUTBOUND_PRIVATE_HOSTS", host);
+  allowPrivateHost(host);
   return { origin: `http://${host}`, requests, stop: () => close(server) };
 }
 

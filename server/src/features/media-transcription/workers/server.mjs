@@ -1,13 +1,13 @@
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import http from "node:http";
+import { runBoundaryEffect } from "./boundary-effect.mjs";
 import {
   handleFfmpegDiagnostics,
   handleGroqDiagnostics,
   handleXaiChunkedFileDiagnostics,
   handleXaiFileDiagnostics,
 } from "./diagnostic-routes.mjs";
-import { resolveFfmpegBin } from "./ffmpeg-process.mjs";
+import { checkFfmpegAvailable } from "./ffmpeg-process.mjs";
 import { probeMediaTranscriptionFixtureAudio } from "./fixture-audio-probe.mjs";
 import { corsHeadersForRequest, sendJson } from "./http-messages.mjs";
 import {
@@ -19,79 +19,46 @@ import {
   handleRemoteImageConversion,
 } from "./image-routes.mjs";
 import { transcribeMediaUrlDirect } from "./media-url-transcription.mjs";
+import { createRequestLifetimes } from "./request-lifetimes.mjs";
 import {
   handleCloseSession,
   handleNextChunk,
   handleStartSession,
   handleUploadSessionSource,
 } from "./session-routes.mjs";
-import { runLoggedStep } from "./stage-log.mjs";
 import { handleTranscribe } from "./transcribe-route.mjs";
 import { handleTranscribeSession } from "./transcribe-session-route.mjs";
 import {
   loadMediaTranscriptionFixtureChunkResponses,
   resolveMediaTranscriptionFixture,
 } from "./transcription-fixtures.mjs";
-import {
-  createStageError,
-  normalizeErrorBodySnippet,
-} from "./worker-errors.mjs";
+import { attempt } from "./worker-effects.mjs";
 import { transcribeMp4UrlChunkedAudioFileWithXai } from "./xai-chunked-transcription.mjs";
 import { transcribeMp4UrlAudioFileWithXai } from "./xai-file-transcription.mjs";
 
 const PORT = Number.parseInt(process.env.PORT ?? "8080", 10);
 
-export async function ensureFfmpegAvailable(requestId = "startup") {
-  await runLoggedStep({
-    requestId,
-    step: "ffmpeg-availability-check",
-    operation: async () => {
-      await new Promise((resolve, reject) => {
-        const ffmpegBin = resolveFfmpegBin();
-        const probe = spawn(ffmpegBin, ["-version"], {
-          stdio: ["ignore", "pipe", "pipe"],
-        });
+export function ensureFfmpegAvailable() {
+  return runBoundaryEffect(checkFfmpegAvailable());
+}
 
-        let stdout = "";
-        let stderr = "";
-        probe.stdout.on("data", (chunk) => {
-          stdout += String(chunk);
-        });
-        probe.stderr.on("data", (chunk) => {
-          stderr += String(chunk);
-        });
-        probe.on("error", (error) => {
-          reject(
-            createStageError("ffmpeg-availability-check", error, {
-              ffmpegBin,
-            }),
-          );
-        });
-        probe.on("close", (code, signal) => {
-          if (code !== 0) {
-            reject(
-              new Error(
-                `ffmpeg -version exited with code ${code}, signal ${signal}: ${normalizeErrorBodySnippet(stderr || stdout)}`,
-              ),
-            );
-            return;
-          }
-          resolve(undefined);
-        });
-      });
-    },
+/** An HTTP server. `stopWork` ends the work behind it, not the server. */
+export function createServer(options = {}) {
+  const handleRequest = createTranscriptionRequestHandler(options);
+  return Object.assign(http.createServer(handleRequest), {
+    stopWork: handleRequest.stop,
   });
 }
 
-export function createServer(options = {}) {
-  return http.createServer(createTranscriptionRequestHandler(options));
-}
+const replaceWork = (injected, work) =>
+  injected ? (params) => attempt(() => injected(params)) : work;
 
 // The POST routes by path. The options can replace the work behind a route.
 function createPostRoutes(options) {
-  const transcribeInXaiChunks =
-    options.transcribeMp4UrlChunkedAudioFileWithXai ??
-    transcribeMp4UrlChunkedAudioFileWithXai;
+  const transcribeInXaiChunks = replaceWork(
+    options.transcribeMp4UrlChunkedAudioFileWithXai,
+    transcribeMp4UrlChunkedAudioFileWithXai,
+  );
 
   return new Map([
     ["/__diag-ffmpeg", handleFfmpegDiagnostics],
@@ -100,9 +67,10 @@ function createPostRoutes(options) {
       (exchange) =>
         handleRemoteImageConversion({
           ...exchange,
-          convertRemoteImageToWebpAndUpload:
-            options.convertRemoteImageToWebpAndUpload ??
+          convertRemoteImageToWebpAndUpload: replaceWork(
+            options.convertRemoteImageToWebpAndUpload,
             convertRemoteImageToWebpAndUpload,
+          ),
         }),
     ],
     [
@@ -110,8 +78,10 @@ function createPostRoutes(options) {
       (exchange) =>
         handleImageConversion({
           ...exchange,
-          convertImageBufferToWebp:
-            options.convertImageBufferToWebp ?? convertImageBufferToWebp,
+          convertImageBufferToWebp: replaceWork(
+            options.convertImageBufferToWebp,
+            convertImageBufferToWebp,
+          ),
         }),
     ],
     [
@@ -123,14 +93,17 @@ function createPostRoutes(options) {
             options.loadMediaTranscriptionFixtureChunkResponses ??
             loadMediaTranscriptionFixtureChunkResponses,
           logger: options.logger ?? null,
-          probeFixtureAudio:
-            options.probeMediaTranscriptionFixtureAudio ??
+          probeFixtureAudio: replaceWork(
+            options.probeMediaTranscriptionFixtureAudio,
             probeMediaTranscriptionFixtureAudio,
+          ),
           resolveFixture:
             options.resolveMediaTranscriptionFixture ??
             resolveMediaTranscriptionFixture,
-          transcribeMediaUrlDirect:
-            options.transcribeMediaUrlDirect ?? transcribeMediaUrlDirect,
+          transcribeMediaUrlDirect: replaceWork(
+            options.transcribeMediaUrlDirect,
+            transcribeMediaUrlDirect,
+          ),
           transcribeMp4UrlChunkedAudioFileWithXai: transcribeInXaiChunks,
         }),
     ],
@@ -139,9 +112,10 @@ function createPostRoutes(options) {
       (exchange) =>
         handleXaiFileDiagnostics({
           ...exchange,
-          transcribeMp4UrlAudioFileWithXai:
-            options.transcribeMp4UrlAudioFileWithXai ??
+          transcribeMp4UrlAudioFileWithXai: replaceWork(
+            options.transcribeMp4UrlAudioFileWithXai,
             transcribeMp4UrlAudioFileWithXai,
+          ),
         }),
     ],
     [
@@ -153,23 +127,44 @@ function createPostRoutes(options) {
         }),
     ],
     ["/__diag-groq-probe", handleGroqDiagnostics],
-    ["/start-session", handleStartSession],
-    ["/next-chunk", handleNextChunk],
-    ["/upload-session-source", handleUploadSessionSource],
+    [
+      "/start-session",
+      (exchange) => attempt(() => handleStartSession(exchange)),
+    ],
+    ["/next-chunk", (exchange) => attempt(() => handleNextChunk(exchange))],
+    [
+      "/upload-session-source",
+      (exchange) => attempt(() => handleUploadSessionSource(exchange)),
+    ],
     ["/transcribe-session", handleTranscribeSession],
-    ["/close-session", handleCloseSession],
+    [
+      "/close-session",
+      (exchange) => attempt(() => handleCloseSession(exchange)),
+    ],
   ]);
 }
 
 export function createTranscriptionRequestHandler(options = {}) {
   const postRoutes = createPostRoutes(options);
+  const requests = createRequestLifetimes();
 
-  return async (
+  const handleRequest = async (
     request,
     response,
     requestUrl,
     requestId = request.headers["x-request-id"] || randomUUID(),
   ) => {
+    const reportFailure = (error) => {
+      void options.reportRequestError?.({
+        error,
+        requestId: String(requestId),
+      });
+      sendJson(response, 500, {
+        error: "Media transcription request failed",
+        requestId,
+      });
+    };
+
     try {
       const method = request.method ?? "GET";
       const url =
@@ -193,18 +188,18 @@ export function createTranscriptionRequestHandler(options = {}) {
         sendJson(response, 404, { error: "Not found" });
         return;
       }
-      await handlePost({ request, requestId, response, url });
-    } catch (error) {
-      void options.reportRequestError?.({
-        error,
-        requestId: String(requestId),
-      });
-      sendJson(response, 500, {
-        error: "Media transcription request failed",
+      await requests.run({
+        onFailure: reportFailure,
         requestId,
+        response,
+        work: handlePost({ request, requestId, response, url }),
       });
+    } catch (error) {
+      reportFailure(error);
     }
   };
+
+  return Object.assign(handleRequest, { stop: requests.stop });
 }
 
 export async function startServer(port = PORT, options = {}) {
@@ -230,7 +225,7 @@ if (
   process.argv[1] &&
   import.meta.url === new URL(`file://${process.argv[1]}`).href
 ) {
-  await startServer(PORT, {
+  const server = await startServer(PORT, {
     reportRequestError({ error, requestId }) {
       console.error("Media transcription request failed", {
         requestId,
@@ -238,4 +233,11 @@ if (
       });
     },
   });
+
+  const stop = () => {
+    server.close();
+    void server.stopWork().then(() => process.exit(0));
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
 }
