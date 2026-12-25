@@ -5,7 +5,6 @@ import { Effect } from "effect";
 // The names are UTC times, so they sort from the oldest to the newest.
 const BACKUP_ID = /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 
-/** One Promise as a step that fails with its own error. */
 export function io(operation) {
   return Effect.tryPromise({ try: operation, catch: (error) => error });
 }
