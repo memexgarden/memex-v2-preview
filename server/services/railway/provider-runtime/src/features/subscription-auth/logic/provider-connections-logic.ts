@@ -28,7 +28,7 @@ interface ProviderConnectionsDeps {
   validateApiKey: (
     provider: AiRuntimeProvider,
     apiKey: string,
-  ) => Promise<string>;
+  ) => Effect.Effect<string, unknown>;
   capabilities: (provider: AiRuntimeProvider) => AiRuntimeCapabilitySnapshot;
   initializeModels: (connection: AiRuntimeConnection) => void;
   onConnected: (connection: AiRuntimeConnection) => void;
@@ -78,7 +78,9 @@ export class ProviderConnectionsLogic extends Logic<
     billingCredential?: OpenRouterBillingCredential;
   }): Promise<{ connection: AiRuntimeConnection; created: boolean }> {
     const { userId, provider, apiKey, label } = params;
-    const credential = await this.deps.validateApiKey(provider, apiKey);
+    const credential = await runRuntimeEffect(
+      this.deps.validateApiKey(provider, apiKey),
+    );
     const capabilities = this.deps.capabilities(provider);
     if (provider === "openrouter") {
       const billing = params.billingCredential;
