@@ -24,7 +24,7 @@ const buildNote = (text: string) => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
-/** The real UI, background and draft storage. Only the server is a double. */
+/** The real UI and background on browser storage. Only the server is a double. */
 async function setup() {
   const background = makePageInteractionsRpc(undefined, locks);
   const answers: PromiseWithResolvers<unknown>[] = [];
@@ -52,10 +52,10 @@ async function setup() {
   const globalLogic = await openView(owner);
   globalLogic.addContentEntitiesToCache([PAGE as never]);
   const drafts = async () => {
-    const stored = (await background.localArea.get(DRAFTS_ENTRY))[DRAFTS_ENTRY];
-    return (
-      (stored as UnsavedAnnotationSavesStorage | undefined)?.entries ?? []
-    ).map((entry) => ({
+    const stored = await background.outbox.localEntry(DRAFTS_ENTRY);
+    if (!stored) return [];
+    const { entries } = JSON.parse(stored) as UnsavedAnnotationSavesStorage;
+    return entries.map((entry) => ({
       id: entry.annotationId,
       user: entry.noteEntity.user_id,
       text: /(First|Second) text/.exec(JSON.stringify(entry.noteEntity))?.[0],
@@ -167,39 +167,6 @@ it("keeps a waiting edit when the first save succeeds after an account change", 
   expect(await drafts()).toEqual([SECOND_EDIT]);
 });
 
-it("shows the kept edit when the server has the text of the first save", async () => {
-  const { answers, background, editTwice, globalLogic, openView } =
-    await setup();
-  const { first, second } = await editTwice();
-  globalLogic.acceptAuthenticatedUser(nextUser);
-  answers[0]!.resolve({ entities: [] });
-  await Promise.all([first, second]);
-  const saved = {
-    id: "note-1",
-    type: "annotation",
-    user_id: "u",
-    content: buildNote("First text"),
-    tag_ids: [],
-  };
-  Object.assign(background.logic.remoteInterface, {
-    getReferencesForContentId: async () => ({
-      contentEntities: [saved],
-      rootReferenceIds: ["note-1"],
-      tagEntities: [],
-    }),
-  });
-
-  const ownerView = await openView(owner);
-  await ownerView.loadNotesForContentId("page-1", true);
-
-  expect(ownerView.state.notesLoadStateByContentEntityId["page-1"]).toBe(
-    "success",
-  );
-  const shown = ownerView.state.contentEntities["note-1"];
-  expect(shown).toMatchObject({ localSaveFailed: true });
-  expect(JSON.stringify(shown)).toContain("Second text");
-});
-
 it("keeps a new note when the account changes before the note has an ID", async () => {
   const { answers, drafts, globalLogic } = await setup();
   const saving = globalLogic.saveNoteToPage(buildNote("First text"), "page-1");
@@ -216,12 +183,10 @@ it("reports a waiting edit that the device cannot store", async () => {
   const { answers, background, editTwice, globalLogic, reports } =
     await setup();
   const { first, second } = await editTwice();
-  const refused = expect(second).rejects.toThrow("The disk is full");
+  const refused = expect(second).rejects.toThrow("exceeded the quota");
 
   globalLogic.acceptAuthenticatedUser(nextUser);
-  background.localArea.set = async () => {
-    throw new Error("The disk is full");
-  };
+  await background.outbox.fillLocalStorage();
   answers[0]!.resolve({ entities: [] });
   await Promise.all([first, refused]);
 

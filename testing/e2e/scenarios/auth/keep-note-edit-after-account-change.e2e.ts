@@ -125,7 +125,6 @@ function storedDrafts(browser: Browser): Promise<string> {
   );
 }
 
-/** The stored notes that are linked to the page. */
 async function savedNoteTexts(
   backend: BackendProbe,
   account: TestAccount,
