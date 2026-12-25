@@ -212,7 +212,7 @@ it("saves a TikTok video from its menu and shows the save", async () => {
   expect(page.failures).toEqual([]);
 }, 40_000);
 
-it("shows the save of a liked Facebook reel", async () => {
+it("saves a liked Facebook reel and asks the page for its notice", async () => {
   const site = FEED_SITES.find(({ script }) => script === "facebook")!;
   const page = await openSite({
     ...site,
