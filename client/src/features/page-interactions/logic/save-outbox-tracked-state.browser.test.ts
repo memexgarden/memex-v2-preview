@@ -23,6 +23,9 @@ const [article] = (
     ),
   ) as { pages: { url: string; title: string; html: string }[] }
 ).pages;
+const [FIRST_TEXT, SECOND_TEXT] = article.html
+  .match(/<p>(.*?)<\/p>/s)![1]
+  .split(". ");
 
 // The app of the web page, where the background runs next to the components.
 const PAGE = `
@@ -313,7 +316,7 @@ it(
         pageId: app.pageId,
       });
     await app.stopRequests();
-    await sendNote("First text", false);
+    await sendNote(FIRST_TEXT, false);
     await expect.poll(app.storedSaves).toMatchObject([
       {
         payload: { data: { id: noteId } },
@@ -325,11 +328,11 @@ it(
     await expect.poll(() => app.page.title()).toBe("Save failed");
 
     await app.allowRequests();
-    await sendNote("Second text", true);
+    await sendNote(SECOND_TEXT, true);
 
     await expect
       .poll(() => app.noteText(noteId), { timeout: 20_000 })
-      .toContain("Second text");
+      .toContain(SECOND_TEXT);
     await expect
       .poll(app.storedSaves, { timeout: 20_000 })
       .toMatchObject([{ payload: { data: { id: app.pageId } } }]);
