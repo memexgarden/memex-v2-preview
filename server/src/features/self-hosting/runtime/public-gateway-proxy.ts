@@ -37,7 +37,7 @@ const HOP_BY_HOP_HEADERS = [
   "upgrade",
 ] as const;
 
-/** The headers without those that describe one connection only. */
+/** A copied `keep-alive` would tell a client to keep a connection that closes. */
 function withoutConnectionHeaders(
   headers: IncomingHttpHeaders,
 ): IncomingHttpHeaders {
