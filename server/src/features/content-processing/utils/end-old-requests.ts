@@ -19,7 +19,7 @@ const STAGES: ContentProcessingStage[] = [
   "auto_tagging",
 ];
 
-/** Ends requests as failed, unless a process works on them or they changed. */
+/** Ends requests, unless a process works on them or they changed. */
 export const endOldContentProcessingRequests: ContentProcessingOperations["endOldContentProcessingRequests"] =
   ({
     deps,
@@ -28,6 +28,7 @@ export const endOldContentProcessingRequests: ContentProcessingOperations["endOl
     updatedBefore,
     error,
     isOwnedElsewhere,
+    isSavedWithoutTags,
     isReplaced,
     onEnded,
   }) => {
@@ -58,6 +59,23 @@ export const endOldContentProcessingRequests: ContentProcessingOperations["endOl
             }),
           );
           return false;
+        }
+        if (isSavedWithoutTags && (yield* isSavedWithoutTags(request))) {
+          return yield* attemptWrite(() =>
+            contentProcessing.updateRequestIfUnchanged({
+              requestId,
+              updatedAt: request.updated_at,
+              patch: {
+                auto_tagging_status: "skipped",
+                auto_tagging_error: null,
+                auto_tagging_finished_at: new Date().toISOString(),
+                current_stage: "completed",
+                overall_status: "completed",
+                last_error_stage: null,
+                last_error_message: null,
+              },
+            }),
+          );
         }
         const replaced = isReplaced ? yield* isReplaced(request) : false;
         const isEnded = yield* attemptWrite(() =>
