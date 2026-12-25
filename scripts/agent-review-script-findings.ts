@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { EXCEPTIONS_FILE, root } from "./agent-review-constants.ts";
+import { EXCEPTIONS_FILE } from "./agent-review-constants.ts";
 import { git } from "./agent-review-shared.ts";
 import type { Finding, Range } from "./agent-review-types.ts";
 
@@ -121,7 +119,9 @@ function newDocuments({ base, head }: Range): Finding[] {
         file,
         line: 1,
         quote:
-          readFileSync(path.join(root, file), "utf8")
+          // From Git, because the file can be a symbolic link to a file
+          // outside the checkout, and the comment shows the quote.
+          git("show", `${head}:${file}`)
             .split("\n")
             .find((line) => line.trim()) ?? "",
         explanation:

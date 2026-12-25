@@ -9,11 +9,11 @@ import {
 import os from "node:os";
 import path from "node:path";
 import {
-  CLAUDE_DENIED_TOOLS,
-  CLAUDE_TOOLS,
-  SCHEMA_FILE,
-  root,
-} from "./agent-review-constants.ts";
+  claudeAccessArgs,
+  codexAccessArgs,
+  modelEnvironment,
+} from "./agent-review-access.ts";
+import { SCHEMA_FILE, reviewRoot, root } from "./agent-review-constants.ts";
 import { promptFor } from "./agent-review-prompt.ts";
 import {
   count,
@@ -99,18 +99,14 @@ export function claude(): void {
       "json",
       "--json-schema",
       readFileSync(path.join(root, SCHEMA_FILE), "utf8"),
-      // The reviewer gets the project's settings and AGENTS.md, and no MCP server.
-      "--setting-sources",
-      "project",
-      "--strict-mcp-config",
-      "--permission-mode",
-      "dontAsk",
-      "--allowedTools",
-      ...CLAUDE_TOOLS,
-      "--disallowedTools",
-      ...CLAUDE_DENIED_TOOLS,
+      ...claudeAccessArgs(),
     ],
-    { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    {
+      cwd: reviewRoot(),
+      encoding: "utf8",
+      env: modelEnvironment("claude"),
+      maxBuffer: 64 * 1024 * 1024,
+    },
   );
   let run: ClaudeRun | undefined;
   try {
@@ -181,7 +177,7 @@ function subagentArgs(environment: NodeJS.ProcessEnv): string[] {
 
 export function codex(): void {
   const local = isLocal();
-  const environment: NodeJS.ProcessEnv = { ...process.env };
+  const environment = modelEnvironment("codex");
   let lastMessage: string;
   if (local) {
     // A copy of the developer's login in another Codex home would get
@@ -210,7 +206,6 @@ export function codex(): void {
     );
     lastMessage = path.join(home, "last-message.json");
     environment.CODEX_HOME = home;
-    delete environment.CODEX_AUTH_JSON;
   }
   const result = spawnSync(
     "codex",
@@ -230,15 +225,14 @@ export function codex(): void {
       "apps",
       "--disable",
       "plugins",
-      "--sandbox",
-      "read-only",
+      ...codexAccessArgs(),
       "--skip-git-repo-check",
       "--ephemeral",
       // The config.toml of the developer, with its MCP servers and profiles,
       // must not change the review.
       ...(local ? ["--ignore-user-config"] : []),
       "--cd",
-      root,
+      reviewRoot(),
       "--output-schema",
       path.join(root, SCHEMA_FILE),
       "--output-last-message",
