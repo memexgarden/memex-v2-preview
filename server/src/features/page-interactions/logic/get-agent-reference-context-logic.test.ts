@@ -1,6 +1,9 @@
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { pointBackendCodeAtNamespace } from "~/features/auto-tagging/testing/test-ai-prompt-rules";
+import { invokeDirectFunction } from "~/features/core/live/direct-invoke";
+import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import { TestBackendSentryService } from "~/features/error-handling/services/test-backend-sentry-service";
 import { runFunctionHandler } from "~/features/core/handlers/handler-effect";
 import { setupDatabaseDeps } from "~/features/core/live/setup-deps";
 import { createTestBackend } from "~/features/core/tests/api";
@@ -77,9 +80,9 @@ it("stops reading the stage status when the reader disconnects", async () => {
   expect(statusReads).toBe(readsAtDisconnect);
 }, 60_000);
 
-/** Two saved videos without a transcript. The enrichment of each is a double. */
-async function openTwoVideos(
-  enrich: (contentEntityId: string) => Effect.Effect<unknown, unknown>,
+/** Two saved images. The image source answers as `fetchImage` says. */
+async function openTwoImages(
+  fetchImage: (sourceUrl: string) => Effect.Effect<never, unknown>,
 ) {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
@@ -90,7 +93,7 @@ async function openTwoVideos(
     const { rows } = await backend.db.query<{ id: string }>(
       `with entity as (
          insert into public.content_entities (type, user_id, external_id, metadata)
-         values ('youtube', $1, $2, $3::jsonb)
+         values ('image', $1, $2, $3::jsonb)
          returning id
        )
        insert into public.user_content_entities (user_id, content_id)
@@ -98,47 +101,49 @@ async function openTwoVideos(
       [
         user.id,
         crypto.randomUUID(),
-        JSON.stringify({
-          media: [{ type: "video", url: `https://example.com/${name}.mp4` }],
-        }),
+        JSON.stringify({ original_url: `https://example.com/${name}.png` }),
       ],
     );
     contentIds.push(rows[0]!.id);
   }
   const reader = new AbortController();
-  const reported: { error: unknown; context: string }[] = [];
+  const sentry = new TestBackendSentryService();
   const services = createTestBackendServices();
-  services.backendSentry = {
-    captureException: (error, { context }) => {
-      reported.push({ error, context });
-    },
-    captureExceptionAndFlush: () => Effect.succeed(true),
+  services.backendSentry = sentry;
+  services.images = {
+    ...services.images,
+    fetchRemoteImageForAnalysis: fetchImage,
   };
-  services.cloudFunctions.invoke = ((
-    functionName: string,
-    payload: { entity_id: string },
-  ) =>
-    functionName === "enrich-content"
-      ? enrich(payload.entity_id)
-      : Effect.die(
-          `Unexpected call to ${functionName}`,
-        )) as typeof services.cloudFunctions.invoke;
-  const read = () =>
-    runFunctionHandler({
-      handler: getAgentReferenceContext,
-      input: { contentIds },
-      deps: {
-        ...setupDatabaseDeps({ services }),
-        request: new Request(backend.stack.apiUrl, {
-          method: "POST",
-          signal: reader.signal,
-        }),
-        userId: user.id,
-        getApiUrl: () => backend.stack.apiUrl,
-      },
-      options: getAgentReferenceContextOptions,
-    });
-  return { contentIds, reader, read, reported };
+  const deps: FunctionHandlerDeps = {
+    ...setupDatabaseDeps({ services }),
+    request: new Request(backend.stack.apiUrl, {
+      method: "POST",
+      signal: reader.signal,
+    }),
+    userId: user.id,
+    getApiUrl: () => backend.stack.apiUrl,
+    // As in the server, the enrichment does not get the signal of the reader.
+    invokeRegisteredFunction: (name, input) =>
+      invokeDirectFunction(name as "enrich-content", input as never, {
+        ...deps,
+        request: new Request(backend.stack.apiUrl, { method: "POST" }),
+      }),
+  };
+  return {
+    reader,
+    read: () =>
+      runFunctionHandler({
+        handler: getAgentReferenceContext,
+        input: { contentIds },
+        deps,
+        options: getAgentReferenceContextOptions,
+      }),
+    lateFailures: () =>
+      sentry.reports.filter(
+        ({ options }) =>
+          options.context === "agent-reference-context:enrichment",
+      ),
+  };
 }
 
 it.each(["fails", "is stopped"] as const)(
@@ -148,40 +153,39 @@ it.each(["fails", "is stopped"] as const)(
     const release = Promise.withResolvers<void>();
     onTestFinished(() => release.resolve());
     let started = 0;
-    const videos = await openTwoVideos((contentEntityId) =>
+    const images = await openTwoImages((sourceUrl) =>
       Effect.gen(function* () {
         started += 1;
         if (started === 2) bothStarted.resolve();
-        if (ending === "fails" && contentEntityId === videos.contentIds[0]) {
+        if (ending === "fails" && sourceUrl.includes("first")) {
           yield* Effect.promise(() => bothStarted.promise);
-          return yield* Effect.fail(new Error("The first video is gone"));
+          return yield* Effect.fail(new Error("The first image is gone"));
         }
         yield* Effect.promise(() => release.promise);
-        return yield* Effect.fail(new Error("The transcript is unavailable"));
+        return yield* Effect.fail(new Error("The image source is away"));
       }),
     );
 
-    const read = videos.read();
+    const read = images.read();
     read.catch(() => undefined);
     await bothStarted.promise;
-    if (ending === "is stopped") videos.reader.abort();
+    if (ending === "is stopped") images.reader.abort();
     const limit = new Promise((resolve) =>
       setTimeout(resolve, 5_000, "still waits for the enrichment"),
     );
     await expect(Promise.race([read, limit])).rejects.toMatchObject(
       ending === "fails"
-        ? { message: "The first video is gone" }
+        ? { message: "The first image is gone" }
         : { name: "RequestCancelledError" },
     );
-    expect(videos.reported).toEqual([]);
+    expect(images.lateFailures()).toEqual([]);
 
     release.resolve();
     await vi.waitFor(() =>
-      expect(videos.reported).toHaveLength(ending === "fails" ? 1 : 2),
+      expect(images.lateFailures()).toHaveLength(ending === "fails" ? 1 : 2),
     );
-    expect(videos.reported[0]).toMatchObject({
-      error: { message: "The transcript is unavailable" },
-      context: "agent-reference-context:enrichment",
+    expect(images.lateFailures()[0]).toMatchObject({
+      error: { message: "The image source is away" },
     });
   },
   60_000,
