@@ -33,17 +33,16 @@ type GlobalUIAnnotationSaveQueueControllerDeps = Pick<
   | "applyOptimisticNoteToCache"
   | "applyQueuedAnnotationSaveOptimisticState"
   | "applySavedUnsavedReferenceEntities"
-  | "beginTabBlocking"
   | "bgModules"
   | "buildOptimisticNoteEntity"
   | "buildReferencedContentUnsavedReferences"
   | "buildSelectorUnsavedReferences"
   | "collectReferencedSelectorsFromReferenceIds"
-  | "endTabBlocking"
   | "ensureValidContext"
   | "executeSaveNoteToPageRequest"
   | "getSignal"
   | "getState"
+  | "holdTab"
   | "markOptimisticNotePersisted"
   | "plugins"
   | "services"
@@ -74,6 +73,8 @@ export class GlobalUIAnnotationSaveQueueController {
 
   private lastSubmittedAt = 0;
   private activeAnnotationSaveIds = new Set<AnnotationEntity["id"]>();
+  /** Active saves that no editor waits for. */
+  private readonly slowSaves = new Set<string>();
   /** Counts the finished saves, so a slow draft read can see a newer save. */
   private finishedSaves = 0;
   private readonly lastFinishedSaves = new Map<string, number>();
@@ -336,15 +337,10 @@ export class GlobalUIAnnotationSaveQueueController {
                       sharedResourceId: entry.sharedResourceId,
                       tag_ids: entry.tag_ids,
                       isUpdate: entry.isUpdate,
-                      waitForPersistence: true,
                     },
                   ),
                 catch: (error) => error,
               });
-              if (saveResult && "processingRequestId" in saveResult)
-                return yield* Effect.fail(
-                  new Error("The note save has not finished processing."),
-                );
               yield* this.removeUnsavedAnnotationSaveEntries(entry);
               if (
                 !signal.aborted &&
@@ -376,29 +372,60 @@ export class GlobalUIAnnotationSaveQueueController {
   ): Promise<SaveNoteToPageResult> {
     const key = this.key(request.ownerId, noteId);
     const previousQueuedSave = this.queuedAnnotationSaves[key];
-    if (previousQueuedSave) {
-      previousQueuedSave.resolve(noteId);
-    } else {
-      this.deps.beginTabBlocking();
-    }
+    const releaseTab = this.deps.holdTab();
+    previousQueuedSave?.resolve(noteId);
+    previousQueuedSave?.releaseTab();
 
     return new Promise((resolve, reject) => {
       this.queuedAnnotationSaves[key] = {
         request,
         resolve,
         reject,
+        releaseTab,
       };
     });
+  }
+
+  /**
+   * Keeps the text of a slow save on this device. The mark shows the note with
+   * its retry button when the tab closes before the save ends.
+   */
+  keepDraftOfSlowSave(
+    entry: UnsavedAnnotationSaveEntry,
+    options?: { keepsPageData: boolean },
+  ): Effect.Effect<boolean> {
+    return this.updateBackups(
+      { ...entry, noteEntity: { ...entry.noteEntity, localSaveFailed: true } },
+      options,
+    ).pipe(Effect.isSuccess);
+  }
+
+  /** An edit behind a slow save does not hold its editor or the tab either. */
+  private async keepWaitingDraft(
+    key: string,
+    draft: UnsavedAnnotationSaveEntry,
+    onDraftKept: SaveNoteToPageRequest["onDraftKept"],
+  ): Promise<void> {
+    const waiting = this.queuedAnnotationSaves[key];
+    if (
+      !(await Effect.runPromise(
+        this.keepDraftOfSlowSave(draft, { keepsPageData: true }),
+      ))
+    )
+      return;
+    waiting?.releaseTab();
+    onDraftKept(draft.annotationId);
   }
 
   private finishSave(id: string): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       this.activeAnnotationSaveIds.delete(id);
+      this.slowSaves.delete(id);
       this.lastFinishedSaves.set(id, ++this.finishedSaves);
       const queued = this.queuedAnnotationSaves[id];
       if (!queued) return;
       delete this.queuedAnnotationSaves[id];
-      this.deps.endTabBlocking();
+      queued.releaseTab();
       const result = yield* Effect.result(
         this.runAnnotationSaveRequest(queued.request),
       );
@@ -407,6 +434,11 @@ export class GlobalUIAnnotationSaveQueueController {
     });
   }
 
+  /**
+   * Ends when the server has stored the note. A save with a new page or a video
+   * range can take minutes, so it ends when a local copy of the text is stored.
+   * It then continues, and a failure keeps the copy and shows a message.
+   */
   saveNoteToPage = async (
     note: JSONContent,
     targetContentId: ContentEntity["id"],
@@ -437,14 +469,21 @@ export class GlobalUIAnnotationSaveQueueController {
     if (!ownerId) throw new AccountChangedError();
     const signal = this.signal;
     this.lastSubmittedAt = Math.max(Date.now(), this.lastSubmittedAt + 1);
+    const key =
+      pregeneratedId == null ? undefined : this.key(ownerId, pregeneratedId);
+    const answer = Promise.withResolvers<SaveNoteToPageResult>();
     const request: SaveNoteToPageRequest = {
       ownerId,
       submittedAt: this.lastSubmittedAt,
       isCurrent: () =>
         !signal.aborted &&
         this.state.user?.id === ownerId &&
-        (!pregeneratedId ||
-          !this.queuedAnnotationSaves[this.key(ownerId, pregeneratedId)]),
+        (key == null || !this.queuedAnnotationSaves[key]),
+      onDraftKept: (noteId) => {
+        if (key != null && this.activeAnnotationSaveIds.has(key))
+          this.slowSaves.add(key);
+        answer.resolve(noteId);
+      },
       note: normalizedNote,
       targetContentId,
       pregeneratedId,
@@ -453,21 +492,28 @@ export class GlobalUIAnnotationSaveQueueController {
     };
 
     if (
+      key != null &&
       pregeneratedId != null &&
-      this.activeAnnotationSaveIds.has(this.key(ownerId, pregeneratedId))
+      this.activeAnnotationSaveIds.has(key)
     ) {
       const draft = captureNoteDraft(this.deps, request, pregeneratedId);
       this.deps.applyQueuedAnnotationSaveOptimisticState(
         request,
         pregeneratedId,
       );
-      return this.enqueueLatestAnnotationSave(pregeneratedId, {
+      this.enqueueLatestAnnotationSave(pregeneratedId, {
         ...request,
         draft,
-      });
+      }).then(answer.resolve, answer.reject);
+      if (this.slowSaves.has(key))
+        void this.keepWaitingDraft(key, draft, request.onDraftKept);
+    } else {
+      Effect.runPromise(this.runAnnotationSaveRequest(request)).then(
+        answer.resolve,
+        answer.reject,
+      );
     }
-
-    return Effect.runPromise(this.runAnnotationSaveRequest(request));
+    return answer.promise;
   };
 
   private runAnnotationSaveRequest(

@@ -96,7 +96,7 @@ it("keeps a waiting edit for its account when the first save fails after an acco
   answers[0]!.reject(new Error("offline"));
   await Promise.all([first, second]);
 
-  expect(await drafts()).toEqual([SECOND_EDIT]);
+  await vi.waitFor(async () => expect(await drafts()).toEqual([SECOND_EDIT]));
   const nextView = await openView(nextUser);
   await nextView.loadUnsavedAnnotationSavesFromLocalStorage();
   expect(nextView.state.contentEntities["note-1"]).toBeUndefined();
@@ -190,13 +190,23 @@ it("keeps a new note when the account changes before the note has an ID", async 
 });
 
 it("reports a waiting edit that the device cannot store", async () => {
-  const { answers, background, editTwice, globalLogic, reports } =
-    await setup();
-  const { first, second } = await editTwice();
-  const refused = expect(second).rejects.toThrow("exceeded the quota");
-
-  globalLogic.acceptAuthenticatedUser(nextUser);
+  const { answers, background, globalLogic, reports } = await setup();
+  const first = globalLogic.saveNoteToPage(
+    buildNote("First text"),
+    "page-1",
+    "note-1",
+  );
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
   await background.outbox.fillLocalStorage();
+  // The draft replaces the one of the first text, so it must need more space.
+  const second = globalLogic.saveNoteToPage(
+    buildNote("Second text ".repeat(10_000)),
+    "page-1",
+    "note-1",
+    true,
+  );
+  const refused = expect(second).rejects.toThrow("exceeded the quota");
+  globalLogic.acceptAuthenticatedUser(nextUser);
   answers[0]!.resolve({ entities: [] });
   await Promise.all([first, refused]);
 

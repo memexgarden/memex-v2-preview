@@ -1,3 +1,4 @@
+import { hasSlowReference } from "@app/common/features/page-interactions/handlers/types";
 import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
 import { Effect, Result } from "effect";
@@ -33,6 +34,7 @@ import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
+import { waitForStoredNote } from "./stored-note-wait";
 import {
   clearSavedRequest,
   enqueueFailedSaveRequest,
@@ -55,6 +57,10 @@ interface SubmitSaveOptions<Input extends SaveContentFunctionInput> {
   draftSavedAt?: number;
   /** Sends nothing when the save cannot be queued first. */
   requiresQueue?: boolean;
+  /** An error here counts as a failure of the save, so its outbox row stays. */
+  confirm?: (
+    result: SaveContentFunctionOutput<Input>,
+  ) => Effect.Effect<void, unknown>;
   /** Runs before the accepted save leaves the outbox. */
   onAccepted?: (
     result: SaveContentFunctionOutput<Input>,
@@ -97,6 +103,8 @@ function submitSave<Input extends SaveContentFunctionInput>(
             payload,
             { accessToken },
           ),
+        ).pipe(
+          Effect.tap((result) => options.confirm?.(result) ?? Effect.void),
         ),
       );
       if (Result.isSuccess(reply)) {
@@ -380,6 +388,11 @@ export async function saveSelectors(
   return result.results;
 }
 
+/**
+ * Answers when the server has stored the note, also when the server first
+ * gives a receipt. Until then the copies of the text stay on this device, and
+ * the next save of the note waits.
+ */
 export function saveAnnotationWithRelationships(
   ctx: OperationContext,
   params: {
@@ -395,11 +408,8 @@ export function saveAnnotationWithRelationships(
     sharedResourceId?: string;
     tag_ids: string[];
     isUpdate: boolean;
-    waitForPersistence?: boolean;
   },
 ): Promise<SaveContentOutput | SaveContentReceiptOutput | void> {
-  const shouldUseReceiptMode =
-    !params.waitForPersistence && Boolean(params.unsavedReferences?.length);
   const basePayload = {
     publicToken: params.publicToken,
     sharedResourceId: params.sharedResourceId,
@@ -416,7 +426,7 @@ export function saveAnnotationWithRelationships(
     sourceContentExternalId: params.sourceContentExternalId,
   } satisfies SaveContentInput;
 
-  const payload = shouldUseReceiptMode
+  const payload = hasSlowReference(params.unsavedReferences)
     ? { ...basePayload, responseMode: "receipt" as const }
     : basePayload;
   const { deps } = ctx;
@@ -449,6 +459,10 @@ export function saveAnnotationWithRelationships(
             draftSavedAt,
             // An older queued revision could replace the text of this one.
             requiresQueue: rows.length > 0,
+            confirm: (saved) =>
+              "processingRequestId" in saved
+                ? waitForStoredNote(deps, saved.processingRequestId)
+                : Effect.void,
           });
           if (draftSavedAt !== undefined) {
             const removed = yield* Effect.result(

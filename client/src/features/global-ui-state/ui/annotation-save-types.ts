@@ -59,6 +59,8 @@ export type SaveNoteToPageRequest = {
   options?: SaveNoteToPageOptions;
   /** The local copy of an edit that waits. It outlives an account change. */
   draft?: UnsavedAnnotationSaveEntry;
+  /** A slow save calls this when a local copy of the text is stored. */
+  onDraftKept: (noteId: AnnotationEntity["id"]) => void;
 };
 
 export type SaveNoteToPageResult = AnnotationEntity["id"] | undefined | void;
@@ -67,6 +69,7 @@ export type QueuedAnnotationSave = {
   request: SaveNoteToPageRequest;
   resolve: (noteId: SaveNoteToPageResult) => void;
   reject: (error: unknown) => void;
+  releaseTab: () => void;
 };
 
 export type UnsavedAnnotationSavesStorage = {

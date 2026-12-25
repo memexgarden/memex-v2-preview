@@ -7,6 +7,7 @@ import type {
 } from "./annotation-save-types";
 import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { applySavedNoteSource } from "./annotation-save-source";
+import { hasSlowReference } from "@app/common/features/page-interactions/handlers/types";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { failOnThrow } from "../utils/fail-on-throw";
@@ -37,6 +38,7 @@ type GlobalUINoteSaveRequestControllerDeps = Pick<
   | "getState"
   | "hasInFlightSourceContentSave"
   | "incrementInFlightSourceContentSave"
+  | "keepDraftOfSlowSave"
   | "markOptimisticNotePersisted"
   | "removeUnsavedAnnotationSaveEntries"
   | "resolveOnboardingSubstepIdsForNoteSave"
@@ -46,7 +48,7 @@ type GlobalUINoteSaveRequestControllerDeps = Pick<
   | "showReadOnlyDemoAccountOverlay"
   | "trackContentProcessing"
   | "upsertUnsavedAnnotationSaveEntry"
-  | "withTabBlockingEffect"
+  | "withReleasableTab"
 >;
 
 /**
@@ -87,7 +89,7 @@ export class GlobalUINoteSaveRequestController {
       request;
 
     const sameAccount = () => this.state.user?.id === request.ownerId;
-    return this.deps.withTabBlockingEffect(
+    return this.deps.withReleasableTab((releaseTab) =>
       Effect.gen({ self: this }, function* () {
         const attempt = <T>(run: () => Promise<T>) =>
           Effect.tryPromise({ try: run, catch: (error) => error });
@@ -215,6 +217,14 @@ export class GlobalUINoteSaveRequestController {
             }
 
             const entry = unsavedAnnotationSaveEntry;
+            // Without a local copy, the editor and the tab wait for the save.
+            if (
+              hasSlowReference(unsavedReferences) &&
+              (yield* this.deps.keepDraftOfSlowSave(entry))
+            ) {
+              releaseTab();
+              request.onDraftKept(noteId);
+            }
             const saveResult = yield* attempt(() =>
               // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this note, so the save must finish after cleanup.
               this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
@@ -378,6 +388,12 @@ export class GlobalUINoteSaveRequestController {
             });
           }
           if (readOnly) {
+            if (unsavedAnnotationSaveEntry)
+              yield* Effect.ignore(
+                this.deps.removeUnsavedAnnotationSaveEntries(
+                  unsavedAnnotationSaveEntry,
+                ),
+              );
             if (request.isCurrent()) this.deps.showReadOnlyDemoAccountOverlay();
             return;
           }
