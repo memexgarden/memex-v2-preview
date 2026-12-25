@@ -1,7 +1,10 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";
-import { createServiceAccountAccessToken } from "./source";
+import {
+  createServiceAccountAccessToken,
+  MemexV1FirestoreSource,
+} from "./source";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -28,4 +31,34 @@ it("ends a token request that takes too long", async () => {
     .mockImplementation(() => AbortSignal.abort(new Error("Too slow")));
   await expect(requestToken()).rejects.toThrow("Too slow");
   expect(limit).toHaveBeenCalledWith(30_000);
+});
+
+function createSource(fetchImpl: typeof fetch): MemexV1FirestoreSource {
+  return new MemexV1FirestoreSource({
+    projectId: MEMEX_V1_FIREBASE_PROJECT_ID,
+    getAccessToken: async () => "token",
+    fetchImpl,
+  });
+}
+
+it("refuses a page that arrives incomplete, instead of an import without it", async () => {
+  const empty = createSource(async () => Response.json({}));
+  const { readCounts } = await empty.readSnapshot("legacy");
+  expect(new Set(Object.values(readCounts))).toEqual(new Set([0]));
+
+  const cutOff = createSource(async () => new Response('{"documents":[{'));
+  await expect(cutOff.readSnapshot("legacy")).rejects.toThrow(
+    "the answer is not complete",
+  );
+});
+
+it("ends a page request that takes too long", async () => {
+  vi.spyOn(AbortSignal, "timeout").mockImplementation(() =>
+    AbortSignal.abort(new Error("Too slow")),
+  );
+  const source = createSource(async (_url, init) => {
+    init?.signal?.throwIfAborted();
+    return Response.json({});
+  });
+  await expect(source.readSnapshot("legacy")).rejects.toThrow("Too slow");
 });
