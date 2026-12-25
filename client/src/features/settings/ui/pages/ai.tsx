@@ -25,7 +25,11 @@ export function AiPage({
   const settingsPluginState = useLogicState(
     context.globalLogic.plugins.settings,
   );
-  const storedSettings = settingsPluginState.settings;
+  // The plugin keeps the settings of the previous account until a new load.
+  const { globalLogic } = context;
+  const storedSettings = globalLogic.plugins.settings.getSettingsOf(
+    globalLogic.state.user?.id,
+  );
   // The saved OpenRouter key is listed once, through its key-status entry;
   // its chat runtime connection follows that key and is not managed here.
   const aiProviderConnections = (
@@ -35,7 +39,10 @@ export function AiPage({
       connection.provider !== "openrouter" ||
       isOpenRouterKeyStatusConnection(connection),
   );
-  const loadState = settingsPluginState.aiProviderConnectionsLoadState;
+  const isOfEarlierAccount = !storedSettings && !!settingsPluginState.settings;
+  const loadState = isOfEarlierAccount
+    ? "running"
+    : settingsPluginState.aiProviderConnectionsLoadState;
   const emptyMessage =
     loadState === "running"
       ? "Loading linked accounts…"

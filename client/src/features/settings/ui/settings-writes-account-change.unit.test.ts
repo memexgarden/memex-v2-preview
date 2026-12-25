@@ -86,6 +86,18 @@ async function openSettings() {
       await app.switchTo(app.second);
       globalLogic.acceptAuthenticatedUser(app.secondUser);
     },
+    loadGlobalSettings: () => globalLogic.plugins.settings.loadSettings(),
+    /** The profile has settings, so the provider accounts load on request. */
+    signInSecondWithSettings: async () => {
+      await app.switchTo(app.second);
+      globalLogic.acceptAuthenticatedUser({
+        ...app.secondUser,
+        settings: structuredClone(SETTINGS_CONFIG),
+      });
+      await globalLogic.plugins.settings.loadSettings();
+    },
+    connectionsLoadState: () =>
+      globalLogic.plugins.settings.state.aiProviderConnectionsLoadState,
     firstSettings: () => storage.user.getCurrentUserSettings(app.firstUser.id),
     connectXSync: async () => {
       const actions: string[] = [];
@@ -401,6 +413,26 @@ it("does not show the next account the MCP key of the previous one", async () =>
   expect(
     page.logic.state.settingsForSettingsRoute?.mcpServer.config.apiKey,
   ).not.toBe(revealedMcpApiKey);
+}, 30000);
+
+it("loads the AI provider accounts of the next account", async () => {
+  const page = await openSettings();
+
+  await page.loadGlobalSettings();
+  await expect.poll(page.connectionsLoadState).toBe("success");
+
+  await page.signInSecondWithSettings();
+
+  await expect.poll(page.connectionsLoadState).toBe("success");
+}, 30000);
+
+it("closes the provider dialog of the previous account", async () => {
+  const page = await openSettings();
+  page.logic.openAiProviderConnection();
+
+  await page.signInSecond();
+
+  expect(page.logic.state.aiProviderConnectionDialog).toBeNull();
 }, 30000);
 
 it("shows and reports a failed removal of the OpenRouter key one time", async () => {

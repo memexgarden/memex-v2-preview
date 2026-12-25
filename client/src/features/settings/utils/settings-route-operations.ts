@@ -98,6 +98,8 @@ export function forgetSettingsOfEarlierAccount(
     openRouterKeyError: null,
     aiRuntimePreferences: {},
     aiRuntimeError: null,
+    aiRuntimeValidatingConnections: {},
+    aiProviderConnectionDialog: null,
     xDeveloperCredentialStatus: null,
     xDeveloperCredentialError: null,
     xSyncStatus: null,

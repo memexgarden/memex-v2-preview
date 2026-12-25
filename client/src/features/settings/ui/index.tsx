@@ -146,10 +146,10 @@ export const SettingsComponent = forwardRef<
     user && runtime && runtime.publicOrigin !== HOSTED_MEMEX_PUBLIC_ORIGIN
       ? { publicOrigin: runtime.publicOrigin, userId: user.id }
       : undefined;
-  const settingsPluginState = useLogicState(
-    context.globalLogic.plugins.settings,
-  );
-  const storedSettings = settingsPluginState.settings;
+  const settingsPlugin = context.globalLogic.plugins.settings;
+  useLogicState(settingsPlugin);
+  // The plugin keeps the settings of the previous account until a new load.
+  const storedSettings = settingsPlugin.getSettingsOf(user?.id);
   const { logic, state } = useLogic({
     LogicClass: SettingsLogic,
     deps: {

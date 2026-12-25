@@ -175,15 +175,17 @@ export class SettingsGlobalPlugin extends LogicPlugin<
         this.deferredSettingsRefresh = shouldRefreshImmediately
           ? {
               attempt: settingsRefreshAttempt,
+              userId: user.id,
               promise: this.runSettingsRefresh(settingsRefreshAttempt),
             }
-          : { attempt: settingsRefreshAttempt };
+          : { attempt: settingsRefreshAttempt, userId: user.id };
       }
       // Without profile settings the read below needs the refresh anyway;
       // starting it first lets getSettings share the same request.
       if (user && !user.settings) {
         this.deferredSettingsRefresh = {
           attempt: settingsRefreshAttempt,
+          userId: user.id,
           promise: this.runSettingsRefresh(settingsRefreshAttempt),
         };
       }
@@ -216,7 +218,11 @@ export class SettingsGlobalPlugin extends LogicPlugin<
         if (signal.aborted) return;
       }
       const deferred = this.deferredSettingsRefresh;
-      if (!deferred || deferred.attempt !== this.settingsRefreshAttempt) {
+      // The load of a new account, which comes later, answers this request.
+      if (
+        deferred?.attempt !== this.settingsRefreshAttempt ||
+        deferred.userId !== this.deps.getUser()?.id
+      ) {
         return;
       }
       this.deferredSettingsRefreshRequested = false;
@@ -295,6 +301,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   private activeLoadSettingsPromise: Promise<void> | null = null;
   private deferredSettingsRefresh: {
     attempt: number;
+    userId: string | undefined;
     promise?: Promise<void>;
   } | null = null;
   protected async onCleanup(): Promise<void> {

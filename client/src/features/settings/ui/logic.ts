@@ -284,10 +284,11 @@ export class SettingsLogic<
     );
   }
   private loadNextAccount(): void {
-    const { state } = this.deps.globalLogic;
+    const { state, plugins } = this.deps.globalLogic;
     void runBoundaryEffect(this.loadStoredSettingsEffect());
     if (!state.user) return;
-    void this.refreshAiRuntimeSettings().catch(() => undefined);
+    void plugins.settings.refreshDeferredSettings();
+    void runBoundaryEffect(this.loadAiRuntimeEffect());
     void this.refreshXDeveloperCredentialStatus().catch(() => undefined);
     void runXSyncAction(this.ctx, { action: "status" });
   }
