@@ -9,7 +9,7 @@ export class FaviconStorage {
         body: Uint8Array;
         contentType: string;
         upsert: true;
-      }) => Promise<unknown>;
+      }) => Promise<{ error: Error | null }>;
     },
   ) {}
 
@@ -26,12 +26,13 @@ export class FaviconStorage {
       throw new Error(`Invalid favicon domain: ${domain}`);
     }
 
-    await this.deps.uploadObject({
+    const { error } = await this.deps.uploadObject({
       bucket: "images",
       path: assetPath,
       body: data.data,
       contentType: data.mimeType,
       upsert: true,
     });
+    if (error) throw error;
   }
 }
