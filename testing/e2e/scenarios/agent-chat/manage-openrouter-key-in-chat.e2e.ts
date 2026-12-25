@@ -1,12 +1,7 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import {
-  providerApiKey,
-  serviceRows,
-  signIn,
-  test,
-  type TestAccount,
-} from "../../fixtures.ts";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
+import { serviceRows, signIn, test, type TestAccount } from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 
 // Where the empty state's "Get a key here" link points, as the app shows it.
@@ -57,7 +52,7 @@ describe("add the OpenRouter key from the chat model picker", () => {
     expect(await connectedOpenRouter(account)).toHaveLength(0);
     expect(await storedOpenRouterKeys(account)).toHaveLength(0);
 
-    await ask.saveOpenRouterKeyInPicker(providerApiKey("openrouter"));
+    await ask.saveOpenRouterKeyInPicker(FAKE_OPENROUTER_KEY);
 
     await expect(ask.modelRows.first()).toBeVisible({ timeout: 30_000 });
     await expect(ask.addOpenRouterKeyTitle).toBeHidden();

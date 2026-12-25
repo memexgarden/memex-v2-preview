@@ -7,9 +7,6 @@ inputs:
   port-offset:
     description: Port offset of the namespace.
     required: true
-  openrouter-api-key:
-    description: OpenRouter key of the test backend.
-    required: true
   stripe-secret-key:
     description: Stripe test key of the test backend.
     default: ""
@@ -80,14 +77,12 @@ runs:
       env:
         E2E_NS: ${{ inputs.namespace }}
         E2E_PORT_OFFSET: ${{ inputs.port-offset }}
-        E2E_OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
         E2E_STRIPE_SECRET_KEY: ${{ inputs.stripe-secret-key }}
       run: |
         mkdir -p .cache/native-backend/programs ".cache/e2e/${E2E_NS}"
         chmod 700 ".cache/e2e/${E2E_NS}"
         keys=".cache/e2e/${E2E_NS}/provider-keys.env"
         : > "$keys" && chmod 600 "$keys"
-        printf 'OPENROUTER_API_KEY=%s\n' "$E2E_OPENROUTER_API_KEY" >> "$keys"
         printf 'MEMEX_PUBLISHABLE_KEY=mx_publishable_%030d\n' "$GITHUB_RUN_ID" >> "$keys"
         [ -z "$E2E_STRIPE_SECRET_KEY" ] || printf 'STRIPE_SECRET_KEY=%s\n' "$E2E_STRIPE_SECRET_KEY" >> "$keys"
         pnpm run e2e:ns up "$E2E_NS" --port-offset "$E2E_PORT_OFFSET" --no-seed --no-optional

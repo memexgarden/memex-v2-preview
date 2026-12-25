@@ -20,7 +20,6 @@ import {
   joinGroups,
   readGroup,
 } from "./ci/black-box-results.mjs";
-import { keyProblem, spendReport } from "./ci/openrouter-spend.mjs";
 import { foldersWithoutGroup } from "../testing/e2e/scripts/web-groups.mjs";
 
 const source = readFileSync(
@@ -80,13 +79,12 @@ test("the workflow runs every group, and never for a pull request", () => {
 test("the test groups get a key only on main", () => {
   const steps = source.slice(
     source.indexOf("\n  black-box:"),
-    source.indexOf("\n  spend-after:"),
+    source.indexOf("\n  results:"),
   );
   const uses = steps.match(/\$\{\{[^}]*secrets\.[^}]*\}\}/g) ?? [];
-  assert.equal(uses.length, 2);
-  for (const use of uses) {
-    assert.match(use, /^\$\{\{ github\.ref == 'refs\/heads\/main' && /);
-  }
+  assert.deepEqual(uses, [
+    "${{ github.ref == 'refs/heads/main' && secrets.E2E_STRIPE_SECRET_KEY || '' }}",
+  ]);
 });
 
 test("the joined report passes only when everything ran and passed", () => {
@@ -167,18 +165,5 @@ test("extension reports name their files from the repository root", (t) => {
   assert.deepEqual(
     readGroup(dir).runs[0]?.results.map(({ file }) => file),
     ["testing/e2e/scenarios/extension/a.e2e.ts"],
-  );
-});
-
-test("a key without a limit or without money stops the suite", () => {
-  assert.match(keyProblem({ limit: null }) ?? "", /no spending limit/);
-  assert.match(keyProblem({ limit: 5, limit_remaining: 0 }) ?? "", /used/);
-  assert.equal(keyProblem({ limit: 5, limit_remaining: 2 }), undefined);
-  assert.match(
-    spendReport({
-      before: 1,
-      key: { usage: 1.5, limit: 5, limit_reset: "monthly", limit_remaining: 2 },
-    }),
-    /This run: \$0\.50[\s\S]*\$15\.21[\s\S]*\$5\.00 \(monthly\), \$2\.00 left/,
   );
 });

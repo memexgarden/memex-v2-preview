@@ -62,7 +62,7 @@ captures for provider adapter tests. Three layers, each with its tradeoff:
 
 Recommendation: B for every provider adapter and the subscription token refresh.
 A small P0 browser smoke set (one Ask per surface, stop, error when no provider)
-waits for provider replay. C needs approval.
+runs against `testing/e2e/fake-openrouter/`. C needs approval.
 
 What is deterministic in the smoke set (assert exactly): new `chatThread` entity and
 link; `chat_thread_messages` user row with the typed prompt text and
@@ -648,7 +648,7 @@ Fixtures (`testing/e2e/fixtures.ts`):
 ## Open questions for Oliver
 
 1. Decided 2026-12-13: Memex-funded model credits are gone from the app.
-2. Live provider for E2E: settled. Tests replay recorded responses, so no test round spends on a real key.
+2. Live provider for E2E: settled. A fake OpenRouter answers, so no test spends money.
 3. Fake provider (option C): may we add a test-only provider adapter to the runtime's composition root for deterministic app-logic integration tests (reference resolution, persistence, cancel rules), or should those ride on recorded responses with structural assertions only?
 4. Edit-and-resend: does editing a user message replace history after it or branch? The persisted assertion depends on it.
 5. Subscription sign-in: is a manual check of the OAuth completion acceptable as the coverage for that step, with automation stopping at the external login?
