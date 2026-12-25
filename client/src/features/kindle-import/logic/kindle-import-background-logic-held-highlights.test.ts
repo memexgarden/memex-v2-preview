@@ -39,13 +39,20 @@ async function setup(lastSyncAt: string | null = LAST_SYNC) {
       userSettingsWithKindle({ enabled: true, lastSyncAt }),
     ),
   );
-  const { logic, browser } = createKindleImportBackgroundLogic({
-    app,
-    fetchRoutes: {
-      [LIBRARY_SEARCH_API_PREFIX]: { body: JSON.stringify({ itemsList: [] }) },
-    },
-  });
-  await logic.initialize();
+  /** Each browser keeps its own record of the saved highlights. */
+  const openBrowser = async () => {
+    const kindle = createKindleImportBackgroundLogic({
+      app,
+      fetchRoutes: {
+        [LIBRARY_SEARCH_API_PREFIX]: {
+          body: JSON.stringify({ itemsList: [] }),
+        },
+      },
+    });
+    await kindle.logic.initialize();
+    return kindle;
+  };
+  let { logic, browser } = await openBrowser();
   const book = createBook("Thinking, Fast and Slow");
   const lateBook = createBook("A late arrival");
   // The Notebook page gives no dates.
@@ -79,6 +86,9 @@ async function setup(lastSyncAt: string | null = LAST_SYNC) {
         },
       ),
     goOnline: () => goOnline(),
+    async useAnotherBrowser() {
+      ({ logic, browser } = await openBrowser());
+    },
     async sync(
       annotations: unknown[],
       { hasLateBook = false, isFull = false } = {},
@@ -155,6 +165,25 @@ it("stores the highlight when its book arrives, moves the sync time and keeps an
   const { lastSyncAt, errorMessage } = await app.readKindleSettings();
   expect(lastSyncAt).not.toBe(LAST_SYNC);
   expect(errorMessage).toBeNull();
+}, 60_000);
+
+it("keeps an edited note in the next sync after a complete one, also in another browser", async () => {
+  const app = await setup();
+  await app.sync([app.highlight]);
+  await app.editNote();
+  const edited = [expect.stringContaining("Edited in Memex")];
+
+  await app.sync([app.highlight]);
+  expect(await app.readNotes()).toEqual(edited);
+
+  await app.useAnotherBrowser();
+  await app.sync([app.highlight]);
+  expect(await app.readNotes()).toEqual(edited);
+
+  await app.sync([{ ...app.highlight, note: "A second note" }]);
+  expect(await app.readNotes()).toEqual([
+    expect.stringContaining("A second note"),
+  ]);
 }, 60_000);
 
 it("stores each change on Amazon, also a change back to an earlier note", async () => {

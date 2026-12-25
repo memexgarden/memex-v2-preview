@@ -28,6 +28,7 @@ async function dropClippings() {
     initialInputs: {
       events: globalLogic.events,
       kindleClippingsTool: bgModules.kindleClippingsTool,
+      getUserId: () => globalLogic.state.user?.id,
       getIsFileDragActive: () => false,
       setFileDragActive: () => {},
       uploadDroppedFiles: async () => {},
@@ -62,7 +63,7 @@ describe("DashboardFileDropLogic Kindle clippings", () => {
     expect(logic.state.droppedKindleImport).toMatchObject({
       fileName: "My Clippings.txt",
       sourceText: "clippings",
-      previousManualImportStartedAt: null,
+      previousManualImport: null,
     });
     expect(errors).toEqual([]);
   });

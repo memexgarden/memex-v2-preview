@@ -370,8 +370,8 @@ export function setupCoreBackgroundModules(
         getLastImportState: "call",
         saveLastImportState: "call",
         deleteLastImportState: "call",
-        getLastManualImportStartedAt: "call",
-        saveLastManualImportStartedAt: "call",
+        getLastManualImport: "call",
+        saveLastManualImport: "call",
       },
     ).module,
     tutorial: lazyBackgroundModule(
