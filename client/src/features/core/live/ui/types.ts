@@ -210,8 +210,11 @@ export type ExtUIEvent =
       type: "showError";
       errorCategory: "red" | "yellow" | "green";
       message: string;
+      /** For work that is kept for its account, such as an unsaved note. */
+      staysAfterAccountChange?: true;
     }
   | {
+      /** The account left, and its open messages go with it. */
       type: "clearErrors";
     }
   | {

@@ -29,11 +29,9 @@ export type StoreLastImportStateOverrides =
 export type KindleClippingsLandingOperationContext = {
   getState: () => KindleClippingsToolLandingLogicState;
   setState: (update: Partial<KindleClippingsToolLandingLogicState>) => void;
-  inputs: Pick<
-    KindleClippingsToolLandingLogicDependencies,
-    "uiCapabilities" | "imageSupport"
-  > &
-    Required<Pick<KindleClippingsToolLandingLogicDependencies, "enrichBooks">>;
+  inputs: Required<
+    Pick<KindleClippingsToolLandingLogicDependencies, "enrichBooks">
+  >;
   deps: {
     logger: Pick<LoggerServiceInterface, "warn">;
   };
@@ -64,7 +62,6 @@ export function getDefaultKindleClippingsLandingInputs(): Required<
 }
 
 export function getInitialKindleClippingsToolLandingState(input: {
-  uiCapabilities: KindleClippingsToolLandingLogicDependencies["uiCapabilities"];
   now: Date;
   shouldRestoreImportState: boolean;
 }): KindleClippingsToolLandingLogicState {
@@ -110,17 +107,13 @@ export function getInitialKindleClippingsToolLandingState(input: {
     query: "",
     parsed: null,
     bookMetadataEnrichmentStatus: "not-requested",
-    ...getEmptyCompiledResultState(input.uiCapabilities),
+    ...getEmptyCompiledResultState(),
   };
 }
 
 /** The state that shows a stored import again. */
 export function getRestoredKindleClippingsToolLandingState(input: {
   storedImportState: StoredKindleClippingsImportState;
-  inputs: Pick<
-    KindleClippingsToolLandingLogicDependencies,
-    "uiCapabilities" | "imageSupport"
-  >;
 }): Partial<KindleClippingsToolLandingLogicState> {
   const { storedImportState } = input;
   const lastSuccessfulParseAt = storedImportState.lastSuccessfulParseAt;
@@ -149,8 +142,6 @@ export function getRestoredKindleClippingsToolLandingState(input: {
       books: storedImportState.bookMetadata,
       selectedBookKey: storedImportState.selectedBookKey,
       query: storedImportState.query,
-      imageSupport: input.inputs.imageSupport ?? null,
-      uiCapabilities: input.inputs.uiCapabilities,
     }),
   };
 }

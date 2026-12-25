@@ -22,15 +22,13 @@ const optimizeRemoteImageViaRailway = Effect.fnUntraced(function* (params: {
 
   // The remote service stores the image, so this step is a write.
   yield* Effect.uninterruptible(
-    attempt(() =>
-      services.contentEnrichment.optimizeRemoteImage({
-        sourceUrl: params.sourceUrl,
-        storagePath: params.storagePath,
-        signedUploadUrl,
-        quality: params.quality,
-        maxDimension: params.maxDimension,
-      }),
-    ),
+    services.contentEnrichment.optimizeRemoteImage({
+      sourceUrl: params.sourceUrl,
+      storagePath: params.storagePath,
+      signedUploadUrl,
+      quality: params.quality,
+      maxDimension: params.maxDimension,
+    }),
   );
 });
 

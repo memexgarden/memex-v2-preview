@@ -219,6 +219,18 @@ export class ThreadHistoryPlugin extends LogicPlugin<
       : { currentPage, allChats };
   }
 
+  /** Drops the chats and the search text of an account that left. */
+  clear = (): void => {
+    this.clearSearchTimeout();
+    this.cancelRequests();
+    this.setState({
+      query: "",
+      sections: { currentPage: createSection(), allChats: createSection() },
+      threadHiddenDuringDeletion: undefined,
+      loadError: null,
+    });
+  };
+
   /**
    * Loads the first page of each shown, unfolded section. A folded section
    * loads when it unfolds.

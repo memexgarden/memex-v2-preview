@@ -13,6 +13,8 @@ import { dedupeFetchedEntities } from "../utils/dedupe-fetched-entities";
 import { extractAnnotationRelationshipIdsFromContent } from "../utils/extract-annotation-relationship-ids-from-content";
 import { normalizeAnnotationReferenceIds } from "../utils/normalize-annotation-reference-ids";
 import { normalizeAnnotationTagIds } from "../utils/normalize-annotation-tag-ids";
+import { assertUnsavedReferencesCanBeSaved } from "../utils/assert-unsaved-references-can-be-saved";
+import { belongsToAnotherAccount } from "../utils/belongs-to-another-account";
 import { ContentEntityNotSavableError } from "../utils/content-entity-not-savable-error";
 import { getContentEntityById } from "../utils/get-content-entity-by-id";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -61,6 +63,12 @@ export class AnnotationSaveLogic extends Logic<
       const hasStoredNote = yield* this.assertNoteCanBeSaved({
         annotationId,
         userId,
+      });
+
+      yield* assertUnsavedReferencesCanBeSaved({
+        unsavedReferences: payload.unsavedReferences,
+        userId,
+        storage: this.deps.storage,
       });
 
       const resolvedReferences = yield* attempt(() =>
@@ -241,7 +249,8 @@ export class AnnotationSaveLogic extends Logic<
   }
 
   /**
-   * Refuses an ID that belongs to something else than a note of the user.
+   * Refuses an ID that belongs to something else than a note of the user or a
+   * note without an owner.
    * The ID can name the note itself or its library entry. Returns whether the
    * note is stored.
    */
@@ -275,7 +284,8 @@ export class AnnotationSaveLogic extends Logic<
         libraryEntry != null && libraryEntry.user_id !== userId;
       const isNotOwnNote = [storedNote, linkedNote].some(
         (note) =>
-          note && (note.type !== "annotation" || note.user_id !== userId),
+          note &&
+          (note.type !== "annotation" || belongsToAnotherAccount(note, userId)),
       );
       if (isOfAnotherAccount || isNotOwnNote) {
         return yield* Effect.fail(new ContentEntityNotSavableError());

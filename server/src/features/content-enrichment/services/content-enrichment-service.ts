@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type { FetchRasterImage } from "../../images/services/types";
 import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
 import type {
@@ -37,19 +39,14 @@ export class ContentEnrichmentService implements ContentEnrichmentServiceInterfa
     });
   }
 
-  async optimizeRemoteImage(params: {
+  optimizeRemoteImage(params: {
     sourceUrl: string;
     storagePath: string;
     signedUploadUrl: string;
     quality: number;
     maxDimension: number;
-  }): Promise<void> {
-    const controller = new AbortController();
-    const timeoutHandle = setTimeout(() => {
-      controller.abort();
-    }, RAILWAY_IMAGE_OPTIMIZATION_TIMEOUT_MS);
-
-    try {
+  }): Effect.Effect<void, unknown> {
+    return attempt(async (signal) => {
       const response = await this.deps.fetch(
         this.resolveRailwayImageOptimizationUrl(),
         {
@@ -58,7 +55,7 @@ export class ContentEnrichmentService implements ContentEnrichmentServiceInterfa
             authorization: `Bearer ${this.resolveRailwayImageOptimizationToken()}`,
             "content-type": "application/json",
           },
-          signal: controller.signal,
+          signal,
           body: JSON.stringify({
             sourceUrl: params.sourceUrl,
             bucket: "images",
@@ -71,23 +68,22 @@ export class ContentEnrichmentService implements ContentEnrichmentServiceInterfa
           }),
         },
       );
-
-      if (!response.ok) {
-        const responseText = await response.text().catch(() => "");
-        throw new Error(
-          `Railway image optimization failed with status ${response.status}: ${responseText.trim()}`,
-        );
-      }
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error(
-          `Railway image optimization timed out after ${RAILWAY_IMAGE_OPTIMIZATION_TIMEOUT_MS}ms`,
-        );
-      }
-      throw error;
-    } finally {
-      clearTimeout(timeoutHandle);
-    }
+      if (response.ok) return;
+      const responseText = await response.text().catch(() => "");
+      throw new Error(
+        `Railway image optimization failed with status ${response.status}: ${responseText.trim()}`,
+      );
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: RAILWAY_IMAGE_OPTIMIZATION_TIMEOUT_MS,
+        orElse: () =>
+          Effect.fail(
+            new Error(
+              `Railway image optimization timed out after ${RAILWAY_IMAGE_OPTIMIZATION_TIMEOUT_MS}ms`,
+            ),
+          ),
+      }),
+    );
   }
 
   private resolveRailwayImageOptimizationUrl(): string {

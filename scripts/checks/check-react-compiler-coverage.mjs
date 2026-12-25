@@ -18,13 +18,16 @@
 // `client/touchpoints/mobile/src` is not covered: Metro compiles it through
 // babel-preset-expo, with other compiler options than the frontend build.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
 import { dirname, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { reactCompilerEnvironment } from "./react-compiler-config.mjs";
-import { listSourceFiles, skipKey } from "./react-compiler-coverage-lib.mjs";
+import { fileURLToPath, URL } from "node:url";
+import { Worker } from "node:worker_threads";
+import { createFileAnalyzer } from "./check-react-compiler-worker.mjs";
+import { listSourceFiles } from "./react-compiler-coverage-lib.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const workerUrl = new URL("./check-react-compiler-worker.mjs", import.meta.url);
+const WORKER_THRESHOLD = 16;
 const baselinePath = resolve(
   repoRoot,
   "scripts/checks/react-compiler-baseline.json",
@@ -51,21 +54,6 @@ if (update && fileArgs.length > 0) {
   process.exit(1);
 }
 
-// Resolve the packages as the frontend build does: Babel from
-// @rolldown/plugin-babel, the compiler from @vitejs/plugin-react.
-const frontendRequire = createRequire(resolve(repoRoot, "client/package.json"));
-const babel = createRequire(frontendRequire.resolve("@rolldown/plugin-babel"))(
-  "@babel/core",
-);
-const compilerPluginPath = createRequire(
-  frontendRequire.resolve("@vitejs/plugin-react"),
-).resolve("babel-plugin-react-compiler");
-const { default: createUiTestIdBabelPlugin } = await import(
-  resolve(repoRoot, "client/vite-plugins/ui-test-id-babel-plugin.mjs")
-);
-// The code filter of `reactCompilerPreset` in @vitejs/plugin-react.
-const compilerCodeFilter = /forwardRef|memo|\b(?:[A-Z]|use[A-Z0-9])/;
-
 const isSourceFile = (file) =>
   sourceRoots.some((root) => file.startsWith(`${root}/`)) &&
   /\.tsx?$/.test(file) &&
@@ -87,185 +75,122 @@ const listGivenFiles = () =>
     .filter(isSourceFile)
     .sort();
 
-const locKey = (loc) => (loc ? `${loc.start.line}:${loc.start.column}` : null);
-
-const nameOfFunction = (path) => {
-  const { node } = path;
-  if (node.id?.name) return node.id.name;
-  if (node.key) return node.key.name ?? node.key.value ?? "anonymous";
-  let current = path;
-  while (current.parentPath) {
-    const parent = current.parentPath;
-    if (parent.isVariableDeclarator()) {
-      return parent.node.id.name ?? "anonymous";
+const resolveWorkerCount = (fileCount) => {
+  const raw = process.env.MEMEX_REACT_COMPILER_WORKERS?.trim();
+  let requested;
+  if (raw) {
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isInteger(parsed) || parsed < 1 || String(parsed) !== raw) {
+      console.error(
+        `MEMEX_REACT_COMPILER_WORKERS must be a positive integer, got "${raw}".`,
+      );
+      process.exit(1);
     }
-    if (parent.isExportDefaultDeclaration()) return "default";
-    if (parent.isAssignmentExpression()) {
-      return parent.get("left").toString();
-    }
-    if (parent.isObjectProperty() || parent.isClassProperty()) {
-      return parent.node.key.name ?? parent.node.key.value ?? "anonymous";
-    }
-    if (!parent.isCallExpression() && !parent.isTSAsExpression()) break;
-    current = parent;
+    requested = parsed;
+  } else {
+    const cores = availableParallelism();
+    requested = process.env.CI === "true" ? cores : Math.min(cores, 4);
   }
-  return "anonymous";
+  if (fileCount <= WORKER_THRESHOLD) return 1;
+  return Math.max(1, Math.min(requested, fileCount));
 };
 
-// Babel runs `pre` before any visitor, so the names come from the source
-// before the compiler and the test id plugin change it.
-const collectFunctionNames = (functionNames) => ({
-  pre(file) {
-    file.path.traverse({
-      Function(path) {
-        const name = nameOfFunction(path);
-        functionNames.set(locKey(path.node.loc), name);
-        functionNames.set(locKey(path.node.body.loc), name);
-      },
-    });
-  },
-});
-
-const reasonOf = (event) => {
-  if (event.kind === "CompileSkip") return event.reason;
-  if (event.kind === "PipelineError") return "Pipeline error";
-  const detail = event.detail;
-  return String(detail?.reason ?? detail?.options?.reason ?? event.kind)
-    .replace(/\s+/g, " ")
-    .trim();
-};
-
-const stopLineOf = (event) => {
-  const detail = event.detail;
-  const loc =
-    event.loc ??
-    detail?.loc ??
-    detail?.options?.loc ??
-    detail?.options?.details?.find((item) => item.loc)?.loc;
-  return loc?.start?.line ?? event.fnLoc?.start?.line ?? null;
-};
-
-const analyzeFile = (file) => {
-  const filename = resolve(repoRoot, file);
-  const code = readFileSync(filename, "utf8");
-  if (!compilerCodeFilter.test(code)) {
-    return { compiled: 0, skipped: [], functionKeys: [] };
+const analyzeInProcess = async (files) => {
+  const analyzeFile = await createFileAnalyzer({ repoRoot });
+  let compiled = 0;
+  const skipped = new Map();
+  const analyzedFunctionKeys = new Set();
+  const transformFailures = [];
+  for (const file of files) {
+    try {
+      const result = analyzeFile(file);
+      compiled += result.compiled;
+      for (const entry of result.skipped) skipped.set(entry.key, entry);
+      for (const key of result.functionKeys) analyzedFunctionKeys.add(key);
+    } catch (error) {
+      const message = String(error?.message ?? error).split("\n")[0];
+      transformFailures.push(`${file}: ${message}`);
+    }
   }
-  const events = [];
-  const functionNames = new Map();
-  babel.transformSync(code, {
-    filename,
-    babelrc: false,
-    configFile: false,
-    code: false,
-    ast: false,
-    parserOpts: {
-      sourceType: "module",
-      allowAwaitOutsideFunction: true,
-      plugins: file.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
-    },
-    plugins: [
-      () => collectFunctionNames(functionNames),
-      [createUiTestIdBabelPlugin, { projectRoot: repoRoot }],
-    ],
-    presets: [
-      () => ({
-        plugins: [
-          [
-            compilerPluginPath,
-            {
-              environment: reactCompilerEnvironment,
-              logger: {
-                logEvent: (_filename, event) => events.push(event),
-              },
-            },
-          ],
-        ],
-      }),
-    ],
+  return { compiled, skipped, analyzedFunctionKeys, transformFailures };
+};
+
+const analyzeWithWorkers = async (files, workerCount) => {
+  const cursor = new Int32Array(new SharedArrayBuffer(4));
+  const batchSize = Math.max(
+    1,
+    Math.min(8, Math.ceil(files.length / (workerCount * 4))),
+  );
+  const workers = [];
+  const results = await Promise.all(
+    Array.from({ length: workerCount }, () => {
+      const worker = new Worker(workerUrl, {
+        workerData: {
+          reactCompilerWorker: true,
+          repoRoot,
+          files,
+          cursor,
+          batchSize,
+        },
+      });
+      workers.push(worker);
+      return new Promise((resolveWorker, rejectWorker) => {
+        let summary = null;
+        worker.on("message", (message) => {
+          summary = message;
+        });
+        worker.on("error", rejectWorker);
+        worker.on("exit", (code) => {
+          if (code !== 0) {
+            rejectWorker(
+              new Error(`React Compiler worker exited with code ${code}`),
+            );
+            return;
+          }
+          if (!summary) {
+            rejectWorker(
+              new Error("React Compiler worker exited without a result"),
+            );
+            return;
+          }
+          resolveWorker(summary);
+        });
+      });
+    }),
+  ).catch(async (error) => {
+    await Promise.allSettled(workers.map((worker) => worker.terminate()));
+    throw error;
   });
 
-  // One entry per function: the compiler logs one CompileError for each
-  // problem it found. The first is the reason it stopped, the stop line
-  // comes from it, and the baseline key holds all of them. Events
-  // without `fnLoc` come from checks that do not stop the compilation.
-  const functions = new Map();
-  for (const event of events) {
-    const key = locKey(event.fnLoc);
-    if (!key) continue;
-    if (
-      ![
-        "CompileSuccess",
-        "CompileError",
-        "PipelineError",
-        "CompileSkip",
-      ].includes(event.kind)
-    ) {
-      continue;
-    }
-    const known = functions.get(key);
-    if (known) {
-      if (event.kind !== "CompileSuccess") {
-        known.reasons.push(reasonOf(event));
-      }
-      continue;
-    }
-    functions.set(key, {
-      kind: event.kind,
-      line: event.fnLoc.start.line,
-      column: event.fnLoc.start.column,
-      name: functionNames.get(key) ?? event.fnName ?? "anonymous",
-      reasons: [reasonOf(event)],
-      stopLine: stopLineOf(event),
-    });
-  }
-
-  // A file can hold more than one function with the same name. Number them
-  // in source order, so the key does not depend on line numbers.
-  const ordered = [...functions.values()].sort(
-    (a, b) => a.line - b.line || a.column - b.column,
-  );
-  const nameCounts = new Map();
   let compiled = 0;
-  const skipped = [];
-  const functionKeys = [];
-  for (const fn of ordered) {
-    const count = (nameCounts.get(fn.name) ?? 0) + 1;
-    nameCounts.set(fn.name, count);
-    const name = count === 1 ? fn.name : `${fn.name}#${count}`;
-    const functionKey = `${file} › ${name}`;
-    functionKeys.push(functionKey);
-    if (fn.kind === "CompileSuccess") {
-      compiled += 1;
-      continue;
-    }
-    skipped.push({
-      key: skipKey(functionKey, fn.reasons),
-      functionKey,
-      stopLine: fn.stopLine,
-    });
+  const skippedEntries = [];
+  const analyzedFunctionKeys = new Set();
+  const failureEntries = [];
+  for (const result of results) {
+    compiled += result.compiled;
+    for (const item of result.skipped) skippedEntries.push(item);
+    for (const key of result.functionKeys) analyzedFunctionKeys.add(key);
+    for (const failure of result.transformFailures)
+      failureEntries.push(failure);
   }
-  return { compiled, skipped, functionKeys };
+  skippedEntries.sort((a, b) => a.index - b.index || a.order - b.order);
+  const skipped = new Map();
+  for (const { entry } of skippedEntries) skipped.set(entry.key, entry);
+  failureEntries.sort((a, b) => a.index - b.index);
+  const transformFailures = failureEntries.map(({ message }) => message);
+
+  return { compiled, skipped, analyzedFunctionKeys, transformFailures };
 };
 
 const startedAt = Date.now();
 const isFileMode = fileArgs.length > 0;
 const files = isFileMode ? listGivenFiles() : listAllSourceFiles();
 if (isFileMode && files.length === 0) process.exit(0);
-let compiled = 0;
-const skipped = new Map();
-const analyzedFunctionKeys = new Set();
-const transformFailures = [];
-for (const file of files) {
-  try {
-    const result = analyzeFile(file);
-    compiled += result.compiled;
-    for (const entry of result.skipped) skipped.set(entry.key, entry);
-    for (const key of result.functionKeys) analyzedFunctionKeys.add(key);
-  } catch (error) {
-    transformFailures.push(`${file}: ${error.message.split("\n")[0]}`);
-  }
-}
+const workerCount = resolveWorkerCount(files.length);
+const { compiled, skipped, analyzedFunctionKeys, transformFailures } =
+  workerCount > 1
+    ? await analyzeWithWorkers(files, workerCount)
+    : await analyzeInProcess(files);
 
 if (transformFailures.length > 0) {
   console.error("Babel could not transform these files:");

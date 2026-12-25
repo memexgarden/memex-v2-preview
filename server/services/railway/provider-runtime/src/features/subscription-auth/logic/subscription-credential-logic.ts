@@ -175,11 +175,8 @@ export class SubscriptionCredentialLogic
     });
   }
 
-  acquire(params: AcquireParams): Promise<SubscriptionCredentialLease> {
-    return runRuntimeEffect(this.openLease(params));
-  }
-
-  private openLease(
+  /** Goes on when the caller leaves, so that no open lease can get lost. */
+  acquire(
     params: AcquireParams,
   ): Effect.Effect<SubscriptionCredentialLease, unknown> {
     return Effect.suspend(() => {
@@ -386,7 +383,7 @@ export class SubscriptionCredentialLogic
         const { credential } = stored;
         home = path;
         yield* attempt(() => this.deps.files.prepare(path));
-        yield* attempt(async () => params.prepare?.(path));
+        if (params.prepare) yield* params.prepare(path);
         yield* attempt(() => restoreNativeHomeBundle(credential, path));
         yield* attempt(() =>
           this.deps.files.syncNativeCredential(path, fileName),
@@ -448,7 +445,7 @@ export class SubscriptionCredentialLogic
           yield* flush;
           if (superseded) return;
           yield* markConnection("invalidate");
-        });
+        }).pipe(Effect.uninterruptible);
         const close = Effect.gen({ self: this }, function* () {
           if (closed) return;
           closed = true;
@@ -459,14 +456,14 @@ export class SubscriptionCredentialLogic
             Effect.ensuring(Effect.sync(() => this.active.delete(controller))),
           );
           return yield* flushed;
-        });
+        }).pipe(Effect.uninterruptible);
         return {
           path,
           connection: stored.connection,
           credential: stored.credential,
           signal: controller.signal,
-          flush: () => runRuntimeEffect(flush),
-          confirmValidation: () => {
+          flush,
+          confirmValidation: attempt(() => {
             const confirmation = queue.then(() =>
               runRuntimeEffect(confirmCredential),
             );
@@ -475,12 +472,14 @@ export class SubscriptionCredentialLogic
               fail(error);
             });
             return confirmation;
-          },
-          requireReauthentication: () =>
-            runRuntimeEffect(requireReauthentication),
-          close: () => runRuntimeEffect(close),
+          }),
+          requireReauthentication,
+          close,
         };
-      }).pipe(Effect.onError(() => release));
+      }).pipe(
+        Effect.onError(() => release),
+        Effect.uninterruptible,
+      );
     });
   }
 }

@@ -223,14 +223,18 @@ export function indexContentEffect(
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
     yield* failWhenStopped;
-    const defaultSummary = yield* attempt((stop) =>
-      deps.contentSummaryWorkflow.enrichDefaultContentSummary({
-        signal: stop,
-        row,
-        userId: processingUserId,
-        processingRequestId: normalizedRequest.processingRequestId,
-      }),
-    );
+    // The import indexes a PDF without a user, and a summary needs one.
+    const defaultSummary =
+      effectiveType === "pdf" && !processingUserId
+        ? undefined
+        : yield* attempt((stop) =>
+            deps.contentSummaryWorkflow.enrichDefaultContentSummary({
+              signal: stop,
+              row,
+              userId: processingUserId,
+              processingRequestId: normalizedRequest.processingRequestId,
+            }),
+          );
     if (defaultSummary) {
       row = {
         ...row,

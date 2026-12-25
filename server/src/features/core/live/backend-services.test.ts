@@ -328,7 +328,9 @@ describe("background worker runners", () => {
         services.pdfIngestionRunner.initializePdfSource(pdfInput),
       ),
       requestsOfRunner(() =>
-        services.autoTaggingBackfillRunner.trigger({ batchId: "batch-1" }),
+        runBoundaryEffect(
+          services.autoTaggingBackfillRunner.trigger({ batchId: "batch-1" }),
+        ),
       ),
       requestsOfRunner(() =>
         services.saveContentBulkImportRunner.trigger({

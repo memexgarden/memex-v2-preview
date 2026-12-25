@@ -103,7 +103,7 @@ it("stores a requested transcript after the tools unmount", async () => {
   expect(page.audioUrls).toEqual(["https://media.test/audio.mp4"]);
 }, 30000);
 
-it("starts the transcription also when the tools unmount during the lookup", async () => {
+it("starts the transcription also when the tools unmount before it is sent", async () => {
   const { logic, readTranscript, answer, storedTranscripts } = await setup();
   answer.resolve();
   const result = readTranscript.execute({});

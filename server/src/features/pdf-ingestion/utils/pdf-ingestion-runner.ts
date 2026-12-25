@@ -8,7 +8,6 @@ import { endOldItems, OLD_ITEM_LIMIT } from "../../core/utils/end-old-items";
 import { JOB_STOP_LIMIT, stopWithin } from "../../core/utils/stop-within";
 import type {
   PdfIngestionCall,
-  PdfIngestionJobRow,
   PdfIngestionRunner,
   PdfIngestionRunnerConfig,
   PdfIngestionRunResult,
@@ -27,7 +26,9 @@ import {
 import {
   getPdfIngestionJobEndMessage,
   getPdfIngestionJobOptions,
+  getPdfIngestionJobOwnershipKey,
   getPdfIngestionJobRequestId,
+  isPdfIngestionJobFinished,
 } from "./pdf-job-options";
 import { processPdfPageBatch } from "./pdf-page-batch";
 import { PDF_PAGE_CONCURRENCY } from "./pdf-page-scheduling";
@@ -35,7 +36,6 @@ import { PDF_PAGE_CONCURRENCY } from "./pdf-page-scheduling";
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PAGE_RETRY_BASE_DELAY_MS = 2_000;
 
-const getOwnershipKey = (jobId: string) => `pdf-ingestion:${jobId}`;
 const getRecoveryStart = () =>
   new Date(Date.now() - RECOVERY_WINDOW_MS).toISOString();
 
@@ -134,15 +134,12 @@ export function createPdfIngestionRunner(
       Effect.map((result) => ({ jobId, ...result })),
     );
 
-  const isFinished = (job: PdfIngestionJobRow) =>
-    job.status !== "pending" && job.status !== "running";
-
   const endOldJob = (jobId: string, updatedBefore: string) =>
     Effect.gen(function* () {
       const job = yield* loadJob(jobId);
       if (
         !job ||
-        isFinished(job) ||
+        isPdfIngestionJobFinished(job) ||
         Date.parse(job.updated_at) >= Date.parse(updatedBefore)
       ) {
         return false;
@@ -200,7 +197,7 @@ export function createPdfIngestionRunner(
           end: (jobId) =>
             deps.workOwnership
               .runIfFree(
-                getOwnershipKey(jobId),
+                getPdfIngestionJobOwnershipKey(jobId),
                 endOldJob(jobId, updatedBefore),
               )
               .pipe(Effect.map((owned) => owned.acquired && owned.result)),
@@ -213,7 +210,7 @@ export function createPdfIngestionRunner(
     }: PdfIngestionCall): Effect.Effect<PdfIngestionRunResult, unknown> {
       const work = Effect.gen(function* () {
         const job = yield* loadJob(jobId);
-        if (!job || isFinished(job)) {
+        if (!job || isPdfIngestionJobFinished(job)) {
           return {
             jobId,
             status: "noop",
@@ -244,7 +241,7 @@ export function createPdfIngestionRunner(
             ),
         }),
       );
-      const key = getOwnershipKey(jobId);
+      const key = getPdfIngestionJobOwnershipKey(jobId);
       return Effect.gen(function* () {
         if (!recovery) return yield* deps.workOwnership.hold(key, work);
         const owned = yield* deps.workOwnership.runIfFree(key, work);

@@ -77,6 +77,7 @@ export async function setupNotesList(options?: {
     ...app,
     logic,
     note,
+    page,
     externalId,
     changeInputs,
     newNoteEditor,

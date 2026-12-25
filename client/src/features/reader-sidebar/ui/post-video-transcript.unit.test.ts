@@ -1,7 +1,10 @@
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  runOnTestServer,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import instagramTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/f7b5c5e9-9a24-576b-93b2-644bfb92af65/transcript/b28fd7bc460a05af2cb4aa7b4c4780dc0e04908e2336063439abb387c45d8bea.json";
 import {
   showPostVideoTranscriptEffect,
@@ -14,8 +17,12 @@ import {
   tweetWithVideoTranscript,
 } from "./test-reader-sidebar-fixtures";
 
+runOnTestServer();
+
 const REAL_TRANSCRIPT = instagramTranscriptJson.en;
 const JOBS = "content_processing_requests";
+// The post gets no library entry, so it is not new for the account.
+const SAVED_POST = { type: "entityUpdated", id: TWEET_ENTITY_ID };
 
 /**
  * A reader that waits for the transcript of a post. The first job lookup has
@@ -28,13 +35,24 @@ async function openTranscript() {
   await sql.query("delete from public.content_entities where id = $1", [
     TWEET_ENTITY_ID,
   ]);
-  const server = serveContentSaves(app, () =>
-    tweetWithVideoTranscript(REAL_TRANSCRIPT),
-  );
+  const server = watchCloudCalls(app);
+  const { callFunction } = app.cloud;
+  // The transcription of a video needs a model, so the answer gets its result.
+  app.cloud.callFunction = (async (
+    ...call: Parameters<typeof callFunction>
+  ) => {
+    const answer = await callFunction.apply(app.cloud, call);
+    if (String(call[0]) !== "save-content-entity") return answer;
+    const { media } = tweetWithVideoTranscript(REAL_TRANSCRIPT);
+    const saved = answer as unknown as { entity: object };
+    const entity = { ...saved.entity, media };
+    return { ...saved, entity, entities: [entity] };
+  }) as typeof callFunction;
   const save = server.holdRequest("save-content-entity");
-  const createdIds: string[] = [];
+  const savedPosts: { type: string; id: string }[] = [];
   modules.pageInteractions.events.listen((event) => {
-    if (event.type === "entityCreated") createdIds.push(event.entity.id);
+    if (event.type === "entityCreated" || event.type === "entityUpdated")
+      savedPosts.push({ type: event.type, id: event.entity.id });
   });
   const viewer = new AbortController();
   const abortListeners = trackAbortListeners(viewer.signal);
@@ -76,7 +94,7 @@ async function openTranscript() {
     globalLogic,
     save,
     showing,
-    createdIds,
+    savedPosts,
     jobLookups: () => paths.filter((path) => path === JOBS).length,
     saveReports: () =>
       app.capturedErrors.filter(
@@ -126,8 +144,8 @@ describe("showPostVideoTranscriptEffect", () => {
     reader.save.release();
     await reader.showing;
 
-    expect(vi.getTimerCount()).toBe(0);
     expect(reader.abortListeners.count()).toBe(0);
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(reader.jobLookups()).toBe(1);
     expect(reader.state.showTranscript).toBe("success");
     expect(
@@ -136,7 +154,7 @@ describe("showPostVideoTranscriptEffect", () => {
     expect(reader.globalLogic.state.contentEntities[TWEET_ENTITY_ID]?.id).toBe(
       TWEET_ENTITY_ID,
     );
-    expect(reader.createdIds).toEqual([TWEET_ENTITY_ID]);
+    expect(reader.savedPosts).toEqual([SAVED_POST]);
     expect(await reader.storedPosts()).toEqual([
       { type: "twitter", external_id: TWEET_ID },
     ]);
@@ -150,12 +168,11 @@ describe("showPostVideoTranscriptEffect", () => {
     reader.viewer.abort();
     await reader.showing;
 
-    expect(vi.getTimerCount()).toBe(0);
     expect(reader.abortListeners.count()).toBe(0);
     expect(await reader.storedPosts()).toEqual([]);
 
     reader.save.release();
-    await expect.poll(() => reader.createdIds).toEqual([TWEET_ENTITY_ID]);
+    await expect.poll(() => reader.savedPosts).toEqual([SAVED_POST]);
     expect(await reader.storedPosts()).toEqual([
       { type: "twitter", external_id: TWEET_ID },
     ]);

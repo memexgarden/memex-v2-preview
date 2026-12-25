@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import { untilAborted } from "../../core/utils/attempt";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -42,15 +42,10 @@ export class ProviderModelCatalog {
     private readonly commands: ProviderCommands,
   ) {}
 
-  async list(params: ListModelsParams): Promise<AiRuntimeModel[]> {
-    try {
-      return await runRuntimeEffect(this.listInHome(params), {
-        signal: params.signal,
-      });
-    } catch (error) {
-      params.signal?.throwIfAborted();
-      throw error;
-    }
+  list(params: ListModelsParams): Effect.Effect<AiRuntimeModel[], unknown> {
+    const { signal } = params;
+    const models = this.listInHome(params);
+    return signal ? untilAborted(signal, models) : models;
   }
 
   private listInHome(

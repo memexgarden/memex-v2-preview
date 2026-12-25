@@ -14,7 +14,6 @@ import { ImageSupportStorage } from "@/features/images/storage/image-support-sto
 import { ContentViewerFilesStorage } from "@/features/content-viewer/utils/file-cache-key";
 import { createSaveOutboxStorage } from "@/features/core/live/create-save-outbox-storage";
 import { PromptTemplatesIndexedDbStorage } from "@/features/prompt-templates/storage/prompt-templates-indexed-db-storage";
-import { MediaTranscriptionStorage } from "@app/common/features/media-transcription/storage/media-transcription-storage";
 import { BlogStorage } from "@app/common/features/blog/storage/blog-storage";
 import { ViewsStorage } from "@app/common/features/views/storage/views-storage";
 import { LibraryResourceStorage } from "@app/common/features/library-resources/storage/library-resource-storage";
@@ -52,7 +51,6 @@ export function setupStorage(deps: {
     }),
     contentViewerFiles: new ContentViewerFilesStorage({ logger }),
     saveOutbox: createSaveOutboxStorage(),
-    mediaTranscription: new MediaTranscriptionStorage(storageDeps),
     blog: new BlogStorage(storageDeps),
     views: new ViewsStorage(storageDeps),
     libraryResources: new LibraryResourceStorage(storageDeps),

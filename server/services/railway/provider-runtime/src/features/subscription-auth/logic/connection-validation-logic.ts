@@ -8,7 +8,6 @@ import type {
 import type { SubscriptionCredentialOwner } from "../types";
 import type { SubscriptionConnectionValidationServiceInterface } from "../services/types";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
-import { attempt } from "../../core/utils/attempt";
 
 interface ConnectionValidationLogicDeps {
   storage: Pick<
@@ -74,13 +73,11 @@ export class ConnectionValidationLogic extends Logic<
     provider: "codex" | "claude" | "muse",
   ): Effect.Effect<AiRuntimeConnection, unknown> {
     return Effect.acquireUseRelease(
-      attempt(() =>
-        this.deps.credentials.acquire({
-          userId,
-          connectionId,
-          forValidation: true,
-        }),
-      ),
+      this.deps.credentials.acquire({
+        userId,
+        connectionId,
+        forValidation: true,
+      }),
       (lease) =>
         this.deps.subscriptions
           .validate({
@@ -93,14 +90,14 @@ export class ConnectionValidationLogic extends Logic<
             Effect.tapError((error) =>
               Effect.gen(function* () {
                 // Keep newly rotated credentials even when a later provider call fails.
-                yield* attempt(() => lease.flush());
+                yield* lease.flush;
                 if (subscriptionAuthenticationFailure(error))
-                  yield* attempt(() => lease.requireReauthentication());
+                  yield* lease.requireReauthentication;
               }),
             ),
-            Effect.andThen(attempt(() => lease.confirmValidation())),
+            Effect.andThen(lease.confirmValidation),
           ),
-      (lease) => attempt(() => lease.close()),
+      (lease) => lease.close,
     ).pipe(
       Effect.andThen(this.deps.storage.getConnection(userId, connectionId)),
     );

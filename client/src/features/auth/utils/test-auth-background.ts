@@ -19,6 +19,10 @@ import { AuthStorage } from "../storage/auth-storage";
 import { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
 
 export type TestAuthUser = AuthUser & { accessToken?: string };
+type WithoutRequestId<Message> = Message extends { requestId: string }
+  ? Omit<Message, "requestId"> & { requestId?: string }
+  : never;
+type OAuthResult = WithoutRequestId<OffscreenAuthResponseMessage>;
 type TestTab = {
   id?: number;
   url?: string;
@@ -136,6 +140,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
   };
   const authListeners = new Listeners<[AuthUser | null]>();
   const runtimeMessages = new Listeners<[OffscreenAuthResponseMessage]>();
+  /** The offscreen page knows the request that it got last. */
+  const offscreen = { requestId: "" };
   const windowsOpened = new Listeners<[AuthBrowserWindow]>();
 
   const signIn = async (name: string, detail?: string) => {
@@ -192,7 +198,6 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       call("auth.disableTwoFactor", password),
     resetPasswordWithToken: (token: string, password: string) =>
       call("auth.resetPasswordWithToken", `${token} ${password}`),
-    updateEmail: (email: string) => call("auth.updateEmail", email),
     convertAnonymousUserWithEmailAndPassword: (email: string) =>
       signIn("auth.convertAnonymousUser", email),
     signInAnonymously: (params?: unknown) =>
@@ -213,6 +218,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       await call("auth.linkOAuthIdentity", provider);
       return { url: `https://link.example/${provider}` };
     },
+    getCurrentSession: async ({ userId }: { userId: string }) =>
+      server.authUser?.uid === userId ? server.session : null,
     signOut: async () => {
       await call("auth.signOut");
       server.authUser = null;
@@ -324,7 +331,12 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       crypto: { randomBytes: (size: number) => new Uint8Array(size).fill(171) },
       webExtension: {
         addRuntimeMessageListener: runtimeMessages.add,
-        sendRuntimeMessage: async ({ message }: { message: unknown }) => {
+        sendRuntimeMessage: async ({
+          message: { requestId, ...message },
+        }: {
+          message: { requestId: string };
+        }) => {
+          offscreen.requestId = requestId;
           await call("runtime.send", JSON.stringify(message));
           return { ok: true };
         },
@@ -445,6 +457,10 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     authListeners,
     runtimeMessages,
     windowsOpened,
+    offscreen,
+    /** The offscreen page answers the request that it got last. */
+    sendOAuthResult: (message: OAuthResult) =>
+      runtimeMessages.send({ requestId: offscreen.requestId, ...message }),
     /** Makes each later call of `name` wait until the returned function runs. */
     hold(name: string) {
       const gate = Promise.withResolvers<void>();

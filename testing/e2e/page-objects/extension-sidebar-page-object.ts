@@ -32,6 +32,15 @@ export class ExtensionSidebarPageObject {
     this.saveNote = inPage.getByRole("button", "Save note");
   }
 
+  async logOut(): Promise<void> {
+    await this.actions
+      .getByRole("button", { name: "Open account menu", exact: true })
+      .click();
+    await this.inPage
+      .getByRole("menuitem", { name: "Log out", exact: true })
+      .click();
+  }
+
   /** Types a note on the current page in the notes view and saves it. */
   async addNote(text: string): Promise<void> {
     await this.noteEditor.tap();
@@ -216,6 +225,13 @@ export class ExtensionSidebarPageObject {
 
   get notesTitle(): Locator {
     return this.inPage.getByRole("heading", { name: "Notes", exact: true });
+  }
+
+  /** The number beside the "Notes" title. */
+  notesCount(count: number): Locator {
+    return this.inPage.getByLabel(`${count} notes on this page`, {
+      exact: true,
+    });
   }
 
   get exportNotes(): Locator {

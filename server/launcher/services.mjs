@@ -129,7 +129,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
 
   const realtimeTenantName = config.env.SELF_HOST_TENANT_NAME || "realtime-dev";
   const useLocalWatch = shouldWatchLocalRuntime(config);
-  // An isolated test backend answers provider calls from recordings.
+  // An isolated test backend calls no AI provider: this answers in its place.
   const providerPreload =
     config.isolatedEnv && config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD
       ? ["--import", config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD]
@@ -168,6 +168,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       holdListenSockets: resolveIdleSleepMinutes(config) > 0,
       command: config.nodeBin,
       args: [
+        ...providerPreload,
         ...(enableServer && !hasBundledServer ? ["--import", "tsx"] : []),
         path.join(config.repoRoot, "server/launcher/core.mjs"),
       ],
@@ -362,7 +363,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       args: existsSync(bundledWorkersEntry)
         ? useLocalWatch
           ? ["--watch", bundledWorkersEntry]
-          : [bundledWorkersEntry]
+          : [...providerPreload, bundledWorkersEntry]
         : [
             "--import",
             "tsx",

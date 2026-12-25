@@ -3,9 +3,9 @@
 //
 //   node scripts/ci/run-black-box.mjs <group>
 //
-// black-box-groups.mjs lists the groups. The keys come from the environment:
-// STRIPE_SECRET_KEY (test mode) and OPENROUTER_API_KEY. Without them the group
-// still runs, and the scenarios that need a key fail. The reports and the use
+// black-box-groups.mjs lists the groups. STRIPE_SECRET_KEY (test mode) comes
+// from the environment. Without it the group still runs, and the scenarios that
+// need it fail. The reports and the use
 // of the computer go to testing/e2e/.artifacts/groups/<group>/.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -31,16 +31,14 @@ if (!blackBoxGroups.includes(group)) {
 
 const ADMIN = "e2e-admin@example.com";
 
-/** Takes the keys out of the environment, so that no build can read them. */
+/** Takes the key out of the environment, so that no build can read it. */
 function takeKeys() {
   const stripe = process.env.STRIPE_SECRET_KEY?.trim();
-  const openrouter = process.env.OPENROUTER_API_KEY?.trim();
   delete process.env.STRIPE_SECRET_KEY;
-  delete process.env.OPENROUTER_API_KEY;
   if (stripe && !/^(sk|rk)_test_/.test(stripe)) {
     throw new Error("STRIPE_SECRET_KEY is not a test mode key.");
   }
-  return { stripe, openrouter };
+  return { stripe };
 }
 
 /** The secret that the Stripe tool signs forwarded events with. */
@@ -58,18 +56,12 @@ function stripeWebhookSecret(stripe) {
   return secret;
 }
 
-function providerKeys({ stripe, openrouter }) {
+function providerKeys({ stripe }) {
   return [
     `E2E_ADMIN_EMAIL=${ADMIN}`,
     `MEMEX_ADMIN_EMAILS=${ADMIN}`,
     `STRIPE_WEBHOOK_SECRET=${stripeWebhookSecret(stripe)}`,
     ...(stripe ? [`STRIPE_SECRET_KEY=${stripe}`] : []),
-    ...(openrouter
-      ? [
-          `OPENROUTER_API_KEY=${openrouter}`,
-          `E2E_OPENROUTER_API_KEY=${openrouter}`,
-        ]
-      : []),
     "",
   ].join("\n");
 }

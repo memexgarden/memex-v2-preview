@@ -1,9 +1,12 @@
 import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
+import type { StoredContentEntityRow } from "../storage/types";
 import { belongsToAnotherAccount } from "./belongs-to-another-account";
 import { ContentEntityNotSavableError } from "./content-entity-not-savable-error";
+import { isDeterministicSharedSegmentSelector } from "./is-deterministic-shared-segment-selector";
 import {
   isUuidString,
+  type ContentEntity,
   type FunctionHandlerDeps,
 } from "./save-content-entity-shared";
 
@@ -14,9 +17,17 @@ const AUTHORED_TYPES = new Set<string>([
   "selector",
 ]);
 
+function isStoredSharedSegment(source: StoredContentEntityRow): boolean {
+  return isDeterministicSharedSegmentSelector({
+    ...(source.metadata as Partial<ContentEntity>),
+    type: source.type,
+    external_id: source.external_id,
+  } as Partial<ContentEntity>);
+}
+
 /**
  * A relationship belongs to its source. The source can be content of the user,
- * content without an owner, a shared selector, or a page that another account
+ * content without an owner, a shared selector or segment, or a page that another account
  * shared and that is in the library of the user.
  */
 export function assertRelationshipSourceCanBeSaved(params: {
@@ -44,6 +55,7 @@ export function assertRelationshipSourceCanBeSaved(params: {
     if (
       source &&
       belongsToAnotherAccount(source, userId) &&
+      !isStoredSharedSegment(source) &&
       (!libraryEntry || AUTHORED_TYPES.has(source.type))
     ) {
       return yield* Effect.fail(new ContentEntityNotSavableError());

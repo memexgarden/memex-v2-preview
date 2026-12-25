@@ -12,6 +12,9 @@ import {
 import { TagPickerPillList } from "@/features/core/ui/components/tag-picker-pill-list";
 import { Skeleton } from "@/features/core/ui/coss/skeleton";
 import { HashIcon } from "@/features/icons/ui";
+import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
+import { useFeatureFlagWithLogic } from "@/features/core/ui/components/feature-flag";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { ResultCardActions } from "./logic-state";
 import type { ResultCardHeightChangeHandler } from "./index";
@@ -186,6 +189,7 @@ export type ResultCardObservedState = {
   contentProcessingByEntityId?: ResultCardGlobalState["contentProcessingByEntityId"];
   usersById?: Record<string, unknown>;
   isSavingEntity?: boolean;
+  canUseNamedEntityIndexing?: boolean;
 };
 
 type ResultCardObservedGlobalFields = {
@@ -219,6 +223,11 @@ export const ResultCardObserver = ({
   const settingsState = useLogicState(globalLogic.plugins.settings);
   const autoTaggingState = useLogicState(globalLogic.plugins.autoTagging);
   const globalState = useLogicState(globalLogic);
+  const canUseNamedEntityIndexing = useFeatureFlagWithLogic(
+    NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
+    globalLogic,
+    useUIContext().services.runtimeConfig,
+  );
   const searchResultDateFormat =
     settingsState.settings?.searchResultDateFormat?.config;
   const resultTemplates =
@@ -259,5 +268,6 @@ export const ResultCardObserver = ({
     contentProcessingByEntityId,
     usersById,
     isSavingEntity,
+    canUseNamedEntityIndexing,
   });
 };
