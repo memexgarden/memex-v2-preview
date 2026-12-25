@@ -125,7 +125,6 @@ async function setup() {
     if (error) throw error;
     return data;
   };
-  /** The names of the values that are true for one card. */
   const presence = async (person: TestUser, card: string) => {
     const rows = await presenceRows(person, [card]);
     expect(rows).toHaveLength(1);
@@ -133,7 +132,6 @@ async function setup() {
       .filter(([, value]) => value === true)
       .map(([name]) => name);
   };
-  /** The notes that the linked content of one card names, by their ID. */
   const listedNotes = async (
     person: TestUser,
     card: string,
