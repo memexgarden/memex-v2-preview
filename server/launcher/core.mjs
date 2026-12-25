@@ -12,7 +12,14 @@ import {
   parsePort,
   sendJson,
 } from "./core-http.mjs";
+import {
+  createAcceptedWork,
+  createServerClose,
+  stopParts,
+  waitUntil,
+} from "./core-stop.mjs";
 import { applyBackendNetworkDefaults } from "./network-defaults.mjs";
+import { resolveStopLimitMs } from "./stop-windows.mjs";
 import {
   startIdleRestartIfEnabled,
   startIdleWakerIfEnabled,
@@ -107,6 +114,7 @@ function createAuthModule({ env, host }) {
 
   let runtimePromise = null;
   let runtimeInstance = null;
+  const accepted = createAcceptedWork();
 
   const loadRuntime = Effect.fnUntraced(function* () {
     if (!runtimePromise) {
@@ -130,51 +138,54 @@ function createAuthModule({ env, host }) {
   const server = createServer(
     { maxHeaderSize: 16384, requestTimeout: 15000 },
     (req, res) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          try {
-            const pathname = (req.url ?? "/").split("?")[0];
-            if (
-              req.method === "GET" &&
-              (pathname === "/healthz" || pathname === "/api/v1/auth/healthz")
-            ) {
+      accepted.track(
+        Effect.runPromise(
+          Effect.gen(function* () {
+            try {
+              const pathname = (req.url ?? "/").split("?")[0];
+              if (
+                req.method === "GET" &&
+                (pathname === "/healthz" || pathname === "/api/v1/auth/healthz")
+              ) {
+                sendJson(
+                  res,
+                  200,
+                  { status: "ok", authority: "better-auth", mode },
+                  {
+                    "Cache-Control": "no-store",
+                    "Referrer-Policy": "no-referrer",
+                    "X-Content-Type-Options": "nosniff",
+                  },
+                );
+                return;
+              }
+              const runtime = yield* guarded(loadRuntime());
+              yield* guarded(io(() => runtime.handleRequest(req, res)));
+            } catch (error) {
+              console.error(
+                "[core:auth] request failed:",
+                error instanceof Error ? error.name : "UnknownError",
+              );
               sendJson(
                 res,
-                200,
-                { status: "ok", authority: "better-auth", mode },
+                500,
+                { message: "Authentication service error" },
                 {
                   "Cache-Control": "no-store",
                   "Referrer-Policy": "no-referrer",
                   "X-Content-Type-Options": "nosniff",
                 },
               );
-              return;
             }
-            const runtime = yield* guarded(loadRuntime());
-            yield* guarded(io(() => runtime.handleRequest(req, res)));
-          } catch (error) {
-            console.error(
-              "[core:auth] request failed:",
-              error instanceof Error ? error.name : "UnknownError",
-            );
-            sendJson(
-              res,
-              500,
-              { message: "Authentication service error" },
-              {
-                "Cache-Control": "no-store",
-                "Referrer-Policy": "no-referrer",
-                "X-Content-Type-Options": "nosniff",
-              },
-            );
-          }
-        }),
+          }),
+        ),
       ),
   );
 
   return {
     name: "auth",
     server,
+    close: createServerClose(server),
     listen: (fd) =>
       Effect.runPromise(
         listenHttpServer(server, {
@@ -184,14 +195,11 @@ function createAuthModule({ env, host }) {
           fd,
         }),
       ),
-    close: () =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          if (runtimeInstance) {
-            yield* io(() => runtimeInstance.close().catch(() => {}));
-          }
-        }),
-      ),
+    // close() ends the database pool, so the requests finish first.
+    finish: Effect.gen(function* () {
+      yield* accepted.finished;
+      if (runtimeInstance) yield* io(() => runtimeInstance.close());
+    }),
   };
 }
 
@@ -206,13 +214,18 @@ function createStorageModule({ env, host }) {
   const bindHost = env.MEMEX_CORE_STORAGE_HOST?.trim() || host;
 
   let handlerPromise = null;
+  let handlerInstance = null;
+  const accepted = createAcceptedWork();
 
   const loadHandler = Effect.fnUntraced(function* () {
     if (!handlerPromise) {
       handlerPromise = Effect.runPromise(
         Effect.gen(function* () {
           const mod = yield* io(() => import(pathToFileURL(entry).href));
-          return yield* io(() => mod.createStorageGatewayHandler(env));
+          handlerInstance = yield* io(() =>
+            mod.createStorageGatewayHandler(env),
+          );
+          return handlerInstance;
         }),
       ).catch((error) => {
         handlerPromise = null;
@@ -223,25 +236,27 @@ function createStorageModule({ env, host }) {
   });
 
   const server = createServer((req, res) =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        if (req.url === "/healthz" && req.method === "GET") {
-          res.writeHead(200).end("ok");
-          return;
-        }
-        try {
-          const handler = yield* guarded(loadHandler());
-          handler(req, res);
-        } catch (error) {
-          console.error("[core:storage-gateway] load/request failed:", error);
-          sendJson(res, 500, {
-            statusCode: "500",
-            error: "Internal",
-            message: "Internal server error",
-            code: "InternalError",
-          });
-        }
-      }),
+    accepted.track(
+      Effect.runPromise(
+        Effect.gen(function* () {
+          if (req.url === "/healthz" && req.method === "GET") {
+            res.writeHead(200).end("ok");
+            return;
+          }
+          try {
+            const handler = yield* guarded(loadHandler());
+            handler(req, res);
+          } catch (error) {
+            console.error("[core:storage-gateway] load/request failed:", error);
+            sendJson(res, 500, {
+              statusCode: "500",
+              error: "Internal",
+              message: "Internal server error",
+              code: "InternalError",
+            });
+          }
+        }),
+      ),
     ),
   );
   server.keepAliveTimeout = 60_000;
@@ -251,6 +266,7 @@ function createStorageModule({ env, host }) {
   return {
     name: "storage-gateway",
     server,
+    close: createServerClose(server),
     listen: (fd) =>
       Effect.runPromise(
         listenHttpServer(server, {
@@ -260,9 +276,12 @@ function createStorageModule({ env, host }) {
           fd,
         }),
       ),
-    close: () => {
-      return Promise.resolve();
-    },
+    // The handler returns before its write ends. `drain` is an Effect that
+    // waits for the writes; a gateway without it has no way to wait.
+    finish: Effect.gen(function* () {
+      yield* accepted.finished;
+      if (handlerInstance?.drain) yield* handlerInstance.drain;
+    }),
   };
 }
 
@@ -362,40 +381,43 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
   });
 
   function createTierServerModule(tierName, manifest, port) {
+    const accepted = createAcceptedWork();
     const server = createServer((req, res) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          if (!req.url?.startsWith("/")) {
-            res.writeHead(400).end();
-            return;
-          }
-          const pathname = req.url.split("?")[0];
-          if (
-            (req.method === "GET" || req.method === "HEAD") &&
-            pathname === "/ping"
-          ) {
-            sendJson(
-              res,
-              200,
-              {
-                tier: manifest.tier,
-                functions: Array.isArray(manifest.functions)
-                  ? manifest.functions.length
-                  : 0,
-                snapshot: manifest.snapshot,
-              },
-              { "Cache-Control": "no-store" },
-            );
-            return;
-          }
-          try {
-            const handler = yield* guarded(getTierHandler(manifest));
-            yield* guarded(io(() => handler(req, res)));
-          } catch (error) {
-            console.error(`[core:${tierName}] load/request failed:`, error);
-            sendJson(res, 500, { error: "Internal server error" });
-          }
-        }),
+      accepted.track(
+        Effect.runPromise(
+          Effect.gen(function* () {
+            if (!req.url?.startsWith("/")) {
+              res.writeHead(400).end();
+              return;
+            }
+            const pathname = req.url.split("?")[0];
+            if (
+              (req.method === "GET" || req.method === "HEAD") &&
+              pathname === "/ping"
+            ) {
+              sendJson(
+                res,
+                200,
+                {
+                  tier: manifest.tier,
+                  functions: Array.isArray(manifest.functions)
+                    ? manifest.functions.length
+                    : 0,
+                  snapshot: manifest.snapshot,
+                },
+                { "Cache-Control": "no-store" },
+              );
+              return;
+            }
+            try {
+              const handler = yield* guarded(getTierHandler(manifest));
+              yield* guarded(io(() => handler(req, res)));
+            } catch (error) {
+              console.error(`[core:${tierName}] load/request failed:`, error);
+              sendJson(res, 500, { error: "Internal server error" });
+            }
+          }),
+        ),
       ),
     );
     if (manifest.tier === "always-on" || manifest.tier === "self-hosted") {
@@ -406,6 +428,7 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
     return {
       name: tierName,
       server,
+      close: createServerClose(server),
       listen: (fd) =>
         Effect.runPromise(
           listenHttpServer(server, {
@@ -415,9 +438,12 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
             fd,
           }),
         ),
-      close: () => {
-        return Promise.resolve();
-      },
+      finish: Effect.gen(function* () {
+        yield* accepted.finished;
+        if (runtimeInstance) {
+          yield* io(() => runtimeInstance.waitForBackgroundTasks());
+        }
+      }),
     };
   }
 
@@ -439,14 +465,6 @@ const createFunctionsModules = Effect.fnUntraced(function* ({ env, host }) {
       Effect.runPromise(loadRuntime().pipe(Effect.asVoid)),
     stopResuming: () => lifetime.abort(),
     hasBackgroundTasks: () => (runtimeInstance?.backgroundTasks?.size ?? 0) > 0,
-    waitForBackgroundTasks: () =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          if (runtimeInstance) {
-            yield* io(() => runtimeInstance.waitForBackgroundTasks());
-          }
-        }),
-      ),
   };
 });
 
@@ -479,6 +497,7 @@ const createSelfHostedServerModule = Effect.fnUntraced(function* ({
     serverConfig,
     listenFd === undefined ? {} : { listenFd },
   );
+  const close = createServerClose(server);
   if (!server.listening) {
     yield* io(() => once(server, "listening"));
   }
@@ -488,12 +507,11 @@ const createSelfHostedServerModule = Effect.fnUntraced(function* ({
   return {
     name: "server",
     server,
+    close,
     listen: () => {
       return Promise.resolve();
     },
-    close: () => {
-      return Promise.resolve();
-    },
+    finish: Effect.void,
     hasBackgroundTasks: mod.hasRunningBackup,
   };
 });
@@ -507,9 +525,8 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
   const host = env.HOST?.trim() || "::";
   const listenFds = resolveCoreListenFds(env);
   const modules = [];
-  let waitForFunctionTasks = () => {
-    return Promise.resolve();
-  };
+  // The server calls the functions, and both call auth and storage.
+  const stopStages = [];
   let hasFunctionTasks = () => false;
   let resumeInterruptedSaves = () => Promise.resolve();
   let stopResuming = () => {};
@@ -520,22 +537,23 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
   if (isEnabled(env.MEMEX_CORE_ENABLE_STORAGE, true)) {
     modules.push(createStorageModule({ env, host }));
   }
+  stopStages.push([...modules]);
   if (isEnabled(env.MEMEX_CORE_ENABLE_FUNCTIONS, true)) {
     const functionsGroup = yield* createFunctionsModules({ env, host });
     modules.push(...functionsGroup.modules);
-    waitForFunctionTasks = functionsGroup.waitForBackgroundTasks;
+    stopStages.unshift(functionsGroup.modules);
     hasFunctionTasks = functionsGroup.hasBackgroundTasks;
     resumeInterruptedSaves = functionsGroup.resumeInterruptedSaves;
     stopResuming = functionsGroup.stopResuming;
   }
   if (isEnabled(env.MEMEX_CORE_ENABLE_SERVER, false)) {
-    modules.push(
-      yield* createSelfHostedServerModule({
-        env,
-        host,
-        listenFd: listenFds?.[modules.length],
-      }),
-    );
+    const serverModule = yield* createSelfHostedServerModule({
+      env,
+      host,
+      listenFd: listenFds?.[modules.length],
+    });
+    modules.push(serverModule);
+    stopStages.unshift([serverModule]);
   }
 
   if (modules.length === 0) {
@@ -565,34 +583,29 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
     );
   }
 
+  const background = [];
+  if (typeof idleWaker?.stop === "function") {
+    background.push({ name: "idle waker", finish: io(() => idleWaker.stop()) });
+  }
+  for (const mod of modules) {
+    if (!mod.hasBackgroundTasks) continue;
+    background.push({
+      name: "backup",
+      finish: waitUntil(() => !mod.hasBackgroundTasks()),
+    });
+  }
   let stopping = false;
   function shutdown() {
-    return Effect.runPromise(
-      Effect.gen(function* () {
-        if (stopping) return;
-        stopping = true;
-        stopResuming();
-        if (idleWaker && typeof idleWaker.stop === "function") {
-          yield* io(() => idleWaker.stop().catch(() => {}));
-        }
-        yield* Effect.forEach(
-          modules,
-          (mod) =>
-            Effect.exit(
-              Effect.gen(function* () {
-                if (!mod.server?.listening) return;
-                const closed = once(mod.server, "close");
-                mod.server.close();
-                yield* io(() => closed);
-              }),
-            ),
-          { concurrency: "unbounded", discard: true },
-        );
-        yield* io(() => waitForFunctionTasks());
-        yield* io(() => Promise.allSettled(modules.map((mod) => mod.close())));
-        process.exit(0);
+    if (stopping) return;
+    stopping = true;
+    stopResuming();
+    void Effect.runPromise(
+      stopParts({
+        stages: stopStages,
+        background,
+        limitMs: resolveStopLimitMs(env),
       }),
-    );
+    ).then((exitCode) => process.exit(exitCode));
   }
 
   // systemd signals the whole service, and the supervisor then its child.
@@ -609,7 +622,7 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
       process.stdout.write(
         `[core] idle for ${idleMinutes} min after use; exiting so the supervisor restarts core with fresh memory\n`,
       );
-      void shutdown();
+      shutdown();
     },
   });
 
