@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { requestAuthSessionLock } from "@/features/core/utils/auth-session-lock";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 
@@ -16,12 +17,30 @@ export class AuthExtensionSessionLinkStorage {
       locks: LockManager | undefined;
     },
   ) {}
-  /** Runs in one tab at a time, so that only one tab links a new session. */
-  runInOneTab<T>(run: () => Promise<T>): Promise<T> {
+  /**
+   * Runs in one tab at a time, so that only one tab links a new session. The
+   * work always ends once it started: a link that the server accepted must
+   * also be recorded.
+   */
+  runInOneTab<A>(work: Effect.Effect<A, unknown>): Effect.Effect<A, unknown> {
     const { locks: lock } = this.deps;
-    return lock
-      ? requestAuthSessionLock({ lock, storageKey: LINKED_SESSION_KEY, run })
-      : run();
+    const run = Effect.uninterruptible(work);
+    if (!lock) return run;
+    return Effect.acquireUseRelease(
+      Effect.tryPromise({
+        try: () =>
+          new Promise<() => void>((resolve, reject) => {
+            requestAuthSessionLock({
+              lock,
+              storageKey: LINKED_SESSION_KEY,
+              run: () => new Promise<void>(resolve),
+            }).catch(reject);
+          }),
+        catch: (error) => error,
+      }),
+      () => run,
+      (release) => Effect.sync(release),
+    );
   }
   async getLinkedSessionId(): Promise<string | null> {
     const values = await this.deps.storage.get(LINKED_SESSION_KEY);

@@ -582,10 +582,12 @@ export class AuthPageLogic extends Logic<
   };
 
   private showClosedWindowLater(error: string): void {
+    // The sign-in link can finish the sign-in before the window closes.
+    if (this.state.success) return;
     const signal = this.closedWindowWait.start();
     void runBoundaryEffect(
       Effect.sync(() => {
-        if (!signal.aborted) this.setState({ error });
+        if (!signal.aborted && !this.state.success) this.setState({ error });
       }).pipe(Effect.delay(SESSION_LINK_WAIT_MS)),
     );
   }

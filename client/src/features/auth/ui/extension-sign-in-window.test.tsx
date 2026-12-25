@@ -218,6 +218,7 @@ async function openSignInPage({ isGuest = false } = {}) {
 }
 
 const alertText = () => screen.queryByRole("alert")?.textContent;
+const heading = (name: string) => screen.queryByRole("heading", { name });
 const google = () => screen.getByRole("button", { name: /Google/ });
 
 it("signs in with the session of its own window only", async () => {
@@ -299,6 +300,21 @@ it("signs in through the link also after the message about the window", async ()
   expect(screen.queryByRole("heading", { name: "Login successful" })).not.toBe(
     null,
   );
+  expect(alertText()).toBeUndefined();
+});
+
+it("shows no message when the window closes after the link signed in", async () => {
+  const page = await openSignInPage();
+  await page.click(/X/);
+  await page.signInThroughLink();
+  await act(() =>
+    vi.waitFor(() => expect(page.onSuccess).toHaveBeenCalledOnce()),
+  );
+
+  page.windows[0]!.closed = true;
+  await wait(60_000);
+
+  expect(heading("Login successful")).not.toBeNull();
   expect(alertText()).toBeUndefined();
 });
 
@@ -397,7 +413,6 @@ it("closes the window with the page and takes no session after it", async () => 
   expect(page.sessionsTaken()).toBe(0);
 });
 
-const heading = (name: string) => screen.queryByRole("heading", { name });
 const KEEP_NOTES = "Sign up to keep your notes";
 const LEAVE_NOTES = "Continue without your guest notes?";
 

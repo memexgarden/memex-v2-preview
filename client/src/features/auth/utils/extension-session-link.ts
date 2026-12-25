@@ -185,10 +185,8 @@ function linkSession(
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     // A second link would delete the first one while the extension reads it.
-    const isLinked = yield* call(() =>
-      context.extensionSessionLinkStorage.runInOneTab(() =>
-        runBoundaryEffect(recordLink(context, newSession)),
-      ),
+    const isLinked = yield* context.extensionSessionLinkStorage.runInOneTab(
+      recordLink(context, newSession),
     );
     if (!isLinked) return;
     if (getExtensionSessionLinkSide(context) === "extension") {
