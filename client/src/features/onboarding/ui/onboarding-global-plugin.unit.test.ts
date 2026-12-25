@@ -7,7 +7,10 @@ import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { OnboardingBackgroundEvent } from "../logic/types";
-import { startedPath } from "./test-resume-overlay-logic";
+import {
+  setupOnboardingBackgroundLogic,
+  startedPath,
+} from "../logic/test-onboarding-background-logic";
 import {
   OnboardingGlobalPlugin,
   type OnboardingGlobalLogicPluginDependencies,
@@ -123,11 +126,17 @@ it("keeps the tutorial and its polls when polls fail, and reports it once", asyn
   const path = startedPath(["pdf"]);
   let isOnline = true;
   let readCount = 0;
-  const { logic, trackedPaths, captured } = await setup(async () => {
-    readCount += 1;
-    if (!isOnline) throw new Error("offline");
-    return path;
-  }, ONBOARDING_DASHBOARD_SEARCH_URL);
+  const background = setupOnboardingBackgroundLogic({
+    path,
+    onReadSession: () => {
+      readCount += 1;
+      if (!isOnline) throw new Error("offline");
+    },
+  });
+  const { logic, trackedPaths, captured } = await setup(
+    background.logic.getCurrentOnboardingPath,
+    ONBOARDING_DASHBOARD_SEARCH_URL,
+  );
   await logic.initialize();
   await logic.refreshForCurrentPage();
   // The plugin loads the steps first. It polls on the PDF step.
