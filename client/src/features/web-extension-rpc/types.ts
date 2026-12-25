@@ -84,3 +84,16 @@ export interface RpcCancel {
   type: "RPC_CANCEL";
   id: string;
 }
+
+interface RpcBrowserEvent<Args extends unknown[]> {
+  addListener(listener: (...args: Args) => void): void;
+  removeListener(listener: (...args: Args) => void): void;
+}
+
+/** The browser events that bring RPC calls and RPC events. */
+export interface RpcRuntimeEvents {
+  onConnect: RpcBrowserEvent<[port: chrome.runtime.Port]>;
+  onMessage: RpcBrowserEvent<
+    [message: RpcEvent, sender: chrome.runtime.MessageSender]
+  >;
+}
