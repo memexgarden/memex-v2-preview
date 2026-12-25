@@ -97,6 +97,8 @@ export async function setupAuthAccounts(
   };
   /** Each account update that the auth server got, with the account of its token. */
   const accountUpdates: { accountId?: string; email?: string }[] = [];
+  /** Each other change of an account's sign-in, with the account of its token. */
+  const securityRequests: { path: string; accountId?: string }[] = [];
   const openSession = async (account: Session) => {
     await app.switchTo(account);
     accountsByToken.set(account.access_token, account);
@@ -137,9 +139,25 @@ export async function setupAuthAccounts(
       await answer("link-session");
       return Response.json(first);
     }
-    if (url.pathname.includes("/mfa/")) {
+    if (path === "settings") {
+      return Response.json({ memex_auth_provider: "better-auth" });
+    }
+    if (url.pathname.includes("/mfa/") || path === "authorize") {
+      securityRequests.push({ path: path!, accountId: caller?.user.id });
       await answer("factor-change");
-      return Response.json(caller);
+      return Response.json({
+        ...caller,
+        ...(path === "authorize" && { url: "https://provider.example/" }),
+        ...(path === "status" && {
+          available: true,
+          enabled: false,
+          requiresPassword: true,
+        }),
+        ...(path === "enable" && {
+          totpURI: "otpauth://totp/test",
+          backupCodes: ["code"],
+        }),
+      });
     }
     if (url.searchParams.get("grant_type") === "refresh_token") {
       if (server.isOffline) throw new TypeError("Failed to fetch");
@@ -268,6 +286,7 @@ export async function setupAuthAccounts(
     authService,
     server,
     accountUpdates,
+    securityRequests,
     logic,
     events,
     pageStorage,

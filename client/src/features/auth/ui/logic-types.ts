@@ -92,7 +92,7 @@ export interface AuthPageLogicDependencies {
       method: AuthMethod,
     ): Promise<AuthSuccessPayload | void>;
     sendPasswordResetEmail(email: string): Promise<void>;
-    updatePassword(password: string): Promise<void>;
+    updatePassword(password: string, params: { userId: string }): Promise<void>;
     fetchSignInMethodsForEmail(email: string): Promise<string[]>;
     signInWithOAuth(
       providerId: OAuthProviderId,

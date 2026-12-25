@@ -60,14 +60,26 @@ export function requestPasswordReset({
   );
 }
 
+/** The account whose password the recovery form changes, if one is signed in. */
+export function readFormUserId(
+  authService: Pick<AuthService, "getCurrentUser">,
+): Effect.Effect<string | undefined> {
+  return call(async () => (await authService.getCurrentUser?.())?.uid).pipe(
+    Effect.catch(() => Effect.succeed(undefined)),
+  );
+}
+
 export function saveNewPassword({
   authService,
+  userId,
   password,
   logger,
   setState,
   onSaved,
 }: {
   authService: Pick<AuthService, "updatePassword">;
+  /** The account that was signed in when the form opened. */
+  userId: string | undefined;
   password: string;
   logger: ErrorLogger;
   setState: SetState;
@@ -76,7 +88,8 @@ export function saveNewPassword({
   return submit(
     setState,
     Effect.gen(function* () {
-      yield* call(() => authService.updatePassword(password));
+      if (!userId) return yield* Effect.fail(new Error("No user logged in"));
+      yield* call(() => authService.updatePassword(password, { userId }));
       onSaved();
     }).pipe(
       Effect.tapError((error) =>

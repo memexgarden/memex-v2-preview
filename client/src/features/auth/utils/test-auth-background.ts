@@ -3,6 +3,7 @@ import type {
   AuthUser,
 } from "@app/common/features/auth/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import { AuthBackgroundLogic } from "../logic/auth-background-logic";
 import type {
@@ -192,12 +193,9 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       await call("auth.getTwoFactorStatus");
       return { available: true, enabled: false, requiresPassword: true };
     },
-    enableTwoFactor: (password?: string) =>
-      call("auth.enableTwoFactor", password),
-    verifyTwoFactorEnrollment: (code: string) =>
-      call("auth.verifyTwoFactorEnrollment", code),
-    disableTwoFactor: (password?: string) =>
-      call("auth.disableTwoFactor", password),
+    enableTwoFactor: () => call("auth.enableTwoFactor"),
+    verifyTwoFactorEnrollment: () => call("auth.verifyTwoFactorEnrollment"),
+    disableTwoFactor: () => call("auth.disableTwoFactor"),
     resetPasswordWithToken: (token: string, password: string) =>
       call("auth.resetPasswordWithToken", `${token} ${password}`),
     convertAnonymousUserWithEmailAndPassword: (email: string) =>
@@ -216,7 +214,11 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       await call("auth.signInWithOAuth", provider);
       return { url: `https://sign-in.example/${provider}` };
     },
-    linkOAuthIdentity: async (provider: string) => {
+    linkOAuthIdentity: async (
+      provider: string,
+      { userId }: { userId: string },
+    ) => {
+      if (server.authUser?.uid !== userId) throw new AccountChangedError();
       await call("auth.linkOAuthIdentity", provider);
       return { url: `https://link.example/${provider}` };
     },

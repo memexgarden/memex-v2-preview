@@ -43,6 +43,10 @@ import {
   type InstanceAuthDeps,
 } from "../utils/instance-api";
 import type { MemexAuthSession } from "../types";
+import {
+  AccountChangedError,
+  readAccountAccessToken,
+} from "@/features/core/utils/require-current-account";
 type Deps = InstanceAuthDeps & { db: CommonDataClient };
 const call = <A>(work: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (error) => error });
@@ -231,72 +235,71 @@ export class AuthService implements AppAuthServiceInterface {
       ),
     );
   };
-  getTwoFactorStatus: AppAuthServiceInterface["getTwoFactorStatus"] = () =>
+  getTwoFactorStatus: AppAuthServiceInterface["getTwoFactorStatus"] = ({
+    userId,
+  }) =>
     runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
-        const session = yield* this.readSessionPayload();
-        const unavailable = {
-          available: false,
-          enabled: false,
-          requiresPassword: false,
-        };
-        if (!session) return unavailable;
+        const accessToken = yield* readAccountAccessToken(this, userId);
         const instance = yield* call(() =>
           this.requestInstanceAuth("settings"),
         );
         const settings = yield* call(() => parseInstanceSettings(instance));
-        if (settings.memex_auth_provider !== "better-auth") return unavailable;
+        if (settings.memex_auth_provider !== "better-auth") {
+          return { available: false, enabled: false, requiresPassword: false };
+        }
         const status = yield* call(() =>
-          this.requestInstanceAuth("mfa/status", {
-            accessToken: session.accessToken,
-          }),
+          this.requestInstanceAuth("mfa/status", { accessToken }),
         );
         return yield* call(() => parseTwoFactorStatus(status));
       }),
     );
-  private requestFactorChange(
-    session: MemexAuthSession | null,
-    path: string,
-    body: object,
-  ): Effect.Effect<unknown, unknown> {
-    return session
-      ? call(() =>
-          this.requestInstanceAuth(`mfa/${path}`, {
-            body,
-            accessToken: session.access_token,
-          }),
-        )
-      : Effect.fail(new Error("Sign in to change two-factor settings."));
-  }
-  enableTwoFactor: AppAuthServiceInterface["enableTwoFactor"] = (password) =>
+  enableTwoFactor: AppAuthServiceInterface["enableTwoFactor"] = ({
+    userId,
+    password,
+  }) =>
     runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
-        const session = yield* this.readSession("Auth session lookup");
-        const result = yield* this.requestFactorChange(session, "enable", {
-          password,
-        });
+        const accessToken = yield* readAccountAccessToken(this, userId);
+        const result = yield* call(() =>
+          this.requestInstanceAuth("mfa/enable", {
+            body: { password },
+            accessToken,
+          }),
+        );
         return yield* call(() => parseTwoFactorEnrollment(result));
       }),
     );
   /** The change ends the old session, so the answer belongs to its account. */
-  private replaceSessionByFactorChange(path: string, body: object) {
+  private replaceSessionByFactorChange(
+    userId: string,
+    path: string,
+    body: object,
+  ) {
+    const request = (session: MemexAuthSession | null) =>
+      session?.user.id === userId
+        ? call(() =>
+            this.requestInstanceAuth(`mfa/${path}`, {
+              body,
+              accessToken: session.access_token,
+            }),
+          )
+        : Effect.fail(new AccountChangedError());
     return runBoundaryEffect(
       call(() =>
         this.auth.signInWith((loadSession) =>
-          loadSession.pipe(
-            Effect.flatMap((session) =>
-              this.requestFactorChange(session, path, body),
-            ),
-            Effect.flatMap(readTokens),
-          ),
+          loadSession.pipe(Effect.flatMap(request), Effect.flatMap(readTokens)),
         ),
       ).pipe(Effect.asVoid),
     );
   }
   verifyTwoFactorEnrollment: AppAuthServiceInterface["verifyTwoFactorEnrollment"] =
-    (code) => this.replaceSessionByFactorChange("verify-enrollment", { code });
-  disableTwoFactor: AppAuthServiceInterface["disableTwoFactor"] = (password) =>
-    this.replaceSessionByFactorChange("disable", { password });
+    ({ userId, code }) =>
+      this.replaceSessionByFactorChange(userId, "verify-enrollment", { code });
+  disableTwoFactor: AppAuthServiceInterface["disableTwoFactor"] = ({
+    userId,
+    password,
+  }) => this.replaceSessionByFactorChange(userId, "disable", { password });
   resetPasswordWithToken: AppAuthServiceInterface["resetPasswordWithToken"] =
     async (token, password) => {
       await this.requestInstanceAuth("reset-password", {
@@ -322,8 +325,9 @@ export class AuthService implements AppAuthServiceInterface {
     };
   updatePassword: AppAuthServiceInterface["updatePassword"] = async (
     password,
+    { userId },
   ) => {
-    await this.auth.updateUser({ password });
+    await this.auth.updateUser({ password }, { userId });
   };
 
   convertAnonymousUserWithEmailAndPassword: AppAuthServiceInterface["convertAnonymousUserWithEmailAndPassword"] =
@@ -459,7 +463,7 @@ export class AuthService implements AppAuthServiceInterface {
   ) =>
     runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
-        const session = yield* this.readSessionPayload();
+        const accessToken = yield* readAccountAccessToken(this, options.userId);
         const path = yield* call(() =>
           this.authorizePath(
             "user/identities/authorize",
@@ -470,7 +474,7 @@ export class AuthService implements AppAuthServiceInterface {
         );
         const result = yield* call(() =>
           this.requestInstanceAuth(path, {
-            accessToken: session?.accessToken,
+            accessToken,
             legacyClientHeaders: true,
           }),
         );
@@ -479,7 +483,7 @@ export class AuthService implements AppAuthServiceInterface {
             new Error("The auth server returned no identity linking URL."),
           );
         }
-        if (options?.skipBrowserRedirect) return { url: result.url };
+        if (options.skipBrowserRedirect) return { url: result.url };
         if (typeof window !== "undefined") window.location.assign(result.url);
       }),
     );
