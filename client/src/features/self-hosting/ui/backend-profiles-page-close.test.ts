@@ -82,7 +82,7 @@ const changes = [
   },
 ];
 
-/** The next write of the extension waits, and then the disk is full. */
+/** The test fails the write itself, so that the page closes before the failure. */
 function failNextWrite() {
   const started = Promise.withResolvers<void>();
   const failed = Promise.withResolvers<void>();

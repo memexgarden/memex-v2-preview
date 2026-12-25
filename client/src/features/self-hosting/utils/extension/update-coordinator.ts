@@ -11,7 +11,7 @@ import { MEMEX_BLOCKED_UPDATE_STORAGE_KEY } from "./compatibility-signal";
 import type { ExtensionUpdateServiceInterface } from "../../services/types";
 import { attempt } from "../attempt";
 import { readExtensionStorage } from "../extension-storage";
-import { storeCompatibility } from "../profile-compatibility";
+import type { BackendProfilesBackgroundLogic } from "../../logic/backend-profiles-background-logic";
 
 const COMPATIBILITY_ALARM = "memex-self-hosting:compatibility-check";
 
@@ -22,11 +22,13 @@ const COMPATIBILITY_ALARM = "memex-self-hosting:compatibility-check";
 export function handleCompatibilityError({
   envelope,
   profileId,
+  backendProfiles,
   extensionUpdate,
 }: {
   envelope: MemexCompatibilityErrorEnvelope;
   /** The server that this background runs on until its reload. */
   profileId: string;
+  backendProfiles: Pick<BackendProfilesBackgroundLogic, "storeCompatibility">;
   extensionUpdate: ExtensionUpdateServiceInterface;
 }): Promise<void> {
   return runBoundaryEffect(
@@ -46,7 +48,7 @@ export function handleCompatibilityError({
           }),
         catch: (error) => error,
       });
-      yield* storeCompatibility(compatibility);
+      yield* backendProfiles.storeCompatibility(compatibility);
       yield* applyActiveProfileCompatibility({
         compatibility,
         extensionUpdate,

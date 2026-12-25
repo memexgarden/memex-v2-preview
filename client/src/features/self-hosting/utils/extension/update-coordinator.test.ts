@@ -139,6 +139,7 @@ it("stores a refusal for the server that sent it after the user changed servers"
       compatibilityRecordId: "record",
     },
     profileId: TEAM_ID,
+    backendProfiles: runtime.backendProfiles,
     extensionUpdate: browser.extensionUpdate,
   });
 

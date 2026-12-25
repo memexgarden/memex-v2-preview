@@ -2,78 +2,24 @@ import { Effect } from "effect";
 import { MEMEX_MIN_SERVER_VERSION } from "@app/common/features/self-hosting/utils/min-server-version";
 import { compareMemexVersions } from "@app/common/features/self-hosting/utils/version";
 import {
-  MEMEX_COMPATIBILITY_STORAGE_KEY,
   memexStoredCompatibilitySchema,
-  type MemexBackendProfileStore,
   type MemexStoredCompatibility,
 } from "./profiles";
+import type { BackendProfilesBackgroundLogic } from "../logic/backend-profiles-background-logic";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
-import {
-  readExtensionStorage,
-  withStorageLock,
-  writeExtensionStorage,
-} from "./extension-storage";
-import {
-  loadBackendProfileStore,
-  saveBackendProfileStore,
-} from "./extension/backend-profile-store";
-
-export type CompatibilityStore = Record<string, MemexStoredCompatibility>;
-
-/** Saves the servers and drops the answers of those that are not in the list. */
-export function saveServersWithTheirCompatibility(
-  store: MemexBackendProfileStore,
-): Effect.Effect<void, unknown> {
-  return withStorageLock(
-    MEMEX_COMPATIBILITY_STORAGE_KEY,
-    Effect.gen(function* () {
-      const existing =
-        (yield* readExtensionStorage<CompatibilityStore>(
-          MEMEX_COMPATIBILITY_STORAGE_KEY,
-        )) ?? {};
-      yield* saveBackendProfileStore(store, {
-        [MEMEX_COMPATIBILITY_STORAGE_KEY]: Object.fromEntries(
-          store.profiles.flatMap(({ id }) =>
-            existing[id] ? [[id, existing[id]]] : [],
-          ),
-        ),
-      });
-    }),
-  );
-}
-
-/**
- * Keeps the answer beside the answers of the other servers. A server can
- * answer after its removal, and that answer is dropped.
- */
-export function storeCompatibility(
-  compatibility: MemexStoredCompatibility,
-): Effect.Effect<void, unknown> {
-  return withStorageLock(
-    MEMEX_COMPATIBILITY_STORAGE_KEY,
-    Effect.gen(function* () {
-      const { profiles } = yield* loadBackendProfileStore();
-      if (!profiles.some(({ id }) => id === compatibility.profileId)) return;
-      const existing = yield* readExtensionStorage<CompatibilityStore>(
-        MEMEX_COMPATIBILITY_STORAGE_KEY,
-      );
-      yield* writeExtensionStorage(MEMEX_COMPATIBILITY_STORAGE_KEY, {
-        ...existing,
-        [compatibility.profileId]: compatibility,
-      });
-    }),
-  );
-}
+import { loadBackendProfileStore } from "./extension/backend-profile-store";
 
 /** Asks the server of a profile, by default the active one, and keeps its answer. */
 export function checkProfileCompatibility({
   backendProfileHttp,
+  backendProfiles,
   profileId,
 }: {
   backendProfileHttp: Pick<
     BackendProfileHttpServiceInterface,
     "getCompatibility"
   >;
+  backendProfiles: Pick<BackendProfilesBackgroundLogic, "storeCompatibility">;
   profileId?: string;
 }): Effect.Effect<MemexStoredCompatibility, unknown> {
   return Effect.gen(function* () {
@@ -106,7 +52,7 @@ export function checkProfileCompatibility({
       try: () => readCompatibility(profile.id, extensionVersion, answer),
       catch: (error) => error,
     });
-    yield* storeCompatibility(compatibility);
+    yield* backendProfiles.storeCompatibility(compatibility);
     return compatibility;
   });
 }

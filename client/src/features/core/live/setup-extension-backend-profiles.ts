@@ -15,6 +15,9 @@ import {
 } from "@/features/self-hosting/utils/extension/update-coordinator";
 import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
 import { BackendProfileHttpService } from "@/features/self-hosting/services/backend-profile-http-service";
+import { ChromeExtensionPermissionsService } from "@/features/self-hosting/services/chrome-extension-permissions-service";
+import { BackendProfilesBackgroundLogic } from "@/features/self-hosting/logic/backend-profiles-background-logic";
+import { BackendProfilesStorage } from "@/features/self-hosting/storage/backend-profiles-storage";
 import { ChromeExtensionUpdateService } from "@/features/self-hosting/services/chrome-extension-update-service";
 
 export function setupExtensionBackendProfileConfig(): void {
@@ -57,6 +60,19 @@ export function setupExtensionBackendProfileBackground({
     webExtAPIs,
     updateAvailable: wakeEvents.updateAvailable,
   });
+  const backendProfiles = new BackendProfilesBackgroundLogic({
+    storage: {
+      backendProfiles: new BackendProfilesStorage({
+        storage: webExtAPIs.storage.local,
+        locks: navigator.locks,
+      }),
+    },
+    services: {
+      extensionPermissions: new ChromeExtensionPermissionsService({
+        permissions: webExtAPIs.permissions,
+      }),
+    },
+  });
   const { checkCompatibility } = setupBackendProfileRuntime({
     wakeEvents,
     auth,
@@ -64,6 +80,7 @@ export function setupExtensionBackendProfileBackground({
     getPairingAuth,
     adminUpdate,
     extensionUpdate,
+    backendProfiles,
     backendProfileHttp: new BackendProfileHttpService(),
   });
   setupExtensionUpdateCoordinator({
@@ -74,6 +91,11 @@ export function setupExtensionBackendProfileBackground({
   return {
     adminUpdate,
     onCompatibilityError: (envelope: MemexCompatibilityErrorEnvelope) =>
-      handleCompatibilityError({ envelope, profileId, extensionUpdate }),
+      handleCompatibilityError({
+        envelope,
+        profileId,
+        backendProfiles,
+        extensionUpdate,
+      }),
   };
 }
