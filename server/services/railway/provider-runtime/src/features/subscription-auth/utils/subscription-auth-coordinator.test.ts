@@ -2,29 +2,18 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { RuntimeEncryption } from "../../core/utils/encryption";
+import { Effect } from "effect";
+import { afterEach, expect, it, vi } from "vitest";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import {
   ScriptedProcessExecutor,
   type ProcessScript,
 } from "../../provider-models/utils/test-scripted-process";
-import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
-import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import {
   SubscriptionAuthCoordinator,
   type SubscriptionAuthCeremony,
 } from "./subscription-auth-coordinator";
 
-// Each test uses a real database, which is slow on a loaded machine.
-vi.setConfig({ testTimeout: 20_000 });
-
-let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
-
-beforeAll(async () => {
-  database = await openIsolatedDatabase();
-}, 60_000);
-afterAll(() => database?.close());
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -36,13 +25,14 @@ const prints = (exitCode: number, ...lines: string[]): ProcessScript => ({
   },
 });
 
-/** One login on a real database. Only the command of the provider is scripted. */
+/** One login that gives its credential to its caller. The command of the provider is scripted. */
 async function logIn(params: {
   script: ProcessScript;
   /** What the command does in its home before it prints. */
   inHome?: (home: string) => Promise<void>;
 }) {
-  const userId = await database.createUser();
+  const userId = "user-1";
+  const received = vi.fn();
   const processes = new ScriptedProcessExecutor(params.script);
   const start = processes.start.bind(processes);
   vi.spyOn(processes, "start").mockImplementation(async (spec) => {
@@ -51,16 +41,18 @@ async function logIn(params: {
   });
   const coordinator = new SubscriptionAuthCoordinator(
     processes,
-    new AiRuntimeStorage({
-      db: database.db,
-      encryption: new RuntimeEncryption("subscription-auth-coordinator-test"),
-    }),
+    {} as never,
     { grok: "grok-bin" } as never,
-    { grok: {} } as never,
+    {} as never,
     () => undefined,
   );
   const { id } = await runRuntimeEffect(
-    coordinator.start({ userId, provider: "grok", displayName: "Grok" }),
+    coordinator.start({
+      userId,
+      provider: "grok",
+      displayName: "Grok",
+      onCredentials: (credential) => Effect.sync(() => received(credential)),
+    }),
   );
   const seen: SubscriptionAuthCeremony[] = [];
   const ended = new Promise<SubscriptionAuthCeremony>((resolve) => {
@@ -74,11 +66,11 @@ async function logIn(params: {
   const released = async () => {
     while (coordinator.hasActiveCeremonies()) await nextTurn();
   };
-  return { ended, processes, released, seen };
+  return { ended, processes, received, released, seen };
 }
 
-it("stays active until the home of a saved login is removed", async () => {
-  const { ended, processes, released } = await logIn({
+it("stays active until the home of a finished login is removed", async () => {
+  const { ended, processes, received, released } = await logIn({
     script: prints(0),
     inHome: async (home) => {
       await writeFile(join(home, "auth.json"), "{}");
@@ -90,9 +82,10 @@ it("stays active until the home of a saved login is removed", async () => {
     },
   });
 
-  expect(await ended).toMatchObject({
-    status: "completed",
-    connection: { provider: "grok", status: "connected" },
+  expect((await ended).status).toBe("completed");
+  expect(JSON.parse(received.mock.calls[0][0]).files).toContainEqual({
+    path: "auth.json",
+    content: btoa("{}"),
   });
   await released();
 
@@ -110,7 +103,6 @@ it("reports a home that it cannot remove", async () => {
       await chmod(locked, 0o500);
     },
   });
-  const home = processes.launches[0]?.cwd;
 
   expect((await ended).status).toBe("completed");
   await released();
@@ -121,7 +113,7 @@ it("reports a home that it cannot remove", async () => {
       { provider: "grok", resource: "login home", errorType: "EACCES" },
     ],
   ]);
-  const kept = home ?? processes.launches[0].cwd;
+  const kept = processes.launches[0].cwd;
   await chmod(join(kept, "locked"), 0o700);
   await rm(kept, { recursive: true });
 });
