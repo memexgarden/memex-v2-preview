@@ -3,7 +3,6 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { Content, Editor } from "@tiptap/react";
-import { hasFocusElsewhere } from "@/features/core/utils/has-focus-elsewhere";
 import { observeComposerSoftwareKeyboard } from "../utils/t3-composer-keyboard";
 import { watchReferenceDisplaySources } from "../utils/reference-display-sources";
 import type {
@@ -34,7 +33,7 @@ import {
   type InitialEditorDocumentCommand,
 } from "../utils/initial-editor-document";
 import { convertContentForInputs } from "../utils/editor-runtime-content";
-import { blurEditor } from "../utils/editor-focus";
+import { blurEditor, mayFocusWhenReady } from "../utils/editor-focus";
 import type { EditorSelectionRange } from "../utils/editor-selection";
 import { type EditorContext, getCurrentLiveEditor } from "../utils/live-editor";
 import { listenToEditorSelection } from "../utils/editor-listeners";
@@ -289,7 +288,7 @@ export class MemexEditorLogic extends Logic<
       this.autoFocusTarget = null;
     } else if (this.autoFocusTarget !== editor) {
       this.autoFocusTarget = editor;
-      if (!(this.currentInputs.keepOtherFocus && hasFocusElsewhere())) {
+      if (mayFocusWhenReady(this.currentInputs, editor)) {
         this.focusWithoutHostScroll(true);
       }
     }

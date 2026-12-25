@@ -306,6 +306,7 @@ export const AIChatInput = forwardRef<MemexEditorRef, AIChatInputProps>(
               )
             }
             focusWhenReady={props.focusWhenReady}
+            keepTextInUse={props.keepTextInUse}
             onFocus={() => composerLogic.handleFocus()}
             onConfirm={(options) =>
               props.logic.composer.onComposerConfirm(props.editorId, options)
