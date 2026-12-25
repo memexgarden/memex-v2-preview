@@ -39,10 +39,20 @@ export interface AppAuthServiceInterface extends AuthServiceInterface {
   signInWithSecondFactor(
     verification: AuthSecondFactorVerification,
   ): Promise<AuthenticatedInstanceSession>;
-  getTwoFactorStatus(): Promise<AuthTwoFactorStatus>;
-  enableTwoFactor(password?: string): Promise<AuthTwoFactorEnrollment>;
-  verifyTwoFactorEnrollment(code: string): Promise<void>;
-  disableTwoFactor(password?: string): Promise<void>;
+  // Each fails without a change when `userId` is not the signed-in account.
+  getTwoFactorStatus(params: { userId: string }): Promise<AuthTwoFactorStatus>;
+  enableTwoFactor(params: {
+    userId: string;
+    password?: string;
+  }): Promise<AuthTwoFactorEnrollment>;
+  verifyTwoFactorEnrollment(params: {
+    userId: string;
+    code: string;
+  }): Promise<void>;
+  disableTwoFactor(params: {
+    userId: string;
+    password?: string;
+  }): Promise<void>;
   resetPasswordWithToken(token: string, password: string): Promise<void>;
   getCurrentSession(params?: {
     userId: string;

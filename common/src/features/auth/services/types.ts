@@ -59,6 +59,9 @@ export interface OAuthRequestOptions {
   skipGoogleYoutubeAutoImport?: boolean;
 }
 
+/** The provider is linked to the account `userId`, and to no other one. */
+export type OAuthLinkOptions = OAuthRequestOptions & { userId: string };
+
 type AuthSignupContext = {
   clientTimeZone?: string | null;
 };
@@ -83,7 +86,8 @@ export interface AuthServiceInterface {
   ): Promise<AuthUser & { accessToken?: string }>;
   fetchSignInMethodsForEmail(email: string): Promise<string[]>;
   sendPasswordResetEmail(email: string): Promise<void>;
-  updatePassword(password: string): Promise<void>;
+  /** Fails without a change when `userId` is not the signed-in account. */
+  updatePassword(password: string, params: { userId: string }): Promise<void>;
   convertAnonymousUserWithEmailAndPassword(
     email: string,
     password: string,
@@ -94,9 +98,10 @@ export interface AuthServiceInterface {
     providerId: OAuthProviderId,
     options?: OAuthRequestOptions,
   ): Promise<{ url?: string } | void>;
+  /** Fails without a request when `userId` is not the signed-in account. */
   linkOAuthIdentity(
     providerId: OAuthProviderId,
-    options?: OAuthRequestOptions,
+    options: OAuthLinkOptions,
   ): Promise<{ url?: string } | void>;
   completeOAuthFromCallbackUrl(
     callbackUrl: string,

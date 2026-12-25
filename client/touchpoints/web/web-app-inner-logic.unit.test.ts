@@ -2,7 +2,10 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 import { buildLandingDemoPricingPath } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
 import { AuthStorage } from "@/features/auth/storage/auth-storage";
-import { createAuthBackground } from "@/features/auth/utils/test-auth-background";
+import {
+  authUser,
+  createAuthBackground,
+} from "@/features/auth/utils/test-auth-background";
 import { buildTestUser } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { getWebAppInnerBootState } from "./web-app-boot-state";
 import {
@@ -17,6 +20,8 @@ const COMPLETE_ONBOARDING = "function.complete-onboarding";
 const NOTICE = { kind: "claimed", displayName: "Reader" } as const;
 const NOTICE_CONTEXT = "web-app:twitter-claim-dashboard-notice";
 const PRICING_CONTEXT = "open pricing from URL";
+const ACCOUNT_CHANGED =
+  "Your account changed. Check which account is signed in, then try again.";
 const pricingSearch = new URL(
   buildLandingDemoPricingPath(),
   "https://memex.example",
@@ -85,6 +90,27 @@ it("shows and reports a failed purchase", async () => {
   );
   expect(page.logic.state.openPricingError).toBe("store closed");
   expect(reportsOf(page)).toEqual([["store closed", PRICING_CONTEXT]]);
+});
+
+it.each([
+  { change: "the page has the account of the session", isSame: true },
+  { change: "another tab signed in", isSame: false },
+])("starts the link with X only when $change", async ({ isSame }) => {
+  vi.stubGlobal("location", new URL("https://memex.example/dashboard"));
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const page = await openPage({ search: "?startXLink=request" });
+  if (!isSame) page.background.server.authUser = authUser("second");
+  await page.logic.initialize();
+
+  await settle();
+  expect(page.background.trace.includes("auth.linkOAuthIdentity twitter")).toBe(
+    isSame,
+  );
+  expect(reportsOf(page)).toEqual(
+    isSame ? [] : [[ACCOUNT_CHANGED, "web-app:startXLink"]],
+  );
 });
 
 it("shows a stored claim notice one time", async () => {

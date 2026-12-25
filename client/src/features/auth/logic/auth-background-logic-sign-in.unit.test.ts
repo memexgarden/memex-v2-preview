@@ -114,22 +114,22 @@ describe("AuthBackgroundLogic email sign-in", () => {
     [
       "Read two-factor settings",
       "auth.getTwoFactorStatus",
-      (logic) => logic.getTwoFactorStatus(),
+      (logic) => logic.getTwoFactorStatus({ userId: "a" }),
     ],
     [
       "Enable two-factor authentication",
       "auth.enableTwoFactor",
-      (logic) => logic.enableTwoFactor("pw"),
+      (logic) => logic.enableTwoFactor({ userId: "a", password: "pw" }),
     ],
     [
       "Verify two-factor enrollment",
       "auth.verifyTwoFactorEnrollment",
-      (logic) => logic.verifyTwoFactorEnrollment("1"),
+      (logic) => logic.verifyTwoFactorEnrollment({ userId: "a", code: "1" }),
     ],
     [
       "Disable two-factor authentication",
       "auth.disableTwoFactor",
-      (logic) => logic.disableTwoFactor("pw"),
+      (logic) => logic.disableTwoFactor({ userId: "a", password: "pw" }),
     ],
     [
       "Reset account password",

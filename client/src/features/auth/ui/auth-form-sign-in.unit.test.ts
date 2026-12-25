@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthPageLogicDependencies } from "./logic-types";
@@ -13,7 +14,20 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
 });
+
+/** The form for a new password, opened with the given account signed in. */
+async function openRecoveryForm(
+  readSessionUserId: AuthPageLogicDependencies["authService"]["readSessionUserId"] = () =>
+    Effect.succeed("account"),
+) {
+  window.history.replaceState(null, "", "/?mode=recovery");
+  const form = createAuthFormLogic();
+  Object.assign(form.authService, { readSessionUserId });
+  await form.logic.initialize();
+  return form;
+}
 
 function fillIn(
   { logic }: ReturnType<typeof createAuthFormLogic>,
@@ -224,21 +238,24 @@ describe("auth form email sign-in", () => {
   it.each([
     {
       request: "sendPasswordResetEmail" as const,
-      mode: "forgot-password" as const,
+      open: async () => {
+        const form = createAuthFormLogic();
+        form.logic.setMode("forgot-password");
+        return form;
+      },
       report: "Failed to send the password reset email",
     },
     {
       request: "updatePassword" as const,
-      mode: "recovery" as const,
+      open: () => openRecoveryForm(),
       report: "Failed to save the new password",
     },
   ])(
     "shows and reports a failed $request",
-    async ({ request, mode, report }) => {
-      const form = createAuthFormLogic();
+    async ({ request, open, report }) => {
+      const form = await open();
       const error = new Error("Offline");
       form.authService[request].mockRejectedValueOnce(error);
-      form.logic.setMode(mode);
       fillIn(form);
 
       await form.logic[request]();
@@ -264,12 +281,12 @@ describe("auth form email sign-in", () => {
   });
 
   it("updates the password in recovery mode only", async () => {
-    const form = createAuthFormLogic();
-    fillIn(form);
-    await form.logic.updatePassword();
-    expect(form.authService.updatePassword).not.toHaveBeenCalled();
+    const signInForm = createAuthFormLogic();
+    fillIn(signInForm);
+    await signInForm.logic.updatePassword();
+    expect(signInForm.authService.updatePassword).not.toHaveBeenCalled();
 
-    form.logic.setMode("recovery");
+    const form = await openRecoveryForm();
     fillIn(form, { confirm: "other" });
     await form.logic.updatePassword();
     expect(form.logic.state.error).toBe("Passwords do not match.");
@@ -278,8 +295,41 @@ describe("auth form email sign-in", () => {
 
     expect(form.authService.updatePassword).toHaveBeenCalledExactlyOnceWith(
       "secret-password",
+      { userId: "account" },
     );
     expect(form.onSuccess).toHaveBeenCalledExactlyOnceWith({});
+  });
+
+  it("sets no password when nobody was signed in as the form opened", async () => {
+    const form = await openRecoveryForm(() =>
+      Effect.fail(new Error("No user logged in")),
+    );
+    // Another account signs in later, in another tab.
+    Object.assign(form.authService, {
+      readSessionUserId: () => Effect.succeed("next"),
+    });
+    fillIn(form);
+
+    await form.logic.updatePassword();
+
+    expect(form.logic.state.error).toBe("No user logged in");
+    expect(form.authService.updatePassword).not.toHaveBeenCalled();
+    expect(form.onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("shows and reports why the account of the form is unknown", async () => {
+    const error = new Error("Auth session lookup timed out");
+    const form = await openRecoveryForm(() => Effect.fail(error));
+    fillIn(form);
+
+    await form.logic.updatePassword();
+
+    expect(form.logic.state.error).toBe(error.message);
+    expect(form.logger.error).toHaveBeenCalledExactlyOnceWith(
+      "Failed to save the new password",
+      { error },
+    );
+    expect(form.authService.updatePassword).not.toHaveBeenCalled();
   });
 });
 
