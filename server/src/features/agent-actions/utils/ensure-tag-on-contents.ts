@@ -39,9 +39,10 @@ export function ensureTagOnContents(params: {
       );
     }
 
-    const existingTags = yield* attempt(() =>
-      deps.storage.pageInteractions.findOrdinaryTagsByNames(userId, [tagName]),
-    );
+    const existingTags =
+      yield* deps.storage.pageInteractions.findOrdinaryTagsByNames(userId, [
+        tagName,
+      ]);
     const tagExisted = existingTags.size > 0;
 
     const [tag] =

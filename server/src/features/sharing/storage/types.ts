@@ -146,9 +146,6 @@ export interface SharingStorageInterface {
   listActiveWriterGrantsForResource(
     sharedResourceId: string,
   ): Effect.Effect<SharedResourceGrantRow[], unknown>;
-  listActiveWriterGrantsForResources(
-    sharedResourceIds: string[],
-  ): Promise<SharedResourceGrantRow[]>;
   listActiveGrantsForResources(
     sharedResourceIds: string[],
   ): Effect.Effect<SharedResourceGrantRow[], unknown>;
