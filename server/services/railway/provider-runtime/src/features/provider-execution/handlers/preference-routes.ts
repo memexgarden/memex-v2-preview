@@ -31,6 +31,7 @@ export function handlePreferenceRequest(
         requestedConnectionId:
           url.searchParams.get("connectionId") ?? undefined,
         requestedModel: url.searchParams.get("modelId") ?? undefined,
+        waitForFirstFill: url.searchParams.get("waitForFirstFill") !== "false",
       });
       writeJson(response, 200, { selection }, corsHeaders());
       return true;

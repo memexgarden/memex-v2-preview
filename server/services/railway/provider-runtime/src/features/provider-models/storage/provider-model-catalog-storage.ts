@@ -51,6 +51,24 @@ export class ProviderModelCatalogStorage {
     });
   }
 
+  /**
+   * Whether the list has a model that a chat can use. The rows of a local seed
+   * do not say which models support tools, so they do not count.
+   */
+  isFilled(): Effect.Effect<boolean, unknown> {
+    return attempt(async (signal) => {
+      const { data, error } = await this.deps.db
+        .from("openrouter_models")
+        .select("id")
+        .eq("is_available", true)
+        .eq("supports_tools", true)
+        .limit(1)
+        .abortSignal(signal);
+      if (error) throw new Error(error.message);
+      return data.length > 0;
+    });
+  }
+
   listPriceRows(
     signal: AbortSignal,
   ): Effect.Effect<Record<string, unknown>[], unknown> {

@@ -14,7 +14,9 @@ import {
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
 } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { reportChatError } from "./ai-chat-error-report";
 import { trackAccount } from "./ai-chat-read-scope";
+import { getLiveGlobalState } from "./ai-chat-view-source";
 import {
   loadModelsForCurrentRuntime,
   loadProviderRuntimeModels,
@@ -84,8 +86,9 @@ export async function saveOpenRouterKeyAndLoadModels(
   }
 
   const accountChanged = trackAccount(ctx);
+  const expectedUserId = getLiveGlobalState(ctx).user?.id;
   await ctx.executeTask("openRouterKeySave", () =>
-    saveOpenRouterKey(ctx, { key: nextKey, accountChanged }),
+    saveOpenRouterKey(ctx, { key: nextKey, accountChanged, expectedUserId }),
   );
   if (
     !ctx.getSignal().aborted &&
@@ -107,12 +110,23 @@ const KEY_CHANGE_START = {
 
 function saveOpenRouterKey(
   ctx: Pick<AIChatOperationContext, "deps" | "setState">,
-  { key, accountChanged }: { key: string; accountChanged: () => boolean },
+  {
+    key,
+    accountChanged,
+    expectedUserId,
+  }: {
+    key: string;
+    accountChanged: () => boolean;
+    expectedUserId: string | undefined;
+  },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     ctx.setState(KEY_CHANGE_START);
     const settings = yield* Effect.tryPromise({
-      try: () => ctx.deps.bgModules.settings.saveOpenRouterApiKey(key),
+      try: () =>
+        ctx.deps.bgModules.settings.saveOpenRouterApiKey(key, {
+          expectedUserId,
+        }),
       catch: (error) => error,
     });
     if (accountChanged()) return;
@@ -152,11 +166,15 @@ export function removeOpenRouterKey(
   ctx: Pick<AIChatOperationContext, "deps" | "executeTask" | "setState">,
 ): Promise<void> {
   const accountChanged = trackAccount(ctx);
+  const expectedUserId = getLiveGlobalState(ctx).user?.id;
   return ctx.executeTask("openRouterKeySave", () =>
     Effect.gen(function* () {
       ctx.setState(KEY_CHANGE_START);
       yield* Effect.tryPromise({
-        try: () => ctx.deps.bgModules.settings.removeOpenRouterApiKey(),
+        try: () =>
+          ctx.deps.bgModules.settings.removeOpenRouterApiKey({
+            expectedUserId,
+          }),
         catch: (error) => error,
       });
       if (accountChanged()) return;
@@ -168,6 +186,10 @@ export function removeOpenRouterKey(
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
+          reportChatError(ctx, error, {
+            context: "agent-chat-openrouter-key-remove-failed",
+            errorClass: "yellow",
+          });
           if (accountChanged()) return;
           ctx.setState({
             ...KEY_CHANGE_START,

@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attemptSync, attemptWrite } from "../../core/utils/attempt";
 import type {
   AvatarMediaEntry,
   TweetContentEntity,
@@ -38,29 +38,29 @@ function resolveTwitterAvatarFallbackSourceUrl(params: {
   authorHandle: string;
   provider?: SaveContentProvider;
 }): Effect.Effect<string | undefined> {
-  return attempt(() =>
-    params.deps.twitterWorkflow.getTwitterProfileData({
+  return params.deps.twitterWorkflow
+    .getTwitterProfileData({
       username: params.authorHandle,
       userId: params.deps.userId,
       provider: params.provider,
-    }),
-  ).pipe(
-    Effect.map((profile) => {
-      const avatar = profile.media.find(
-        (entry): entry is AvatarMediaEntry => entry.type === "avatar",
-      );
-      return avatar?.original_url?.trim() ? avatar.original_url : undefined;
-    }),
-    Effect.catch((error) =>
-      Effect.sync(() => {
-        params.deps.services.logger.error(
-          "Failed to fetch Twitter profile avatar",
-          { authorHandle: params.authorHandle, error },
+    })
+    .pipe(
+      Effect.map((profile) => {
+        const avatar = profile.media.find(
+          (entry): entry is AvatarMediaEntry => entry.type === "avatar",
         );
-        return undefined;
+        return avatar?.original_url?.trim() ? avatar.original_url : undefined;
       }),
-    ),
-  );
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          params.deps.services.logger.error(
+            "Failed to fetch Twitter profile avatar",
+            { authorHandle: params.authorHandle, error },
+          );
+          return undefined;
+        }),
+      ),
+    );
 }
 
 /** Whether the author got a new avatar. A tweet without it is complete. */
@@ -79,9 +79,10 @@ export function enrichTweetAuthorAvatar(params: {
 
   const assetPath = getTwitterAvatarAssetPath(authorHandle);
   return Effect.gen(function* () {
-    const isStored = yield* attempt(async () =>
-      profileAssets.hasStoredImageAssetPath({ deps, assetPath }),
-    );
+    const isStored = yield* profileAssets.hasStoredImageAssetPath({
+      deps,
+      assetPath,
+    });
     if (isStored) return false;
 
     const fallbackSourceUrl = yield* resolveTwitterAvatarFallbackSourceUrl({
@@ -89,19 +90,17 @@ export function enrichTweetAuthorAvatar(params: {
       authorHandle,
       provider: params.provider,
     });
-    yield* attemptWrite(async () =>
-      profileAssets.uploadRemoteProfileImageAssetFromSources({
-        deps,
-        sourceUrls: [
-          fallbackSourceUrl,
-          profileAssets.buildUnavatarUrl({
-            network: "twitter",
-            handle: authorHandle,
-          }),
-        ],
-        assetPath,
+    const unavatarUrl = yield* attemptSync(() =>
+      profileAssets.buildUnavatarUrl({
+        network: "twitter",
+        handle: authorHandle,
       }),
     );
+    yield* profileAssets.uploadRemoteProfileImageAssetFromSources({
+      deps,
+      sourceUrls: [fallbackSourceUrl, unavatarUrl],
+      assetPath,
+    });
     return true;
   }).pipe(
     Effect.catch((error) =>

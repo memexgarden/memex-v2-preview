@@ -6,13 +6,16 @@
  * Proxied pages share the app's URL origin, so every response must carry the
  * sandbox CSP (opaque origin, no allow-same-origin), drop upstream cookies,
  * never forward the app's cookies or credentials upstream, and refuse
- * private network targets. Expectations about page content come from the
- * live page.
+ * private network targets. The proxied page is a recorded answer of Wikipedia
+ * that sets cookies. The test backend gives it to the proxy in place of the live
+ * site (testing/e2e/fake-openrouter/recorded-page.ts).
  */
 import { describe, expect, it } from "vitest";
 import { resolveTestStack } from "../../core/tests/index";
 
-const PUBLIC_ARTICLE_URL = "https://en.wikipedia.org/wiki/Sourdough";
+const PUBLIC_ARTICLE_URL = "https://simple.wikipedia.org/wiki/Crumpet";
+const PUBLIC_ARTICLE_TITLE =
+  "<title>Crumpet - Simple English Wikipedia, the free encyclopedia</title>";
 const SANDBOX_CSP = "sandbox allow-scripts allow-popups";
 
 async function proxy(
@@ -29,16 +32,8 @@ async function proxy(
   });
 }
 
-async function liveTitle(url: string): Promise<string> {
-  const html = await (await fetch(url)).text();
-  const match = /<title>([^<]*)<\/title>/i.exec(html);
-  if (!match) throw new Error(`${url} served no <title>.`);
-  return match[1]!.trim();
-}
-
 describe("viewer proxy isolation", () => {
   it("serves a public page sandboxed, without upstream cookies", async () => {
-    const expectedTitle = await liveTitle(PUBLIC_ARTICLE_URL);
     const response = await proxy(PUBLIC_ARTICLE_URL);
     const body = await response.text();
 
@@ -49,7 +44,7 @@ describe("viewer proxy isolation", () => {
     expect(csp).toContain(SANDBOX_CSP);
     expect(csp).not.toContain("allow-same-origin");
     expect(response.headers.get("set-cookie")).toBeNull();
-    expect(body).toContain(expectedTitle);
+    expect(body).toContain(PUBLIC_ARTICLE_TITLE);
   });
 
   it("refuses private, loopback, link-local and own-origin targets", async () => {

@@ -56,9 +56,9 @@ export function hydrateYoutubeVideoForSave(
     ) {
       return { entityData: existingYoutubeEntity };
     }
-    const youtubeMetadata: Partial<YoutubeContentEntity> = yield* attempt(() =>
-      deps.youtubeSaveEnrichmentWorkflow.getYoutubeMetadataAndTranscriptForSave(
-        {
+    const youtubeMetadata: Partial<YoutubeContentEntity> =
+      yield* deps.youtubeSaveEnrichmentWorkflow
+        .getYoutubeMetadataAndTranscriptForSave({
           deps,
           youtubeId: externalId,
           contentEntityId: youtubeContentEntityId,
@@ -66,24 +66,23 @@ export function hydrateYoutubeVideoForSave(
             ...(existingYoutubeEntity ?? {}),
             id: youtubeContentEntityId,
           },
-        },
-      ),
-    ).pipe(
-      Effect.mapError((error) => {
-        // The provider's response (its account and key details) stays
-        // in the error system; the client gets a short message only.
-        deps.services.backendSentry.captureException(error, {
-          context: "save-content-entity youtube metadata fetch failed",
-          extras: {
-            externalId,
-            userId: authUserId || null,
-          },
-        });
-        return new Error(
-          "Couldn't save this video right now. Please try again later.",
+        })
+        .pipe(
+          Effect.mapError((error) => {
+            // The provider's response (its account and key details) stays
+            // in the error system; the client gets a short message only.
+            deps.services.backendSentry.captureException(error, {
+              context: "save-content-entity youtube metadata fetch failed",
+              extras: {
+                externalId,
+                userId: authUserId || null,
+              },
+            });
+            return new Error(
+              "Couldn't save this video right now. Please try again later.",
+            );
+          }),
         );
-      }),
-    );
     if (
       hasPlayableYoutubeMedia(existingYoutubeEntity?.media) &&
       !hasPlayableYoutubeMedia(youtubeMetadata.media)
@@ -130,12 +129,11 @@ export function hydrateYoutubeChannelForSave(
       };
     }
     if (needsYoutubeChannelMetadataRefresh(existingYoutubeChannelEntity)) {
-      const fetchedChannelData = yield* attempt(() =>
-        deps.youtubeSaveEnrichmentWorkflow.getYoutubeChannelData(
+      const fetchedChannelData =
+        yield* deps.youtubeSaveEnrichmentWorkflow.getYoutubeChannelData(
           externalId as string,
           deps,
-        ),
-      );
+        );
       const fetchedExternalId = fetchedChannelData.external_id;
       const canonicalExistingEntity =
         fetchedExternalId &&

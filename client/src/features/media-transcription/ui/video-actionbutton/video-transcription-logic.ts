@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -21,6 +21,7 @@ import {
   type SocialPageVideo,
   type SocialVideoPostType,
 } from "@/features/social-media/utils/social-post-video";
+import { getActionFailureMessage } from "@/features/web-extension-api/utils/invalidated-extension-message";
 import { buildVideoTimestampSelector } from "@/features/core/utils/video-timestamp-note";
 
 const VIDEO_OVERLAY_SIZE_PX = 32;
@@ -130,7 +131,9 @@ export class VideoTranscriptionLogic extends Logic<
     if (event.type === "videoTimestampReferenceRequested") {
       const entry = pickActiveVideo([...this.overlays.values()]);
       if (!entry || !Number.isFinite(entry.video.currentTime)) {
-        this.showError("yellow", "Could not find a video on this page.");
+        this.showError(
+          "Could not find a video on this page. Open a video and try again.",
+        );
         return;
       }
       void this.addTimestampNote(entry, entry.video.currentTime, event.routing);
@@ -342,7 +345,9 @@ export class VideoTranscriptionLogic extends Logic<
   private showTranscript(entry: VideoOverlay) {
     const url = this.resolvePostUrl(entry);
     if (!url) {
-      this.showError("yellow", "Could not find the post for this video.");
+      this.showError(
+        "Could not find the post for this video. Open the post and try again.",
+      );
       return;
     }
     this.deps.events.emitDetached({
@@ -383,7 +388,9 @@ export class VideoTranscriptionLogic extends Logic<
       });
       if (signal.aborted) return null;
       if (!post || !type) {
-        this.showError("yellow", "Could not find the post for this video.");
+        this.showError(
+          "Could not find the post for this video. Open the post and try again.",
+        );
         return null;
       }
       const { url, externalId, normalizedUrl } = post;
@@ -458,32 +465,40 @@ export class VideoTranscriptionLogic extends Logic<
   }): Promise<void> {
     const signal = this.videoAction.start();
     const userId = this.deps.globalLogic.state.user?.id;
-    const outcome = await runTask({
+    await runTask({
       name,
       signal,
       deps: this.deps,
-      task: () => action(signal),
+      task: () =>
+        action(signal).pipe(
+          Effect.tapCause((cause) =>
+            Effect.sync(() => {
+              if (signal.aborted || Cause.hasInterruptsOnly(cause)) return;
+              this.deps.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error: Cause.squash(cause),
+                options: {
+                  context: `video-transcription:${name}`,
+                  errorClass: "red",
+                },
+              });
+              if (this.deps.globalLogic.state.user?.id !== userId) return;
+              this.showError(
+                getActionFailureMessage(
+                  this.deps.services.webExtension,
+                  failureMessage,
+                ),
+              );
+            }),
+          ),
+        ),
     });
-    if (signal.aborted) return;
-    if (outcome.kind !== "error" && outcome.kind !== "defect") {
-      return;
-    }
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error: outcome.error,
-      options: {
-        context: `video-transcription:${name}`,
-        errorClass: "red",
-      },
-    });
-    if (this.deps.globalLogic.state.user?.id !== userId) return;
-    this.showError("red", `${failureMessage}: ${outcome.message}`);
   }
 
   private ask(entry: VideoOverlay, shiftKey: boolean) {
     return this.runVideoAction({
       name: "ask",
-      failureMessage: "Failed to open the video in chat",
+      failureMessage: "Could not open the video in the chat. Try again.",
       action: (signal) => this.askEffect({ entry, shiftKey, signal }),
     });
   }
@@ -520,7 +535,7 @@ export class VideoTranscriptionLogic extends Logic<
   ) {
     return this.runVideoAction({
       name: "addTimestampNote",
-      failureMessage: "Failed to add video timestamp",
+      failureMessage: "Could not add the video timestamp. Try again.",
       action: (signal) =>
         this.addTimestampNoteEffect({ entry, startTime, routing, signal }),
     });
@@ -541,9 +556,8 @@ export class VideoTranscriptionLogic extends Logic<
       const { globalLogic } = this.deps;
       const userId = globalLogic.state.user?.id;
       if (!userId) {
-        return yield* Effect.fail(
-          new Error("You need to be logged in to add notes"),
-        );
+        this.showError("Sign in to Memex, then add the timestamp.");
+        return;
       }
       const entity = yield* this.resolvePostEntity(entry, signal);
       if (signal.aborted || !entity) return;
@@ -576,10 +590,10 @@ export class VideoTranscriptionLogic extends Logic<
     });
   }
 
-  private showError(errorCategory: "yellow" | "red", message: string) {
+  private showError(message: string) {
     this.deps.events.emitDetached({
       type: "showError",
-      errorCategory,
+      errorCategory: "red",
       message,
     });
   }

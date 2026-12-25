@@ -129,6 +129,7 @@ export type SaveContentPreparation = Pick<
   | "applyPublicWebDetectionForTypedSave"
   | "applyRequestedSaveTagsToContentEntity"
   | "completeAutoTaggingSkippedIfNoActiveRules"
+  | "findRowOfItemStoredTwice"
   | "hasCompleteSocialIdentitySearchChunks"
   | "hasCompleteTwitterProfileSearchChunks"
   | "hasUsableFetchedAutoTaggingContent"

@@ -289,6 +289,7 @@ export function createSearchLogicParts({
     clearSummarySelection: () => keyboard.clearSummarySelection(),
     loadTriggers: () => loadTriggers,
     filterOptions: () => filterOptions,
+    inbox: () => inbox,
     views: () => views,
     query: () => query,
     mobileShare: () => mobileShare,

@@ -203,7 +203,14 @@ export const savedContent = {
       type: "rumble",
       metadata: {
         author_url: url,
-        media: [{ type: "video", thumbnail: { type: "image", original_url } }],
+        media: [
+          {
+            type: "video",
+            thumbnail: { type: "image", original_url },
+            // What the save stores for a video without captions.
+            transcript_status: "unavailable",
+          },
+        ],
       },
       services: {
         rumble: {

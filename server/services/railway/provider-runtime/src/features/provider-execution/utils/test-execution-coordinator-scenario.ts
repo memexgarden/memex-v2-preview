@@ -8,7 +8,10 @@ import { join } from "node:path";
 import type { Scope } from "effect";
 import { onTestFinished, vi } from "vitest";
 import type { AiExecutionEvent, AiExecutionRequest } from "../../core/types";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import {
+  createRuntimeScope,
+  runRuntimeEffect,
+} from "../../core/utils/runtime-scope";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
 import { CodexAppServerAdapter } from "../../provider-adapters/adapters/codex-app-server-adapter";
 import type { ProviderProcessAdapter } from "../../provider-adapters/types";
@@ -162,7 +165,10 @@ export async function setupCoordinator(
     onStart: options.onProcessStart,
   });
   const savedStates = new Map<string, string>();
-  const events = new DurableEventPublisher(storage);
+  const events = new DurableEventPublisher(
+    storage,
+    createRuntimeScope({ parent: options.processScope }),
+  );
   const live: AiExecutionEvent[] = [];
   events.subscribe(request.executionId, (event) => {
     live.push(event);

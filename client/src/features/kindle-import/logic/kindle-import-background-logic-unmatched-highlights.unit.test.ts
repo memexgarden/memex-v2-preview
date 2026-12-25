@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   EMPTY_TEXT,
   LIBRARY_ROUTES,
@@ -19,7 +20,10 @@ const ONE_UNMATCHED =
 const SECOND_ORPHAN = { ...ORPHAN, text: "Another highlight without a book" };
 
 async function setup() {
+  const { storage, first } = await setupSharedReadApp();
   const harness = createKindleImportBackgroundLogic({
+    aiChat: storage.aiChat,
+    userId: first.user.id,
     storedSettings: userSettingsWithKindle({
       enabled: true,
       lastSyncAt: LAST_SYNC,

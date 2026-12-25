@@ -1,19 +1,10 @@
-import { compile } from "@tailwindcss/node";
-import { Scanner } from "@tailwindcss/oxide";
-import { build } from "esbuild";
-import { chromium, type Browser } from "playwright";
-import { afterAll, beforeAll, onTestFinished } from "vitest";
+import { setupBrowserPage } from "./test-browser-page";
 
-const BROWSER_START_TIMEOUT_MS = 120_000;
-const ORIGIN = "https://messages.test";
 export const MESSAGE_TEST_TIMEOUT_MS = 20_000;
 export const DEVICES = [
   { width: 1280, height: 720, isPhone: false },
   { width: 390, height: 844, isPhone: true },
 ];
-
-let browser: Browser;
-let html: string;
 
 // The real UI and background. The page has no network, so no server answers.
 const PAGE = `
@@ -109,75 +100,15 @@ const PAGE = `
         lifecycle: "external", uiCapabilities: createAppUICapabilities(),
       }, h(Page))));
   Object.assign(globalThis, {
-    showMessage: (message, options) =>
-      events.emitDetached({ type: "showError", errorCategory: "red", message, ...options }),
+    showMessage: (message) =>
+      events.emitDetached({ type: "showError", errorCategory: "red", message }),
     showNotice: (title) => toastManager.add({ type: "error", title, timeout: 0 }),
     setAccount: (id) => globalLogic.acceptAuthenticatedUser(id ? { id } : null),
     answerImageId: () => imageIdAnswer.resolve(),
   });
 `;
 
-beforeAll(async () => {
-  const src = new URL("../../../../", import.meta.url).pathname;
-  const bundle = await build({
-    stdin: { resolveDir: import.meta.dirname, contents: PAGE },
-    tsconfig: `${src}../tsconfig.json`,
-    define: {
-      "import.meta.env": JSON.stringify({
-        VITE_MEMEX_PUBLIC_ORIGIN: ORIGIN,
-        VITE_MEMEX_PUBLISHABLE_KEY: "offline",
-      }),
-      "process.env.NODE_ENV": '"production"',
-      "process.env": "{}",
-    },
-    loader: { ".css": "empty", ".svg": "text", ".png": "empty" },
-    jsx: "automatic",
-    bundle: true,
-    minify: true,
-    write: false,
-    logLevel: "error",
-  });
-  const ui = `${src}features/core/ui/`;
-  const styles = await compile(`@import "./theme.css";`, {
-    base: ui,
-    onDependency: () => {},
-  });
-  const classNames = new Scanner({
-    sources: ["coss", "registry/toast", "components"].map((folder) => ({
-      base: ui + folder,
-      pattern: "**/*",
-      negated: false,
-    })),
-  }).scan();
-  const script = bundle.outputFiles[0].text.replaceAll(
-    "</script",
-    "<\\/script",
-  );
-  html = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles.build(classNames)}</style><div id="root"></div><script>${script}</script>`;
-  browser = await chromium.launch({
-    channel: process.env.GITHUB_ACTIONS === "true" ? "chrome" : undefined,
-  });
-}, BROWSER_START_TIMEOUT_MS);
-afterAll(() => browser?.close());
-
-export async function openMessagePage({
-  width,
-  height,
-  isPhone,
-}: (typeof DEVICES)[number]) {
-  const context = await browser.newContext({
-    viewport: { width, height },
-    isMobile: isPhone,
-    hasTouch: isPhone,
-  });
-  onTestFinished(() => context.close());
-  context.setDefaultTimeout(5_000);
-  await context.route("**/*", (route) =>
-    route.request().isNavigationRequest()
-      ? route.fulfill({ contentType: "text/html", body: html })
-      : route.abort(),
-  );
-  const page = await context.newPage();
-  await page.goto(ORIGIN);
-  return page;
-}
+export const openMessagePage = setupBrowserPage({
+  contents: PAGE,
+  resolveDir: import.meta.dirname,
+});

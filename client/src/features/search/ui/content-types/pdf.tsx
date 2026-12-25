@@ -143,6 +143,7 @@ const PDFContent = ({
   textBodyRef,
   isTextBodyClamped,
   collapsedTextLines,
+  listMetadataTags,
 }: {
   entity: PdfContentEntity;
   snippets?: SearchSnippet[];
@@ -152,6 +153,7 @@ const PDFContent = ({
   isCompact?: boolean;
   showTitleLoading?: boolean;
   showMetadataLoading?: boolean;
+  listMetadataTags?: ReactNode;
 } & ShrinkableTextBodyRenderProps) => {
   const matchDescriptions = renderMatchSnippetDescriptions({
     snippets,
@@ -174,17 +176,20 @@ const PDFContent = ({
     Number.isFinite(entity.published_at)
       ? new Date(entity.published_at).getUTCFullYear()
       : null;
+  const listTags = viewMode === "list" ? listMetadataTags : undefined;
+  const showsSource =
+    matchDescriptions == null && (authors.length > 0 || publishedYear != null);
   const metadataSubtitle =
-    matchDescriptions == null &&
-    (authors.length > 0 || publishedYear != null) ? (
+    showsSource || listTags != null ? (
       <WebMetadataLine
         hasFavicon={false}
-        displayAuthor={authors}
+        displayAuthor={showsSource ? authors : undefined}
         trailing={
-          publishedYear != null ? (
+          showsSource && publishedYear != null ? (
             <Badge className="shrink-0">{publishedYear}</Badge>
           ) : undefined
         }
+        listMetadataTags={listTags}
       />
     ) : null;
   const previewContent =
@@ -340,6 +345,7 @@ export const renderPdfResultCardContent = (
     textBodyRef,
     isTextBodyClamped,
     collapsedTextLines,
+    listMetadataTags,
   }) => (
     <PDFContent
       entity={entity as PdfContentEntity}
@@ -353,6 +359,7 @@ export const renderPdfResultCardContent = (
       textBodyRef={textBodyRef}
       isTextBodyClamped={isTextBodyClamped}
       collapsedTextLines={collapsedTextLines}
+      listMetadataTags={listMetadataTags}
     />
   );
   return spec;

@@ -14,6 +14,7 @@ export type UsersAccountLogic = Pick<
   | "getUserEffect"
   | "getUserByEmail"
   | "updateUser"
+  | "changeOnboardingPath"
   | "getEntitlement"
   | "getEntitlementResolution"
   | "consumeUsageBalanceAtomically"

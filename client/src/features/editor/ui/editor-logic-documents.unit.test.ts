@@ -338,6 +338,43 @@ describe("MemexEditorLogic start and pending commands", () => {
     expect(calls).toEqual([]);
   });
 
+  it("keeps a command for the next editor when its editor goes first", async () => {
+    const { globalLogic, logic, mount, wrapper } = setupEditor({
+      prepare: (global) =>
+        global.enqueuePendingEditorCommand(EDITOR_ID, {
+          target: "notes",
+          operations: [
+            {
+              type: "setDocumentContent",
+              content: doc(paragraph("Queued document")),
+            },
+            { type: "appendHtml", html: "<p>Last step</p>" },
+          ],
+        }),
+    });
+    const createEditor = () =>
+      new Editor({ ...logic.getEditorOptions(), element: wrapper });
+    const unsubscribe = logic.subscribe(() => {
+      if (!logic.state.isEditorReady) return;
+      unsubscribe();
+      queueMicrotask(() => first.destroy());
+    });
+    await logic.initialize();
+    logic.setEditorWrapper(wrapper);
+    const first = createEditor();
+    await settle();
+    expect(first.isDestroyed).toBe(true);
+    expect(globalLogic.hasPendingEditorCommands(EDITOR_ID)).toBe(true);
+
+    await mount();
+
+    expect(globalLogic.hasPendingEditorCommands(EDITOR_ID)).toBe(false);
+    expect(outline(logic.getEditorJSONState())).toEqual([
+      "paragraph:Queued document",
+      "paragraph:Last step",
+    ]);
+  });
+
   it("waits for a ready editor, and fails when it does not come in time", async () => {
     const { logic, mount } = setupEditor();
     await expect(

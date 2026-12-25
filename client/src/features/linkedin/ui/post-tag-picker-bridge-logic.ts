@@ -37,6 +37,7 @@ type LinkedInPostTagPickerBridgeLogicDeps = Omit<
 interface LinkedInPostTagPickerBridgeLogicInputs {
   events: EventEmitter<ExtUIEvent>;
   now(): number;
+  getUserId(): string | undefined;
   overlayHost: HTMLElement | null;
 }
 
@@ -146,6 +147,7 @@ export class PostTagPickerBridgeLogic extends LogicWithRPC<
   ): Effect.Effect<void, unknown> {
     const { signal } = this;
     const { targetElement, postUrl } = request;
+    const expectedUserId = this.currentInputs.getUserId();
     const canUpdatePill = () =>
       targetElement.isConnected &&
       targetElement.dataset.linkedinPostUrl === postUrl &&
@@ -155,6 +157,7 @@ export class PostTagPickerBridgeLogic extends LogicWithRPC<
         savePostTagEffect({
           postUrl,
           tag,
+          expectedUserId,
           pageInteractions: this.deps.api.background.pageInteractions,
           logger: this.deps.services.logger,
           events: this.currentInputs.events,
@@ -216,12 +219,14 @@ export class PostTagPickerBridgeLogic extends LogicWithRPC<
 function savePostTagEffect({
   postUrl,
   tag,
+  expectedUserId,
   pageInteractions,
   logger,
   events,
 }: {
   postUrl: string;
   tag: TagEntity;
+  expectedUserId: string | undefined;
   pageInteractions: LinkedInPostTagPickerBridgeLogicDeps["api"]["background"]["pageInteractions"];
   logger: LoggerServiceInterface;
   events: EventEmitter<ExtUIEvent>;
@@ -233,6 +238,7 @@ function savePostTagEffect({
           data: { url: postUrl },
           tag_ids: [tag.id],
           responseMode: "receipt",
+          expectedUserId,
         }),
       catch: (error) => error,
     }).pipe(

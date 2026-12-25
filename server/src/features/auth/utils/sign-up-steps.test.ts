@@ -5,10 +5,11 @@
  */
 import { readFileSync } from "node:fs";
 import { Effect } from "effect";
-import type { User } from "@supabase/supabase-js";
+import { createClient, type User } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SPECIAL_TAG_TYPES } from "@app/common/features/content-tags/types";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
+import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { createBackendStorage } from "../../core/live/backend-storage";
 import { openObjectStorage } from "../../core/live/object-storage";
@@ -17,6 +18,7 @@ import {
   type TestBackend,
   type TestUser,
 } from "../../core/tests/api";
+import { failRequests } from "../../core/tests/failing-request";
 import {
   createTestBackendServices,
   TestFeaturebaseService,
@@ -63,9 +65,19 @@ class ProviderAuth extends AuthAdminService {
   }
 }
 
-function openStorage() {
+/** Tells which requests to the database fail. */
+type DatabaseFault = Parameters<typeof failRequests>[0];
+
+function openStorage(fault?: DatabaseFault) {
   const { stack } = backend;
-  const db: BackendDatabaseClient = backend.serviceClient;
+  const db: BackendDatabaseClient = fault
+    ? createClient(stack.baseUrl, stack.serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+        global: {
+          fetch: withMemexApiRequests(failRequests(fault), [stack.baseUrl]),
+        },
+      })
+    : backend.serviceClient;
   const files = openObjectStorage({
     publicOrigin: stack.baseUrl,
     serviceKey: stack.serviceRoleKey,
@@ -81,8 +93,12 @@ function openStorage() {
   return { db, storage, files };
 }
 
-async function signUp(account: TestUser, imageServer: typeof fetch) {
-  const { db, storage } = openStorage();
+async function signUp(
+  account: TestUser,
+  imageServer: typeof fetch,
+  fault?: DatabaseFault,
+) {
+  const { db, storage } = openStorage(fault);
   await Effect.runPromise(
     initializeUserEffect({
       storage,
@@ -173,6 +189,73 @@ describe("the avatar of a sign-up", () => {
     };
     expect(accounts).toEqual([complete, complete]);
   }, 30_000);
+});
+
+describe("a sign-up that stops while it stores the account", () => {
+  const isProfileRequest = (url: string) =>
+    new URL(url).pathname.endsWith("/user_profiles");
+  const readsProfileByEmail: DatabaseFault = ({ method, url }) =>
+    method === "GET" && isProfileRequest(url) && url.includes("email=eq.");
+  const storesProfile: DatabaseFault = ({ method, url }) =>
+    method === "POST" && isProfileRequest(url);
+
+  /** Another account keeps the email address of the new one in its profile. */
+  async function createAccounts() {
+    const account = await backend.createUser({ initialize: false });
+    const other = await backend.createUser();
+    await backend.db.query(
+      "update public.user_profiles set email = $1 where id = $2",
+      [account.email, other.id],
+    );
+    return account;
+  }
+
+  /** Another sign-up of the same account was faster, so its tags exist. */
+  async function addTagsOfFasterSignUp({ id }: TestUser) {
+    await backend.db.query(
+      "insert into public.user_tags (user_id, name, special_type) select $1, type, type from unnest($2::text[]) as type",
+      [id, SPECIAL_TAG_TYPES],
+    );
+  }
+
+  const noAvatar = async () => new Response(null, { status: 404 });
+  const signUpWithFault = (account: TestUser, fault: DatabaseFault) =>
+    withExpectedConsoleCalls({
+      expectations: [
+        { method: "error", messageIncludes: "Failed", maxCalls: 2 },
+      ],
+      run: () => signUp(account, noAvatar, fault),
+    });
+
+  const FAILURE = "Memex could not set up the account. Try again.";
+
+  it("fails when it cannot check who has the email address", async () => {
+    const account = await createAccounts();
+    await addTagsOfFasterSignUp(account);
+
+    await expect(
+      signUpWithFault(account, readsProfileByEmail),
+    ).rejects.toMatchObject({ message: FAILURE });
+  });
+
+  it("does not answer with the text of the database", async () => {
+    const account = await createAccounts();
+
+    await expect(
+      signUpWithFault(
+        account,
+        (request) => readsProfileByEmail(request) || storesProfile(request),
+      ),
+    ).rejects.toMatchObject({ message: FAILURE });
+  });
+
+  it("names the email address when another account has it", async () => {
+    const account = await createAccounts();
+
+    await expect(signUpWithFault(account, storesProfile)).rejects.toThrow(
+      "This email address has already been registered.",
+    );
+  });
 });
 
 describe("the Featurebase contact of a new account", () => {

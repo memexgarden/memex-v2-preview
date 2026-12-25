@@ -73,11 +73,13 @@ type LinkedInPostEnrichmentLogicDeps = {
     "linkedIn" | "pageInteractions"
   >;
   services: Pick<FunctionHandlerDeps["services"], "backendSentry">;
-  hasStoredImageAssetPath: (assetPath: string) => Promise<boolean>;
+  hasStoredImageAssetPath: (
+    assetPath: string,
+  ) => Effect.Effect<boolean, unknown>;
   uploadRemoteProfileImageAssetFromSources: (params: {
     sourceUrls: string[];
     assetPath: string;
-  }) => Promise<unknown>;
+  }) => Effect.Effect<unknown, unknown>;
   analyzeStoredImage: (
     path: string,
   ) => Effect.Effect<string | undefined, unknown>;
@@ -145,7 +147,7 @@ export class LinkedInPostEnrichmentLogic extends Logic<
   ): Effect.Effect<boolean, unknown> {
     const { assetPath, ...upload } = image;
     return Effect.gen({ self: this }, function* () {
-      if (yield* attempt(() => this.deps.hasStoredImageAssetPath(assetPath))) {
+      if (yield* this.deps.hasStoredImageAssetPath(assetPath)) {
         return false;
       }
       yield* attemptWrite(async () =>
@@ -365,15 +367,13 @@ export class LinkedInPostEnrichmentLogic extends Logic<
 
     const assetPath = getLinkedInAuthorAvatarAssetPath(authorHandle);
     return Effect.gen({ self: this }, function* () {
-      if (yield* attempt(() => this.deps.hasStoredImageAssetPath(assetPath))) {
+      if (yield* this.deps.hasStoredImageAssetPath(assetPath)) {
         return false;
       }
-      yield* attemptWrite(async () =>
-        this.deps.uploadRemoteProfileImageAssetFromSources({
-          sourceUrls: [authorAvatarUrl],
-          assetPath,
-        }),
-      );
+      yield* this.deps.uploadRemoteProfileImageAssetFromSources({
+        sourceUrls: [authorAvatarUrl],
+        assetPath,
+      });
       return true;
     }).pipe(
       Effect.catch((error) =>

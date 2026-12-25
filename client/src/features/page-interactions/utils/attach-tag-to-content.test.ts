@@ -98,14 +98,23 @@ it("does not repeat a stored tag write when its readback fails", async () => {
   expect(app.tagWrites()).toBe(1);
 }, 30_000);
 
-it("does not repeat a stored tag write when tag usage cannot be stored", async () => {
+it("reports recent tags that cannot be stored, and keeps the tag as saved", async () => {
   const app = await setup();
   await app.storeTag();
   // The message matches a retryable write error, so only the retry scope protects the write.
   const failure = new Error("Content entity not found for id tag-usage");
   vi.spyOn(app.webExtAPIs.storage.local, "set").mockRejectedValue(failure);
 
-  expect(await app.attach().catch((error: unknown) => error)).toBe(failure);
+  const captureError = vi.spyOn(app.services.errorHandling, "captureError");
+
+  await app.attach();
+
+  expect(captureError.mock.calls).toEqual([
+    [
+      failure,
+      { context: "page-interactions:record-tag-usage", errorClass: "yellow" },
+    ],
+  ]);
 
   expect(await app.storedTagIds()).toEqual([app.tagId]);
   expect(app.tagWrites()).toBe(1);
@@ -138,6 +147,9 @@ it("does not save a tagged page in an account that signs in while its tab is rea
   release.resolve();
 
   // The next attempt stops because the account changed.
-  expect(await outcome).toMatchObject({ message: "Your account changed." });
+  expect(await outcome).toMatchObject({
+    message:
+      "Your account changed. Check which account is signed in, then try again.",
+  });
   expect(pageSaves).toEqual([]);
 }, 30_000);

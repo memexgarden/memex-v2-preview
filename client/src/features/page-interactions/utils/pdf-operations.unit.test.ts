@@ -22,6 +22,10 @@ function setup(fetch: typeof globalThis.fetch) {
       }),
       signedObjectUploadStorage: new SignedObjectUploadStorage({ fetch }),
       services: {
+        auth: {
+          getCurrentUser: async () => ({ uid: "user-1" }),
+          getCurrentSession: async () => ({ accessToken: "access" }),
+        },
         cloudFunctions: {
           callFunction: async () => ({
             bucket: "uploads",

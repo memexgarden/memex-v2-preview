@@ -170,9 +170,10 @@ export class ReadRouteLogic extends Logic<
             if (signal.aborted) return;
             this.applyResolution(resolution);
           }),
-          Effect.tapCause(() =>
+          Effect.tapCause((cause) =>
             Effect.sync(() => {
               if (signal.aborted) return;
+              this.captureFailure(Cause.squash(cause), "Resolve reader link");
               // The reader loads the content itself and shows why it cannot open it.
               this.applyResolution({
                 kind: "reader",

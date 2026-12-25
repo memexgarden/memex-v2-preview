@@ -21,7 +21,6 @@ export interface YouTubeInjectionLogicState {
   mountPoint: HTMLElement | null;
   mobileSpeedControlAnchor: HTMLElement | null;
   playerButtonMountPoint: HTMLElement | null;
-  chapterButtonMountPoint: HTMLElement | null;
   isInterfaceVisible: boolean;
   takeSnapshotLoadState: TaskState;
   takeSnapshotLoadError: string | null;

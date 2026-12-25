@@ -26,6 +26,8 @@ import type {
   PatchUserEntitlementsInput,
   UsageEntitlement,
 } from "@app/common/features/entitlements/types";
+import type { Json } from "@app/common/features/core/database/database.types";
+import type { OnboardingPathDoc } from "@app/common/features/onboarding/types";
 import type {
   CommonStorageModuleDeps,
   CreateResult,
@@ -63,6 +65,7 @@ import {
   type NewUser,
   type UserProfileWriteDeps,
 } from "./user-profile-write-storage";
+import { changeUserProfile } from "./user-profile-change-storage";
 import { changeUserSettings } from "./user-settings-write-storage";
 
 type RpcClient<Data> = {
@@ -276,6 +279,20 @@ export class UsersStorage {
     return runBoundaryEffect(this.writeUser(userId, userData));
   }
 
+  /**
+   * Changes the stored onboarding path. `change` can run again when another
+   * write came first. Returns the path before the change, or null when the user
+   * has no profile.
+   */
+  changeOnboardingPath(
+    userId: string,
+    change: (stored: Json) => OnboardingPathDoc,
+  ): Effect.Effect<Json, unknown> {
+    return changeUserProfile(this.getProfileWriteDeps(), userId, (stored) => ({
+      onboarding_path: change(stored.onboarding_path) as unknown as Json,
+    })).pipe(Effect.map((stored) => stored?.onboarding_path ?? null));
+  }
+
   async userExists(userId: string): Promise<boolean> {
     const { data, error } = await this.deps.storage
       .from("user_profiles")
@@ -297,20 +314,25 @@ export class UsersStorage {
     this.clearUserCache(userId);
   }
 
-  getUserByEmail(email: string): Promise<UserDoc | null> {
-    return runBoundaryEffect(
-      Effect.gen({ self: this }, function* () {
-        const { data, error } = yield* Effect.promise((signal) =>
-          this.deps.storage
-            .from("user_profiles")
-            .select("id")
-            .eq("email", email)
-            .abortSignal(signal)
-            .maybeSingle(),
+  getUserByEmail(email: string): Effect.Effect<UserDoc | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* Effect.promise((signal) =>
+        this.deps.storage
+          .from("user_profiles")
+          .select("id")
+          .eq("email", email)
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
+      if (error) {
+        return yield* Effect.fail(
+          new Error("Failed to look up a profile by its email address", {
+            cause: error,
+          }),
         );
-        return error || !data ? null : yield* this.getUserEffect(data.id);
-      }),
-    );
+      }
+      return data ? yield* this.getUserEffect(data.id) : null;
+    });
   }
 
   getUserByTwitterUserId(twitterUserId: string): Promise<UserDoc | null> {

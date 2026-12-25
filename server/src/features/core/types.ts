@@ -30,7 +30,6 @@ import type {
   YoutubeChannelServiceInterface,
   YoutubeTranscriptServiceInterface,
 } from "../youtube/types";
-import type { ScraperServiceInterface } from "../scrapers/types";
 import type { AirtableServiceInterface } from "../airtable/types";
 import type { RedditServiceInterface } from "../reddit/types";
 import type {
@@ -173,7 +172,6 @@ export interface BackendServicesModules extends CoreServices {
   reddit: RedditServiceInterface;
   stripe: StripeServiceInterface;
   revenueCat: RevenueCatServiceInterface;
-  scrapers: ScraperServiceInterface;
   airtable: AirtableServiceInterface;
   featurebase: FeaturebaseServiceInterface;
   assemblyAI: AssemblyAIServiceInterface;

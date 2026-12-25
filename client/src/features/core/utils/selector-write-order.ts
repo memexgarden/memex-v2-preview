@@ -1,13 +1,13 @@
 import { Cause, Effect, Result } from "effect";
 import { TaskExitError } from "@app/common/features/core/logic/logic-task";
-import { PAGE_SAVE_SKIPPED } from "@/features/core/logic/keyed-saves-plugin";
+import type { SelectorEntity } from "@app/common/features/page-interactions/types";
+import {
+  type KeyedSavesPlugin,
+  PAGE_SAVE_SKIPPED,
+} from "@/features/core/logic/keyed-saves-plugin";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
-import type {
-  PdfRendererContext,
-  PersistedEmbedPdfSelector,
-} from "./pdf-renderer-types";
 
-type SelectorWrites = {
+type SelectorWrites<S extends SelectorEntity> = {
   /** The key of the queue. It stays when the user loads. */
   queueKey: string;
   /** The account and the selector. */
@@ -16,13 +16,13 @@ type SelectorWrites = {
   open: number;
   lastTurn: number;
   /** The selector that the server has. `null` when its creation failed. */
-  stored: PersistedEmbedPdfSelector | null;
-  /** Whether a save of the annotation replaced the stored selector. */
+  stored: S | null;
+  /** Whether a save of the annotation or a move replaced the stored selector. */
   rebuilt: boolean;
 };
 
-type SelectorWriteTurn = {
-  writes: Pick<SelectorWrites, "stored" | "rebuilt">;
+type SelectorWriteTurn<S extends SelectorEntity> = {
+  writes: Pick<SelectorWrites<S>, "stored" | "rebuilt">;
   isSameAccount(): boolean;
   /** Whether the reader has not changed the selector again. */
   isNewest(): boolean;
@@ -46,8 +46,27 @@ function failForCaller(cause: Cause.Cause<unknown>) {
       );
 }
 
-// The app owns the writes, because a write can run longer than its viewer.
-const writesByApp = new WeakMap<object, Map<string, SelectorWrites>>();
+/** The parts of the app that order the writes. */
+export type SelectorWriteApp = {
+  state: { user?: { id: string } | null };
+  plugins: { highlightSaves: KeyedSavesPlugin };
+};
+
+/** Whether the queue of the highlight writes already logged this defect. */
+export function isLoggedDefect(error: unknown): boolean {
+  return (
+    error instanceof TaskExitError &&
+    error.outcome.kind === "defect" &&
+    error.outcome.reported
+  );
+}
+
+// The queue of the app owns the writes, because a write can run longer than
+// its viewer, and the page highlights and the PDF viewer share the queue.
+const writesByQueue = new WeakMap<
+  KeyedSavesPlugin,
+  Map<string, SelectorWrites<SelectorEntity>>
+>();
 
 /**
  * Runs the writes of one selector in the order of the reader's actions. A
@@ -59,14 +78,8 @@ const writesByApp = new WeakMap<object, Map<string, SelectorWrites>>();
  * change a selector that was never stored. Only a write with
  * `runsAfterFailure` still runs.
  */
-export function submitSelectorWrite<A>(params: {
-  globalLogic: {
-    state: Pick<PdfRendererContext["globalLogic"]["state"], "user">;
-    plugins: Pick<
-      PdfRendererContext["globalLogic"]["plugins"],
-      "highlightSaves"
-    >;
-  };
+export function submitSelectorWrite<A, S extends SelectorEntity>(params: {
+  globalLogic: SelectorWriteApp;
   selectorId: string;
   /** The account of the reader's action. */
   userId: string | undefined;
@@ -74,23 +87,25 @@ export function submitSelectorWrite<A>(params: {
    * The stored selector from before the change. A write that waits for others
    * does not set it, because the reader can show a change that is not stored.
    */
-  stored?: PersistedEmbedPdfSelector;
+  stored?: S;
   /** Only for a write that needs nothing except the ID, such as a delete. */
   runsAfterFailure?: boolean;
   /** Shows the stored selector again after this write failed or was skipped. */
-  undo?(stored: PersistedEmbedPdfSelector | null): void;
-  write(turn: SelectorWriteTurn): Effect.Effect<A, unknown>;
+  undo?(stored: S | null): void;
+  write(turn: SelectorWriteTurn<S>): Effect.Effect<A, unknown>;
 }): Effect.Effect<A, unknown> {
   const { globalLogic, userId } = params;
   // A failure of one account must not skip a write of another account.
   const keyOf = (id = "") => `${id}:${params.selectorId}`;
   return Effect.suspend(() => {
     const bySelector =
-      writesByApp.get(globalLogic) ?? new Map<string, SelectorWrites>();
-    writesByApp.set(globalLogic, bySelector);
+      writesByQueue.get(globalLogic.plugins.highlightSaves) ??
+      new Map<string, SelectorWrites<SelectorEntity>>();
+    writesByQueue.set(globalLogic.plugins.highlightSaves, bySelector);
     const key = keyOf(userId);
     // The writes from before the user loaded are writes of this user.
-    const writes: SelectorWrites = bySelector.get(key) ??
+    // Each write of one ID has the same kind of selector.
+    const writes = (bySelector.get(key) ??
       bySelector.get(keyOf()) ?? {
         queueKey: key,
         key,
@@ -98,7 +113,7 @@ export function submitSelectorWrite<A>(params: {
         lastTurn: 0,
         stored: params.stored ?? null,
         rebuilt: false,
-      };
+      }) as SelectorWrites<S>;
     bySelector.delete(writes.key);
     writes.key = key;
     bySelector.set(key, writes);

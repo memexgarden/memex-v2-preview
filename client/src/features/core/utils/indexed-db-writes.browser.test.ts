@@ -39,7 +39,7 @@ beforeAll(async () => {
           deleteImage: () => images.deleteImage("1"),
           saveLastImportState: () => clippings.saveLastImportState({ savedAt: 1 }),
           deleteLastImportState: () => clippings.deleteLastImportState(),
-          saveLastManualImportStartedAt: () => clippings.saveLastManualImportStartedAt(1),
+          saveLastManualImport: () => clippings.saveLastManualImport({ userId: "a", startedAt: 1, skippedBookKeys: [] }),
           putRows: () => templates.putRows([row]),
           setMetadata: () => templates.setMetadata("key", 1),
         }).map(([name, write]) => ({
@@ -104,7 +104,7 @@ const WRITES = [
   "deleteImage",
   "saveLastImportState",
   "deleteLastImportState",
-  "saveLastManualImportStartedAt",
+  "saveLastManualImport",
   "putRows",
   "setMetadata",
 ];

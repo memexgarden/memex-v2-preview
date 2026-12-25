@@ -220,6 +220,34 @@ describe("AnnotationHighlightingService drawings", () => {
     expect(onPostClick).not.toHaveBeenCalled();
   });
 
+  it("starts a second drag from the place of a move that is not saved yet", async () => {
+    const saves: PromiseWithResolvers<void>[] = [];
+    const moved: number[] = [];
+    const { highlight, position } = await renderDrawing((selector) => {
+      moved.push(selector.drawing.strokes[0].points[0].x);
+      const save = Promise.withResolvers<void>();
+      saves.push(save);
+      return save.promise;
+    });
+    const drag = (clientX: number) => {
+      highlight.dispatchEvent(pointer("pointerdown"));
+      highlight.dispatchEvent(pointer("pointermove", { clientX }));
+      highlight.dispatchEvent(pointer("pointerup", { clientX }));
+    };
+
+    drag(20);
+    drag(10);
+    expect(moved).toEqual([70, 80]);
+    expect(position()).toEqual(["70px", "40px"]);
+
+    saves[0].resolve();
+    await saves[0].promise;
+    saves[1].reject(new Error("save failed"));
+    await vi.waitFor(() => expect(position()).toEqual(["60px", "40px"]));
+    drag(5);
+    expect(moved).toEqual([70, 80, 75]);
+  });
+
   it("ignores other mouse buttons and other pointers", async () => {
     const { highlight, position } = await renderDrawing(() => undefined);
 

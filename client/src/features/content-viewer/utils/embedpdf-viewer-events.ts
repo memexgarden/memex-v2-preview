@@ -31,10 +31,8 @@ import {
 } from "./embedpdf-annotation-appearance";
 import { getHighlightColorValue } from "./pdf-highlight-colors";
 import { openPdfImageSelectorReference } from "./embedpdf-selector-reference";
-import {
-  isLoggedDefect,
-  reportPdfViewerError,
-} from "./pdf-viewer-error-report";
+import { reportPdfViewerError } from "./pdf-viewer-error-report";
+import { isLoggedDefect } from "@/features/core/utils/selector-write-order";
 import { getPdfAnnotationSelectorId } from "./embedpdf-selector-ids";
 
 export function handlePdfViewerEvent(params: {

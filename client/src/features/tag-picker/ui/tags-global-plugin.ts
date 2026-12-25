@@ -1,4 +1,5 @@
 import { Effect, Result } from "effect";
+import { getFailureReason } from "@/features/core/utils/is-fetch-transport-error";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -21,8 +22,16 @@ import {
   removeTagForContentEntity,
   removeTagFromContentEntityCache,
 } from "../ui/content-entity-tag-operations";
-import { saveLibraryChange, type LibraryChange } from "../ui/library-change";
-import { saveNewTagOrFolder } from "../ui/new-tag-operations";
+import {
+  saveLibraryChange,
+  type LibraryChange,
+  type PendingLibraryChange,
+} from "../ui/library-change";
+import {
+  saveNewTagOrFolder,
+  saveTagOfAccount,
+  type TagSave,
+} from "../ui/new-tag-operations";
 import type { TagsGlobalLogicPluginDependencies } from "../ui/tags-global-plugin-types";
 import { isInFolder, MOVE_INTO_ITSELF_MESSAGE } from "../utils/folder-tree";
 import {
@@ -51,6 +60,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
   private loadAllTagsPromise: Promise<TagEntity[] | undefined> | null = null;
   /** The failure of a shared load that no caller has reported yet. */
   private unreportedLoadError: unknown;
+  private readonly pendingLibraryChanges = new Set<PendingLibraryChange>();
 
   applyViewerBridgeSnapshot(update: Partial<TagsGlobalLogicPluginState>): void {
     this.setState(update);
@@ -131,6 +141,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
     return saveLibraryChange(
       {
         getUserId: () => this.deps.getGlobalState().user?.id,
+        getState: () => this.state,
+        pendingChanges: this.pendingLibraryChanges,
         show: (shown) => this.setState(shown),
         reload: () => this.loadAllTagsIntoCache({ force: true }),
         showError: (message, error) => this.showWriteError(message, error),
@@ -139,16 +151,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
     );
   }
 
-  /** The tag requests have no report of their own. The folder changes have one. */
-  private saveTag<A>(
-    context: string,
-    save: () => Promise<A>,
-  ): Effect.Effect<A, unknown> {
-    return cacheRead(save).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => this.captureWriteError(error, context)),
-      ),
-    );
+  private saveTag<A>(context: string, save: TagSave<A>) {
+    return saveTagOfAccount(this.deps, { context, save });
   }
 
   /** Rule W: the user learns that a change was not saved, also after cleanup. */
@@ -156,13 +160,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
     this.deps.events.emitDetached({
       type: "showError",
       errorCategory: "red",
-      message: message + (error as Error).message,
+      message: message + getFailureReason(error),
     });
-  }
-
-  /** Rule W: the report of a failed user write is due also after cleanup. */
-  private captureWriteError(error: unknown, context: string): void {
-    this.deps.captureError?.(error, context, "red");
   }
 
   private readonly tagCache = {
@@ -218,8 +217,12 @@ export class TagsGlobalPlugin extends LogicPlugin<
           save:
             type === "folder"
               ? cacheRead(() => this.deps.folders.renameFolder(id, name))
-              : this.saveTag("tags-plugin:rename-tag", () =>
-                  this.deps.pageInteractions.renameTag({ tagId: id, name }),
+              : this.saveTag("tags-plugin:rename-tag", (expectedUserId) =>
+                  this.deps.pageInteractions.renameTag({
+                    tagId: id,
+                    name,
+                    expectedUserId,
+                  }),
                 ),
         };
       },
@@ -246,10 +249,11 @@ export class TagsGlobalPlugin extends LogicPlugin<
               },
             },
           },
-          save: this.saveTag("tags-plugin:update-tag", () =>
+          save: this.saveTag("tags-plugin:update-tag", (expectedUserId) =>
             this.deps.pageInteractions.updateTag({
               tagId: params.tagId,
               data: params.data,
+              expectedUserId,
             }),
           ),
         };
@@ -543,11 +547,24 @@ export class TagsGlobalPlugin extends LogicPlugin<
             {
               folders: this.deps.folders,
               createTag: (tag) =>
-                this.saveTag("tags-plugin:create-tag", () =>
-                  this.deps.pageInteractions.createNewTag(tag),
+                this.saveTag("tags-plugin:create-tag", (expectedUserId) =>
+                  this.deps.pageInteractions.createNewTag({
+                    ...tag,
+                    expectedUserId,
+                  }),
                 ),
             },
             item,
+          ).pipe(
+            // The library shows the ID that does not exist. The load reports
+            // its own failure.
+            Effect.tap((storedId) =>
+              storedId === item.id
+                ? Effect.void
+                : Effect.ignore(
+                    cacheRead(() => this.loadAllTagsIntoCache({ force: true })),
+                  ),
+            ),
           ),
         };
       },
@@ -564,8 +581,13 @@ export class TagsGlobalPlugin extends LogicPlugin<
         save:
           params.type === "folder"
             ? cacheRead(() => this.deps.folders.deleteFolder(params.id))
-            : this.saveTag("tags-plugin:delete-tag-or-folder", () =>
-                this.deps.pageInteractions.deleteTag({ tagId: params.id }),
+            : this.saveTag(
+                "tags-plugin:delete-tag-or-folder",
+                (expectedUserId) =>
+                  this.deps.pageInteractions.deleteTag({
+                    tagId: params.id,
+                    expectedUserId,
+                  }),
               ),
       }),
     });

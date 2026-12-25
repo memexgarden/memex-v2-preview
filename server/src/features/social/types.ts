@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { SocialAvatarNetwork } from "@app/common/features/social-media/utils/profile-assets";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 
@@ -7,7 +8,10 @@ export type SocialRemoteImageAsset = {
 };
 
 export interface SocialServiceInterface {
-  fetchRemoteImageAsset(sourceUrl: string): Promise<SocialRemoteImageAsset>;
+  /** A stop also ends the request. */
+  fetchRemoteImageAsset(
+    sourceUrl: string,
+  ): Effect.Effect<SocialRemoteImageAsset, unknown>;
 }
 
 export type SocialImageAssetTransform = {
@@ -17,20 +21,21 @@ export type SocialImageAssetTransform = {
   quality?: number;
 };
 
+/** A stop ends a download. An upload that started still finishes. */
 export interface SocialStorageInterface {
   hasImageAsset(params: {
     assetPath: string;
     contentType?: string;
-  }): Promise<boolean>;
+  }): Effect.Effect<boolean, unknown>;
   uploadImageAsset(params: {
     assetPath: string;
     bytes: Uint8Array;
     contentType: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   downloadTransformedImageAsset(params: {
     assetPath: string;
     transform: SocialImageAssetTransform;
-  }): Promise<Uint8Array>;
+  }): Effect.Effect<Uint8Array, unknown>;
 }
 
 export type SocialProfileAssetOperations = {
@@ -46,17 +51,13 @@ export type SocialProfileAssetOperations = {
     deps: Pick<FunctionHandlerDeps, "services" | "storage">;
     assetPath: string;
     contentType?: string;
-  }) => Promise<boolean>;
+  }) => Effect.Effect<boolean, unknown>;
   uploadRemoteProfileImageAssetFromSources: (params: {
     deps: Pick<FunctionHandlerDeps, "services" | "storage">;
     sourceUrls: Array<string | undefined>;
     assetPath: string;
     processing?: SocialImageAssetProcessing;
-  }) => Promise<{
-    bytes: Uint8Array;
-    contentType: string;
-    sourceUrl: string;
-  }>;
+  }) => Effect.Effect<SocialRemoteImageAsset & { sourceUrl: string }, unknown>;
 };
 
 export type SocialImageAssetProcessing = {

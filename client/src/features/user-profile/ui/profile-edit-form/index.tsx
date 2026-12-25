@@ -93,7 +93,7 @@ export function UserProfileEditForm(props: UserProfileEditFormProps) {
             type="button"
             aria-label="Change profile banner"
             onClick={props.onBannerClick}
-            className={"h-auto col-span-full w-full"}
+            className={"h-auto sm:h-auto col-span-full w-full"}
           >
             {
               <>
@@ -154,7 +154,7 @@ export function UserProfileEditForm(props: UserProfileEditFormProps) {
           type="button"
           aria-label="Change profile picture"
           onClick={props.onAvatarClick}
-          className={"h-auto w-auto"}
+          className={"h-auto sm:h-auto w-auto"}
         >
           {
             <>

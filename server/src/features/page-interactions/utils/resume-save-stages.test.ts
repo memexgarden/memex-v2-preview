@@ -154,6 +154,7 @@ describe("a save that stopped before its tagging", () => {
     await Effect.runPromise(
       resumeSaveAutoTagging({ deps: backend.deps, request: request(patch) }),
     );
+    await backend.backgroundWork();
     return backend
       .inputsOf("invokeRegisteredFunction")
       .map((input) => input[0]);

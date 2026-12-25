@@ -58,11 +58,18 @@ export async function gatewayJson<T>(
   return (text ? JSON.parse(text) : null) as T;
 }
 
+interface ExtensionTestSession {
+  access_token: string;
+  refresh_token: string;
+  expires_in: number;
+  token_type: string;
+}
+
 export function signInExtensionTestAccount(
   namespace: ExtensionNamespace,
   env: NamespaceEnvironment,
   user: ExtensionTestUser,
-): Promise<{ access_token: string }> {
+): Promise<ExtensionTestSession> {
   return gatewayJson(namespace, "/api/v1/auth/token?grant_type=password", {
     method: "POST",
     headers: {

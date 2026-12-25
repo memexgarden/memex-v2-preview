@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { locks } from "node:worker_threads";
 import { Effect } from "effect";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { CoreBackgroundModules } from "@/features/core/live/background-worker/types";
@@ -96,8 +96,10 @@ it("keeps the note as a draft when a step throws after the save was accepted", a
   const note = buildNote("First text");
   const saved = await globalLogic.saveNoteToPage(note, "page-1", "note-1");
   expect(saved).toBe("note-1");
+  await vi.waitFor(() =>
+    expect(errors).toEqual([expect.stringContaining("We saved it to local")]),
+  );
   expect(await draftIds()).toEqual(["note-1"]);
-  expect(errors).toEqual([expect.stringContaining("We saved it to local")]);
   expect(globalLogic["hasInFlightSourceContentSave"]("page-1")).toBe(false);
 });
 
