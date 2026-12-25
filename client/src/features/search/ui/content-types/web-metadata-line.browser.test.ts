@@ -109,3 +109,58 @@ test("keeps a tag beside its source while the remove button shows", async () => 
   const hovered = (await tag.boundingBox())!;
   expect([hovered.x, hovered.y]).toEqual([atRest.x, atRest.y]);
 }, 60_000);
+
+// The remove button makes a tag 27px wider.
+test.each([
+  { place: "beside", room: 27.5 },
+  { place: "below", room: 26.5 },
+])(
+  "keeps a short tag $place its source when $room px are left",
+  async ({ place, room }) => {
+    const source = "A long name of a source";
+    const page = await openRow({ source, names: ["Tag"] });
+    const tag = page.getByRole("group");
+    const sourceBox = (await page.getByText(source).boundingBox())!;
+    const { width } = (await tag.boundingBox())!;
+    const line = page.getByTestId("list-metadata-tags").locator("..");
+    await line.evaluate(
+      (element, rowWidth) => {
+        element.parentElement!.style.width = `${rowWidth}px`;
+      },
+      sourceBox.width + 12 + width + room,
+    );
+    const atRest = (await tag.boundingBox())!;
+    expect(atRest.x > sourceBox.x + sourceBox.width).toBe(place === "beside");
+
+    await tag.hover();
+    await page.getByRole("button", { name: /^Remove / }).waitFor();
+
+    const hovered = (await tag.boundingBox())!;
+    expect([hovered.x, hovered.y]).toEqual([atRest.x, atRest.y]);
+  },
+  60_000,
+);
+
+test("keeps two tags on one line when only their remove button has no room", async () => {
+  const source = "Source";
+  const page = await openRow({
+    source,
+    names: ["Machine learning", "To read"],
+  });
+  const tags = page.getByRole("group");
+  const line = page.getByTestId("list-metadata-tags").locator("..");
+  const setWidth = (width: number) =>
+    line.evaluate((element, rowWidth) => {
+      element.parentElement!.style.width = `${rowWidth}px`;
+    }, width);
+  await setWidth(900);
+  const sourceBox = (await page.getByText(source).boundingBox())!;
+  const first = (await tags.first().boundingBox())!;
+  const last = (await tags.last().boundingBox())!;
+
+  await setWidth(sourceBox.width + 12 + last.x + last.width - first.x + 5);
+
+  expect((await tags.last().boundingBox())!.y).toBe(
+    (await tags.first().boundingBox())!.y,
+  );
+}, 60_000);

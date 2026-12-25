@@ -163,7 +163,12 @@ export const WebMetadataLine = ({
         <div
           data-testid="list-metadata-tags"
           className={cn(
-            "flex items-center grow basis-48 min-w-0 result-card-header-tags",
+            // Beside the source when all tags fit there or 192px are free.
+            "flex items-center grow basis-48 min-w-0 max-w-max result-card-header-tags",
+            "[&_[data-result-card-tag-pill='true']]:items-center",
+            // Counts the remove button before it shows, so that the tags do
+            // not move below the source while the pointer is on one.
+            "after:w-6.75 after:grow after:basis-0 has-[[aria-label^='Remove_']]:after:hidden",
           )}
         >
           {listMetadataTags}
