@@ -9,7 +9,7 @@ import {
   resolveServiceIdleSleepMinutes,
 } from "./performance.mjs";
 import { resolveDependencyOrder } from "./supervisor.mjs";
-import { STOP_WINDOW_MS } from "./stop-windows.mjs";
+import { systemdStopWindowMs } from "./stop-windows.mjs";
 
 export const DEFAULT_SYSTEMD_UNIT_DIR = "/etc/systemd/system";
 export const DEFAULT_SYSTEMD_ENV_FILE = "/etc/memex/memex.env";
@@ -331,7 +331,7 @@ function renderServiceUnit(
     // A clean idle exit of core must restart it too.
     `Restart=${holdsListenSockets ? "always" : "on-failure"}`,
     `RestartSec=${isCore ? "2s" : "5s"}`,
-    `TimeoutStopSec=${isPostgres ? 120 : STOP_WINDOW_MS.systemd / 1_000}s`,
+    `TimeoutStopSec=${isPostgres ? 120 : systemdStopWindowMs(service) / 1_000}s`,
     ...(isPostgres ? ["KillSignal=SIGINT"] : []),
     ...(isGateway
       ? [
