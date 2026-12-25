@@ -80,11 +80,15 @@ it("keeps the old chunk of a highlight until the new one is stored", async () =>
       searchChunkIds: [searchChunkId],
     }),
   });
-  await search.updateSearchChunkEmbedding({
+  const embedded = await search.writeMissingSearchChunkEmbedding({
     searchChunkId,
+    contentEntityId: firstPage,
+    embedding: "qdrant",
     modelVersion: "test",
+    updatedAt: new Date().toISOString(),
     sourceText: OLD_TEXT,
   });
+  expect(embedded).toBe(true);
   const readPoints = () => searchQdrant!.getExistingPointIds([searchChunkId]);
 
   await expect(
