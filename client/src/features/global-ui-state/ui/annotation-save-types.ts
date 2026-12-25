@@ -55,6 +55,8 @@ export type SaveNoteToPageRequest = {
   pregeneratedId?: AnnotationEntity["id"];
   isUpdate?: boolean;
   options?: SaveNoteToPageOptions;
+  /** The local copy of an edit that waits. It outlives an account change. */
+  draft?: UnsavedAnnotationSaveEntry;
 };
 
 export type SaveNoteToPageResult = AnnotationEntity["id"] | undefined | void;

@@ -7,16 +7,14 @@ import type {
 } from "./annotation-save-types";
 import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { applySavedNoteSource } from "./annotation-save-source";
-import type {
-  AnnotationEntity,
-  TagEntity,
-} from "@app/common/features/page-interactions/types";
-import { getContentEntityReferenceIds } from "@app/common/features/page-interactions/types";
+import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import { extractReferencesFromTiptapJSON as extractReferencesAndTagsFromTiptapJSON } from "@app/common/features/core/utils/content/extract-references-from-tiptap";
-import type { JSONContent } from "@tiptap/core";
 import { failOnThrow } from "../utils/fail-on-throw";
-import { getCachedReferencesForEntity } from "../utils/content-reference-cache";
+import {
+  captureNoteDraft,
+  describeNote,
+  withFullReferences,
+} from "./note-save-draft";
 
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
@@ -63,6 +61,25 @@ export class GlobalUINoteSaveRequestController {
     return this.deps.getState();
   }
 
+  private keepDraftOfPreviousAccount(draft: UnsavedAnnotationSaveEntry) {
+    return this.deps
+      .upsertUnsavedAnnotationSaveEntry(draft, { keepsPageData: true })
+      .pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            this.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "global-ui-state:note-draft-account-change",
+                errorClass: "red",
+              },
+            }),
+          ),
+        ),
+      );
+  }
+
   executeSaveNoteToPageRequest = (
     request: SaveNoteToPageRequest,
   ): Effect.Effect<SaveNoteToPageResult, unknown> => {
@@ -80,23 +97,22 @@ export class GlobalUINoteSaveRequestController {
 
         let optimisticReferenceTargetId = targetContentId;
         let unsavedAnnotationSaveEntry: UnsavedAnnotationSaveEntry | undefined;
+        let draft = request.draft;
         let trackedSourceContentSave = false;
         let sourceSaveTrackingHandedOff = false;
         const outcome = yield* Effect.result(
           Effect.gen({ self: this }, function* () {
             if (!sameAccount())
               return yield* Effect.fail(new AccountChangedError());
-            let existingAnnotationCandidate = pregeneratedId
-              ? this.state.contentEntities[pregeneratedId]
-              : undefined;
-            let existingAnnotation: AnnotationEntity | undefined =
-              existingAnnotationCandidate?.type === "annotation"
-                ? (existingAnnotationCandidate as AnnotationEntity)
-                : undefined;
-            let existingTagsForNote: TagEntity["id"][] = [];
-            if (existingAnnotation && isUpdate) {
-              existingTagsForNote = existingAnnotation.tag_ids ?? [];
-            } else if (!targetContentId) {
+            if (
+              !targetContentId &&
+              !(
+                isUpdate &&
+                pregeneratedId &&
+                this.state.contentEntities[pregeneratedId]?.type ===
+                  "annotation"
+              )
+            ) {
               return yield* Effect.fail(
                 new Error("No target content ID found"),
               );
@@ -107,6 +123,7 @@ export class GlobalUINoteSaveRequestController {
             }
 
             noteId = pregeneratedId;
+            draft = captureNoteDraft(this.deps, request, noteId ?? "");
             if (!noteId) {
               noteId = yield* attempt(() =>
                 this.deps.generateContentId("annotation"),
@@ -115,73 +132,25 @@ export class GlobalUINoteSaveRequestController {
                 return yield* Effect.fail(new AccountChangedError());
             }
 
-            const { referenceContentIds = [], tag_ids = [] } =
-              extractReferencesAndTagsFromTiptapJSON({
-                content: note,
-              });
-            const excludedReferenceIds = new Set(
-              options?.excludedReferenceIds ?? [],
-            );
-            const existingContentReferenceIds =
-              existingAnnotation && isUpdate
-                ? extractReferencesAndTagsFromTiptapJSON({
-                    content: existingAnnotation.content as JSONContent,
-                  }).referenceContentIds
-                : [];
-            const existingReferenceIds =
-              existingAnnotation && isUpdate
-                ? Array.from(
-                    new Set([
-                      ...getContentEntityReferenceIds(
-                        getCachedReferencesForEntity(this.state, noteId)
-                          ?.contentEntityIds,
-                      ),
-                      ...(Array.isArray(
-                        existingAnnotation.reference_content_ids,
-                      )
-                        ? existingAnnotation.reference_content_ids
-                        : []),
-                      ...(existingContentReferenceIds ?? []),
-                    ]),
-                  ).filter(
-                    (referenceId) => !excludedReferenceIds.has(referenceId),
-                  )
-                : [];
-
-            const alltag_ids = [
-              ...new Set([...tag_ids, ...existingTagsForNote]),
-            ];
-
-            const allReferenceIds = Array.from(
-              new Set([...referenceContentIds, ...existingReferenceIds]),
-            ).filter((referenceId) => !excludedReferenceIds.has(referenceId));
-            const newReferenceContentIds = allReferenceIds;
-            const referencedSelectors =
-              this.deps.collectReferencedSelectorsFromReferenceIds({
-                referenceIds: newReferenceContentIds,
-                targetContentId,
-              });
+            const {
+              noteEntity,
+              referenceIds: allReferenceIds,
+              referencedSelectors,
+              tagIds: alltag_ids,
+            } = describeNote(this.deps, request, noteId);
             const newSelectors = referencedSelectors.filter(
               (selector) => selector.unsaved,
             );
             const onboardingSubstepIds = yield* attempt(() =>
               this.deps.resolveOnboardingSubstepIdsForNoteSave({
                 newSelectors,
-                newReferenceContentIds,
+                newReferenceContentIds: allReferenceIds,
                 targetContentId,
               }),
             );
             if (!sameAccount())
               return yield* Effect.fail(new AccountChangedError());
 
-            const noteEntity = this.deps.buildOptimisticNoteEntity({
-              noteId,
-              note,
-              tagIds: alltag_ids,
-              referenceIds: allReferenceIds,
-              existingAnnotation,
-              isPrivate: options?.private,
-            });
             optimisticReferenceTargetId =
               options?.referenceCacheKey ?? targetContentId;
             if (request.isCurrent())
@@ -197,11 +166,12 @@ export class GlobalUINoteSaveRequestController {
               yield* this.deps.buildSourceContentUnsavedReferenceForNoteSave(
                 targetContentId,
               );
-            if (!sameAccount())
-              return yield* Effect.fail(new AccountChangedError());
             const sourceContentUnsavedReferences = sourceContentUnsavedReference
               ? [sourceContentUnsavedReference]
               : [];
+            draft = withFullReferences(draft, sourceContentUnsavedReferences);
+            if (!sameAccount())
+              return yield* Effect.fail(new AccountChangedError());
             const referencedContentUnsavedReferences =
               this.deps.buildReferencedContentUnsavedReferences({
                 referenceIds: allReferenceIds,
@@ -410,6 +380,21 @@ export class GlobalUINoteSaveRequestController {
           if (readOnly) {
             if (request.isCurrent()) this.deps.showReadOnlyDemoAccountOverlay();
             return;
+          }
+          if (unsavedAnnotationSaveEntry == null && !sameAccount() && draft) {
+            const annotationId = noteId ?? request.pregeneratedId;
+            if (annotationId) {
+              yield* this.keepDraftOfPreviousAccount({
+                ...draft,
+                annotationId,
+                noteEntity: {
+                  ...draft.noteEntity,
+                  id: annotationId,
+                  localSaveFailed: true,
+                },
+              });
+              return annotationId;
+            }
           }
           if (unsavedAnnotationSaveEntry != null) {
             const failedNoteEntity = {

@@ -1,5 +1,6 @@
 import { Effect, Result, Semaphore } from "effect";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { captureNoteDraft, withFullReferences } from "./note-save-draft";
 import { ensureLeadingAnnotationSourceReference } from "./annotation-source-reference";
 import type {
   QueuedAnnotationSave,
@@ -34,6 +35,10 @@ type GlobalUIAnnotationSaveQueueControllerDeps = Pick<
   | "applySavedUnsavedReferenceEntities"
   | "beginTabBlocking"
   | "bgModules"
+  | "buildOptimisticNoteEntity"
+  | "buildReferencedContentUnsavedReferences"
+  | "buildSelectorUnsavedReferences"
+  | "collectReferencedSelectorsFromReferenceIds"
   | "endTabBlocking"
   | "ensureValidContext"
   | "executeSaveNoteToPageRequest"
@@ -127,7 +132,7 @@ export class GlobalUIAnnotationSaveQueueController {
 
   private updateBackups(
     entry: UnsavedAnnotationSaveEntry,
-    remove: boolean,
+    { remove = false, keepsPageData = false } = {},
   ): Effect.Effect<void, unknown> {
     return this.backupLock.withPermit(
       Effect.gen({ self: this }, function* () {
@@ -144,10 +149,20 @@ export class GlobalUIAnnotationSaveQueueController {
             item.savedAt > entry.savedAt,
         );
         if (remove && others.length === current.length) return;
+        const earlier = keepsPageData
+          ? current.find(
+              (item) =>
+                item.annotationId === entry.annotationId &&
+                item.noteEntity.user_id === userId,
+            )
+          : undefined;
+        const stored = earlier
+          ? withFullReferences(entry, earlier.unsavedReferences)
+          : entry;
         yield* Effect.tryPromise({
           try: () =>
             this.deps.bgModules.globalUI.setUnsavedAnnotationSaves({
-              entries: remove ? others : [entry, ...others],
+              entries: remove ? others : [stored, ...others],
               change: {
                 userId,
                 annotationId: entry.annotationId,
@@ -161,12 +176,16 @@ export class GlobalUIAnnotationSaveQueueController {
     );
   }
 
-  upsertUnsavedAnnotationSaveEntry(entry: UnsavedAnnotationSaveEntry) {
-    return this.updateBackups(entry, false);
+  /** `keepsPageData` keeps the full references of the earlier draft. */
+  upsertUnsavedAnnotationSaveEntry(
+    entry: UnsavedAnnotationSaveEntry,
+    options?: { keepsPageData: boolean },
+  ) {
+    return this.updateBackups(entry, options);
   }
 
   removeUnsavedAnnotationSaveEntries(entry: UnsavedAnnotationSaveEntry) {
-    return this.updateBackups(entry, true);
+    return this.updateBackups(entry, { remove: true });
   }
 
   private applyUnsavedAnnotationSaveEntryToCache(
@@ -434,11 +453,15 @@ export class GlobalUIAnnotationSaveQueueController {
       pregeneratedId != null &&
       this.activeAnnotationSaveIds.has(this.key(ownerId, pregeneratedId))
     ) {
+      const draft = captureNoteDraft(this.deps, request, pregeneratedId);
       this.deps.applyQueuedAnnotationSaveOptimisticState(
         request,
         pregeneratedId,
       );
-      return this.enqueueLatestAnnotationSave(pregeneratedId, request);
+      return this.enqueueLatestAnnotationSave(pregeneratedId, {
+        ...request,
+        draft,
+      });
     }
 
     return Effect.runPromise(this.runAnnotationSaveRequest(request));
