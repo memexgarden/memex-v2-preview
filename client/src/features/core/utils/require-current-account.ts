@@ -7,7 +7,9 @@ export class AccountChangedError extends Error {
   readonly errorCode = ACCOUNT_CHANGED;
 
   constructor() {
-    super("Your account changed.");
+    super(
+      "Your account changed. Check which account is signed in, then try again.",
+    );
   }
 }
 
@@ -20,7 +22,7 @@ export function isAccountChangedError(error: unknown): boolean {
   );
 }
 
-export function requireCurrentAccountAccessToken(
+function requireCurrentAccountAccessToken(
   session: AuthSessionPayload | null,
 ): string {
   if (!session?.accessToken) throw new AccountChangedError();

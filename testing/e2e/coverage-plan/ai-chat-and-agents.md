@@ -103,7 +103,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 - Starting state: extension installed, signed in, provider connected; real public article open in a tab (not yet saved).
 - Steps: open sidebar, Ask, type "Summarise this page", Send.
 - Acceptance: page reference chip visible in the sent message; answer streams; persisted: page saved through `save-content-entity` (new `content_entities` row for the URL if it was unsaved), thread → page relationship in `content_entities_relationships`, `ai_runtime_executions.input` names that content id.
-- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference), page whose processing is still running (UI shows "preparing reference" state from `prepareProviderRuntimeReferences`, `AgentChatBackgroundLogic`).
+- Cases: unsaved page (gets saved), already saved page (no duplicate entity), YouTube page (transcript reference), page whose processing is still running (UI shows "preparing reference" state from `startProviderRuntimeChat`, `AgentChatBackgroundLogic`).
 - Layer: black-box E2E (extension). Reference resolution exactness (ASK-REF-PROC-01/02/03) → UI Logic integration (option C) when approved.
 - Real data needed: real article URL, real YouTube video with captions; live provider.
 - Blockers: headless extension harness; provider key; YouTube transcript fetch needs network.

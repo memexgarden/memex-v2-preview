@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
 import { ONE_PIXEL_PNG } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { createTestImageSupportBackground } from "@/features/images/logic/test-image-support-background";
@@ -36,6 +37,7 @@ async function setup() {
       errorHandling: { events: errorEvents },
     },
     events,
+    getUserId: () => background.userId,
   };
   const retry = () =>
     Promise.resolve(
@@ -66,6 +68,8 @@ async function setup() {
     ]);
   };
   return {
+    filesOfNextAccount: background.filesOfNextAccount,
+    signInNextAccount: background.signInNextAccount,
     files: background.files,
     savedTypes: background.savedTypes,
     screenshotFile: { name: background.pathOf(IMAGE_ID), ...ONE_PIXEL_PNG },
@@ -142,6 +146,33 @@ describe("retryYoutubeScreenshotEffect", () => {
     await vi.waitFor(() => expect(captured).toHaveLength(1));
     expectOneReport(error);
     expect(await files()).toEqual([]);
+  });
+
+  it("stores nothing for an account that signed in during the capture", async () => {
+    const {
+      expectOneReport,
+      filesOfNextAccount,
+      image,
+      player,
+      retry,
+      signInNextAccount,
+    } = await setup();
+    const started = Promise.withResolvers<void>();
+    const screenshot = Promise.withResolvers<typeof SCREENSHOT>();
+    player.getScreenshot = () => {
+      started.resolve();
+      return screenshot.promise;
+    };
+
+    const retrying = retry();
+    await started.promise;
+    await signInNextAccount();
+    screenshot.resolve(SCREENSHOT);
+    await retrying;
+
+    expect(await filesOfNextAccount()).toEqual([]);
+    expectOneReport(new AccountChangedError());
+    expect(image.state.imageLoadFailed).toBe(true);
   });
 
   it("reports a player call that throws", async () => {

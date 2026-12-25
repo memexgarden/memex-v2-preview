@@ -66,10 +66,8 @@ export function createContentApiWorkflow(
     recordProviderResponses: (work) =>
       Effect.tryPromise({
         try: (signal) =>
-          providerResponseTape.recordProviderResponses(
-            provider.mode,
-            () => runBoundaryEffect(work, { signal }),
-            signal,
+          providerResponseTape.recordProviderResponses(provider.mode, () =>
+            runBoundaryEffect(work, { signal }),
           ),
         catch: (error) => error,
       }),
@@ -79,14 +77,14 @@ export function createContentApiWorkflow(
       getTwitterProfileData: ({ username, userId }) =>
         twitter.getTwitterProfileData({ username, userId }),
       getYoutubeMetadata: ({ userId, youtubeId }) =>
-        getYoutubeLogic().getYoutubeMetadataDataEffect(
+        getYoutubeLogic().getYoutubeMetadataData(
           userId,
           youtubeId,
           {},
           { persistAssets: false },
         ),
       getYoutubeCaptions: ({ userId, youtubeId }) =>
-        getYoutubeLogic().getYoutubeTranscriptDataOnlyEffect({
+        getYoutubeLogic().getYoutubeTranscriptDataOnly({
           youtubeId,
           userId,
         }),

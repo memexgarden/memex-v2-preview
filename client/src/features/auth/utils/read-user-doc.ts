@@ -29,6 +29,8 @@ export function readUserDocEffect(
           )
         : null;
     if (!pageProfile) {
+      // The storage keeps a profile that it read, also of an account that is gone.
+      userStorage.clearUserCache(authUser.uid);
       return yield* cacheRead(() => userStorage.getUser(authUser.uid));
     }
     if (pageProfile.userId !== authUser.uid) {

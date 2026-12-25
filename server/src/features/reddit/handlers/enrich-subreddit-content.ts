@@ -322,25 +322,21 @@ function persistSubredditMedia(params: {
       mediaType: media.type,
     });
     return Effect.gen(function* () {
-      const isStored = yield* attempt(async () =>
-        profileAssets.hasStoredImageAssetPath({
-          deps,
-          assetPath,
-          contentType: "image/webp",
-        }),
-      );
+      const isStored = yield* profileAssets.hasStoredImageAssetPath({
+        deps,
+        assetPath,
+        contentType: "image/webp",
+      });
       if (isStored) return false;
-      yield* attempt(async () =>
-        profileAssets.uploadRemoteProfileImageAssetFromSources({
-          deps,
-          sourceUrls: [
-            media.original_url,
-            media.type === "avatar" ? params.avatarFallbackUrl : undefined,
-          ],
-          assetPath,
-          processing: { format: "webp" },
-        }),
-      );
+      yield* profileAssets.uploadRemoteProfileImageAssetFromSources({
+        deps,
+        sourceUrls: [
+          media.original_url,
+          media.type === "avatar" ? params.avatarFallbackUrl : undefined,
+        ],
+        assetPath,
+        processing: { format: "webp" },
+      });
       return true;
     }).pipe(
       Effect.catch((error) =>

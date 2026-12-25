@@ -83,8 +83,11 @@ export const useSearchComponentInnerCore = ({
     deps: { services, bgModules, globalLogic },
     inputs: logicInputs8,
   });
+  // A signed-out visitor of a shared view cannot set up the server.
   const aiSearchSetupWarning =
-    props.displayContext === "dashboard" && props.sharedSearchScope == null
+    props.hasAuthSession === true &&
+    props.displayContext === "dashboard" &&
+    props.sharedSearchScope == null
       ? state.searchQualityWarning
       : undefined;
   const { logic: aiSearchSetup, state: aiSearchSetupState } = useLogic({

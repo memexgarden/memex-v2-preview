@@ -59,6 +59,7 @@ Object.assign(process.env, {
   MEMEX_ANON_KEY: publishableKey,
   MEMEX_SERVICE_ROLE_KEY: secretKey,
   MEMEX_STORAGE_KEY: secretKey,
+  MEMEX_AUTH_KEY: secretKey,
   MEMEX_AUTH_PUBLIC_KEY: authTokens.publicKey,
   MEMEX_FUNCTIONS_TEST_MODE: "true",
   MEMEX_SOCIAL_PROVIDER_MODE: "disabled",
@@ -72,6 +73,12 @@ const outsideAnswers = new Map<
   string,
   { status: number; contentType: string; bodyBase64: string }
 >();
+/** Requests for these addresses wait until the test sets the answer again. */
+const heldAddresses = new Map<string, PromiseWithResolvers<void>>();
+function releaseAddress(address: string): void {
+  heldAddresses.get(address)?.resolve();
+  heldAddresses.delete(address);
+}
 /** The search index accepts what a save writes to it, and has no reads. */
 const isIndexWrite = ({ pathname }: URL) =>
   /^\/collections\/\w+\/points(\/(payload|delete|vectors|vectors\/delete))?$/.test(
@@ -91,11 +98,12 @@ globalThis.fetch = (input, init) => {
         Response.json({ status: "ok", result: { status: "completed" } }),
       );
     if (answer)
-      return Promise.resolve(
-        new Response(Buffer.from(answer.bodyBase64, "base64"), {
-          status: answer.status,
-          headers: { "content-type": answer.contentType },
-        }),
+      return Promise.resolve(heldAddresses.get(url.href)?.promise).then(
+        () =>
+          new Response(Buffer.from(answer.bodyBase64, "base64"), {
+            status: answer.status,
+            headers: { "content-type": answer.contentType },
+          }),
       );
     return Promise.reject(new Error(`External E2E request: ${url.origin}`));
   }
@@ -270,10 +278,7 @@ async function readAuthAdminUser(
   connection: Awaited<ReturnType<typeof openTestDatabase>>,
   userId: string,
 ): Promise<Response> {
-  if (
-    request.headers.get("x-memex-key") !== secretKey ||
-    request.headers.get("authorization") !== `Bearer ${secretKey}`
-  ) {
+  if (request.headers.get("authorization") !== `Bearer ${secretKey}`) {
     return Response.json(
       { message: "Service authentication required" },
       { status: 401 },
@@ -282,7 +287,10 @@ async function readAuthAdminUser(
   const result = await connection.driver.query(
     `select id, aud, role, email, email_confirmed_at, phone, is_anonymous,
                 raw_app_meta_data as app_metadata, raw_user_meta_data as user_metadata,
-                created_at, updated_at, last_sign_in_at
+                created_at, updated_at, last_sign_in_at,
+                (select coalesce(jsonb_agg(to_jsonb(i) ||
+                          jsonb_build_object('identity_id', i.id)), '[]')
+                   from auth.identities i where i.user_id = users.id) as identities
          from auth.users where id = $1 and deleted_at is null`,
     [userId],
   );
@@ -293,6 +301,7 @@ async function readAuthAdminUser(
 }
 
 const uploadSigning = /^\/storage\/v1(?=\/object\/upload\/sign\/)/;
+const isObjectRead = /^\/storage\/v1\/object\//;
 /** Lite answers `signedUrl` where the storage client reads `url`. */
 async function nameUploadUrl(response: Response): Promise<Response> {
   if (!response.ok) return response;
@@ -303,6 +312,17 @@ async function nameUploadUrl(response: Response): Promise<Response> {
     ...answer,
     url: signedUrl.replace(uploadSigning, ""),
   });
+}
+
+/** Lite leaves out the code that the storage service gives for a missing file. */
+async function nameMissingObject(response: Response): Promise<Response> {
+  const answer = (await response.json()) as { message?: string };
+  return Response.json(
+    answer.message === "Object not found"
+      ? { ...answer, code: "NoSuchKey" }
+      : answer,
+    { status: response.status },
+  );
 }
 
 async function dispatchDataRequest(
@@ -320,6 +340,8 @@ async function dispatchDataRequest(
     const { pathname } = new URL(liteRequest.url);
     if (pathname.startsWith("/auth/"))
       return issueSession(response, connection);
+    if (request.method === "GET" && isObjectRead.test(pathname) && !response.ok)
+      return nameMissingObject(response);
     return request.method === "POST" && uploadSigning.test(pathname)
       ? nameUploadUrl(response)
       : response;
@@ -379,6 +401,7 @@ const server = createServer((request, response) => {
     if (request.method === "POST" && url.pathname === "/__e2e/reset") {
       // A save goes on after its answer and would write to the new database. Its
       // own requests wait for a reset, so the reset starts after them.
+      for (const address of heldAddresses.keys()) releaseAddress(address);
       await Promise.allSettled(activeRequests);
       await functions.waitForBackgroundTasks();
       const reset = resetQueue.then(async () => {
@@ -421,8 +444,11 @@ const server = createServer((request, response) => {
         url,
         maxBodyBytes: config.maxRequestBodyBytes,
       });
-      const { address, ...answer } = await webRequest.json();
-      outsideAnswers.set(new URL(address).href, answer);
+      const { address, isHeld, ...answer } = await webRequest.json();
+      const { href } = new URL(address);
+      releaseAddress(href);
+      if (isHeld) heldAddresses.set(href, Promise.withResolvers());
+      outsideAnswers.set(href, answer);
       response.writeHead(204).end();
       return;
     }

@@ -72,7 +72,6 @@ export class MemexEditorLogic extends Logic<
     isSoftwareKeyboardOpen: () => this.softwareKeyboard?.isOpen() === true,
     confirmEdit: (options) => this.confirmEdit(options),
   });
-  hasInitialized = false;
   private editorWrapper: HTMLDivElement | null = null;
   private softwareKeyboard: ReturnType<
     typeof observeComposerSoftwareKeyboard
@@ -131,8 +130,7 @@ export class MemexEditorLogic extends Logic<
         },
       }),
     );
-    if (!this.hasInitialized && this.currentInputs.events) {
-      this.hasInitialized = true;
+    if (this.currentInputs.events) {
       this.listen(this.currentInputs.events, this.popups.handleSuggestionEvent);
     }
   }

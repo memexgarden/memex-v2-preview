@@ -17,6 +17,7 @@ interface FileDragEvent {
 interface DashboardFileDropInputs {
   events: DashboardInnerProps["events"];
   kindleClippingsTool: DashboardInnerProps["bgModules"]["kindleClippingsTool"];
+  getUserId: () => string | undefined;
   getIsFileDragActive: () => boolean;
   setFileDragActive: (value: boolean) => void;
   uploadDroppedFiles: (files: File[]) => Promise<void>;
@@ -146,15 +147,17 @@ export class DashboardFileDropLogic extends Logic<
 
   private async openKindleClippingsImport(file: File): Promise<void> {
     const signal = this.kindleReadRequest.start();
-    const { kindleClippingsTool, events } = this.currentInputs;
+    const { kindleClippingsTool, events, getUserId } = this.currentInputs;
+    const userId = getUserId();
     const outcome = await runTask({
       name: "openKindleClippingsImport",
       signal,
       deps: this.deps,
       task: () =>
         Effect.gen({ self: this }, function* () {
-          const previousManualImportStartedAt = yield* Effect.tryPromise({
-            try: () => kindleClippingsTool.getLastManualImportStartedAt(),
+          const previousManualImport = yield* Effect.tryPromise({
+            try: async () =>
+              userId ? kindleClippingsTool.getLastManualImport(userId) : null,
             catch: (error) => error,
           });
           const sourceText = yield* Effect.tryPromise({
@@ -166,7 +169,7 @@ export class DashboardFileDropLogic extends Logic<
               fileName: file.name,
               sourceText,
               manualImportStartedAt: Date.now(),
-              previousManualImportStartedAt,
+              previousManualImport,
             },
           });
         }),

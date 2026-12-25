@@ -98,6 +98,10 @@ function readSharedThreadLinks(
               ? error.message
               : "Failed to load shared thread links",
         });
+        reportChatError(ctx, error, {
+          context: "agent-chat-load-shared-thread-links",
+          errorClass: "yellow",
+        });
       }),
     ),
   );

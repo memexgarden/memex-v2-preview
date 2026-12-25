@@ -362,6 +362,9 @@ export const publishFreshSearchSession = Effect.fnUntraced(function* (
             }
           : {}),
       });
+      // An empty list has no later pages. The index can still miss a new page,
+      // so the next search must read it again.
+      if (payload.listComplete && !payload.baseResultIds.length) return;
       listSession = searchSessionStore.put(userId, key, {
         status: "ready",
         payload,

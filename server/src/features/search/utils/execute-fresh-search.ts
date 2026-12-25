@@ -141,7 +141,10 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
     writer &&
     writer.valid() &&
     !searchQualityWarning &&
-    !rerankedPage.qualityDegraded
+    !rerankedPage.qualityDegraded &&
+    // An empty first page has no later pages, and the index can still miss a
+    // new page.
+    (requestedOffset > 0 || basePagedResults.length > 0)
       ? publishRerankedBlock({
           context,
           searchSessionStore,

@@ -45,7 +45,12 @@ async function setup() {
     storage: {} as never,
     services: { logger: { error: logError } as never },
     api: { background: bgModules },
-    initialInputs: { events, now: () => 1, overlayHost: null },
+    initialInputs: {
+      events,
+      now: () => 1,
+      getUserId: () => app.globalLogic.state.user?.id,
+      overlayHost: null,
+    },
   });
   await logic.initialize();
   const pill = document.createElement("span");
@@ -64,6 +69,8 @@ async function setup() {
     logic,
     tag,
     request,
+    signInSecond: () => app.switchTo(app.second),
+    savedOfSecond: () => server.saved(app.second.user.id),
     logError,
     errors,
     pill,
@@ -142,4 +149,22 @@ it("reports a save once that fails after the picker leaves the page", async () =
     ["Memex: Failed to save LinkedIn post with tag", { error }],
   ]);
   expect(pill.textContent).toBe("Add tags");
+}, 30000);
+
+it("does not store the post in an account that the page does not know yet", async () => {
+  const { logic, tag, request, errors, pill, ...app } = await setup();
+  await app.signInSecond();
+  request.release();
+  await logic.selectTag(tag);
+
+  expect(await app.savedOfSecond()).toEqual([]);
+  expect(pill.textContent).toBe("Add tags");
+  expect(errors).toEqual([
+    {
+      type: "showError",
+      errorCategory: "red",
+      message:
+        "Error saving LinkedIn post with tag: Your account changed. Check which account is signed in, then try again.",
+    },
+  ]);
 }, 30000);

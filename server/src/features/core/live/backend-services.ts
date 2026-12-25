@@ -19,7 +19,6 @@ import { InstanceAuthSharingInviteService } from "../../sharing/services/instanc
 import type { AirtableServiceInterface } from "../../airtable/types";
 import { createLazyStripeService } from "./stripe-lazy-proxy";
 import type { RevenueCatServiceInterface } from "../../entitlements/services/types";
-import type { ScraperServiceInterface } from "../../scrapers/types";
 import type { RumbleServiceInterface } from "../../rumble/types";
 import { YoutubeService } from "../../youtube/services/youtube-service";
 import type { SharingInviteServiceInterface } from "../../sharing/services/types";
@@ -33,8 +32,6 @@ import {
   createTiktokService,
   createTwitterService,
   createXOwnKeysRequests,
-  createYoutubeChannelService,
-  createYoutubeTranscriptService,
 } from "./create-social-services";
 import {
   createAssemblyAIService,
@@ -173,7 +170,7 @@ export function createBackendServices(options?: {
     config: socialContentProviderConfig,
     responseTape: providerResponseTape,
   });
-  const acquireSocialContent = socialContentProvider.acquireEffect.bind(
+  const acquireSocialContent = socialContentProvider.acquire.bind(
     socialContentProvider,
   );
   const twitterBotRequestTimeoutMs = getPositiveIntegerEnvValue(
@@ -298,13 +295,7 @@ export function createBackendServices(options?: {
     }),
     social: new SocialService({
       fetchRasterImage: (sourceUrl, options) =>
-        runBoundaryEffect(
-          fetchRemoteRasterImageEffect(
-            safeOutboundRequests,
-            sourceUrl,
-            options,
-          ),
-        ),
+        fetchRemoteRasterImageEffect(safeOutboundRequests, sourceUrl, options),
     }),
     images: createImagesService({
       fetch: globalThis.fetch.bind(globalThis),
@@ -395,11 +386,11 @@ export function createBackendServices(options?: {
     openRouterEmbeddings: createLazyOpenRouterEmbeddings(
       getOpenRouterEmbeddings,
     ),
-    youtubeTranscripts: createYoutubeTranscriptService(socialContentProvider),
-    youtubeChannels: createYoutubeChannelService(socialContentProvider),
+    youtubeTranscripts: socialContentProvider,
+    youtubeChannels: socialContentProvider,
     youtube: new YoutubeService({ fetch: globalThis.fetch.bind(globalThis) }),
     xOwnKeys: createXOwnKeysRequests(),
-    twitter: createTwitterService(socialContentProvider),
+    twitter: createTwitterService(acquireSocialContent),
     facebook: createFacebookService(acquireSocialContent),
     instagram: createInstagramService(acquireSocialContent),
     tiktok: createTiktokService(acquireSocialContent),
@@ -421,10 +412,6 @@ export function createBackendServices(options?: {
           Effect.flatMap((service) => service.getCustomerState(appUserId)),
         ),
     } satisfies RevenueCatServiceInterface,
-    scrapers: {
-      fetchJSON: async <T>(urlToScrape: string) =>
-        socialContentProvider.fetchJSON<T>(urlToScrape),
-    } satisfies ScraperServiceInterface,
     airtable: {
       createOrUpdateUser: (user) =>
         attempt(getAirtable).pipe(

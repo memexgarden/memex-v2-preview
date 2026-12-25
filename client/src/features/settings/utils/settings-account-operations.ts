@@ -4,7 +4,6 @@ import {
   getErrorMessage,
   reportActionFailure,
   request,
-  showToSameAccount,
   type PurchaseRestore,
   type SettingsOperationContext,
 } from "./settings-operation-context";
@@ -57,14 +56,9 @@ function readInstanceAdminAccess(
         bgModules.auth.refreshIdToken(),
       );
       if (signal.aborted) return;
-      const status = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          services.adminUpdate.status({
-            publicOrigin,
-            accessToken,
-            signal: requestSignal,
-          }),
-        catch: (error) => error,
+      const status = yield* services.adminUpdate.status({
+        publicOrigin,
+        accessToken,
       });
       if (signal.aborted) return;
       if (isSameAccount()) setState({ instanceAdminAccess: status != null });
@@ -384,10 +378,21 @@ function runKindleTask<Result>(
     showResult: (result: Result) => void;
   },
 ): Promise<void> {
+  const { globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  const isSameAccount = () => globalLogic.state.user?.id === userId;
   ctx.setState({ kindleManualSyncNotice: null });
   return ctx
     .runSettingsWrite("kindleManualSync", () =>
-      showToSameAccount(ctx, request(run), showResult),
+      request(run).pipe(
+        Effect.map((result) => {
+          if (isSameAccount()) showResult(result);
+        }),
+        // The Kindle import has already reported the failure.
+        Effect.catch((error) =>
+          isSameAccount() ? Effect.fail(error) : Effect.void,
+        ),
+      ),
     )
     .catch((error) => {
       ctx.setState({

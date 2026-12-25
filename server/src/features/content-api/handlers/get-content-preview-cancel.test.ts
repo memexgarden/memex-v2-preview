@@ -9,8 +9,6 @@ import { createEmptyXDeveloperCredentials } from "@app/common/features/core/util
 import {
   createRedditService,
   createTwitterService,
-  createYoutubeChannelService,
-  createYoutubeTranscriptService,
 } from "../../core/live/create-social-services";
 import { providerResponseTape } from "../../core/live/provider-response-tape";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
@@ -53,6 +51,7 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
     config,
     responseTape: providerResponseTape,
   });
+  const acquire = provider.acquire.bind(provider);
   const logger = new MemoryLoggerService();
   const reported: unknown[] = [];
 
@@ -68,15 +67,15 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
         Effect.sync(() => reported.push(error) > 0),
     },
     reddit: createRedditService({
-      acquire: (...input) => provider.acquireEffect(...input),
+      acquire,
       config,
     }),
-    youtubeTranscripts: createYoutubeTranscriptService(provider),
-    youtubeChannels: createYoutubeChannelService(provider),
-    twitter: createTwitterService(provider),
+    youtubeTranscripts: provider,
+    youtubeChannels: provider,
+    twitter: createTwitterService(acquire),
     linkedIn: wrapLinkedInService({
       config: { ...config, mode: "socialcrawl" },
-      acquire: (...input) => provider.acquireEffect(...input),
+      acquire,
       currentProviderMode: providerResponseTape.currentProviderMode,
       direct: new LinkedInService({
         outbound: new SafeOutboundRequestService(

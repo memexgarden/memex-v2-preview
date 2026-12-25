@@ -56,10 +56,9 @@ it("does not show a saved page of an earlier account", async () => {
   const saving = f.logic.saveUnsavedContentEntity({ ...page, url: f.url });
   await f.changeAccount();
   f.save.release();
-  const { id } = (await saving)!;
+  await expect(saving).rejects.toThrow("Your account changed.");
   expect(await f.storedUrls(f.firstUser.id)).toEqual([f.url]);
   expect(await f.storedUrls(f.secondUser.id)).toEqual([]);
-  expect(id).toBe(f.pageId);
   expect(f.page()).toMatchObject({ title: SECOND_TITLE });
 });
 

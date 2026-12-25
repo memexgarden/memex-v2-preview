@@ -123,17 +123,25 @@ const isEmailAlreadyRegisteredError = (error: unknown): boolean => {
   );
 };
 
+/** The text of a database error can hold the email address. The code cannot. */
+const databaseErrorCode = (error: unknown): string => {
+  const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
+  if (typeof code === "string" && /^[A-Z0-9]{5,8}$/.test(code)) return code;
+  return cause ? databaseErrorCode(cause) : "unknown";
+};
+
 const hasEmailAlreadyRegisteredProfile = (
   storage: InitializeUserInput["storage"],
   email: string,
   currentUserId: string,
-): Effect.Effect<boolean> =>
-  attempt(() => storage.user.getUserByEmail(email)).pipe(
-    Effect.map(
-      (existingUser) => !!existingUser && existingUser.id !== currentUserId,
-    ),
-    Effect.orElseSucceed(() => false),
-  );
+): Effect.Effect<boolean, unknown> =>
+  storage.user
+    .getUserByEmail(email)
+    .pipe(
+      Effect.map(
+        (existingUser) => !!existingUser && existingUser.id !== currentUserId,
+      ),
+    );
 
 const wrapError = (err: unknown, context: string): Error => {
   if (err instanceof Error) return err;
@@ -397,8 +405,25 @@ function recoverProfileCreation({
   userId: string;
   createUserError: unknown;
 }): Effect.Effect<boolean, unknown> {
+  const fail = (lookupError?: unknown) => {
+    console.error("Failed during new-user initialization storage setup:", {
+      profileErrorCode: databaseErrorCode(createUserError),
+      ...(lookupError
+        ? { lookupErrorCode: databaseErrorCode(lookupError) }
+        : {}),
+    });
+    return Effect.fail(
+      new Error("Memex could not set up the account. Try again."),
+    );
+  };
+
   return Effect.gen(function* () {
-    if (yield* hasEmailAlreadyRegisteredProfile(storage, email, userId)) {
+    const isEmailTaken = yield* hasEmailAlreadyRegisteredProfile(
+      storage,
+      email,
+      userId,
+    ).pipe(Effect.catch(fail));
+    if (isEmailTaken) {
       return yield* Effect.fail(
         new Error("This email address has already been registered."),
       );
@@ -407,15 +432,10 @@ function recoverProfileCreation({
     if (isEmailAlreadyRegisteredError(createUserError)) {
       const initializedUser = yield* storage.user
         .getUserEffect(userId)
-        .pipe(Effect.orElseSucceed(() => null));
+        .pipe(Effect.catch(fail));
       if (initializedUser) return false;
     }
-
-    console.error(
-      "Failed during new-user initialization storage setup:",
-      createUserError,
-    );
-    return yield* Effect.fail(createUserError);
+    return yield* fail();
   });
 }
 

@@ -70,6 +70,10 @@ async function dropImage() {
       first: await cloud.savedTypes(app.first.user.id),
       second: await cloud.savedTypes(app.second.user.id),
     }),
+    storedFiles: async () => ({
+      first: await cloud.storedFiles(app.first.user.id),
+      second: await cloud.storedFiles(app.second.user.id),
+    }),
     results: () =>
       emitted.filter(
         (type) =>
@@ -108,6 +112,12 @@ it("does not show an image that was uploaded for the previous account", async ()
   await drop.finishUpload();
 
   expect(await drop.savedTypes()).toEqual({ first: ["image"], second: [] });
-  expect(drop.results()).not.toContain("dashboardImageUploadCompleted");
-  expect(drop.results().at(-1)).toBe("dashboardImageUploadCancelled");
+  expect(await drop.storedFiles()).toEqual({
+    first: [expect.objectContaining({ mimeType: "image/png" })],
+    second: [],
+  });
+  expect(drop.results()).toEqual([
+    "dashboardImageUploadStarted",
+    "dashboardImageUploadCancelled",
+  ]);
 }, 30_000);

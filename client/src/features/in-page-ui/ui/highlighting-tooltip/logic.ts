@@ -167,6 +167,7 @@ export class HighlightingTooltipLogic extends Logic<
       return;
     }
     this.isInitialized = true;
+    this.undo.forgetFlushedDeletes();
     this.connectionSignal = this.connectionRequest.start();
 
     registerHighlightingTooltipShortcutConsumer(

@@ -6,6 +6,7 @@ import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabili
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { AdminUpdateService } from "@/features/self-hosting/services/admin-update-service";
+import { attempt } from "@/features/self-hosting/utils/attempt";
 import type { AdminStatus } from "@/features/self-hosting/services/types";
 import { SettingsLogic } from "./logic";
 
@@ -16,7 +17,7 @@ class HeldAdminServer extends AdminUpdateService {
   override status() {
     const answer = Promise.withResolvers<AdminStatus | null>();
     this.asked.push(answer);
-    return answer.promise;
+    return attempt(() => answer.promise);
   }
 }
 
@@ -142,9 +143,10 @@ describe("the check of the instance admin", () => {
   it("closes the access and reports a check that throws", async () => {
     const page = await openSettings();
     await page.finishStart();
-    page.adminServer.status = () => {
-      throw new Error("no fetch");
-    };
+    page.adminServer.status = () =>
+      attempt(() => {
+        throw new Error("no fetch");
+      });
     await page.logic.checkInstanceAdminAccess();
 
     expect(page.logic.state.instanceAdminAccess).toBe(false);

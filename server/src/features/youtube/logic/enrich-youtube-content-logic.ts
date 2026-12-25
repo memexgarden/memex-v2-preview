@@ -229,12 +229,11 @@ export class EnrichYoutubeContentLogic extends Logic<
 
       // The stored transcript is needed to decide what is missing and to
       // write the summary.
-      const existingMetadata = yield* attempt(async () =>
-        deps.youtubeTranscriptWorkflow.hydrateStoredTranscript(
+      const existingMetadata =
+        yield* deps.youtubeTranscriptWorkflow.hydrateStoredTranscript(
           toYoutubeMetadata(row.metadata),
           deps,
-        ),
-      );
+        );
       const run: YoutubeVideoRun = {
         deps,
         payload,
@@ -369,25 +368,25 @@ export class EnrichYoutubeContentLogic extends Logic<
     if (hasYoutubeTranscriptKey(existingMetadata)) {
       return Effect.succeed({ metadata: existingMetadata, updated: false });
     }
-    return attempt(async () =>
-      deps.youtubeTranscriptWorkflow.getCaptions(
+    return deps.youtubeTranscriptWorkflow
+      .getCaptions(
         {
           youtubeId,
           language: "en",
           currentEntity: { ...existingMetadata, id: entityId },
         },
         deps,
-      ),
-    ).pipe(
-      Effect.map((captions) => ({
-        metadata: hasYoutubeTranscriptKey(captions)
-          ? { ...existingMetadata, media: captions.media }
-          : existingMetadata,
-        updated: hasAnyTranscriptSegments(
-          getYoutubePrimaryTranscriptMap(captions),
-        ),
-      })),
-    );
+      )
+      .pipe(
+        Effect.map((captions) => ({
+          metadata: hasYoutubeTranscriptKey(captions)
+            ? { ...existingMetadata, media: captions.media }
+            : existingMetadata,
+          updated: hasAnyTranscriptSegments(
+            getYoutubePrimaryTranscriptMap(captions),
+          ),
+        })),
+      );
   }
 
   private reportStep(
@@ -415,23 +414,23 @@ export class EnrichYoutubeContentLogic extends Logic<
   ): Effect.Effect<CompletedYoutubeVideo, unknown> {
     const { deps, entityId, youtubeId } = run;
     return Effect.gen({ self: this }, function* () {
-      const initialVideoInfo = yield* attempt(async () =>
-        deps.services.youtubeTranscripts.fetchVideoInfo(youtubeId),
-      ).pipe(
-        Effect.catch((error) =>
-          this.reportStep(run, {
-            error,
-            stage: "fetch-video-info",
-            log: (cause) =>
-              deps.services.logger.error(
-                "Failed to fetch YouTube video metadata before channel save",
-                { error: cause },
-              ),
-          }).pipe(Effect.as(undefined)),
-        ),
-      );
-      const metadataData = yield* attempt(async () =>
-        deps.youtubeTranscriptWorkflow.getMetadata(
+      const initialVideoInfo = yield* deps.services.youtubeTranscripts
+        .fetchVideoInfo(youtubeId)
+        .pipe(
+          Effect.catch((error) =>
+            this.reportStep(run, {
+              error,
+              stage: "fetch-video-info",
+              log: (cause) =>
+                deps.services.logger.error(
+                  "Failed to fetch YouTube video metadata before channel save",
+                  { error: cause },
+                ),
+            }).pipe(Effect.as(undefined)),
+          ),
+        );
+      const metadataData = yield* deps.youtubeTranscriptWorkflow
+        .getMetadata(
           deps,
           youtubeId,
           { ...awaitedMetadata, id: entityId },
@@ -439,20 +438,20 @@ export class EnrichYoutubeContentLogic extends Logic<
             ...(initialVideoInfo !== undefined ? { initialVideoInfo } : {}),
             persistAssets: true,
           },
-        ),
-      ).pipe(
-        Effect.catch((error) =>
-          this.reportStep(run, {
-            error,
-            stage: "hydrate-transcript-metadata",
-            log: (cause) =>
-              deps.services.logger.error(
-                "YouTube post-processing could not hydrate metadata/transcript",
-                { error: cause },
-              ),
-          }).pipe(Effect.as<Partial<YoutubeContentEntity>>({})),
-        ),
-      );
+        )
+        .pipe(
+          Effect.catch((error) =>
+            this.reportStep(run, {
+              error,
+              stage: "hydrate-transcript-metadata",
+              log: (cause) =>
+                deps.services.logger.error(
+                  "YouTube post-processing could not hydrate metadata/transcript",
+                  { error: cause },
+                ),
+            }).pipe(Effect.as<Partial<YoutubeContentEntity>>({})),
+          ),
+        );
       const thumbnail = yield* analyzeYoutubeThumbnail({
         deps,
         entityId,

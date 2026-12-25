@@ -16,7 +16,7 @@ export const SharedResourceInvitePage: FC<{
   const location = useLocation();
   const { state } = useLogic({
     LogicClass: SharedResourceInvitePageLogic,
-    deps: {},
+    deps: { errorHandling: context.bgModules.errorHandling },
     inputs: {
       inviteId,
       searchString: location.search,

@@ -94,13 +94,21 @@ describe("AuthBackgroundLogic with a late session answer", TIMEOUT, () => {
     { ...otherSignIns[3], held: "sign-in", isSignedIn: false },
     {
       name: "start of the two-factor protection",
-      start: (t: AuthAccounts) => t.logic.verifyTwoFactorEnrollment("code"),
+      start: (t: AuthAccounts) =>
+        t.logic.verifyTwoFactorEnrollment({
+          userId: t.first.user.id,
+          code: "1",
+        }),
       held: "factor-change",
       isSignedIn: true,
     },
     {
       name: "end of the two-factor protection",
-      start: (t: AuthAccounts) => t.logic.disableTwoFactor(PASSWORD),
+      start: (t: AuthAccounts) =>
+        t.logic.disableTwoFactor({
+          userId: t.first.user.id,
+          password: PASSWORD,
+        }),
       held: "factor-change",
       isSignedIn: true,
     },

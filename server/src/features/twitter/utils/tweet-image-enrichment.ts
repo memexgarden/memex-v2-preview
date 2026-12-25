@@ -4,7 +4,7 @@ import type {
   ImageMediaEntry,
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt } from "../../core/utils/attempt";
 import type { TwitterContentEnrichmentCollaborators } from "./content-enrichment";
 
 export function hasPendingTwitterImageDescriptions(
@@ -129,9 +129,7 @@ export function persistTweetMediaAssets(params: {
       Effect.flatMap((isStored) =>
         isStored
           ? Effect.void
-          : attemptWrite(async () =>
-              deps.twitterWorkflow.uploadTwitterImageAsset({ media: image }),
-            ),
+          : deps.twitterWorkflow.uploadTwitterImageAsset({ media: image }),
       ),
       Effect.as([]),
       Effect.catch((error) =>

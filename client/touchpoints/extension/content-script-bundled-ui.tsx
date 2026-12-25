@@ -27,6 +27,9 @@ export function mountBundledInPageUi(
         SidebarComponent={Sidebar}
         onSidebarReady={context.onSidebarReady}
         standbyTrigger={context.standbyTrigger}
+        onErrorListenerReady={
+          context.services.xVideoSummary?.onErrorListenerReady
+        }
       />
     </UIFrontendAppProvider>,
     getUIFrontendRuntime(context).app,

@@ -27,7 +27,7 @@ import {
   formatUnmatchedHighlightsMessage,
   getNextHeldHighlights,
   hasNewUnmatchedSet,
-  selectUnsavedAnnotations,
+  selectChangedHighlights,
 } from "../utils/kindle-held-highlights";
 import { fetchPayloadForNotebookDom } from "../utils/kindle-notebook-dom-payload";
 import { fetchKindlePayload } from "../utils/kindle-payload-fetch";
@@ -324,7 +324,6 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
         payload: payloadToSave,
         marketplaceDomain,
         userId,
-        lastSyncAt: existingSettings.lastSyncAt ?? null,
         isFullSyncRequested: params.input?.mode === "full",
       });
     });
@@ -349,40 +348,47 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
   }
 
   /**
-   * Saves the highlights that have a book, and then the result of the sync.
-   * While the sync time stays at `lastSyncAt`, a saved highlight is not sent
-   * again, because that would replace the changes that the user made in Memex.
+   * Saves the highlights that have a book, and then the result of the sync. A
+   * highlight that Memex already has is sent again only when it changed on
+   * Amazon, because that replaces the changes that the user made in Memex.
    */
   private saveSyncedHighlights(params: {
     payload: ExtractedKindlePayload;
     marketplaceDomain: string;
     userId: string;
-    lastSyncAt: string | null;
     isFullSyncRequested: boolean;
   }): Effect.Effect<void, unknown> {
-    const { payload, marketplaceDomain, userId, lastSyncAt } = params;
-    const { kindleImportStorage } = this.deps;
+    const { payload, marketplaceDomain, userId } = params;
+    const { kindleImportStorage, storage } = this.deps;
     return Effect.gen({ self: this }, function* () {
       const held = yield* kindleImportStorage.getHeldHighlights(userId);
-      const highlights = yield* fingerprintKindleHighlights(
+      const fingerprints = yield* fingerprintKindleHighlights(
         payload.annotations,
       );
-      const annotations = params.isFullSyncRequested
-        ? payload.annotations
-        : selectUnsavedAnnotations({ highlights, held, lastSyncAt });
-      const unmatched = new Set(
-        yield* this.savePayload({ ...payload, annotations }, userId),
-      );
+      const { matched, unmatched } = yield* this.savePayload({
+        payload,
+        userId,
+        selectHighlights: (highlights) =>
+          params.isFullSyncRequested
+            ? Effect.succeed(highlights)
+            : selectChangedHighlights({
+                highlights,
+                fingerprints,
+                held,
+                readContent: (ids) =>
+                  storage.aiChat.getContentEntitiesByAnyIds(userId, ids),
+              }),
+      });
       const nextHeld = getNextHeldHighlights({
-        highlights,
+        matched,
         unmatched,
+        fingerprints,
         held,
-        lastSyncAt,
       });
       yield* this.saveSyncResult({
         marketplaceDomain,
         userId,
-        unmatchedCount: unmatched.size,
+        unmatchedCount: unmatched.length,
         nextHeld,
         isNewSet: hasNewUnmatchedSet(held, nextHeld),
       });
@@ -404,9 +410,7 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
     const { kindleImportStorage } = this.deps;
     const isComplete = unmatchedCount === 0;
     return Effect.gen({ self: this }, function* () {
-      if (!isComplete) {
-        yield* kindleImportStorage.setHeldHighlights(userId, params.nextHeld);
-      }
+      yield* kindleImportStorage.setHeldHighlights(userId, params.nextHeld);
       let isUserSync: boolean;
       do {
         ({ isUserSync } = this);
@@ -423,22 +427,17 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
           },
           userId,
         );
-        if (isComplete) return;
         // A user who joined during the save also gets the message.
       } while (isUserSync !== this.isUserSync);
     });
   }
 
-  /** Gives the highlights that no saved book matches. */
-  private savePayload(payload: ExtractedKindlePayload, userId: string) {
+  private savePayload(params: Parameters<typeof saveKindlePayload>[1]) {
     const { auth, cloudFunctions, logger } = this.deps.services;
     return Effect.gen(function* () {
       for (let attempt = 1; ; attempt += 1) {
         const saved = yield* Effect.result(
-          saveKindlePayload(
-            { auth, cloudFunctions, logger },
-            { payload, userId },
-          ),
+          saveKindlePayload({ auth, cloudFunctions, logger }, params),
         );
         if (Result.isSuccess(saved)) return saved.success;
         const error = saved.failure;

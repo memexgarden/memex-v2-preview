@@ -400,22 +400,21 @@ export class FacebookLogic extends Logic<
 
     const assetPath = getFacebookAvatarAssetPath(authorId);
     return Effect.gen(function* () {
-      const isStored = yield* attempt(async () =>
-        profileAssets.hasStoredImageAssetPath({ deps, assetPath }),
-      );
+      const isStored = yield* profileAssets.hasStoredImageAssetPath({
+        deps,
+        assetPath,
+      });
       if (isStored) return { uploaded: false };
-      yield* attempt(async () =>
-        profileAssets.uploadRemoteProfileImageAssetFromSources({
-          deps,
-          sourceUrls: [
-            handle
-              ? profileAssets.buildUnavatarUrl({ network: "facebook", handle })
-              : undefined,
-            sourceUrl,
-          ],
-          assetPath,
-        }),
-      );
+      yield* profileAssets.uploadRemoteProfileImageAssetFromSources({
+        deps,
+        sourceUrls: [
+          handle
+            ? profileAssets.buildUnavatarUrl({ network: "facebook", handle })
+            : undefined,
+          sourceUrl,
+        ],
+        assetPath,
+      });
       return { uploaded: true };
     }).pipe(
       Effect.catch((error) =>

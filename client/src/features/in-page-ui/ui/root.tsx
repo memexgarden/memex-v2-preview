@@ -23,9 +23,11 @@ import {
   subscribeToSystemUIThemeChange,
 } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { useIsMobile } from "@/features/core/ui/coss/use-media-query";
 import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import { ErrorBox } from "./error-box";
 import { HighlightingTooltip } from "./highlighting-tooltip";
+import { IN_PAGE_BOTTOM_BAR_INSET } from "./phone-shell/types";
 import { SaveNotification } from "./save-notification";
 import type { Props as SidebarProps } from "./sidebar";
 
@@ -63,6 +65,8 @@ export interface Props extends Omit<CSContextType, "globalState"> {
   onSidebarReady?: () => void;
   /** The corner button that shows until the button of the sidebar does. */
   standbyTrigger?: StandbyTriggerHandoff;
+  /** The signal aborts when the page shows no more errors. */
+  onErrorListenerReady?: (signal: AbortSignal) => void;
   renderLinkedInPostTagPickerBridge?: LinkedInPostTagPickerBridgeComponent;
   /**
    * The sidebar (`./sidebar`). The caller passes it, so a runtime can load
@@ -209,6 +213,11 @@ export const InPageUiRoot = (props: Props) => {
     )?.config.shortcut;
   const LinkedInPostTagPickerBridge = props.renderLinkedInPostTagPickerBridge;
   const isViewerFrame = props.renderMode === "viewer-frame";
+  const isMobile = useIsMobile();
+  // The frame knows its own width, not whether the reader draws its bottom bar.
+  // The width that moves messages to the bottom also leaves room for that bar.
+  const hasBottomBar =
+    props.renderMode === "mobile-browser" || (isViewerFrame && isMobile);
   const shouldRenderYoutubeInjection =
     currentContentEntityType === "youtube" ||
     currentContentEntityType === "youtubeShorts" ||
@@ -353,11 +362,15 @@ export const InPageUiRoot = (props: Props) => {
                 portalContainer={state.portalRoot ?? undefined}
                 // The sidebar and ribbon sit at the right edge.
                 desktopPosition={"bottom-left"}
+                // The save notification and the note editor sit at the top.
+                mobilePosition={"bottom-center"}
+                bottomInset={
+                  hasBottomBar ? IN_PAGE_BOTTOM_BAR_INSET : undefined
+                }
+                isAboveOverlays
               >
                 <ErrorBox
-                  onListening={
-                    props.services.xVideoSummary?.onErrorListenerReady
-                  }
+                  onListening={props.onErrorListenerReady}
                   onOpenHelpDesk={
                     mobilePageHelper
                       ? () => mobilePageHelper.openSidebar("menu")

@@ -48,14 +48,16 @@ async function setUp(modelVersions: Array<string | null>) {
     },
   } as unknown as IndexingContext["deps"];
   const contentRow = { id: THREAD, type: "chatThread", messages };
-  const specs = await buildCanonicalChunkSpecsForIndexing({
-    deps,
-    contentEntityId: THREAD,
-    contentType: "chatThread",
-    externalId: null,
-    row: contentRow,
-    userId: "user-1",
-  });
+  const specs = await Effect.runPromise(
+    buildCanonicalChunkSpecsForIndexing({
+      deps,
+      contentEntityId: THREAD,
+      contentType: "chatThread",
+      externalId: null,
+      row: contentRow,
+      userId: "user-1",
+    }),
+  );
   const stored = specs.map((spec, index) => ({
     id: spec.searchChunkId!,
     chunk_type: spec.selectorType,

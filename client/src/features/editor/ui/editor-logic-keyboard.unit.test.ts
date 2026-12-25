@@ -514,4 +514,23 @@ describe("MemexEditorLogic focus", () => {
     const editor = await mount();
     expect(document.activeElement).toBe(editor.view.dom);
   });
+
+  it("opens the tag popup again after a restart", async () => {
+    const { events, logic, mount } = setupEditor();
+    await mount();
+    await logic.cleanup();
+    await logic.initialize();
+
+    await events.emit({
+      type: "tagPickerStart",
+      editorInstanceId: EDITOR_ID,
+      query: "read",
+      position: { x: 10, y: 20 },
+    });
+
+    expect(logic.state.tagPickerState).toMatchObject({
+      isActive: true,
+      query: "read",
+    });
+  });
 });

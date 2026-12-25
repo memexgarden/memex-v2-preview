@@ -14,11 +14,11 @@ import type {
 } from "./pdf-renderer-types";
 import { getMemexPdfSelectorTarget } from "./embedpdf-selector-ids";
 import { isEmbedPdfReferenceableSelector } from "./embedpdf-selector-save";
-import { submitSelectorWrite } from "./embedpdf-selector-write-order";
 import {
   isLoggedDefect,
-  reportPdfViewerError,
-} from "./pdf-viewer-error-report";
+  submitSelectorWrite,
+} from "@/features/core/utils/selector-write-order";
+import { reportPdfViewerError } from "./pdf-viewer-error-report";
 
 type PdfSelectorDeletionContext = {
   globalState: {
@@ -173,6 +173,7 @@ export function deleteSelectorOfDeletedEmbedPdfAnnotation(params: {
           try: () =>
             context.bgModules.pageInteractions.deleteSelector({
               selectorContentId: selectorId,
+              expectedUserId: userId,
             }),
           catch: (error) => error,
         }),

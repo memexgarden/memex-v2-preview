@@ -290,6 +290,26 @@ it("does not record a second visit when the session of a shared link loads", asy
   expect(shared.calls).toHaveLength(1);
 }, 30_000);
 
+it.each([{ closed: false }, { closed: true }])(
+  "reports a link that cannot be resolved only while the route is open, route closed: $closed",
+  async ({ closed }) => {
+    const { open, shared, capturedErrors } = await setupReader();
+    const { logic } = await open({
+      targetContentId: crypto.randomUUID(),
+      targetInviteToken: "token-1",
+    });
+    const visit = await shared.next();
+    if (closed) await logic.cleanup();
+    visit.reply.reject(new Error("offline"));
+    if (!closed) await expect.poll(() => logic.state.resolution).not.toBeNull();
+    await settle();
+    expect(capturedErrors).toMatchObject(
+      closed ? [] : [{ options: { context: "Resolve reader link" } }],
+    );
+  },
+  30_000,
+);
+
 it("reports a failed import once after the route closes", async () => {
   const { open, opened, saves, capturedErrors, publishPage } =
     await setupReader();

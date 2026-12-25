@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { SettingsLogic } from "./logic";
 
 const connectUrl = "https://x.example/authorize";
@@ -21,7 +22,9 @@ async function openSettings() {
   const linkRequested = Promise.withResolvers<string | undefined>();
   const linkReply = Promise.withResolvers<string>();
   // The database client of the test has no session for the auth server.
+  let sessionUserId = first.user.id;
   app.services.auth.linkOAuthIdentity = async (_provider, options) => {
+    if (options.userId !== sessionUserId) throw new AccountChangedError();
     linkRequested.resolve(options?.redirectTo);
     const url = await linkReply.promise;
     if (options?.skipBrowserRedirect) return { url };
@@ -70,6 +73,10 @@ async function openSettings() {
     failures,
     linkRequested: linkRequested.promise,
     linkReply,
+    /** Another tab signed in, and this page did not hear of it yet. */
+    signInSecondElsewhere: () => {
+      sessionUserId = app.second.user.id;
+    },
     signInSecond: async () => {
       await app.switchTo(app.second);
       globalLogic.acceptAuthenticatedUser(app.secondUser);
@@ -127,6 +134,18 @@ it("stays on the current page when the settings close before X answers", async (
   await Promise.all([connect, closed]);
 
   expect(page.visited).toEqual([]);
+}, 30000);
+
+it("says that the account changed when another tab signed in before the connect", async () => {
+  const page = await openSettings();
+  page.signInSecondElsewhere();
+
+  await page.logic.connectXSync();
+
+  expect(page.visited).toEqual([]);
+  expect(page.logic.state.xSyncError).toBe(
+    "Your account changed. Check which account is signed in, then try again.",
+  );
 }, 30000);
 
 it("does not connect X for the next account", async () => {
