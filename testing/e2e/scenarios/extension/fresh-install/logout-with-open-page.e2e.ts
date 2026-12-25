@@ -82,5 +82,6 @@ test("after a logout in a narrow window the Tab key finds no button of the sideb
     .toEqual({});
   await expect(sidebar.noteEditor).toHaveCount(0);
   await expect(browser).toHaveURL(PAGE_URL);
-  expect(await new ExtensionHostPageObject(browser).tabStopsInMemex()).toBe(0);
+  const host = new ExtensionHostPageObject(browser);
+  expect(await host.tabStopsInMemex()).toEqual([]);
 });

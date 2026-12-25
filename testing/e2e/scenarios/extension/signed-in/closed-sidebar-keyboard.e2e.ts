@@ -6,27 +6,27 @@ import { ExtensionSidebarPageObject } from "../../../page-objects/extension-side
 const PAGE_URL =
   "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/208";
 
-for (const size of [
-  { width: 390, height: 844 },
-  { width: 1280, height: 720 },
+for (const { width, height, closedStops } of [
+  { width: 390, height: 844, closedStops: [] },
+  { width: 1280, height: 720, closedStops: ["Open Memex actions"] },
 ])
-  test(`the Tab key reaches the sidebar's buttons only while it is open at ${size.width} px`, async ({
+  test(`the Tab key reaches the sidebar's buttons only while it is open at ${width} px`, async ({
     browser,
     extension,
     signedInExtension,
   }) => {
     expect(signedInExtension.id).toBeTruthy();
     await extension.openWebsite(browser, PAGE_URL);
-    await browser.setViewport(size);
+    await browser.setViewport({ width, height });
     const host = new ExtensionHostPageObject(browser);
     const sidebar = new ExtensionSidebarPageObject(extension.inPage(browser));
-    // A wide window has the corner button, which keeps its place.
-    const stopsBefore = await host.tabStopsInMemex();
+    // Only a wide window has the corner button.
+    await expect.poll(() => host.tabStopsInMemex()).toEqual(closedStops);
 
     await browser.keyboard.press("Alt+n");
     await expect(sidebar.noteEditor).toBeVisible();
-    expect(await host.tabStopsInMemex()).toBeGreaterThan(stopsBefore);
+    expect(await host.tabStopsInMemex()).toContain("Close sidebar");
 
     await sidebar.closeSidebar.tap();
-    await expect.poll(() => host.tabStopsInMemex()).toBe(stopsBefore);
+    await expect.poll(() => host.tabStopsInMemex()).toEqual(closedStops);
   });

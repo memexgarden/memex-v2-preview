@@ -8,7 +8,6 @@ const ORIGIN = "https://sidebar.test";
 let browser: Browser;
 let script: string;
 
-// The real frame of the sidebar between two buttons of a page.
 const PAGE = `
   import { createElement as h } from "react";
   import { createRoot } from "react-dom/client";

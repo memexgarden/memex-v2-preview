@@ -176,21 +176,23 @@ export class ExtensionHostPageObject {
   }
 
   /**
-   * Presses Tab nine times from the last link of the website, which the
-   * extension's in-page UI follows, and counts the presses that end in it.
+   * Presses Tab nine times from the last link in the footer of the website,
+   * which the extension's in-page UI follows, and names the controls in it
+   * that took the focus.
    */
-  async tabStopsInMemex(): Promise<number> {
-    await this.browser.evaluate(() => {
-      const links = [...document.querySelectorAll<HTMLElement>("a[href]")];
-      links.findLast((link) => link.offsetParent)?.focus();
-      return null;
-    });
-    let stops = 0;
+  async tabStopsInMemex(): Promise<string[]> {
+    const footer = this.browser.locator("body").getByRole("contentinfo");
+    await footer.getByRole("link").last().focus();
+    const stops: string[] = [];
     for (let press = 0; press < 9; press++) {
       await this.browser.keyboard.press("Tab");
-      stops += await this.browser.evaluate(() =>
-        document.activeElement?.id === "memex-in-page-ui-host" ? 1 : 0,
-      );
+      const name = await this.browser.evaluate(() => {
+        const host = document.activeElement;
+        if (host?.id !== "memex-in-page-ui-host") return null;
+        const control = host.shadowRoot?.activeElement;
+        return control?.ariaLabel ?? control?.textContent ?? "";
+      });
+      if (name !== null) stops.push(name);
     }
     return stops;
   }
