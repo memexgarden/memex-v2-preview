@@ -170,6 +170,8 @@
     "scripts/check-migrations.ts",
     "scripts/check-migrations.test.ts",
     "scripts/check-react-compiler.ts",
+    "scripts/check-react-compiler-worker.ts",
+    "scripts/check-react-compiler.test.ts",
     "scripts/*file-size*",
     "scripts/check-ready-push.ts",
     "scripts/check-ready-push.test.ts",

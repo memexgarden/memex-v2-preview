@@ -8,72 +8,29 @@
 // each skipped function that `baselines/react-compiler.json` does not list.
 // `--update` writes the baseline again.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
+import {
+  createFileAnalyzer,
+  type SkippedFunction,
+  type WorkerSummary,
+} from "./check-react-compiler-worker.ts";
 
-interface Location {
-  start: { line: number; column: number };
-}
-
-interface CompilerEvent {
-  kind: string;
-  fnLoc?: Location | null;
-  fnName?: string | null;
-  reason?: string;
-  loc?: Location | null;
-  detail?: {
-    reason?: string;
-    loc?: Location | null;
-    options?: {
-      reason?: string;
-      loc?: Location | null;
-      details?: { loc?: Location | null }[];
-    };
-  };
-}
-
-interface FunctionPath {
-  node: {
-    id?: { name?: string } | null;
-    key?: { name?: string; value?: string } | null;
-    loc?: Location | null;
-    body: { loc?: Location | null };
-  };
-  parentPath: FunctionPath | null;
-  isVariableDeclarator(): boolean;
-  isExportDefaultDeclaration(): boolean;
-  isAssignmentExpression(): boolean;
-  isObjectProperty(): boolean;
-  isClassProperty(): boolean;
-  isCallExpression(): boolean;
-  isTSAsExpression(): boolean;
-  get(key: string): { toString(): string };
-}
-
-interface Babel {
-  transformSync(code: string, options: object): unknown;
-}
-
-const root = fileURLToPath(new URL("..", import.meta.url));
-const BASELINE = path.join(root, "scripts/baselines/react-compiler.json");
+const defaultRoot = fileURLToPath(new URL("..", import.meta.url));
+const workerUrl = new URL("./check-react-compiler-worker.ts", import.meta.url);
 const SOURCE_ROOTS = ["client/src", "common/src"];
-// The code filter of `reactCompilerPreset` in @vitejs/plugin-react: the
-// build compiles only a file that matches it.
-const CODE_FILTER = /forwardRef|memo|\b(?:[A-Z]|use[A-Z0-9])/;
+const WORKER_THRESHOLD = 16;
 
-// The packages that the frontend build loads: Babel from
-// @rolldown/plugin-babel, and the compiler from @vitejs/plugin-react.
-const frontendRequire = createRequire(path.join(root, "client/package.json"));
-const babel = createRequire(frontendRequire.resolve("@rolldown/plugin-babel"))(
-  "@babel/core",
-) as Babel;
-const compilerPlugin = createRequire(
-  frontendRequire.resolve("@vitejs/plugin-react"),
-).resolve("babel-plugin-react-compiler");
+export interface ReactCompilerAnalysis {
+  compiled: number;
+  skipped: Map<string, number | null>;
+  failures: string[];
+}
 
-function sourceFiles(): string[] {
+function sourceFiles(root: string): string[] {
   return execFileSync(
     "git",
     [
@@ -99,247 +56,209 @@ function sourceFiles(): string[] {
     .toSorted();
 }
 
-const locationKey = (location: Location | null | undefined) =>
-  location ? `${location.start.line}:${location.start.column}` : null;
-
-function nameOfFunction(functionPath: FunctionPath): string {
-  const { node } = functionPath;
-  if (node.id?.name) {
-    return node.id.name;
-  }
-  if (node.key) {
-    return node.key.name ?? node.key.value ?? "anonymous";
-  }
-  let current = functionPath;
-  while (current.parentPath) {
-    const parent = current.parentPath;
-    if (parent.isVariableDeclarator()) {
-      return (
-        (parent.node as { id?: { name?: string } }).id?.name ?? "anonymous"
+export function resolveWorkerCount(
+  fileCount: number,
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = env.REACT_COMPILER_WORKERS?.trim();
+  let requested: number;
+  if (raw) {
+    const parsed = Number.parseInt(raw, 10);
+    if (!Number.isInteger(parsed) || parsed < 1 || String(parsed) !== raw) {
+      throw new Error(
+        `REACT_COMPILER_WORKERS must be a positive integer, got "${raw}".`,
       );
     }
-    if (parent.isExportDefaultDeclaration()) {
-      return "default";
-    }
-    if (parent.isAssignmentExpression()) {
-      return parent.get("left").toString();
-    }
-    if (parent.isObjectProperty() || parent.isClassProperty()) {
-      const { key } = parent.node as {
-        key?: { name?: string; value?: string };
-      };
-      return key?.name ?? key?.value ?? "anonymous";
-    }
-    if (!parent.isCallExpression() && !parent.isTSAsExpression()) {
-      break;
-    }
-    current = parent;
+    requested = parsed;
+  } else {
+    const cores = availableParallelism();
+    requested = env.CI === "true" ? cores : Math.min(cores, 4);
   }
-  return "anonymous";
+  if (fileCount <= WORKER_THRESHOLD) {
+    return 1;
+  }
+  return Math.max(1, Math.min(requested, fileCount));
 }
 
-// Babel runs `pre` before the visitors, so the names come from the source
-// before the compiler changes it.
-const collectNames = (names: Map<string | null, string>) => () => ({
-  pre(file: { path: { traverse(visitors: object): void } }) {
-    file.path.traverse({
-      Function(functionPath: FunctionPath) {
-        const name = nameOfFunction(functionPath);
-        names.set(locationKey(functionPath.node.loc), name);
-        names.set(locationKey(functionPath.node.body.loc), name);
-      },
-    });
-  },
-});
-
-function reasonOf(event: CompilerEvent): string {
-  if (event.kind === "CompileSkip") {
-    // The compiler 1.0.0 prints the directive node as `[object Object]`.
-    return (event.reason ?? "Skipped").replace(
-      "'[object Object]' directive",
-      "an opt-out directive such as 'use no memo'",
-    );
+function analyzeInProcess(
+  root: string,
+  files: readonly string[],
+): ReactCompilerAnalysis {
+  const analyze = createFileAnalyzer(root);
+  let compiled = 0;
+  const skipped = new Map<string, number | null>();
+  const failures: string[] = [];
+  for (const file of files) {
+    try {
+      const result = analyze(file);
+      compiled += result.compiled;
+      for (const { key, stopLine } of result.skipped) {
+        skipped.set(key, stopLine);
+      }
+    } catch (error) {
+      failures.push(`${file}: ${String(error).split("\n")[0]}`);
+    }
   }
-  if (event.kind === "PipelineError") {
-    return "Pipeline error";
-  }
-  const { detail } = event;
-  return String(detail?.reason ?? detail?.options?.reason ?? event.kind)
-    .replaceAll(/\s+/g, " ")
-    .trim();
+  return { compiled, skipped, failures };
 }
 
-function stopLineOf(event: CompilerEvent): number | null {
-  const { detail } = event;
-  const location =
-    event.loc ??
-    detail?.loc ??
-    detail?.options?.loc ??
-    detail?.options?.details?.find((item) => item.loc)?.loc;
-  return location?.start.line ?? event.fnLoc?.start.line ?? null;
-}
-
-const RESULT_KINDS = new Set([
-  "CompileSuccess",
-  "CompileError",
-  "PipelineError",
-  "CompileSkip",
-]);
-
-function analyze(file: string) {
-  const filename = path.join(root, file);
-  const code = readFileSync(filename, "utf8");
-  if (!CODE_FILTER.test(code)) {
-    return { compiled: 0, skipped: [] };
-  }
-  const events: CompilerEvent[] = [];
-  const names = new Map<string | null, string>();
-  babel.transformSync(code, {
-    filename,
-    babelrc: false,
-    configFile: false,
-    code: false,
-    ast: false,
-    parserOpts: {
-      sourceType: "module",
-      plugins: file.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
-    },
-    plugins: [collectNames(names)],
-    presets: [
-      () => ({
-        plugins: [
-          [
-            compilerPlugin,
-            {
-              logger: {
-                logEvent: (_filename: string, event: CompilerEvent) =>
-                  events.push(event),
-              },
-            },
-          ],
-        ],
-      }),
-    ],
+async function analyzeWithWorkers(
+  root: string,
+  files: readonly string[],
+  workerCount: number,
+): Promise<ReactCompilerAnalysis> {
+  const cursor = new Int32Array(new SharedArrayBuffer(4));
+  const batchSize = Math.max(
+    1,
+    Math.min(8, Math.ceil(files.length / (workerCount * 4))),
+  );
+  const workers: Worker[] = [];
+  const summaries = await Promise.all(
+    Array.from({ length: workerCount }, () => {
+      const worker = new Worker(workerUrl, {
+        workerData: {
+          reactCompilerWorker: true,
+          root,
+          files,
+          cursor,
+          batchSize,
+        },
+      });
+      workers.push(worker);
+      return new Promise<WorkerSummary>((resolveWorker, rejectWorker) => {
+        let summary: WorkerSummary | null = null;
+        worker.on("message", (message: WorkerSummary) => {
+          summary = message;
+        });
+        worker.on("error", rejectWorker);
+        worker.on("exit", (code) => {
+          if (code !== 0) {
+            rejectWorker(
+              new Error(`React Compiler worker exited with code ${code}`),
+            );
+            return;
+          }
+          if (!summary) {
+            rejectWorker(
+              new Error("React Compiler worker exited without a result"),
+            );
+            return;
+          }
+          resolveWorker(summary);
+        });
+      });
+    }),
+  ).catch(async (error: unknown) => {
+    await Promise.allSettled(workers.map((worker) => worker.terminate()));
+    throw error;
   });
 
-  // The compiler logs one CompileError for each problem in a function. The
-  // first is the reason that it stopped. An event without `fnLoc` comes from
-  // a check that does not stop the compilation.
-  const functions = new Map<
-    string,
-    {
-      kind: string;
-      line: number;
-      column: number;
-      name: string;
-      reason: string;
-      stopLine: number | null;
-    }
-  >();
-  for (const event of events) {
-    const key = locationKey(event.fnLoc);
-    if (
-      !key ||
-      !event.fnLoc ||
-      functions.has(key) ||
-      !RESULT_KINDS.has(event.kind)
-    ) {
-      continue;
-    }
-    functions.set(key, {
-      kind: event.kind,
-      line: event.fnLoc.start.line,
-      column: event.fnLoc.start.column,
-      name: names.get(key) ?? event.fnName ?? "anonymous",
-      reason: reasonOf(event),
-      stopLine: stopLineOf(event),
-    });
-  }
-
-  // A file can have two functions with the same name. Number them in source
-  // order, so that the key does not depend on line numbers.
-  const counts = new Map<string, number>();
   let compiled = 0;
-  const skipped: { key: string; stopLine: number | null }[] = [];
-  for (const result of [...functions.values()].toSorted(
-    (a, b) => a.line - b.line || a.column - b.column,
-  )) {
-    const count = (counts.get(result.name) ?? 0) + 1;
-    counts.set(result.name, count);
-    if (result.kind === "CompileSuccess") {
-      compiled += 1;
-      continue;
-    }
-    const name = count === 1 ? result.name : `${result.name}#${count}`;
-    skipped.push({
-      key: `${file} › ${name} — ${result.reason}`,
-      stopLine: result.stopLine,
-    });
+  const skippedEntries: {
+    index: number;
+    order: number;
+    entry: SkippedFunction;
+  }[] = [];
+  const failureEntries: { index: number; message: string }[] = [];
+  for (const summary of summaries) {
+    compiled += summary.compiled;
+    skippedEntries.push(...summary.skipped);
+    failureEntries.push(...summary.failures);
   }
-  return { compiled, skipped };
+  skippedEntries.sort((a, b) => a.index - b.index || a.order - b.order);
+  const skipped = new Map<string, number | null>();
+  for (const { entry } of skippedEntries) {
+    skipped.set(entry.key, entry.stopLine);
+  }
+  failureEntries.sort((a, b) => a.index - b.index);
+  const failures = failureEntries.map(({ message }) => message);
+  return { compiled, skipped, failures };
 }
 
-const started = Date.now();
-const files = sourceFiles();
-let compiled = 0;
-const skipped = new Map<string, number | null>();
-const failures: string[] = [];
-for (const file of files) {
+export async function analyzeFiles({
+  root,
+  files,
+  workerCount,
+}: {
+  root: string;
+  files: readonly string[];
+  workerCount: number;
+}): Promise<ReactCompilerAnalysis> {
+  return workerCount > 1
+    ? await analyzeWithWorkers(root, files, workerCount)
+    : analyzeInProcess(root, files);
+}
+
+async function main(): Promise<void> {
+  const started = Date.now();
+  const root = defaultRoot;
+  const baselinePath = path.join(root, "scripts/baselines/react-compiler.json");
+  const files = sourceFiles(root);
+  let workerCount: number;
   try {
-    const result = analyze(file);
-    compiled += result.compiled;
-    for (const { key, stopLine } of result.skipped) {
-      skipped.set(key, stopLine);
-    }
+    workerCount = resolveWorkerCount(files.length);
   } catch (error) {
-    failures.push(`${file}: ${String(error).split("\n")[0]}`);
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  const { compiled, skipped, failures } = await analyzeFiles({
+    root,
+    files,
+    workerCount,
+  });
+  if (failures.length > 0) {
+    console.error(
+      ["Babel could not transform these files:", ...failures].join("\n  "),
+    );
+    process.exit(1);
+  }
+
+  const current = [...skipped.keys()].toSorted();
+  const baseline = new Set<string>(
+    existsSync(baselinePath)
+      ? (JSON.parse(readFileSync(baselinePath, "utf8")) as string[])
+      : [],
+  );
+  const added = current.filter((key) => !baseline.has(key));
+  const fixed = [...baseline].filter((key) => !skipped.has(key)).toSorted();
+  const seconds = ((Date.now() - started) / 1000).toFixed(1);
+  console.log(
+    `React Compiler: ${files.length} files, ${compiled} functions compiled, ${current.length} skipped, ${added.length} new, ${fixed.length} fixed (${seconds} s)`,
+  );
+
+  if (process.argv.includes("--update")) {
+    writeFileSync(baselinePath, `${JSON.stringify(current, null, 2)}\n`);
+    console.log(`Wrote ${path.relative(root, baselinePath)}`);
+    process.exit(0);
+  }
+  if (fixed.length > 0) {
+    console.log(
+      [
+        `\nThe compiler now compiles ${fixed.length} function(s) of the baseline. Remove them from the baseline with \`pnpm run check:react-compiler --update\`:`,
+        ...fixed,
+      ].join("\n  "),
+    );
+  }
+  if (added.length > 0) {
+    console.error(
+      [
+        `\nReact Compiler skips ${added.length} function(s) that the baseline does not list. Each one loses its memoization:`,
+        ...added.map(
+          (key) =>
+            `${key} (the compiler stopped at line ${skipped.get(key) ?? "?"})`,
+        ),
+      ].join("\n  "),
+    );
+    console.error(
+      "\nChange the code so that the compiler can compile it. The message names the rule of React that the code breaks. Only a person decides that a skip may stay: then run `pnpm run check:react-compiler --update`, and commit the baseline.",
+    );
+    process.exit(1);
   }
 }
-if (failures.length > 0) {
-  console.error(
-    ["Babel could not transform these files:", ...failures].join("\n  "),
-  );
-  process.exit(1);
-}
 
-const current = [...skipped.keys()].toSorted();
-const baseline = new Set<string>(
-  existsSync(BASELINE)
-    ? (JSON.parse(readFileSync(BASELINE, "utf8")) as string[])
-    : [],
-);
-const added = current.filter((key) => !baseline.has(key));
-const fixed = [...baseline].filter((key) => !skipped.has(key)).toSorted();
-const seconds = ((Date.now() - started) / 1000).toFixed(1);
-console.log(
-  `React Compiler: ${files.length} files, ${compiled} functions compiled, ${current.length} skipped, ${added.length} new, ${fixed.length} fixed (${seconds} s)`,
-);
-
-if (process.argv.includes("--update")) {
-  writeFileSync(BASELINE, `${JSON.stringify(current, null, 2)}\n`);
-  console.log(`Wrote ${path.relative(root, BASELINE)}`);
-  process.exit(0);
-}
-if (fixed.length > 0) {
-  console.log(
-    [
-      `\nThe compiler now compiles ${fixed.length} function(s) of the baseline. Remove them from the baseline with \`pnpm run check:react-compiler --update\`:`,
-      ...fixed,
-    ].join("\n  "),
-  );
-}
-if (added.length > 0) {
-  console.error(
-    [
-      `\nReact Compiler skips ${added.length} function(s) that the baseline does not list. Each one loses its memoization:`,
-      ...added.map(
-        (key) =>
-          `${key} (the compiler stopped at line ${skipped.get(key) ?? "?"})`,
-      ),
-    ].join("\n  "),
-  );
-  console.error(
-    "\nChange the code so that the compiler can compile it. The message names the rule of React that the code breaks. Only a person decides that a skip may stay: then run `pnpm run check:react-compiler --update`, and commit the baseline.",
-  );
-  process.exit(1);
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
+  await main();
 }
