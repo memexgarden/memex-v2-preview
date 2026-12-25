@@ -102,13 +102,15 @@ it("continues after the saved pages and imports tags, annotations and images", a
 
   expect(savedPages(backend)).toHaveLength(3);
   expect(run).toMatchObject({ status: "completed", consecutive_failures: 0 });
-  const tags = backend.rows("user_tags");
-  expect(tags.map((tag) => tag.name)).toEqual(["Research", "Reading"]);
+  const tagIds = new Map(
+    backend.rows("user_tags").map(({ name, id }) => [name, id]),
+  );
+  expect([...tagIds.keys()].sort()).toEqual(["Reading", "Research"]);
   const tagged = backend
     .rows("user_content_entity_tags")
     .map((row) => [row.content_entity_id, row.tag_id]);
-  expect(tagged).toContainEqual([WEB_CONTENT_ID, tags[0].id]);
-  expect(tagged).toContainEqual([VIDEO_CONTENT_ID, tags[1].id]);
+  expect(tagged).toContainEqual([WEB_CONTENT_ID, tagIds.get("Research")]);
+  expect(tagged).toContainEqual([VIDEO_CONTENT_ID, tagIds.get("Reading")]);
   const annotations = backend
     .rows("content_entities")
     .filter((row) => row.type === "annotation");
@@ -118,7 +120,7 @@ it("continues after the saved pages and imports tags, annotations and images", a
   const highlight = annotations.find(
     (row) => (row.metadata as { text: string }).text === "Note",
   );
-  expect(tagged).toContainEqual([highlight?.id, tags[0].id]);
+  expect(tagged).toContainEqual([highlight?.id, tagIds.get("Research")]);
   const selectors = backend
     .rows("content_entities")
     .filter((row) => row.type === "selector")
