@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { PageContent } from "@/features/page-interactions/types";
 import type { PageEntity } from "@app/common/features/page-interactions/types";
 import type { ContentExtractionServiceInterface } from "./types";
@@ -55,9 +56,12 @@ export class TestContentExtractionService implements ContentExtractionServiceInt
     this.fetchImageError = error;
   }
 
-  async fetchImage(_url: string): Promise<FetchImageResult> {
-    if (this.fetchImageError) throw this.fetchImageError;
-    return this.fetchImageResult;
+  fetchImage(_url: string): Effect.Effect<FetchImageResult, unknown> {
+    return Effect.suspend(() =>
+      this.fetchImageError
+        ? Effect.fail(this.fetchImageError)
+        : Effect.succeed(this.fetchImageResult),
+    );
   }
 
   getCurrentPageContent(): PageContent {

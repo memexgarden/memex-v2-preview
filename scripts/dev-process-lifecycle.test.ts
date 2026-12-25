@@ -450,8 +450,9 @@ test("MEMEX_DEV_KEEP_AFTER_SESSION=1 keeps launcher running after owner exits", 
     assert.equal(state.owner, null);
 
     // End the owner -> launcher and child MUST keep running due to opt-out.
-    process.kill(owner.pid, "SIGTERM");
-    assert.equal(await waitUntil(() => !isPidAlive(owner.pid), 3_000), true);
+    const ownerPid = owner.pid;
+    process.kill(ownerPid, "SIGTERM");
+    assert.equal(await waitUntil(() => !isPidAlive(ownerPid), 3_000), true);
     await delay(350);
     assert.equal(isPidAlive(state.launcherPid), true);
     assert.equal(isPidAlive(state.childPids[0]), true);

@@ -15,7 +15,7 @@ import { getGlobalImageAssetPath } from "~/features/core/utils/image-url";
 import { parseDocument, DomUtils } from "htmlparser2";
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptSync } from "../../core/utils/attempt";
+import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   createDeferredEnrichContentResult,
@@ -224,37 +224,44 @@ async function extractWebSummarySourceText(
   return asNonEmptyString(await extractHtmlText(html));
 }
 
-async function generateWebSummary(params: {
+function generateWebSummary(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   contentType: PageLikeContentType;
   metadata: Partial<PageLikeEntity>;
-}): Promise<string | undefined> {
-  const sourceText = await extractWebSummarySourceText(params.metadata);
-  if (!sourceText) {
-    return undefined;
-  }
+}): Effect.Effect<string | undefined, unknown> {
+  return Effect.gen(function* () {
+    const sourceText = yield* attempt(() =>
+      extractWebSummarySourceText(params.metadata),
+    );
+    if (!sourceText) {
+      return undefined;
+    }
 
-  return params.deps.contentSummaryWorkflow.summarizeForIndexing({
-    text: sourceText,
-    userId: params.deps.userId,
-    onError: async (error) => {
-      reportAsyncEnrichmentIssue({
-        backendSentry: params.deps.services.backendSentry,
-        error,
-        contentType: params.contentType,
-        stage: "generate-summary",
-        entityId: params.entityId,
+    return yield* attempt((signal) =>
+      params.deps.contentSummaryWorkflow.summarizeForIndexing({
+        text: sourceText,
+        signal,
         userId: params.deps.userId,
-      });
-      await params.deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
-        {
-          deps: params.deps,
-          contentEntityId: params.entityId,
-          error,
+        onError: async (error) => {
+          reportAsyncEnrichmentIssue({
+            backendSentry: params.deps.services.backendSentry,
+            error,
+            contentType: params.contentType,
+            stage: "generate-summary",
+            entityId: params.entityId,
+            userId: params.deps.userId,
+          });
+          await params.deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
+            {
+              deps: params.deps,
+              contentEntityId: params.entityId,
+              error,
+            },
+          );
         },
-      );
-    },
+      }),
+    );
   });
 }
 
@@ -285,6 +292,7 @@ function buildOutput(params: {
 const enrichWebContentEffect = Effect.fnUntraced(function* (
   payload: EnrichWebContentInput,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Effect.fn.Return<EnrichContentResult, unknown> {
   const entityId = payload.entity_id?.trim();
   if (!entityId) {
@@ -444,34 +452,42 @@ const enrichWebContentEffect = Effect.fnUntraced(function* (
         : "No-op: web content has no enrichable images",
     includeEntity: payload.waitForEnrichment,
   });
-  const summaryPromise = generateWebSummary({
-    deps,
-    entityId: row.id,
-    contentType,
-    metadata,
-  }).then(async (summary): Promise<EnrichContentOutput> => {
-    if (summary && metadata.summary !== summary) {
-      await deps.storage.pageInteractions.patchContentEntityMetadata({
-        contentEntityId: row.id,
-        patch: { summary },
-      });
+  const storeSummary = Effect.gen(function* () {
+    const summary = yield* generateWebSummary({
+      deps,
+      entityId: row.id,
+      contentType,
+      metadata,
+    });
+    const isNew = Boolean(summary && metadata.summary !== summary);
+    if (isNew) {
+      yield* databaseStep(() =>
+        deps.storage.pageInteractions.patchContentEntityMetadata({
+          contentEntityId: row.id,
+          patch: { summary },
+        }),
+      );
     }
     return buildOutput({
       rowId: row.id,
       type: contentType,
       metadata: { ...outputMetadata, ...(summary ? { summary } : {}) },
-      updated: Boolean(summary && metadata.summary !== summary),
+      updated: isNew,
     });
   });
   return createDeferredEnrichContentResult({
     requiredResult,
-    backgroundResult: summaryPromise,
+    backgroundResult: runBoundaryEffect(storeSummary, options),
   });
 });
 
 export function enrichWebContent(
   payload: EnrichWebContentInput,
   deps: FunctionHandlerDeps,
+  options?: { signal?: AbortSignal },
 ): Promise<EnrichContentResult> {
-  return runBoundaryEffect(enrichWebContentEffect(payload, deps));
+  return runBoundaryEffect(
+    enrichWebContentEffect(payload, deps, options),
+    options,
+  );
 }

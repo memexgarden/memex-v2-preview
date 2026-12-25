@@ -31,6 +31,11 @@ export function getIosMobileAppBuildNumber(
 export function getAndroidMobileAppVersionCode(
   config: ReleaseVersionConfig,
 ): number | null;
+export function getChatgptPluginReleaseVersion(
+  config: ReleaseVersionConfig,
+): string;
+export function getChatgptPluginDownloadFileName(): string;
+export function getGrokPluginDownloadFileName(): string;
 export function applyReleaseVersionToObsidianManifest<Manifest extends object>(
   manifest: Manifest,
   config: ReleaseVersionConfig,

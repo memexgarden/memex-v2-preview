@@ -91,7 +91,6 @@ async function signUp(account: TestUser, imageServer: typeof fetch) {
         authAdmin: new ProviderAuth(account),
         auth: new AuthService({
           fetch: imageServer,
-          googleOAuth: { clientId: "", clientSecret: "" },
         }),
       },
       email: account.email,

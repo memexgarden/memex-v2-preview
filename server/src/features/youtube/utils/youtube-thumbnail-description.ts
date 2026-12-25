@@ -43,8 +43,11 @@ export function analyzeYoutubeThumbnail(params: {
       return Effect.succeed(unchanged);
     }
 
-    return attempt(async () =>
-      deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing({ sourceUrl }),
+    return attempt(async (signal) =>
+      deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
+        { sourceUrl },
+        { signal },
+      ),
     ).pipe(
       Effect.map((description) =>
         description

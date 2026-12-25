@@ -10,10 +10,8 @@ import { SocialLogic } from "~/features/social/logic/social-logic";
 import { reportAsyncEnrichmentIssue } from "~/features/core/utils/async-enrichment-error-reporting";
 import { createDeferredEnrichContentResult } from "../utils/deferred-enrichment";
 import { recordSummaryAiConnectionUnavailable } from "~/features/content-processing/utils/processing-requests";
-import {
-  enrichVideoMediaSummaries,
-  hasMissingVideoMediaSummaries,
-} from "~/features/content-enrichment/utils/enrich-video-media-summaries";
+import { enrichVideoMediaSummaries } from "~/features/content-enrichment/handlers/video-enrichment-operations";
+import { hasMissingVideoMediaSummaries } from "~/features/content-enrichment/utils/enrich-video-media-summaries";
 import {
   hasUsageBalanceToStartStep,
   resolveBillingUserIdForEntity,

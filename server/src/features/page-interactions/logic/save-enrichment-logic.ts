@@ -38,9 +38,10 @@ export class SaveEnrichmentLogic extends Logic<
   }): void {
     const { afterEnrichment, runtime, ...invocationParams } = params;
     const enrich = Effect.gen({ self: this }, function* () {
-      const result = yield* attempt(() =>
-        runtime.invokeEnrich({ ...invocationParams, bestEffort: true }),
-      );
+      const result = yield* runtime.invokeEnrich({
+        ...invocationParams,
+        bestEffort: true,
+      });
       if (!result && !params.deferIndexing) {
         // Enrichment failures must not make already-saved metadata
         // invisible to library search. Keep the failed enrichment state
@@ -137,12 +138,10 @@ export class SaveEnrichmentLogic extends Logic<
     processingRequestId?: string;
   }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      yield* attempt(() =>
-        waitForContentEntityVisibility({
-          deps: this.deps,
-          contentEntityId: params.contentEntityId,
-        }),
-      );
+      yield* waitForContentEntityVisibility({
+        deps: this.deps,
+        contentEntityId: params.contentEntityId,
+      });
 
       const payload = {
         entity_id: params.contentEntityId,

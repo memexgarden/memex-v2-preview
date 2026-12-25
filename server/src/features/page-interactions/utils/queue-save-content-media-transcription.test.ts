@@ -162,3 +162,82 @@ test("a failed transcription ends the other waits and fails the save", async () 
     ]),
   );
 }, 60_000);
+
+test("a request that cannot be queued does not lose the requests before it", async () => {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  pointBackendCodeAtNamespace(backend);
+  const user = await backend.createUser({ initialize: false });
+  const media = VIDEO_URLS.map((url) => ({ type: "video", original_url: url }));
+  const content = await backend.db.query<{ id: string }>(
+    `insert into public.content_entities (type, user_id, metadata)
+     values ('instagram', $1, $2::jsonb) returning id`,
+    [user.id, JSON.stringify({ media })],
+  );
+  const contentEntityId = content.rows[0]!.id;
+
+  const triggers: string[][] = [];
+  const services = {
+    ...createTestBackendServices(),
+    mediaTranscriptionRunner: {
+      trigger: async ({ requestIds }: { requestIds: string[] }) => {
+        triggers.push(requestIds);
+      },
+    },
+  };
+  const queue = (lostRequest?: number) => {
+    let created = 0;
+    const deps = {
+      ...setupDatabaseDeps({
+        services,
+        fetch: async (input, init) => {
+          const url = input instanceof Request ? input.url : String(input);
+          if (
+            init?.method === "POST" &&
+            url.includes("/content_processing_requests")
+          ) {
+            created += 1;
+            if (created === lostRequest) {
+              throw new TypeError("The connection is lost");
+            }
+          }
+          return fetch(input, init);
+        },
+      }),
+      userId: user.id,
+    } as FunctionHandlerDeps;
+    return runBoundaryEffect(
+      queueSaveContentMediaTranscription({
+        entity: { type: "instagram", media } as unknown as SavedContentEntity,
+        contentType: "instagram",
+        contentEntityId,
+        reason: "insert",
+        skipBilling: true,
+        authUserId: user.id,
+        deps,
+      }),
+    );
+  };
+  const storedIds = async () => {
+    const { rows } = await backend.db.query<{ id: string }>(
+      `select id from public.content_processing_requests
+       where content_entity_id = $1 order by created_at`,
+      [contentEntityId],
+    );
+    return rows.map(({ id }) => id);
+  };
+
+  await expect(queue(2)).rejects.toMatchObject({
+    message: expect.stringContaining("The connection is lost"),
+  });
+  const [firstId, ...others] = await storedIds();
+  expect(others).toEqual([]);
+  expect(triggers).toEqual([[firstId]]);
+
+  // A retry of the save uses the first request again.
+  const retried = await queue();
+  expect(retried.requestIds).toEqual(await storedIds());
+  expect(retried.requestIds).toHaveLength(2);
+  expect(retried.requestIds[0]).toBe(firstId);
+  expect(retried.createdRequestIds).toEqual([retried.requestIds[1]]);
+}, 60_000);

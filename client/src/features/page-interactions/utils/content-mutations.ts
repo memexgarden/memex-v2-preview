@@ -1,4 +1,5 @@
-import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { Cause, Effect } from "effect";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import type {
   AddNoteToContentInput,
@@ -80,64 +81,53 @@ export async function indexAnnotation(
   });
 }
 
-async function saveExistingContentToUserLibrary(
+export function saveContentEntityToUserLibrary(
   ctx: OperationContext,
-  params: {
-    userId: string;
-    contentId: string;
-  },
+  { contentId }: { contentId: string },
 ): Promise<ContentEntity> {
-  try {
-    const { libraryId } = await ctx.deps.services.cloudFunctions.callFunction(
-      "save-user-library-entry",
-      {
-        contentEntityId: params.contentId,
-      },
+  const { services, storage } = ctx.deps;
+  const request = <A>(run: () => Promise<A>) =>
+    Effect.tryPromise({ try: run, catch: (error) => error });
+  const saveForUser = (userId: string) =>
+    Effect.gen(function* () {
+      const { libraryId } = yield* request(() =>
+        services.cloudFunctions.callFunction("save-user-library-entry", {
+          contentEntityId: contentId,
+        }),
+      );
+      const [savedEntity] = yield* request(() =>
+        storage.pageInteractions.getContentEntitiesByIds([contentId], {
+          user_id: userId,
+        }),
+      );
+      if (!savedEntity) {
+        return yield* Effect.fail(
+          new Error(`Content entity not found for library entry ${libraryId}`),
+        );
+      }
+      const entity = normalizeContentEntityForClient(savedEntity);
+      ctx.events.emitDetached({ type: "entityUpdated", entity });
+      return entity;
+    }).pipe(
+      Effect.tapCause((cause) =>
+        Effect.sync(() =>
+          services.errorHandling.captureError(Cause.squash(cause), {
+            context: "page-interactions:save-user-library-entry",
+            errorClass: "red",
+          }),
+        ),
+      ),
     );
-    const [updatedEntity] =
-      await ctx.deps.storage.pageInteractions.getContentEntitiesByIds(
-        [params.contentId],
-        { user_id: params.userId },
-      );
-    if (!updatedEntity) {
-      throw new Error(
-        `Content entity not found for library entry ${libraryId}`,
-      );
-    }
-    const entity = normalizeContentEntityForClient(updatedEntity);
-
-    ctx.events.emitDetached({
-      type: "entityUpdated",
-      entity,
-    });
-
-    return entity;
-  } catch (error) {
-    ctx.deps.services.errorHandling.captureError(error, {
-      context: "page-interactions:save-user-library-entry",
-      errorClass: "red",
-    });
-    throw error;
-  }
-}
-
-export async function saveContentEntityToUserLibrary(
-  ctx: OperationContext,
-  params: {
-    contentId: string;
-  },
-): Promise<ContentEntity> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
-  assertUserCanWrite(userId);
-
-  return saveExistingContentToUserLibrary(ctx, {
-    userId,
-    contentId: params.contentId,
-  });
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = yield* currentUserId(ctx);
+      yield* Effect.try({
+        try: () => assertUserCanWrite(userId),
+        catch: (error) => error,
+      });
+      return yield* saveForUser(userId);
+    }),
+  );
 }
 
 function sendDelete(ctx: OperationContext, input: DeleteContentEntityInput) {

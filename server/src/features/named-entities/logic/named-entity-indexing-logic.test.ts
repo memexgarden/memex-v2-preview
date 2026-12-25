@@ -230,8 +230,10 @@ function setupTest(
         skippedMentions: [],
       };
     },
-    async persistResolution(params: PersistNamedEntityResolutionParams) {
-      this.persisted.push(params);
+    persistResolution(params: PersistNamedEntityResolutionParams) {
+      return Effect.sync(() => {
+        this.persisted.push(params);
+      });
     },
   };
   const logic = new NamedEntityIndexingLogic({

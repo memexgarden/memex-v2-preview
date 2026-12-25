@@ -162,7 +162,7 @@ export function indexContentEffect(
       };
     }
 
-    const fetchedRow = yield* attempt(() => fetchIndexingRow(deps, entityId));
+    const fetchedRow = yield* fetchIndexingRow(deps, entityId);
     if (!fetchedRow) {
       return { success: true, message: "Content not found" };
     }
@@ -223,8 +223,9 @@ export function indexContentEffect(
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
     yield* failWhenStopped;
-    const defaultSummary = yield* attempt(() =>
+    const defaultSummary = yield* attempt((stop) =>
       deps.contentSummaryWorkflow.enrichDefaultContentSummary({
+        signal: stop,
         row,
         userId: processingUserId,
         processingRequestId: normalizedRequest.processingRequestId,

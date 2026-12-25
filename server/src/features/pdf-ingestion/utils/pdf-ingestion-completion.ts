@@ -137,11 +137,9 @@ export function failPdfIngestion(
       { discard: true },
     );
     // Last, so a stop before this point makes the next start repeat it.
-    yield* databaseStep(() =>
-      markPdfIngestionJobFailed(deps, {
-        jobRow: job,
-        message: getErrorMessage(error),
-      }),
-    );
+    yield* markPdfIngestionJobFailed(deps, {
+      jobRow: job,
+      message: getErrorMessage(error),
+    });
   });
 }

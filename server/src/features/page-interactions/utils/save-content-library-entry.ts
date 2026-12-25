@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 import { getUserLibraryEntryIdForContentId } from "./get-user-library-entry-id-for-content-id";
 import { isGloballySharedUserSelector } from "./is-globally-shared-user-selector";
@@ -22,7 +24,7 @@ export type SavedContentLibraryEntry = {
 };
 
 /** Adds the content to the library of the user, with its tags and references. */
-export async function saveContentLibraryEntry(params: {
+export function saveContentLibraryEntry(params: {
   payload: SaveContentInputInternal;
   contentType: string;
   contentEntityId: string;
@@ -33,102 +35,116 @@ export async function saveContentLibraryEntry(params: {
   deterministicSharedSelectorLibraryId: string | undefined;
   authUserId: string;
   deps: FunctionHandlerDeps;
-}): Promise<SavedContentLibraryEntry> {
-  const {
-    payload,
-    contentType,
-    contentEntityId,
-    entityData,
-    externalId,
-    authUserId,
-    deps,
-  } = params;
-  const { storage } = deps;
-  const deterministicLibraryId = await getDeterministicLibraryId({
-    contentType,
-    contentEntityId,
-    entityData,
-    externalId,
-    authUserId,
-  });
-  const desiredLibraryId = params.deterministicSharedSelectorLibraryId
-    ? params.deterministicSharedSelectorLibraryId
-    : deterministicLibraryId
-      ? deterministicLibraryId
-      : isGloballySharedUserSelector(entityData)
-        ? undefined
-        : contentEntityId;
-  const { isNew, libraryId } =
-    await storage.pageInteractions.saveUserLibraryEntry({
-      userId: authUserId,
-      contentEntityId,
-      userLibraryId: desiredLibraryId,
-      now: params.requestedCreatedAt,
-      chargeMicros: params.librarySaveChargeMicros,
-    });
-
-  // A shared selector keeps the first saver's colour; each person's
-  // own colour lives on their library row.
-  const sharedSelectorColor = (entityData as { color?: unknown }).color;
-  if (
-    contentType === "selector" &&
-    isGloballySharedUserSelector(entityData) &&
-    typeof sharedSelectorColor === "number"
-  ) {
-    await storage.pageInteractions.setUserSelectorColor({
-      userId: authUserId,
-      selectorId: contentEntityId,
-      color: sharedSelectorColor,
-    });
-  }
-
-  const appliedRequestedTags =
-    await deps.pageInteractionsRuntimeWorkflow.preparation.applyRequestedSaveTagsToContentEntity(
-      {
-        userId: authUserId,
-        contentEntityId,
-        payload,
-      },
-    );
-
-  if (payload.sourceContentId) {
-    const resolvedSourceLibraryId = await getUserLibraryEntryIdForContentId({
-      deps,
-      userId: authUserId,
-      contentEntityId: payload.sourceContentId,
-    });
-    if (!resolvedSourceLibraryId) {
-      throw new Error(
-        `Source content entry not found for id: ${payload.sourceContentId}`,
-      );
-    }
-    await storage.pageInteractions.saveUserLibraryReference({
-      userId: authUserId,
-      sourceLibraryId: resolvedSourceLibraryId,
-      targetLibraryId: libraryId,
-    });
-  }
-
-  if (
-    contentType === "selector" &&
-    "target_id" in entityData &&
-    typeof entityData.target_id === "string"
-  ) {
-    await linkSelectorToTarget({
-      contentEntityId,
+}): Effect.Effect<SavedContentLibraryEntry, unknown> {
+  return Effect.gen(function* () {
+    const {
+      payload,
       contentType,
-      selectorType: (entityData as Partial<SelectorEntity>).selector_type,
-      targetId: entityData.target_id,
-      libraryId,
+      contentEntityId,
+      entityData,
+      externalId,
       authUserId,
       deps,
-    });
-  }
-  return {
-    isNewLibraryEntry: isNew,
-    savedLibraryId: libraryId,
-    appliedRequestedTags,
-  };
+    } = params;
+    const { storage } = deps;
+    const deterministicLibraryId = yield* attempt(() =>
+      getDeterministicLibraryId({
+        contentType,
+        contentEntityId,
+        entityData,
+        externalId,
+        authUserId,
+      }),
+    );
+    const desiredLibraryId = params.deterministicSharedSelectorLibraryId
+      ? params.deterministicSharedSelectorLibraryId
+      : deterministicLibraryId
+        ? deterministicLibraryId
+        : isGloballySharedUserSelector(entityData)
+          ? undefined
+          : contentEntityId;
+    const { isNew, libraryId } = yield* attemptWrite(() =>
+      storage.pageInteractions.saveUserLibraryEntry({
+        userId: authUserId,
+        contentEntityId,
+        userLibraryId: desiredLibraryId,
+        now: params.requestedCreatedAt,
+        chargeMicros: params.librarySaveChargeMicros,
+      }),
+    );
+
+    // A shared selector keeps the first saver's colour; each person's
+    // own colour lives on their library row.
+    const sharedSelectorColor = (entityData as { color?: unknown }).color;
+    if (
+      contentType === "selector" &&
+      isGloballySharedUserSelector(entityData) &&
+      typeof sharedSelectorColor === "number"
+    ) {
+      yield* attemptWrite(() =>
+        storage.pageInteractions.setUserSelectorColor({
+          userId: authUserId,
+          selectorId: contentEntityId,
+          color: sharedSelectorColor,
+        }),
+      );
+    }
+
+    const appliedRequestedTags =
+      yield* deps.pageInteractionsRuntimeWorkflow.preparation.applyRequestedSaveTagsToContentEntity(
+        {
+          userId: authUserId,
+          contentEntityId,
+          payload,
+        },
+      );
+
+    const { sourceContentId } = payload;
+    if (sourceContentId) {
+      const resolvedSourceLibraryId = yield* attempt(() =>
+        getUserLibraryEntryIdForContentId({
+          deps,
+          userId: authUserId,
+          contentEntityId: sourceContentId,
+        }),
+      );
+      if (!resolvedSourceLibraryId) {
+        return yield* Effect.fail(
+          new Error(
+            `Source content entry not found for id: ${sourceContentId}`,
+          ),
+        );
+      }
+      yield* attemptWrite(() =>
+        storage.pageInteractions.saveUserLibraryReference({
+          userId: authUserId,
+          sourceLibraryId: resolvedSourceLibraryId,
+          targetLibraryId: libraryId,
+        }),
+      );
+    }
+
+    if (
+      contentType === "selector" &&
+      "target_id" in entityData &&
+      typeof entityData.target_id === "string"
+    ) {
+      yield* linkSelectorToTarget({
+        contentEntityId,
+        contentType,
+        selectorType: (entityData as Partial<SelectorEntity>).selector_type,
+        targetId: entityData.target_id,
+        libraryId,
+        authUserId,
+        deps,
+      });
+    }
+    return {
+      isNewLibraryEntry: isNew,
+      savedLibraryId: libraryId,
+      appliedRequestedTags,
+    };
+  });
 }
 
 async function getDeterministicLibraryId(params: {
@@ -184,7 +200,7 @@ async function getDeterministicLibraryId(params: {
         : undefined;
 }
 
-async function linkSelectorToTarget(params: {
+function linkSelectorToTarget(params: {
   contentEntityId: string;
   contentType: string;
   selectorType: SelectorEntity["selector_type"] | undefined;
@@ -192,53 +208,67 @@ async function linkSelectorToTarget(params: {
   libraryId: string;
   authUserId: string;
   deps: FunctionHandlerDeps;
-}): Promise<void> {
-  const {
-    contentEntityId,
-    contentType,
-    targetId,
-    libraryId,
-    authUserId,
-    deps,
-  } = params;
-  const { storage } = deps;
-  const selectorRelationshipType = isAutoGeneratedSelectorType(
-    params.selectorType,
-  )
-    ? "chunks"
-    : "selector";
-  const resolvedTargetLibraryId = await getUserLibraryEntryIdForContentId({
-    deps,
-    userId: authUserId,
-    contentEntityId: targetId,
-  });
-  if (resolvedTargetLibraryId) {
-    await storage.pageInteractions.saveUserLibraryReference({
-      userId: authUserId,
-      sourceLibraryId: libraryId,
-      targetLibraryId: resolvedTargetLibraryId,
-      relationshipType: selectorRelationshipType,
-      replaceExistingTargets: true,
-    });
-  } else {
-    if (!(await storage.pageInteractions.contentEntityExists(targetId))) {
-      throw new Error(
-        `Selector target library entry not found for id: ${targetId}`,
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const {
+      contentEntityId,
+      contentType,
+      targetId,
+      libraryId,
+      authUserId,
+      deps,
+    } = params;
+    const { storage } = deps;
+    const selectorRelationshipType = isAutoGeneratedSelectorType(
+      params.selectorType,
+    )
+      ? "chunks"
+      : "selector";
+    const resolvedTargetLibraryId = yield* attempt(() =>
+      getUserLibraryEntryIdForContentId({
+        deps,
+        userId: authUserId,
+        contentEntityId: targetId,
+      }),
+    );
+    if (resolvedTargetLibraryId) {
+      yield* attemptWrite(() =>
+        storage.pageInteractions.saveUserLibraryReference({
+          userId: authUserId,
+          sourceLibraryId: libraryId,
+          targetLibraryId: resolvedTargetLibraryId,
+          relationshipType: selectorRelationshipType,
+          replaceExistingTargets: true,
+        }),
+      );
+    } else {
+      if (
+        !(yield* attempt(() =>
+          storage.pageInteractions.contentEntityExists(targetId),
+        ))
+      ) {
+        return yield* Effect.fail(
+          new Error(
+            `Selector target library entry not found for id: ${targetId}`,
+          ),
+        );
+      }
+
+      yield* attemptWrite(() =>
+        storage.pageInteractions.upsertContentEntityRelationship({
+          sourceContentId: contentEntityId,
+          targetContentId: targetId,
+          relationshipType: selectorRelationshipType,
+          replaceExistingTargets: true,
+        }),
       );
     }
 
-    await storage.pageInteractions.upsertContentEntityRelationship({
-      sourceContentId: contentEntityId,
-      targetContentId: targetId,
-      relationshipType: selectorRelationshipType,
-      replaceExistingTargets: true,
+    deps.pageInteractionsRuntimeWorkflow.scheduleDirectIndexContentInvocation({
+      deps,
+      contentEntityId,
+      contentType,
+      force: true,
     });
-  }
-
-  deps.pageInteractionsRuntimeWorkflow.scheduleDirectIndexContentInvocation({
-    deps,
-    contentEntityId,
-    contentType,
-    force: true,
   });
 }

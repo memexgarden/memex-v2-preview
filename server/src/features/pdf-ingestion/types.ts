@@ -251,9 +251,13 @@ export type PdfIngestionInitializeOutput = {
   sourceStoragePath?: string;
 };
 
+/** The worker failed, or it still starts. */
+export class PdfIngestionWorkerFaultError extends Error {}
+
 export interface PdfIngestionRunnerServiceInterface {
   initializePdfSource(
     input: PdfIngestionInitializeInput,
+    options?: { signal?: AbortSignal },
   ): Promise<PdfIngestionInitializeOutput>;
 }
 

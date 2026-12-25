@@ -1,7 +1,7 @@
 import type { MemexExtensionCommand } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
 
-/** What the Kindle and Substack import bridges need from the extension. */
+/** What the Kindle import bridge needs from the extension. */
 export function getImportBridgeDeps(
   webExtension: Pick<
     WebExtensionServiceInterface,

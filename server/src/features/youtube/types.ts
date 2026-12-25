@@ -93,6 +93,7 @@ export interface SummarizeYoutubeTranscriptInput {
   entityId?: string;
   youtubeId?: string;
   userId?: string | null;
+  signal?: AbortSignal;
   /** Awaited after a failed summary has been reported. */
   onSummaryError?: (error: unknown) => Promise<void>;
 }
