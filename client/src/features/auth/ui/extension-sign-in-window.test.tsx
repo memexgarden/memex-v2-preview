@@ -15,6 +15,7 @@ import {
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
 import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/types";
 import { renderInApp } from "@/features/core/logic/use-logic-test-app";
+import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
 import { setupStorage } from "@/features/core/live/storage";
 import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import { ThemeProvider } from "@/features/ui-theme/ui/provider";
@@ -101,11 +102,13 @@ const wait = (ms: number) =>
   });
 
 /** The sign-in page of the extension with its RPC to the real background. */
-async function openSignInPage() {
+async function openSignInPage({ isGuest = false } = {}) {
   const { account, userStorage } = await signUp();
+  const guest = isGuest ? (await signUp()).account : null;
   vi.useFakeTimers();
   const background = createAuthBackground({
     userStorage,
+    signedInAs: guest && { ...guest, isAnonymous: true },
     sessionLink: true,
     getActiveBackendProfile: async () =>
       ({
@@ -153,9 +156,11 @@ async function openSignInPage() {
     return opened as never;
   });
   renderInApp(
-    <ThemeProvider theme="light">
-      <AuthPage {...props} />
-    </ThemeProvider>,
+    <OverlayEnvironmentProvider anchor={document.body}>
+      <ThemeProvider theme="light">
+        <AuthPage {...props} />
+      </ThemeProvider>
+    </OverlayEnvironmentProvider>,
   );
   await wait(0);
 
@@ -163,6 +168,7 @@ async function openSignInPage() {
   return {
     ...background,
     account,
+    guest,
     windows,
     open,
     onSuccess: page.onSuccess,
@@ -388,4 +394,54 @@ it("closes the window with the page and takes no session after it", async () => 
   await page.answer();
 
   expect(page.sessionsTaken()).toBe(0);
+});
+
+const heading = (name: string) => screen.queryByRole("heading", { name });
+const KEEP_NOTES = "Sign up to keep your notes";
+const LEAVE_NOTES = "Continue without your guest notes?";
+
+it("keeps a guest who cancels the question about the notes", async () => {
+  const page = await openSignInPage({ isGuest: true });
+  expect(heading(KEEP_NOTES)).not.toBeNull();
+  await page.click(/Google/);
+  expect(heading(LEAVE_NOTES)).not.toBeNull();
+  expect(page.windows).toHaveLength(0);
+
+  await page.click(/Cancel/);
+
+  expect(heading(LEAVE_NOTES)).toBeNull();
+  expect(heading(KEEP_NOTES)).not.toBeNull();
+  expect(google()).toHaveProperty("disabled", false);
+  expect(page.windows).toHaveLength(0);
+  expect(page.server.authUser?.uid).toBe(page.guest!.uid);
+});
+
+it("signs a guest who continues in to the other account, and calls it a login", async () => {
+  const page = await openSignInPage({ isGuest: true });
+  await page.click(/Google/);
+  await page.click(/^Continue$/);
+  expect(page.windows).toHaveLength(1);
+  expect(heading(KEEP_NOTES)).toBeNull();
+
+  page.server.signInAs = page.account;
+  await page.answer();
+
+  await act(() =>
+    vi.waitFor(() => expect(page.onSuccess).toHaveBeenCalledOnce()),
+  );
+  expect(heading("Login successful")).not.toBeNull();
+  expect(heading("Sign up successful")).toBeNull();
+  expect(page.server.authUser?.uid).toBe(page.account.uid);
+});
+
+it("offers a guest the sign-up again after a window that closed", async () => {
+  const page = await openSignInPage({ isGuest: true });
+  await page.click(/Google/);
+  await page.click(/^Continue$/);
+  page.windows[0]!.close();
+  await wait(6_000);
+
+  expect(alertText()).toBe(CLOSED);
+  expect(heading(KEEP_NOTES)).not.toBeNull();
+  expect(page.server.authUser?.uid).toBe(page.guest!.uid);
 });

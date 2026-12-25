@@ -11,6 +11,7 @@ import {
 } from "../../../extension/provider-sign-in-fixtures.ts";
 import { ExtensionSignInPageObject } from "../../../page-objects/extension-sign-in-page-object.ts";
 import { ProviderPageObject } from "../../../page-objects/provider-page-object.ts";
+import { SignInPageObject } from "../../../page-objects/sign-in-page-object.ts";
 
 const CLOSED =
   "The sign-in did not finish. Finish it in its window, or try again.";
@@ -144,4 +145,29 @@ test("a person sees that the browser blocked the window", async ({
     "The browser blocked the sign-in window. Allow popups for Memex, then try again.",
   );
   await evidence.capture("window-blocked", signIn.error, { layout: true });
+});
+
+test("a signed-in person who opens the address of the sign-in window in a tab reads that it can be closed", async ({
+  app,
+  browser,
+  screen,
+  extension,
+  extensionUser,
+  evidence,
+}) => {
+  const signIn = new SignInPageObject(app, screen);
+  await signIn.goto();
+  await signIn.openEmailLogIn();
+  await signIn.signIn(extensionUser);
+  await expect(browser).toHaveURL(
+    `${extension.namespace.serverOrigin}/dashboard`,
+    { timeout: 20_000 },
+  );
+
+  await app.open("/auth?mode=auth&requestId=opened-in-a-tab");
+
+  const { signedInTab, signingIn } = new ProviderPageObject(screen);
+  await expect(signedInTab).toBeVisible({ timeout: 20_000 });
+  await expect(signingIn).toBeHidden();
+  await evidence.capture("signed-in-tab", signedInTab, { layout: true });
 });

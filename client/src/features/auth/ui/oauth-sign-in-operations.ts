@@ -11,6 +11,7 @@ import {
   type AuthError,
 } from "@/features/auth/utils/auth-form-errors";
 import { captureLoginHashInFrame } from "@/features/auth/utils/capture-login-hash-in-frame";
+import type { ConfirmationRequest } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import type { SubscriptionLoginProvider } from "@/features/auth/utils/subscription-login-provider";
 import type {
   AuthPageLogicDependencies,
@@ -21,11 +22,19 @@ import type {
 const call = <A>(work: () => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (error) => error });
 
+const LEAVE_GUEST_QUESTION: ConfirmationRequest = {
+  title: "Continue without your guest notes?",
+  description:
+    "Your guest notes do not move to the account that you sign in to. After the sign-in, you cannot open them again. To keep them, cancel and sign up with your email address.",
+  confirmLabel: "Continue",
+};
+
 type SetState = (updates: Partial<AuthPageLogicState>) => void;
 type FormInputs = Pick<
   AuthPageLogicDependencies,
   | "authService"
   | "oauthMode"
+  | "providerLeavesGuest"
   | "mobileOAuthBridge"
   | "chatgptLogin"
   | "claudeLogin"
@@ -146,6 +155,7 @@ export function performOAuthSignIn({
   signal,
   getInputs,
   setState,
+  confirmLeavingGuest,
   startLoginInFrame,
   setSuccessAndClose,
   onWindowClosed,
@@ -154,6 +164,8 @@ export function performOAuthSignIn({
   signal: AbortSignal;
   getInputs: () => FormInputs;
   setState: SetState;
+  /** Asks a guest, whose notes a provider sign-in can leave behind. */
+  confirmLeavingGuest?: (question: ConfirmationRequest) => Promise<boolean>;
   startLoginInFrame: (
     providerId: SubscriptionLoginProvider,
     loginUrl: string,
@@ -167,6 +179,13 @@ export function performOAuthSignIn({
       pendingOAuthProvider: providerId,
       error: null,
     });
+    if (confirmLeavingGuest && getInputs().providerLeavesGuest) {
+      const isConfirmed = yield* call(() =>
+        confirmLeavingGuest(LEAVE_GUEST_QUESTION),
+      );
+      if (!isConfirmed || signal.aborted) return;
+      setState({ isLeavingGuest: true });
+    }
     if (
       providerId === "chatgpt" ||
       providerId === "claude" ||
@@ -214,6 +233,10 @@ export function performOAuthSignIn({
     }
     setSuccessAndClose(result);
   }).pipe(
+    // The person is still the guest, who can sign up to keep the notes.
+    Effect.tapError(() =>
+      Effect.sync(() => setState({ isLeavingGuest: false })),
+    ),
     Effect.catch((error) =>
       (error as AuthError).code ===
       "auth/account-exists-with-different-credential"

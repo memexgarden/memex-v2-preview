@@ -486,6 +486,7 @@ export class WebAppInnerLogic extends Logic<
         browserWindow: window,
         errorHandling: bgModules.errorHandling,
         requestId: authSyncConfig.requestId!,
+        navigate: this.currentInputs.navigate,
       }),
     });
   }

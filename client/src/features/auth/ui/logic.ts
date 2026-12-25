@@ -6,6 +6,7 @@ import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effe
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import {
   getPasswordValidationError,
@@ -57,7 +58,7 @@ export class AuthPageLogic extends Logic<
   },
   AuthPageLogicState,
   never,
-  { loginCancels: KeyedSavesPlugin }
+  { loginCancels: KeyedSavesPlugin; confirmation: ConfirmationDialogPlugin }
 > {
   /** Each ends on cancel, on a new login of the provider and on cleanup. */
   private readonly loginRuns = {
@@ -83,6 +84,7 @@ export class AuthPageLogic extends Logic<
       deps,
       plugins: {
         loginCancels: ({ services }) => new KeyedSavesPlugin({ services }),
+        confirmation: () => new ConfirmationDialogPlugin({}),
       },
       initialState: {
         mode: "signup",
@@ -105,6 +107,7 @@ export class AuthPageLogic extends Logic<
         migrationState: "idle",
         preflightStage: "checking-auth",
         isConvertingAnonymousUser: false,
+        isLeavingGuest: false,
         isEmailFormOpen: false,
         helpState: "pristine",
         helpError: null,
@@ -150,28 +153,13 @@ export class AuthPageLogic extends Logic<
     const runSignal = this.signal;
     return Effect.gen({ self: this }, function* () {
       try {
-        if (this.currentInputs.chatgptLogin?.resume()) {
+        for (const provider of ["chatgpt", "claude", "grok"] as const) {
+          if (!this.currentInputs[`${provider}Login`]?.resume()) continue;
           this.setState({
             initializeState: "success",
             preflightStage: "ready",
           });
-          this.resumeLogin("chatgpt");
-          return;
-        }
-        if (this.currentInputs.claudeLogin?.resume()) {
-          this.setState({
-            initializeState: "success",
-            preflightStage: "ready",
-          });
-          this.resumeLogin("claude");
-          return;
-        }
-        if (this.currentInputs.grokLogin?.resume()) {
-          this.setState({
-            initializeState: "success",
-            preflightStage: "ready",
-          });
-          this.resumeLogin("grok");
+          this.resumeLogin(provider);
           return;
         }
       } catch (error) {
@@ -574,6 +562,9 @@ export class AuthPageLogic extends Logic<
         signal: this.signal,
         getInputs: () => this.currentInputs,
         setState: this.applyPatch,
+        confirmLeavingGuest: this.state.isConvertingAnonymousUser
+          ? this.plugins.confirmation.request
+          : undefined,
         startLoginInFrame: (subscriptionProviderId, loginUrl) =>
           startSubscriptionLoginInFrame({
             providerId: subscriptionProviderId,

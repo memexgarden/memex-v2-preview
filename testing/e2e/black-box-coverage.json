@@ -285,7 +285,7 @@
         "extension-session-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Extension sign-in with email, wrong password and unknown email covered by scenarios/extension/fresh-install/sign-in.e2e.ts, plus an account that finished onboarding moments before landing on the dashboard directly (not via /get-started); the onboarding tab moving on to the dashboard after the sign-in is covered there too (passes). The sign-in with a provider in a window, with a local page for the provider: scenarios/extension/fresh-install/provider-sign-in-window.e2e.ts. A sign-in on the web app that reaches the extension, also when the sign-in link is slow: sign-in.e2e.ts"
+          "note": "Extension sign-in with email, wrong password and unknown email covered by scenarios/extension/fresh-install/sign-in.e2e.ts, plus an account that finished onboarding moments before landing on the dashboard directly (not via /get-started); the onboarding tab moving on to the dashboard after the sign-in is covered there too (passes). The sign-in with a provider in a window, with a local page for the provider: scenarios/extension/fresh-install/provider-sign-in-window.e2e.ts, also the address of that window in a normal tab. A sign-in on the web app that reaches the extension, also when the sign-in link is slow: sign-in.e2e.ts"
         },
         "mcp-connector-oauth-consent": {
           "status": "covered",

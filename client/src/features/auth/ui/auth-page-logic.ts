@@ -181,6 +181,7 @@ export class AuthPageLogic extends Logic<
       onSuccess: this.handleSuccess,
       instanceAdminSetup: this.instanceAdminSetup,
       oauthMode: runtimeConfig.oauthMode,
+      providerLeavesGuest: runtimeConfig.shouldUseHostedPopup,
       mobileOAuthBridge:
         runtimeConfig.oauthMode === "mobile-bridge"
           ? {

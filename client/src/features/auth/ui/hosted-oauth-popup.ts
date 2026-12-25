@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { NavigateFunction } from "react-router-dom";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { applyOAuthRelayProviderToken } from "../utils/oauth-relay-provider-token";
@@ -30,6 +31,7 @@ export function relaySessionToOpenerEffect({
   auth,
   browserWindow,
   errorHandling,
+  navigate,
   requestId,
 }: {
   auth: {
@@ -41,6 +43,7 @@ export function relaySessionToOpenerEffect({
     OptionsContextType["bgModules"]["errorHandling"],
     "events"
   >;
+  navigate: NavigateFunction;
   requestId: string;
 }): Effect.Effect<void> {
   const report = (error: unknown, context: string) =>
@@ -81,7 +84,18 @@ export function relaySessionToOpenerEffect({
   // The window closes after a failure too, and the opener shows its message then.
   return (browserWindow.opener ? sendSession : waitForLink).pipe(
     Effect.andThen(Effect.sleep(POPUP_CLOSE_DELAY_MS)),
-    Effect.andThen(Effect.sync(() => browserWindow.close())),
+    Effect.andThen(
+      Effect.sync(() => {
+        browserWindow.close();
+        // The browser keeps a tab that the person opened. Its page says so.
+        if (browserWindow.closed) return;
+        const { search } = browserWindow.location;
+        void navigate(
+          { search },
+          { replace: true, state: { isSignedInTab: true } },
+        );
+      }),
+    ),
   );
 }
 
