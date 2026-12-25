@@ -42,6 +42,9 @@ import { createSaveWork } from "./save-work";
 import { convertSvgAnnotationImageToWebp } from "./svg-annotation-image-conversion";
 import { loadUserOwnedContentIds } from "./user-owned-content-ids";
 
+/** The server refuses a request whose URL names some hundred IDs more. */
+const STALE_REFERENCES_PER_DELETE = 200;
+
 type ImageAsset = { bytes: Uint8Array; contentType: string };
 
 export type AnnotationPersistenceFailure = {
@@ -457,8 +460,11 @@ function readImage(
   );
 }
 
-/** Removes the references that an earlier save of the annotation left. */
-function deleteStaleReferences(
+/**
+ * Removes the references that an earlier save of the annotation left. A stop or
+ * a failure between two parts is safe: the next import reads the rest again.
+ */
+export function deleteStaleReferences(
   context: Pick<MigrationWorkerContext, "db">,
   params: { annotationId: string; expectedTargetIds: Set<string> },
 ): Effect.Effect<void, unknown> {
@@ -481,15 +487,16 @@ function deleteStaleReferences(
           ),
       ),
     ];
-    if (staleTargetIds.length === 0) return;
-    yield* attemptWrite(async () => {
-      const { error } = await context.db
-        .from("content_entities_relationships")
-        .delete()
-        .eq("source_id", params.annotationId)
-        .eq("relationship_type", "reference")
-        .in("target_id", staleTargetIds);
-      if (error) throw error;
-    });
+    for (const batch of chunks(staleTargetIds, STALE_REFERENCES_PER_DELETE)) {
+      yield* attemptWrite(async () => {
+        const { error } = await context.db
+          .from("content_entities_relationships")
+          .delete()
+          .eq("source_id", params.annotationId)
+          .eq("relationship_type", "reference")
+          .in("target_id", batch);
+        if (error) throw error;
+      });
+    }
   });
 }

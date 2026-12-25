@@ -139,9 +139,7 @@ export function listSharedNoteSourcesForContent({
         ...grants.map((grant) => grant.grantee_user_id),
       ]),
     ];
-    const profiles = yield* readEffect(() =>
-      user.getPublicUserProfilesByIds(userIds),
-    );
+    const profiles = yield* user.getPublicUserProfilesByIds(userIds);
     const profilesByUserId = new Map(
       profiles.map((profile) => [profile.userId, profile]),
     );

@@ -142,6 +142,7 @@ export interface SharingAccessWorkflow {
   ensurePublicSharedGrantForToken: SharedAccessOperations["ensurePublicSharedGrantForToken"];
   isContentIdWithinSharedLibraryEntryReadScope: SharedAccessOperations["isContentIdWithinSharedLibraryEntryReadScope"];
   resolvePublicSharedAccessContext: SharedAccessOperations["resolvePublicSharedAccessContext"];
+  resolvePublicSharedAccessContextEffect: SharedAccessOperations["resolvePublicSharedAccessContextEffect"];
 }
 
 type SharedAccessOperations = {
@@ -152,17 +153,22 @@ type SharedAccessOperations = {
   ensurePublicSharedGrantForToken: (params: {
     publicToken?: string;
     deps: FunctionHandlerDeps;
-  }) => Promise<SharedResourceGrantRow | null>;
+  }) => Effect.Effect<SharedResourceGrantRow | null, unknown>;
   isContentIdWithinSharedLibraryEntryReadScope: (params: {
     deps: Pick<PublicSharedResourceDeps, "storage">;
     rootContentEntityId: string;
     rootContentType: string;
     requestedContentId: string;
-  }) => Promise<boolean>;
+  }) => Effect.Effect<boolean, unknown>;
   resolvePublicSharedAccessContext: (params: {
     publicToken?: string;
     deps: SharedAccessDeps;
   }) => Promise<PublicSharedAccessContext>;
+  /** Stops with the request. The first open of a link still stores its grant. */
+  resolvePublicSharedAccessContextEffect: (params: {
+    publicToken?: string;
+    deps: SharedAccessDeps;
+  }) => Effect.Effect<PublicSharedAccessContext, unknown>;
 };
 
 export type PublicSharedResourceDeps = {

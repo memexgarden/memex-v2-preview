@@ -3,6 +3,7 @@ import type { CommonJson } from "@app/common/features/core/database/database-cli
 import { DEFAULT_IN_FILTER_BATCH_SIZE } from "@app/common/features/core/utils/in-filter";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import type { ViewExpressionLookupRow } from "./types";
 
 const PAGE_SIZE = 1_000;
@@ -40,12 +41,11 @@ export class SearchViewKeywordsStorage {
     viewIds: string[],
   ): Effect.Effect<ViewExpressionLookupRow[], unknown> {
     const ids = normalizeIds(viewIds);
-    if (ids.length === 0) return Effect.succeed([]);
-    return readPostgrestEffect((signal) =>
+    return readByIdsEffect(ids, (batch, signal) =>
       this.deps.db
         .from("views")
         .select("id, user_id, scope")
-        .in("id", ids)
+        .in("id", batch)
         .abortSignal(signal),
     ).pipe(
       Effect.map((rows) =>
@@ -66,14 +66,13 @@ export class SearchViewKeywordsStorage {
     return Effect.gen(function* () {
       const accessible = new Set<string>();
       const ids = normalizeIds(params.viewIds);
-      if (ids.length === 0) return accessible;
 
-      const resources = yield* readPostgrestEffect((signal) =>
+      const resources = yield* readByIdsEffect(ids, (batch, signal) =>
         db
           .from("shared_resources")
           .select("id, view_id")
           .eq("resource_type", "view")
-          .in("view_id", ids)
+          .in("view_id", batch)
           .abortSignal(signal),
       );
       const viewIdByResourceId = new Map<string, string>();
@@ -83,13 +82,12 @@ export class SearchViewKeywordsStorage {
         }
       }
       const resourceIds = [...viewIdByResourceId.keys()];
-      if (resourceIds.length === 0) return accessible;
 
-      const grants = yield* readPostgrestEffect((signal) =>
+      const grants = yield* readByIdsEffect(resourceIds, (batch, signal) =>
         db
           .from("shared_resource_grants")
           .select("shared_resource_id")
-          .in("shared_resource_id", resourceIds)
+          .in("shared_resource_id", batch)
           .eq("grantee_user_id", params.userId)
           .is("revoked_at", null)
           .abortSignal(signal),
@@ -114,13 +112,12 @@ export class SearchViewKeywordsStorage {
           .abortSignal(signal),
       );
       const resourceIds = resources.map((row) => row.id);
-      if (resourceIds.length === 0) return [];
 
-      const grants = yield* readPostgrestEffect((signal) =>
+      const grants = yield* readByIdsEffect(resourceIds, (batch, signal) =>
         db
           .from("shared_resource_grants")
           .select("grantee_user_id")
-          .in("shared_resource_id", resourceIds)
+          .in("shared_resource_id", batch)
           .eq("role", "writer")
           .is("revoked_at", null)
           .abortSignal(signal),
@@ -191,13 +188,12 @@ export class SearchViewKeywordsStorage {
     tagIds: string[];
   }): Effect.Effect<boolean, unknown> {
     const tagIds = normalizeIds(params.tagIds);
-    if (tagIds.length === 0) return Effect.succeed(false);
-    return readPostgrestEffect((signal) =>
+    return readByIdsEffect(tagIds, (batch, signal) =>
       this.deps.db
         .from("user_content_entity_tags")
         .select("content_entity_id")
         .eq("content_entity_id", params.contentEntityId)
-        .in("tag_id", tagIds)
+        .in("tag_id", batch)
         .limit(1)
         .abortSignal(signal),
     ).pipe(Effect.map((rows) => rows.length > 0));

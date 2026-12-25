@@ -41,10 +41,7 @@ export class GetUserProfilesByIdsLogic extends Logic<
       return Effect.succeed({ profilesByUserId: {} });
     }
 
-    return Effect.tryPromise({
-      try: () => storage.user.getPublicUserProfilesByIds(userIds),
-      catch: (error) => error,
-    }).pipe(
+    return storage.user.getPublicUserProfilesByIds(userIds).pipe(
       Effect.map((profiles) => ({
         profilesByUserId: Object.fromEntries(
           profiles.map((profile) => [profile.userId, profile]),

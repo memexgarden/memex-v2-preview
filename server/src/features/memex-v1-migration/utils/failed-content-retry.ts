@@ -10,6 +10,7 @@ import type {
 } from "./migration-worker-context";
 import { projectMemexV1Snapshot } from "./projection";
 import { persistContentTagRelationships, persistTags } from "./tag-import";
+import { loadUserOwnedContentIds } from "./user-owned-content-ids";
 
 export type MemexV1FailedContentRetryResult = {
   runId: string;
@@ -181,17 +182,10 @@ export function retryFailedContentItems(
     const canonicalIds = [...succeededIds]
       .map((id) => context.progress.completedContent.get(id))
       .filter((id): id is string => Boolean(id));
-    const libraryRows =
-      canonicalIds.length === 0
-        ? []
-        : yield* readPostgrestEffect((signal) =>
-            context.db
-              .from("user_content_entities")
-              .select("content_id")
-              .eq("user_id", run.destination_user_id)
-              .in("content_id", canonicalIds)
-              .abortSignal(signal),
-          );
+    const libraryIds = yield* loadUserOwnedContentIds(context, {
+      userId: run.destination_user_id,
+      contentIds: canonicalIds,
+    });
 
     yield* persistProgress(context, runId);
 
@@ -205,7 +199,7 @@ export function retryFailedContentItems(
       ...baseResult,
       succeeded: succeededIds.size,
       failed: retryContent.length - succeededIds.size,
-      verifiedLibraryRows: libraryRows.length,
+      verifiedLibraryRows: libraryIds.size,
       remainingFailureMessages,
     };
   });

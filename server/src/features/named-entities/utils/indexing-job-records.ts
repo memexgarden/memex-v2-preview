@@ -47,27 +47,28 @@ function getSelectorContentEntityId(chunk: SearchChunkRow): string | undefined {
     : undefined;
 }
 
-export async function loadSearchChunks(params: {
+export function loadSearchChunks(params: {
   storage: Pick<NamedEntityIndexingStorageInterface, "loadSearchChunks">;
   entityId: string;
-}): Promise<NamedEntityExtractionChunk[]> {
-  const rows = await params.storage.loadSearchChunks(params.entityId);
-  return rows.map((row) => {
-    const chunk: SearchChunkRow = {
-      id: row.id,
-      chunk_type: row.chunkType,
-      ordinal: row.ordinal,
-      text: row.text,
-      metadata: row.metadata,
-    };
-    return {
-      type: getChunkRole(chunk),
-      text: chunk.text,
-      metadata: isObjectRecord(chunk.metadata) ? chunk.metadata : undefined,
-      searchChunkId: chunk.id,
-      sourceContentEntityId: getSelectorContentEntityId(chunk),
-    };
-  });
+}): Effect.Effect<NamedEntityExtractionChunk[], unknown> {
+  return Effect.map(params.storage.loadSearchChunks(params.entityId), (rows) =>
+    rows.map((row) => {
+      const chunk: SearchChunkRow = {
+        id: row.id,
+        chunk_type: row.chunkType,
+        ordinal: row.ordinal,
+        text: row.text,
+        metadata: row.metadata,
+      };
+      return {
+        type: getChunkRole(chunk),
+        text: chunk.text,
+        metadata: isObjectRecord(chunk.metadata) ? chunk.metadata : undefined,
+        searchChunkId: chunk.id,
+        sourceContentEntityId: getSelectorContentEntityId(chunk),
+      };
+    }),
+  );
 }
 
 export function loadUnfinishedExtractionBatches(params: {
@@ -90,16 +91,24 @@ export function loadUnfinishedExtractionBatches(params: {
   );
 }
 
-export async function loadUnitsById(params: {
+export function loadUnitsById(params: {
   storage: Pick<
     NamedEntityIndexingStorageInterface,
     "loadExtractionBatchUnits"
   >;
   job: NamedEntityIndexingJobRow;
-}): Promise<Map<string, ExtractionUnit>> {
-  const unitGroups = await params.storage.loadExtractionBatchUnits(
-    params.job.id,
+}): Effect.Effect<Map<string, ExtractionUnit>, unknown> {
+  return Effect.flatMap(
+    params.storage.loadExtractionBatchUnits(params.job.id),
+    (unitGroups) =>
+      Effect.try({
+        try: () =>
+          new Map(
+            unitGroups
+              .flatMap(parseBatchUnits)
+              .map((unit) => [unit.unitId, unit]),
+          ),
+        catch: (error) => error,
+      }),
   );
-  const units = unitGroups.flatMap(parseBatchUnits);
-  return new Map(units.map((unit) => [unit.unitId, unit]));
 }

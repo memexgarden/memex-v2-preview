@@ -61,6 +61,27 @@ export type AutoTaggingOutcomeRow = AutoTaggingFailedStageRow & {
   autoTaggingStatus: string;
 };
 
+export type AutoTaggingUnstartedItem = {
+  id: string;
+  contentEntityId: string;
+  ruleId: string;
+};
+
+export type AutoTaggingRunRow = {
+  id: string;
+  contentEntityId: string;
+  /** Only a backfill names its rule. A save runs every rule. */
+  ruleId: string | null;
+  source: string;
+  overallStatus: string;
+  autoTaggingStatus: string;
+  attempts: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type AutoTaggingConnectedAccountRow = {
   userId: string;
   /** When the account was last validated or reconnected. */
@@ -195,11 +216,19 @@ export interface AutoTaggingStorageInterface {
   listFailedAutoTaggingRows(params: {
     userId: string;
   }): Effect.Effect<AutoTaggingFailedStageRow[], unknown>;
-  /** Reads the user's auto-tagging outcomes in ID batches, subject to the PostgREST row limit per query. */
+  /** Failed backfill items that show no attempt. */
+  listUnstartedBackfillItems(params: {
+    userId: string;
+  }): Effect.Effect<AutoTaggingUnstartedItem[], unknown>;
+  /** Every save and backfill row of the pages. */
+  listAutoTaggingRuns(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<AutoTaggingRunRow[], unknown>;
   listAutoTaggingOutcomeRows(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<AutoTaggingOutcomeRow[]>;
+  }): Effect.Effect<AutoTaggingOutcomeRow[], unknown>;
   /** Connected AI runtime accounts, without credentials. */
   listConnectedAiRuntimeConnections(params: {
     userId?: string;

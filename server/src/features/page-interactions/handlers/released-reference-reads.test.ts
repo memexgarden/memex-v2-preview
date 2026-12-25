@@ -1,7 +1,10 @@
 import { expect, it, onTestFinished } from "vitest";
 import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
+import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
+import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 import { createPageInteractionsStorage } from "../../core/live/create-page-interactions-storage";
+import { openObjectStorage } from "../../core/live/object-storage";
 import { createTestBackend } from "../../core/tests/api";
 import { createCaller } from "../../core/tests/leaving-caller";
 import { createTestBackendServices } from "../../core/tests/test-services";
@@ -14,6 +17,18 @@ import {
   getReferencedContentForContentId,
   getReferencesForContentId,
 } from "./get-content-references";
+import {
+  getContentEntities,
+  GetContentEntitiesLogic,
+  getContentEntitiesOptions,
+} from "./get-content-entities";
+import {
+  getPdfViewerSource,
+  GetPdfViewerSourceLogic,
+  getPdfViewerSourceOptions,
+} from "./get-pdf-viewer-source";
+
+type SharedPage = Awaited<ReturnType<typeof createSharedPage>>;
 
 /** A page with a public and a private note of its owner, shared by link. */
 async function createSharedPage() {
@@ -24,6 +39,14 @@ async function createSharedPage() {
   const { crypto: tokenCrypto } = createTestBackendServices({
     db: backend.serviceClient,
   });
+  const { baseUrl, serviceRoleKey } = backend.stack;
+  const contentBodies = new ContentBodyStorage(
+    openObjectStorage({
+      publicOrigin: baseUrl,
+      serviceKey: serviceRoleKey,
+      fetch: withMemexApiRequests(fetch, [baseUrl]),
+    }),
+  );
   const pageId = crypto.randomUUID();
   const noteId = crypto.randomUUID();
   const privateNoteId = crypto.randomUUID();
@@ -88,24 +111,33 @@ async function createSharedPage() {
       backend,
       userId,
       buildDeps: (db) => {
-        const logic = new GetContentReferencesLogic({
-          storage: {
-            pageInteractions: createPageInteractionsStorage({
-              db,
-              contentBodies: undefined as never,
-              getServerTimestamp: Date.now,
-            }),
-            sharing: new SharingStorage({ db }),
-            user: new UsersStorage({ storage: db }),
-          } as never,
-          services: { crypto: tokenCrypto },
-          sharingAccessWorkflow: createSharingAccessWorkflow(),
+        const storage = {
+          contentBodies,
+          pageInteractions: createPageInteractionsStorage({
+            db,
+            contentBodies,
+            getServerTimestamp: Date.now,
+          }),
+          sharing: new SharingStorage({ db }),
+          user: new UsersStorage({ storage: db }),
+        } as never;
+        const services = { crypto: tokenCrypto };
+        const sharingAccessWorkflow = createSharingAccessWorkflow();
+        const logicDeps = { storage, services, sharingAccessWorkflow };
+        const logic = new GetContentReferencesLogic(logicDeps);
+        const pages = new GetContentEntitiesLogic(logicDeps);
+        const viewer = new GetPdfViewerSourceLogic({
+          storage,
+          sourceStorageBucket: "pdf-assets",
         });
         return {
+          ...logicDeps,
           pageInteractionsRuntimeWorkflow: {
             getReferencesForContentId: logic.getReferences.bind(logic),
             getReferencedContentForContentId:
               logic.getReferencedContent.bind(logic),
+            getContentEntities: pages.execute.bind(pages),
+            getPdfViewerSource: viewer.execute.bind(viewer),
           },
         };
       },
@@ -169,38 +201,63 @@ it("shows a private note only to its owner", async () => {
   expect(await notesFor(null)).toEqual([page.noteId]);
 });
 
-it("stores the grant of a guest who leaves while a link opens, and reads no notes", async () => {
-  const { backend, guest, pageId, sharedResourceId, token, open } =
-    await createSharedPage();
-  const read = ({ call }: ReturnType<typeof open>) =>
-    call(
+const linkReads = {
+  notes: (page) => (caller) =>
+    caller.call(
       getReferencesForContentId,
-      { contentId: pageId, publicToken: token },
+      { contentId: page.pageId, publicToken: page.token },
       getContentReferencesOptions,
-    );
-  const leaving = open(guest.id);
-  const left = await leaving.leaveDuringFirstAnswer(() => read(leaving));
-  expect(left.querySignal.aborted).toBe(false);
-  left.release();
-  expect(await left.outcome).toBeInstanceOf(RequestCancelledError);
+    ),
+  page: (page) => (caller) =>
+    caller.call(
+      getContentEntities,
+      { contentIds: [page.pageId], publicToken: page.token },
+      getContentEntitiesOptions,
+    ),
+  pdf: (page) => (caller) =>
+    caller.call(
+      getPdfViewerSource,
+      { contentId: page.pageId, publicToken: page.token },
+      getPdfViewerSourceOptions,
+    ),
+} satisfies Record<
+  string,
+  (
+    page: SharedPage,
+  ) => (caller: ReturnType<SharedPage["open"]>) => Promise<unknown>
+>;
 
-  const rows = await backend.waitFor(
-    async () => {
-      const { rows } = await backend.db.query(
-        `select role from public.shared_resource_grants
+it.each(["notes", "page", "pdf"] as const)(
+  "stores the grant of a guest who leaves while a link opens, and reads no %s",
+  async (name) => {
+    const page = await createSharedPage();
+    const { backend, guest, sharedResourceId, open } = page;
+    const read = linkReads[name](page);
+    const leaving = open(guest.id);
+    const left = await leaving.leaveDuringFirstAnswer(() => read(leaving));
+    expect(left.querySignal.aborted).toBe(false);
+    left.release();
+    expect(await left.outcome).toBeInstanceOf(RequestCancelledError);
+
+    const rows = await backend.waitFor(
+      async () => {
+        const { rows } = await backend.db.query(
+          `select role from public.shared_resource_grants
           where shared_resource_id = $1 and grantee_user_id = $2`,
-        [sharedResourceId, guest.id],
-      );
-      return rows.length ? rows : null;
-    },
-    { description: "grant after the guest left" },
-  );
-  expect(rows).toEqual([{ role: "viewer" }]);
+          [sharedResourceId, guest.id],
+        );
+        return rows.length ? rows : null;
+      },
+      { description: "grant after the guest left" },
+    );
+    expect(rows).toEqual([{ role: "viewer" }]);
 
-  // A complete run takes longer than the rest of the released one.
-  const staying = open(guest.id);
-  await read(staying);
-  const noteRead = "POST /rest/v1/rpc/get_content_entities";
-  expect(staying.queries).toContain(noteRead);
-  expect(leaving.queries).not.toContain(noteRead);
-});
+    // A complete run takes longer than the rest of the released one.
+    const staying = open(guest.id);
+    await read(staying);
+    const contentReads = ({ queries }: typeof staying) =>
+      queries.filter((query) => !/\/shared_resource(s|_grants)$/.test(query));
+    expect(contentReads(staying)).not.toEqual([]);
+    expect(contentReads(leaving)).toEqual([]);
+  },
+);

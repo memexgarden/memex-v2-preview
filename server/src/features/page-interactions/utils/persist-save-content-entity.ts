@@ -149,7 +149,7 @@ export function persistSaveContentEntity(params: {
         }),
       );
     } else {
-      const saveResult = yield* attempt(() =>
+      const saveResult = yield* attemptWrite(() =>
         storage.pageInteractions
           .saveContentEntity({
             data: stripNullBytes(entityData as ContentEntity),

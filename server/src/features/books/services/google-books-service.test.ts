@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { SafeOutboundRequestService } from "../../core/services/safe-outbound-request-service";
 import { GoogleBooksService } from "./google-books-service";
 
 type Fetch = (url: URL, init: RequestInit) => Promise<Response>;
@@ -61,3 +63,29 @@ it("ends the request with the signal of its caller", async () => {
 
   expect(request?.aborted).toBe(true);
 });
+
+it("stops a cover that does not end", async () => {
+  const service = new GoogleBooksService({
+    fetch: globalThis.fetch,
+    outbound: new SafeOutboundRequestService(
+      async (_url, init) =>
+        new Response(
+          new ReadableStream({
+            start: (body) =>
+              init?.signal?.addEventListener("abort", () =>
+                body.error(init.signal?.reason),
+              ),
+          }),
+          { headers: { "content-type": "image/jpeg" } },
+        ),
+      async () => ["93.184.215.14"],
+    ),
+    requestTimeoutMs: 50,
+  });
+
+  await expect(
+    Effect.runPromise(
+      service.fetchBookCover("https://covers.openlibrary.org/b/id/1.jpg"),
+    ),
+  ).rejects.toThrow();
+}, 5_000);

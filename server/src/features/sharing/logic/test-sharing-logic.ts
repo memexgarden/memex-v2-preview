@@ -33,6 +33,7 @@ const EFFECT_METHODS = new Set<string>([
   "getOwnedPublicSharedLibraryEntryResourceByContentId",
   "getContentEntityReferenceContentIds",
   "listPrivateAnnotationIds",
+  "getOwnerTagEntitiesByIds",
   "listSharedResourcesByIds",
   "listActiveWriterGrantsForResource",
   "listActiveGrantsForResources",
@@ -67,7 +68,10 @@ export function createSharingLogic(options: {
       {
         get: (_target, method: string) => {
           const run = answer(`${name}.${method}`, answers[method] ?? null);
-          return name === "sharing" && EFFECT_METHODS.has(method)
+          const isEffect =
+            name === "user" ||
+            (name === "sharing" && EFFECT_METHODS.has(method));
+          return isEffect
             ? (...args: unknown[]) =>
                 Effect.tryPromise({ try: () => run(...args), catch: (e) => e })
             : run;

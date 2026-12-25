@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { createServerStorage } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { libraryScope, setupViewsPage } from "./test-fixtures/views-page";
 
 const LIST = "list_library_resources";
@@ -21,16 +22,17 @@ it("loads the replacement without waiting for a stale request", async () => {
 });
 
 it("loads the views of the new account when the account changes", async () => {
-  const { logic, holdNext, storage, secondUser, signInSecondAccount, ...page } =
+  const { logic, holdNext, secondUser, signInSecondAccount, ...page } =
     await setupViewsPage({ savedTitle: "First account" });
+  // The account change reads the views at once, so the view exists before it.
+  await createServerStorage().views.createView(secondUser.id, {
+    title: "Second account",
+    scope: libraryScope,
+  });
   const gate = holdNext(LIST);
   const load = logic.loadViews({ force: true });
   await gate.reached;
   await signInSecondAccount();
-  await storage.views.createView(secondUser.id, {
-    title: "Second account",
-    scope: libraryScope,
-  });
   gate.release();
   await load;
   expect(logic.state.loadState).toBe("success");
