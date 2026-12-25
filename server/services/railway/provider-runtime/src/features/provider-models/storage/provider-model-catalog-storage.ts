@@ -80,7 +80,7 @@ export class ProviderModelCatalogStorage {
     isAvailable: boolean;
     supportsTools: boolean;
   }): Effect.Effect<Record<string, unknown>[], unknown> {
-    return attempt(async () => {
+    return attempt(async (signal) => {
       const { data, error } = await this.deps.db
         .from("openrouter_models")
         .select(
@@ -88,7 +88,8 @@ export class ProviderModelCatalogStorage {
         )
         .in("id", params.modelIds)
         .eq("is_available", params.isAvailable)
-        .eq("supports_tools", params.supportsTools);
+        .eq("supports_tools", params.supportsTools)
+        .abortSignal(signal);
       if (error) throw new Error(error.message);
       return data ?? [];
     });

@@ -194,7 +194,10 @@ export class ExecutionRequestLogic extends Logic<
         );
         return { request, connection };
       });
-      return yield* this.deps.createForTask(userId, taskKind, prepareRequest);
+      // A run that is saved must also start, so only its preparation can stop.
+      return yield* Effect.uninterruptibleMask((restore) =>
+        this.deps.createForTask(userId, taskKind, restore(prepareRequest)),
+      );
     });
   }
 }
