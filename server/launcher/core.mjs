@@ -110,7 +110,6 @@ function createAuthModule({ env, host }) {
 
   let runtimePromise = null;
   let runtimeInstance = null;
-  const accepted = createAcceptedWork();
 
   const loadRuntime = Effect.fnUntraced(function* () {
     if (!runtimePromise) {
@@ -134,47 +133,45 @@ function createAuthModule({ env, host }) {
   const server = createServer(
     { maxHeaderSize: 16384, requestTimeout: 15000 },
     (req, res) =>
-      accepted.track(
-        Effect.runPromise(
-          Effect.gen(function* () {
-            try {
-              const pathname = (req.url ?? "/").split("?")[0];
-              if (
-                req.method === "GET" &&
-                (pathname === "/healthz" || pathname === "/api/v1/auth/healthz")
-              ) {
-                sendJson(
-                  res,
-                  200,
-                  { status: "ok", authority: "better-auth", mode },
-                  {
-                    "Cache-Control": "no-store",
-                    "Referrer-Policy": "no-referrer",
-                    "X-Content-Type-Options": "nosniff",
-                  },
-                );
-                return;
-              }
-              const runtime = yield* guarded(loadRuntime());
-              yield* guarded(io(() => runtime.handleRequest(req, res)));
-            } catch (error) {
-              console.error(
-                "[core:auth] request failed:",
-                error instanceof Error ? error.name : "UnknownError",
-              );
+      Effect.runPromise(
+        Effect.gen(function* () {
+          try {
+            const pathname = (req.url ?? "/").split("?")[0];
+            if (
+              req.method === "GET" &&
+              (pathname === "/healthz" || pathname === "/api/v1/auth/healthz")
+            ) {
               sendJson(
                 res,
-                500,
-                { message: "Authentication service error" },
+                200,
+                { status: "ok", authority: "better-auth", mode },
                 {
                   "Cache-Control": "no-store",
                   "Referrer-Policy": "no-referrer",
                   "X-Content-Type-Options": "nosniff",
                 },
               );
+              return;
             }
-          }),
-        ),
+            const runtime = yield* guarded(loadRuntime());
+            yield* guarded(io(() => runtime.handleRequest(req, res)));
+          } catch (error) {
+            console.error(
+              "[core:auth] request failed:",
+              error instanceof Error ? error.name : "UnknownError",
+            );
+            sendJson(
+              res,
+              500,
+              { message: "Authentication service error" },
+              {
+                "Cache-Control": "no-store",
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+              },
+            );
+          }
+        }),
       ),
   );
 
@@ -191,11 +188,10 @@ function createAuthModule({ env, host }) {
           fd,
         }),
       ),
-    // close() ends the database pool, so the requests finish first.
-    finish: Effect.gen(function* () {
-      yield* accepted.finished;
-      if (runtimeInstance) yield* io(() => runtimeInstance.close());
-    }),
+    // close() waits for the requests whose client left.
+    finish: Effect.suspend(() =>
+      runtimeInstance ? io(() => runtimeInstance.close()) : Effect.void,
+    ),
   };
 }
 

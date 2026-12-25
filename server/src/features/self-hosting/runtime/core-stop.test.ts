@@ -383,6 +383,9 @@ const startFunctions = () =>
 
 it("keeps auth open for a function that still works", async () => {
   const { ports, exited, stop } = await startFunctions();
+  // The first request loads Memex Auth, which can take longer than the
+  // function waits for it.
+  await fetch(`http://127.0.0.1:${ports.auth}/api/v1/auth/settings`);
   const { email } = createAccount();
   const lookup = database.hold(
     (text) =>
