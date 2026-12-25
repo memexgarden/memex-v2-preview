@@ -18,6 +18,7 @@ import { getSearchResultContentEntityId } from "../../utils/search-result-entiti
 import type { SearchResultEntity } from "../../types";
 import type { SearchLogicDependencies } from "./search-logic-types";
 import { Effect, Result } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runSearch } from "./run-search";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import type { SearchResultDeletion } from "./search-result-deletion";
@@ -229,30 +230,25 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
     );
   };
 
-  const saveUnsavedResult = async (
+  const saveUnsavedResult = (
     entity: SearchResultEntity,
   ): Promise<ContentEntity | undefined> => {
-    if (entity.unsaved !== true) {
-      return undefined;
-    }
-
     const { globalLogic, bgModules } = ctx.deps;
     return runSearch(
-      showSaveFailure(
-        Effect.tryPromise({
-          try: () => globalLogic.saveUnsavedContentEntity(entity),
-          catch: (error) => error,
-        }),
-        (error) =>
-          bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "search:save-unsaved-result",
-              errorClass: "red",
-            },
-          }),
-      ),
+      entity.unsaved === true
+        ? showSaveFailure(
+            cacheRead(() => globalLogic.saveUnsavedContentEntity(entity)),
+            (error) =>
+              bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options: {
+                  context: "search:save-unsaved-result",
+                  errorClass: "red",
+                },
+              }),
+          )
+        : Effect.succeed(undefined),
       ctx.getSignal(),
       undefined,
     );

@@ -16,6 +16,8 @@ import {
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { SearchResultEntity } from "../../types";
 import { getSearchResultContentEntityId } from "../../utils/search-result-entities";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { Effect } from "effect";
 import { normalizeErrorMessage } from "../utils/normalize-error-message";
@@ -174,15 +176,14 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
   };
 
   /** Selects a result in the reference mode of the user. */
-  const selectResultEntity = async (
-    entity: SearchResultEntity,
-  ): Promise<void> => {
-    if (ctx.getState().selectedReferenceMode === "summary") {
-      await selectSummary(entity, "inline");
-      return;
-    }
-    handleSelect(entity);
-  };
+  const selectResultEntity = (entity: SearchResultEntity): Promise<void> =>
+    runBoundaryEffect(
+      Effect.suspend(() =>
+        ctx.getState().selectedReferenceMode === "summary"
+          ? cacheRead(() => selectSummary(entity, "inline"))
+          : Effect.sync(() => handleSelect(entity)),
+      ),
+    );
 
   const handleYoutubeSegmentSelect = (entityId: string, offset: number) => {
     const url = `https://www.youtube.com/watch?v=${entityId}&t=${Math.floor(
