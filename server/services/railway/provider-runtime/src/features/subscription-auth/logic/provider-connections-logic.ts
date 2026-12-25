@@ -44,14 +44,14 @@ interface ProviderConnectionsDeps {
   acquireCredentials(params: {
     userId: string;
     connectionId: string;
-  }): Promise<SubscriptionCredentialLease>;
+  }): Effect.Effect<SubscriptionCredentialLease, unknown>;
   listModels(params: {
     connection: AiRuntimeConnection;
     credential: string;
     nativeHome?: string;
     onNativeHomeUpdated?: (nativeHome: string) => Effect.Effect<void, unknown>;
     signal?: AbortSignal;
-  }): Promise<AiRuntimeModel[]>;
+  }): Effect.Effect<AiRuntimeModel[], unknown>;
 }
 
 export class ProviderConnectionsLogic extends Logic<
@@ -153,28 +153,17 @@ export class ProviderConnectionsLogic extends Logic<
           stored.connection.provider === "claude" ||
           stored.connection.provider === "muse");
       if (!refreshableSubscription) {
-        return yield* Effect.tryPromise({
-          try: () =>
-            this.deps.listModels({
-              ...stored,
-              onNativeHomeUpdated: (nativeHome) =>
-                this.saveRenewedLogin(stored, nativeHome),
-              signal,
-            }),
-          catch: (error) => error,
+        return yield* this.deps.listModels({
+          ...stored,
+          onNativeHomeUpdated: (nativeHome) =>
+            this.saveRenewedLogin(stored, nativeHome),
+          signal,
         });
       }
       return yield* Effect.acquireUseRelease(
-        Effect.tryPromise({
-          try: () => this.deps.acquireCredentials({ userId, connectionId }),
-          catch: (error) => error,
-        }),
+        this.deps.acquireCredentials({ userId, connectionId }),
         (lease) => this.listLeasedModels(lease, signal),
-        (lease) =>
-          Effect.tryPromise({
-            try: () => lease.close(),
-            catch: (error) => error,
-          }),
+        (lease) => lease.close,
       );
     });
   }
@@ -233,30 +222,22 @@ export class ProviderConnectionsLogic extends Logic<
     lease: SubscriptionCredentialLease,
     signal: AbortSignal,
   ): Effect.Effect<AiRuntimeModel[], unknown> {
-    return Effect.tryPromise({
-      try: () =>
-        this.deps.listModels({
-          connection: lease.connection,
-          credential: lease.credential,
-          nativeHome: lease.path,
-          signal: combineSignals(signal, lease.signal),
-        }),
-      catch: (error) => error,
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.gen(function* () {
-          // Keep newly rotated credentials even when a later provider call fails.
-          yield* Effect.tryPromise({
-            try: () => lease.flush(),
-            catch: (reason) => reason,
-          });
-          if (!subscriptionAuthenticationFailure(error)) return;
-          yield* Effect.tryPromise({
-            try: () => lease.requireReauthentication(),
-            catch: (reason) => reason,
-          });
-        }),
-      ),
-    );
+    return this.deps
+      .listModels({
+        connection: lease.connection,
+        credential: lease.credential,
+        nativeHome: lease.path,
+        signal: combineSignals(signal, lease.signal),
+      })
+      .pipe(
+        Effect.tapError((error) =>
+          Effect.gen(function* () {
+            // Keep newly rotated credentials even when a later provider call fails.
+            yield* lease.flush;
+            if (!subscriptionAuthenticationFailure(error)) return;
+            yield* lease.requireReauthentication;
+          }),
+        ),
+      );
   }
 }

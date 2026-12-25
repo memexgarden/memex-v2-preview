@@ -60,6 +60,27 @@ export const waitForSharedWork = <A>(
     (work) => Effect.sync(work.leave),
   );
 
+/**
+ * Waits for the work that `find` returns, if there is any. The look and the
+ * entry are one step, because the last request can leave between two steps and
+ * stop the work.
+ */
+export const joinSharedWork = (
+  find: () => SharedWork<unknown> | undefined,
+): Effect.Effect<boolean, unknown> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const work = find();
+      work?.enter();
+      return work;
+    }),
+    (work) =>
+      work
+        ? readEffect(() => work.promise).pipe(Effect.as(true))
+        : Effect.succeed(false),
+    (work) => Effect.sync(() => work?.leave()),
+  );
+
 /** The same request, but stopped by `signal` and not by its own client. */
 export const withRequestSignal = (
   deps: FunctionHandlerDeps,

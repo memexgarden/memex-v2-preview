@@ -67,3 +67,17 @@ export function getPdfIngestionJobRequestId(jobRow: { options?: Json }) {
   const requestId = getPdfIngestionJobOptions(jobRow).processing_request_id;
   return typeof requestId === "string" && requestId ? requestId : undefined;
 }
+
+/** The failure of a job that a start began to end. */
+export function getPdfIngestionJobEndMessage(jobRow: { options?: Json }) {
+  const message = getPdfIngestionJobOptions(jobRow).end_message;
+  return typeof message === "string" ? message : undefined;
+}
+
+/** The process that works on the job holds this key. */
+export const getPdfIngestionJobOwnershipKey = (jobId: string) =>
+  `pdf-ingestion:${jobId}`;
+
+export function isPdfIngestionJobFinished({ status }: { status: string }) {
+  return status !== "pending" && status !== "running";
+}

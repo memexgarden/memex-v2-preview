@@ -98,13 +98,13 @@ describe("AuthBackgroundLogic stored profile", () => {
     const entitlements = { status: "active" } as unknown as NonNullable<
       UserDoc["entitlements"]
     >;
-    await t.logic.setCurrentUserEntitlements(entitlements);
+    await t.logic.setCurrentUserEntitlements("a", entitlements);
     expect(t.trace).toEqual([]);
 
     await t.logic.getCurrentUser();
     t.takeTrace();
     t.failures.set("content.entitlements", new Error("closed"));
-    await t.logic.setCurrentUserEntitlements(entitlements);
+    await t.logic.setCurrentUserEntitlements("a", entitlements);
     expect(t.takeTrace()).toEqual([
       "cache.set a",
       "event a true",
@@ -115,7 +115,7 @@ describe("AuthBackgroundLogic stored profile", () => {
       entitlements,
     );
     t.failures.set("tabs.query", new Error("no tabs"));
-    await t.logic.setCurrentUserEntitlementsInMemory(null);
+    await t.logic.setCurrentUserEntitlementsInMemory("a", null);
     expect(t.trace).toEqual(["cache.set a", "event a true"]);
     expect(
       (await t.logic.getCachedCurrentUser())?.entitlements,
@@ -127,12 +127,14 @@ describe("AuthBackgroundLogic stored profile", () => {
     await t.logic.getCurrentUser();
     t.takeTrace();
     t.failures.set("function.delete-user-account", new Error("offline"));
-    await expect(t.logic.deleteAccount()).rejects.toThrow("offline");
+    await expect(t.logic.deleteAccount({ userId: "a" })).rejects.toThrow(
+      "offline",
+    );
     expect(t.cachedUser()?.id).toBe("a");
     t.failures.clear();
-    await t.logic.deleteAccount();
+    await t.logic.deleteAccount({ userId: "a" });
     expect(t.trace.slice(1)).toEqual([
-      "function.delete-user-account {}",
+      'function.delete-user-account {} {"accessToken":"access"}',
       "cache.remove",
     ]);
   });

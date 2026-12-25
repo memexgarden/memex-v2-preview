@@ -82,10 +82,7 @@ export class DeleteUserAccountLogic extends Logic<
       }
 
       const searchIndexTargets = storage.searchQdrant
-        ? yield* Effect.tryPromise({
-            try: () => searchIndex.collectTargets(userId),
-            catch: (error) => error,
-          })
+        ? yield* searchIndex.collectTargets(userId)
         : null;
 
       yield* Effect.tryPromise({
@@ -97,10 +94,7 @@ export class DeleteUserAccountLogic extends Logic<
         catch: (error) => error,
       });
       if (searchIndexTargets) {
-        yield* Effect.tryPromise({
-          try: () => searchIndex.syncAfterDeletion(searchIndexTargets),
-          catch: (error) => error,
-        });
+        yield* searchIndex.syncAfterDeletion(searchIndexTargets);
       }
       return { success: true };
     });

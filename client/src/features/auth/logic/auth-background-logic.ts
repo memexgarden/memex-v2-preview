@@ -53,7 +53,6 @@ import {
   enableTwoFactor,
   getTwoFactorStatus,
   resetPasswordWithToken,
-  updateAnonymousEmail,
   verifyTwoFactorEnrollment,
 } from "../utils/account-security";
 import { setCurrentUserEntitlementsInMemory } from "../utils/current-user-entitlements";
@@ -206,7 +205,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     deleteAccount: this.deleteAccount,
     requestOAuth: this.requestOAuth,
     linkOAuthIdentity: this.linkOAuthIdentity,
-    updateAnonymousEmail: this.updateAnonymousEmail,
     initializeUserFn: this.initializeUserFn,
     refreshIdToken: this.refreshIdToken,
     loginWithToken: this.loginWithToken,
@@ -467,9 +465,6 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async updatePassword(password: string) {
     await this.deps.services.auth.updatePassword(password);
   }
-  async updateAnonymousEmail(email: string) {
-    await Effect.runPromise(updateAnonymousEmail(this.deps.services, email));
-  }
   async convertAnonymousUserWithEmailAndPassword(
     email: string,
     password: string,
@@ -483,22 +478,27 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async setCurrentUserEntitlements(
+    userId: string,
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    return this.setCurrentUserEntitlementsInMemory(entitlements);
+    return this.setCurrentUserEntitlementsInMemory(userId, entitlements);
   }
   async setCurrentUserEntitlementsInMemory(
+    userId: string,
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
     return Effect.runPromise(
-      setCurrentUserEntitlementsInMemory(this.operationContext(), entitlements),
+      setCurrentUserEntitlementsInMemory(this.operationContext(), {
+        userId,
+        entitlements,
+      }),
     );
   }
   async signOut() {
     await Effect.runPromise(signOut(this.operationContext()));
   }
-  async deleteAccount() {
-    await Effect.runPromise(deleteAccount(this.operationContext()));
+  async deleteAccount(params: { userId: string }) {
+    await Effect.runPromise(deleteAccount(this.operationContext(), params));
   }
   async requestOAuth(
     provider: OAuthProviderId,

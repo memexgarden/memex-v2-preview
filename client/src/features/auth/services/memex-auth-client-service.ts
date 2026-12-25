@@ -8,7 +8,10 @@ import type {
   MemexAuthTokens,
   MemexAuthUser,
 } from "../types";
-import { accessTokenExpiry } from "../utils/access-token-claims";
+import {
+  accessTokenExpiry,
+  accessTokenSessionId,
+} from "../utils/access-token-claims";
 import {
   isMissingSession,
   readSession,
@@ -552,10 +555,16 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
     return logOut.pipe(Effect.andThen(this.publish(null)));
   }
 
-  signOut(): Promise<void> {
+  signOut(params?: { sessionId: string }): Promise<void> {
     return this.run(
       this.loadSession().pipe(
-        Effect.flatMap((session) => this.endSession(session)),
+        Effect.flatMap((session) =>
+          params &&
+          session &&
+          accessTokenSessionId(session.access_token) !== params.sessionId
+            ? Effect.void
+            : this.endSession(session),
+        ),
       ),
     );
   }

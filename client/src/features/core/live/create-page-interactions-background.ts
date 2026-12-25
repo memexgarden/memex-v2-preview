@@ -16,6 +16,7 @@ export function createPageInteractionsBackground(
     annotationLocks: navigator.locks,
     browser: new BrowserPageInteractionsService({
       browser: deps.webExtAPIs,
+      wakeEvents: deps.wakeEvents,
       getWindow: () => window,
     }),
     recentlyUsedTagsStorage: new RecentlyUsedTagsStorage({

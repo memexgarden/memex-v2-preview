@@ -56,7 +56,7 @@ type XImportDeps = SpecialTagDeps &
     };
     storage: { xSync: Pick<XSyncStorageInterface, "saveImportState"> };
     isSelfHosted: boolean;
-    getUsageBalanceMicros(userId: string): Promise<number>;
+    getUsageBalanceMicros(userId: string): Effect.Effect<number, unknown>;
     resolveXApiAccess(userId: string): Promise<UserXApiAccess>;
   };
 
@@ -139,13 +139,15 @@ function assertImportCredits(
   }
 
   const requiredMicros = itemCount * X_OWN_KEY_SAVE_USAGE_MICROS;
-  return attempt(() => deps.getUsageBalanceMicros(userId)).pipe(
-    Effect.flatMap((balanceMicros) =>
-      balanceMicros < requiredMicros
-        ? Effect.fail(new XSyncInsufficientCreditsError())
-        : Effect.void,
-    ),
-  );
+  return deps
+    .getUsageBalanceMicros(userId)
+    .pipe(
+      Effect.flatMap((balanceMicros) =>
+        balanceMicros < requiredMicros
+          ? Effect.fail(new XSyncInsufficientCreditsError())
+          : Effect.void,
+      ),
+    );
 }
 
 /**

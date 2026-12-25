@@ -59,7 +59,10 @@ async function createUserWithFailedPage() {
   return userId;
 }
 
-async function retry(userId: string, trigger: () => Promise<void>) {
+async function retry(
+  userId: string,
+  trigger: () => Effect.Effect<void, unknown>,
+) {
   const workOwnership = new PostgresWorkOwnershipService({
     createClient: async () => ({
       connect: async () => undefined,
@@ -98,7 +101,7 @@ async function retry(userId: string, trigger: () => Promise<void>) {
 
 it("counts the items that the workers took as queued", async () => {
   const userId = await createUserWithFailedPage();
-  const { result, rows } = await retry(userId, async () => undefined);
+  const { result, rows } = await retry(userId, () => Effect.void);
   expect(result).toMatchObject({
     eligibleCount: 1,
     queuedCount: 1,
@@ -116,7 +119,7 @@ it("counts the items that the workers took as queued", async () => {
 it("closes the items that the workers did not take and does not count them", async () => {
   const userId = await createUserWithFailedPage();
   const { result, rows } = await retry(userId, () =>
-    Promise.reject(new Error("Workers are away")),
+    Effect.fail(new Error("Workers are away")),
   );
   expect(rows).toEqual([
     {

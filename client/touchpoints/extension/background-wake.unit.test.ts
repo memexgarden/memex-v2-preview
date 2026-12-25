@@ -3,10 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { MEMEX_EXTENSION_COMMAND_ORIGIN_CHECK_MESSAGE } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import { MEMEX_LATEX_RENDER_REQUEST } from "@/features/core/utils/latex-renderer/extension-messages";
-import { createBrowserEvent } from "@/features/onboarding/logic/test-onboarding-background-logic";
 import {
   HOSTED_ID,
-  HOSTED_ORIGIN,
   LAB_ORIGIN,
   TEAM_ID,
   TEAM_ORIGIN,
@@ -18,6 +16,7 @@ import {
   EXTENSION_ID,
   sessionTokens,
 } from "@/features/self-hosting/utils/extension/test-extension-browser";
+import { wakeBackground } from "./test-background-worker";
 
 // Only an extension build writes this file.
 vi.mock("./generated-static-sync-token", () => ({
@@ -27,83 +26,24 @@ vi.mock("./generated-static-sync-token", () => ({
 const EXCHANGE_URL = `${TEAM_ORIGIN}/api/auth/extension-pairing/exchange`;
 
 let runtime: ReturnType<typeof createBackendProfileRuntime>;
+const wakeWorker = (options?: Parameters<typeof wakeBackground>[1]) =>
+  wakeBackground(runtime.browser, options);
 let nonce: string;
-
-/** The browser APIs that the whole service worker uses, beside its profiles. */
-function addWorkerApis(): void {
-  const { contextMenus, runtime: runtimeApi, tabs, storage } = chrome;
-  Object.assign(chrome, {
-    action: {
-      onClicked: createBrowserEvent(),
-      setBadgeText: async () => undefined,
-      setTitle: async () => undefined,
-    },
-    alarms: {
-      onAlarm: createBrowserEvent(),
-      create: async () => undefined,
-      clear: async () => true,
-    },
-    webNavigation: {
-      onCompleted: createBrowserEvent(),
-      onHistoryStateUpdated: createBrowserEvent(),
-      onCommitted: createBrowserEvent(),
-    },
-  });
-  const manifest = runtimeApi.getManifest();
-  Object.assign(runtimeApi, {
-    getManifest: () => ({
-      ...manifest,
-      content_security_policy: {
-        extension_pages: "connect-src https: wss:",
-      },
-    }),
-    onInstalled: createBrowserEvent(),
-    onUpdateAvailable: createBrowserEvent(),
-    onConnect: createBrowserEvent(),
-  });
-  Object.assign(contextMenus, {
-    removeAll: (callback: () => void) => {
-      runtime.browser.menus.clear();
-      callback();
-    },
-  });
-  Object.assign(tabs, {
-    query: async () => [],
-    onActivated: createBrowserEvent(),
-    onUpdated: createBrowserEvent(),
-    onRemoved: createBrowserEvent(),
-  });
-  Object.assign(storage, { onChanged: createBrowserEvent() });
-  vi.stubGlobal("self", new EventTarget());
-}
-
-/** Runs the first turn of the worker. The profile store answers later. */
-async function wakeWorker({
-  onFirstRead,
-}: {
-  /** Runs at the first async step of the start. */
-  onFirstRead?: () => void;
-} = {}) {
-  runtime.browser.stopWorker();
-  addWorkerApis();
-  vi.stubEnv("VITE_MEMEX_PUBLIC_ORIGIN", HOSTED_ORIGIN);
-  const readStorage = chrome.storage.local.get.bind(chrome.storage.local);
-  const answer = Promise.withResolvers<void>();
-  vi.spyOn(chrome.storage.local, "get").mockImplementation((async (
-    key: string,
-  ) => {
-    onFirstRead?.();
-    onFirstRead = undefined;
-    await answer.promise;
-    return readStorage(key);
-  }) as never);
-  vi.resetModules();
-  await import("./background");
-  return answer;
-}
 
 const pair = (sender: Record<string, unknown> = {}) =>
   runtime.pair({ origin: TEAM_ORIGIN, instanceId: TEAM_ID, nonce }, sender);
+
+/**
+ * The page menus follow the first read of the account. The cleanup removes the
+ * server address, so that read has to end first.
+ */
+const waitUntilStarted = () =>
+  vi.waitFor(() =>
+    expect([...runtime.browser.menus.values()]).toContainEqual({
+      title: "Add highlight",
+      contexts: ["selection"],
+    }),
+  );
 
 beforeEach(async () => {
   runtime = createBackendProfileRuntime();
@@ -134,6 +74,7 @@ it("answers the pairing message that wakes it", async () => {
 
   expect(await answer).toEqual({ status: "success" });
   expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBe("account");
+  await waitUntilStarted();
 }, 60_000);
 
 it.each([
@@ -161,6 +102,7 @@ it.each([
 
     expect(await answer).toEqual({ status: "error", message });
     expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
+    await waitUntilStarted();
   },
   60_000,
 );
@@ -187,6 +129,7 @@ it("answers the settings page and opens it from the menu", async () => {
   await vi.waitFor(() =>
     expect(browser.openedTabs.at(-1)).toMatch(/options\.html#instances$/),
   );
+  await waitUntilStarted();
 }, 60_000);
 
 it("listens to all messages of its first turn before the first async step", async () => {
@@ -217,21 +160,16 @@ it("listens to all messages of its first turn before the first async step", asyn
     { isConfiguredInstance: true },
     expect.objectContaining({ type: "MEMEX_LATEX_RENDER_ERROR" }),
   ]);
+  await waitUntilStarted();
 }, 60_000);
 
 it("offers its page menus while the browser decides on persistent storage", async () => {
   const persist = vi.fn(() => new Promise<boolean>(() => undefined));
   vi.stubGlobal("navigator", { locks: navigator.locks, storage: { persist } });
-  const { menus } = runtime.browser;
   const profileStore = await wakeWorker();
   profileStore.resolve();
 
-  await vi.waitFor(() =>
-    expect([...menus.values()]).toContainEqual({
-      title: "Add highlight",
-      contexts: ["selection"],
-    }),
-  );
+  await waitUntilStarted();
   expect(persist).toHaveBeenCalled();
 }, 60_000);
 

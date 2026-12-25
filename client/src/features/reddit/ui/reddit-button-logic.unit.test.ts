@@ -18,7 +18,7 @@ function createLogic() {
   const logic = new RedditButtonLogic({
     services: {},
     storage: {},
-    globalLogic: { addContentEntitiesToCache },
+    globalLogic: { addContentEntitiesToCache, state: { user: null } },
     bgModules: {
       pageInteractions,
       errorHandling: { events: { emitDetached: captureError } },

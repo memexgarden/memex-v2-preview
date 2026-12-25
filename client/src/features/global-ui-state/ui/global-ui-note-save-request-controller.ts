@@ -421,6 +421,7 @@ export class GlobalUINoteSaveRequestController {
               errorCategory: "red",
               message:
                 "There was an issue saving your note. We saved it to local storage so you can retry",
+              staysAfterAccountChange: true,
             } as ExtUIEvent);
             return noteId;
           }

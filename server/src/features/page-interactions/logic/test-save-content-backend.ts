@@ -89,7 +89,7 @@ const defaultResponses: Record<string, Responder> = {
     savedReferenceEntities: [],
   }),
   "workflow.saveBilling.assertCanStartSaveStep": nothing,
-  "workflow.saveBilling.getMaxBillablePdfPages": async () => 50,
+  "workflow.saveBilling.getMaxBillablePdfPages": () => Effect.succeed(50),
   "workflow.saveBilling.resolveLibrarySaveChargeMicros": async () => 0,
   "workflow.saveQuotedLinkedInPostViaSaveFlow": async () => null,
   "workflow.saveQuotedTweetViaSaveFlow": () => null,
@@ -103,11 +103,13 @@ const defaultResponses: Record<string, Responder> = {
 
 /** The operations that return an Effect. Their answers are plain functions too. */
 const EFFECT_OPERATIONS = [
+  "social.getLinkedInProfileSaveData",
   "services.pageInteractions.",
   "workflow.enrichment.",
   "workflow.mediaTranscriptionQueue.",
   "workflow.preparation.",
   "workflow.sharing.",
+  "workflow.syncSearchContentUserIds",
 ];
 /** The start of the PDF import still returns a Promise. */
 const PROMISE_OPERATION = "workflow.preparation.initializePdfContentForSave";

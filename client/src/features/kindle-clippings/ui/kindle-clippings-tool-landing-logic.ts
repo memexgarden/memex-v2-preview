@@ -63,11 +63,9 @@ export type {
 } from "@/features/kindle-clippings/storage/types";
 export { createKindleClippingsToolLandingLogicDependencies } from "./kindle-clippings-tool-landing-dependencies";
 export type {
-  KindleClippingCardEntity,
   KindleClippingsDatePresetOption,
   KindleClippingsToolLandingLogicDependencies,
   KindleClippingsToolLandingLogicState,
-  KindleResultEntities,
 } from "./kindle-clippings-tool-landing-types";
 
 export type KindleClippingBookMetadataBatchFetcher = (
@@ -150,7 +148,6 @@ export class KindleClippingsToolLandingLogic extends Logic<
       deps,
 
       initialState: getInitialKindleClippingsToolLandingState({
-        uiCapabilities: props.uiCapabilities,
         now,
         shouldRestoreImportState,
       }),
@@ -376,7 +373,6 @@ export class KindleClippingsToolLandingLogic extends Logic<
   setQuery = (query: string) => {
     const selectedBookView = getSelectedBookView({
       books: this.state.books,
-      resultEntities: this.state.resultEntities,
       selectedBookKey: this.state.selectedBookKey,
       query,
     });
@@ -393,7 +389,6 @@ export class KindleClippingsToolLandingLogic extends Logic<
   setSelectedBookKey = (selectedBookKey: string) => {
     const selectedBookView = getSelectedBookView({
       books: this.state.books,
-      resultEntities: this.state.resultEntities,
       selectedBookKey,
       query: this.state.query,
     });
@@ -642,7 +637,7 @@ export class KindleClippingsToolLandingLogic extends Logic<
       notice: null,
       query: "",
       parsed: null,
-      ...getEmptyCompiledResultState(this.inputs.uiCapabilities),
+      ...getEmptyCompiledResultState(),
     });
     const { persistence, persistImportState } = this.inputs;
     if (persistence && persistImportState !== false) {

@@ -11,6 +11,7 @@ import { describeRequest } from "../../core/tests/stop-point";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { saveContentEntity } from "../../page-interactions/handlers/save-content-entity";
+import { PdfIngestionService } from "../services/pdf-ingestion-service";
 import { PdfNativeDocumentService } from "../services/pdf-native-document-service";
 import { PdfIngestionStorage } from "../storage/pdf-ingestion-storage";
 import { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
@@ -19,6 +20,7 @@ import {
   createTestPdfIngestionDeps,
   paperBytes,
   paperRecording,
+  runnerConfig,
 } from "../utils/test-pdf-ingestion-deps";
 import { PdfIngestionLogic } from "./pdf-ingestion-logic";
 
@@ -61,12 +63,27 @@ async function uploadPaper() {
     objectStorage: createObjectStorageAccess({ logger, fetch: stackFetch })
       .objectStorage,
   });
-  const { deps } = createTestPdfIngestionDeps({
+  const { deps, chatRequests } = createTestPdfIngestionDeps({
     storage: new TestPdfIngestionStorage(),
     logger,
     nativeDocuments: new PdfNativeDocumentService({ logger }),
   });
   deps.storage = { pdfIngestion: storage };
+  // The functions of the test stack do the indexing and the tagging.
+  let onIndexing: (() => void) | undefined;
+  deps.services.pdfIngestion = new PdfIngestionService({
+    logger,
+    functionsUrl: backend.stack.functionsUrl,
+    functionsApiKey: backend.stack.publishableKey,
+    backgroundWorkerServiceToken: backend.stack.backgroundWorkerToken,
+    fetchImpl: async (input, init) => {
+      if (onIndexing && String(input).endsWith("/index-content")) {
+        onIndexing();
+        return new Promise<never>(() => {});
+      }
+      return fetch(input, init);
+    },
+  });
   deps.saveContentEntityFn = saveContentEntity;
   deps.saveContentEntityDeps = createWorkerFunctionDeps({
     db,
@@ -79,14 +96,18 @@ async function uploadPaper() {
     ...paperBytes,
     ...new TextEncoder().encode(`\n% ${randomUUID()}\n`),
   ]);
-  const storagePath = `pending/${user.id}/${randomUUID()}/paper.pdf`;
-  await storage.uploadObject({
-    bucket,
-    path: storagePath,
-    bytes,
-    contentType: "application/pdf",
-    ownerUserId: user.id,
-  });
+  const upload = async () => {
+    const path = `pending/${user.id}/${randomUUID()}/paper.pdf`;
+    await storage.uploadObject({
+      bucket,
+      path,
+      bytes,
+      contentType: "application/pdf",
+      ownerUserId: user.id,
+    });
+    return path;
+  };
+  const storagePath = await upload();
   const logic = new PdfIngestionLogic(deps);
   const processingRequestId = randomUUID();
   const startedJobs: string[] = [];
@@ -102,35 +123,52 @@ async function uploadPaper() {
     );
     return rows;
   };
+  const createWorker = () =>
+    createPdfIngestionRunner({
+      db,
+      childProcessEntryPath: "unused",
+      consoleLike: { log() {}, warn() {}, error() {} },
+      logic: {
+        initializePdfSource: logic.initializePdfSource.bind(logic),
+        createRunner(config) {
+          const runner = logic.createRunner(config);
+          return {
+            run: (call) => runner.run(call),
+            // Other tests keep unfinished jobs in the same database.
+            listUnfinishedJobIds: () =>
+              Effect.gen(function* () {
+                const ids = yield* runner.listUnfinishedJobIds();
+                const own = yield* Effect.promise(readJobs);
+                return ids.filter((id) => own.some((job) => job.id === id));
+              }),
+            // This test has no old job. Those in the database are not its own.
+            endOldJobs: () => Effect.void,
+          };
+        },
+      },
+    });
+  const save = (source: { storagePath: string; processingRequestId: string }) =>
+    runBoundaryEffect(
+      logic.initializePdfSource({
+        payload: {
+          userId: user.id,
+          processingRequestId: source.processingRequestId,
+          sourceStorage: { storagePath: source.storagePath, bucket },
+        },
+        startIngestion: (jobId) => startedJobs.push(jobId),
+      }),
+    );
   return {
     bytes,
+    chatRequests,
+    readJobs,
     startedJobs,
     /** Runs the action once, before the next request that moves a source. */
     beforeNextMove(action: () => Promise<unknown>) {
       beforeMove = action;
     },
     async startWorker() {
-      const worker = createPdfIngestionRunner({
-        db,
-        childProcessEntryPath: "unused",
-        consoleLike: { log() {}, warn() {}, error() {} },
-        logic: {
-          initializePdfSource: logic.initializePdfSource.bind(logic),
-          createRunner(config) {
-            const runner = logic.createRunner(config);
-            return {
-              run: (call) => runner.run(call),
-              // Other tests keep unfinished jobs in the same database.
-              listUnfinishedJobIds: () =>
-                Effect.gen(function* () {
-                  const ids = yield* runner.listUnfinishedJobIds();
-                  const own = yield* Effect.promise(readJobs);
-                  return ids.filter((id) => own.some((job) => job.id === id));
-                }),
-            };
-          },
-        },
-      });
+      const worker = createWorker();
       await worker.start();
       await expect
         .poll(async () => (await readJobs())[0]?.status, { timeout: 30_000 })
@@ -138,6 +176,23 @@ async function uploadPaper() {
       await worker.stop();
       return (await readJobs())[0]!;
     },
+    /** Stops the worker when it has read all pages and waits for the index. */
+    async stopWorkerInLastIndexing() {
+      const waiting = Promise.withResolvers<void>();
+      onIndexing = waiting.resolve;
+      const worker = createWorker();
+      await worker.start();
+      await waiting.promise;
+      await worker.stop();
+      onIndexing = undefined;
+    },
+    /** What the worker does for the job that the last save started. */
+    runStartedJob: () =>
+      runBoundaryEffect(
+        logic
+          .createRunner(runnerConfig)
+          .run({ jobId: startedJobs.at(-1)!, recovery: false }),
+      ),
     /** Each request that matches gets no answer, as in an outage. */
     refuse(request: RegExp | undefined) {
       refusedRequest = request;
@@ -154,17 +209,13 @@ async function uploadPaper() {
       lastRequest = request;
       hasEnded = false;
     },
-    save: () =>
-      runBoundaryEffect(
-        logic.initializePdfSource({
-          payload: {
-            userId: user.id,
-            processingRequestId,
-            sourceStorage: { storagePath, bucket },
-          },
-          startIngestion: (jobId) => startedJobs.push(jobId),
-        }),
-      ),
+    save: () => save({ storagePath, processingRequestId }),
+    /** The person adds the same file a second time. */
+    saveAgain: async () =>
+      save({
+        storagePath: await upload(),
+        processingRequestId: randomUUID(),
+      }),
     /** The first step of the worker for the job that the save started. */
     openStartedJob: () =>
       runBoundaryEffect(
@@ -173,6 +224,19 @@ async function uploadPaper() {
           pageJobMaxAttempts: 5,
         }),
       ),
+    /** The pages whose text the search has. */
+    async readIndexedPages(contentEntityId: string) {
+      const { rows } = await backend.db.query<{ page: number }>(
+        `select distinct generate_series(
+                  (metadata->>'pageStart')::int, (metadata->>'pageEnd')::int
+                ) as page
+           from public.content_search_chunks
+          where content_entity_id = $1 and chunk_type = 'text_chunk'
+          order by page`,
+        [contentEntityId],
+      );
+      return rows.map(({ page }) => page);
+    },
     async countDescribedImages(contentEntityId: string) {
       const { rows } = await backend.db.query<{ count: number }>(
         `select count(*)::int from public.content_entities
@@ -330,4 +394,32 @@ it("keeps the source of a job that still runs", async () => {
   expect(source).toEqual(paper.bytes);
   expect(jobs).toMatchObject([{ id: first.jobId, page_jobs: 12 }]);
   expect(paper.startedJobs).toEqual([first.jobId, first.jobId]);
+}, 60_000);
+
+it("indexes a PDF whose worker stopped before the last indexing when a person saves it again", async () => {
+  const paper = await uploadPaper();
+  const { contentEntityId, jobId } = await paper.save();
+  await paper.stopWorkerInLastIndexing();
+  expect(await paper.readJobs()).toMatchObject([
+    { id: jobId, status: "running" },
+  ]);
+  await expect(paper.readIndexedPages(contentEntityId)).resolves.toEqual([]);
+  const paidRequests = paper.chatRequests.length;
+
+  const again = await paper.saveAgain();
+
+  expect(again).toMatchObject({
+    contentEntityId,
+    isNew: false,
+    entity: { status: "indexing-done" },
+  });
+  expect(paper.startedJobs).toEqual([jobId, jobId]);
+  await expect(paper.runStartedJob()).resolves.toMatchObject({
+    status: "completed",
+  });
+  await expect(paper.readIndexedPages(contentEntityId)).resolves.toEqual(
+    paperRecording.expected.documentPages.map((page) => page.page_number),
+  );
+  expect(paper.chatRequests).toHaveLength(paidRequests);
+  await expectReadToTheEnd(paper, contentEntityId);
 }, 60_000);

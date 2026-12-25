@@ -69,8 +69,6 @@ function enrichBooksEffect(
             parsed.books[0]?.clientBookKey ??
             null,
           query: ctx.getState().query,
-          imageSupport: inputs.imageSupport ?? null,
-          uiCapabilities: inputs.uiCapabilities,
         }),
       catch: (error) => error,
     });
@@ -116,8 +114,6 @@ export function processKindleClippingsTextEffect(
         books: getPlainBookMetadata(parsed),
         selectedBookKey: parsed.books[0]?.clientBookKey ?? null,
         query: ctx.getState().query,
-        imageSupport: inputs.imageSupport ?? null,
-        uiCapabilities: inputs.uiCapabilities,
       }),
       enrichmentStatus: "not-requested",
       notice: null,
@@ -164,7 +160,7 @@ export function processKindleClippingsTextEffect(
       Effect.sync(() =>
         ctx.setState({
           parsed: null,
-          ...getEmptyCompiledResultState(inputs.uiCapabilities),
+          ...getEmptyCompiledResultState(),
           error:
             error instanceof Error
               ? error.message

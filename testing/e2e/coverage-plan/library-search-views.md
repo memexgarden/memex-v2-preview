@@ -154,9 +154,8 @@ Stability: stable for library/search shell; unstable for mobile chrome
 - Steps: drop the file, confirm import.
 - Acceptance: book/highlight cards appear; book rows exist.
 - Layer: black-box E2E (web)
-- Real data needed: a real Kindle clippings export.
-- Blockers: needs a real clippings file (Oliver's own or a public sample);
-  import area likely owns it.
+- Real data: `testing/e2e/files/walden-tom-sawyer-my-clippings.txt`.
+- Blockers: import area likely owns it.
 - Priority: P2
 
 ### Workflow: save-anywhere-prompt

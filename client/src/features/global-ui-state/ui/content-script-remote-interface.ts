@@ -69,21 +69,6 @@ function showSidebarUpload(
   });
 }
 
-function reportHighlightFailure(
-  deps: ContentScriptRemoteInterfaceDeps,
-  error: unknown,
-): void {
-  if (deps.getSignal().aborted) return;
-  deps.bgModules.errorHandling.events.emitDetached({
-    type: "captureError",
-    error,
-    options: {
-      context: "annotations:render-highlights",
-      errorClass: "yellow",
-    },
-  });
-}
-
 function showImageSaveStart(deps: ContentScriptRemoteInterfaceDeps): void {
   const onboardingSubstepId = resolveOnboardingSubstepIdForAction({
     action: "save-image",
@@ -233,7 +218,8 @@ export function createContentScriptRemoteInterface(
   return {
     events: deps.events,
     auth: {
-      setCurrentUserEntitlements: async (entitlements) => {
+      setCurrentUserEntitlements: async (userId, entitlements) => {
+        if (deps.getState().user?.id !== userId) return;
         deps.setUserEntitlementsState(entitlements);
       },
     },
@@ -270,19 +256,7 @@ export function createContentScriptRemoteInterface(
     },
     ui: {
       anchorAndScrollToSelector: ({ contentId }) =>
-        runBoundaryEffect(
-          Effect.tryPromise({
-            try: () =>
-              deps.plugins.highlightAnchoring.anchorAndScrollToSelector(
-                contentId,
-              ),
-            catch: (error) => error,
-          }).pipe(
-            Effect.catch((error) =>
-              Effect.sync(() => reportHighlightFailure(deps, error)),
-            ),
-          ),
-        ),
+        deps.plugins.highlightAnchoring.anchorAndScrollToSelector(contentId),
       openSidebar: async ({
         tab,
         forceOpen,

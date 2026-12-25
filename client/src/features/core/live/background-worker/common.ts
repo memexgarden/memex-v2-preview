@@ -9,7 +9,7 @@ import type { ComposerServiceInterface } from "@/features/chatgpt-composer/types
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type { OnboardingBackgroundRemoteInterface } from "@/features/onboarding/logic/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
-import type { WakeEvents } from "@/features/web-extension-api/utils/wake-event";
+import type { WakeEvents } from "@/features/core/live/background-worker/wake-events";
 import { isOnboardingContentType } from "@app/common/features/core/utils/onboarding/onboarding-content-types";
 
 export type { RemotelyCallableInterface as BackgroundModuleRemoteInterface };

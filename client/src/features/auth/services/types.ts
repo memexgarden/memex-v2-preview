@@ -53,6 +53,8 @@ export interface AppAuthServiceInterface extends AuthServiceInterface {
   exchangeOAuthCodeForSession(code: string): Promise<AuthSessionPayload>;
   restoreSession(session: AuthSessionPayload): Promise<AuthSessionPayload>;
   refreshAccessToken(): Promise<string>;
+  /** With a session ID, keeps the session of a sign-in that came later. */
+  signOut(params?: { sessionId: string }): Promise<void>;
   /** The Memex Auth session of the stored sign-in, or null when signed out. */
   getCurrentSessionId(): Promise<string | null>;
   /** Fails without a change when the session is not the one of the guest. */
@@ -116,7 +118,8 @@ export interface MemexAuthClientServiceInterface {
     attributes: object,
     params?: { userId: string },
   ): Promise<MemexAuthUser>;
-  signOut(): Promise<void>;
+  /** With a session ID, keeps the session of a sign-in that came later. */
+  signOut(params?: { sessionId: string }): Promise<void>;
   handleRejectedSession(accessToken: string): Promise<void>;
 }
 

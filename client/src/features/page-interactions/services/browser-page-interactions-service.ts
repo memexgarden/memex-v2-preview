@@ -1,13 +1,15 @@
 import type {
   PageInteractionsBrowserServiceInterface,
   PageNavigationListener,
-  PageRuntimeMessageListener,
 } from "./types";
+import { listenForMessages } from "@/features/web-extension-api/utils/wake-event";
+import type { WakeEvents } from "@/features/core/live/background-worker/wake-events";
 
 export class BrowserPageInteractionsService implements PageInteractionsBrowserServiceInterface {
   constructor(
     private readonly deps: {
       browser: typeof chrome;
+      wakeEvents?: WakeEvents;
       getWindow: () => Window;
     },
   ) {}
@@ -16,20 +18,25 @@ export class BrowserPageInteractionsService implements PageInteractionsBrowserSe
     return this.deps.browser.runtime.id;
   }
 
-  onRuntimeMessage(listener: PageRuntimeMessageListener): () => void {
-    const { runtime } = this.deps.browser;
-    const event = runtime.onMessage;
-    const handleMessage: Parameters<typeof event.addListener>[0] = (
-      message,
-      sender,
-      sendResponse,
-    ) => listener({ message, sender, sendResponse });
-    event?.addListener(handleMessage);
-    return () => event?.removeListener(handleMessage);
+  onRuntimeMessage({
+    types,
+    listener,
+  }: Parameters<
+    PageInteractionsBrowserServiceInterface["onRuntimeMessage"]
+  >[0]): () => void {
+    return listenForMessages({
+      runtime: this.deps.browser.runtime,
+      held: this.deps.wakeEvents?.messages,
+      types,
+      listener: (message, sender, sendResponse) =>
+        listener({ message, sender, sendResponse }),
+    });
   }
 
   onHistoryStateUpdated(listener: PageNavigationListener): () => void {
-    const event = this.deps.browser.webNavigation.onHistoryStateUpdated;
+    const event =
+      this.deps.wakeEvents?.historyStateUpdated ??
+      this.deps.browser.webNavigation.onHistoryStateUpdated;
     event.addListener(listener);
     return () =>
       (
@@ -38,7 +45,9 @@ export class BrowserPageInteractionsService implements PageInteractionsBrowserSe
   }
 
   onNavigationCommitted(listener: PageNavigationListener): () => void {
-    const event = this.deps.browser.webNavigation.onCommitted;
+    const event =
+      this.deps.wakeEvents?.navigationCommitted ??
+      this.deps.browser.webNavigation.onCommitted;
     event.addListener(listener);
     return () =>
       (
@@ -51,7 +60,8 @@ export class BrowserPageInteractionsService implements PageInteractionsBrowserSe
       PageInteractionsBrowserServiceInterface["onTabUpdated"]
     >[0],
   ): () => void {
-    const event = this.deps.browser.tabs.onUpdated;
+    const event =
+      this.deps.wakeEvents?.tabUrlChanged ?? this.deps.browser.tabs.onUpdated;
     const handleUpdated: Parameters<typeof event.addListener>[0] = (
       tabId,
       changeInfo,

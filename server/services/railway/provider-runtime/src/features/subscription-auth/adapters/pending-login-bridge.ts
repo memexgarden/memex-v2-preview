@@ -1,6 +1,11 @@
 import { Effect, Fiber } from "effect";
 import type { EncryptedValue } from "../../core/utils/encryption";
 
+/** The connection that the last claim of a login wrote, or tried to write. */
+export interface LoginSave {
+  connectionId?: string;
+}
+
 interface PendingLogin<Identity> {
   expiresAt: number;
   identity?: Identity;
@@ -8,12 +13,17 @@ interface PendingLogin<Identity> {
   credential?: EncryptedValue;
   accessHash?: string;
   claiming?: Fiber.Fiber<void, unknown>;
+  save?: LoginSave;
 }
 
 export interface ClaimDependencies<Identity> {
   getSubjects: (userId: string) => Effect.Effect<Set<string>, unknown>;
   decrypt: (credential: EncryptedValue) => string;
-  connect: (userId: string, credential: string) => Effect.Effect<void, unknown>;
+  connect: (
+    userId: string,
+    credential: string,
+    save: LoginSave,
+  ) => Effect.Effect<void, unknown>;
   saveContact: (
     userId: string,
     identity: Identity,
@@ -93,7 +103,8 @@ export class PendingLoginBridge<Identity extends { subject: string }> {
           try: () => deps.decrypt(credential),
           catch: (error) => error,
         });
-        yield* deps.connect(userId, decrypted);
+        login.save ??= {};
+        yield* deps.connect(userId, decrypted, login.save);
         // A repeated claim must not store this credential over a newer one.
         login.credential = undefined;
       }

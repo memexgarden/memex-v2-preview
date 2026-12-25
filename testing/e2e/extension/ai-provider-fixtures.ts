@@ -1,11 +1,8 @@
 import type { WebApp } from "@e2e-dev/web";
 import { expect, type Screen } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../fake-openrouter/key.ts";
 import { SettingsAiPageObject } from "../page-objects/settings-ai-page-object.ts";
-import {
-  extensionProviderApiKey,
-  type ExtensionDatabase,
-  type ExtensionTestUser,
-} from "./fixtures.ts";
+import { type ExtensionDatabase, type ExtensionTestUser } from "./fixtures.ts";
 import type { ExtensionNamespace } from "./namespace.ts";
 
 /**
@@ -33,10 +30,7 @@ export async function connectOpenRouterInSettings(
   if ((await statuses()).includes("connected")) return;
   const settings = new SettingsAiPageObject(app, screen);
   await settings.goto();
-  await settings.connectApiKey(
-    "OpenRouter",
-    extensionProviderApiKey(namespace, "openrouter"),
-  );
+  await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
   await expect(settings.addProviderDialog).toBeHidden();
   await expect.poll(statuses).toContain("connected");
 }

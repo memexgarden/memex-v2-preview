@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inject } from "vitest";
 import type { TestProject } from "vitest/node";
-import { createDatabaseTemplate } from "../../../../../../../../testing/e2e/pglite/database";
+import {
+  createDatabaseTemplate,
+  readDatabaseTemplate,
+} from "../../../../../../../../testing/e2e/pglite/database";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -33,5 +36,5 @@ export async function loadDatabaseTemplate(): Promise<Blob> {
     await writeFile(unfinished, template.stream());
     await rename(unfinished, file);
   }
-  return new Blob([await readFile(file)]);
+  return readDatabaseTemplate(file);
 }

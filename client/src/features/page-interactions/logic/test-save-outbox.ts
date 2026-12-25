@@ -248,6 +248,30 @@ export function createOutbox() {
             };
           }),
       ),
+    /** The browser closes all connections, as when a user clears the site data. */
+    clearDatabase: async () => {
+      const { page } = await open();
+      // The connection of the app is older, so its close event comes first.
+      const closed = await page.evaluateHandle(
+        () =>
+          new Promise<{ event: Promise<void> }>((resolve, reject) => {
+            const request = indexedDB.open("save-outbox");
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () =>
+              resolve({
+                event: new Promise((done) => {
+                  request.result.onclose = () => done();
+                }),
+              });
+          }),
+      );
+      const devtools = await page.context().newCDPSession(page);
+      await devtools.send("Storage.clearDataForOrigin", {
+        origin: new URL(page.url()).origin,
+        storageTypes: "indexeddb",
+      });
+      await closed.evaluate(({ event }) => event);
+    },
     /** The browser then refuses each delete, so the real Storage fails. */
     refuseDeletes: async () =>
       (await open()).page.evaluate(() => {

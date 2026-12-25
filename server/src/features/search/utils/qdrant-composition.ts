@@ -2,14 +2,14 @@ import type { QdrantCandidateQueries } from "./qdrant-candidate-queries";
 import type { QdrantCandidates } from "./collect-qdrant-candidates";
 import { clampCosine } from "./search-retrieval-helpers";
 import type { StrictNamedEntityChunkRequirement } from "./strict-named-entity-filter";
-import type { QdrantSearchHit } from "../types";
+import type { QdrantChunkScore } from "../types";
 
 /** The payload with which the database ranks the candidates. */
 export function buildCompositionPayload(params: {
   userId: string;
   payload: Record<string, unknown>;
   ranking: Record<string, unknown>;
-  candidates: Omit<QdrantCandidates, "groupResults">;
+  candidates: Omit<QdrantCandidates, "groupResults" | "denseChunkResults">;
   strictNamedEntityChunkRequirements?: StrictNamedEntityChunkRequirement[];
   candidatesInScope: boolean;
   pageMembershipCheck: boolean;
@@ -35,10 +35,12 @@ export function buildCompositionPayload(params: {
         search_chunk_id: hit.id,
         fts_score: hit.score,
       })),
-      internalVectorChunkScores: dense.map((hit: QdrantSearchHit) => [
+      // Postgres resolves canonical content_entity_id and chunk_type from
+      // content_search_chunks using index 0 (chunk id) and index 3 (score).
+      internalVectorChunkScores: dense.map((hit: QdrantChunkScore) => [
         hit.id,
-        hit.payload.content_id,
-        hit.payload.chunk_type ?? "default",
+        "",
+        "default",
         clampCosine(hit.score),
       ]),
       ...(matchEvidence ? { internalCoverageTermChunkIds: matchEvidence } : {}),
@@ -62,15 +64,26 @@ export function buildCompositionPayload(params: {
 /** Whether Qdrant has more candidates that can qualify for the results. */
 export function hasMoreCandidates(params: {
   queries: QdrantCandidateQueries;
-  candidates: Pick<QdrantCandidates, "lexical" | "groupResults">;
+  candidates: Pick<
+    QdrantCandidates,
+    "lexical" | "denseChunkResults" | "groupResults"
+  >;
   /** The lowest score of the query that qualifies, if a score decides. */
   vectorCutoff?: number;
 }): boolean {
-  const { lexicalQuery, denseQueries, anchorStart } = params.queries;
-  const { lexical, groupResults } = params.candidates;
+  const { lexicalQuery, denseChunkQueries, denseQueries, anchorStart } =
+    params.queries;
+  const { lexical, denseChunkResults, groupResults } = params.candidates;
   const { vectorCutoff } = params;
   return (
     lexical.length === lexicalQuery?.limit ||
+    denseChunkResults.some(
+      (chunks, index) =>
+        chunks.length === denseChunkQueries[index].limit &&
+        (index >= anchorStart ||
+          vectorCutoff == null ||
+          clampCosine(chunks[chunks.length - 1].score) >= vectorCutoff),
+    ) ||
     groupResults.some(
       (groups, index) =>
         groups.length === denseQueries[index].limit &&

@@ -20,6 +20,7 @@ export type GlobalUIPluginHost = {
   isActionAllowed: HostLogic["isActionAllowed"];
   checkExtensionValidity: HostLogic["checkExtensionValidity"];
   deleteAnnotation: HostLogic["deleteAnnotation"];
+  hasReaderDocument(): boolean;
   getExternalCurrentPage: HostLogic["getExternalCurrentPage"];
   applyTrackedOnboardingPath: GlobalUIHostUpdatesController["applyTrackedOnboardingPath"];
   getHighlightUserBubbleContext: HostLogic["getHighlightUserBubbleContext"];

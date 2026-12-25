@@ -242,9 +242,7 @@ function embedBatch(
       };
     }
 
-    yield* attemptWrite(() =>
-      deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks }),
-    );
+    yield* deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks });
     const embeddingErrors: unknown[] = [];
     const isImage = (item: PdfEmbeddingItem) =>
       item.type === "imageDescription" && isImageBackedDescription(item);

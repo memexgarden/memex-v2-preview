@@ -63,10 +63,15 @@ export const seedLocalDatabase = Effect.fnUntraced(
       config.repoRoot,
       "scripts/dev/seed-openrouter-model-catalog.mjs",
     );
+    // An isolated test backend gets the recorded list of models.
+    const providerPreload =
+      config.isolatedEnv && config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD
+        ? ["--import", config.env.MEMEX_LAUNCHER_PROVIDER_PRELOAD]
+        : [];
     if (existsSync(modelSeedScript)) {
       log("Seeding local OpenRouter model catalog...");
       yield* io(() =>
-        run(config.nodeBin, [modelSeedScript], {
+        run(config.nodeBin, [...providerPreload, modelSeedScript], {
           cwd: config.repoRoot,
           env: {
             MEMEX_LOCAL_DATABASE_URL: config.superuserDatabaseUrl,

@@ -90,11 +90,14 @@ it("keeps the old chunk of a highlight until the new one is stored", async () =>
   });
   expect(embedded).toBe(true);
   const isPoint = { has_id: [searchChunkId] };
-  const countPoints = () => searchQdrant!.countPoints({ must: [isPoint] });
+  const countPoints = () =>
+    runBoundaryEffect(searchQdrant!.countPoints({ must: [isPoint] }));
   const countVectors = () =>
-    searchQdrant!.countPoints({
-      must: [isPoint, { has_vector: QDRANT_DENSE_VECTOR }],
-    } as QdrantFilter);
+    runBoundaryEffect(
+      searchQdrant!.countPoints({
+        must: [isPoint, { has_vector: QDRANT_DENSE_VECTOR }],
+      } as QdrantFilter),
+    );
 
   await expect(
     persist(

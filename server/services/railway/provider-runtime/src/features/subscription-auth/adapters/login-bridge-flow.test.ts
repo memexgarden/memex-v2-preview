@@ -236,7 +236,7 @@ async function openLogin(params: {
   } as unknown as BridgeParams);
 
   server = createServer((request, response) => {
-    void bridge.handle(request, response);
+    void runRuntimeEffect(bridge.handle(request, response));
   });
   await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
   const { port } = server.address() as AddressInfo;
@@ -352,6 +352,25 @@ async function finishLogin(name: "chatgpt" | "claude") {
   };
 }
 
+/** Uses a database whose answer to the save of a connection can get lost. */
+function loseSaveAnswers() {
+  const answers = { areLost: false };
+  storage = new AiRuntimeStorage({
+    db: database.connect(async (request) => {
+      const isSave =
+        request.method === "POST" &&
+        /\/(ai_runtime_connections|save_ai_runtime_connection_credential)$/.test(
+          new URL(request.url).pathname,
+        );
+      const response = await database.answer(request);
+      if (isSave && answers.areLost) throw new TypeError("fetch failed");
+      return response;
+    }),
+    encryption,
+  });
+  return answers;
+}
+
 const NAMES: LoginName[] = ["chatgpt", "claude", "grok"];
 
 it.each(NAMES)(
@@ -409,9 +428,9 @@ it.each(NAMES)(
 
 it("keeps a renewed ChatGPT token when the contact is saved again", async () => {
   const login = await finishLogin("chatgpt");
-  await expect(login.bridge.claimForUser(login.userId)).rejects.toThrow(
-    "auth is down",
-  );
+  await expect(
+    runRuntimeEffect(login.bridge.claimForUser(login.userId)),
+  ).rejects.toThrow("auth is down");
   const [{ id: connectionId }] = await login.connections();
   await runRuntimeEffect(
     storage.saveSubscriptionCredential({
@@ -424,7 +443,7 @@ it("keeps a renewed ChatGPT token when the contact is saved again", async () => 
     }),
   );
 
-  await login.bridge.claimForUser(login.userId);
+  await runRuntimeEffect(login.bridge.claimForUser(login.userId));
 
   expect(await login.storedToken()).toBe("renewed-token");
   expect(login.updateUserById).toHaveBeenLastCalledWith(login.userId, {
@@ -438,20 +457,7 @@ it("keeps a renewed ChatGPT token when the contact is saved again", async () => 
 it.each(["a new account", "an account that needs a sign-in"])(
   "keeps a renewed ChatGPT token after a lost answer to the save of %s",
   async (account) => {
-    let answersAreLost = false;
-    storage = new AiRuntimeStorage({
-      db: database.connect(async (request) => {
-        const isSave =
-          request.method === "POST" &&
-          /\/(ai_runtime_connections|save_ai_runtime_connection_credential)$/.test(
-            new URL(request.url).pathname,
-          );
-        const response = await database.answer(request);
-        if (isSave && answersAreLost) throw new TypeError("fetch failed");
-        return response;
-      }),
-      encryption,
-    });
+    const answers = loseSaveAnswers();
     const login = await finishLogin("chatgpt");
     const save = (token: string, renewedAt?: Date) =>
       runRuntimeEffect(
@@ -471,32 +477,85 @@ it.each(["a new account", "an account that needs a sign-in"])(
         [login.userId],
       );
     }
-    answersAreLost = true;
-    await expect(login.bridge.claimForUser(login.userId)).rejects.toThrow(
-      "fetch failed",
-    );
-    answersAreLost = false;
+    answers.areLost = true;
+    await expect(
+      runRuntimeEffect(login.bridge.claimForUser(login.userId)),
+    ).rejects.toThrow("fetch failed");
+    answers.areLost = false;
     expect(await login.storedToken()).toBe("first-token");
     await save("renewed-token", new Date(Date.now() + 1_000));
     login.updateUserById.mockResolvedValue({ data: {}, error: null });
 
-    await login.bridge.claimForUser(login.userId).catch(() => undefined);
-    await login.bridge.claimForUser(login.userId);
+    await runRuntimeEffect(login.bridge.claimForUser(login.userId)).catch(
+      () => undefined,
+    );
+    await runRuntimeEffect(login.bridge.claimForUser(login.userId));
 
     expect(await login.storedToken()).toBe("renewed-token");
     expect(await login.connections()).toMatchObject([{ status: "connected" }]);
   },
 );
 
+it.each([
+  { name: "chatgpt", account: "a new account" },
+  { name: "chatgpt", account: "an account that needs a sign-in" },
+  { name: "claude", account: "a new account" },
+] as const)(
+  "keeps $account of $name disconnected after a lost answer to its save",
+  async ({ name, account }) => {
+    const answers = loseSaveAnswers();
+    const login = await finishLogin(name);
+    if (account !== "a new account") {
+      await runRuntimeEffect(
+        storage.connectCodexSubscription({
+          userId: login.userId,
+          displayName: "ChatGPT",
+          credential: bundle(
+            credentialFile(
+              "chatgpt",
+              login.subject,
+              "rejected-token",
+              new Date(Date.now() - HOUR),
+            ),
+          ),
+          capabilities: {} as never,
+        }),
+      );
+      await database.query(
+        "update public.ai_runtime_connections set status = 'reauthentication_required' where user_id = $1",
+        [login.userId],
+      );
+    }
+    answers.areLost = true;
+    await expect(
+      runRuntimeEffect(login.bridge.claimForUser(login.userId)),
+    ).rejects.toThrow("fetch failed");
+    answers.areLost = false;
+    const [{ id, status }] = await login.connections();
+    expect(status).toBe("connected");
+    await runRuntimeEffect(storage.revokeConnection(login.userId, id));
+    login.updateUserById.mockResolvedValue({ data: {}, error: null });
+
+    await runRuntimeEffect(login.bridge.claimForUser(login.userId)).catch(
+      () => undefined,
+    );
+    await runRuntimeEffect(login.bridge.claimForUser(login.userId));
+
+    expect(await login.connections()).toMatchObject([
+      { id, status: "revoked" },
+    ]);
+  },
+);
+
 it("keeps a Claude account disconnected when the contact is saved again", async () => {
   const login = await finishLogin("claude");
-  await expect(login.bridge.claimForUser(login.userId)).rejects.toThrow(
-    "auth is down",
-  );
+  await expect(
+    runRuntimeEffect(login.bridge.claimForUser(login.userId)),
+  ).rejects.toThrow("auth is down");
   const [{ id }] = await login.connections();
   await runRuntimeEffect(storage.revokeConnection(login.userId, id));
 
-  await login.bridge.claimForUser(login.userId);
+  await runRuntimeEffect(login.bridge.claimForUser(login.userId));
 
   expect(login.updateUserById).toHaveBeenCalledTimes(2);
   expect(
@@ -509,8 +568,8 @@ it("connects one account for claims at the same time", async () => {
   login.updateUserById.mockReset().mockResolvedValue({ data: {}, error: null });
 
   await Promise.all([
-    login.bridge.claimForUser(login.userId),
-    login.bridge.claimForUser(login.userId),
+    runRuntimeEffect(login.bridge.claimForUser(login.userId)),
+    runRuntimeEffect(login.bridge.claimForUser(login.userId)),
   ]);
 
   expect(await login.connections()).toHaveLength(1);

@@ -289,6 +289,7 @@ export abstract class BaseGlobalUILogic<
       isActionAllowed: (...args) => this.isActionAllowed(...args),
       checkExtensionValidity: this.checkExtensionValidity,
       deleteAnnotation: this.deleteAnnotation,
+      hasReaderDocument: this.parts.viewer.hasReaderDocument,
       getExternalCurrentPage: this.getExternalCurrentPage,
       applyTrackedOnboardingPath:
         this.parts.hostUpdates.applyTrackedOnboardingPath,
@@ -314,7 +315,10 @@ export abstract class BaseGlobalUILogic<
    */
   private setSharedState(updates: Partial<ExtGlobalUIState>): void {
     if ("user" in updates && updates.user?.id !== this.state.user?.id) {
-      if (this.state.user) this.parts.currentUserLoad.invalidateBootRead();
+      if (this.state.user) {
+        this.parts.currentUserLoad.invalidateBootRead();
+        this.emitSharedEvent({ type: "clearErrors" });
+      }
       this.parts.boot.resetLibrary();
       this.parts.contentCache.cancelPendingReads();
       this.parts.publicProfiles.cancelPendingReads();

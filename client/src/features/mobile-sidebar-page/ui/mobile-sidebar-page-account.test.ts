@@ -1,7 +1,11 @@
 import { expect, it, vi } from "vitest";
-import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  runOnTestServer,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   createDeferred,
   openSidebarView,
@@ -9,19 +13,18 @@ import {
   settle,
 } from "./test-fixtures/mobile-sidebar-page-harness";
 
-/** The sidebar view with the real background. Only the server functions are doubles. */
+runOnTestServer();
+
+/** The sidebar view with the real background, server and database. */
 async function openSidebar() {
   const shared = await setupSharedReadApp({
     entitlements: buildTestEntitlements(),
   });
-  const savedUrls: (string | undefined)[] = [];
-  shared.cloud.setMockResponse(
-    "save-content-entity",
-    async ({ data }: SaveContentInput) => {
-      savedUrls.push("url" in data ? String(data.url) : undefined);
-      return { ok: true, isNew: true, entity: data, entities: [data] };
-    },
-  );
+  const { calls, saved } = watchCloudCalls(shared);
+  await answerOutside({
+    address: PAGE_URL,
+    body: "<html><head><title>A story</title></head><body><main><p>The text of the story.</p></main></body></html>",
+  });
   const sidebar = await openSidebarView(shared);
   const { globalLogic } = shared;
   const getCurrentPage = () => {
@@ -32,7 +35,9 @@ async function openSidebar() {
   };
   return {
     ...sidebar,
-    savedUrls,
+    calls,
+    savedUrls: async (userId: string) =>
+      (await saved(userId)).map(({ metadata }) => metadata.url),
     getCurrentPage,
     waitForPageOf: (userId: string) =>
       vi.waitFor(() => expect(getCurrentPage()?.user_id).toBe(userId), {
@@ -70,7 +75,7 @@ it("shows the page of the next account when the sign-in comes during the page lo
 
 it("does not save a page for the next account, and does not show that failure to it", async () => {
   const sidebar = await openSidebar();
-  const { app, events, reports, savedUrls } = sidebar;
+  const { app, events, reports } = sidebar;
   const request = createDeferred<unknown>();
   app.pageHelper.getCurrentPageSaveRequest = () => request.promise;
   app.openPage({ url: PAGE_URL, documentKey: "document-1" });
@@ -92,13 +97,13 @@ it("does not save a page for the next account, and does not show that failure to
       "mobile-sidebar:save-page: The page changed before it could be saved",
     ]),
   );
-  expect(savedUrls).toEqual([]);
+  expect(sidebar.calls).not.toContain("save-content-entity");
   expect(events.map(({ type }) => type)).not.toContain("showError");
 }, 30_000);
 
 it("saves the page after another sign-in for the next account", async () => {
   const sidebar = await openSidebar();
-  const { app, savedUrls } = sidebar;
+  const { app } = sidebar;
   app.pageHelper.getCurrentPageSaveRequest = () => ({ data: {} });
   app.openPage({ url: PAGE_URL, documentKey: "document-1" });
   app.startPageHelper();
@@ -108,6 +113,9 @@ it("saves the page after another sign-in for the next account", async () => {
   await sidebar.waitForPageOf(sidebar.secondUser.id);
 
   app.runCommand("savePage");
-  await vi.waitFor(() => expect(savedUrls).toEqual([PAGE_URL]));
+  await expect
+    .poll(() => sidebar.savedUrls(sidebar.secondUser.id), { timeout: 10_000 })
+    .toEqual([PAGE_URL]);
+  expect(await sidebar.savedUrls(sidebar.firstUser.id)).toEqual([]);
   await settle();
 }, 30_000);

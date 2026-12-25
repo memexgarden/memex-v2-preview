@@ -46,6 +46,8 @@ function setUp(params: {
       listUnfinishedImports: () => Effect.succeed(Object.keys(params.imports)),
       listUnfinishedItems: (parentRequestId) =>
         Effect.succeed(params.imports[parentRequestId] ?? []),
+      listOldItems: () => Effect.succeed([]),
+      listOldImports: () => Effect.succeed([]),
     },
     service: {
       saveItem: ({ itemRequestId, resume }) =>

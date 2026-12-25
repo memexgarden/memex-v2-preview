@@ -9,6 +9,7 @@ import type { PdfViewerDocument } from "./pdf-resolve";
 type UploadPdfSourceForIngestion = (params: {
   sourceFileName?: string;
   bytes: Uint8Array;
+  expectedUserId?: string;
 }) => Promise<PdfSourceStorageReference>;
 
 export function getPdfSelectorTargetContentId(
@@ -43,6 +44,8 @@ export function buildPdfUnsavedReference(params: {
   document: PdfViewerDocument;
   sourceUrl: string;
   uploadPdfSourceForIngestion?: UploadPdfSourceForIngestion;
+  /** The account that saves. The upload is refused for another one. */
+  expectedUserId: string | undefined;
 }): Effect.Effect<SaveContentUnsavedReference | undefined, unknown> {
   return Effect.gen(function* () {
     const unsavedEntity = params.entity as PdfContentEntity & {
@@ -77,7 +80,7 @@ export function buildPdfUnsavedReference(params: {
     }
 
     const sourceFileName = getPdfSourceFileName(params.sourceUrl);
-    const { uploadPdfSourceForIngestion } = params;
+    const { expectedUserId, uploadPdfSourceForIngestion } = params;
     if (!uploadPdfSourceForIngestion) {
       return yield* Effect.fail(
         new Error(
@@ -91,6 +94,7 @@ export function buildPdfUnsavedReference(params: {
       uploadPdfSourceForIngestion({
         ...(sourceFileName ? { sourceFileName } : {}),
         bytes,
+        ...(expectedUserId !== undefined && { expectedUserId }),
       }),
     );
 

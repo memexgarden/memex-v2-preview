@@ -195,6 +195,7 @@ export function createHighlightAnchoringFixture(
       },
       updateContentEntity: () => undefined,
       isExtensionContextInvalid: () => false,
+      hasReaderDocument: () => false,
       ...params.overrides,
     });
   return {

@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { connect, createServer, type AddressInfo } from "node:net";
+import { connect } from "node:net";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { Pool } from "pg";
 import {
@@ -19,6 +19,7 @@ import {
   vi,
 } from "vitest";
 import { newTestUserCredentials, resolveTestStack } from "../../core/tests";
+import { getFreePort } from "../../../../../testing/e2e/pglite/free-port";
 import {
   createMemexAuthEnv,
   failNextStatement,
@@ -59,15 +60,6 @@ afterAll(async () => {
   ]);
   await db.end();
 });
-
-async function getFreePort() {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return port;
-}
 
 // A crash and a stop signal must not end the test process.
 async function spawnMemexAuth() {

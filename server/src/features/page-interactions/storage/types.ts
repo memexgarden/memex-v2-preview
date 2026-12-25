@@ -91,7 +91,16 @@ export type CommonPageOperations = Pick<
   | "hybridSearch"
 >;
 
+/** The operations that the backend Storage offers as Effects. */
+export type CommonPageLookups = Pick<
+  CommonPageInteractionsStorage,
+  "lookupContentEntityIdForSave"
+>;
+
 export interface PageInteractionsStorageInterface extends CommonPageOperations {
+  lookupContentEntityIdForSave(
+    ...args: Parameters<CommonPageLookups["lookupContentEntityIdForSave"]>
+  ): Effect.Effect<string | null, unknown>;
   assignContentOwnerIfUnownedOrMatching(params: {
     contentEntityId: string;
     contentType: ContentEntityRow["type"];
@@ -130,6 +139,10 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     contentEntityId: string;
   }): Promise<{ id: string; content_id: string } | null>;
+  /** The library entry with this ID, of any account. */
+  getLibraryEntryById(
+    libraryEntryId: string,
+  ): Effect.Effect<{ user_id: string; content_id: string } | null, unknown>;
   listCanonicalSearchChunks(
     contentEntityId: string,
   ): Promise<Array<{ chunk_type: string; text: string }>>;
@@ -154,6 +167,9 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   getLatestPdfIngestionSourcePath(
     contentEntityId: string,
   ): Effect.Effect<string | null>;
+  hasUnfinishedPdfIngestionJob(
+    contentEntityId: string,
+  ): Effect.Effect<boolean, unknown>;
   getFailureInboxContentEntity(
     contentEntityId: string,
   ): Effect.Effect<

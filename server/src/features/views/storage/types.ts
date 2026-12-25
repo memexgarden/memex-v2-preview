@@ -21,7 +21,7 @@ export interface ViewsStorageInterface {
     favicon: string;
     editorScope: ViewScopeV1;
     aiFilters: ViewAiFilterDefinition[];
-  }): Promise<ViewRow>;
+  }): Effect.Effect<ViewRow, unknown>;
   updateViewWithAi(params: {
     viewId: string;
     ownerUserId: string;
@@ -31,19 +31,19 @@ export interface ViewsStorageInterface {
     favicon?: string;
     editorScope?: ViewScopeV1;
     aiFilters?: ViewAiFilterDefinition[];
-  }): Promise<ViewRow>;
+  }): Effect.Effect<ViewRow, unknown>;
   deleteViewWithAi(params: {
     viewId: string;
     ownerUserId: string;
     expectedRevision?: number;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   getViewById(viewId: string): Effect.Effect<ViewRow | null, unknown>;
   listOwnedViews(userId: string): Effect.Effect<ViewRow[], unknown>;
   listOwnedAiFilterRuleIds(params: {
     userId: string;
     viewId: string;
   }): Promise<string[]>;
-  listAiFilterRuleIds(userId: string): Promise<Set<string>>;
+  listAiFilterRuleIds(userId: string): Effect.Effect<Set<string>, unknown>;
   listAiFilterTagIds(userId: string): Effect.Effect<Set<string>, unknown>;
   listGrantedViewResources(userId: string): Effect.Effect<
     Array<{

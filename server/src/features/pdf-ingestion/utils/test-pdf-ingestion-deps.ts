@@ -11,6 +11,7 @@ import type {
   PdfRenderedDocument,
 } from "../types";
 import type { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
+import { attemptSync } from "../../core/utils/attempt";
 
 // A real arXiv paper with the model responses recorded from OpenRouter.
 const FIXTURE_DIRECTORY = path.resolve(
@@ -181,10 +182,11 @@ export function createTestPdfIngestionDeps({
   const searchFailure: { error?: Error } = {};
   const recordSearchCall =
     (call: string) =>
-    async ({ contentId }: { contentId: string }) => {
-      searchIndexCalls.push({ call, contentId });
-      if (searchFailure.error) throw searchFailure.error;
-    };
+    ({ contentId }: { contentId: string }) =>
+      attemptSync(() => {
+        searchIndexCalls.push({ call, contentId });
+        if (searchFailure.error) throw searchFailure.error;
+      });
 
   const recordRequestFailure = async ({
     requestId,
