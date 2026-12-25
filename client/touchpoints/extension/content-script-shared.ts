@@ -397,7 +397,7 @@ function* runContentScriptMain(
   const isTutorialPage = isMemexTutorialPage(window.location.href);
 
   if (isTutorialPage) {
-    yield* tryAsync(() => startTutorialSession({ bgModules, logger }));
+    yield* startTutorialSession({ bgModules, logger });
   }
 
   const initialThemePreference = yield* loadStoredThemePreference({
