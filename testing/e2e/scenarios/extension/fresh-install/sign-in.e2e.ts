@@ -51,8 +51,8 @@ test("a person who signs in on the web app is signed in to the extension too, al
   screen,
   extension,
 }) => {
-  await extension.closeOnboardingTab();
   await delaySignInLink(browser, 1_500);
+  await extension.closeOnboardingTab();
   // The page stays open after the sign-in of a new account.
   const account = await createExtensionTestAccount(extension.namespace);
   await extension.openOptions(browser, "auth");

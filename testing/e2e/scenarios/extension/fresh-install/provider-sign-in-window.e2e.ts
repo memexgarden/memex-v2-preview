@@ -70,7 +70,6 @@ test("a person can finish in a window that the provider separated from the exten
   screen,
   extension,
 }) => {
-  await extension.closeOnboardingTab();
   await delaySignInLink(browser, 1_500);
   // The page stays open after the sign-in of a new account.
   const account = await createExtensionTestAccount(extension.namespace);
@@ -80,6 +79,7 @@ test("a person can finish in a window that the provider separated from the exten
     account,
     cutsOffOpener: true,
   });
+  await extension.closeOnboardingTab();
   const { signIn, page } = await openSignInPage(browser, screen, extension);
 
   await browser.waitForPopup(() => signIn.continueWithProvider.tap());
