@@ -1,12 +1,18 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
+import { getImportBridgeDeps } from "@/features/core/live/services/content-script/import-bridge-deps";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupLogicTest } from "@/features/core/tests/full-application";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  holdCloudCalls,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { KindleImportBridgeService } from "@/features/kindle-import/services/kindle-import-bridge-service";
+import { WebExtensionService } from "@/features/web-extension-api/services/web-extension-service";
 import { SettingsLogic } from "./logic";
 
-async function openSettings() {
+async function openSettings({ isExtensionPage = false } = {}) {
   const app = await setupSharedReadApp();
   const { sql, first, storage, holdNext, bgModules, globalLogic } = app;
   const failures: unknown[] = [];
@@ -17,7 +23,18 @@ async function openSettings() {
     {},
     () =>
       new SettingsLogic({
-        services: app.uiServices,
+        services: {
+          ...app.uiServices,
+          ...(isExtensionPage && {
+            kindleImportBridge: new KindleImportBridgeService(
+              getImportBridgeDeps(
+                new WebExtensionService({
+                  runtime: { ...app.webExtAPIs.runtime, id: "memex" },
+                }),
+              ),
+            ),
+          }),
+        },
         bgModules,
         globalLogic,
         storage: {} as never,
@@ -33,6 +50,7 @@ async function openSettings() {
   );
   failures.length = 0;
   return {
+    ...app,
     logic,
     failures,
     /** Holds the first request of the next save, which comes before its write. */
@@ -142,4 +160,35 @@ it("gives the caller a master prompt failure after the page closes", async () =>
 
   await expect(failed).rejects.toThrow("offline");
   await closed;
+}, 30000);
+
+it("reports an X sync change that fails after the page closes", async () => {
+  const page = await openSettings();
+  const changes = holdCloudCalls(page.cloud, "manage-x-sync");
+  const disconnected = page.logic.disconnectXSync();
+  const { reply } = await changes.next();
+
+  const closed = page.logic.cleanup();
+  reply.reject(new Error("X is offline"));
+  await Promise.all([disconnected, closed]);
+
+  expect(page.failures).toEqual(["settings-x-sync"]);
+}, 30000);
+
+it("reports a Kindle setup that fails in the extension after the page closes", async () => {
+  const page = await openSettings({ isExtensionPage: true });
+  const { runtime, tabs } = page.webExtAPIs;
+  const opening = Promise.withResolvers<() => void>();
+  tabs.create = ((_tab: unknown, opened: () => void) =>
+    opening.resolve(opened)) as typeof tabs.create;
+  page.logic.syncOrSetUpKindleImport(false);
+  const failTab = await opening.promise;
+
+  await page.logic.cleanup();
+  runtime.lastError = { message: "No window is open" };
+  failTab();
+
+  await vi.waitFor(() =>
+    expect(page.failures).toEqual(["kindle-import:start-login"]),
+  );
 }, 30000);
