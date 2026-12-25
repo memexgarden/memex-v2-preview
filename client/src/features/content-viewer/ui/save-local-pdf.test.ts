@@ -127,3 +127,34 @@ it("links the first highlight of a PDF from the disk to the PDF", async () => {
   expect(input.data).toMatchObject({ target_id: PDF_ID });
   expect(input.sourceContentId).toBe(PDF_ID);
 }, 30_000);
+
+it.each(["page", "highlight"] as const)(
+  "does not upload a PDF from the disk to the account of another tab (%s)",
+  async (kind) => {
+    const { globalLogic, resolvedDocument, uploads, ...app } =
+      await openLocalPdf();
+    // The viewer does not know the new account yet.
+    await app.switchTo(app.second);
+
+    const saving =
+      kind === "page"
+        ? globalLogic.saveCurrentPage()
+        : saveEmbedPdfPaintedAnnotationSelector({
+            annotation: highlightAnnotation({ id: crypto.randomUUID() }),
+            render: null,
+            documentId: DOCUMENT_ID,
+            context: {
+              bgModules: app.bgModules,
+              events: globalLogic.events,
+              globalLogic,
+            } as unknown as PdfRendererContext,
+            resolvedDocument,
+          });
+    // The page save shows its failure itself, and the highlight save rejects.
+    await Promise.allSettled([saving]);
+
+    expect(uploads).toEqual([]);
+    expect(app.saves.calls).toEqual([]);
+  },
+  30_000,
+);

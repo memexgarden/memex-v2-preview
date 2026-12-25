@@ -228,6 +228,7 @@ function sendSelector(
       document: resolvedDocument.document,
       sourceUrl: resolvedDocument.sourceUrl,
       uploadPdfSourceForIngestion: pageInteractions.uploadPdfSourceForIngestion,
+      expectedUserId: params.userId,
     });
     if (snapshot && imageEntity) {
       // Wait for the local outbox commit. The background module sends
