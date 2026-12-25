@@ -196,6 +196,19 @@ describe(
       },
     );
 
+    it("keeps an account that signs in while the sign-out removes the link", async () => {
+      const t = await setupAuthAccounts({ outside: { sessionLink: true } });
+      await t.signIn(t.first);
+      await settle();
+      const unlink = t.holdNext("unlink");
+      const signOut = t.logic.signOut();
+      await unlink.reached;
+      await t.signIn(t.second);
+      unlink.release();
+      await signOut;
+      await t.expectAccount(t.second.user.id);
+    });
+
     it("signs in again after the sign-out", async () => {
       const t = await setupAuthAccounts();
       await t.signIn(t.first);
@@ -270,13 +283,27 @@ describe(
       const t = await setupAuthAccounts();
       await t.signIn(t.first);
       const release = t.outside.hold("function.delete-user-account");
-      const deletion = t.logic.deleteAccount();
+      const deletion = t.logic.deleteAccount({
+        userId: t.first.user.id,
+      });
       await vi.waitFor(() =>
-        expect(t.outside.trace).toContain("function.delete-user-account {}"),
+        expect(t.outside.trace.join()).toContain(
+          "function.delete-user-account",
+        ),
       );
       await t.signIn(t.second);
       release();
       await deletion;
+      await t.expectAccount(t.second.user.id);
+    });
+
+    it("does not delete the account that signed in before the deletion", async () => {
+      const t = await setupAuthAccounts();
+      await t.signIn(t.second);
+      await expect(
+        t.logic.deleteAccount({ userId: t.first.user.id }),
+      ).rejects.toBeInstanceOf(AccountChangedError);
+      expect(t.outside.trace.join()).not.toContain("delete-user-account");
       await t.expectAccount(t.second.user.id);
     });
   },

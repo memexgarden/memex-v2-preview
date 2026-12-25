@@ -106,7 +106,8 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
     }
   >;
   signOut(): Promise<void>;
-  deleteAccount(): Promise<void>;
+  /** Fails without a change when `userId` is not the signed-in account. */
+  deleteAccount(params: { userId: string }): Promise<void>;
   requestOAuth(
     provider: OAuthProviderId,
     options?: OAuthRequestOptions,
@@ -120,7 +121,6 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
   ): Promise<{
     url?: string;
   } | void>;
-  updateAnonymousEmail(email: string): Promise<void>;
   initializeUserFn(options?: {
     accessToken?: string;
     userId?: string;

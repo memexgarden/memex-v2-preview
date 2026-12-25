@@ -127,12 +127,14 @@ describe("AuthBackgroundLogic stored profile", () => {
     await t.logic.getCurrentUser();
     t.takeTrace();
     t.failures.set("function.delete-user-account", new Error("offline"));
-    await expect(t.logic.deleteAccount()).rejects.toThrow("offline");
+    await expect(t.logic.deleteAccount({ userId: "a" })).rejects.toThrow(
+      "offline",
+    );
     expect(t.cachedUser()?.id).toBe("a");
     t.failures.clear();
-    await t.logic.deleteAccount();
+    await t.logic.deleteAccount({ userId: "a" });
     expect(t.trace.slice(1)).toEqual([
-      "function.delete-user-account {}",
+      'function.delete-user-account {} {"accessToken":"access"}',
       "cache.remove",
     ]);
   });
