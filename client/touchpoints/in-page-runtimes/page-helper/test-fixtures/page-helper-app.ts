@@ -138,6 +138,8 @@ export async function openPageHelper({ pageUrl = PAGE_URL } = {}) {
     background,
     bridge,
     helper,
+    host,
+    pageTransport,
     scope,
     failures,
     relay,

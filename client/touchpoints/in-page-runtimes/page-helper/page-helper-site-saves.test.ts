@@ -9,6 +9,8 @@ import {
 import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback-error-handling-service";
+import { mountPageHelperTools } from "./mount-page-tools";
 import { openPageHelper } from "./test-fixtures/page-helper-app";
 
 runOnTestServer();
@@ -101,3 +103,63 @@ it.each(FEED_SITES)(
   },
   40_000,
 );
+
+it("gives the site scripts the account that the mounted page tools show", async () => {
+  const site = FEED_SITES.find(({ script }) => script === "youtubeShorts")!;
+  const page = await openSite(site);
+  await page.closePageTools();
+  vi.stubGlobal("getComputedStyle", window.getComputedStyle.bind(window));
+  const { document } = window;
+  let tools: Parameters<
+    Parameters<typeof mountPageHelperTools>[0]["onMount"]
+  >[0];
+  await mountPageHelperTools({
+    transport: page.pageTransport,
+    errorHandling: new CallbackErrorHandlingService({
+      report: ({ context }) => page.failures.push(context),
+    }),
+    pageHelperHost: page.host,
+    baseUrl: "https://memex.garden",
+    tabId: 1,
+    renderMode: "viewer-frame",
+    createMount: () => {
+      const host = document.createElement("div");
+      const shadow = host.attachShadow({ mode: "open" });
+      const container = document.createElement("div");
+      shadow.append(container);
+      document.body.append(host);
+      return { host, shadow, container };
+    },
+    removeMount: ({ host }) => host.remove(),
+    isCurrent: () => true,
+    onMount: (mounted) => {
+      tools = mounted;
+    },
+    unmountContentScript: () => {},
+  });
+  onTestFinished(() => tools.cleanup());
+  await page.bridge.pushInitialState();
+  await vi.waitFor(() =>
+    expect(tools.globalLogic.state.user?.id).toBe(page.app.firstUser.id),
+  );
+  const read = holdReadBeforeSave(site.site, page.app.holdNext);
+  document.querySelector<HTMLElement>(site.button)!.click();
+  await read.reached;
+  await page.signInSecondAccount();
+  await vi.waitFor(() =>
+    expect(tools.globalLogic.state.user?.id).toBe(page.app.secondUser.id),
+  );
+
+  read.release();
+
+  const isSaved = async () =>
+    (await page.server.saved(page.app.second.user.id)).length > 0;
+  await vi.waitFor(
+    async () =>
+      expect(page.failures.length > 0 || (await isSaved())).toBe(true),
+    { timeout: 15_000 },
+  );
+  expect(await isSaved()).toBe(false);
+  expect(await page.server.saved(page.app.first.user.id)).toEqual([]);
+  expect(page.failures).toEqual([site.context]);
+}, 40_000);
