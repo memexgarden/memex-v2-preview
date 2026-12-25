@@ -225,7 +225,7 @@ async function addChatAccounts<
     );
     return rows[0].config;
   };
-  /** Shows the chat. `opened` ends when it has loaded. */
+  /** Does not wait for the load, so a test can act while the settings are still missing. */
   const showChat = (options?: ChatOptions) => {
     const logic = new AIChatLogic({
       services: app.uiServices,
