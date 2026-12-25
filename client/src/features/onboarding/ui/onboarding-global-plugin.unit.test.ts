@@ -67,7 +67,7 @@ it("applies the path that it reads", async () => {
   expect(logger.entries).toEqual([]);
 });
 
-it("logs a failed read, clears the path and shows the error", async () => {
+it("logs a failed read and shows the error", async () => {
   const error = new Error("offline");
   const { logic, logger, trackedPaths, captured } = await setup(() =>
     Promise.reject(error),
@@ -78,7 +78,7 @@ it("logs a failed read, clears the path and shows the error", async () => {
   expect(captured).toEqual([
     { error, context: "Failed to sync onboarding state" },
   ]);
-  expect(trackedPaths.at(-1)).toBeNull();
+  expect(trackedPaths).toEqual([]);
   expect(logic.state).toMatchObject({
     refreshPathState: "error",
     refreshPathError: "offline",

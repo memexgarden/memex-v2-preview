@@ -98,16 +98,21 @@ async function createChat(title: string, messages: string[], updatedAt?: Date) {
     { title, message_schema_version: 2 },
     updatedAt,
   );
-  await backend.db.query(
-    `insert into public.chat_thread_messages
-       (thread_id, id, user_id, resource_id, role, type, content, created_at)
-     select $1, 'message-' || n, $2::uuid, $2::text, 'user', 'text',
-       jsonb_build_object('format', 2, 'parts', jsonb_build_array(
-         jsonb_build_object('type', 'text', 'text', text))), now()
-     from unnest($3::text[]) with ordinality as m(text, n)`,
-    [chat.contentId, chat.userId, messages],
-  );
-  return chat;
+  let sent = 0;
+  const addMessages = async (texts: string[]) => {
+    await backend.db.query(
+      `insert into public.chat_thread_messages
+         (thread_id, id, user_id, resource_id, role, type, content, created_at)
+       select $1, 'message-' || $4::int + n, $2::uuid, $2::text, 'user', 'text',
+         jsonb_build_object('format', 2, 'parts', jsonb_build_array(
+           jsonb_build_object('type', 'text', 'text', text))), now()
+       from unnest($3::text[]) with ordinality as m(text, n)`,
+      [chat.contentId, chat.userId, texts, sent],
+    );
+    sent += texts.length;
+  };
+  await addMessages(messages);
+  return { ...chat, addMessages };
 }
 
 it("keeps the embeddings of the running batch at a stop, and the next run makes only the others", async () => {
@@ -149,6 +154,50 @@ it("keeps the embeddings of the running batch at a stop, and the next run makes 
   );
   expect((await chat.readChunks()).every(({ done }) => done)).toBe(true);
 }, 60_000);
+
+it.each([
+  ["with their embeddings", false],
+  ["and leaves their embeddings for later after a recent run", true],
+])(
+  "indexes hundreds of new messages of a chat at once, %s",
+  async (_case, isRecentlyIndexed) => {
+    // One query cannot name this many passages.
+    const count = 850;
+    const messages = Array.from(
+      { length: count },
+      (_, n) => `${MESSAGES[n % MESSAGES.length]} ${n}`,
+    );
+    const chat = await createChat(
+      TITLE,
+      isRecentlyIndexed ? messages.slice(0, 1) : messages,
+    );
+    const { deps } = chat.startProcess(undefined, 8);
+    const payload = { content_entity_id: chat.contentId };
+    await runBoundaryEffect(indexContentEffect(payload, deps));
+    if (isRecentlyIndexed) {
+      await chat.addMessages(messages.slice(1));
+      await runBoundaryEffect(indexContentEffect(payload, deps));
+    }
+
+    const chunks = await chat.readChunks();
+    expect(chunks).toHaveLength(count + 1);
+    expect(chunks.filter(({ done }) => done)).toHaveLength(
+      isRecentlyIndexed ? 2 : count + 1,
+    );
+    const { rows } = await backend.db.query<{ deferred: number }>(
+      `select count(*)::int as deferred from public.content_search_chunks
+       where content_entity_id = $1 and embedding_next_retry_at > now()`,
+      [chat.contentId],
+    );
+    expect(rows[0]!.deferred).toBe(isRecentlyIndexed ? count - 1 : 0);
+    expect(
+      await deps.storage.searchQdrant!.countPoints({
+        must: [{ key: "content_id", match: { value: chat.contentId } }],
+      }),
+    ).toBe(count + 1);
+  },
+  60_000,
+);
 
 it("a stop ends the running chats and starts no other", async () => {
   // The resume starts with the oldest change of the last 24 hours.
