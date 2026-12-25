@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import {
   createRecordedDeps,
@@ -91,23 +92,24 @@ function createWorld(answers: Record<string, unknown> = {}) {
             : { contentEntityId: "article-row" },
       }),
       "twitterWorkflow.resolveBroadcastReplay": (entry: unknown) => entry,
-      "twitterWorkflow.enrichTweetVideosWithTranscripts": async ({
+      "twitterWorkflow.enrichTweetVideosWithTranscripts": ({
         videos,
         speakerContext,
       }: {
         videos: Array<Record<string, unknown>>;
-        speakerContext: Promise<unknown>;
-      }) => {
-        events.push({ path: "speakerContext", args: [await speakerContext] });
-        return {
-          updated: true,
-          videos: videos.map((entry) =>
-            entry.type === "video"
-              ? { ...entry, transcript_status: "empty" }
-              : { ...entry, asset_id: "youtube-row" },
-          ),
-        };
-      },
+        speakerContext: Effect.Effect<unknown>;
+      }) =>
+        Effect.map(speakerContext, (context) => {
+          events.push({ path: "speakerContext", args: [context] });
+          return {
+            updated: true,
+            videos: videos.map((entry) =>
+              entry.type === "video"
+                ? { ...entry, transcript_status: "empty" }
+                : { ...entry, asset_id: "youtube-row" },
+            ),
+          };
+        }),
       "twitterWorkflow.hasTwitterImageAsset": ({
         assetId,
       }: {
@@ -173,10 +175,12 @@ it("describes, transcribes and stores the media of a tweet", async () => {
   });
 
   const { inputs } = world.world;
-  const [awaitedPatch, finalPatch] = inputs(
+  const patches = inputs(
     "storage.pageInteractions.patchContentEntityMetadata",
   ) as Array<{ patch: { media: unknown } }>;
-  expect(finalPatch).toMatchInlineSnapshot(`
+  expect(patches).toHaveLength(1);
+  const [awaitedPatch] = patches;
+  expect(awaitedPatch).toMatchInlineSnapshot(`
     {
       "contentEntityId": "tweet-row",
       "patch": {
@@ -208,7 +212,6 @@ it("describes, transcribes and stores the media of a tweet", async () => {
       },
     }
   `);
-  expect(awaitedPatch).toEqual(finalPatch);
   const background = { success: true, updated: true, message: undefined };
   expect(result).toEqual({
     background,
@@ -444,18 +447,19 @@ it("reports each failed step and still finishes the tweet", async () => {
       }
       return { isNew: false };
     },
-    "twitterWorkflow.enrichTweetVideosWithTranscripts": async ({
+    "twitterWorkflow.enrichTweetVideosWithTranscripts": ({
       videos,
       speakerContext,
     }: {
       videos: unknown[];
-      speakerContext: Promise<unknown>;
-    }) => {
-      expect(await speakerContext).toMatchObject({
-        mentionedProfiles: [{ handle: "@author" }, { handle: "@nasa" }],
-      });
-      return { videos, updated: false };
-    },
+      speakerContext: Effect.Effect<unknown>;
+    }) =>
+      Effect.map(speakerContext, (context) => {
+        expect(context).toMatchObject({
+          mentionedProfiles: [{ handle: "@author" }, { handle: "@nasa" }],
+        });
+        return { videos, updated: false };
+      }),
     "twitterWorkflow.hasTwitterImageAsset": refuse("asset"),
     "twitterWorkflow.getTwitterProfileData": refuse("profile"),
     "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
@@ -527,10 +531,10 @@ it("reports each failed step and still finishes the tweet", async () => {
       .map(({ args }) => args[0]),
   ).toMatchInlineSnapshot(`
     [
-      "Failed to save mentioned Twitter profile",
-      "Failed to save mentioned Twitter profile",
       "Failed to enrich Twitter image asset",
       "Failed to enrich Twitter image asset",
+      "Failed to save mentioned Twitter profile",
+      "Failed to save mentioned Twitter profile",
       "[enrich-content:twitter] Failed to refresh transient Twitter transcript sources",
       "Failed to cache Twitter image asset",
       "Failed to cache Twitter image asset",

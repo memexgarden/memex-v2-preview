@@ -16,6 +16,9 @@ export type DeferredEnrichContentResult = {
   backgroundResult?: Promise<EnrichContentOutput> | EnrichContentOutput;
 };
 
+/** A stop ends the open paid requests of an enricher. */
+export type EnrichmentStopOptions = { signal?: AbortSignal };
+
 export type EnrichContentResult =
   EnrichContentOutput | DeferredEnrichContentResult;
 

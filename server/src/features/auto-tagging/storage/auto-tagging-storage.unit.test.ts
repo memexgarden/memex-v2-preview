@@ -137,24 +137,14 @@ describe("AutoTaggingStorage rules", () => {
 });
 
 describe("AutoTaggingStorage tags", () => {
-  it("groups tag IDs by library row and by content, in chunks of 500", async () => {
-    const answerTags = (query: RecordedQuery) =>
-      query.calls.some(({ args }) => args.includes("content_entity_id"))
-        ? [
-            { content_entity_id: "c0", tag_id: "t1" },
-            { content_entity_id: "c0", tag_id: "t2" },
-            { content_entity_id: "c1", tag_id: null },
-          ]
-        : [{ user_library_id: "l0", tag_id: "t1" }];
+  it("groups tag IDs by content, in chunks of 500", async () => {
     const { storage, takeQueries } = storageWith({
-      user_content_entity_tags: answerTags,
+      user_content_entity_tags: [
+        { content_entity_id: "c0", tag_id: "t1" },
+        { content_entity_id: "c0", tag_id: "t2" },
+        { content_entity_id: "c1", tag_id: null },
+      ],
     });
-    expect(await storage.getTagIdsByUserLibraryIds(["l0", "l0", " "])).toEqual(
-      new Map([["l0", new Set(["t1"])]]),
-    );
-    expect(takeQueries()).toEqual([
-      'user_content_entity_tags | select(user_library_id, tag_id) | in(user_library_id, ["l0"])',
-    ]);
     expect(
       await Effect.runPromise(
         storage.getTagIdsByContentEntityIds({
@@ -170,16 +160,8 @@ describe("AutoTaggingStorage tags", () => {
     );
   });
 
-  it("reads revisions by content and tag, and the newest relevance", async () => {
+  it("reads the newest relevance of each content", async () => {
     const { storage, takeQueries } = storageWith({
-      user_content_entity_tags: [
-        { content_entity_id: "c1", tag_id: "t1", classification_revision: 2 },
-        {
-          content_entity_id: "c1",
-          tag_id: "t2",
-          classification_revision: null,
-        },
-      ],
       view_ai_filter_classifications: [
         {
           content_entity_id: "c1",
@@ -199,23 +181,6 @@ describe("AutoTaggingStorage tags", () => {
       ],
     });
     expect(
-      await storage.getTagClassificationRevisionsByContentEntityIds({
-        userId: "u1",
-        contentEntityIds: ["c1"],
-        tagIds: ["t1", "t2"],
-      }),
-    ).toEqual(
-      new Map([
-        [
-          "c1",
-          new Map([
-            ["t1", 2],
-            ["t2", null],
-          ]),
-        ],
-      ]),
-    );
-    expect(
       await Effect.runPromise(
         storage.getRelevanceClassificationsByContentEntityIds({
           ruleId: "r1",
@@ -225,7 +190,6 @@ describe("AutoTaggingStorage tags", () => {
     ).toEqual(new Map([["c1", { revision: 3, relevanceScore: 2 }]]));
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entity_tags | select(content_entity_id, tag_id, classification_revision) | eq(user_id, u1) | in(content_entity_id, ["c1"]) | in(tag_id, ["t1","t2"])",
         "view_ai_filter_classifications | select(content_entity_id, classification_revision, relevance_score) | eq(auto_tagging_rule_id, r1) | in(content_entity_id, ["c1"]) | abortSignal({})",
       ]
     `);
@@ -239,7 +203,9 @@ describe("AutoTaggingStorage tags", () => {
       classifications: [],
     });
     await storage.removeTagsFromContentEntity({ ...target, tagIds: [] });
-    await storage.addTagsToContentEntity({ ...target, tagIds: [] });
+    await Effect.runPromise(
+      storage.addTagsToContentEntity({ ...target, tagIds: [] }),
+    );
     expect(takeQueries()).toEqual([]);
 
     await storage.removeTagsFromContentEntity({ ...target, tagIds: ["t1"] });
@@ -271,17 +237,19 @@ describe("AutoTaggingStorage tags", () => {
     const { storage, takeQueries } = storageWith({
       user_content_entities: [{ id: null }, { id: "l1" }],
     });
-    await storage.addTagsToContentEntity({
-      userId: "u1",
-      contentEntityId: "c1",
-      tagIds: ["plain", "ai", "plain", "revised"],
-      tagConfidences: { ai: 90 },
-      tagReasons: { ai: "why", plain: "not stored" },
-      tagClassificationRevisions: { revised: 4 },
-    });
+    await Effect.runPromise(
+      storage.addTagsToContentEntity({
+        userId: "u1",
+        contentEntityId: "c1",
+        tagIds: ["plain", "ai", "plain", "revised"],
+        tagConfidences: { ai: 90 },
+        tagReasons: { ai: "why", plain: "not stored" },
+        tagClassificationRevisions: { revised: 4 },
+      }),
+    );
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
-        "user_content_entities | select(id) | eq(user_id, u1) | eq(content_id, c1)",
+        "user_content_entities | select(id) | eq(user_id, u1) | eq(content_id, c1) | abortSignal({})",
         "user_content_entity_tags | upsert([{"user_library_id":"l1","user_id":"u1","content_entity_id":"c1","tag_id":"plain"}], {"onConflict":"user_id,tag_id,content_entity_id","ignoreDuplicates":true})",
         "user_content_entity_tags | upsert([{"user_library_id":"l1","user_id":"u1","content_entity_id":"c1","tag_id":"ai","confidence":90,"reason":"why"},{"user_library_id":"l1","user_id":"u1","content_entity_id":"c1","tag_id":"revised","classification_revision":4}], {"onConflict":"user_id,tag_id,content_entity_id"})",
       ]
@@ -291,9 +259,13 @@ describe("AutoTaggingStorage tags", () => {
   it("reports a failed write of either tag group", async () => {
     const { storage } = storageWith({ user_content_entity_tags: DB_ERROR });
     const write = { userId: "u1", contentEntityId: "c1", tagIds: ["t1"] };
-    await expect(storage.addTagsToContentEntity(write)).rejects.toBe(DB_ERROR);
     await expect(
-      storage.addTagsToContentEntity({ ...write, tagConfidences: { t1: 1 } }),
+      Effect.runPromise(storage.addTagsToContentEntity(write)),
+    ).rejects.toBe(DB_ERROR);
+    await expect(
+      Effect.runPromise(
+        storage.addTagsToContentEntity({ ...write, tagConfidences: { t1: 1 } }),
+      ),
     ).rejects.toBe(DB_ERROR);
   });
 });
@@ -391,9 +363,11 @@ describe("AutoTaggingStorage backfill targets", () => {
       }),
     );
     expect(content).toHaveLength(1002);
-    const connections = await storage.listConnectedAiRuntimeConnections({
-      userId: "u1",
-    });
+    const connections = await Effect.runPromise(
+      storage.listConnectedAiRuntimeConnections({
+        userId: "u1",
+      }),
+    );
     expect(connections).toHaveLength(1001);
     expect(connections.slice(0, 2)).toEqual([
       { userId: "u0", connectedAt: "updated" },
@@ -403,8 +377,8 @@ describe("AutoTaggingStorage backfill targets", () => {
       [
         "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(0, 999) | abortSignal({})",
         "user_content_entity_tags | select(content_entity_id) | eq(user_id, u1) | in(tag_id, ["t1"]) | order(id) | range(1000, 1999) | abortSignal({})",
-        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(0, 999)",
-        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(1000, 1999)",
+        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(0, 999) | abortSignal({})",
+        "ai_runtime_connections | select(user_id, validated_at, updated_at) | eq(status, connected) | order(id) | eq(user_id, u1) | range(1000, 1999) | abortSignal({})",
       ]
     `);
   });

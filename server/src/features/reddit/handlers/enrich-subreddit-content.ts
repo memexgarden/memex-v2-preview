@@ -11,6 +11,7 @@ import {
   runEnrichment,
   type EnrichContentResult,
   type EnrichmentPlan,
+  type EnrichmentStopOptions,
 } from "../../core/utils/deferred-enrichment";
 import type { RedditContentEnrichmentCollaborators } from "../utils/content-enrichment";
 
@@ -265,8 +266,11 @@ function analyzeSubredditMedia(params: {
       ) {
         return Effect.succeed(entry);
       }
-      return attempt(async () =>
-        deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing({ sourceUrl }),
+      return attempt(async (signal) =>
+        deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
+          { sourceUrl },
+          { signal },
+        ),
       ).pipe(
         Effect.map((description) => {
           if (!description) return entry;
@@ -361,21 +365,25 @@ export async function enrichSubredditContent(
   payload: EnrichSubredditContentInput & { waitForEnrichment: true },
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult>;
 export async function enrichSubredditContent(
   payload: EnrichSubredditContentInput,
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput>;
 export async function enrichSubredditContent(
   payload: EnrichSubredditContentInput,
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult> {
   return runEnrichment(
     prepareSubredditEnrichment(payload, deps, contentEnrichment),
     {
       waitForEnrichment: payload.waitForEnrichment,
+      ...options,
       createResult: contentEnrichment.createDeferredEnrichContentResult,
     },
   );

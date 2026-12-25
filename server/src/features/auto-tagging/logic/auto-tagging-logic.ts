@@ -14,7 +14,12 @@ import type {
   AutoTaggingAiServiceInterface,
 } from "../types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
+import {
+  attempt,
+  attemptSync,
+  DATABASE_RETRY,
+  databaseStep,
+} from "../../core/utils/attempt";
 import { needsRequiredMediaEnrichment } from "../../core/utils/required-media-ready";
 import {
   buildFullMatchText,
@@ -412,8 +417,8 @@ export class AutoTaggingLogic extends Logic<
           ),
         ),
       ];
-      yield* databaseStep(() =>
-        this.deps.storage.addTagsToContentEntity({
+      yield* this.deps.storage
+        .addTagsToContentEntity({
           userId: params.userId,
           contentEntityId: params.contentEntityId,
           tagIds: appliedTagIds,
@@ -439,8 +444,8 @@ export class AutoTaggingLogic extends Logic<
                   ]),
             ),
           ),
-        }),
-      );
+        })
+        .pipe(Effect.retry(DATABASE_RETRY), Effect.uninterruptible);
 
       return {
         appliedTagIds,

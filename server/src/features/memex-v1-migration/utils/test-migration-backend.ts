@@ -5,6 +5,7 @@ import {
 } from "./contracts";
 import {
   databaseFunctions,
+  newProcessingRequest,
   type TestRow,
 } from "./test-migration-database-functions";
 
@@ -200,12 +201,15 @@ export class TestMigrationBackend {
           ),
         );
         if (existing) return ignore ? existing : Object.assign(existing, row);
-        const created = {
-          id: crypto.randomUUID(),
-          created_at: now,
-          updated_at: now,
-          ...row,
-        };
+        const created =
+          table === "content_processing_requests"
+            ? newProcessingRequest(row)
+            : {
+                id: crypto.randomUUID(),
+                created_at: now,
+                updated_at: now,
+                ...row,
+              };
         rows.push(created);
         return created;
       });

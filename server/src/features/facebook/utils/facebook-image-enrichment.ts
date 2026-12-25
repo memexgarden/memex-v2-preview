@@ -39,8 +39,11 @@ export function analyzeFacebookMedia(params: {
       if (image.description?.trim().length || !sourceUrl?.trim()) {
         return Effect.succeed(undefined);
       }
-      return attempt(async () =>
-        deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing({ sourceUrl }),
+      return attempt(async (signal) =>
+        deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
+          { sourceUrl },
+          { signal },
+        ),
       ).pipe(
         Effect.map((description) => {
           if (description) updated = true;

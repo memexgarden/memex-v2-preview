@@ -128,7 +128,7 @@ export type MediaCandidateTranscriptionResult<T> =
 
 export type MediaCandidateOperations = {
   transcribeMediaUrlCandidatesWithBilling: <T>(
-    params: MediaCandidateTranscriptionParams<T>,
+    params: MediaCandidateTranscriptionParams<T> & { signal?: AbortSignal },
   ) => Promise<MediaCandidateTranscriptionResult<T>>;
 };
 

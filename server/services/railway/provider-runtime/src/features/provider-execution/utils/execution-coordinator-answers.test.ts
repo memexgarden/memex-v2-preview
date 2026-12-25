@@ -1,3 +1,4 @@
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY,
@@ -299,15 +300,17 @@ describe("ExecutionCoordinator live events", () => {
     await expect
       .poll(() => scenario.live.some((e) => e.type === "approval_requested"))
       .toBe(true);
-    await scenario.coordinator.approve(
-      scenario.request.userId,
-      scenario.request.executionId,
-      {
-        approvalId: "approval-1",
-        decision: "approved",
-        decidedByUserId: scenario.request.userId,
-        decidedAt: "2026-12-08T09:00:00.000Z",
-      },
+    await runRuntimeEffect(
+      scenario.coordinator.approve(
+        scenario.request.userId,
+        scenario.request.executionId,
+        {
+          approvalId: "approval-1",
+          decision: "approved",
+          decidedByUserId: scenario.request.userId,
+          decidedAt: "2026-12-08T09:00:00.000Z",
+        },
+      ),
     );
     await scenario.settle();
     const start = scenario.log.indexOf("process.start") + 1;
@@ -317,12 +320,12 @@ describe("ExecutionCoordinator live events", () => {
         "event status waiting_for_approval",
         "storage.createApproval",
         "event approval_requested",
+        "storage.getAuthorizedConnectionOwners",
         "storage.decideApproval",
         "storage.updateExecution running",
+        "process.write {"approval":"approved"}",
         "event approval_decided",
         "event status running",
-        "storage.getAuthorizedConnectionOwners",
-        "process.write {"approval":"approved"}",
       ]
     `);
   });

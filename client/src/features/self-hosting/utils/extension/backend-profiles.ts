@@ -16,7 +16,6 @@ import {
   type MemexBackendProfileStore,
   type MemexStoredCompatibility,
 } from "@/features/self-hosting/utils/profiles";
-import { MEMEX_EXTENSION_PAIRING_MESSAGE } from "@app/common/features/self-hosting/utils/pairing";
 import {
   requestExtensionUpdateIfAvailable,
   showCompatibility,
@@ -36,15 +35,12 @@ import type {
   ExtensionUpdateServiceInterface,
 } from "../../services/types";
 export { setServerUpdateErrorHandling } from "./server-update";
-import {
-  MEMEX_SERVER_UPDATE_NOTICE_MESSAGE,
-  type MemexServerUpdateNoticeMessage,
-  type MemexServerUpdateNoticeResponse,
+import type {
+  MemexServerUpdateNoticeMessage,
+  MemexServerUpdateNoticeResponse,
 } from "./server-update-messages";
-import {
-  MEMEX_BACKEND_PROFILE_COMMAND,
-  type MemexBackendProfileCommand,
-} from "../backend-profile-command";
+import type { MemexBackendProfileCommand } from "../backend-profile-command";
+import type { BackendProfileWakeEvents } from "./backend-profile-wake-events";
 import {
   beginExtensionPairing,
   completeExtensionPairing,
@@ -391,6 +387,7 @@ export function applyActiveProfileCompatibility({
 }
 
 export function setupBackendProfileRuntime(params: {
+  wakeEvents: BackendProfileWakeEvents;
   logger: LoggerServiceInterface;
   auth: Pick<MemexAuthSessionClient, "getSession">;
   getPairingAuth: (
@@ -400,7 +397,8 @@ export function setupBackendProfileRuntime(params: {
   backendProfileHttp: BackendProfileHttpServiceInterface;
   extensionUpdate: ExtensionUpdateServiceInterface;
 }) {
-  const { auth, adminUpdate, backendProfileHttp, extensionUpdate } = params;
+  const { wakeEvents, auth, adminUpdate, backendProfileHttp, extensionUpdate } =
+    params;
   const checkCompatibility = (profileId?: string) =>
     checkProfileCompatibility({ backendProfileHttp, profileId });
   const pairings = new LatestRequest(new AbortController().signal);
@@ -416,7 +414,7 @@ export function setupBackendProfileRuntime(params: {
     });
   };
   ensureContextMenu();
-  chrome.contextMenus.onClicked.addListener((info) => {
+  wakeEvents.contextMenuClicked.addListener((info) => {
     if (info.menuItemId !== contextMenuId) return;
     void chrome.tabs.create({
       url: chrome.runtime.getURL("options.html#instances"),
@@ -435,8 +433,7 @@ export function setupBackendProfileRuntime(params: {
     refreshProfileDiscovery: refreshBackendProfileDiscovery,
   });
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.type !== MEMEX_SERVER_UPDATE_NOTICE_MESSAGE) return false;
+  wakeEvents.updateNotice.handle((message, sender, sendResponse) => {
     const notice = message as MemexServerUpdateNoticeMessage;
     const answer = Effect.gen(function* () {
       if (sender.id !== chrome.runtime.id) {
@@ -464,7 +461,6 @@ export function setupBackendProfileRuntime(params: {
           error: error instanceof Error ? error.message : String(error),
         } satisfies MemexServerUpdateNoticeResponse),
       );
-    return true;
   });
 
   const reloadSoon = () => setTimeout(() => chrome.runtime.reload(), 250);
@@ -523,8 +519,7 @@ export function setupBackendProfileRuntime(params: {
       return { compatibility };
     });
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.type !== MEMEX_BACKEND_PROFILE_COMMAND) return false;
+  wakeEvents.command.handle((message, sender, sendResponse) => {
     const command = message as MemexBackendProfileCommand;
     void runBoundaryEffect(answerCommand(command, sender))
       .then((result) => sendResponse({ ok: true, ...result }))
@@ -534,11 +529,9 @@ export function setupBackendProfileRuntime(params: {
           error: error instanceof Error ? error.message : String(error),
         }),
       );
-    return true;
   });
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.type !== MEMEX_EXTENSION_PAIRING_MESSAGE) return false;
+  wakeEvents.pairing.handle((message, sender, sendResponse) => {
     void runBoundaryEffect(
       completeExtensionPairing({
         message,
@@ -555,7 +548,6 @@ export function setupBackendProfileRuntime(params: {
           message: error instanceof Error ? error.message : String(error),
         }),
       );
-    return true;
   });
   return { checkCompatibility };
 }

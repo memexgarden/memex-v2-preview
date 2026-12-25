@@ -97,9 +97,8 @@ async function createStreamHarness(send = database.answer) {
   );
   const executionRequests = new ExecutionRequestLogic({
     storage,
-    createForTask: async () => {
-      throw new Error("createForTask unused in stream harness");
-    },
+    createForTask: () =>
+      Effect.die(new Error("createForTask unused in stream harness")),
     resolveForExecution: async () => {
       throw new Error("resolveForExecution unused in stream harness");
     },
@@ -122,9 +121,9 @@ async function createStreamHarness(send = database.answer) {
           {
             executionRequests,
             executionCoordinator: {
-              approve: async () => undefined,
+              approve: () => Effect.void,
               cancel: () => Effect.void,
-              steer: async () => undefined,
+              steer: () => Effect.void,
             },
             streamExecution: (streamParams) =>
               streamExecution({
