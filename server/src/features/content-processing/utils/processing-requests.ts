@@ -140,8 +140,9 @@ function recordStageStart(params: StageStart): Effect.Effect<void, unknown> {
   const { contentProcessing } = deps.storage;
   return Effect.gen(function* () {
     for (let round = 0; round < MAX_WRITE_ROUNDS; round += 1) {
-      const attempts = yield* attempt(() =>
-        contentProcessing.loadStageAttempts(requestId, columns.attempts),
+      const attempts = yield* contentProcessing.loadStageAttempts(
+        requestId,
+        columns.attempts,
       );
       if (attempts === null) return;
       const patch: Record<string, unknown> = {
@@ -155,14 +156,13 @@ function recordStageStart(params: StageStart): Effect.Effect<void, unknown> {
         last_error_stage: null,
         last_error_message: null,
       };
-      const isRecorded = yield* attemptWrite(() =>
-        contentProcessing.updateRequestIfAttemptsUnchanged({
+      const isRecorded =
+        yield* contentProcessing.updateRequestIfAttemptsUnchanged({
           requestId,
           column: columns.attempts,
           attempts,
           patch: patch as ContentProcessingRequestUpdate,
-        }),
-      );
+        });
       if (isRecorded) return;
     }
     return yield* failAfterConcurrentUpdates(requestId, stage);

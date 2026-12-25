@@ -18,12 +18,12 @@ class InterleavedStorage extends ContentProcessingStorage {
   afterAttemptsRead: () => Promise<void> = async () => {};
   afterRequestRead: () => Promise<void> = async () => {};
 
-  override async loadStageAttempts(
+  override loadStageAttempts(
     ...args: Parameters<ContentProcessingStorage["loadStageAttempts"]>
   ) {
-    const attempts = await super.loadStageAttempts(...args);
-    await this.afterAttemptsRead();
-    return attempts;
+    return super
+      .loadStageAttempts(...args)
+      .pipe(Effect.tap(() => Effect.promise(() => this.afterAttemptsRead())));
   }
 
   override async loadRequest(requestId: string) {
