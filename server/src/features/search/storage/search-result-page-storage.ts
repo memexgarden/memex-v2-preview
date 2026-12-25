@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { Tables } from "@app/common/features/core/database/database.types";
 import {
   mapSearchReferenceRows,
   mapHybridSearchRowsToContentEntities,
@@ -114,3 +115,24 @@ export const getRankedPageEntities = Effect.fnUntraced(function* (
   );
   return ids.flatMap((id) => byId.get(id) ?? []);
 });
+
+export function findLibraryContentId(
+  db: BackendDatabaseClient,
+  params: {
+    userId: string;
+    types: Tables<"content_entities">["type"][];
+    externalId: string;
+  },
+): Effect.Effect<string | undefined, unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("user_content_entities")
+      .select("content_id, content_entities!inner(id)")
+      .eq("user_id", params.userId)
+      .eq("content_entities.external_id", params.externalId)
+      .in("content_entities.type", params.types)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .abortSignal(signal),
+  ).pipe(Effect.map((rows) => rows[0]?.content_id));
+}

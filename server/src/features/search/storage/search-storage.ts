@@ -66,6 +66,10 @@ export class SearchStorage {
     );
   }
 
+  findLibraryContentId(...args: Args<typeof resultPages.findLibraryContentId>) {
+    return resultPages.findLibraryContentId(this.deps.db, ...args);
+  }
+
   async warmConnection(options?: {
     timeoutMs?: number;
     signal?: AbortSignal;
