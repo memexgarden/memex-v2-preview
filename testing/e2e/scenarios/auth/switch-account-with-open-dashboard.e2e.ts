@@ -228,12 +228,13 @@ describe("another account signs in while the dashboard is open", () => {
     accounts,
     evidence,
   }) => {
-    const { library, notes, secondTab, firstPage, ...t } = await setUp({
-      app,
-      browser,
-      screen,
-      accounts,
-    });
+    const { library, notes, secondTab, firstPage, secondPage, ...t } =
+      await setUp({
+        app,
+        browser,
+        screen,
+        accounts,
+      });
     const message = new AppShellPageObject(app, screen).notification(
       STORED_NOTE_MESSAGE,
     );
@@ -249,10 +250,12 @@ describe("another account signs in while the dashboard is open", () => {
 
     await t.inSecondTab(() => secondTab.switchAccount(t.second));
 
+    await expect(library.card(secondPage.title)).toBeVisible();
+    // Every message closes by itself after some seconds.
+    await expect(message).toBeHidden({ timeout: 1_000 });
     await evidence.capture("message-after-account-change", undefined, {
       layout: true,
     });
-    await expect(message).toBeHidden();
     await expect(notes.note(NEXT_NOTE)).toBeHidden();
   });
 });
