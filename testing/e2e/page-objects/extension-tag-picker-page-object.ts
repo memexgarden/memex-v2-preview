@@ -57,7 +57,6 @@ export class ExtensionTagPickerPageObject {
     await this.tag(name).tap();
   }
 
-  /** Chooses an entry of a tag's row menu, such as "Add Rule". */
   async chooseAction(tagName: string, action: string): Promise<void> {
     await this.tag(tagName).hover();
     await this.inPage
