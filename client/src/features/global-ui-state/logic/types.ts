@@ -15,6 +15,11 @@ export type BulkImportProgressUpdate = GlobalUICachedBulkImportProgressState & {
     | {
         /** Each stored job of this list that is not in `jobs` is removed. */
         knownJobIds: string[];
+        /**
+         * The jobs that this tab never stored. Another job of `jobs` that is
+         * not stored any more was finished by another tab.
+         */
+        newJobIds: string[];
       }
     | {
         /** The saved links that the app has loaded. `jobs` is not used. */

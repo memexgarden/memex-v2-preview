@@ -193,14 +193,18 @@ export class ViewsStorage {
     return (data ?? []).map((row) => row.auto_tagging_rule_id);
   }
 
-  async listAiFilterRuleIds(userId: string): Promise<Set<string>> {
-    const { data, error } = await this.deps.db
-      .from("view_ai_filter_artifacts")
-      .select("auto_tagging_rule_id")
-      .eq("user_id", userId);
-
-    if (error) throw error;
-    return new Set((data ?? []).map((row) => row.auto_tagging_rule_id));
+  listAiFilterRuleIds(userId: string): Effect.Effect<Set<string>, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("view_ai_filter_artifacts")
+        .select("auto_tagging_rule_id")
+        .eq("user_id", userId)
+        .abortSignal(signal),
+    ).pipe(
+      Effect.map(
+        (rows) => new Set((rows ?? []).map((row) => row.auto_tagging_rule_id)),
+      ),
+    );
   }
 
   listAiFilterTagIds(userId: string): Effect.Effect<Set<string>, unknown> {

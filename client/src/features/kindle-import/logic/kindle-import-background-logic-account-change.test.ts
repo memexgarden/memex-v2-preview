@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
@@ -18,9 +19,11 @@ async function setup() {
   const app = await setupSharedReadApp();
   const server = serveContentSaves(app);
   app.cloud.setMockResponse(BOOK_DATA, { books: [] });
-  await app.storage.user.setUserSettings(
-    app.first.user.id,
-    userSettingsWithKindle({ enabled: true }),
+  await Effect.runPromise(
+    app.storage.user.setUserSettings(
+      app.first.user.id,
+      userSettingsWithKindle({ enabled: true }),
+    ),
   );
   const kindle = createKindleImportBackgroundLogic({
     app,

@@ -112,6 +112,7 @@ describe("global UI entitlements", () => {
           getCachedCurrentUser: async () =>
             buildTestUser({ entitlements: entitlement }),
           setCurrentUserEntitlementsInMemory: async (
+            _userId: string,
             value: UsageEntitlement | null,
           ) => {
             sentToBackground.push(value);
@@ -144,6 +145,7 @@ describe("global UI entitlements", () => {
         },
         auth: {
           setCurrentUserEntitlements: async (
+            _userId: string,
             value: UsageEntitlement | null,
           ) => {
             saved.push(value);

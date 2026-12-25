@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { Effect } from "effect";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, untilAborted } from "../../core/utils/attempt";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import type { NativeStateCheckpointStore } from "./native-state-home";
 import type { NativeStateCheckpoint } from "../types";
@@ -29,15 +29,6 @@ const MAX_CHECKPOINT_UPLOAD_BYTES = 45 * 1024 * 1024;
 /** Longer than any healthy transfer. Without it, a run could wait forever. */
 const TRANSFER_TIMEOUT = "2 minutes";
 
-const withDeadline = <Result>(transfer: Effect.Effect<Result, unknown>) =>
-  transfer.pipe(
-    Effect.timeoutOrElse({
-      duration: TRANSFER_TIMEOUT,
-      orElse: () =>
-        Effect.fail(new Error("The transfer of the saved state took too long")),
-    }),
-  );
-
 /** The requests of the object storage end when the signal aborts. */
 type OpenObjectStorage = (
   signal?: AbortSignal,
@@ -47,8 +38,24 @@ export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheck
   constructor(
     private readonly openObjectStorage: OpenObjectStorage,
     private readonly encryption: RuntimeEncryption,
+    /** Its abort ends the running transfers. */
+    private readonly stopSignal = new AbortController().signal,
     private readonly bucket = "ai-runtime-state",
   ) {}
+
+  private withDeadline<Result>(
+    transfer: Effect.Effect<Result, unknown>,
+  ): Effect.Effect<Result, unknown> {
+    return untilAborted(this.stopSignal, transfer).pipe(
+      Effect.timeoutOrElse({
+        duration: TRANSFER_TIMEOUT,
+        orElse: () =>
+          Effect.fail(
+            new Error("The transfer of the saved state took too long"),
+          ),
+      }),
+    );
+  }
 
   /** An interruption ends the download. */
   restore(
@@ -56,7 +63,7 @@ export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheck
     destination: string,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const body = yield* withDeadline(
+      const body = yield* this.withDeadline(
         attempt(async (signal) => {
           const { data, error } = await this.openObjectStorage(signal).download(
             {
@@ -162,7 +169,7 @@ export class ObjectStorageNativeStateCheckpointStore implements NativeStateCheck
       }
       const objectPath = `${params.sessionId}/${params.nextGeneration}-${randomUUID()}.json.enc`;
       // A late upload is harmless: its path is new, and no session names it.
-      const { error } = yield* withDeadline(
+      const { error } = yield* this.withDeadline(
         attempt(() =>
           this.openObjectStorage().upload({
             bucket: this.bucket,

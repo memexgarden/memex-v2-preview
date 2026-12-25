@@ -213,12 +213,11 @@ export function hydrateLinkedInProfileForSave(
       return { entityData, metadataToRefresh: entityData };
     }
 
-    const fetchedLinkedInProfile = yield* attempt(() =>
-      deps.socialSaveWorkflow.getLinkedInProfileSaveData(
+    const fetchedLinkedInProfile =
+      yield* deps.socialSaveWorkflow.getLinkedInProfileSaveData(
         sourceUrl,
         deps.services.linkedIn,
-      ),
-    );
+      );
     const canonicalExistingEntity =
       fetchedLinkedInProfile.external_id !== externalId
         ? yield* attempt(() =>
