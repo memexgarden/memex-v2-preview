@@ -1,5 +1,6 @@
 import { Effect, Queue } from "effect";
 import { toastManager } from "@/features/core/ui/coss/toast";
+import { isRealtimeEnabled } from "@/features/core/utils/api-url";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { PageInteractionsEvent } from "@/features/page-interactions/logic/types";
@@ -50,6 +51,10 @@ export function watchTranscriptionJobEffect(
     // Reads run one at a time so an older read can't overwrite a newer
     // one; pings that arrive meanwhile trigger one more read.
     const pings = yield* Queue.sliding<void>(1);
+    // An instance without Realtime sends no pings after the first one.
+    const nextPing = isRealtimeEnabled()
+      ? Queue.take(pings)
+      : Effect.raceFirst(Queue.take(pings), Effect.sleep("2 seconds"));
 
     const subscribe = Effect.tryPromise({
       try: (signal) =>
@@ -71,7 +76,7 @@ export function watchTranscriptionJobEffect(
       ),
       () =>
         Effect.raceFirst(
-          readJobUntilFinishedEffect(deps, params, Queue.take(pings)),
+          readJobUntilFinishedEffect(deps, params, nextPing),
           subscribe,
         ),
       (unsubscribeEvents) =>
