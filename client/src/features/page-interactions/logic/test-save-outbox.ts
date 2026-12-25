@@ -235,6 +235,19 @@ export function createOutbox() {
     fillLocalStorage: async () =>
       (await open()).page.evaluate(fillLocalStorage),
     rows: async () => (await open()).page.evaluate(readRows),
+    /** The browser then cannot open the database for this version of the app. */
+    upgradeDatabase: async () =>
+      (await open()).page.evaluate(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            const request = indexedDB.open("save-outbox", 1000);
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+              request.result.close();
+              resolve();
+            };
+          }),
+      ),
     /** The browser then refuses each delete, so the real Storage fails. */
     refuseDeletes: async () =>
       (await open()).page.evaluate(() => {

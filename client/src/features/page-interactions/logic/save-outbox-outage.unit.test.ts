@@ -276,11 +276,12 @@ describe("a save that waits in the outbox before it is sent", () => {
 
   it("is still sent when the browser refuses the outbox", async () => {
     const { logic, callFunction, outbox } = make();
-    vi.spyOn(outbox.storage, "enqueueSaveRequest").mockReturnValue(
-      Effect.fail(new Error("storage is closed")),
-    );
+    await outbox.upgradeDatabase();
     callFunction.mockResolvedValueOnce(saved);
     await expect(logic.saveContentEntity(page)).resolves.toEqual(saved);
+    await expect(
+      Effect.runPromise(outbox.storage.getSaveRequest(CONTENT_ID)),
+    ).rejects.toThrow("less than the existing version");
     await logic.cleanup();
   });
 });
