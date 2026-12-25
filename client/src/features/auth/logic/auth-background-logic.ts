@@ -374,6 +374,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async updateCachedCurrentUserSettings(params: {
     userId: string;
     settings: UserSettings;
+    isSave: boolean;
   }): Promise<void> {
     return Effect.runPromise(
       updateStoredUserSettings(this.operationContext(), params),
