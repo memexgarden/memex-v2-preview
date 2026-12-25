@@ -1,6 +1,7 @@
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
+import { useIsMobile } from "@/features/core/ui/coss/use-media-query";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Card } from "@/features/core/ui/coss/card";
 import { Switch } from "@/features/core/ui/coss/switch";
@@ -89,6 +90,8 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
   onClose,
 }) => {
   const context = useUIContext();
+  const isNarrowWindow = useIsMobile();
+  const hasShortHeader = renderAsBottomSheet || isNarrowWindow;
   const logicInputs3 = {
     ...context,
     isOpen,
@@ -240,7 +243,7 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
             </Button>
             <h2 className="m-0 truncate py-1 font-heading text-xl leading-tight font-bold">
               {state.isCreatingRule ? "Add " : "Edit "}
-              {renderAsBottomSheet ? "Rule" : "Auto Tagging Rule"}
+              {hasShortHeader ? "Rule" : "Auto Tagging Rule"}
             </h2>
           </div>
         )}
@@ -254,19 +257,19 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
                 onClick={logic.openBackfillQueue}
                 aria-label="Queue"
                 variant="ghost"
-                size={renderAsBottomSheet ? "icon-sm" : "sm"}
+                size={hasShortHeader ? "icon-sm" : "sm"}
               >
                 <ClockIcon className="shrink-0" />
-                {!renderAsBottomSheet && "Queue"}
+                {!hasShortHeader && "Queue"}
               </Button>
               <Button
                 onClick={logic.startCreatingRuleFromButton}
                 aria-label="New"
                 variant="outline"
-                size={renderAsBottomSheet ? "icon-sm" : "sm"}
+                size={hasShortHeader ? "icon-sm" : "sm"}
               >
                 <PlusIcon className="shrink-0" />
-                {!renderAsBottomSheet && "New"}
+                {!hasShortHeader && "New"}
               </Button>
             </>
           ) : (
@@ -276,10 +279,10 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
                 loading={state.supportState === "running"}
                 aria-label="Need help"
                 variant="ghost"
-                size={renderAsBottomSheet ? "icon-sm" : "sm"}
+                size={hasShortHeader ? "icon-sm" : "sm"}
               >
                 <CircleHelpIcon className="shrink-0" />
-                {!renderAsBottomSheet && "Need help"}
+                {!hasShortHeader && "Need help"}
               </Button>
               {state.editingRuleId ? (
                 <Button
