@@ -218,6 +218,25 @@ describe("Groq transcription", () => {
     expect(uploadedFile(calls[0]).type).toBe("audio/flac");
   });
 
+  // ffmpeg writes the index of an m4a file at its end.
+  it("transcribes an uploaded m4a file with its index at the end", async () => {
+    const calls = stubProviders(() => groqReply(SPEECH));
+    const { worker } = await start();
+    expect(SHORT_AUDIO.indexOf("moov")).toBeGreaterThan(
+      SHORT_AUDIO.indexOf("mdat"),
+    );
+
+    const response = await worker.post("/transcribe", {
+      mediaBase64: SHORT_AUDIO.toString("base64"),
+      mimeType: "audio/mp4",
+      fileName: "audio.m4a",
+    });
+    expect(worker.failures).toEqual([]);
+    expect(response.status).toBe(200);
+    expect((await response.json()).text).toBe(SPEECH_TEXT);
+    expect(calls).toHaveLength(1);
+  });
+
   it("sends its progress to Memex", async () => {
     vi.stubEnv("MEMEX_API_URL", "https://memex.example/");
     vi.stubEnv("MEMEX_SERVICE_ROLE_KEY", "service-role");
