@@ -1,7 +1,9 @@
 import { expect } from "e2e";
 import { test } from "../../../extension/fixtures.ts";
+import { ViewerPageObject } from "../../../page-objects/viewer-page-object.ts";
 
 test("a PDF opened through the extension viewer link shows in the Memex reader", async ({
+  app,
   browser,
   screen,
   extension,
@@ -19,7 +21,6 @@ test("a PDF opened through the extension viewer link shows in the Memex reader",
   await expect(browser).toHaveTitle("Attention Is All You Need", {
     timeout: 30_000,
   });
-  await expect(
-    screen.getByRole("button", { name: "Open PDF zoom controls", exact: true }),
-  ).toBeVisible();
+  const viewer = new ViewerPageObject(app, screen, browser);
+  await expect(viewer.zoomControlsButton).toBeVisible();
 });

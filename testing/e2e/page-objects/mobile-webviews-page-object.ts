@@ -29,7 +29,8 @@ export class MobileWebViewsPageObject extends ViewerPageObject {
   get phoneMoreSheet() {
     return this.sidebar.getByRole("dialog", { name: "More", exact: true });
   }
-  get chat() {
+  /** The chat, or the message that no AI is connected to it. */
+  get chatOrConnectMessage() {
     return this.sidebar.getByRole("textbox", { name: "Chat message" }).or(
       this.sidebar.getByText("Connect your AI to ask questions", {
         exact: true,
