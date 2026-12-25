@@ -11,6 +11,7 @@ it("saves a bookmark on X itself only while X sync does not", async () => {
   const saveTweetFromFeed = vi.fn(async () => ({}));
   const logic = new TwitterInteractionLogic({
     isOnboardingTwitterUrl: () => false,
+    readUser: () => ({ id: "user-1" }),
     bgModules: {
       auth: {
         getCachedCurrentUser: async () => ({
