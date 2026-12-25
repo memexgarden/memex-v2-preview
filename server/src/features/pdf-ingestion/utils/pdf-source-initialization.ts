@@ -26,6 +26,7 @@ import {
   createPdfIngestionJobForInitialize,
   initializePdfIngestionJob,
 } from "./pdf-job-initialization";
+import { getPdfIngestionJobUpload, type PdfJobUpload } from "./pdf-job-options";
 import { DEFAULT_PAGE_JOB_MAX_ATTEMPTS } from "./pdf-page-scheduling";
 import { mapPdfContentIdDeterministicForWorker } from "./pdf-source-identity";
 import {
@@ -103,29 +104,17 @@ function removeUpload(
   );
 }
 
-/**
- * Moves the upload to the path that its job already names. A process that ends
- * before the move leaves the upload, so the next save finds it there.
- */
-function giveUploadToJob(
+/** The upload that has to move before the job can read its source path. */
+function getUploadToMove(
   deps: PdfSourceInitializationDeps,
-  run: PdfSourceRun,
-  params: { jobId: string; contentEntityId: string },
-): Effect.Effect<string, unknown> {
-  const { jobId, contentEntityId } = params;
-  return Effect.gen(function* () {
-    const storedPath = yield* storePdfSource(deps, run, contentEntityId);
-    if (storedPath !== getCanonicalPdfSourceStoragePath({ contentEntityId })) {
-      yield* databaseStep(() =>
-        deps.storage.updateIngestionJob(
-          jobId,
-          { source_storage_path: storedPath },
-          "Failed to store the source path of the PDF ingestion job",
-        ),
-      );
-    }
-    return storedPath;
-  });
+  { loadedSource }: PdfSourceRun,
+  jobSourcePath: string,
+): PdfJobUpload | null {
+  if (loadedSource.sourceKind !== "storage") return null;
+  const { bucket, storagePath } = loadedSource.sourceStorage;
+  return storagePath === jobSourcePath
+    ? null
+    : { bucket: bucket || deps.sourceStorageBucket, storagePath };
 }
 
 /** Stores the job of a PDF, gives it the source, and starts its page work. */
@@ -140,22 +129,25 @@ function startPdfJob(
 ): Effect.Effect<PdfInitializeSourceResult, unknown> {
   const { payload, openedDocument, pageJobMaxAttempts } = run;
   const { contentEntityId, isNew } = params;
+  const jobSourcePath = getCanonicalPdfSourceStoragePath({ contentEntityId });
   return Effect.gen(function* () {
     const jobId = yield* createPdfIngestionJobForInitialize(deps, {
       contentEntityId,
       userId: run.userId,
-      sourceStoragePath: getCanonicalPdfSourceStoragePath({ contentEntityId }),
+      sourceStoragePath: jobSourcePath,
       sourceUrl: run.loadedSource.sourceUrl,
       sourceFileName: `${contentEntityId}.pdf`,
       processingRequestId:
         typeof payload.processingRequestId === "string"
           ? payload.processingRequestId
           : undefined,
+      upload: getUploadToMove(deps, run, jobSourcePath),
     });
+    // The job names the upload, so its worker can also do this move.
     const sourceStoragePath =
       run.loadedSource.sourceKind === "storage"
-        ? yield* giveUploadToJob(deps, run, { jobId, contentEntityId })
-        : getCanonicalPdfSourceStoragePath({ contentEntityId });
+        ? yield* storePdfSource(deps, run, contentEntityId)
+        : jobSourcePath;
     if (params.hasFailed) {
       yield* patchContentEntityMetadata(deps, {
         contentEntityId,
@@ -238,24 +230,14 @@ function initializeStoredPdf(
         hasFailed: entity.lifecycle_status === "failed",
       });
     }
-    const isUpload = loadedSource.sourceKind === "storage";
-    const jobPath = activeJob?.source_storage_path;
     const isJobSource =
-      isUpload && loadedSource.sourceStorage.storagePath === jobPath;
-    // The start that stored a job without pages can have ended before it gave
-    // the job its source.
-    if (
-      isUpload &&
-      !isJobSource &&
-      activeJob?.total_pages === 0 &&
-      jobPath ===
-        getCanonicalPdfSourceStoragePath({ contentEntityId: entity.id })
-    ) {
-      yield* giveUploadToJob(deps, run, {
-        jobId: activeJob.id,
-        contentEntityId: entity.id,
-      });
-    } else if (!isJobSource) {
+      activeJob &&
+      loadedSource.sourceKind === "storage" &&
+      [
+        activeJob.source_storage_path,
+        getPdfIngestionJobUpload(activeJob)?.storagePath,
+      ].includes(loadedSource.sourceStorage.storagePath);
+    if (!isJobSource) {
       yield* removeUpload(deps, run, "existing-pdf-initialize");
     }
     // The job can be left over from a worker that stopped long ago.

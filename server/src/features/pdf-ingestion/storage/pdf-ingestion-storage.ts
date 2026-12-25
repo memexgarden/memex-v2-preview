@@ -234,14 +234,14 @@ export class PdfIngestionStorage {
   ): Effect.Effect<
     Pick<
       Tables["pdf_ingestion_jobs"]["Row"],
-      "id" | "source_storage_path" | "total_pages"
+      "id" | "source_storage_path" | "options"
     > | null,
     unknown
   > {
     return attempt(async (signal) => {
       const { data, error } = await this.deps.db
         .from("pdf_ingestion_jobs")
-        .select("id, source_storage_path, total_pages")
+        .select("id, source_storage_path, options")
         .eq("content_entity_id", contentEntityId)
         .in("status", ["pending", "running"])
         .order("created_at", { ascending: false })

@@ -182,6 +182,7 @@ describe("two starts of one PDF", () => {
           sourceStoragePath: `${contentEntityId}/${contentEntityId}.pdf`,
           sourceFileName: `${contentEntityId}.pdf`,
           processingRequestId,
+          upload: null,
         }),
       );
 

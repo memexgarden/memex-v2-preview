@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { ObjectStorageError } from "@app/common/features/object-storage/types";
 import { attempt } from "../../core/utils/attempt";
 import type { PdfIngestionStorageInterface } from "./pdf-ingestion-storage";
 import type { PdfMetadata, PdfStoredContentEntity } from "../types";
@@ -29,6 +30,9 @@ type ObjectError = Awaited<
 >;
 
 const CREATED_AT = "2026-04-26T11:00:00.000Z";
+
+const objectNotFound = () =>
+  new ObjectStorageError("Object not found", 404, "NoSuchKey");
 
 function toBlob(bytes: Uint8Array): Blob {
   return new Blob([new Uint8Array(bytes)]);
@@ -126,7 +130,7 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     const bytes = this.object(bucket, path);
     return {
       data: bytes && !error ? toBlob(bytes) : null,
-      error: error ?? (bytes ? null : new Error("Object not found")),
+      error: error ?? (bytes ? null : objectNotFound()),
     } as Awaited<ReturnType<PdfIngestionStorageInterface["downloadObject"]>>;
   }
 
@@ -142,7 +146,7 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     if (error) return error as ObjectError;
     const { bucket, fromPath, toPath } = input;
     const bytes = this.object(bucket, fromPath);
-    if (!bytes) return new Error("Object not found") as ObjectError;
+    if (!bytes) return objectNotFound();
     this.objects.set(`${bucket}/${toPath}`, bytes);
     this.objects.delete(`${bucket}/${fromPath}`);
     return null;
@@ -229,7 +233,7 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
         ? {
             id: job.id,
             source_storage_path: job.source_storage_path,
-            total_pages: job.total_pages,
+            options: job.options,
           }
         : null;
     });

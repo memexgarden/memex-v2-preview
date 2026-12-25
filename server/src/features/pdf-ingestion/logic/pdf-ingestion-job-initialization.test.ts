@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { Json } from "@app/common/features/core/database/database.types";
+import { ObjectStorageError } from "@app/common/features/object-storage/types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { PdfNativeDocumentService } from "../services/pdf-native-document-service";
 import { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
@@ -25,7 +27,7 @@ const FINGERPRINT = paperRecording.source.sha256;
 const SOURCE_URL = "https://arxiv.org/pdf/2406.00693v2.pdf";
 const input = { jobId: "job-1", pageJobMaxAttempts: 5 };
 
-function setupQueuedPaper(options: Record<string, string> = {}) {
+function setupQueuedPaper(options: Record<string, Json> = {}) {
   const test = setupPdfIngestionTest();
   test.storage.addEntity({
     id: "saved-paper",
@@ -127,6 +129,22 @@ describe("PDF job initialization", () => {
       status: "noop",
       message: "Job not found",
     });
+  });
+
+  it("leaves the upload of a job in its place while the object store is down", async () => {
+    const { logic, storage } = setupQueuedPaper({
+      source_upload: { bucket: "pdf-assets", storage_path: "pending/a.pdf" },
+    });
+    storage.objects.clear();
+    storage.objects.set("pdf-assets/pending/a.pdf", paperBytes);
+    const outage = new ObjectStorageError("fetch failed", 0, "NetworkError");
+    storage.failNext("downloadObject", outage);
+    storage.failNext("downloadObject", outage);
+
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).resolves.toMatchObject({ status: "failed", message: "fetch failed" });
+    expect([...storage.objects.keys()]).toEqual(["pdf-assets/pending/a.pdf"]);
   });
 
   it("finds the source in the legacy bucket", async () => {

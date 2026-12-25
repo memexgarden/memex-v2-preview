@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import { createPdfIngestionRunner } from "../../background-workers/workers/runners/pdf-ingestion";
 import { createObjectStorageAccess } from "../../core/live/object-storage";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
@@ -18,6 +20,7 @@ import {
 import { PdfIngestionLogic } from "./pdf-ingestion-logic";
 
 const bucket = "pdf-assets";
+const SOURCE_MOVE = /^POST \S+\/object\/move/;
 
 /** A new upload on the test stack, with real database and object storage. */
 async function uploadPaper() {
@@ -28,9 +31,16 @@ async function uploadPaper() {
   const user = await backend.createUser();
   let lastRequest: RegExp | undefined;
   let hasEnded = false;
+  let beforeMove: (() => Promise<unknown>) | undefined;
   const stackFetch: typeof fetch = async (input, init) => {
-    hasEnded ||= lastRequest?.test(describeRequest(input, init)) ?? false;
+    const request = describeRequest(input, init);
+    hasEnded ||= lastRequest?.test(request) ?? false;
     if (hasEnded) throw new TypeError("The process has ended");
+    if (SOURCE_MOVE.test(request)) {
+      const action = beforeMove;
+      beforeMove = undefined;
+      await action?.();
+    }
     return fetch(input, init);
   };
   const logger = createLogRecorder();
@@ -66,9 +76,55 @@ async function uploadPaper() {
   const logic = new PdfIngestionLogic(deps);
   const processingRequestId = randomUUID();
   const startedJobs: string[] = [];
+  const readJobs = async () => {
+    const { rows } = await backend.db.query<{
+      id: string;
+      status: string;
+      content_entity_id: string;
+    }>(
+      `select id, status, content_entity_id
+         from public.pdf_ingestion_jobs where user_id = $1`,
+      [user.id],
+    );
+    return rows;
+  };
   return {
     bytes,
     startedJobs,
+    /** Runs the action once, before the next request that moves a source. */
+    beforeNextMove(action: () => Promise<unknown>) {
+      beforeMove = action;
+    },
+    /** Starts a worker, and waits until it is done with the job of the PDF. */
+    async startWorker() {
+      const worker = createPdfIngestionRunner({
+        db,
+        childProcessEntryPath: "unused",
+        consoleLike: { log() {}, warn() {}, error() {} },
+        logic: {
+          initializePdfSource: logic.initializePdfSource.bind(logic),
+          createRunner(config) {
+            const runner = logic.createRunner(config);
+            return {
+              run: (call) => runner.run(call),
+              // Other tests keep unfinished jobs in the same database.
+              listUnfinishedJobIds: () =>
+                Effect.gen(function* () {
+                  const ids = yield* runner.listUnfinishedJobIds();
+                  const own = yield* Effect.promise(readJobs);
+                  return ids.filter((id) => own.some((job) => job.id === id));
+                }),
+            };
+          },
+        },
+      });
+      await worker.start();
+      await expect
+        .poll(async () => (await readJobs())[0]?.status, { timeout: 30_000 })
+        .toMatch(/completed|failed/);
+      await worker.stop();
+      return (await readJobs())[0]!;
+    },
     /** Ends the process at the first request that matches. */
     endAt(request: RegExp | undefined) {
       lastRequest = request;
@@ -122,7 +178,7 @@ async function uploadPaper() {
 it.each([
   ["the entity", /^POST \S+\/content_entities/],
   ["the job", /^POST \S+\/pdf_ingestion_jobs/],
-  ["the source of the job", /^POST \S+\/object\/move/],
+  ["the source of the job", SOURCE_MOVE],
   ["the page jobs", /seed_pdf_ingestion_page_jobs/],
 ])(
   "completes a save whose process ended before it stored %s",
@@ -149,6 +205,40 @@ it.each([
   },
   60_000,
 );
+
+const readToTheEnd = (path: string) => [
+  {
+    id: expect.any(String),
+    status: "completed",
+    total_pages: 12,
+    source_storage_path: path,
+    page_jobs: 12,
+  },
+];
+
+it("reads a PDF whose save ended before it moved the source, without a new save", async () => {
+  const paper = await uploadPaper();
+  paper.endAt(SOURCE_MOVE);
+  await expect(paper.save()).rejects.toThrow();
+  paper.endAt(undefined);
+
+  const job = await paper.startWorker();
+
+  const { jobs, path, source } = await paper.stored(job.content_entity_id);
+  expect(jobs).toEqual(readToTheEnd(path));
+  expect(source).toEqual(paper.bytes);
+}, 60_000);
+
+it("does not fail a PDF when a worker starts before the save moves the source", async () => {
+  const paper = await uploadPaper();
+  paper.beforeNextMove(() => paper.startWorker());
+
+  const { contentEntityId } = await paper.save();
+
+  const { jobs, path, source } = await paper.stored(contentEntityId);
+  expect(jobs).toEqual(readToTheEnd(path));
+  expect(source).toEqual(paper.bytes);
+}, 60_000);
 
 it("keeps the source of a job that still runs", async () => {
   const paper = await uploadPaper();
