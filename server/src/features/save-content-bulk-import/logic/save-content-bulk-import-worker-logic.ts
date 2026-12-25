@@ -1,6 +1,7 @@
 import { Effect, Schedule, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { attempt, DATABASE_RETRY } from "../../core/utils/attempt";
+import { endOldItems, OLD_ITEM_LIMIT } from "../../core/utils/end-old-items";
 import { getContentProcessingOwnershipKey } from "../../core/utils/content-processing-ownership";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { JOB_STOP_LIMIT, stopWithin } from "../../core/utils/stop-within";
@@ -56,6 +57,83 @@ export class SaveContentBulkImportWorkerLogic extends Logic<
         new Date(Date.now() - RECOVERY_WINDOW_MS).toISOString(),
       ),
     ).pipe(Effect.retry(DATABASE_RETRY));
+  }
+
+  /**
+   * Ends the items that are too old for the recovery, and the imports that then
+   * have no unfinished item. The recovery resumes every item of an import with
+   * a recent one, so such an import stays as it is.
+   */
+  endOldImports(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { storage, functionDeps: deps } = this.deps;
+      const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+      const updatedBefore = new Date(
+        Date.now() - RECOVERY_WINDOW_MS,
+      ).toISOString();
+      const old = { updatedBefore, limit: OLD_ITEM_LIMIT };
+      const resumed = new Set(yield* this.listUnfinishedImports());
+      const items = (yield* storage
+        .listOldItems(old)
+        .pipe(Effect.retry(DATABASE_RETRY))).filter(
+        (item) => !resumed.has(item.parent_request_id ?? ""),
+      );
+      const endedItems = new Set(
+        yield* contentProcessing.endOldContentProcessingRequests({
+          deps,
+          kind: "save-content-bulk-import-item",
+          requestIds: items.map((item) => item.id),
+          updatedBefore,
+          error: new Error(
+            "The import stopped before it saved this item. Import the item again to retry.",
+          ),
+        }),
+      );
+      const stoppedImports = new Set(
+        items.flatMap((item) =>
+          endedItems.has(item.id) ? (item.parent_request_id ?? []) : [],
+        ),
+      );
+      const oldImports = (yield* storage
+        .listOldImports(old)
+        .pipe(Effect.retry(DATABASE_RETRY))).filter((id) => !resumed.has(id));
+      yield* endOldItems({
+        kind: "save-content-bulk-import",
+        ids: [...new Set([...stoppedImports, ...oldImports])],
+        services: deps.services,
+        end: (id) => this.endImport(id, stoppedImports.has(id)),
+      });
+    });
+  }
+
+  private endImport(
+    parentRequestId: string,
+    isStopped: boolean,
+  ): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { storage, functionDeps: deps } = this.deps;
+      const workflow = deps.pageInteractionsRuntimeWorkflow;
+      const unfinished = yield* storage.listUnfinishedItems(parentRequestId);
+      if (unfinished.length > 0) return false;
+      // Completes an import that only lost its last step. One without any item
+      // stays open.
+      if (!isStopped) {
+        yield* workflow.refreshSaveContentBulkImportParent({
+          deps,
+          parentRequestId,
+        });
+      }
+      const ended =
+        yield* workflow.contentProcessing.endOldContentProcessingRequests({
+          deps,
+          kind: "save-content-bulk-import",
+          requestIds: [parentRequestId],
+          error: new Error(
+            "This import stopped before it finished. Import the missing items again.",
+          ),
+        });
+      return ended.length > 0;
+    });
   }
 
   /**
