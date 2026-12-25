@@ -22,12 +22,6 @@ export const OverlayHoverBoundaryContext = createContext<{
 } | null>(null);
 
 /**
- * True inside a bottom sheet. Base UI gives no backdrop to a dialog that opens
- * from another popup, and a sheet does not dim itself, so the dialog must.
- */
-export const BottomSheetContext = createContext(false);
-
-/**
  * The node a React root or a portal renders into. Overlays below it resolve
  * their portal container and their surface (owned or injected) from it when
  * they open.

@@ -6,10 +6,7 @@ import {
   DrawerPanel,
 } from "@/features/core/ui/coss/drawer";
 import { KeepAliveActivity } from "@/features/core/ui/components/keep-alive-activity";
-import {
-  BottomSheetContext,
-  useOverlay,
-} from "@/features/core/ui/components/overlay";
+import { useOverlay } from "@/features/core/ui/components/overlay";
 import { isNativeAppShell } from "@/features/core/utils/device-info";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import type {
@@ -136,35 +133,33 @@ export const MobileBottomSheetPortal = (
           ...props.style,
         }}
       >
-        <BottomSheetContext value>
-          {props.title != null && (
-            <DrawerHeader
-              className={"flex flex-row items-center justify-between"}
-            >
-              <DrawerTitle>{props.title}</DrawerTitle>
-              {props.headerActions}
-            </DrawerHeader>
-          )}
-          {props.contentVariant === "parts" ? (
-            props.children
-          ) : (
-            <DrawerPanel
-              scrollable={props.scrollable ?? true}
-              className={cn(
-                props.scrollable === false && "relative flex-1 min-h-0",
-                (props.bodyPadding ?? "none") === "none" && "p-0",
-              )}
-            >
-              {!props.keepAlive ? (
-                props.children
-              ) : state.hasOpened ? (
-                <KeepAliveActivity hidden={state.isContentHidden}>
-                  {props.children}
-                </KeepAliveActivity>
-              ) : null}
-            </DrawerPanel>
-          )}
-        </BottomSheetContext>
+        {props.title != null && (
+          <DrawerHeader
+            className={"flex flex-row items-center justify-between"}
+          >
+            <DrawerTitle>{props.title}</DrawerTitle>
+            {props.headerActions}
+          </DrawerHeader>
+        )}
+        {props.contentVariant === "parts" ? (
+          props.children
+        ) : (
+          <DrawerPanel
+            scrollable={props.scrollable ?? true}
+            className={cn(
+              props.scrollable === false && "relative flex-1 min-h-0",
+              (props.bodyPadding ?? "none") === "none" && "p-0",
+            )}
+          >
+            {!props.keepAlive ? (
+              props.children
+            ) : state.hasOpened ? (
+              <KeepAliveActivity hidden={state.isContentHidden}>
+                {props.children}
+              </KeepAliveActivity>
+            ) : null}
+          </DrawerPanel>
+        )}
       </DrawerPopup>
     </Drawer>
   );

@@ -1,16 +1,8 @@
-import {
-  useContext,
-  useId,
-  useLayoutEffect,
-  useRef,
-  type ReactNode,
-} from "react";
+import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   AlertDialog,
-  AlertDialogBackdrop,
   AlertDialogPopup,
-  AlertDialogPortal,
   AlertDialogHeader,
   AlertDialogFooter,
   AlertDialogTitle,
@@ -19,18 +11,12 @@ import {
 import { Button } from "@/features/core/ui/coss/button";
 import {
   Dialog,
-  DialogBackdrop,
   DialogHeader,
   DialogPopup,
-  DialogPortal,
   DialogTitle,
   DialogDescription,
 } from "@/features/core/ui/coss/dialog";
-import {
-  BottomSheetContext,
-  useOverlay,
-  type OverlaySurface,
-} from "../overlay";
+import { useOverlay, type OverlaySurface } from "../overlay";
 import { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
 
 export { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
@@ -83,7 +69,6 @@ export function ConfirmationDialogView({
   shadowRoot,
   zIndex,
 }: ConfirmationDialogViewProps) {
-  const isInSheet = useContext(BottomSheetContext);
   const titleId = useId();
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   // Focus the confirm action on open; while it is disabled (for example a
@@ -137,11 +122,6 @@ export function ConfirmationDialogView({
 
   return overlay.modal ? (
     <AlertDialog {...overlay.rootProps}>
-      {isInSheet && (
-        <AlertDialogPortal {...overlay.portalProps}>
-          <AlertDialogBackdrop forceRender />
-        </AlertDialogPortal>
-      )}
       <AlertDialogPopup
         {...overlay.popupProps}
         {...overlay.focusProps}
@@ -155,11 +135,6 @@ export function ConfirmationDialogView({
     </AlertDialog>
   ) : (
     <Dialog {...overlay.rootProps} modal={false}>
-      {isInSheet && (
-        <DialogPortal {...overlay.portalProps}>
-          <DialogBackdrop forceRender />
-        </DialogPortal>
-      )}
       <DialogPopup
         {...overlay.popupProps}
         {...overlay.focusProps}
