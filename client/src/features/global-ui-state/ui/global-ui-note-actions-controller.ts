@@ -22,6 +22,7 @@ type GlobalUINoteActionsControllerDeps = Pick<
   | "addAnnotationAwaitingReadConfirmation"
   | "bgModules"
   | "closedViewUpdates"
+  | "deletedContent"
   | "emitSharedEvent"
   | "ensureValidContext"
   | "events"
@@ -184,7 +185,8 @@ export class GlobalUINoteActionsController {
       const isSameAccount = trackAccount(() => this.state);
       yield* failOnThrow(
         Effect.gen({ self: this }, function* () {
-          const restore = this.removeAnnotationFromCache(id);
+          const { removedIds, restore } = this.removeAnnotationFromCache(id);
+          this.deps.deletedContent.startDelete(removedIds);
           yield* Effect.tryPromise({
             try: () =>
               this.deps.bgModules.pageInteractions.deleteAnnotation({
@@ -194,10 +196,12 @@ export class GlobalUINoteActionsController {
           }).pipe(
             Effect.tapError(() =>
               Effect.sync(() => {
+                this.deps.deletedContent.cancelDelete(removedIds);
                 if (isSameAccount()) this.deps.closedViewUpdates.apply(restore);
               }),
             ),
           );
+          this.deps.deletedContent.finishDelete(removedIds);
         }),
       ).pipe(
         Effect.catch((error) =>
@@ -217,8 +221,10 @@ export class GlobalUINoteActionsController {
     }).pipe(Effect.uninterruptible);
   }
 
-  /** Returns the step that puts the note back. */
-  private removeAnnotationFromCache(id: AnnotationEntity["id"]): () => void {
+  private removeAnnotationFromCache(id: AnnotationEntity["id"]): {
+    removedIds: string[];
+    restore: () => void;
+  } {
     const pageId = this.state.currentContentEntity;
     const contentEntities = { ...this.state.contentEntities };
     const annotation = contentEntities[id];
@@ -286,7 +292,7 @@ export class GlobalUINoteActionsController {
       referencesByContentEntityId,
     });
 
-    return () => {
+    const restore = () => {
       const currentEntities: ExtGlobalUIState["contentEntities"] = {
         ...this.state.contentEntities,
       };
@@ -331,5 +337,6 @@ export class GlobalUINoteActionsController {
           });
       }
     };
+    return { removedIds: [id, ...removedSelectors.map((s) => s.id)], restore };
   }
 }

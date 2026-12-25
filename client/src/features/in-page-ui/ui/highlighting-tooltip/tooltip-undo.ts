@@ -80,6 +80,7 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     ctx.deps.globalLogic.replaceContentEntityCache(
       contentEntities,
       referencesByContentEntityId,
+      [noteId],
     );
   };
 
