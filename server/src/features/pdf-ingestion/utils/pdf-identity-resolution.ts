@@ -93,9 +93,6 @@ export async function resolvePdfContentIdentity(
     finalContentEntityId,
     fingerprint: sourceFingerprint,
   });
-  const provisionalMetadata = await loadContentEntityMetadata(deps, {
-    contentEntityId: provisionalContentEntityId,
-  });
   const identityOptions = {
     ...getPdfIngestionJobOptions(jobRow),
     provisional_content_entity_id: provisionalContentEntityId,
@@ -104,19 +101,17 @@ export async function resolvePdfContentIdentity(
   };
 
   if (!finalExisting || finalExisting.id === provisionalContentEntityId) {
-    const metadata = {
-      ...provisionalMetadata,
-      ...(pdfMetadataPatch ?? {}),
-      canonical_fingerprint: sourceFingerprint,
-      pdf_source_fingerprint: sourceFingerprint,
-    };
+    await patchContentEntityMetadata(deps, {
+      contentEntityId: provisionalContentEntityId,
+      metadataPatch: {
+        ...(pdfMetadataPatch ?? {}),
+        canonical_fingerprint: sourceFingerprint,
+        pdf_source_fingerprint: sourceFingerprint,
+      },
+    });
     const { error: updateEntityError } = await storage.updateContentEntity(
       provisionalContentEntityId,
-      {
-        id: finalContentEntityId,
-        external_id: sourceFingerprint,
-        metadata,
-      },
+      { id: finalContentEntityId, external_id: sourceFingerprint },
       "Failed to rekey provisional PDF entity",
     );
     throwIfDatabaseError(
@@ -144,12 +139,19 @@ export async function resolvePdfContentIdentity(
     };
   }
 
+  const provisionalMetadata = await loadContentEntityMetadata(deps, {
+    contentEntityId: provisionalContentEntityId,
+  });
   const finalMetadata = pdfMetadataObject(finalExisting.metadata);
+  const missingMetadata = Object.fromEntries(
+    Object.entries(provisionalMetadata).filter(
+      ([key]) => finalMetadata[key] === undefined,
+    ),
+  );
   await patchContentEntityMetadata(deps, {
     contentEntityId: finalExisting.id,
     metadataPatch: {
-      ...provisionalMetadata,
-      ...finalMetadata,
+      ...missingMetadata,
       ...(pdfMetadataPatch ?? {}),
       canonical_fingerprint: sourceFingerprint,
       pdf_source_fingerprint: sourceFingerprint,

@@ -170,6 +170,22 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     return { error: null };
   }
 
+  async mergeContentEntityMetadata(input: Input<"mergeContentEntityMetadata">) {
+    this.throwFailure("mergeContentEntityMetadata", input);
+    const row = this.entities.get(input.contentEntityId);
+    if (!row) return;
+    const metadata = { ...(row.metadata as PdfMetadata) };
+    for (const key of input.writeKeys) {
+      if (input.metadata[key] === undefined) delete metadata[key];
+      else metadata[key] = input.metadata[key];
+    }
+    this.entities.set(row.id, {
+      ...row,
+      metadata: metadata as PdfStoredContentEntity["metadata"],
+      lifecycle_status: input.status ?? row.lifecycle_status,
+    });
+  }
+
   async findPdfContentEntityById(contentEntityId: string) {
     this.throwFailure("findPdfContentEntityById", contentEntityId);
     return this.entities.get(contentEntityId) ?? null;
@@ -198,7 +214,19 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
         row.content_entity_id === contentEntityId &&
         ["pending", "running"].includes(row.status),
     );
-    return job ? { id: job.id } : null;
+    return job
+      ? { id: job.id, source_storage_path: job.source_storage_path }
+      : null;
+  }
+
+  async findSourcePathOfRequest(input: Input<"findSourcePathOfRequest">) {
+    const job = [...this.jobs.values()].findLast(
+      ({ options, user_id }) =>
+        user_id === input.userId &&
+        (options as PdfMetadata).processing_request_id ===
+          input.processingRequestId,
+    );
+    return job?.source_storage_path ?? null;
   }
 
   async listUnfinishedIngestionJobs(updatedSince: string) {
@@ -212,6 +240,10 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
   }
 
   async insertIngestionJob(row: JobInsert) {
+    this.throwFailure("insertIngestionJob", row);
+    if (await this.findActiveIngestionJob(row.content_entity_id)) {
+      throw Object.assign(new Error("duplicate key value"), { code: "23505" });
+    }
     const { id } = this.addJob({
       ...(row as Partial<JobRow> & { content_entity_id: string }),
       id: `job-${this.jobs.size + 1}`,

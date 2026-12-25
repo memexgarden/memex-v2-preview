@@ -41,35 +41,26 @@ export async function patchContentEntityMetadata(
     metadataPatch: PdfMetadata;
   },
 ) {
-  const existingMetadata = await loadContentEntityMetadata(deps, {
+  const { status, ...metadataFields } = metadataPatch;
+  const lifecycleStatus = typeof status === "string" ? status : undefined;
+  const writeKeys = Object.keys(metadataFields);
+  if (writeKeys.length === 0 && !lifecycleStatus) return;
+
+  const previousMetadata = await loadContentEntityMetadata(deps, {
     contentEntityId,
   });
-  const { status: lifecycleStatus, ...metadataFields } = metadataPatch;
-  const { status: _legacyStatus, ...storedMetadata } = existingMetadata ?? {};
-  const update = {
-    ...(Object.keys(metadataFields).length > 0
-      ? {
-          metadata: pdfMetadataObject(
-            normalizeContentEntityOriginDateFields({
-              ...storedMetadata,
-              ...metadataFields,
-            }),
-          ),
-        }
-      : {}),
-    ...(typeof lifecycleStatus === "string"
-      ? { lifecycle_status: lifecycleStatus }
-      : {}),
-  };
-
-  if (Object.keys(update).length > 0) {
-    const { error } = await deps.storage.updateContentEntity(
-      contentEntityId,
-      update,
-      "Failed to patch content entity metadata",
-    );
-    if (error) throw error;
-  }
+  await deps.storage.mergeContentEntityMetadata({
+    contentEntityId,
+    previousMetadata,
+    metadata: pdfMetadataObject(
+      normalizeContentEntityOriginDateFields({
+        ...previousMetadata,
+        ...metadataFields,
+      }),
+    ),
+    writeKeys,
+    status: lifecycleStatus,
+  });
 }
 
 export async function patchPdfFileMetadataBestEffort(
@@ -119,31 +110,19 @@ export async function patchPdfSourceFingerprintBestEffort(
   }
 
   try {
-    const existingMetadata = await loadContentEntityMetadata(deps, {
+    await patchContentEntityMetadata(deps, {
       contentEntityId,
+      metadataPatch: {
+        canonical_fingerprint: fingerprint,
+        pdf_source_fingerprint: fingerprint,
+      },
     });
-    const metadata = {
-      ...existingMetadata,
-      canonical_fingerprint: fingerprint,
-      pdf_source_fingerprint: fingerprint,
-    };
     const { error: updateError } = await deps.storage.updateContentEntity(
       contentEntityId,
-      {
-        external_id: fingerprint,
-        metadata,
-      },
+      { external_id: fingerprint },
       "Failed to patch PDF source fingerprint",
     );
-
     if (isUniqueConstraintError(updateError)) {
-      await patchContentEntityMetadata(deps, {
-        contentEntityId,
-        metadataPatch: {
-          canonical_fingerprint: fingerprint,
-          pdf_source_fingerprint: fingerprint,
-        },
-      });
       deps.logger.warn(
         "[pdf-ingestion-runner] PDF fingerprint external ID patch conflicted; only metadata was patched",
         { jobId, contentEntityId },
