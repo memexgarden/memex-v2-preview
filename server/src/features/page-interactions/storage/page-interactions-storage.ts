@@ -63,6 +63,9 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   saveContentEntity: CommonPageOperations["saveContentEntity"] = (...args) =>
     this.deps.common.saveContentEntity(...args);
 
+  lookupContentEntityIdForSave: CommonPageOperations["lookupContentEntityIdForSave"] =
+    (...args) => this.deps.common.lookupContentEntityIdForSave(...args);
+
   patchContentEntityMetadata: CommonPageOperations["patchContentEntityMetadata"] =
     (...args) => this.deps.common.patchContentEntityMetadata(...args);
 

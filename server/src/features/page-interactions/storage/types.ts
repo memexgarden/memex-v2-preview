@@ -41,6 +41,7 @@ export type CommonPageOperations = Pick<
   | "deleteAnnotationByContentId"
   | "deleteSelectorByContentId"
   | "saveContentEntity"
+  | "lookupContentEntityIdForSave"
   | "patchContentEntityMetadata"
   | "findOrdinaryTagsByNames"
   | "getUserLibraryEntryIdForContentId"
