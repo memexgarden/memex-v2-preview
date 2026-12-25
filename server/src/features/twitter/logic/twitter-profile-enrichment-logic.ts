@@ -9,7 +9,7 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentEntityPersistence } from "../../page-interactions/types";
-import { attempt, attemptWrite, databaseStep } from "../../core/utils/attempt";
+import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
 import type { EnrichmentPlan } from "../../core/utils/deferred-enrichment";
 import {
   getTwitterProfileAvatarAssetPath,
@@ -31,12 +31,14 @@ type TwitterProfileEnrichmentLogicProps = BackendLogicProps<
     analyzeRemoteImageForIndexing(
       sourceUrl: string,
     ): Effect.Effect<string | undefined, unknown>;
-    hasStoredImageAssetPath(params: { assetPath: string }): Promise<boolean>;
+    hasStoredImageAssetPath(params: {
+      assetPath: string;
+    }): Effect.Effect<boolean, unknown>;
     buildUnavatarUrl(handle: string): string;
     uploadRemoteAvatar(params: {
       sourceUrls: Array<string | undefined>;
       assetPath: string;
-    }): Promise<unknown>;
+    }): Effect.Effect<unknown, unknown>;
   };
 
 export type EnrichTwitterProfileContentInput = {
@@ -235,9 +237,9 @@ export class TwitterProfileEnrichmentLogic extends Logic<
           ? getTwitterProfileAvatarAssetPath(params.entityId)
           : getTwitterProfileBannerAssetPath(params.entityId);
 
-      const assetExists = yield* attempt(() =>
-        this.deps.hasStoredImageAssetPath({ assetPath }),
-      );
+      const assetExists = yield* this.deps.hasStoredImageAssetPath({
+        assetPath,
+      });
       if (
         assetExists ||
         (entry.type === "banner" && !entry.original_url?.trim())
@@ -245,20 +247,23 @@ export class TwitterProfileEnrichmentLogic extends Logic<
         return false;
       }
 
-      return yield* attemptWrite<unknown>(() =>
+      const upload: Effect.Effect<unknown, unknown> =
         entry.type === "avatar"
-          ? this.deps.uploadRemoteAvatar({
-              sourceUrls: [
-                entry.original_url,
-                this.deps.buildUnavatarUrl(params.authorHandle),
-              ],
-              assetPath,
-            })
+          ? attemptSync(() =>
+              this.deps.buildUnavatarUrl(params.authorHandle),
+            ).pipe(
+              Effect.flatMap((unavatarUrl) =>
+                this.deps.uploadRemoteAvatar({
+                  sourceUrls: [entry.original_url, unavatarUrl],
+                  assetPath,
+                }),
+              ),
+            )
           : this.deps.uploadTwitterProfileImageAsset({
               media: entry,
               assetPath,
-            }),
-      ).pipe(
+            });
+      return yield* upload.pipe(
         Effect.as(true),
         Effect.catch((error) =>
           this.reportImageFailure({

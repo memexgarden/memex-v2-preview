@@ -39,6 +39,8 @@ export interface AIChatState extends AgentChatState {
   debugAskAIEnabled: boolean;
   loadState: TaskState;
   sendMessageError: string | null;
+  /** The server refused the last Stop, so the reply goes on. */
+  hasStopFailed: boolean;
   threadLoadState: TaskState;
   threadLoadError: string | null;
   streamingStage: "gathering-context" | "getting-answers" | null;

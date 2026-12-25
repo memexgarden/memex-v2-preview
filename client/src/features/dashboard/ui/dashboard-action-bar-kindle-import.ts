@@ -272,7 +272,8 @@ export function syncKindleImportNow(
 
 /**
  * Starts the Amazon login of the Kindle import in the extension. A failure
- * goes to `showStartError` and fails the `kindleImportStart` task.
+ * goes to `showStartError` and fails the `kindleImportStart` task. The
+ * capability reports it.
  */
 export function startKindleImportLoginFlow(
   core: Pick<
@@ -295,11 +296,6 @@ export function startKindleImportLoginFlow(
           syncsPerDay: uiCapabilities.kindleImport.defaultSyncsPerDay,
         }),
       catch: (error) => {
-        core.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: { context: "kindle-import:login", errorClass: "yellow" },
-        });
         core.deps.services.logger.error("Failed to start Kindle login flow", {
           error,
         });

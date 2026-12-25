@@ -139,7 +139,7 @@ it.each([
 
     await eventually(() =>
       expect(page.getReports()).toEqual([
-        "save-instagram-via-interaction: Your account changed.",
+        "save-instagram-via-interaction: Your account changed. Check which account is signed in, then try again.",
       ]),
     );
     expect(await page.savedPosts(app.first.user.id)).toEqual([]);
@@ -227,7 +227,7 @@ it.each([
     await eventually(() =>
       expect(page.getReports()).toEqual([
         expect.stringMatching(
-          /^save-(instagram|tweet)-via-interaction: .*could not reach Memex/,
+          /^save-(instagram|tweet)-via-interaction: Could not reach Memex\./,
         ),
       ]),
     );
@@ -251,7 +251,7 @@ it("does not save a liked X post for an account that signs in after the last che
   );
   expect(page.sentSaves()).toEqual([]);
   expect(page.getReports()).toEqual([
-    "save-tweet-via-interaction: Your account changed.",
+    "save-tweet-via-interaction: Your account changed. Check which account is signed in, then try again.",
   ]);
   expect(page.getShownErrors()).toEqual([]);
 }, 30_000);

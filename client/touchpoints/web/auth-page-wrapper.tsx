@@ -4,6 +4,7 @@ import { parseConnectInstanceSearch } from "@app/common/features/core/utils/inst
 import { useFrontendApp } from "@/features/core/ui/frontend-app-context";
 import { useUIContext } from "@/features/core/live/ui/context-provider";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
+import { MessagePanel } from "@/features/core/ui/registry/message-panel/message-panel";
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import {
   extractTwitterPreviewHandleFromPostAuthPath,
@@ -224,7 +225,17 @@ export const AuthPageWrapper: FC<{
     );
   }
   if (isAuthRelay && hasUser) {
-    return null;
+    if (location.state?.isSignedInTab) {
+      return (
+        <main className="flex min-h-dvh items-center justify-center p-4">
+          <MessagePanel
+            title="You are signed in to Memex"
+            subtitle="You can close this tab."
+          />
+        </main>
+      );
+    }
+    return <FullPageLoadingFallback label="Signing you in to Memex…" />;
   }
   const authPage = (
     <AuthComponent

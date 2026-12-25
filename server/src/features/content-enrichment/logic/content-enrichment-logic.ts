@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { ContentEntityMissingError } from "@app/common/features/core/utils/content/content-entity-missing-error";
 import { ENRICHABLE_CONTENT_TYPES } from "../utils/enrichable-content-types";
 import type { EnrichableContentType } from "../utils/enrichable-content-types";
 import { finalizeEnrichmentFlow } from "../utils/finalize-enrichment-flow";
@@ -56,6 +57,28 @@ function normalizeEnrichContentResult(result: EnrichContentResult): {
       result.backgroundResult != null &&
       result.backgroundResult !== result.requiredResult,
   };
+}
+
+const DELETED_CONTENT_OUTPUT: EnrichContentOutput = {
+  success: true,
+  updated: false,
+  message: "No-op: the content was deleted during its enrichment",
+};
+
+/**
+ * An enricher reads its content before it stores a result, so a missing row at
+ * the write means that the content was deleted in between.
+ */
+function endForDeletedContent<A>(
+  work: Effect.Effect<A, unknown>,
+  entityId: string,
+): Effect.Effect<A | EnrichContentOutput, unknown> {
+  return Effect.catch(work, (error) =>
+    error instanceof ContentEntityMissingError &&
+    error.contentEntityId === entityId
+      ? Effect.succeed(DELETED_CONTENT_OUTPUT)
+      : Effect.fail(error),
+  );
 }
 
 async function loadSelectorEnricher(): Promise<EnricherHandler> {
@@ -116,23 +139,24 @@ export class ContentEnrichmentLogic extends Logic<
       }
       const enrichableType = contentType as EnrichableContentType;
 
+      const enrich = this.enrichByType(
+        enrichableType,
+        {
+          entity_id: entityId,
+          reason: payload.reason,
+          // Request the required/background split even for asynchronous saves.
+          waitForEnrichment: true,
+          waitForIndexing: payload.waitForIndexing,
+          skipMediaTranscription: payload.skipMediaTranscription,
+          skipBilling: payload.skipBilling,
+          provider: payload.provider,
+          processingRequestId: payload.processingRequestId,
+          takeId: payload.takeId,
+        },
+        signal,
+      );
       const { requiredResult, backgroundResult, hasBackgroundWork } =
-        yield* this.enrichByType(
-          enrichableType,
-          {
-            entity_id: entityId,
-            reason: payload.reason,
-            // Request the required/background split even for asynchronous saves.
-            waitForEnrichment: true,
-            waitForIndexing: payload.waitForIndexing,
-            skipMediaTranscription: payload.skipMediaTranscription,
-            skipBilling: payload.skipBilling,
-            provider: payload.provider,
-            processingRequestId: payload.processingRequestId,
-            takeId: payload.takeId,
-          },
-          signal,
-        ).pipe(
+        yield* endForDeletedContent(enrich, entityId).pipe(
           Effect.map((result) => {
             const parts = normalizeEnrichContentResult(result);
             // After a stop nobody waits for these parts.
@@ -141,6 +165,32 @@ export class ContentEnrichmentLogic extends Logic<
             return parts;
           }),
         );
+      const background = endForDeletedContent(
+        attempt(() => backgroundResult),
+        entityId,
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.sync((): EnrichContentOutput => {
+            if (signal.aborted) {
+              return { success: false, updated: false, message: "Stopped" };
+            }
+            reportAsyncEnrichmentIssue({
+              backendSentry: deps.services.backendSentry,
+              error,
+              contentType: enrichableType,
+              stage: "background-enrichment",
+              userId: deps.userId,
+              entityId,
+            });
+            return {
+              success: false,
+              updated: false,
+              message:
+                "Background enrichment failed; indexing required enrichment",
+            };
+          }),
+        ),
+      );
       return yield* finalizeEnrichmentFlow({
         deps,
         entityId,
@@ -150,28 +200,11 @@ export class ContentEnrichmentLogic extends Logic<
         waitForIndexing: payload.waitForIndexing,
         deferIndexing: payload.deferIndexing,
         skipMediaTranscription: payload.skipMediaTranscription,
-        resultPromise: requiredResult,
-        backgroundCompletionPromise: hasBackgroundWork
-          ? backgroundResult.catch((error) => {
-              if (signal.aborted) {
-                return { success: false, updated: false, message: "Stopped" };
-              }
-              reportAsyncEnrichmentIssue({
-                backendSentry: deps.services.backendSentry,
-                error,
-                contentType: enrichableType,
-                stage: "background-enrichment",
-                userId: deps.userId,
-                entityId,
-              });
-              return {
-                success: false,
-                updated: false,
-                message:
-                  "Background enrichment failed; indexing required enrichment",
-              };
-            })
-          : undefined,
+        required: endForDeletedContent(
+          attempt(() => requiredResult),
+          entityId,
+        ),
+        background: hasBackgroundWork ? background : undefined,
         processingRequestId: payload.processingRequestId,
       });
     });

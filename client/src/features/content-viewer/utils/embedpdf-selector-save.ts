@@ -39,7 +39,7 @@ import {
   buildTextSelectorFromEmbedPdfAnnotations,
   getPdfAnnotationSelectorIdForPersistence,
 } from "./embedpdf-selector-building";
-import { submitSelectorWrite } from "./embedpdf-selector-write-order";
+import { submitSelectorWrite } from "@/features/core/utils/selector-write-order";
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });

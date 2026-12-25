@@ -291,6 +291,7 @@ export const YoutubePill: FC<
       navigation: createReferenceMediaNavigation(globalLogic),
       services,
       bgModules,
+      getUserId: () => globalLogic.state.user?.id,
     },
   });
   const { image: imageLogic } = youtubeLogic.plugins;

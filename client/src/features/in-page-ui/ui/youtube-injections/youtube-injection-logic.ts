@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP } from "./constants";
 import { isYoutubeVideoEntityType } from "../../utils/youtube-injection-surface";
 import {
   getCurrentViewerYoutubeInjectionIntegration,
@@ -183,8 +182,8 @@ export class YouTubeInjectionLogic extends Logic<
           if (this.shouldBlockEmbedNoteUntilPlayback()) {
             this.currentInputs.events.emitDetached({
               type: "showError",
-              errorCategory: "yellow",
-              message: ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP,
+              errorCategory: "red",
+              message: "Play the video first, then add the timestamp.",
             });
             return;
           }

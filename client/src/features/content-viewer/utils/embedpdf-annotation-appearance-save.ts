@@ -26,8 +26,10 @@ import {
 import { getDirectEmbedPdfSelectorIdCandidates } from "./embedpdf-selector-ids";
 import { getPdfTextSelectorMarkupType } from "./embedpdf-annotations";
 import { getPdfTextMarkupSubtype } from "./embedpdf-annotation-kinds";
-import { submitSelectorWrite } from "./embedpdf-selector-write-order";
-import { isLoggedDefect } from "./pdf-viewer-error-report";
+import {
+  isLoggedDefect,
+  submitSelectorWrite,
+} from "@/features/core/utils/selector-write-order";
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });

@@ -50,6 +50,8 @@ export interface ReferenceImageUpload {
 export interface UploadImageResult {
   success: boolean;
   entity: UploadImageOutput["entity"];
+  /** The account that has the image. */
+  userId: string;
 }
 
 export interface FetchImageParams {

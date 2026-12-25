@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Clock, Duration, Effect } from "effect";
+import { Client } from "pg";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
+import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { createTestBackend } from "../../core/tests/api";
 import { createStopPoint, describeRequest } from "../../core/tests/stop-point";
 import {
@@ -37,6 +39,27 @@ function withLongLimits<A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> {
       sleep: (duration) => clock.sleep(Duration.times(duration, 20)),
     }),
   );
+}
+
+/** Each start of the worker is a new process with a lock session of its own. */
+function createLockSessions(connectionString: string) {
+  let client: Client | undefined;
+  const end = async () => {
+    await client?.end();
+    client = undefined;
+  };
+  const start = async () => {
+    await end();
+    Object.assign(globalThis, {
+      [Symbol.for("memex.workOwnership")]: new PostgresWorkOwnershipService({
+        createClient: async () => (client = new Client({ connectionString })),
+        onError: (error) => {
+          throw error;
+        },
+      }),
+    });
+  };
+  return { start, end };
 }
 
 /**
@@ -130,11 +153,15 @@ async function queueLibrary(params: {
       [urls],
     );
   });
+  const lockSessions = createLockSessions(stack.databaseUrl);
+  onTestFinished(lockSessions.end);
   const importRun = (recovering: boolean) =>
-    Effect.suspend(() =>
-      createMemexV1MigrationWorker(workerOptions).importRun(runId, {
-        recovering,
-      }),
+    Effect.promise(lockSessions.start).pipe(
+      Effect.andThen(() =>
+        createMemexV1MigrationWorker(workerOptions).importRun(runId, {
+          recovering,
+        }),
+      ),
     );
   return {
     run: (recovering = false) => {

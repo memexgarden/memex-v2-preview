@@ -55,6 +55,7 @@ export function setupContentScriptTestServices(
     twitter: new TwitterContentScriptLogic(deps),
     xVideoSummary: new XVideoSummaryContentScriptLogic({
       ...deps,
+      services: { webExtension: sharedServices.webExtension },
       assetService: new TwitterVideoSummaryAssetService({ fetch: fetchImpl }),
       supportsCss: (condition) => CSS.supports(condition),
     }),

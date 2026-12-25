@@ -181,7 +181,9 @@ it("does not unlink X from an account that another tab signed in", async () => {
   await page.logic.unlinkProfileFromX();
 
   expect(unlinks.calls).toEqual([]);
-  expect(page.logic.state.profileEditError).toBe("Your account changed.");
+  expect(page.logic.state.profileEditError).toBe(
+    "Your account changed. Check which account is signed in, then try again.",
+  );
 }, 30000);
 
 it("keeps its account when the X link window has another one", async () => {
@@ -219,7 +221,9 @@ it("keeps its account when the X link window has another one", async () => {
   );
   await fetched;
 
-  expect(page.logic.state.profileEditError).toBe("Your account changed.");
+  expect(page.logic.state.profileEditError).toBe(
+    "Your account changed. Check which account is signed in, then try again.",
+  );
   await expect(page.bgModules.auth.getCurrentAuthUser()).resolves.toMatchObject(
     { uid: page.firstUser.id },
   );

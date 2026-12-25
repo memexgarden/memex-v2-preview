@@ -230,7 +230,8 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     events: this.events,
   });
   async waitForSync() {
-    await (this.plugins.authSession.initialLinkRun ?? Promise.resolve());
+    const { authSession, sessionLink } = this.plugins;
+    await (sessionLink.currentRun ?? authSession.initialLinkRun);
   }
   constructor(deps: Deps) {
     super({
