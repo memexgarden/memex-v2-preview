@@ -1,6 +1,4 @@
 import { Effect } from "effect";
-import { attempt } from "../../../core/utils/attempt";
-import { fetchWithInFilter } from "./in-filter";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import { getFirstRowString } from "./canonical-chunk-seeds";
 
@@ -35,14 +33,13 @@ export function resolveAnnotationSourceContext(params: {
   deps: FunctionHandlerDeps;
   contentEntityId: string;
 }): Effect.Effect<SourceChunkContext | null, unknown> {
+  const { search } = params.deps.storage;
   return Effect.gen(function* () {
-    const relationships = yield* attempt(() =>
-      params.deps.storage.search.getRelationshipsInvolvingContentEntity(
-        params.contentEntityId,
-      ),
+    const relationships = yield* search.getRelationshipsInvolvingContentEntity(
+      params.contentEntityId,
     );
 
-    const sourceIds = (relationships ?? [])
+    const sourceIds = relationships
       .map((relationship) =>
         relationship.source_id === params.contentEntityId
           ? relationship.target_id
@@ -54,21 +51,8 @@ export function resolveAnnotationSourceContext(params: {
       return null;
     }
 
-    const sourceRows = yield* attempt(() =>
-      fetchWithInFilter({
-        ids: sourceIds,
-        fetchByIds: async (ids) => {
-          return (await params.deps.storage.search.getContentEntitiesForSourceContext(
-            ids,
-          )) as Array<{
-            id: string;
-            type: string;
-            metadata: unknown;
-            external_id?: string;
-          }>;
-        },
-      }),
-    );
+    const sourceRows =
+      yield* search.getContentEntitiesForSourceContext(sourceIds);
 
     // A selector is a passage of the note itself or of its page, not a source.
     const sourceRow = sourceIds

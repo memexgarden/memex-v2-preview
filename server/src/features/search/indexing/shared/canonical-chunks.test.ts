@@ -167,7 +167,7 @@ describe("chunks of PDF files", () => {
     const chunks = await buildChunks(
       "pdf",
       { title: "Dough science", abstract: "Why bread rises" },
-      { getPdfDocumentPages: async () => pages },
+      { getPdfDocumentPages: () => Effect.succeed(pages) },
     );
     expect(
       chunks.map(({ chunkRole, fieldKey, itemKey, text, metadata }) => ({
@@ -299,20 +299,21 @@ describe("chunks of annotations", () => {
     const reads: string[][] = [];
     expect(
       await describeChunks("annotation", note, {
-        getRelationshipsInvolvingContentEntity: async () => [
-          { source_id: SOURCE_ID, target_id: CONTENT_ID },
-          { source_id: CONTENT_ID, target_id: ASSET_ID },
-        ],
-        getContentEntitiesForSourceContext: async (ids) => {
+        getRelationshipsInvolvingContentEntity: () =>
+          Effect.succeed([
+            { source_id: SOURCE_ID, target_id: CONTENT_ID },
+            { source_id: CONTENT_ID, target_id: ASSET_ID },
+          ]),
+        getContentEntitiesForSourceContext: (ids) => {
           reads.push(ids);
-          return [
+          return Effect.succeed([
             { id: ASSET_ID, type: "pdf", metadata: { title: "Not this one" } },
             {
               id: SOURCE_ID,
               type: "web",
               metadata: { title: " ", source_title: "Starter guide" },
             },
-          ];
+          ]);
         },
       }),
     ).toMatchInlineSnapshot(`
@@ -332,12 +333,12 @@ describe("chunks of annotations", () => {
 
   test("name the external id of a source without a title", async () => {
     const [chunk] = await buildChunks("annotation", note, {
-      getRelationshipsInvolvingContentEntity: async () => [
-        { source_id: CONTENT_ID, target_id: SOURCE_ID },
-      ],
-      getContentEntitiesForSourceContext: async () => [
-        { id: SOURCE_ID, type: "pdf", metadata: null, external_id: " abc " },
-      ],
+      getRelationshipsInvolvingContentEntity: () =>
+        Effect.succeed([{ source_id: CONTENT_ID, target_id: SOURCE_ID }]),
+      getContentEntitiesForSourceContext: () =>
+        Effect.succeed([
+          { id: SOURCE_ID, type: "pdf", metadata: null, external_id: " abc " },
+        ]),
     });
     expect(chunk.text).toBe("Source: abc\nSource type: PDF\n\nTry rye next");
   });
@@ -345,7 +346,7 @@ describe("chunks of annotations", () => {
   test("have no source lines when nothing is related", async () => {
     expect(
       await describeChunks("annotation", note, {
-        getRelationshipsInvolvingContentEntity: async () => [],
+        getRelationshipsInvolvingContentEntity: () => Effect.succeed([]),
       }),
     ).toMatchInlineSnapshot(`
       [

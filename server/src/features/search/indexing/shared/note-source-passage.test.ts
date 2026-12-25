@@ -2,11 +2,13 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Effect } from "effect";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import { openIsolatedDatabase } from "../../../core/tests/isolated-database";
+import { createStopPoint } from "../../../core/tests/stop-point";
 import { createDirectSearchQueries } from "../../utils/pg-direct";
 import { SearchStorage } from "../../storage/search-storage";
+import { resolveAnnotationSourceContext } from "./annotation-source-context";
 import { buildCanonicalChunkSpecsForIndexing } from "./canonical-chunks";
 import { persistSelectorChunks } from "./selector-chunks";
 
@@ -45,16 +47,20 @@ async function store(type: string, metadata: Record<string, string>) {
   return id;
 }
 
-/** Indexes the note. Returns its passages and the ones without an embedding. */
-async function index(noteId: string) {
-  const search = new SearchStorage({
-    db: database.db,
-    directQueries: createDirectSearchQueries(() => undefined),
-  });
-  const deps = {
+const createDeps = () =>
+  ({
     userId,
-    storage: { search },
-  } as unknown as FunctionHandlerDeps;
+    storage: {
+      search: new SearchStorage({
+        db: database.db,
+        directQueries: createDirectSearchQueries(() => undefined),
+      }),
+    },
+  }) as unknown as FunctionHandlerDeps;
+
+/** Indexes the note. Returns the rows of its passages in the database. */
+async function index(noteId: string) {
+  const deps = createDeps();
   const selectorChunks = await Effect.runPromise(
     buildCanonicalChunkSpecsForIndexing({
       deps,
@@ -64,7 +70,7 @@ async function index(noteId: string) {
       userId,
     }),
   );
-  const { chunks } = await Effect.runPromise(
+  await Effect.runPromise(
     persistSelectorChunks({
       deps,
       userId,
@@ -73,31 +79,40 @@ async function index(noteId: string) {
       selectorChunks,
     }),
   );
-  const ids = chunks.map(({ searchChunkId }) => searchChunkId);
-  return {
-    texts: chunks.map(({ text }) => text),
-    missing: await search.getSearchChunkIdsMissingEmbeddings(ids),
-    ids,
-  };
-}
-
-const markEmbedded = (ids: string[]) =>
-  database.query(
-    `update public.content_search_chunks
-        set model_version = 'test', embedding_updated_at = now()
-      where id = any($1)`,
-    [ids],
+  return database.query<{
+    id: string;
+    text: string;
+    model_version: string | null;
+    embedding_updated_at: string | null;
+  }>(
+    `select id, public.chunk_text(chunk) as text, model_version, embedding_updated_at::text
+       from public.content_search_chunks chunk
+      where content_entity_id = $1 order by ordinal`,
+    [noteId],
   );
+}
 
 test("a plain note names no source and keeps its embedding when it is indexed again", async () => {
   const noteId = await store("annotation", { text: noteText });
 
-  const first = await index(noteId);
-  expect(first.texts).toEqual([noteText]);
-  expect(first.missing).toEqual(first.ids);
-  await markEmbedded(first.ids);
+  const passage = {
+    id: expect.any(String),
+    text: noteText,
+    model_version: null,
+    embedding_updated_at: null,
+  };
+  const [stored, ...others] = await index(noteId);
+  expect(stored).toEqual(passage);
+  expect(others).toEqual([]);
+  const embedded = await database.query(
+    `update public.content_search_chunks chunk
+        set model_version = 'test', embedding_updated_at = now()
+      where content_entity_id = $1
+      returning id, public.chunk_text(chunk) as text, model_version, embedding_updated_at::text`,
+    [noteId],
+  );
 
-  expect(await index(noteId)).toEqual({ ...first, missing: [] });
+  expect(await index(noteId)).toEqual(embedded);
 });
 
 test("a note names its page, and not its own passage or its highlight", async () => {
@@ -123,5 +138,42 @@ test("a note names its page, and not its own passage or its highlight", async ()
   await link(highlightId, "selector");
   await link(pageId, "reference");
 
-  expect((await index(noteId)).texts).toEqual(texts);
+  expect((await index(noteId)).map(({ text }) => text)).toEqual(texts);
+});
+
+test("a stop during the read of many sources starts no further read", async () => {
+  const noteId = await store("annotation", { text: noteText });
+  // More sources than one query can name.
+  await database.query(
+    `with page as (
+       insert into public.content_entities (type, user_id, external_id, metadata)
+       select 'web', $2, gen_random_uuid()::text, $3
+         from generate_series(1, 401) returning id
+     )
+     insert into public.content_entities_relationships
+       (source_id, target_id, relationship_type)
+     select $1, id, 'reference' from page`,
+    [noteId, userId, { title: paper.title }],
+  );
+  const stopPoint = createStopPoint();
+  const from = database.db.from.bind(database.db);
+  const reads: string[] = [];
+  const spy = vi.spyOn(database.db, "from").mockImplementation(((
+    table: Parameters<typeof from>[0],
+  ) => {
+    reads.push(table);
+    stopPoint.reach(table).catch(() => undefined);
+    return from(table);
+  }) as typeof from);
+  onTestFinished(() => spy.mockRestore());
+
+  await stopPoint.runUntil(
+    resolveAnnotationSourceContext({
+      deps: createDeps(),
+      contentEntityId: noteId,
+    }),
+    (table) => table === "content_entities",
+  );
+
+  expect(reads).toEqual(["content_entities_relationships", "content_entities"]);
 });

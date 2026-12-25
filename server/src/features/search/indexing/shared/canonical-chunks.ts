@@ -474,11 +474,11 @@ export function buildCanonicalChunkSpecsForIndexing(params: {
   return Effect.gen(function* () {
     const row = { ...params.row };
     if (params.contentType === "pdf" && !Array.isArray(row.pages)) {
-      const pages = yield* attempt(() =>
-        params.deps.storage.search.getPdfDocumentPages(params.contentEntityId),
+      const pages = yield* params.deps.storage.search.getPdfDocumentPages(
+        params.contentEntityId,
       );
 
-      row.pages = (pages ?? []).map((page) => ({
+      row.pages = pages.map((page) => ({
         pageNumber: page.page_number,
         text: page.text ?? "",
       }));
