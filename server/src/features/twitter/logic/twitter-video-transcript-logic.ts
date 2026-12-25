@@ -112,7 +112,6 @@ export class TwitterVideoTranscriptLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  /** Goes through the videos in order and stops at the first that fails. */
   enrich(
     params: TwitterVideoTranscriptRun,
   ): Effect.Effect<TwitterVideoTranscriptResult> {

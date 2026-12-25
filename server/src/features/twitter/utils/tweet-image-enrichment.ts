@@ -103,7 +103,6 @@ export function analyzeTweetImageDescriptions(params: {
   });
 }
 
-/** Gives the errors of the images that it could not store. */
 export function persistTweetMediaAssets(params: {
   deps: FunctionHandlerDeps;
   contentEnrichment: TwitterContentEnrichmentCollaborators;

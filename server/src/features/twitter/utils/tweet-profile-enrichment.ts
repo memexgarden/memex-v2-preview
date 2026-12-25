@@ -125,7 +125,6 @@ export function enrichTweetAuthorAvatar(params: {
   );
 }
 
-/** Whether the author got a new profile. */
 export function ensureTwitterProfileSaved(params: {
   deps: FunctionHandlerDeps;
   metadata: Partial<TweetContentEntity>;

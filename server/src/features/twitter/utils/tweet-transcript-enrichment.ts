@@ -99,7 +99,6 @@ function reportTranscriptIssue(
   });
 }
 
-/** Asks X again for the audio of the videos. */
 function refreshTranscriptSources(
   params: TweetTranscriptParams,
   externalId: string,
