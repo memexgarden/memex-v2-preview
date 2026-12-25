@@ -8,6 +8,7 @@ import { requireSearchChunkText } from "@app/common/features/core/utils/search/s
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import { readByIdsEffect } from "../../core/storage/read-by-ids";
+import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 import {
   offloadContentBodies,
   type PageBodyStorage,
@@ -16,7 +17,6 @@ import * as contentProcessingRequests from "./content-processing-request-storage
 import * as failureInbox from "./failure-inbox-storage";
 import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
 import * as storedEntities from "./stored-content-entity-storage";
-import * as selectorTargets from "../utils/selector-target-queries";
 import type { ContentEntityRow } from "../types";
 import type {
   CommonPageOperations,
@@ -493,19 +493,54 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     });
   }
 
+  /** Adds the link, or gives an existing one the time of this save. */
   saveSelectorTarget(params: { selectorId: string; targetId: string }) {
-    return selectorTargets.saveSelectorTarget(this.deps.db, params);
+    return writePostgrestEffect(() =>
+      this.deps.db.from("content_entities_relationships").upsert(
+        {
+          source_id: params.selectorId,
+          target_id: params.targetId,
+          relationship_type: "selector",
+          // PostgreSQL reads "now" as its own time, so all links use one clock.
+          created_at: "now",
+        },
+        { onConflict: "source_id,target_id,relationship_type" },
+      ),
+    );
   }
 
+  /** The links of a selector to its pages, the last saved one first. */
   listSelectorTargets(selectorId: string) {
-    return selectorTargets.listSelectorTargets(this.deps.db, selectorId);
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities_relationships")
+        .select("id, created_at")
+        .eq("source_id", selectorId)
+        .eq("relationship_type", "selector")
+        .order("created_at", { ascending: false })
+        .abortSignal(signal),
+    );
   }
 
   isInSeveralLibraries(contentEntityId: string) {
-    return selectorTargets.isInSeveralLibraries(this.deps.db, contentEntityId);
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("user_content_entities")
+        .select("user_id")
+        .eq("content_id", contentEntityId)
+        .limit(2)
+        .abortSignal(signal),
+    ).pipe(Effect.map((entries) => entries.length > 1));
   }
 
+  /** Deletes the given links that nobody saved again since `savedBefore`. */
   deleteSelectorTargets(params: { linkIds: string[]; savedBefore: string }) {
-    return selectorTargets.deleteSelectorTargets(this.deps.db, params);
+    return writePostgrestEffect(() =>
+      this.deps.db
+        .from("content_entities_relationships")
+        .delete()
+        .in("id", params.linkIds)
+        .lt("created_at", params.savedBefore),
+    );
   }
 }
