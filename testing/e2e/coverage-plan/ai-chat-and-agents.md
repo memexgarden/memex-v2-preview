@@ -154,7 +154,7 @@ Stability: unstable in parts (chat renderer replacement planned — see memory "
 ### Workflow: continue-and-reopen-thread
 
 - Intent: follow up in an existing chat, also after reopening it later.
-- Entry point(s): "History" button (`index.tsx:1961`) → thread list (`Tree aria-label="Chats"`, `index.tsx:3097`) → open → composer.
+- Entry point(s): "History" button (`index.tsx:1961`) → thread list (`thread-history-list.tsx`) → open → composer.
 - Starting state: an existing thread created by an earlier step in the same scenario (setup must not create the outcome; a fixture-made thread is acceptable only when reopening is the thing under test and its messages come from a real earlier run in the same namespace).
 - Steps: open thread, send follow-up, reload, reopen.
 - Acceptance: old messages remain above, new pair appended; persisted: new rows share `thread_id`, `sequence` increases, same `ai_runtime_sessions` session (native resume) — or, for legacy threads without a session binding, the README's rule: history readable, continuing blocked with a visible "start a new chat" message.
@@ -628,7 +628,7 @@ Stability: not-applicable (one constant: `MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS`, 
 
 Page objects (`testing/e2e/page-objects/`):
 
-- `ask-chat-page-object.ts` — composer (Send, Stop generating, Add reference, model button, Dismiss error), timeline (user/assistant messages, Edit message, copy menu), History (`Tree` "Chats", search, delete), New Chat, Share thread, queued messages.
+- `ask-chat-page-object.ts` — composer (Send, Stop generating, Add reference, model button, Dismiss error), timeline (user/assistant messages, Edit message, copy menu), History (rows, search, delete), New Chat, Share thread, queued messages.
 - `model-picker-page-object.ts` — search, free-only toggle, model options, thinking level, OpenRouter key field.
 - `provider-connection-page-object.ts` — "Connect your AI provider" overlay, "Available AI providers", "<Provider> API key", "Choose another AI provider", subscription login code fields.
 - `settings-ai-page-object.ts` — "Your AI subscriptions and API keys", "Model Choices", per-task model selects, "Master prompt".
