@@ -159,19 +159,21 @@ export class ProviderConnectionGateLogic extends Logic<
       for (const id of this.pendingSubscriptionCancellations) {
         if (attempted.has(id)) continue;
         attempted.add(id);
+        // A gate that opens again meanwhile does not cancel this one twice.
+        this.pendingSubscriptionCancellations.delete(id);
         yield* Effect.tryPromise({
           try: () => this.deps.bgModules.aiExecutions.cancelSubscription(id),
           catch: (error) => error,
         }).pipe(
           Effect.match({
-            onSuccess: () => {
-              this.pendingSubscriptionCancellations.delete(id);
-            },
-            onFailure: (error) =>
+            onSuccess: () => {},
+            onFailure: (error) => {
+              this.pendingSubscriptionCancellations.add(id);
               reportChatError({ deps: this.deps }, error, {
                 context: "provider-connection-gate:cancel-subscription",
                 errorClass: "yellow",
-              }),
+              });
+            },
           }),
         );
       }
