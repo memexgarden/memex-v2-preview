@@ -36,9 +36,10 @@ const isTimeZoneWrite = (statement: string) =>
 const whileLogging = (
   messageIncludes: string,
   request: () => Promise<Response>,
+  method: "error" | "warn" = "error",
 ) =>
   withExpectedConsoleCalls({
-    expectations: [{ method: "error", messageIncludes, maxCalls: 1 }],
+    expectations: [{ method, messageIncludes, maxCalls: 1 }],
     run: request,
   });
 const FAILED_REQUEST = "Memex Auth request failed";
@@ -256,8 +257,8 @@ describe("a write that fails", () => {
   });
 });
 
-it("ends a sign-in when the provider does not answer", async () => {
-  const { url } = await startMemexAuth(databaseUrl);
+/** Every provider request waits forever. Returns the URLs that were asked. */
+function stopProviderAnswers() {
   const realFetch = globalThis.fetch;
   const asked: string[] = [];
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
@@ -267,6 +268,37 @@ it("ends a sign-in when the provider does not answer", async () => {
     return new Promise(() => {});
   });
   onTestFinished(() => void vi.unstubAllGlobals());
+  return asked;
+}
+
+it("refuses a Google ID token when Google does not send its certificates", async () => {
+  const { url } = await startMemexAuth(databaseUrl);
+  const asked = stopProviderAnswers();
+  const encode = (value: object) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token = `${encode({ alg: "RS256", kid: "test-key" })}.${encode({ sub: "1" })}.c2ln`;
+
+  const refused = await whileLogging(
+    "Invalid id token",
+    () =>
+      fetch(`${url}/token?grant_type=id_token`, {
+        ...jsonRequest("POST", { provider: "google", id_token: token }),
+        signal: AbortSignal.timeout(20_000),
+      }),
+    "warn",
+  );
+
+  expect(asked).toEqual(["https://www.googleapis.com/oauth2/v3/certs"]);
+  expect(refused.status).toBe(401);
+  expect(await refused.json()).toEqual({
+    code: "invalid_request",
+    message: "Google sign-in could not be verified",
+  });
+});
+
+it("ends a sign-in when the provider does not answer", async () => {
+  const { url } = await startMemexAuth(databaseUrl);
+  const asked = stopProviderAnswers();
   const start = await fetch(
     `${url}/authorize?provider=google&redirect_to=${MEMEX_AUTH_ORIGIN}/auth`,
     { redirect: "manual" },

@@ -13,13 +13,22 @@ const PROVIDER_REQUEST_TIMEOUT_MS = 10_000;
 export const limitProviderRequest = (request) =>
   attempt(request).pipe(Effect.timeout(PROVIDER_REQUEST_TIMEOUT_MS));
 
-/** Limits the requests of a provider callback. Put it after genericOAuth. */
+// Put it after genericOAuth, which adds its own providers to the context.
 export const providerTimeLimit = () => ({
   id: "memex-provider-time-limit",
   init: ({ socialProviders }) => ({
     context: {
       socialProviders: socialProviders.map((provider) => ({
         ...provider,
+        ...(typeof provider.idToken?.jwks === "function" && {
+          idToken: {
+            ...provider.idToken,
+            jwks: (...input) =>
+              Effect.runPromise(
+                limitProviderRequest(() => provider.idToken.jwks(...input)),
+              ),
+          },
+        }),
         validateAuthorizationCode: (input) =>
           Effect.runPromise(
             limitProviderRequest(() =>
