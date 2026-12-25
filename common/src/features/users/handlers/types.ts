@@ -36,6 +36,9 @@ export interface UpdateUserProfileOutput {
   profile: UserProfileEditableFields;
 }
 
+/** `sync-x-profile`: the account has no linked X profile yet. */
+export const X_PROFILE_NOT_LINKED_ERROR_CODE = "X_PROFILE_NOT_LINKED";
+
 export interface SyncXProfileInput {
   providerToken?: string | null;
 }

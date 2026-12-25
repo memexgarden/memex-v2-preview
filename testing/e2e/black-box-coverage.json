@@ -2048,6 +2048,13 @@
           "scenarios": [
             "testing/e2e/scenarios/user-profile/share-display-name-gate.e2e.ts"
           ]
+        },
+        "x-account-in-name-form": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/user-profile/x-account-in-name-form.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/share-name-form-after-account-change.e2e.ts"
+          ]
         }
       }
     },
