@@ -3,6 +3,7 @@ import type { IncomingMessage } from "node:http";
 import { afterEach, beforeEach, vi } from "vitest";
 import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/discovery";
 import { runHandlerEffect } from "~/features/core/handlers/handler-effect";
+import { InstanceAuthError } from "~/features/auth/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
 import { FeatureFlagsLogic } from "~/features/feature-flags/logic/feature-flags-logic";
 import type { FeatureFlagOperations } from "~/features/feature-flags/types";
@@ -57,7 +58,10 @@ function createMcpDeps(params: {
           const userId = validSessionTokens.get(token);
           return userId
             ? { user: { id: userId }, error: null }
-            : { user: null, error: new Error("Invalid session") };
+            : {
+                user: null,
+                error: new InstanceAuthError("Invalid session", 401),
+              };
         },
         verifyAccessTokenClaims: async (token: string) => {
           const userId = validSessionTokens.get(token);

@@ -7,7 +7,7 @@ import {
   MCP_AUTHORIZATION_CODE_TTL_MS,
   MCP_REFRESH_TOKEN_TTL_MS,
 } from "./constants";
-import { resolveOAuthResourceContext } from "./oauth";
+import { resolveOAuthResourceContext, resolveUserIdFromJwt } from "./oauth";
 import {
   constantTimeEquals,
   generateOpaqueToken,
@@ -44,15 +44,13 @@ function getUserIdFromBearerToken(
       return null;
     }
 
-    const { user, error } = yield* attempt(() =>
-      deps.services.authAdmin.getUserForAccessToken(token),
-    );
-
-    if (error || !user) {
-      return null;
-    }
-
-    return user.id;
+    const session = yield* resolveUserIdFromJwt({
+      accessToken: token,
+      authAdmin: deps.services.authAdmin,
+      logger: deps.services.logger,
+      requireServerVerifiedAuth: true,
+    });
+    return session?.userId ?? null;
   });
 }
 
@@ -61,7 +59,18 @@ export function handleAuthorizationComplete(
   deps: FunctionHandlerDeps,
 ): Effect.Effect<Response, unknown> {
   return Effect.gen(function* () {
-    const userId = yield* getUserIdFromBearerToken(request, deps);
+    const userId = yield* getUserIdFromBearerToken(request, deps).pipe(
+      Effect.catch(() =>
+        Effect.succeed(
+          createOAuthErrorResponse(
+            "temporarily_unavailable",
+            "Memex could not check your session. Try again in a moment.",
+            503,
+          ),
+        ),
+      ),
+    );
+    if (userId instanceof Response) return userId;
     if (!userId) {
       return createOAuthErrorResponse(
         "access_denied",
