@@ -318,9 +318,7 @@ export function createPdfIngestionJobForInitialize(
   },
 ): Effect.Effect<string, unknown> {
   const { storage } = deps;
-  const findActiveJob = attempt(() =>
-    storage.findActiveIngestionJob(contentEntityId),
-  );
+  const findActiveJob = storage.findActiveIngestionJob(contentEntityId);
   const insertJob = attempt(() =>
     storage.insertIngestionJob({
       content_entity_id: contentEntityId,

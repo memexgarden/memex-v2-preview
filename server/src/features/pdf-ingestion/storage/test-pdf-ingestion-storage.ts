@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
 import type { PdfIngestionStorageInterface } from "./pdf-ingestion-storage";
 import type { PdfMetadata, PdfStoredContentEntity } from "../types";
@@ -214,19 +214,25 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     this.entities.delete(contentEntityId);
   }
 
-  async findActiveIngestionJob(contentEntityId: string) {
-    const job = [...this.jobs.values()].find(
+  private activeJobOf(contentEntityId: string) {
+    return [...this.jobs.values()].find(
       (row) =>
         row.content_entity_id === contentEntityId &&
         ["pending", "running"].includes(row.status),
     );
-    return job
-      ? {
-          id: job.id,
-          source_storage_path: job.source_storage_path,
-          total_pages: job.total_pages,
-        }
-      : null;
+  }
+
+  findActiveIngestionJob(contentEntityId: string) {
+    return Effect.sync(() => {
+      const job = this.activeJobOf(contentEntityId);
+      return job
+        ? {
+            id: job.id,
+            source_storage_path: job.source_storage_path,
+            total_pages: job.total_pages,
+          }
+        : null;
+    });
   }
 
   findSourcePathOfRequest(
@@ -255,7 +261,7 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
 
   async insertIngestionJob(row: JobInsert) {
     this.throwFailure("insertIngestionJob", row);
-    if (await this.findActiveIngestionJob(row.content_entity_id)) {
+    if (this.activeJobOf(row.content_entity_id)) {
       throw Object.assign(new Error("duplicate key value"), { code: "23505" });
     }
     const { id } = this.addJob({

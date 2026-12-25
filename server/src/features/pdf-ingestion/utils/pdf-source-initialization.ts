@@ -1,5 +1,10 @@
 import { Effect } from "effect";
-import { attempt, attemptWrite, databaseStep } from "../../core/utils/attempt";
+import {
+  attempt,
+  attemptWrite,
+  DATABASE_RETRY,
+  databaseStep,
+} from "../../core/utils/attempt";
 import type { PdfOpenedJobDocument } from "../types";
 import {
   findPdfContentEntityByFingerprint,
@@ -220,9 +225,9 @@ function initializeStoredPdf(
     const isIndexed = entity.lifecycle_status === "indexing-done";
     const activeJob = isIndexed
       ? null
-      : yield* databaseStep(() =>
-          deps.storage.findActiveIngestionJob(entity.id),
-        );
+      : yield* deps.storage
+          .findActiveIngestionJob(entity.id)
+          .pipe(Effect.retry(DATABASE_RETRY));
     if (!isIndexed && !activeJob) {
       if (loadedSource.sourceKind === "url") {
         yield* storePdfSource(deps, run, entity.id);
