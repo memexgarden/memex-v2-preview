@@ -271,7 +271,10 @@ export function createTestPdfIngestionDeps({
       contentProcessingWorkflow: {
         markContentProcessingStageFailed: recordRequestFailure,
       },
-      contentProcessingTriggerWorkflow: { recordFailure: recordRequestFailure },
+      contentProcessingTriggerWorkflow: {
+        recordFailure: (failure: Parameters<typeof recordRequestFailure>[0]) =>
+          Effect.promise(() => recordRequestFailure(failure)),
+      },
       searchWorkflow: {
         syncSearchContentUserIds: recordSearchCall("sync-users"),
         deleteSearchContentPoints: recordSearchCall("delete-points"),

@@ -3,10 +3,7 @@ import {
   mapSearchReferenceRows,
   mapHybridSearchRowsToContentEntities,
 } from "@app/common/features/core/utils/search/hybrid-search-row-mapping";
-import { mapTagRowToEntity } from "@app/common/features/core/utils/content/tag-row-mapping";
 import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
-import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
-import { fetchWithInFilter } from "@app/common/features/core/utils/in-filter";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import {
   isDirectPgSearchAvailable,
@@ -14,54 +11,6 @@ import {
 } from "../utils/pg-direct";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
-
-/** The caller's RLS also permits tag definitions shared through a view. */
-export async function getBrowseTags(
-  db: BackendDatabaseClient,
-  visibleTagIds: string[],
-) {
-  return fetchWithInFilter({
-    ids: visibleTagIds,
-    fetchByIds: async (ids) => {
-      const { data, error } = await db
-        .from("user_tags")
-        .select(
-          "id,name,user_id,created_at,updated_at,special_type,tag_type,hidden,external_id,avatar_path",
-        )
-        .in("id", ids);
-      if (error) throw error;
-      return data.map(mapTagRowToEntity);
-    },
-  });
-}
-
-/** Only pass root IDs returned by the authenticated page read. */
-export async function getBrowseReferences(
-  db: BackendDatabaseClient,
-  userId: string,
-  pageIds: string[],
-  includeNotes: SearchIncludeNotesOption | undefined,
-  projection: SearchResultProjection,
-) {
-  const { data, error } = await db.rpc("memex_library_browse_references", {
-    p_user_id: userId,
-    p_page_ids: pageIds,
-    p_include_notes: includeNotes ?? false,
-  });
-  if (error) throw error;
-  const { referencedEntities, referencesByContentEntityId } =
-    mapSearchReferenceRows(
-      data.map((row) => ({ ...row, entity: { id: row.result_id } })),
-      projection,
-    );
-  const roots = new Set(pageIds);
-  return {
-    referencedEntities: referencedEntities.filter(
-      (entity) => !roots.has(entity.id),
-    ),
-    referencesByResultId: referencesByContentEntityId,
-  };
-}
 
 export async function getSocialBacklinks(
   db: BackendDatabaseClient,

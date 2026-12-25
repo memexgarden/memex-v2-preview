@@ -1,13 +1,16 @@
+import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import { Effect } from "effect";
 import { attempt, attemptWrite } from "../../../core/utils/attempt";
 import { buildCanonicalChunks } from "../shared/handler-utils";
 import {
   buildEmbeddingGenerationIssue,
   insertPendingEmbeddings,
+  prepareSearchChunks,
 } from "../shared/embeddings";
 import type { IndexingContext, IndexingHandler } from "../shared/types";
 import { canonicalChunksToPendingEmbeddings } from "../shared/canonical-chunks";
 import { persistSelectorChunks } from "../shared/selector-chunks";
+import { DEFAULT_IN_FILTER_BATCH_SIZE } from "../shared/in-filter";
 import { EMBED_DEBOUNCE_SECONDS } from "../shared/target";
 
 function isManualSelectorChunk(metadata: unknown): boolean {
@@ -15,27 +18,6 @@ function isManualSelectorChunk(metadata: unknown): boolean {
     return false;
   }
   return (metadata as Record<string, unknown>).chunk_role === "manual_selector";
-}
-
-function prepareChunks(
-  context: IndexingContext,
-  searchChunkIds: string[],
-): Effect.Effect<void, unknown> {
-  const contentEntityId = context.row.id;
-  return Effect.gen(function* () {
-    const chunks = yield* attempt(() =>
-      context.deps.storage.search.getSearchChunks({
-        contentEntityId,
-        searchChunkIds,
-      }),
-    );
-    yield* attemptWrite(() =>
-      context.deps.searchWorkflow.prepareSearchContentChunks({
-        entityId: contentEntityId,
-        chunks,
-      }),
-    );
-  });
 }
 
 export const indexChatThreadContent: IndexingHandler = (context) =>
@@ -171,17 +153,27 @@ export const indexChatThreadContent: IndexingHandler = (context) =>
     ];
 
     if (shouldDeferEmbedding && upsertedChunkIds.length > 0) {
-      yield* attemptWrite(() =>
-        context.deps.storage.search.deferPendingSearchChunkEmbeddings({
-          contentEntityId: context.row.id,
-          searchChunkIds: upsertedChunkIds,
-          nextRetryAt: new Date(
-            Date.now() + EMBED_DEBOUNCE_SECONDS * 1000,
-          ).toISOString(),
-        }),
+      const nextRetryAt = new Date(
+        Date.now() + EMBED_DEBOUNCE_SECONDS * 1000,
+      ).toISOString();
+      yield* Effect.forEach(
+        chunkArray(upsertedChunkIds, DEFAULT_IN_FILTER_BATCH_SIZE),
+        (searchChunkIds) =>
+          attemptWrite(() =>
+            context.deps.storage.search.deferPendingSearchChunkEmbeddings({
+              contentEntityId: context.row.id,
+              searchChunkIds,
+              nextRetryAt,
+            }),
+          ),
+        { discard: true },
       );
       if (context.deps.storage.searchQdrant) {
-        yield* prepareChunks(context, upsertedChunkIds);
+        yield* prepareSearchChunks({
+          deps: context.deps,
+          entityId: context.row.id,
+          searchChunkIds: upsertedChunkIds,
+        });
       }
     } else if (shouldEmbedInline && chunksToEmbed.length > 0) {
       embeddingUpdated = yield* insertPendingEmbeddings({
@@ -196,7 +188,11 @@ export const indexChatThreadContent: IndexingHandler = (context) =>
       context.deps.storage.searchQdrant &&
       upsertedChunkIds.length > 0
     ) {
-      yield* prepareChunks(context, upsertedChunkIds);
+      yield* prepareSearchChunks({
+        deps: context.deps,
+        entityId: context.row.id,
+        searchChunkIds: upsertedChunkIds,
+      });
     }
 
     if (!context.skipEmbeddingsRequested && !context.supportsEmbeddings) {

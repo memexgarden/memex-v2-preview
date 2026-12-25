@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import type {
   SharedResourceGrantRole,
   SharedResourceType,
@@ -322,8 +323,12 @@ export function listSharedResourcesByIds(
       return [];
     }
 
-    return yield* readPostgrestEffect((signal) =>
-      db.from("shared_resources").select("*").in("id", ids).abortSignal(signal),
+    return yield* readByIdsEffect(ids, (batch, signal) =>
+      db
+        .from("shared_resources")
+        .select("*")
+        .in("id", batch)
+        .abortSignal(signal),
     );
   });
 }

@@ -2,7 +2,10 @@ import type { EnrichYoutubeContentInput } from "~/features/youtube/types";
 import type { TranscriptionWorkflow } from "../../transcription/types";
 import type { BackendServicesModules } from "../types";
 import type { ContentEntityRow } from "../utils/content-entity";
-import type { EnrichContentResult } from "../utils/deferred-enrichment";
+import type {
+  EnrichContentResult,
+  EnrichmentStopOptions,
+} from "../utils/deferred-enrichment";
 import type { FunctionHandlerDeps } from "./types";
 import type { EnrichInstagramContentInput } from "../../instagram/types";
 import type {
@@ -45,6 +48,7 @@ export type ContentEnrichmentWorkflow = {
   enrichTiktokContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichRumbleContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -58,10 +62,12 @@ export type ContentEnrichmentWorkflow = {
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
     collaborators: FacebookContentEnrichmentCollaborators,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichImageContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichBookContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -70,7 +76,7 @@ export type ContentEnrichmentWorkflow = {
   enrichYoutubeContent: (
     payload: EnrichYoutubeContentInput,
     deps: FunctionHandlerDeps,
-    options?: { signal?: AbortSignal },
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichYoutubeChannelContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -80,6 +86,7 @@ export type ContentEnrichmentWorkflow = {
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
     collaborators: TwitterContentEnrichmentCollaborators,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichTwitterProfileContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -96,16 +103,19 @@ export type ContentEnrichmentWorkflow = {
   enrichInstagramContent: (
     payload: EnrichInstagramContentInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichRedditContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
     collaborators: RedditContentEnrichmentCollaborators,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichSubredditContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
     collaborators: RedditContentEnrichmentCollaborators,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
 };
 

@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import type { SharedResourceGrantRow } from "../types";
 
 export function listActiveWriterGrantsForResource(
@@ -63,11 +64,12 @@ export function listActiveGrantsForResources(
       return [];
     }
 
-    return yield* readPostgrestEffect((signal) =>
+    // The order holds in a batch, and a batch has all grants of its links.
+    return yield* readByIdsEffect(ids, (batch, signal) =>
       db
         .from("shared_resource_grants")
         .select("*")
-        .in("shared_resource_id", ids)
+        .in("shared_resource_id", batch)
         .is("revoked_at", null)
         .order("created_at", { ascending: true })
         .abortSignal(signal),

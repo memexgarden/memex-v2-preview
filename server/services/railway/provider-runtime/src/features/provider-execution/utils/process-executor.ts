@@ -1,5 +1,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { once } from "node:events";
 import { createInterface } from "node:readline";
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type {
   ProcessLaunchSpec,
   RuntimeOutputLine,
@@ -50,6 +54,7 @@ class NodeRuntimeProcessHandle implements RuntimeProcessHandle {
     signal: NodeJS.Signals | null;
   }>;
   private forceKillTimer?: NodeJS.Timeout;
+  private hasExited = false;
 
   constructor(private readonly child: ChildProcessWithoutNullStreams) {
     this.queue = new AsyncLineQueue();
@@ -68,6 +73,7 @@ class NodeRuntimeProcessHandle implements RuntimeProcessHandle {
         } catch (error) {
           reject(error);
         }
+        this.hasExited = true;
       });
       child.once("close", (code, signal) => {
         if (stdinError) reject(stdinError);
@@ -105,7 +111,8 @@ class NodeRuntimeProcessHandle implements RuntimeProcessHandle {
   }
 
   cancel(): void {
-    if (this.forceKillTimer) return;
+    // The system can give the ID of an ended process group to another one.
+    if (this.hasExited || this.forceKillTimer) return;
     if (!this.signalProcessTree("SIGTERM")) return;
     this.forceKillTimer = setTimeout(() => {
       try {
@@ -157,9 +164,45 @@ export class NodeProcessExecutor implements ProcessExecutor {
     await Promise.allSettled([...this.active].map((handle) => handle.wait()));
   }
 
-  async start(spec: ProcessLaunchSpec): Promise<RuntimeProcessHandle> {
-    if (this.stopping) throw new Error("Provider runtime is shutting down");
-    spec.signal?.throwIfAborted();
+  start(spec: ProcessLaunchSpec): Promise<RuntimeProcessHandle> {
+    return runRuntimeEffect(this.launch(spec));
+  }
+
+  private launch(
+    spec: ProcessLaunchSpec,
+  ): Effect.Effect<RuntimeProcessHandle, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.stopping) {
+        return yield* Effect.fail(
+          new Error("Provider runtime is shutting down"),
+        );
+      }
+      if (spec.signal?.aborted) return yield* Effect.fail(spec.signal.reason);
+      const { child, handle } = yield* Effect.try({
+        try: () => this.spawn(spec),
+        catch: (error) => error,
+      });
+      yield* attempt(() => once(child, "spawn")).pipe(
+        Effect.andThen(
+          attempt(() => {
+            spec.signal?.throwIfAborted();
+            for (const message of spec.initialMessages ?? [])
+              handle.write(message);
+          }),
+        ),
+        Effect.onError(() => {
+          handle.cancel();
+          return Effect.ignore(attempt(() => handle.wait()));
+        }),
+      );
+      return handle;
+    });
+  }
+
+  private spawn(spec: ProcessLaunchSpec): {
+    child: ChildProcessWithoutNullStreams;
+    handle: RuntimeProcessHandle;
+  } {
     const child = spawn(spec.command, spec.args, {
       cwd: spec.cwd,
       env: {
@@ -175,7 +218,6 @@ export class NodeProcessExecutor implements ProcessExecutor {
     this.active.add(handle);
     const abort = () => handle.cancel();
     spec.signal?.addEventListener("abort", abort, { once: true });
-    if (spec.signal?.aborted) handle.cancel();
     void handle
       .wait()
       .catch(() => undefined)
@@ -183,18 +225,6 @@ export class NodeProcessExecutor implements ProcessExecutor {
         this.active.delete(handle);
         spec.signal?.removeEventListener("abort", abort);
       });
-    try {
-      await new Promise<void>((resolve, reject) => {
-        child.once("spawn", resolve);
-        child.once("error", reject);
-      });
-      spec.signal?.throwIfAborted();
-      for (const message of spec.initialMessages ?? []) handle.write(message);
-      return handle;
-    } catch (error) {
-      handle.cancel();
-      await handle.wait().catch(() => undefined);
-      throw error;
-    }
+    return { child, handle };
   }
 }

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AiRuntimeTaskKind } from "@app/common/features/ai-runtime/services/types";
 import {
@@ -6,7 +7,6 @@ import {
   parseProviderRuntimeModelSelectionValue,
 } from "@app/common/features/ai-runtime/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 interface TaskPreferenceDeps {
   storage: Pick<
@@ -24,10 +24,10 @@ export class TaskPreferenceLogic extends Logic<
   }
 
   get(params: { userId: string; taskKind: AiRuntimeTaskKind }) {
-    return runRuntimeEffect(this.deps.storage.getTaskPreference(params));
+    return this.deps.storage.getTaskPreference(params);
   }
 
-  async put(params: {
+  put(params: {
     userId: string;
     taskKind: AiRuntimeTaskKind;
     body: {
@@ -37,33 +37,31 @@ export class TaskPreferenceLogic extends Logic<
     };
   }) {
     const { userId, taskKind, body } = params;
-    const legacyConnection = body.connectionId
-      ? await runRuntimeEffect(
-          this.deps.storage.getConnection(userId, body.connectionId),
-        )
-      : null;
-    const parsedModel =
-      typeof body.modelId === "string"
-        ? parseProviderRuntimeModelSelectionValue(body.modelId)
+    return Effect.gen({ self: this }, function* () {
+      const legacyConnection = body.connectionId
+        ? yield* this.deps.storage.getConnection(userId, body.connectionId)
         : null;
-    const modelId =
-      body.modelId === undefined && !legacyConnection
-        ? undefined
-        : body.modelId === null && !legacyConnection
-          ? null
-          : parsedModel?.provider
-            ? body.modelId
-            : legacyConnection
-              ? createProviderRuntimeModelSelectionValue(
-                  legacyConnection.provider,
-                  parsedModel?.modelId ??
-                    body.modelId?.trim() ??
-                    AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
-                )
-              : body.modelId;
-    return runRuntimeEffect(
-      this.deps.storage.putTaskPreference({
-        userId: userId,
+      const parsedModel =
+        typeof body.modelId === "string"
+          ? parseProviderRuntimeModelSelectionValue(body.modelId)
+          : null;
+      const modelId =
+        body.modelId === undefined && !legacyConnection
+          ? undefined
+          : body.modelId === null && !legacyConnection
+            ? null
+            : parsedModel?.provider
+              ? body.modelId
+              : legacyConnection
+                ? createProviderRuntimeModelSelectionValue(
+                    legacyConnection.provider,
+                    parsedModel?.modelId ??
+                      body.modelId?.trim() ??
+                      AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
+                  )
+                : body.modelId;
+      return yield* this.deps.storage.putTaskPreference({
+        userId,
         taskKind,
         connectionId: null,
         modelId:
@@ -73,7 +71,7 @@ export class TaskPreferenceLogic extends Logic<
               ? modelId.trim()
               : null,
         betaEnabled: body.betaEnabled === true,
-      }),
-    );
+      });
+    });
   }
 }
