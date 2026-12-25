@@ -10,7 +10,7 @@ import {
   sendUpstreamError,
 } from "./http-messages.mjs";
 import { parsePositiveNumber } from "./request-values.mjs";
-import { transcribeMediaUrlsWithSpeakerReconciliation } from "./speaker-reconciliation.mjs";
+import { transcribeMediaUrlWithSpeakerReconciliation } from "./speaker-reconciliation.mjs";
 import { logStage } from "./stage-log.mjs";
 import {
   parseChunkedXaiOptions,
@@ -41,14 +41,14 @@ function transcribeUrlWithSpeakers({
   response,
 }) {
   return Effect.gen(function* () {
-    const transcription = yield* transcribeMediaUrlsWithSpeakerReconciliation({
+    const transcription = yield* transcribeMediaUrlWithSpeakerReconciliation({
       ...parseSpeakerMatchOptions(payload),
       chunkDurationSeconds: parsePositiveNumber(
         payload?.chunkDurationSeconds,
         XAI_FILE_STT_DEFAULT_CHUNK_DURATION_SECONDS,
       ),
       elevenLabsApiKey,
-      mediaUrls: [mediaUrl],
+      mediaUrl,
       ...progressHooks,
       provider,
       requestId,

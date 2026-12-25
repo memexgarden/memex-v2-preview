@@ -293,12 +293,10 @@ describe("transcription with speakers", () => {
           twoSpeakers(segmentIndex + index),
         )
       : diarizedReply(SPEECH);
-  const textOfTurns = (remainder: number) => {
-    const turns = SPEECH.filter(
-      (_segment, index) => twoSpeakers(index) === remainder,
+  const textOfTurns = (remainder: number) =>
+    joinSpeech(
+      SPEECH.filter((_segment, index) => twoSpeakers(index) === remainder),
     );
-    return `${joinSpeech(turns)} ${joinSpeech(turns)}`;
-  };
   const textOfSpeaker = (
     segments: Array<RecordedSegment & { speakerId?: string }>,
     speakerId: string,
@@ -324,8 +322,12 @@ describe("transcription with speakers", () => {
     const transcription = await response.json();
 
     expect(transcription.text).toBe(`${SPEECH_TEXT} ${SPEECH_TEXT}`);
-    expect(textOfSpeaker(transcription.segments, "1")).toBe(textOfTurns(0));
-    expect(textOfSpeaker(transcription.segments, "2")).toBe(textOfTurns(1));
+    expect(textOfSpeaker(transcription.segments, "1")).toBe(
+      `${textOfTurns(0)} ${textOfTurns(0)}`,
+    );
+    expect(textOfSpeaker(transcription.segments, "2")).toBe(
+      `${textOfTurns(1)} ${textOfTurns(1)}`,
+    );
     // The second chunk starts after the first one.
     const last = transcription.segments.at(-1);
     expect(last.end).toBeGreaterThan(80 + SPEECH.at(-1)!.end - 1);
@@ -341,6 +343,26 @@ describe("transcription with speakers", () => {
     expect(calls.length).toBeGreaterThan(2);
     expect(formOf(calls[0]).get("diarize")).toBe("true");
   });
+
+  it.each(["xai", "elevenlabs"])(
+    "finds the speakers of an HLS video with %s",
+    async (provider) => {
+      stubProviders(reply);
+      const { worker } = await start();
+      const videoHost = await startVideoHost();
+
+      const response = await worker.post("/transcribe", {
+        url: `${videoHost.origin}/video.m3u8`,
+        provider,
+        speakerId: true,
+      });
+      expect(worker.failures).toEqual([]);
+      expect(response.status).toBe(200);
+      const { segments } = await response.json();
+      expect(textOfSpeaker(segments, "1")).toBe(textOfTurns(0));
+      expect(textOfSpeaker(segments, "2")).toBe(textOfTurns(1));
+    },
+  );
 
   it("transcribes a file in chunks with xAI", async () => {
     const calls = stubProviders(reply);
