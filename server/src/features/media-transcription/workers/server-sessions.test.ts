@@ -91,8 +91,12 @@ describe("transcription sessions", () => {
     await expect(left).rejects.toThrow("aborted");
     await vi.waitFor(() => expect(ffmpeg.runningCount()).toBe(0));
 
-    const chunk = await worker.post("/next-chunk", { sessionId });
-    expect(chunk.status).toBe(200);
+    // The first request holds the session until its files are removed.
+    const chunk = await vi.waitFor(async () => {
+      const response = await worker.post("/next-chunk", { sessionId });
+      expect(response.status).toBe(200);
+      return response;
+    }, 20_000);
     expect(chunk.headers.get("x-chunk-index")).toBe("0");
     expect((await chunk.arrayBuffer()).byteLength).toBeGreaterThan(1000);
     expect((await worker.post("/next-chunk", { sessionId })).status).toBe(204);
