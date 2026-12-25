@@ -44,7 +44,7 @@ test(
     await expect(reader.phoneMoreButton).toBeVisible({ timeout: 30000 });
 
     const panels = {
-      Ask: reader.chatOrConnectMessage,
+      Ask: reader.chat.or(reader.connectAiMessage),
       Notes: reader.phonePanelField("Note editor"),
       Search: reader.phonePanelField("Search"),
     };
@@ -65,8 +65,7 @@ test(
       );
       await button.click();
       await expect(panels[name]).toBeVisible({ timeout: 20000 });
-      if (name !== "Ask")
-        await expect(reader.chatOrConnectMessage).toBeHidden();
+      if (name !== "Ask") await expect(panels.Ask).toBeHidden();
       await expect
         .poll(async () => {
           const sheet = await reader.phoneRouteSheet.boundingBox();

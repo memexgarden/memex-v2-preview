@@ -29,13 +29,17 @@ export class MobileWebViewsPageObject extends ViewerPageObject {
   get phoneMoreSheet() {
     return this.sidebar.getByRole("dialog", { name: "More", exact: true });
   }
-  /** The chat, or the message that no AI is connected to it. */
-  get chatOrConnectMessage() {
+  get chat() {
     return this.sidebar.getByRole("textbox", { name: "Chat message" }).or(
-      this.sidebar.getByText("Connect your AI to ask questions", {
+      this.sidebar.getByText("Connect your AI to continue", {
         exact: true,
       }),
     );
+  }
+  get connectAiMessage() {
+    return this.sidebar.getByText("Connect your AI to ask questions", {
+      exact: true,
+    });
   }
   get publisher() {
     return this.article.getByText("Internet Engineering Task Force (IETF)", {
