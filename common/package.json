@@ -57,6 +57,7 @@
         "./features/core/services/crypto-service": "./src/features/core/services/crypto-service.ts",
         "./features/core/services/memory-logger-service": "./src/features/core/services/memory-logger-service.ts",
         "./features/core/services/types": "./src/features/core/services/types.ts",
+        "./features/core/storage/read-by-ids": "./src/features/core/storage/read-by-ids.ts",
         "./features/core/storage/storage-read": "./src/features/core/storage/storage-read.ts",
         "./features/core/types": "./src/features/core/types.ts",
         "./features/core/types/tiptap-json-content": "./src/features/core/types/tiptap-json-content.ts",
