@@ -25,6 +25,7 @@ const DRAFT_NAME = "Ada Baker";
 const SECOND_NAME = "Second Tester";
 // The request that starts a link between an X account and the signed-in account.
 const X_LINK = "**/api/v1/auth/user/identities/authorize?**";
+const X_PROFILE = "**/api/v1/functions/sync-x-profile";
 
 /** The name form of a first account in the sidebar, on a page of a website. */
 async function openNameForm({
@@ -126,6 +127,14 @@ test("the sidebar links X to no other account that the web app has", async ({
     extension,
   });
   await form.openSocialLinks();
+  // The form opens the X window only for this answer. The server of the test
+  // hides the reason behind "Internal server error".
+  await browser.route(X_PROFILE, (route) =>
+    route.fulfill({
+      status: 500,
+      json: { error: "Missing linked X profile metadata" },
+    }),
+  );
   let links = 0;
   await browser.route(X_LINK, (route) => {
     links += 1;
@@ -141,12 +150,14 @@ test("the sidebar links X to no other account that the web app has", async ({
   );
 
   // The window of the web app closes without a link.
-  await expect.poll(() => window.isClosed(), { timeout: 30_000 }).toBe(true);
+  await expect
+    .poll(() => links > 0 || window.isClosed(), { timeout: 30_000 })
+    .toBe(true);
+  expect(links).toBe(0);
   await websiteTab.activate();
   await expect(
     form.message("X account linking window was closed"),
   ).toBeVisible();
-  expect(links).toBe(0);
   expect((await extension.storedServers()).accounts).toEqual({
     [extension.namespace.serverOrigin]: first.email,
   });

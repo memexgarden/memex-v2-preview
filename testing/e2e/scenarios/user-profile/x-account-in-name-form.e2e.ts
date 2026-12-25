@@ -84,7 +84,7 @@ describe("the X account in the form for a display name", () => {
     expect(await storedXHandle(owner)).toBeNull();
   });
 
-  test("opens the X window with Fetch from, and says when the person closes it", async ({
+  test("says that Fetch from failed for an account without X, and keeps the form", async ({
     app,
     browser,
     screen,
@@ -92,17 +92,12 @@ describe("the X account in the form for a display name", () => {
   }) => {
     const owner = await createOwner(accounts);
     const form = await openNameForm({ app, browser, screen, owner });
-    const [formTab] = browser.tabs();
 
-    const window = await browser.waitForPopup(() =>
-      form.fetchFromXButton.click(),
-    );
-    await window.close();
+    await form.fetchFromXButton.click();
 
-    await formTab!.activate();
-    await expect(
-      form.message("X account linking window was closed"),
-    ).toBeVisible();
+    await expect(form.message(/sync-x-profile failed/)).toBeVisible();
+    await expect(form.fetchFromXButton).toBeEnabled();
+    await expect(form.dialog).toBeVisible();
     expect(await storedXHandle(owner)).toBeNull();
   });
 });

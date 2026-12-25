@@ -57,7 +57,7 @@ export class ShareDisplayNameGatePageObject {
     return this.dialog.getByRole("button", { name: "Unlink", exact: true });
   }
 
-  message(text: string): Locator {
+  message(text: string | RegExp): Locator {
     return this.dialog.getByText(text, { exact: true });
   }
 }
