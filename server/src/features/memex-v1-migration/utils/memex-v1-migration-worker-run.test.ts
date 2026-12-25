@@ -1,6 +1,7 @@
 import { Effect, Fiber } from "effect";
 import { afterEach, expect, it } from "vitest";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
+import { useAccessDatabase } from "./test-migration-access";
 import type { TestMigrationBackend } from "./test-migration-backend";
 import { newProcessingRequest } from "./test-migration-database-functions";
 import {
@@ -15,6 +16,7 @@ import {
   WEB_CONTENT_ID,
 } from "./test-migration-worker";
 
+useAccessDatabase();
 afterEach(stopTestMigrationWorker);
 
 const QUEUED = { status: "queued", stage: "queued" };

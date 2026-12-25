@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { PageInteractionsLogic } from "./page-interactions-logic";
 import { saveContentEntityFunction } from "./save-content-entity-logic";
+import { useSaveContentDatabase } from "./test-save-content-database";
 import {
   createTestSaveContentBackend,
   type RecordedInput,
@@ -12,34 +13,42 @@ const PAGE_ID = "9d3e3f8f-2f0a-4d53-8f1d-5b1c2d3e0a6f";
 const SAVE_NOTE = "workflow.saveAnnotationContentEntity";
 const SAVE_URL = "workflow.saveContentUrl";
 
-function setUp({ inLibrary = true, userId }: Record<string, unknown> = {}) {
-  const backend = createTestSaveContentBackend({
-    ...(userId === null ? { userId: null } : {}),
-    respond: {
-      "storage.pageInteractions.findUserLibraryEntry": async () =>
-        inLibrary ? { id: "library" } : null,
-      [SAVE_NOTE]: ({ payload }: RecordedInput) =>
-        Effect.succeed({
-          success: true,
-          entity: payload!.data,
-          entities: [payload!.data],
-        }),
-      [SAVE_URL]: () =>
-        Effect.succeed({
-          success: true,
-          entity: { id: PAGE_ID, type: "web" },
-          entities: [{ id: PAGE_ID, type: "web" }],
-        }),
-      "workflow.saveContentEntityFunction": (input: RecordedInput) =>
-        saveContentEntityFunction(input as never, backend.deps),
-    },
-  });
+const content = useSaveContentDatabase();
+
+/** Without `isStored` the backend answers from memory and has no content. */
+function setUp({
+  isStored = false,
+  userId,
+}: { isStored?: boolean; userId?: null } = {}) {
+  const respond = {
+    [SAVE_NOTE]: ({ payload }: RecordedInput) =>
+      Effect.succeed({
+        success: true,
+        entity: payload!.data,
+        entities: [payload!.data],
+      }),
+    [SAVE_URL]: () =>
+      Effect.succeed({
+        success: true,
+        entity: { id: PAGE_ID, type: "web" },
+        entities: [{ id: PAGE_ID, type: "web" }],
+      }),
+    "workflow.saveContentEntityFunction": (input: RecordedInput) =>
+      saveContentEntityFunction(input as never, backend.deps),
+  };
+  const backend: ReturnType<typeof createTestSaveContentBackend> = isStored
+    ? content.createBackend({ respond })
+    : createTestSaveContentBackend({
+        ...(userId === null ? { userId } : {}),
+        respond,
+      });
   return { backend, logic: new PageInteractionsLogic(backend.deps) };
 }
 
 describe("a note on saved content", () => {
   test("is saved as an annotation that refers to the content", async () => {
-    const { backend, logic } = setUp();
+    await content.addContent({ id: BOOK_ID, type: "book", inLibrary: true });
+    const { backend, logic } = setUp({ isStored: true });
 
     const result = await logic.addNoteToContent({
       content_id: BOOK_ID,
@@ -80,7 +89,7 @@ describe("a note on saved content", () => {
   });
 
   test("fails for content that is not in the library", async () => {
-    const { backend, logic } = setUp({ inLibrary: false });
+    const { backend, logic } = setUp();
 
     await expect(
       logic.addNoteToContent({ content_id: BOOK_ID, note: "Note" }),
@@ -116,7 +125,8 @@ describe("a note on saved content", () => {
 });
 
 test("a note on a new page saves the page first and returns both", async () => {
-  const { backend, logic } = setUp();
+  await content.addContent({ id: PAGE_ID, type: "web", inLibrary: true });
+  const { backend, logic } = setUp({ isStored: true });
 
   const result = await logic.addNoteToContent({
     url: "https://en.wikipedia.org/wiki/Sourdough",

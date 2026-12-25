@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { afterEach, expect, it } from "vitest";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
+import { useAccessDatabase } from "./test-migration-access";
 import {
   createTestMigration,
   PDF_CONTENT_ID,
@@ -12,6 +13,7 @@ import {
   WEB_CONTENT_ID,
 } from "./test-migration-worker";
 
+useAccessDatabase();
 afterEach(stopTestMigrationWorker);
 
 const VIDEO_FAILURE =

@@ -49,8 +49,6 @@ const defaultResponses: Record<string, Responder> = {
   "storage.pageInteractions.getDirectContentEntitiesByIds": async () => [],
   "storage.pageInteractions.getUserLibraryEntryIdForContentId": async () =>
     null,
-  "storage.pageInteractions.listAccessibleContentIds": ({ contentIds }) =>
-    Effect.succeed(contentIds),
   "storage.pageInteractions.loadSharedTwitterContentEntity": async () => null,
   "storage.pageInteractions.loadStoredQuotedLinkedInPost": async () => null,
   "storage.pageInteractions.loadStoredQuotedTweet": async () => null,

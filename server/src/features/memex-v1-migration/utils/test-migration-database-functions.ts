@@ -1,9 +1,12 @@
+import { runAccessFunction } from "./test-migration-access";
+
 export type TestRow = Record<string, unknown>;
 type ReadRows = (table: string) => TestRow[];
 type DatabaseFunction = (
   rows: ReadRows,
   input: TestRow,
-) => { data: unknown; status?: number };
+) => DatabaseAnswer | Promise<DatabaseAnswer>;
+type DatabaseAnswer = { data: unknown; status?: number };
 
 /** A new processing request with the column defaults of the database table. */
 export function newProcessingRequest(values: TestRow): TestRow {
@@ -50,10 +53,7 @@ function saveLibraryEntry(rows: ReadRows, input: TestRow): TestRow {
  * key is the camelCase name of the function.
  */
 export const databaseFunctions: Record<string, DatabaseFunction> = {
-  /** All test rows belong to the one user of the migration. */
-  memexAccessibleContentIds(_rows, input) {
-    return { data: input.p_content_ids };
-  },
+  memexAccessibleContentIds: runAccessFunction,
 
   seedMigrationProcessingRequests(rows, input) {
     const requests = rows("content_processing_requests");
