@@ -100,8 +100,6 @@
           "common/src/features/core/utils/runtime-idle-sleep.ts",
           "client/touchpoints/in-page-runtimes/sidebar-runtime/load-page-tools.ts",
           "server/services/railway/auth/provider-requests.mjs",
-          // To convert: a Promise operation runs one Effect in its middle. Make the
-          // full operation an Effect, then remove the entry.
           // Process entry points and the servers and workers that they start.
           "client/touchpoints/extension/content-script-shared.ts",
           "client/touchpoints/web/app-shell-cache.ts",
