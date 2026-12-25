@@ -15,6 +15,8 @@ export interface ActiveChatStreamSession {
   readonly isConversationRestart: boolean;
   streamStarted: boolean;
   providerIterator: AsyncIterator<AiExecutionEvent> | null;
+  /** The run that the background prepares, or starts, for this session. */
+  submittedExecutionId?: string;
   providerExecutionId?: string;
   cancelledExecutionId?: string;
   termination: ChatStreamTermination | null;

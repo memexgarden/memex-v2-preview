@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished } from "vitest";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import {
   STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
   steveJobsDConferenceLocalhostAssistantContent,
@@ -139,7 +140,6 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     const pendingStart = await ctx.pendingStarts.next();
 
     expect(pendingStart.argCount).toBe(1);
-    expect(pendingStart.rpcOptions?.signal).toBeUndefined();
     expect(pendingStart.actualExecutionId).not.toBe(
       pendingStart.request.executionId,
     );
@@ -253,6 +253,36 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     );
     expect(ctx.cancelledExecutionIds).toEqual([]);
     expect(ctx.capturedErrors).toEqual([]);
+  });
+
+  it("does not start a message that the user stops during the preparation", async () => {
+    const ctx = await setupChatTest({ deferPrepareReferences: true });
+    const sendPromise = ctx.sendSteveJobsPrompt(1);
+    const preparation = await ctx.pendingPreparations.next();
+
+    await ctx.logic.stopStream({ preservePartialResponse: true });
+    await ctx.logic.cleanup();
+    preparation.resolve(ctx.defaultPreparationOutput);
+    await expect(sendPromise).resolves.toBeUndefined();
+
+    expect(ctx.startRequests).toEqual([]);
+    expect(ctx.cancelledExecutionIds).toEqual([]);
+    expect(ctx.startFailures).toEqual([]);
+    expect(ctx.capturedErrors).toEqual([]);
+  });
+
+  it("does not send the message of the earlier account after an account change", async () => {
+    const ctx = await setupChatTest({ deferPrepareReferences: true });
+    const sendPromise = ctx.sendSteveJobsPrompt(1);
+    const preparation = await ctx.pendingPreparations.next();
+
+    await ctx.logic.cleanup();
+    ctx.account.id = crypto.randomUUID();
+    preparation.resolve(ctx.defaultPreparationOutput);
+    await expect(sendPromise).resolves.toBeUndefined();
+
+    expect(ctx.startRequests).toEqual([]);
+    expect(ctx.startFailures).toEqual([new AccountChangedError()]);
   });
 
   it("cancels only the stopped old execution when its startExecution resolves after a replacement starts", async () => {
@@ -372,7 +402,7 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     );
   });
 
-  it("never attaches the view signal to durable reference preparation and keeps saveThread durable across view cleanup", async () => {
+  it("starts a sent message and keeps saveThread durable when the view closes during the preparation", async () => {
     const ctx = await setupChatTest({ deferPrepareReferences: true });
     const sendPromise = ctx.sendSteveJobsPrompt(1);
     const pendingPreparation = await ctx.pendingPreparations.next();
@@ -390,7 +420,8 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
 
     pendingPreparation.resolve(ctx.defaultPreparationOutput);
     await expect(sendPromise).resolves.toBeUndefined();
-    expect(ctx.startRequests).toHaveLength(0);
+    expect(ctx.startRequests).toHaveLength(1);
+    expect(ctx.streams.items).toHaveLength(0);
     expect(ctx.cancelledExecutionIds).toEqual([]);
 
     persistence.persistStateGate.resolve();

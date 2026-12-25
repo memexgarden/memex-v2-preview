@@ -143,12 +143,12 @@ export function closeProviderIteratorForSession(
 }
 
 /** The cancellation has no page signal: it finishes also after the page closes. */
-function cancelExecutionDirect(
+function runCancellation(
   ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
-  executionId: string,
+  cancel: () => Promise<void>,
 ): Effect.Effect<void> {
   return Effect.tryPromise({
-    try: () => ctx.deps.bgModules.aiExecutions.cancelExecution(executionId),
+    try: cancel,
     catch: (error) => error,
   }).pipe(
     Effect.catch((error) =>
@@ -168,6 +168,14 @@ function cancelExecutionDirect(
     ),
   );
 }
+
+const cancelExecutionDirect = (
+  ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
+  executionId: string,
+) =>
+  runCancellation(ctx, () =>
+    ctx.deps.bgModules.aiExecutions.cancelExecution(executionId),
+  );
 
 export function cancelExecutionForSession(
   ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
@@ -314,7 +322,15 @@ export function stopStream(
     closeProviderIteratorForSession(ctx, session);
   }
 
-  if (!activeProviderExecutionId) return Promise.resolve();
+  if (!activeProviderExecutionId) {
+    const submittedExecutionId = session?.submittedExecutionId;
+    if (!submittedExecutionId) return Promise.resolve();
+    return runBoundaryEffect(
+      runCancellation(ctx, () =>
+        ctx.deps.bgModules.aiChat.stopProviderRuntimeChat(submittedExecutionId),
+      ),
+    );
+  }
   return runBoundaryEffect(
     session
       ? cancelExecutionForSession(ctx, session, activeProviderExecutionId)
