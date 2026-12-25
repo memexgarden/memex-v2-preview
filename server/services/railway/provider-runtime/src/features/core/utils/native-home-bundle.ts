@@ -236,7 +236,6 @@ export function captureMuseCredential(
   });
 }
 
-/** Where the CLIs that alone renew their login keep it. */
 const CLI_LOGINS = {
   grok: {
     path: "auth.json",

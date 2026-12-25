@@ -107,7 +107,7 @@ export interface SetConnectionValidationParams {
 export interface ReplaceConnectionCredentialParams {
   userId: string;
   connectionId: string;
-  /** Names the credential that the new one replaces. */
+  /** Another credential in the row stays, because it is newer. */
   credentialIv: string;
   credential: string;
 }
@@ -398,7 +398,6 @@ export interface AiRuntimeStorageInterface {
     userId: string,
     connectionId: string,
   ): Effect.Effect<AiRuntimeConnectionCredential, unknown>;
-  /** Gives false when the connection has another credential by now. */
   replaceConnectionCredential(
     params: ReplaceConnectionCredentialParams,
   ): Effect.Effect<boolean, unknown>;

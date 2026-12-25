@@ -45,7 +45,7 @@ export interface SubscriptionAuthCeremony {
 
 interface LoginParams {
   displayName: string;
-  /** Takes the credential in place of a new connection. */
+  /** With this, the login creates no connection. */
   onCredentials?: (credential: string) => Effect.Effect<void, unknown>;
 }
 
@@ -88,7 +88,6 @@ export class SubscriptionAuthCoordinator {
   private readonly ceremonies = new Map<string, SubscriptionAuthCeremony>();
   private readonly processes = new Map<string, RuntimeProcessHandle>();
   private readonly savingCredentials = new Set<string>();
-  /** The logins whose home still exists. */
   private readonly running = new Set<string>();
   private readonly listeners = new Map<string, Set<CeremonyListener>>();
   private readonly expirationTimers = new Map<string, NodeJS.Timeout>();
@@ -107,7 +106,7 @@ export class SubscriptionAuthCoordinator {
     private readonly onConnected: (connection: AiRuntimeConnection) => void,
   ) {}
 
-  /** Also after the end of a login, until its home is removed. */
+  /** Counts an ended login until its home is removed, so a shutdown waits for that. */
   hasActiveCeremonies(): boolean {
     return this.running.size > 0;
   }
@@ -252,7 +251,6 @@ export class SubscriptionAuthCoordinator {
     return ceremony;
   }
 
-  /** The login, unless it ended by a cancel, its expiry or a failure. */
   private findOpen(id: string): SubscriptionAuthCeremony | undefined {
     const ceremony = this.ceremonies.get(id);
     return ceremony && !isTerminalCeremony(ceremony) ? ceremony : undefined;
@@ -329,7 +327,7 @@ export class SubscriptionAuthCoordinator {
     });
   }
 
-  /** Gives true when the command signed in and the login is still open. */
+  /** After `false` nothing may be saved: the login has already ended. */
   private runLoginCommand(
     id: string,
     provider: AiRuntimeProvider,
@@ -375,7 +373,6 @@ export class SubscriptionAuthCoordinator {
     });
   }
 
-  /** Shows the user the address and the code that the command prints. */
   private showInstructions(id: string, output: string): void {
     const current = this.findOpen(id);
     if (!current) return;
