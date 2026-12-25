@@ -53,6 +53,8 @@ export class GlobalUIBulkImportCacheController {
   private owner: string | null | undefined;
   /** The jobs of the owner that this tab showed. Another tab owns the others. */
   private readonly knownJobIds = new Set<string>();
+  /** The jobs that were in the store. One that is missing there has finished. */
+  private readonly storedJobIds = new Set<string>();
   private readonly writes = new Map<string | undefined, Promise<void>>();
 
   private readStoredJobs(
@@ -85,14 +87,24 @@ export class GlobalUIBulkImportCacheController {
       userId,
     } as const;
     let store: () => Promise<void>;
+    const storeJobs = async (
+      jobs: CachedSaveContentBulkImportProgressJob[],
+      knownJobIds: string[],
+    ) => {
+      const jobIds = jobs.map((job) => job.id);
+      await globalUI.setSaveContentBulkImportProgressCache({
+        ...state,
+        jobs,
+        change: {
+          knownJobIds,
+          newJobIds: jobIds.filter((id) => !this.storedJobIds.has(id)),
+        },
+      });
+      for (const id of jobIds) this.storedJobIds.add(id);
+    };
     if (change && "job" in change) {
       const { job } = change;
-      store = () =>
-        globalUI.setSaveContentBulkImportProgressCache({
-          ...state,
-          jobs: [job],
-          change: { knownJobIds: [job.id] },
-        });
+      store = () => storeJobs([job], [job.id]);
     } else if (change) {
       // A closed page or another account cannot update the live state of
       // this account. Patch only the saved requests that finished.
@@ -110,11 +122,7 @@ export class GlobalUIBulkImportCacheController {
       const knownJobIds = [...this.knownJobIds];
       store = () =>
         jobs.length
-          ? globalUI.setSaveContentBulkImportProgressCache({
-              ...state,
-              jobs,
-              change: { knownJobIds },
-            })
+          ? storeJobs(jobs, knownJobIds)
           : globalUI.clearSaveContentBulkImportProgressCache(
               userId,
               knownJobIds,
@@ -189,6 +197,7 @@ export class GlobalUIBulkImportCacheController {
               );
             return;
           }
+          for (const job of stored) this.storedJobIds.add(job.id);
           const existing = new Set(jobs.map((job) => job.id));
           const restored: SaveContentBulkImportProgressJob[] = stored
             .filter((job) => !existing.has(job.id))
