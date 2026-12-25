@@ -20,7 +20,7 @@ const TAG_ATTACH_MAX_RETRIES = 10;
 
 /** An operation context with the tag usage and page save that tagging needs. */
 export interface TagAttachContext extends OperationContext {
-  recordTagUsage: (tagId: string) => Effect.Effect<void, unknown>;
+  recordTagUsage: (tagId: string) => Effect.Effect<void>;
 }
 
 function tryAsync<A>(run: () => Promise<A>) {
