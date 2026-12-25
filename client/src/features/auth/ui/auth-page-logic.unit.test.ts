@@ -126,6 +126,7 @@ describe("auth page provider sign-in", () => {
     expect(auth.requestOAuth).toHaveBeenCalledExactlyOnceWith(
       "github",
       options,
+      { timeoutMs: 0 },
     );
 
     auth.getCurrentAuthUser.mockResolvedValue({ isAnonymous: true });
@@ -136,6 +137,7 @@ describe("auth page provider sign-in", () => {
     expect(auth.linkOAuthIdentity).toHaveBeenCalledExactlyOnceWith(
       "github",
       options,
+      { timeoutMs: 0 },
     );
   });
 
@@ -171,6 +173,7 @@ describe("auth page provider sign-in", () => {
     expect(auth.requestOAuth).toHaveBeenCalledExactlyOnceWith(
       "chatgpt",
       expect.objectContaining({ skipBrowserRedirect: true }),
+      { timeoutMs: 0 },
     );
 
     auth.getCurrentAuthUser.mockResolvedValue({ isAnonymous: true });
@@ -469,10 +472,14 @@ describe("hosted popup", () => {
     await logic.initialize();
     await vi.waitFor(() => expect(auth.requestOAuth).toHaveBeenCalledOnce());
 
-    expect(auth.requestOAuth).toHaveBeenCalledWith("google", {
-      redirectTo: "https://app.example.com/?mode=auth&requestId=r1",
-      scopes: "openid email profile",
-    });
+    expect(auth.requestOAuth).toHaveBeenCalledWith(
+      "google",
+      {
+        redirectTo: "https://app.example.com/?mode=auth&requestId=r1",
+        scopes: "openid email profile",
+      },
+      { timeoutMs: 0 },
+    );
     expect(window.location.search).toBe("?mode=auth&requestId=r1");
   });
 

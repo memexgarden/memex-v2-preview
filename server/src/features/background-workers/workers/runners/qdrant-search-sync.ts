@@ -5,7 +5,11 @@ import { backendLogger } from "../../../core/live/backend-logger";
 import { getEnv } from "../../../core/utils/env";
 import { BackendSentryService } from "../../../error-handling/services/backend-sentry-service";
 import type { BackendSentryCaptureOptions } from "../../../error-handling/types";
-import { QdrantNamedEntitiesSyncLogic } from "../../../named-entities/logic/qdrant-named-entities-sync-logic";
+import {
+  QdrantNamedEntitiesSyncLogic,
+  type DrainNamedEntityAliasesResult,
+  type NamedEntityAliasesBackfillResult,
+} from "../../../named-entities/logic/qdrant-named-entities-sync-logic";
 import { QdrantNamedEntitiesSyncStorage } from "../../../named-entities/storage/qdrant-named-entities-sync-storage";
 import { DEFAULT_QDRANT_NAMED_ENTITIES_COLLECTION } from "../../../named-entities/storage/qdrant-named-entities-storage";
 import { createQdrantNamedEntitiesStorage } from "../../../core/live/backend-storage";
@@ -118,13 +122,11 @@ export function createQdrantSearchSyncRunner({
   let snapshotInFlight: ReturnType<
     QdrantSearchSyncLogic["maintainSnapshots"]
   > | null = null;
-  let namedEntitiesDrainInFlight: ReturnType<
-    QdrantNamedEntitiesSyncLogic["drainQueue"]
-  > | null = null;
+  let namedEntitiesDrainInFlight: Promise<DrainNamedEntityAliasesResult> | null =
+    null;
   let namedEntitiesDrainRequested = false;
-  let namedEntitiesBackfillInFlight: ReturnType<
-    QdrantNamedEntitiesSyncLogic["backfill"]
-  > | null = null;
+  let namedEntitiesBackfillInFlight: Promise<NamedEntityAliasesBackfillResult> | null =
+    null;
   const isStopping = () => lifetime.signal.aborted;
   let lastProgressAt = 0;
   const drain = () => {
@@ -235,10 +237,9 @@ export function createQdrantSearchSyncRunner({
       "qdrant-search-sync:named-entities",
     );
     let didWork = false;
-    namedEntitiesDrainInFlight = namedEntitiesSync
-      .drainQueue({
-        shouldStop: isStopping,
-      })
+    namedEntitiesDrainInFlight = runBoundaryEffect(
+      namedEntitiesSync.drainQueue({ shouldStop: isStopping }),
+    )
       .then((result) => {
         if (result.processed > 0) {
           didWork = true;
@@ -276,8 +277,8 @@ export function createQdrantSearchSyncRunner({
     const finishCheck = activity?.beginWorkCheck(
       "qdrant-search-sync:named-entities-backfill",
     );
-    namedEntitiesBackfillInFlight = namedEntitiesSync
-      .backfill({
+    namedEntitiesBackfillInFlight = runBoundaryEffect(
+      namedEntitiesSync.backfill({
         pageSize: parseOptionalNumber(payload.pageSize),
         cursor:
           payload.cursor === null
@@ -294,7 +295,8 @@ export function createQdrantSearchSyncRunner({
             : undefined,
         force: typeof payload.force === "boolean" ? payload.force : undefined,
         shouldStop: isStopping,
-      })
+      }),
+    )
       .then((result) => {
         backendLogger.info("[qdrant-named-entities-backfill]", {
           ...result,
@@ -393,7 +395,7 @@ export function createQdrantSearchSyncRunner({
         return drainNamedEntities("manual");
       }
       if (payload.action === "named-entities-status") {
-        return namedEntitiesSync.status();
+        return runBoundaryEffect(namedEntitiesSync.status());
       }
       if (payload.action === "recover") {
         if (typeof payload.claimId !== "string")

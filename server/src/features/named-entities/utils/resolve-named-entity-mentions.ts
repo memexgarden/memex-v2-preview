@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   ExtractedMention,
   ExtractionUnit,
@@ -28,7 +29,8 @@ import type {
   QdrantNamedEntitiesStorageInterface,
 } from "../storage/types";
 
-export async function resolveNamedEntityMentions(params: {
+/** A stop ends the running question and asks no other, and creates no entity. */
+export const resolveNamedEntityMentions = Effect.fnUntraced(function* (params: {
   namedEntitiesStorage: Pick<
     NamedEntitiesStorageInterface,
     | "findCandidatesByAliases"
@@ -42,7 +44,7 @@ export async function resolveNamedEntityMentions(params: {
   contentRow: Record<string, unknown>;
   mentions: ExtractedMention[];
   unitsById: Map<string, ExtractionUnit>;
-}): Promise<ResolvedMentionsResult> {
+}): Effect.fn.Return<ResolvedMentionsResult, unknown> {
   const { namedEntitiesStorage } = params;
   if (params.mentions.length === 0) {
     return {
@@ -52,12 +54,12 @@ export async function resolveNamedEntityMentions(params: {
   }
 
   const { aliases } = params;
-  const candidatesByMentionKey = await loadCandidatesForMentions({
+  const candidatesByMentionKey = yield* loadCandidatesForMentions({
     storage: namedEntitiesStorage,
     mentions: params.mentions,
   });
   const preloadedAmbiguousResolutions =
-    await resolvePreloadedAmbiguousCandidates({
+    yield* resolvePreloadedAmbiguousCandidates({
       typeSafe: params.typeSafe,
       contentRow: params.contentRow,
       mentions: params.mentions,
@@ -86,7 +88,7 @@ export async function resolveNamedEntityMentions(params: {
     }
 
     if (!entity && candidates.length > 0) {
-      const resolution = await resolveAmbiguousCandidateWithCache({
+      const resolution = yield* resolveAmbiguousCandidateWithCache({
         typeSafe: params.typeSafe,
         mention,
         context: buildResolverContext({
@@ -110,7 +112,7 @@ export async function resolveNamedEntityMentions(params: {
       if (resolution.action === "use_existing") {
         entity = resolution.candidate;
       } else {
-        entity = await findOrCreateSingleNamedEntityByPrimaryAlias({
+        entity = yield* findOrCreateSingleNamedEntityByPrimaryAlias({
           storage: namedEntitiesStorage,
           aliases,
           mention,
@@ -120,7 +122,7 @@ export async function resolveNamedEntityMentions(params: {
 
     if (!entity) {
       const primaryAliasCandidates =
-        await findOrCreateNamedEntityByPrimaryAlias({
+        yield* findOrCreateNamedEntityByPrimaryAlias({
           storage: namedEntitiesStorage,
           aliases,
           canonicalName: mention.canonicalNameGuess,
@@ -130,7 +132,7 @@ export async function resolveNamedEntityMentions(params: {
       if (primaryAliasCandidates.length === 1) {
         entity = primaryAliasCandidates[0];
       } else if (primaryAliasCandidates.length > 1) {
-        const resolution = await resolveAmbiguousCandidateWithCache({
+        const resolution = yield* resolveAmbiguousCandidateWithCache({
           typeSafe: params.typeSafe,
           mention,
           context: buildResolverContext({
@@ -154,7 +156,7 @@ export async function resolveNamedEntityMentions(params: {
         if (resolution.action === "use_existing") {
           entity = resolution.candidate;
         } else {
-          entity = await findOrCreateSingleNamedEntityByPrimaryAlias({
+          entity = yield* findOrCreateSingleNamedEntityByPrimaryAlias({
             storage: namedEntitiesStorage,
             aliases,
             mention,
@@ -164,7 +166,9 @@ export async function resolveNamedEntityMentions(params: {
     }
 
     if (!entity) {
-      throw new Error("Named entity resolution produced no entity");
+      return yield* Effect.fail(
+        new Error("Named entity resolution produced no entity"),
+      );
     }
 
     addRuntimeCandidateAliases({
@@ -177,7 +181,7 @@ export async function resolveNamedEntityMentions(params: {
       ],
     });
 
-    await upsertMentionAliases({
+    yield* upsertMentionAliases({
       storage: namedEntitiesStorage,
       aliases,
       mention,
@@ -195,4 +199,4 @@ export async function resolveNamedEntityMentions(params: {
     resolvedMentions,
     skippedMentions,
   };
-}
+});

@@ -245,18 +245,25 @@ export type StagedMentionRecord = {
 
 export interface QdrantNamedEntitiesStorageInterface {
   getCollectionName(): string;
-  ensureCollection(options?: { force?: boolean }): Promise<void>;
-  upsertAliases(aliases: QdrantNamedEntityAliasRecord[]): Promise<void>;
-  deleteByAliasIds(aliasIds: string[]): Promise<void>;
-  deleteByNamedEntityIds(namedEntityIds: string[]): Promise<void>;
+  ensureCollection(options?: { force?: boolean }): Effect.Effect<void, unknown>;
+  upsertAliases(
+    aliases: QdrantNamedEntityAliasRecord[],
+  ): Effect.Effect<void, unknown>;
+  deleteByAliasIds(aliasIds: string[]): Effect.Effect<void, unknown>;
+  deleteByNamedEntityIds(
+    namedEntityIds: string[],
+  ): Effect.Effect<void, unknown>;
   retrieveAliasPayloads(
     aliasIds: string[],
-  ): Promise<Map<string, QdrantAliasPointPayload>>;
+  ): Effect.Effect<Map<string, QdrantAliasPointPayload>, unknown>;
   scrollAliasIds(params?: {
     offset?: string | number | null;
     limit?: number;
-  }): Promise<{ ids: string[]; nextOffset: string | number | null }>;
-  countPoints(): Promise<number>;
+  }): Effect.Effect<
+    { ids: string[]; nextOffset: string | number | null },
+    unknown
+  >;
+  countPoints(): Effect.Effect<number, unknown>;
   /**
    * Matches query mentions against scoped Qdrant aliases. Prefix matches
    * require a length of at least 3. Fuzzy matches require a length of at

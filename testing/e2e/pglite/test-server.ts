@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { getFreePort } from "../../../server/src/features/core/tests/test-free-port";
 import { fetchFromProcess, watchProcess } from "./watched-process";
@@ -12,7 +12,8 @@ declare module "vitest" {
   }
 }
 
-export const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+// In a jsdom test, Vite replaces a `new URL` with `import.meta.url`.
+export const REPO_ROOT = `${resolve(import.meta.dirname, "../../..")}/`;
 const START_TIMEOUT_MS = 50_000;
 
 /** Gives a request of the data client the path that the server has for it. */

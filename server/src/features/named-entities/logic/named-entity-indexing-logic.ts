@@ -297,14 +297,13 @@ export class NamedEntityIndexingLogic extends Logic<
       const mentions = dedupeNamedEntityMentions(
         yield* fromPromise(() => loadStagedMentions({ storage, job })),
       );
-      const { resolvedMentions, skippedMentions } = yield* fromPromise(() =>
-        resolution.resolveMentions({
+      const { resolvedMentions, skippedMentions } =
+        yield* resolution.resolveMentions({
           userId: job.user_id,
           contentRow,
           mentions,
           unitsById,
-        }),
-      );
+        });
       if (!(yield* this.loadCurrentContent(job))) {
         return "cancelled";
       }

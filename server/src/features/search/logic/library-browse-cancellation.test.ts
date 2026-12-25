@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Pool } from "pg";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -43,7 +44,7 @@ async function setup() {
       db: backend.serviceClient,
       directQueries: createDirectSearchQueries(
         (error) => reported.push(error),
-        async () => pool,
+        () => Effect.succeed(pool),
       ),
     }),
   } as unknown as FunctionHandlerDeps["storage"];

@@ -1,4 +1,3 @@
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { ContentBodiesLogic } from "~/features/content-bodies/logic/content-bodies-logic";
 import { NamedEntitiesLogic } from "~/features/named-entities/logic/named-entities-logic";
 import { NamedEntityIndexingLogic } from "~/features/named-entities/logic/named-entity-indexing-logic";
@@ -30,8 +29,8 @@ export function createNamedEntityIndexingWorkflow(
       namedEntities: deps.storage.namedEntities,
       namedEntitiesQdrant: deps.storage.namedEntitiesQdrant,
     },
-    createEvaluator: (userId) => {
-      const evaluator = new JevEvaluationLogic({
+    createEvaluator: (userId) =>
+      new JevEvaluationLogic({
         openRouter: deps.services.openRouter,
         typeSafe: deps.services.typeSafe,
         backendSentry: deps.services.backendSentry,
@@ -40,14 +39,7 @@ export function createNamedEntityIndexingWorkflow(
           processingJobId: crypto.randomUUID(),
           userId,
         }),
-      );
-      return {
-        evaluate: (options) =>
-          runBoundaryEffect(evaluator.evaluate(options), {
-            signal: options.signal,
-          }),
-      };
-    },
+      ),
   });
 
   const contentBodies = new ContentBodiesLogic({
