@@ -88,11 +88,10 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
       ctx.getInputs().persistDashboardViewMode !== false
     ) {
       void ctx.deps.bgModules.dashboard
-        .persistStateCachePatch({
-          search: {
-            viewMode,
-          },
-        })
+        .persistStateCachePatch(
+          { search: { viewMode } },
+          ctx.deps.globalLogic.state.user?.id,
+        )
         .catch(ctx.persist().reportDashboardPreferenceSaveFailure);
     }
     if (ctx.persist().shouldPersistDashboardResultViewMode()) {

@@ -20,6 +20,8 @@ export function createSearchDashboardPersistence(
     typeof ctx.deps.bgModules.dashboard.persistStateCachePatch
   >[0];
 
+  const getPageUserId = () => ctx.deps.globalLogic.state.user?.id;
+
   const reportDashboardPreferenceSaveFailure = (error: unknown): void => {
     ctx.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
@@ -38,13 +40,17 @@ export function createSearchDashboardPersistence(
 
   /** Rule W: the save and the report of its failure finish also after the page closes. */
   const saveDashboardPreferences = (patch: DashboardStatePatch): void => {
+    const userId = getPageUserId();
     void Effect.runPromise(
       Effect.uninterruptible(
         Effect.gen(function* () {
           const saved = yield* Effect.result(
             Effect.tryPromise({
               try: () =>
-                ctx.deps.bgModules.dashboard.persistStateCachePatch(patch),
+                ctx.deps.bgModules.dashboard.persistStateCachePatch(
+                  patch,
+                  userId,
+                ),
               catch: (error) => error,
             }),
           );
@@ -150,7 +156,7 @@ export function createSearchDashboardPersistence(
     delete replayParams.searchRequestId;
 
     void ctx.deps.bgModules.dashboard
-      .persistBootSearchParams(canReplay ? replayParams : null)
+      .persistBootSearchParams(canReplay ? replayParams : null, getPageUserId())
       .catch((error: unknown) => {
         // oxlint-disable-next-line architecture/logic-signal -- Rule W: the boot request is stored for the next page load also after cleanup, so its failure is still reported.
         ctx.deps.bgModules.errorHandling.events.emitDetached({
@@ -167,7 +173,10 @@ export function createSearchDashboardPersistence(
   /** Keeps the grid column limit in the dashboard state cache, which the dashboard reads before its first render. */
   const persistDashboardGridMaxColumnCount = (gridMaxColumnCount: number) => {
     void ctx.deps.bgModules.dashboard
-      .persistStateCachePatch({ search: { gridMaxColumnCount } })
+      .persistStateCachePatch(
+        { search: { gridMaxColumnCount } },
+        getPageUserId(),
+      )
       .catch((error: unknown) => {
         // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's column limit is saved also after cleanup, so its failure is still reported.
         ctx.deps.bgModules.errorHandling.events.emitDetached({

@@ -259,9 +259,10 @@ it.each([{ host: "web app" }, { host: "extension" }])(
         values: Record<string, unknown>,
       ) => storage.set(values)) as never);
     }
-    await dashboard.persistStateCachePatch({
-      search: { query: DRAFT_TEXT, viewMode: "list" },
-    });
+    await dashboard.persistStateCachePatch(
+      { search: { query: DRAFT_TEXT, viewMode: "list" } },
+      app.firstUser.id,
+    );
     const close = app.show();
     await app.waitUntilShown(DRAFT_TEXT);
     close();
@@ -272,9 +273,10 @@ it.each([{ host: "web app" }, { host: "extension" }])(
     await app.waitForSpace(NEXT_SPACE);
     expect(app.shown()).not.toContain(DRAFT_TEXT);
     // The layout belongs to the device, so it stays.
-    await dashboard.persistStateCachePatch({
-      search: { searchMode: "hybrid" },
-    });
+    await dashboard.persistStateCachePatch(
+      { search: { searchMode: "hybrid" } },
+      app.secondUser.id,
+    );
     expect(
       await dashboard.getPersistedValue(DASHBOARD_STATE_CACHE_STORAGE_KEY),
     ).toMatchObject({
@@ -284,3 +286,42 @@ it.each([{ host: "web app" }, { host: "extension" }])(
   },
   30_000,
 );
+
+it("does not store a waiting search for the next account", async () => {
+  const app = await setupDashboard();
+  const { dashboard } = app.bgModules;
+  const { local } = app.webExtAPIs.storage;
+  const set = local.set.bind(local);
+  const reached = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  onTestFinished(() => release.resolve());
+  vi.spyOn(local, "set").mockImplementationOnce((async (
+    values: Record<string, unknown>,
+  ) => {
+    reached.resolve();
+    await release.promise;
+    await set(values);
+  }) as never);
+  const save = (query: string) =>
+    dashboard.persistStateCachePatch(
+      { search: { query } },
+      app.globalLogic.state.user?.id,
+    );
+  const waiting = [save("earlier"), save(DRAFT_TEXT)];
+  await reached.promise;
+
+  await app.signInElsewhere();
+  release.resolve();
+  await Promise.all(waiting);
+  await dashboard.persistStateCachePatch(
+    { search: { searchMode: "hybrid" } },
+    app.secondUser.id,
+  );
+
+  expect(
+    await dashboard.getPersistedValue(DASHBOARD_STATE_CACHE_STORAGE_KEY),
+  ).toMatchObject({
+    userId: app.secondUser.id,
+    search: { query: "", searchMode: "hybrid" },
+  });
+}, 30_000);

@@ -107,7 +107,7 @@ export class DashboardLogic extends Logic<
     }
 
     void this.deps.bgModules.dashboard
-      .persistStateCachePatch(patch)
+      .persistStateCachePatch(patch, this.deps.globalLogic.state.user?.id)
       .catch(() => undefined);
   }
 
