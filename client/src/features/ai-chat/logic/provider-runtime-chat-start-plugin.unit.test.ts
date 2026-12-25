@@ -1,11 +1,12 @@
 import { Effect } from "effect";
 import { expect, it } from "vitest";
 import type { AiExecutionStartRequest } from "@app/common/features/ai-runtime/services/types";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { buildExecution } from "../ui/test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import { ProviderRuntimeChatStartPlugin } from "./provider-runtime-chat-start-plugin";
 
 const message: Parameters<ProviderRuntimeChatStartPlugin["start"]>[0] = {
-  prepareReferences: async () => ({
+  prepareReferences: Effect.succeed({
     contentEntityIds: [],
     contentEntities: [],
     contentProcessingRequestIds: [],
@@ -40,41 +41,49 @@ it("starts a message once when its view asks two times", async () => {
   });
 
   const [first, second] = await Promise.all([
-    starts.start(message),
-    starts.start(message),
+    Effect.runPromise(starts.start(message)),
+    Effect.runPromise(starts.start(message)),
   ]);
 
   expect(requests).toHaveLength(1);
   expect(second).toBe(first);
 });
 
-it("starts nothing and reports the message when the background closes during the preparation", async () => {
+it("starts nothing when the background closes during the preparation", async () => {
   const requests: AiExecutionStartRequest[] = [];
-  const failures: string[] = [];
+  const failures: unknown[] = [];
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
+  const background = new AbortController();
   const starts = new ProviderRuntimeChatStartPlugin({
     requireAccount: () => Effect.void,
     startExecution: async (request) => {
       requests.push(request);
       return buildExecution(request, request.executionId);
     },
-    onFailure: (executionId) => failures.push(executionId),
+    onFailure: (error) => failures.push(error),
   });
-  await starts.initialize();
-  const started = starts.start({
-    ...message,
-    prepareReferences: async () => {
-      reached.resolve();
-      await release.promise;
-      return message.prepareReferences();
-    },
-  });
+  const send = () =>
+    runRpcRead(
+      starts.start({
+        ...message,
+        prepareReferences: Effect.promise(() => {
+          reached.resolve();
+          return release.promise;
+        }).pipe(Effect.andThen(message.prepareReferences)),
+      }),
+      background.signal,
+    );
+  const calls = Promise.allSettled([send(), send()]);
   await reached.promise;
-  await starts.cleanup();
+  background.abort();
   release.resolve();
 
-  await expect(started).rejects.toThrow();
+  const reason: unknown = background.signal.reason;
+  expect(await calls).toEqual([
+    { status: "rejected", reason },
+    { status: "rejected", reason },
+  ]);
   expect(requests).toEqual([]);
-  expect(failures).toEqual(["execution"]);
+  expect(failures).toEqual([]);
 });

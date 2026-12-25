@@ -1,11 +1,10 @@
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 import type { ProviderOwnedChatSourcePreparationOutput } from "@app/common/features/ai-chat/types";
 import type {
   AiExecution,
   AiExecutionStartRequest,
 } from "@app/common/features/ai-runtime/services/types";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { createMemexSourcePackets } from "@app/common/features/core/utils/ai/memex-source-packets";
 import type {
   ProviderRuntimeChatStart,
@@ -13,14 +12,17 @@ import type {
 } from "./types";
 
 type ChatStartInput = Pick<ProviderRuntimeChatStart, "execution"> & {
-  prepareReferences(): Promise<ProviderOwnedChatSourcePreparationOutput>;
+  prepareReferences: Effect.Effect<
+    ProviderOwnedChatSourcePreparationOutput,
+    unknown
+  >;
 };
 
 interface ProviderRuntimeChatStartPluginDeps {
   /** Fails when this account is not the signed-in one. */
   requireAccount(userId: string): Effect.Effect<void, unknown>;
   startExecution(request: AiExecutionStartRequest): Promise<AiExecution>;
-  onFailure(executionId: string, error: unknown): void;
+  onFailure(error: unknown): void;
 }
 
 /**
@@ -33,7 +35,7 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
 > {
   private readonly pending = new Map<
     string,
-    Promise<ProviderRuntimeChatStarted | null>
+    Deferred.Deferred<ProviderRuntimeChatStarted | null, unknown>
   >();
   private readonly stopped = new Set<string>();
 
@@ -42,24 +44,30 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
   }
 
   /** Gives null for a message that the user stopped during its preparation. */
-  start(input: ChatStartInput): Promise<ProviderRuntimeChatStarted | null> {
+  start(
+    input: ChatStartInput,
+  ): Effect.Effect<ProviderRuntimeChatStarted | null, unknown> {
     const { executionId } = input.execution;
-    const running = this.pending.get(executionId);
-    if (running) return running;
-    const { onFailure } = this.deps;
-    const started = runBoundaryEffect(
-      this.prepareAndStart(input).pipe(
+    return Effect.gen({ self: this }, function* () {
+      const running = this.pending.get(executionId);
+      if (running) return yield* Deferred.await(running);
+      const started = Deferred.makeUnsafe<
+        ProviderRuntimeChatStarted | null,
+        unknown
+      >();
+      this.pending.set(executionId, started);
+      return yield* this.prepareAndStart(input).pipe(
         // A closed view cannot report the failure.
         Effect.tapError((error) =>
-          Effect.sync(() => onFailure(executionId, error)),
+          Effect.sync(() => this.deps.onFailure(error)),
         ),
-      ),
-    ).finally(() => {
-      this.pending.delete(executionId);
-      this.stopped.delete(executionId);
+        Effect.onExit((exit) => {
+          this.pending.delete(executionId);
+          this.stopped.delete(executionId);
+          return Deferred.done(started, exit);
+        }),
+      );
     });
-    this.pending.set(executionId, started);
-    return started;
   }
 
   /** Has no effect after the start. The view then cancels the run itself. */
@@ -75,29 +83,23 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
     unknown
   > {
     const { userId, executionId, metadata } = execution;
-    const { signal } = this;
     return Effect.gen({ self: this }, function* () {
       const startedAt = performance.now();
       yield* this.deps.requireAccount(userId);
-      const prepared = yield* Effect.tryPromise({
-        try: prepareReferences,
-        catch: (error) => error,
-      });
-      const sourcePackets = yield* Effect.tryPromise({
-        try: async () =>
-          prepared.sources.length
-            ? createMemexSourcePackets({
+      const prepared = yield* prepareReferences;
+      const sourcePackets = prepared.sources.length
+        ? yield* Effect.tryPromise({
+            try: () =>
+              createMemexSourcePackets({
                 sources: prepared.sources,
                 annotations: prepared.annotations,
-              })
-            : [],
-        catch: (error) => error,
-      });
+              }),
+            catch: (error) => error,
+          })
+        : [];
       const referencePreparationMs = performance.now() - startedAt;
-      if (signal.aborted) return yield* Effect.fail(signal.reason);
       // The next account must not send the message of the previous one.
       yield* this.deps.requireAccount(userId);
-      if (signal.aborted) return yield* Effect.fail(signal.reason);
       if (this.stopped.has(executionId)) return null;
       const accepted = yield* Effect.tryPromise({
         try: () =>

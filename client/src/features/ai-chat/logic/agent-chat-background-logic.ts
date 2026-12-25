@@ -93,12 +93,12 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
               }
               return aiRuntime.startExecution(request);
             },
-            onFailure: (executionId, error) => {
+            onFailure: (error) => {
               if (isAccountChangedError(error)) return;
-              deps.services.logger.error(
-                "[AskAI] A sent message did not start",
-                { executionId, error },
-              );
+              deps.services.errorHandling.captureError(error, {
+                context: "AgentChatBackground.startProviderRuntimeChat",
+                errorClass: "red",
+              });
             },
           }),
       },
@@ -192,16 +192,18 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  // Both work without the signal of the caller, which can close.
+  // Runs without the signal of the caller, which can close.
   startProviderRuntimeChat({
     references,
     execution,
   }: ProviderRuntimeChatStart): Promise<ProviderRuntimeChatStarted | null> {
-    return this.plugins.chatStart.start({
-      execution,
-      prepareReferences: () =>
-        this.prepareReferences(references, execution.userId),
-    });
+    return runRpcRead(
+      this.plugins.chatStart.start({
+        execution,
+        prepareReferences: this.prepareReferences(references, execution.userId),
+      }),
+      this.signal,
+    );
   }
 
   async stopProviderRuntimeChat(executionId: string): Promise<void> {
@@ -221,12 +223,9 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
         preparationId: input.preparationId,
       });
     };
-    return runRpcRead(
-      prepareReferences(
-        { deps: this.deps, userId, onTranscribingPostVideo },
-        input,
-      ),
-      this.signal,
+    return prepareReferences(
+      { deps: this.deps, userId, onTranscribingPostVideo },
+      input,
     );
   }
 

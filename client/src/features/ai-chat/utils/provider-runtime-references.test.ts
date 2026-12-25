@@ -149,9 +149,18 @@ it("prepares a post after its video is transcribed", async () => {
 
 it("reports why the transcription of a post failed", async () => {
   const app = await setup();
+  const captured: unknown[] = [];
+  app.services.errorHandling.captureError = (error, { context }) => {
+    captured.push([context, error]);
+  };
   await app.finishEnrichment("failed", "The video is private");
 
-  await expect(app.send()).rejects.toThrow("The video is private");
+  const error: unknown = await app.send().catch((failure: unknown) => failure);
+  expect(error).toMatchObject({ message: "The video is private" });
+  expect(captured).toEqual([
+    ["AgentChatBackground.startProviderRuntimeChat", error],
+  ]);
+  expect(app.starts).toEqual([]);
   expect(app.subscriptions.size).toBe(0);
 });
 
@@ -169,9 +178,9 @@ it("prepares a post on an instance without Realtime", async () => {
   await vi.waitFor(() => expect(app.paths).toContain(STATUS_READ));
   await app.finishEnrichment("completed");
 
-  const { contentEntityIds } = await prepared;
-  expect(contentEntityIds).toHaveLength(1);
-  expect(await app.savedIds()).toEqual(contentEntityIds);
+  const answer = await prepared;
+  expect(answer?.contentEntityIds).toHaveLength(1);
+  expect(await app.savedIds()).toEqual(answer?.contentEntityIds);
 });
 
 it("stops the wait for a transcription when the module closes", async () => {
@@ -183,6 +192,7 @@ it("stops the wait for a transcription when the module closes", async () => {
   await app.modules.aiChat.cleanup();
 
   await prepared;
+  expect(app.starts).toEqual([]);
   expect(app.subscriptions.size).toBe(0);
 });
 

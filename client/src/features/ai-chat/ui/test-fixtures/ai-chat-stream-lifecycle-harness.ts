@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SharedLibraryEntryLinkListItem } from "@app/common/features/sharing/types";
 import type {
   AiExecution,
@@ -15,6 +16,7 @@ import type {
   ProviderOwnedChatSourcePreparationOutput,
 } from "@app/common/features/ai-chat/types";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { AIChatLogicProps } from "../ai-chat-logic-types";
@@ -192,7 +194,7 @@ export async function setupChatStreamLifecycleTest(options?: {
       }
       return deferred.promise;
     },
-    onFailure: (_executionId, error) => startFailures.push(error),
+    onFailure: (error) => startFailures.push(error),
   });
 
   let storedSettings: UserSettings | null = null;
@@ -300,22 +302,27 @@ export async function setupChatStreamLifecycleTest(options?: {
             rpcOptions: latestRpcOptions,
             rpcContextSignal: this.rpcContext?.signal,
           };
-          return chatStarts.start({
-            execution: input.execution,
-            prepareReferences() {
-              const deferred =
-                Promise.withResolvers<ProviderOwnedChatSourcePreparationOutput>();
-              pendingPreparations.push({
-                input: input.references,
-                ...call,
-                ...deferred,
-              });
-              if (!options?.deferPrepareReferences) {
-                deferred.resolve(defaultPreparationOutput);
-              }
-              return deferred.promise;
-            },
-          });
+          return runBoundaryEffect(
+            chatStarts.start({
+              execution: input.execution,
+              prepareReferences: Effect.tryPromise({
+                try: () => {
+                  const deferred =
+                    Promise.withResolvers<ProviderOwnedChatSourcePreparationOutput>();
+                  pendingPreparations.push({
+                    input: input.references,
+                    ...call,
+                    ...deferred,
+                  });
+                  if (!options?.deferPrepareReferences) {
+                    deferred.resolve(defaultPreparationOutput);
+                  }
+                  return deferred.promise;
+                },
+                catch: (error) => error,
+              }),
+            }),
+          );
         },
         stopProviderRuntimeChat: async (executionId: string) =>
           chatStarts.stop(executionId),
