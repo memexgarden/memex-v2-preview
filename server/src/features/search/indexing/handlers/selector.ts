@@ -22,25 +22,21 @@ export const indexSelectorContent: IndexingHandler = (context) =>
       }),
     );
 
-    // The new chunk is stored before the old one is removed.
+    // A stop between the chunk and its point would leave them different.
     const manualSearchChunk = yield* Effect.gen(function* () {
       const { deps, row } = context;
       if (row.user_id == null) return null;
       if (searchableContent == null) {
-        yield* attempt(() =>
-          deleteManualSelectorSearchChunks({ deps, selectorId: row.id }),
-        );
+        yield* deleteManualSelectorSearchChunks({ deps, selectorId: row.id });
         return null;
       }
-      const chunk = yield* attempt(() =>
-        persistManualSelectorSearchChunk({
-          deps,
-          selectorId: row.id,
-          contentRow: context.contentRow,
-          selectorType: searchableContent.selectorType,
-          text: searchableContent.text,
-        }),
-      );
+      const chunk = yield* persistManualSelectorSearchChunk({
+        deps,
+        selectorId: row.id,
+        contentRow: context.contentRow,
+        selectorType: searchableContent.selectorType,
+        text: searchableContent.text,
+      });
       if (chunk != null) {
         // Write the selector chunk's Qdrant point in this call, also when
         // embeddings are off; embeddings below only add the dense vector.

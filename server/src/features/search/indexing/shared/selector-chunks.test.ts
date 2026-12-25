@@ -1,11 +1,20 @@
 /** The search chunk of a highlight, when the write of a new one fails. */
+import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../../auto-tagging/testing/test-ai-prompt-rules";
 import { setupDatabaseDeps } from "../../../core/live/setup-deps";
 import { createTestBackend, type TestBackend } from "../../../core/tests/api";
 import { failRequests } from "../../../core/tests/failing-request";
 import { createTestBackendServices } from "../../../core/tests/test-services";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { persistManualSelectorSearchChunk } from "./selector-chunks";
+
+/** Two paragraphs of a recorded post, as the highlighted texts. */
+const [OLD_TEXT, NEW_TEXT] =
+  loadFacebookTomBilyeuPostFixture().expected.text.split("\n\n") as [
+    string,
+    string,
+  ];
 
 let backend: TestBackend;
 
@@ -29,23 +38,26 @@ it("keeps the old chunk of a highlight until the new one is stored", async () =>
     string,
     string,
   ];
+  const createDeps = (fetchImpl?: typeof fetch) => ({
+    ...setupDatabaseDeps({
+      services: createTestBackendServices(),
+      fetch: fetchImpl,
+    }),
+    userId: user.id,
+    isServiceRequest: true,
+    request: new Request(backend.stack.apiUrl),
+    getApiUrl: () => backend.stack.apiUrl,
+  });
   const persist = (pageId: string, text: string, fetchImpl?: typeof fetch) =>
-    persistManualSelectorSearchChunk({
-      deps: {
-        ...setupDatabaseDeps({
-          services: createTestBackendServices(),
-          fetch: fetchImpl,
-        }),
-        userId: user.id,
-        isServiceRequest: true,
-        request: new Request(backend.stack.apiUrl),
-        getApiUrl: () => backend.stack.apiUrl,
-      },
-      selectorId,
-      contentRow: { target_id: pageId },
-      selectorType: "text_quote",
-      text,
-    });
+    runBoundaryEffect(
+      persistManualSelectorSearchChunk({
+        deps: createDeps(fetchImpl),
+        selectorId,
+        contentRow: { target_id: pageId },
+        selectorType: "text_quote",
+        text,
+      }),
+    );
   const readChunks = async () => {
     const chunks = await backend.db.query(
       `select c.content_entity_id as page, c.text
@@ -57,27 +69,43 @@ it("keeps the old chunk of a highlight until the new one is stored", async () =>
     return chunks.rows;
   };
 
-  await persist(firstPage, "First words");
+  const stored = await persist(firstPage, OLD_TEXT);
+  const { searchChunkId } = stored!;
+  const deps = createDeps();
+  const { search, searchQdrant } = deps.storage;
+  await deps.searchWorkflow.prepareSearchContentChunks({
+    entityId: firstPage,
+    chunks: await search.getSearchChunks({
+      contentEntityId: firstPage,
+      searchChunkIds: [searchChunkId],
+    }),
+  });
+  await search.updateSearchChunkEmbedding({
+    searchChunkId,
+    modelVersion: "test",
+    sourceText: OLD_TEXT,
+  });
+  const readPoints = () => searchQdrant!.getExistingPointIds([searchChunkId]);
+
   await expect(
     persist(
       firstPage,
-      "Changed words",
+      NEW_TEXT,
       failRequests(
         ({ url, method }) =>
           method === "POST" && url.includes("/content_search_chunks"),
       ),
     ),
   ).rejects.toMatchObject({ message: "The database is down" });
-  expect(await readChunks()).toEqual([
-    { page: firstPage, text: "First words" },
-  ]);
+  expect(await readChunks()).toEqual([{ page: firstPage, text: OLD_TEXT }]);
+  await persist(firstPage, OLD_TEXT);
+  expect(await readPoints()).toEqual(new Set([searchChunkId]));
 
-  await persist(firstPage, "Changed words");
-  expect(await readChunks()).toEqual([
-    { page: firstPage, text: "Changed words" },
-  ]);
-  await persist(secondPage, "Changed words");
-  expect(await readChunks()).toEqual([
-    { page: secondPage, text: "Changed words" },
-  ]);
+  // The point has the vector of the old text, so it goes.
+  await persist(firstPage, NEW_TEXT);
+  expect(await readChunks()).toEqual([{ page: firstPage, text: NEW_TEXT }]);
+  expect(await readPoints()).toEqual(new Set());
+
+  await persist(secondPage, NEW_TEXT);
+  expect(await readChunks()).toEqual([{ page: secondPage, text: NEW_TEXT }]);
 }, 30_000);
