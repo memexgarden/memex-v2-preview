@@ -13,7 +13,7 @@ import type {
 
 type MockResponse = (
   data?: Record<string, unknown>,
-  options?: { accessToken?: string },
+  options?: { accessToken?: string; signal?: AbortSignal },
 ) => Promise<unknown>;
 
 export class TestCloudFunctionsService implements CloudFunctionsServiceInterface {
@@ -160,9 +160,6 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
 
   fetchTweet: CloudFunctionsServiceInterface["fetchTweet"] = (input) =>
     this.call("fetch-tweet", input as unknown as Record<string, unknown>);
-
-  fetchFavicon: CloudFunctionsServiceInterface["fetchFavicon"] = (input) =>
-    this.call("fetch-favicon", input as unknown as Record<string, unknown>);
 
   fetchYoutubeTranscript: CloudFunctionsServiceInterface["fetchYoutubeTranscript"] =
     (input) =>

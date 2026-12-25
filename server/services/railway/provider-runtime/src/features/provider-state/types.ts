@@ -199,7 +199,26 @@ export interface CommitCheckpointParams {
 
 export interface SessionLeaseParams {
   sessionId: string;
+  leaseToken: string;
+}
+
+export interface RenewSessionLeaseParams extends SessionLeaseParams {
   executionId: string;
+  expectedGeneration: number;
+}
+
+/**
+ * The session, or the chat, whose run may be abandoned. A stopped run lets new
+ * runs in, so it is found only by the lease that its process left.
+ */
+export type AbandonedExecutionTarget = { userId: string; stopped?: true } & (
+  { sessionId: string } | { memexThreadId: string }
+);
+
+/** A run whose process is dead, and the lease that lets the caller end it. */
+export interface AbandonedExecution {
+  execution: AiExecution;
+  session: AiExecutionSessionBinding;
   leaseToken: string;
 }
 
@@ -471,6 +490,12 @@ export interface AiRuntimeStorageInterface {
     params: CommitCheckpointParams,
   ): Effect.Effect<void, unknown>;
   releaseSessionLease(params: SessionLeaseParams): Effect.Effect<void, unknown>;
+  renewSessionLease(
+    params: RenewSessionLeaseParams,
+  ): Effect.Effect<void, unknown>;
+  claimAbandonedExecution(
+    target: AbandonedExecutionTarget,
+  ): Effect.Effect<AbandonedExecution | undefined, unknown>;
   getTaskPreference(
     params: TaskPreferenceKey,
   ): Effect.Effect<AiRuntimeTaskPreference | null, unknown>;

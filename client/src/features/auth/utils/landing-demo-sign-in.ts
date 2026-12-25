@@ -48,7 +48,7 @@ export function ensureLandingDemoUser(
       !existingAuthUser.isAnonymous &&
       !isDemoUserId(existingAuthUser.uid)
     ) {
-      const existingUser = yield* call(() => getCurrentUser(context, false));
+      const existingUser = yield* getCurrentUser(context, false);
       if (!existingUser) {
         return yield* Effect.fail(
           new Error("Current user profile is unavailable"),

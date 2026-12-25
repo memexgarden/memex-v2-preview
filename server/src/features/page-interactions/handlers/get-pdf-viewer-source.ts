@@ -20,7 +20,7 @@ export async function getPdfViewerSource(
       input,
       userId: deps.userId,
       resolvePublicSharedAccessContext: (publicToken) =>
-        deps.sharingAccessWorkflow.resolvePublicSharedAccessContext({
+        deps.sharingAccessWorkflow.resolvePublicSharedAccessContextEffect({
           deps,
           publicToken,
         }),

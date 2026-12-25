@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import type {
   Database,
   Json,
@@ -7,6 +7,7 @@ import { isRecord } from "@app/common/features/page-interactions/utils/is-record
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import {
   offloadContentBodies,
   type PageBodyStorage,
@@ -280,11 +281,11 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   listContentEntityLookupRows(
     contentEntityIds: string[],
   ): Effect.Effect<ContentEntityLookupRow[], unknown> {
-    return readPostgrestEffect((signal) =>
+    return readByIdsEffect(contentEntityIds, (batch, signal) =>
       this.deps.db
         .from("content_entities")
         .select("id, type, user_id, external_id")
-        .in("id", contentEntityIds)
+        .in("id", batch)
         .abortSignal(signal),
     );
   }
@@ -436,50 +437,38 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return failureInbox.deleteFailureInboxEntry(this.deps.db, params);
   }
 
-  async getThreadSummarySelectorIds(params: {
+  getThreadSummarySelectorIds(params: {
     userId: string;
     threadId: string;
-  }): Promise<string[]> {
-    const { data: relationshipRows, error: relationshipError } =
-      await this.deps.db
-        .from("content_entities_relationships")
-        .select("target_id")
-        .eq("source_id", params.threadId);
+  }): Effect.Effect<string[], unknown> {
+    const { db } = this.deps;
+    return Effect.gen(function* () {
+      const relationshipRows = yield* readPostgrestEffect((signal) =>
+        db
+          .from("content_entities_relationships")
+          .select("target_id")
+          .eq("source_id", params.threadId)
+          .abortSignal(signal),
+      );
+      const targetIds = relationshipRows
+        .map((row) => row.target_id)
+        .filter((id): id is string => typeof id === "string" && id.length > 0);
 
-    if (relationshipError) {
-      throw relationshipError;
-    }
-
-    const targetIds = [
-      ...new Set(
-        (relationshipRows ?? [])
-          .map((row) => row.target_id)
-          .filter(
-            (id): id is string => typeof id === "string" && id.length > 0,
-          ),
-      ),
-    ];
-
-    if (targetIds.length === 0) {
-      return [];
-    }
-
-    const { data: selectorRows, error: selectorError } = await this.deps.db
-      .from("content_entities")
-      .select("id, metadata")
-      .in("id", targetIds)
-      .eq("type", "selector")
-      .eq("user_id", params.userId);
-
-    if (selectorError) {
-      throw selectorError;
-    }
-
-    return (selectorRows ?? [])
-      .filter(
-        (row) =>
-          isRecord(row.metadata) && row.metadata.selector_type === "summary",
-      )
-      .map((row) => row.id);
+      const selectorRows = yield* readByIdsEffect(targetIds, (batch, signal) =>
+        db
+          .from("content_entities")
+          .select("id, metadata")
+          .in("id", batch)
+          .eq("type", "selector")
+          .eq("user_id", params.userId)
+          .abortSignal(signal),
+      );
+      return selectorRows
+        .filter(
+          (row) =>
+            isRecord(row.metadata) && row.metadata.selector_type === "summary",
+        )
+        .map((row) => row.id);
+    });
   }
 }

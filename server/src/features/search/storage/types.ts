@@ -78,10 +78,6 @@ export interface SearchStorageInterface {
     contentId: string;
     revision: number;
   }): Promise<void>;
-  updateContentEntityMetadata(params: {
-    contentEntityId: string;
-    metadata: CommonJson;
-  }): Promise<void>;
   getSearchChunks(params: {
     contentEntityId: string;
     searchChunkIds?: string[];
@@ -120,15 +116,16 @@ export interface SearchStorageInterface {
       }>;
     }>
   >;
-  getPrimarySearchChunkAnchors(searchChunkIds: string[]): Promise<
+  getPrimarySearchChunkAnchors(searchChunkIds: string[]): Effect.Effect<
     Array<{
       search_chunk_id: string;
       selector_content_entity_id: string;
-    }>
+    }>,
+    unknown
   >;
   getContentEntityMetadataByIds(
     contentEntityIds: string[],
-  ): Promise<Array<{ id: string; metadata: CommonJson | null }>>;
+  ): Effect.Effect<Array<{ id: string; metadata: CommonJson | null }>, unknown>;
   getContentEntityUserId(contentEntityId: string): Promise<string | null>;
   deletePdfEmbeddingJobs(entityId: string): Promise<void>;
   createPdfEmbeddingJobs(
@@ -358,7 +355,6 @@ export interface SearchStorageInterface {
 export type SearchRewriteCacheRow = Tables<"search_rewrite_cache">;
 
 export interface QdrantSearchStorageInterface {
-  getCollectionName(): string;
   getSyncTarget(): string;
   ensureCollection(): Promise<void>;
   upsertPoints(
@@ -366,8 +362,9 @@ export interface QdrantSearchStorageInterface {
     updateMode?: "upsert" | "insert_only",
   ): Promise<void>;
   syncPoints(points: QdrantPoint[]): Promise<void>;
-  getExistingPointIds(ids: string[]): Promise<Set<string>>;
-  updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void>;
+  updateDenseVectors(
+    updates: QdrantDenseVectorUpdate[],
+  ): Effect.Effect<string[], unknown>;
   deleteDenseVector(id: string): Effect.Effect<void, unknown>;
   deleteContentPoints(
     contentId: string,

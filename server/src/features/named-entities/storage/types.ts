@@ -137,7 +137,9 @@ export interface NamedEntityIndexingStorageInterface {
     indexingGenerationId: string;
     metadata: Record<string, unknown>;
   }): Promise<void>;
-  loadSearchChunks(entityId: string): Promise<SearchChunkRecord[]>;
+  loadSearchChunks(
+    entityId: string,
+  ): Effect.Effect<SearchChunkRecord[], unknown>;
   hasExtractionBatchJobs(parentJobId: string): Promise<boolean>;
   insertExtractionBatchJobs(records: ExtractionBatchJobRecord[]): Promise<void>;
   /** Null when the job does not exist or already ended. */
@@ -165,7 +167,9 @@ export interface NamedEntityIndexingStorageInterface {
     parentJobId: string,
   ): Effect.Effect<ExtractionBatchJob[], unknown>;
   loadStagedMentions(parentJobId: string): Promise<StagedMentionRecord[]>;
-  loadExtractionBatchUnits(parentJobId: string): Promise<unknown[]>;
+  loadExtractionBatchUnits(
+    parentJobId: string,
+  ): Effect.Effect<unknown[], unknown>;
 }
 
 export type ContentEntityRecord = {

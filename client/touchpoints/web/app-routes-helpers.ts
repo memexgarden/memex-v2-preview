@@ -92,7 +92,6 @@ export function getSharedLinkTargetFromLocation(
 /** Keeps toasts clear of the controls that a route has at the right edge. */
 export function getRouteToastLayout(location: ReturnType<typeof useLocation>): {
   desktopPosition: "bottom-left" | "bottom-right";
-  isAboveOverlays: boolean;
 } {
   const target = getSharedLinkTargetFromLocation(location);
   const query = getDashboardQuery(location.search);
@@ -108,8 +107,6 @@ export function getRouteToastLayout(location: ReturnType<typeof useLocation>): {
       isReader || isAuthLikePath(location.pathname.replace(/\/$/, ""))
         ? "bottom-left"
         : "bottom-right",
-    // On phones the reader's sheets open over the place of the toasts.
-    isAboveOverlays: isReader,
   };
 }
 export function getParentWindowOrigin(): string {

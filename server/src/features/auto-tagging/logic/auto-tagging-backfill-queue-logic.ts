@@ -3,6 +3,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { DATABASE_RETRY } from "../../core/utils/attempt";
 import { getErrorMessage } from "../../core/utils/error-message";
+import { selectUnstartedPageIds } from "../utils/unstarted-items";
 import type { AutoTaggingBackfillQueueUpsertResult } from "../storage/types";
 import type {
   AutoTaggingBackfillQueueLogicInterface,
@@ -34,9 +35,52 @@ export class AutoTaggingBackfillQueueLogic
   queueRows(
     rows: AutoTaggingBackfillQueueRows,
   ): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown> {
+    return this.runInTurn(rows, this.writeRows(rows));
+  }
+
+  /**
+   * Selects inside the turn, so no other start can queue an item in between.
+   * A save does not take turns. One that begins to tag between the read and
+   * the write can still tag the page together with the backfill.
+   */
+  queueUnstartedRows({
+    itemIds,
+    ...rows
+  }: AutoTaggingBackfillQueueRows & {
+    itemIds: string[];
+  }): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown> {
+    const { autoTagging } = this.deps.storage;
+    return this.runInTurn(
+      rows,
+      Effect.gen({ self: this }, function* () {
+        const runs = yield* autoTagging.listAutoTaggingRuns({
+          userId: rows.userId,
+          contentEntityIds: rows.candidates.map(
+            (candidate) => candidate.contentEntityId,
+          ),
+        });
+        const pageIds = selectUnstartedPageIds({
+          runs,
+          itemIds: new Set(itemIds),
+          ruleId: rows.ruleId,
+          now: Date.now(),
+        });
+        return yield* this.writeRows({
+          ...rows,
+          candidates: rows.candidates.filter((candidate) =>
+            pageIds.has(candidate.contentEntityId),
+          ),
+        });
+      }),
+    );
+  }
+
+  private runInTurn(
+    rows: AutoTaggingBackfillQueueRows,
+    write: Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown>,
+  ): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown> {
     const { workOwnership } = this.deps.services;
     const key = `auto-tagging-backfill-queue:${rows.userId}:${rows.ruleId}`;
-    const write = this.writeRows(rows);
     return Effect.gen(function* () {
       if (rows.candidates.length === 0) {
         return { queuedCount: 0, updatedCount: 0 };

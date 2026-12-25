@@ -190,6 +190,17 @@ export class CodexProcess implements RuntimeProcessHandle {
     return this.textsOf("turn/start");
   }
 
+  /** The earlier messages of the chat that the first turn got. */
+  earlierTurns(): { role: string; text: string }[] {
+    const [, turns = ""] =
+      this.turnInputs[0].match(
+        /<earlier_conversation>\n.*\n([^]*)\n<\/earlier_conversation>/,
+      ) ?? [];
+    return [...turns.matchAll(/<(user|assistant)>\n([^]*?)\n<\/\1>/g)].map(
+      ([, role, text]) => ({ role, text }),
+    );
+  }
+
   get steers(): string[] {
     return this.textsOf("turn/steer");
   }

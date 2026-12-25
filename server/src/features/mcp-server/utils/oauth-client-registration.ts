@@ -61,19 +61,16 @@ export function handleDynamicClientRegistration(
         ? payload.response_types
         : ["code"];
 
-    yield* attempt(() =>
-      storage.createClient({
-        client_id: clientId,
-        client_name: clientName,
-        redirect_uris: payload.redirect_uris,
-        grant_types: grantTypes,
-        response_types: responseTypes,
-        token_endpoint_auth_method:
-          payload.token_endpoint_auth_method ?? "none",
-        scope: serializeScopes([...MCP_DEFAULT_SCOPES]),
-        metadata: payload as unknown as OAuthClientMetadata,
-      }),
-    );
+    yield* storage.createClient({
+      client_id: clientId,
+      client_name: clientName,
+      redirect_uris: payload.redirect_uris,
+      grant_types: grantTypes,
+      response_types: responseTypes,
+      token_endpoint_auth_method: payload.token_endpoint_auth_method ?? "none",
+      scope: serializeScopes([...MCP_DEFAULT_SCOPES]),
+      metadata: payload as unknown as OAuthClientMetadata,
+    });
 
     return jsonResponse(
       {

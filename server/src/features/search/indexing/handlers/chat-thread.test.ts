@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import type { IndexingContext } from "../shared/types";
@@ -43,7 +44,7 @@ async function setUp(modelVersions: Array<string | null>) {
           return true;
         },
       },
-      searchQdrant: { updateDenseVectors: async () => undefined },
+      searchQdrant: { updateDenseVectors: () => Effect.succeed([]) },
     },
   } as unknown as IndexingContext["deps"];
   const contentRow = { id: THREAD, type: "chatThread", messages };

@@ -67,47 +67,12 @@ export function createResultCardTags(ctx: ResultCardTagsContext) {
     });
   };
 
-  const resolveTagPickerTargetPlacement = (
-    anchor: ResultCardLogicState["tagPickerAnchor"],
-  ): {
-    target: HTMLElement | null;
-    placement: ResultCardLogicState["resolvedTagPickerPlacement"];
-  } => {
-    const buttonTarget = ctx.elements.tagButtonRef.current;
-    const target =
-      anchor === "footer"
-        ? (ctx.elements.firstTagPillRef.current ?? buttonTarget)
-        : buttonTarget;
-
-    return {
-      target,
-      placement: target === buttonTarget ? "left-start" : "bottom-start",
-    };
-  };
-
   const updateResolvedTagPickerTarget = (
     isTagPickerOpen = ctx.getState().isTagPickerOpen,
-    tagPickerAnchor = ctx.getState().tagPickerAnchor,
   ) => {
-    if (!isTagPickerOpen) {
-      if (ctx.getState().resolvedTagPickerTarget != null) {
-        ctx.setState({ resolvedTagPickerTarget: null });
-      }
-      return;
-    }
-
-    const nextTargetPlacement =
-      resolveTagPickerTargetPlacement(tagPickerAnchor);
-
-    if (
-      ctx.getState().resolvedTagPickerTarget !== nextTargetPlacement.target ||
-      ctx.getState().resolvedTagPickerPlacement !==
-        nextTargetPlacement.placement
-    ) {
-      ctx.setState({
-        resolvedTagPickerTarget: nextTargetPlacement.target,
-        resolvedTagPickerPlacement: nextTargetPlacement.placement,
-      });
+    const target = isTagPickerOpen ? ctx.elements.tagButtonRef.current : null;
+    if (ctx.getState().resolvedTagPickerTarget !== target) {
+      ctx.setState({ resolvedTagPickerTarget: target });
     }
   };
 
@@ -172,24 +137,8 @@ export function createResultCardTags(ctx: ResultCardTagsContext) {
   const openTagPickerFromButton = (event?: MouseEvent) => {
     event?.stopPropagation();
     startTagPickerModuleLoad();
-    const targetPlacement = resolveTagPickerTargetPlacement("button");
     ctx.commitState({
-      tagPickerAnchor: "button",
-      resolvedTagPickerTarget: targetPlacement.target,
-      resolvedTagPickerPlacement: targetPlacement.placement,
-      isTagPickerOpen: true,
-      isActionMenuOpen: false,
-    });
-  };
-
-  const openTagPickerFromFooter = (event?: MouseEvent) => {
-    event?.stopPropagation();
-    startTagPickerModuleLoad();
-    const targetPlacement = resolveTagPickerTargetPlacement("footer");
-    ctx.commitState({
-      tagPickerAnchor: "footer",
-      resolvedTagPickerTarget: targetPlacement.target,
-      resolvedTagPickerPlacement: targetPlacement.placement,
+      resolvedTagPickerTarget: ctx.elements.tagButtonRef.current,
       isTagPickerOpen: true,
       isActionMenuOpen: false,
     });
@@ -198,23 +147,10 @@ export function createResultCardTags(ctx: ResultCardTagsContext) {
   const openMobileTagPicker = () => {
     ctx.overlays.closeMobileActionSheet();
     startTagPickerModuleLoad();
-    const targetPlacement = resolveTagPickerTargetPlacement("button");
     ctx.commitState({
-      tagPickerAnchor: "button",
-      resolvedTagPickerTarget: targetPlacement.target,
-      resolvedTagPickerPlacement: targetPlacement.placement,
+      resolvedTagPickerTarget: ctx.elements.tagButtonRef.current,
       isTagPickerOpen: true,
     });
-  };
-
-  const handleOpenTagPickerFromFooter = (
-    event: MouseEvent | undefined,
-    params?: {
-      primeTagPickerContentEntityCache?: () => void;
-    },
-  ) => {
-    params?.primeTagPickerContentEntityCache?.();
-    openTagPickerFromFooter(event);
   };
 
   const handleOpenMobileTagPicker = () => {
@@ -313,7 +249,6 @@ export function createResultCardTags(ctx: ResultCardTagsContext) {
     syncTagRowLayout,
     closeTagPicker,
     setTagPickerSurfaceElement,
-    handleOpenTagPickerFromFooter,
     handleOpenMobileTagPicker,
     handleTagMenuClick,
     runTagAction,

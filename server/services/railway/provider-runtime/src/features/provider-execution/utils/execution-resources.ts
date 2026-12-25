@@ -220,7 +220,6 @@ export function releaseExecutionResources(
         saveOutcome(
           storage.releaseSessionLease({
             sessionId: params.sessionId,
-            executionId,
             leaseToken: resources.leaseToken,
           }),
         ),

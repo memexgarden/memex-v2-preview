@@ -65,25 +65,25 @@ export function createContentEnrichmentWorkflow({
   });
 
   return {
-    enrichAnnotationContent: async (payload, deps) => {
+    enrichAnnotationContent: async (payload, deps, options) => {
       const module =
         await import("~/features/annotations/handlers/enrich-annotation-content.js");
-      return module.enrichAnnotationContent(payload, deps);
+      return module.enrichAnnotationContent(payload, deps, options);
     },
     enrichTiktokContent: async (payload, deps, options) => {
       const module =
         await import("~/features/tiktok/handlers/enrich-tiktok-content.js");
       return module.enrichTiktokContent(payload, deps, options);
     },
-    enrichRumbleContent: async (payload, deps) => {
+    enrichRumbleContent: async (payload, deps, options) => {
       const module =
         await import("~/features/rumble/handlers/enrich-rumble-content.js");
-      return module.enrichRumbleContent(payload, deps);
+      return module.enrichRumbleContent(payload, deps, options);
     },
-    enrichRumbleChannelContent: async (payload, deps) => {
+    enrichRumbleChannelContent: async (payload, deps, options) => {
       const module =
         await import("~/features/rumble/handlers/enrich-rumble-content.js");
-      return module.enrichRumbleChannelContent(payload, deps);
+      return module.enrichRumbleChannelContent(payload, deps, options);
     },
     enrichFacebookContent: async (payload, deps, collaborators, options) => {
       const module =
@@ -100,10 +100,10 @@ export function createContentEnrichmentWorkflow({
         await import("~/features/images/handlers/enrich-image-content.js");
       return module.enrichImageContent(payload, deps, options);
     },
-    enrichBookContent: async (payload, deps) => {
+    enrichBookContent: async (payload, deps, options) => {
       const module =
         await import("~/features/books/handlers/enrich-book-content.js");
-      return module.enrichBookContent(payload, deps);
+      return module.enrichBookContent(payload, deps, options);
     },
     enrichYoutubeContent: (payload, deps, options) => {
       const { appDeps, requestContext } = splitFunctionDeps(deps);
@@ -114,12 +114,18 @@ export function createContentEnrichmentWorkflow({
         },
       }).execute(payload, requestContext, options);
     },
-    enrichYoutubeChannelContent: (payload, deps) =>
-      runBoundaryEffect(createYoutubeChannelLogic(deps).enrich(payload)),
+    enrichYoutubeChannelContent: (payload, deps, options) =>
+      runBoundaryEffect(
+        createYoutubeChannelLogic(deps).enrich(payload),
+        options,
+      ),
     enrichTwitterContent: enrichTweet,
-    enrichTwitterProfileContent: (payload, userId) =>
-      runBoundaryEffect(twitterProfileEnrichment.enrich(payload, userId)),
-    enrichLinkedInContent: (payload, deps) =>
+    enrichTwitterProfileContent: (payload, userId, options) =>
+      runEnrichment(twitterProfileEnrichment.enrich(payload, userId), {
+        waitForEnrichment: payload.waitForEnrichment,
+        ...options,
+      }),
+    enrichLinkedInContent: (payload, deps, options) =>
       runEnrichment(
         linkedInEnrichment.post.enrichLinkedInContent(payload, {
           userId: deps.userId,
@@ -141,14 +147,15 @@ export function createContentEnrichmentWorkflow({
               },
             ),
         }),
-        payload,
+        { waitForEnrichment: payload.waitForEnrichment, ...options },
       ),
-    enrichLinkedInProfileContent: (payload, deps) =>
+    enrichLinkedInProfileContent: (payload, deps, options) =>
       runBoundaryEffect(
         linkedInEnrichment.profile.enrichLinkedInProfileContent(
           payload,
           deps.userId,
         ),
+        options,
       ),
     enrichInstagramContent: (payload, deps, options) =>
       runEnrichment(

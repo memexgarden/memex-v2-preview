@@ -6,7 +6,9 @@ import type {
   AiRuntimeConnection,
 } from "../../core/types";
 import { attempt } from "../../core/utils/attempt";
+import { SessionBusyError } from "../../core/utils/execution-state-errors";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import { endAbandonedExecution } from "./abandoned-execution";
 import {
   assertRestartRequestMatches,
   validateRestartCheckpoint,
@@ -14,7 +16,7 @@ import {
 
 interface AdmissionParams {
   userId: string;
-  /** The caller's own copy: admission adds the conversation history to it. */
+  /** The caller's own copy: a restart adds the conversation history to it. */
   request: AiExecutionRequest;
   connection: AiRuntimeConnection;
 }
@@ -126,11 +128,9 @@ export function admitExecution(
   deps: AdmissionControl & {
     storage: Pick<
       AiRuntimeStorageInterface,
-      | "createExecution"
-      | "getThreadSessionConnectionId"
-      | "listConversationTurns"
-      | "resolveSession"
-    >;
+      "createExecution" | "getThreadSessionConnectionId" | "resolveSession"
+    > &
+      Parameters<typeof endAbandonedExecution>[0];
     getSessionRun(sessionId: string): Promise<void> | undefined;
   },
   params: AdmissionParams,
@@ -156,6 +156,10 @@ export function admitExecution(
         yield* deps.storage.getThreadSessionConnectionId(userId, threadId);
       if (threadConnectionId && threadConnectionId !== connection.id) {
         yield* deps.cancelActiveExecutions(userId, threadId);
+        yield* endAbandonedExecution(deps.storage, {
+          userId,
+          memexThreadId: threadId,
+        });
       }
     }
     const releaseCapacity = yield* Effect.try({
@@ -181,23 +185,7 @@ export function admitExecution(
     if (deps.isStopping()) {
       return yield* Effect.fail(new Error("Provider runtime is shutting down"));
     }
-    // A new provider session has not seen the chat's earlier turns.
-    if (
-      request.taskKind === "chat" &&
-      typeof threadId === "string" &&
-      threadId &&
-      !session.nativeSessionId &&
-      request.metadata?.restartProviderSession !== true
-    ) {
-      const conversationHistory = yield* deps.storage.listConversationTurns({
-        userId,
-        memexThreadId: threadId,
-      });
-      if (conversationHistory.length) {
-        request.conversationHistory = conversationHistory;
-      }
-    }
-    const execution = yield* deps.storage.createExecution({
+    const createExecution = deps.storage.createExecution({
       request: {
         ...request,
         sessionBindingId: session.id,
@@ -209,6 +197,20 @@ export function admitExecution(
       connection,
       session,
     });
+    const execution = yield* createExecution.pipe(
+      Effect.catchIf(
+        (error) => error instanceof SessionBusyError,
+        (busy) =>
+          endAbandonedExecution(deps.storage, {
+            userId,
+            sessionId: session.id,
+          }).pipe(
+            Effect.flatMap((ended) =>
+              ended ? createExecution : Effect.fail(busy),
+            ),
+          ),
+      ),
+    );
     return { execution, session, previousRun, releaseCapacity };
   });
 }

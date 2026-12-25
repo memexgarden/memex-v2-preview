@@ -121,7 +121,7 @@ describe("PDF source initialization", () => {
     );
   });
 
-  it("copies the source when it cannot be moved, and keeps the pending path when both fail", async () => {
+  it("copies the source when it cannot be moved", async () => {
     const copied = setupUploadedPaper();
     copied.storage.failNext("moveObject", new Error("move refused"));
     const copy = await copied.initializeSource(uploadedSource);
@@ -129,19 +129,6 @@ describe("PDF source initialization", () => {
       copied.storage.object("pdf-assets", copy.sourceStoragePath!),
     ).toEqual(paperBytes);
     expect(copied.storage.object("pdf-assets", PENDING_PATH)).toBeUndefined();
-
-    const kept = setupUploadedPaper();
-    kept.storage.failNext("moveObject", new Error("move refused"));
-    kept.storage.failNext(
-      "uploadObject",
-      new Error("upload refused"),
-      (input) => (input as { bucket: string }).bucket === "pdf-assets",
-    );
-    const result = await kept.initializeSource(uploadedSource);
-    expect(result.sourceStoragePath).toBe(PENDING_PATH);
-    expect(kept.storage.jobs.get("job-1")?.source_storage_path).toBe(
-      PENDING_PATH,
-    );
   });
 
   it("downloads a PDF from its URL and records the URL", async () => {

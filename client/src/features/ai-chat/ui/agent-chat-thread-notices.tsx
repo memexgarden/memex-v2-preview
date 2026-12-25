@@ -12,16 +12,14 @@ export const AgentChatThreadLoadError = ({
 }: {
   message: string | null | undefined;
 }) => (
-  <Alert
-    data-testid={"thread-load-error-banner"}
-    variant={"warning"}
-    className={"m-4"}
-  >
-    <AlertTitle>Failed to load thread</AlertTitle>
-    <AlertDescription className={"whitespace-pre-wrap break-words"}>
-      {message}
-    </AlertDescription>
-  </Alert>
+  <div className={"p-4"}>
+    <Alert data-testid={"thread-load-error-banner"} variant={"warning"}>
+      <AlertTitle>Failed to load thread</AlertTitle>
+      <AlertDescription className={"whitespace-pre-wrap break-words"}>
+        {message}
+      </AlertDescription>
+    </Alert>
+  </div>
 );
 
 export const AgentChatSendMessageError = ({

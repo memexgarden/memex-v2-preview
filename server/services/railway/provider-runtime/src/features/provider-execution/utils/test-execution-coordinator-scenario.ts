@@ -37,7 +37,10 @@ import { ExecutionWorkspaceManager } from "./workspace-manager";
 
 type StoredRequest = Awaited<ReturnType<typeof createStoredRequest>>;
 
-/** One line for a write. Reads return nothing, because the watcher repeats them. */
+/**
+ * One line for a write. Reads and the renewals of a lease return nothing,
+ * because the runtime repeats them.
+ */
 async function describeWrite(request: Request): Promise<string | undefined> {
   if (request.method === "GET") return undefined;
   const name = new URL(request.url).pathname.split("/").at(-1)!;
@@ -52,7 +55,10 @@ async function describeWrite(request: Request): Promise<string | undefined> {
     case "persist_ai_runtime_chat_state":
       return `chat ${body.p_idempotency_key.split(":").at(-1)}`;
     case "ai_runtime_sessions":
-      return body.lease_token === null ? "session released" : "session created";
+      if (request.method === "POST") return "session created";
+      return body.lease_token === null ? "session released" : "session claim";
+    case "acquire_ai_runtime_session_lease":
+      return undefined;
     default:
       return name;
   }

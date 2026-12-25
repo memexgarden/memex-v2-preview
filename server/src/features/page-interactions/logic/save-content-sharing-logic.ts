@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt } from "../../core/utils/attempt";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { SaveContentItemInput } from "@app/common/features/page-interactions/handlers/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -20,7 +20,9 @@ export class SaveContentSharingLogic extends Logic<
   ensurePublicSharedGrantForSaveRequest(params: {
     payload: SaveContentItemInput;
     userId: string | null;
-    ensureGrantForToken: (publicToken: string) => Promise<void>;
+    ensureGrantForToken: (
+      publicToken: string,
+    ) => Effect.Effect<unknown, unknown>;
   }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { payload, userId, ensureGrantForToken } = params;
@@ -81,7 +83,7 @@ export class SaveContentSharingLogic extends Logic<
         return;
       }
 
-      yield* attemptWrite(() => ensureGrantForToken(publicToken));
+      yield* ensureGrantForToken(publicToken);
     });
   }
 }

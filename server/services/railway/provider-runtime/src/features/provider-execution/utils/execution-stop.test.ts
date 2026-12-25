@@ -69,45 +69,90 @@ afterEach(() => {
 });
 
 describe("Stop of a provider run", () => {
-  it("reaches a provider that starts while the Stop reads the execution", async () => {
+  it("ends a run that waits for its provider while the database cannot be read", async () => {
     const processStart = Promise.withResolvers<void>();
-    const statusRead = Promise.withResolvers<void>();
-    const statusAnswer = Promise.withResolvers<void>();
+    let isReadable = true;
     const scenario = await setupCoordinator(database, {
       onProcessStart: () => processStart.promise,
       send: async (request) => {
-        const answer = await database.answer(request);
-        const { pathname } = new URL(request.url);
-        if (request.method === "GET" && pathname.endsWith("_executions")) {
-          statusRead.resolve();
-          await statusAnswer.promise;
-        }
-        return answer;
+        if (request.method === "GET" && !isReadable)
+          throw new TypeError("fetch failed");
+        return database.answer(request);
       },
     });
     await scenario.create();
     await expect.poll(() => scenario.launches.length).toBe(1);
 
-    const stopped = scenario.stop();
-    await statusRead.promise;
+    isReadable = false;
+    await scenario.stop();
+    isReadable = true;
     processStart.resolve();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const [process] = scenario.processes;
-    process.delta("Started. ");
-    await expect
-      .poll(() => scenario.live.some((e) => e.type === "message_delta"))
-      .toBe(true);
-    expect(process.stops).toBe(0);
-
-    statusAnswer.resolve();
-    await stopped;
-    expect(process.stops).toBe(1);
-    process.end(1);
     await scenario.settle();
+    expect(scenario.live.map(({ type }) => type)).not.toContain(
+      "message_delta",
+    );
     expect(await scenario.storedExecution()).toMatchObject({
       status: "cancelled",
       error: { code: "cancelled" },
     });
+    await expect(scenario.stop()).rejects.toThrow(
+      "Execution is already terminal",
+    );
+  });
+
+  it("ends a run that reads the earlier messages, and frees the chat", async () => {
+    const reading = Promise.withResolvers<void>();
+    let isHeld = true;
+    const scenario = await setupCoordinator(database, {
+      turns: [(process) => process.answer(validAnswer)],
+      send: async (request) => {
+        if (
+          isHeld &&
+          request.method === "GET" &&
+          request.url.includes("/chat_thread_messages")
+        ) {
+          isHeld = false;
+          reading.resolve();
+          await new Promise(() => undefined);
+        }
+        return database.answer(request);
+      },
+    });
+    await scenario.create();
+    await reading.promise;
+
+    await scenario.stop();
+    await scenario.settle();
+    expect(scenario.launches).toEqual([]);
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
+
+    const next = await scenario.run(scenario.nextRequest());
+    expect((await scenario.storedExecution(next.id)).status).toBe("completed");
+  });
+
+  it("refuses a Stop that comes after the end, while the run cleans up", async () => {
+    const cleaning = Promise.withResolvers<void>();
+    const cleanUp = Promise.withResolvers<void>();
+    const scenario = await setupCoordinator(database, {
+      request: { mcpPolicy: captured.mcpPolicy },
+      turns: [(process) => process.answer(validAnswer)],
+      send: async (request) => {
+        if (request.method === "PATCH" && request.url.includes("mcp_tokens")) {
+          cleaning.resolve();
+          await cleanUp.promise;
+        }
+        return database.answer(request);
+      },
+    });
+    await scenario.create();
+    await cleaning.promise;
+    expect((await scenario.storedExecution()).status).toBe("completed");
+    await expect(scenario.stop()).rejects.toThrow(
+      "Execution is already terminal",
+    );
+    expect(scenario.coordinator.hasActiveExecutions()).toBe(true);
+    cleanUp.resolve();
+    await scenario.settle();
   });
 
   it("ends a provider that does not follow the Stop", async () => {

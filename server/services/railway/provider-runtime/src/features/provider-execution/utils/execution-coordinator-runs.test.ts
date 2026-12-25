@@ -83,7 +83,6 @@ describe("ExecutionCoordinator run order", () => {
         "process.start",
         "process.cancel",
         "process.end",
-        "execution checkpointing",
         "state saved",
         "commit_ai_runtime_session_checkpoint",
         "event checkpoint_created",

@@ -1,8 +1,7 @@
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import { TaskQueue } from "@/features/core/utils/tasks";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -74,7 +73,7 @@ export class NotesListLogic extends Logic<
     selectedSource: new LatestRequest(() => this.signal),
     reload: new LatestRequest(() => this.signal),
   };
-  private readonly exportQueue = new TaskQueue();
+  private readonly exportLock = Semaphore.makeUnsafe(1);
 
   private readonly requestedAuthorProfileKeys = new Set<string>();
   private readonly sharedSourceSelection = {
@@ -100,8 +99,8 @@ export class NotesListLogic extends Logic<
     setEditMode: (id, mode) => this.setEditMode(id, mode),
     selectSource: (source) =>
       source.type === "my"
-        ? this.selectMyNotes()
-        : this.selectSharedNoteSource(source.sharedResourceId),
+        ? this.selectMyNotesEffect()
+        : selectNotesListSharedSource(this.operations, source.sharedResourceId),
     getResolvedContentEntityId: () => this.getResolvedContentEntityId(),
     isCurrentContentEntityAnnotation: () =>
       this.isCurrentContentEntityAnnotation(),
@@ -111,7 +110,7 @@ export class NotesListLogic extends Logic<
     requests: this.requests,
     sharedSourceSelection: this.sharedSourceSelection,
     requestedAuthorProfileKeys: this.requestedAuthorProfileKeys,
-    exportQueue: this.exportQueue,
+    exportLock: this.exportLock,
     exportFeedback: this.exportFeedback,
   };
 
@@ -317,9 +316,6 @@ export class NotesListLogic extends Logic<
     });
   };
 
-  private loadNotes = (options?: { force?: boolean }) =>
-    Effect.runPromise(loadNotesListNotes(this.operations, options));
-
   refreshSharedNoteSourcesForCurrentContent = () =>
     Effect.runPromise(refreshNotesListSharedSources(this.operations));
 
@@ -444,23 +440,25 @@ export class NotesListLogic extends Logic<
   retryUnsavedNotes = (noteIds: AnnotationEntity["id"][]) =>
     retryNotesListUnsavedNotes(this.operations, noteIds);
 
-  selectMyNotes = async () => {
-    const selectedSource = { type: "my" } as const;
-    beginNotesListSourceSelection(this.operations, selectedSource);
-    this.setState({
-      selectedSource,
-      isSourceDropdownOpen: false,
-      selectedSharedSourceNotesLoadState: "pristine",
+  selectMyNotes = () => Effect.runPromise(this.selectMyNotesEffect());
+
+  private selectMyNotesEffect(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const selectedSource = { type: "my" } as const;
+      beginNotesListSourceSelection(this.operations, selectedSource);
+      this.setState({
+        selectedSource,
+        isSourceDropdownOpen: false,
+        selectedSharedSourceNotesLoadState: "pristine",
+      });
+      if (this.state.loadedAccess && this.hasCachedMyNotesForCurrentContent()) {
+        return Effect.void;
+      }
+      return loadNotesListNotes(this.operations, {
+        force: !this.isCurrentContentEntityAnnotation(),
+      });
     });
-    if (this.state.loadedAccess && this.hasCachedMyNotesForCurrentContent()) {
-      return;
-    }
-    if (this.isCurrentContentEntityAnnotation()) {
-      await this.loadNotes();
-      return;
-    }
-    await this.loadNotes({ force: true });
-  };
+  }
 
   selectSharedNoteSource = (sharedResourceId: string) =>
     Effect.runPromise(
@@ -504,7 +502,7 @@ export class NotesListLogic extends Logic<
   exportVisibleNotes = (
     format: AnnotationExportFormat,
     notes: AnnotationEntity[],
-  ) => exportNotesListNotes(this.operations, format, notes);
+  ) => Effect.runPromise(exportNotesListNotes(this.operations, format, notes));
 
   saveNote = (props: Parameters<typeof saveNotesListNote>[1]) =>
     Effect.runPromise(saveNotesListNote(this.operations, props));

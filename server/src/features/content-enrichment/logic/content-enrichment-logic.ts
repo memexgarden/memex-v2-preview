@@ -216,6 +216,7 @@ export class ContentEnrichmentLogic extends Logic<
           deps.contentEnrichmentWorkflow.enrichAnnotationContent(
             nextPayload,
             deps,
+            { signal },
           ),
         );
       }
@@ -256,6 +257,7 @@ export class ContentEnrichmentLogic extends Logic<
           deps.contentEnrichmentWorkflow.enrichTwitterProfileContent(
             nextPayload,
             deps.userId,
+            { signal },
           ),
         );
       }
@@ -264,6 +266,7 @@ export class ContentEnrichmentLogic extends Logic<
           deps.contentEnrichmentWorkflow.enrichLinkedInContent(
             nextPayload,
             deps,
+            { signal },
           ),
         );
       }
@@ -273,6 +276,7 @@ export class ContentEnrichmentLogic extends Logic<
           deps.contentEnrichmentWorkflow.enrichLinkedInProfileContent(
             nextPayload,
             deps,
+            { signal },
           ),
         );
       }
@@ -281,6 +285,7 @@ export class ContentEnrichmentLogic extends Logic<
           deps.contentEnrichmentWorkflow.enrichYoutubeChannelContent(
             nextPayload,
             deps,
+            { signal },
           ),
         );
       }
@@ -295,7 +300,11 @@ export class ContentEnrichmentLogic extends Logic<
       }
       case "rumble": {
         return attempt(() =>
-          deps.contentEnrichmentWorkflow.enrichRumbleContent(nextPayload, deps),
+          deps.contentEnrichmentWorkflow.enrichRumbleContent(
+            nextPayload,
+            deps,
+            { signal },
+          ),
         );
       }
       case "rumbleChannel": {
@@ -303,6 +312,7 @@ export class ContentEnrichmentLogic extends Logic<
           deps.contentEnrichmentWorkflow.enrichRumbleChannelContent(
             nextPayload,
             deps,
+            { signal },
           ),
         );
       }
@@ -376,7 +386,9 @@ export class ContentEnrichmentLogic extends Logic<
       }
       case "book": {
         return attempt(() =>
-          deps.contentEnrichmentWorkflow.enrichBookContent(nextPayload, deps),
+          deps.contentEnrichmentWorkflow.enrichBookContent(nextPayload, deps, {
+            signal,
+          }),
         );
       }
     }

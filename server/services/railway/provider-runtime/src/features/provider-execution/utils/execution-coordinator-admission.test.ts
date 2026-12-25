@@ -146,25 +146,30 @@ describe("ExecutionCoordinator admission", () => {
       turns: [answer, answer, answer],
     });
     await scenario.run();
-    const resumed = await scenario.run(
-      scenario.nextRequest({ input: { type: "text", text: "Second?" } }),
+    const second = scenario.nextRequest({
+      input: { type: "text", text: "Second?" },
+    });
+    await scenario.run(second);
+    await scenario.run(
+      scenario.nextRequest({
+        connectionId: await scenario.connect(),
+        input: { type: "text", text: "Third?" },
+      }),
     );
-    expect(resumed.request.conversationHistory).toBeUndefined();
-
-    const moved = await scenario.run(
-      scenario.nextRequest({ connectionId: await scenario.connect() }),
+    const histories = scenario.processes.map((process) =>
+      process.earlierTurns(),
     );
-    expect(moved.request.conversationHistory).toMatchObject([
-      { role: "user", text: (captured.input as { text: string }).text },
-      { role: "assistant" },
-      { role: "user", text: "Second?" },
-      { role: "assistant" },
+    // The message of the run itself is saved before, and is not repeated.
+    expect(histories).toEqual([
+      [],
+      [],
+      [
+        { role: "user", text: (captured.input as { text: string }).text },
+        { role: "assistant", text: expect.stringMatching(/./) },
+        { role: "user", text: "Second?" },
+        { role: "assistant", text: expect.stringMatching(/./) },
+      ],
     ]);
-    const { input } = await scenario.storedExecution(moved.id);
-    expect(input.conversationHistory).toEqual(
-      moved.request.conversationHistory,
-    );
-    expect(scenario.processes[2].turnInputs[0]).toContain("Second?");
   });
 
   it("starts the next run of a session after the first one has cleaned up", async () => {
@@ -194,11 +199,9 @@ describe("ExecutionCoordinator admission", () => {
     ).toEqual([
       "execution queued",
       "process.start",
-      "execution checkpointing",
       "execution completed",
       "execution queued",
       "process.start",
-      "execution checkpointing",
       "execution completed",
     ]);
     const [session, ...others] = await scenario.storedSessions();
@@ -235,7 +238,6 @@ describe("ExecutionCoordinator conversation restart", () => {
       "process.start",
       "process.cancel",
       "process.end",
-      "execution checkpointing",
       "execution completed",
     ]);
     // Codex continues from the state that the first run saved.
