@@ -1,11 +1,14 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { waitForAbort } from "@/features/core/utils/cache-read";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import {
   hasConnectedAIProvider,
   type AISubscriptionSetupCheckResult,
 } from "../types";
+
+const CHECK_FAILED = "Could not check your AI connection. Try again.";
 
 type AISubscriptionSetupGlobalLogic = Pick<
   ExtUIContextType["globalLogic"],
@@ -13,13 +16,23 @@ type AISubscriptionSetupGlobalLogic = Pick<
 > &
   Partial<Pick<ExtUIContextType["globalLogic"], "state" | "subscribe">>;
 
-function waitForGlobalSettingsLoadStart(
+/**
+ * The page can open a chat before its first load, for example from the address
+ * of that chat. The connections load only after the settings load of the
+ * account, which is the last step of the page load.
+ */
+function waitForSettingsLoad(
   globalLogic: AISubscriptionSetupGlobalLogic,
 ): Effect.Effect<void> {
   const settingsPlugin = globalLogic.plugins.settings;
-  const isWaiting = () =>
-    settingsPlugin.state.settingsLoadState === "pristine" &&
-    globalLogic.state?.loadState === "running";
+  const isWaiting = () => {
+    const loadState = globalLogic.state?.loadState;
+    return (
+      loadState === "pristine" ||
+      loadState === "running" ||
+      settingsPlugin.state.settingsLoadState === "running"
+    );
+  };
   return Effect.callback<void>((resume) => {
     if (!globalLogic.subscribe || !isWaiting()) {
       resume(Effect.void);
@@ -45,7 +58,7 @@ function loadProviderConnections(
   globalLogic: AISubscriptionSetupGlobalLogic,
   signal: AbortSignal | undefined,
 ): Effect.Effect<void, unknown> {
-  const load = waitForGlobalSettingsLoadStart(globalLogic).pipe(
+  const load = waitForSettingsLoad(globalLogic).pipe(
     Effect.andThen(
       Effect.tryPromise({
         try: () => globalLogic.plugins.settings.refreshDeferredSettings(),
@@ -83,13 +96,13 @@ function checkSubscriptionSetupEffect(
       settingsPlugin.state.settingsLoadState !== "success" ||
       settingsPlugin.state.aiProviderConnectionsLoadState !== "success"
     ) {
-      const userId = globalLogic.state?.user?.id;
+      const isSameAccount = trackAccount(() => globalLogic.state ?? {});
       yield* loadProviderConnections(globalLogic, options?.signal);
       // The check of an account that left must not report to the next one.
-      if (options?.signal?.aborted || globalLogic.state?.user?.id !== userId) {
+      if (options?.signal?.aborted || !isSameAccount()) {
         return {
           status: "error",
-          message: "Could not check your AI connection.",
+          message: CHECK_FAILED,
           error: new Error("AI connection check aborted"),
           alreadyCaptured: true,
         };
@@ -111,17 +124,14 @@ function checkSubscriptionSetupEffect(
         settingsLoadError ??
         globalLogic.state?.loadError ??
         null;
-      const message = `Could not check your AI connection${
-        detail ? `: ${detail}` : "."
-      }`;
       options?.emitErrorToast?.emitDetached({
         type: "showError",
         errorCategory: "red",
-        message,
+        message: CHECK_FAILED,
       });
       return {
         status: "error",
-        message,
+        message: CHECK_FAILED,
         error: new Error(
           detail ??
             `AI connection check incomplete (settingsLoadState=${settingsLoadState}, aiProviderConnectionsLoadState=${aiProviderConnectionsLoadState})`,

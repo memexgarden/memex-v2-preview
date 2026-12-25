@@ -83,8 +83,11 @@ const CONNECTED_PROVIDER: AiRuntimeConnection = {
 
 type Deferred<T> = ReturnType<typeof Promise.withResolvers<T>>;
 
+/** The test loads the user and the settings itself, in place of the page load. */
 class TestContentScriptGlobalUILogic extends ContentScriptGlobalUILogic {
-  protected async onInitialize(): Promise<void> {}
+  protected async onInitialize(): Promise<void> {
+    this.setState({ loadState: "success" });
+  }
 }
 
 function buildDefaultUserSettings(): UserSettings {
@@ -482,8 +485,7 @@ describe("SidebarLogic Ask AI provider gate", () => {
         {
           type: "showError",
           errorCategory: "red",
-          message:
-            "Could not check your AI connection: Provider runtime unavailable",
+          message: "Could not check your AI connection. Try again.",
         },
       ],
     );
