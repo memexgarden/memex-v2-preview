@@ -43,10 +43,14 @@ export function watchProcess(child: ChildProcess) {
       }
     }) satisfies typeof fetch as typeof fetch,
     stop: async () => {
-      failOnEarlyEnd();
-      isStopping = true;
-      child.kill("SIGTERM");
+      // An exit before this call is an early end, also while the last output
+      // is still on its way.
+      if (child.exitCode === null && child.signalCode === null) {
+        isStopping = true;
+        child.kill("SIGTERM");
+      }
       await ended;
+      failOnEarlyEnd();
     },
   };
 }
