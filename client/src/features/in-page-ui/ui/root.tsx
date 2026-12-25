@@ -220,7 +220,7 @@ export const InPageUiRoot = (props: Props) => {
   );
   const { logic: fullScreenLogic } = useLogic({
     LogicClass: FullScreenOverlayLogic,
-    deps: { globalLogic: props.globalLogic },
+    deps: { globalLogic: props.globalLogic, bgModules: props.bgModules },
     inputs: {
       dismissible: fullScreenOverlay?.dismissible,
       closing: fullScreenOverlay?.closing,

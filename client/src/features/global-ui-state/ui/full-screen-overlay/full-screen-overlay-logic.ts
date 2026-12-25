@@ -1,8 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { TaskState } from "@app/common/features/core/logic/logic";
+import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 interface FullScreenOverlayLogicProps {
-  onClose?: () => void;
   shouldClose?: () => boolean;
   portalContainer?: "shadow-root" | "document-body";
   dismissible?: boolean;
@@ -13,8 +12,6 @@ interface FullScreenOverlayLogicProps {
 export interface FullScreenOverlayLogicState {
   internalCloseRequested: boolean;
   overlayZIndex?: number;
-  closeState: TaskState;
-  closeError: string | null;
 }
 
 export interface FullScreenOverlayGlobalLogic {
@@ -25,22 +22,26 @@ export interface FullScreenOverlayGlobalLogic {
   shouldHandleEscape?: () => boolean;
 }
 
-export interface FullScreenOverlayLogicDependencies extends FullScreenOverlayLogicProps {
+interface FullScreenOverlayLogicDependencies extends FullScreenOverlayLogicProps {
   shadowRoot?: ShadowRoot;
   globalLogic: FullScreenOverlayGlobalLogic;
+  bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling">;
 }
 
+type OverlayServices = Pick<
+  FullScreenOverlayLogicDependencies,
+  "globalLogic" | "bgModules"
+>;
+type OverlayInputs = Omit<
+  FullScreenOverlayLogicDependencies,
+  keyof OverlayServices
+>;
+
 export class FullScreenOverlayLogic extends Logic<
-  Pick<FullScreenOverlayLogicDependencies, "globalLogic"> & {
-    initialInputs: Omit<
-      FullScreenOverlayLogicDependencies,
-      keyof Pick<FullScreenOverlayLogicDependencies, "globalLogic">
-    >;
-  },
+  OverlayServices & { initialInputs: OverlayInputs },
   FullScreenOverlayLogicState
 > {
   private closeTimer: number | null = null;
-  private closeRequest = 0;
 
   registerOverlay = (id: string, close: () => void): void =>
     this.deps.globalLogic.registerOverlay({ id, close });
@@ -51,44 +52,24 @@ export class FullScreenOverlayLogic extends Logic<
   shouldHandleEscape = (): boolean =>
     this.deps.globalLogic.shouldHandleEscape?.() !== false;
 
-  constructor(
-    deps: Pick<FullScreenOverlayLogicDependencies, "globalLogic"> & {
-      initialInputs: Omit<
-        FullScreenOverlayLogicDependencies,
-        keyof Pick<FullScreenOverlayLogicDependencies, "globalLogic">
-      >;
-    },
-  ) {
+  constructor(deps: OverlayServices & { initialInputs: OverlayInputs }) {
     super({
       deps,
       initialState: {
         internalCloseRequested: false,
         overlayZIndex: undefined,
-        closeState: "pristine",
-        closeError: null,
       },
     });
   }
 
-  protected onInputsChange(
-    previous: Omit<
-      FullScreenOverlayLogicDependencies,
-      keyof Pick<FullScreenOverlayLogicDependencies, "globalLogic">
-    >,
-  ): void {
+  protected onInputsChange(previous: OverlayInputs): void {
     if (previous.closing && !this.currentInputs.closing) {
-      this.closeRequest++;
       this.clearCloseTimer();
-      this.setState({
-        internalCloseRequested: false,
-        closeState: "pristine",
-        closeError: null,
-      });
+      this.setState({ internalCloseRequested: false });
     }
   }
 
   protected async onCleanup(): Promise<void> {
-    this.closeRequest++;
     this.clearCloseTimer();
   }
 
@@ -119,44 +100,30 @@ export class FullScreenOverlayLogic extends Logic<
 
     this.setState({ internalCloseRequested: true });
     this.clearCloseTimer();
-    const closeRequest = ++this.closeRequest;
-    this.closeTimer = window.setTimeout(() => {
-      void this.finalizeClose(closeRequest);
-    }, this.currentInputs.exitDurationMs ?? 180);
+    this.closeTimer = window.setTimeout(
+      this.finishClose,
+      this.currentInputs.exitDurationMs ?? 180,
+    );
   };
 
-  private async finalizeClose(closeRequest: number): Promise<void> {
-    this.clearCloseTimer();
-    this.setState({ closeState: "running", closeError: null });
-
+  /** A failed close leaves the overlay open, so that the user can try again. */
+  private finishClose = (): void => {
+    this.closeTimer = null;
     try {
-      if (this.currentInputs.onClose) {
-        await this.currentInputs.onClose();
-      } else {
-        this.deps.globalLogic.hideFullScreenOverlay();
-      }
-      if (closeRequest === this.closeRequest) {
-        this.setState({ closeState: "success" });
-      }
+      this.deps.globalLogic.hideFullScreenOverlay();
     } catch (error) {
-      if (closeRequest === this.closeRequest) {
-        this.setState({
-          closeState: "error",
-          closeError: error instanceof Error ? error.message : String(error),
-        });
-      }
-      throw error;
-    } finally {
-      if (!this.signal.aborted && closeRequest === this.closeRequest) {
-        this.closeTimer = window.setTimeout(() => {
-          this.closeTimer = null;
-          if (closeRequest === this.closeRequest) {
-            this.setState({ internalCloseRequested: false });
-          }
-        }, 0);
-      }
+      this.deps.bgModules.errorHandling.events.emitDetached({
+        type: "captureError",
+        error,
+        options: { context: "full-screen-overlay:close", errorClass: "yellow" },
+      });
     }
-  }
+    if (this.signal.aborted) return;
+    this.closeTimer = window.setTimeout(() => {
+      this.closeTimer = null;
+      this.setState({ internalCloseRequested: false });
+    }, 0);
+  };
 
   private clearCloseTimer(): void {
     if (this.closeTimer == null) {
