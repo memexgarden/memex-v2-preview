@@ -37,6 +37,13 @@ export type ReadRouteResolution =
       kind: "ask";
       threadContentEntityId: string;
     };
+/**
+ * The reads that a plain page needs run a second time after a failure. A
+ * short failure then does not stop the page, only a lasting one does.
+ */
+const readWithRetry = <A>(read: (signal: AbortSignal) => Promise<A>) =>
+  cacheRead(read).pipe(Effect.retry({ times: 1 }));
+
 function resolveReaderRouteContentId(params: {
   pageInteractions: OptionsContextType["bgModules"]["pageInteractions"];
   search: OptionsContextType["bgModules"]["search"];
@@ -53,7 +60,7 @@ function resolveReaderRouteContentId(params: {
   return Effect.gen(function* () {
     const routeId = params.target.contentId;
     if (!params.target.inviteToken && !params.target.sharedResourceId) {
-      const ownedContentId = yield* cacheRead(() =>
+      const ownedContentId = yield* readWithRetry(() =>
         params.pageInteractions.getCurrentUserContentIdForLibraryEntryId({
           libraryEntryId: routeId,
         }),
@@ -61,7 +68,7 @@ function resolveReaderRouteContentId(params: {
       if (ownedContentId) {
         return { contentId: ownedContentId };
       }
-      const [ownedEntity] = yield* cacheRead((signal) =>
+      const [ownedEntity] = yield* readWithRetry((signal) =>
         params.pageInteractions.getContentEntities(
           { contentIds: [routeId] },
           { signal },
@@ -135,7 +142,7 @@ export function resolveReadRouteTarget(params: {
       };
     }
     const contentId = resolvedRoute.contentId;
-    let [entity] = yield* cacheRead((signal) =>
+    let [entity] = yield* readWithRetry((signal) =>
       params.pageInteractions.getContentEntities(
         {
           contentIds: [contentId],

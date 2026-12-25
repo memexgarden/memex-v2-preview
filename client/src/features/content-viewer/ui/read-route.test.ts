@@ -183,14 +183,12 @@ it.each([
   "reports a failed read of a $link link and opens its page after a retry",
   async ({ link, failing, mode }) => {
     const app = await setupReader();
-    const { page, open, holdNext, capturedErrors } = app;
+    const { page, open, failRequests, capturedErrors } = app;
     const targetContentId = await (link === "chat"
       ? app.seedChat()
       : app.findNoteEntry());
-    const read = holdNext(failing);
+    const reconnect = failRequests(failing);
     const { logic } = await open({ targetContentId });
-    await read.reached;
-    read.fail(new Error("offline"));
     await expect.poll(() => capturedErrors).toHaveLength(1);
     await settle();
     expect(capturedErrors).toHaveLength(1);
@@ -200,6 +198,7 @@ it.each([
       isRetrying: false,
     });
 
+    reconnect();
     logic.retry();
     await expect.poll(() => logic.state.resolution).not.toBeNull();
     expect(logic.state).toMatchObject({
@@ -211,14 +210,32 @@ it.each([
   30_000,
 );
 
+it.each([OWN_ENTRY, "get_content_entities"])(
+  "opens a page after one short failure (%s)",
+  async (failing) => {
+    const { page, open, holdNext, capturedErrors } = await setupReader();
+    const read = holdNext(failing);
+    const { logic } = await open();
+    await read.reached;
+    read.fail(new Error("offline"));
+    await expect.poll(() => logic.state.resolution).not.toBeNull();
+    expect(logic.state).toMatchObject({
+      hasFailed: false,
+      resolution: { kind: "reader", contentId: page },
+    });
+    expect(capturedErrors).toEqual([]);
+  },
+  30_000,
+);
+
 it("keeps the failure on the page while a retry runs and after it fails", async () => {
-  const { page, open, holdNext, paths, capturedErrors } = await setupReader();
-  const first = holdNext(OWN_ENTRY);
+  const { page, open, holdNext, failRequests, paths, capturedErrors } =
+    await setupReader();
+  const reconnect = failRequests(OWN_ENTRY);
   const { logic } = await open();
-  await first.reached;
-  first.fail(new Error("offline"));
   await expect.poll(() => logic.state.hasFailed).toBe(true);
 
+  reconnect();
   const second = holdNext(OWN_ENTRY);
   logic.retry();
   await second.reached;
@@ -227,10 +244,12 @@ it("keeps the failure on the page while a retry runs and after it fails", async 
   logic.retry();
   await settle();
   expect(paths.slice(started)).toEqual([]);
+  const reconnectAgain = failRequests(OWN_ENTRY);
   second.fail(new Error("offline"));
   await expect.poll(() => capturedErrors).toHaveLength(2);
   expect(logic.state).toMatchObject({ hasFailed: true, isRetrying: false });
 
+  reconnectAgain();
   logic.retry();
   await expect.poll(() => logic.state.resolution).not.toBeNull();
   expect(logic.state).toMatchObject({
