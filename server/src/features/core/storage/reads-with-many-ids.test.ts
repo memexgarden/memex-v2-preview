@@ -21,7 +21,7 @@ async function setup() {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
   pointBackendCodeAtNamespace(backend);
-  const user = await backend.createUser({ initialize: false });
+  const user = await backend.createUser();
   const { storage } = setupDatabaseDeps({
     services: createTestBackendServices(),
   });
@@ -148,7 +148,7 @@ test("reads the content, notes and selectors of a large page", async () => {
 
 test("reads many views, tags, connected clients and people", async () => {
   const { addContent, backend, insert, storage, user } = await setup();
-  const guest = await backend.createUser({ initialize: false });
+  const guest = await backend.createUser();
   const viewIds = await insert(
     `with claims as materialized (
        select set_config('request.jwt.claims', '{"role":"service_role"}', true)
