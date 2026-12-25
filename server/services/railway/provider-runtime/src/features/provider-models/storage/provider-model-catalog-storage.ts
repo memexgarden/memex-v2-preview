@@ -51,25 +51,21 @@ export class ProviderModelCatalogStorage {
     });
   }
 
-  /** The backend uses the same two conditions before it fills the catalogs. */
+  /**
+   * Whether the list has a model that a chat can use. The rows of a local seed
+   * do not say which models support tools, so they do not count.
+   */
   isFilled(): Effect.Effect<boolean, unknown> {
     return attempt(async (signal) => {
-      const [capabilities, models] = await Promise.all([
-        this.deps.db
-          .from("ai_model_capability_catalogs")
-          .select("source")
-          .eq("source", "ai_iq")
-          .abortSignal(signal),
-        this.deps.db
-          .from("openrouter_models")
-          .select("id")
-          .eq("is_available", true)
-          .limit(1)
-          .abortSignal(signal),
-      ]);
-      const error = capabilities.error ?? models.error;
+      const { data, error } = await this.deps.db
+        .from("openrouter_models")
+        .select("id")
+        .eq("is_available", true)
+        .eq("supports_tools", true)
+        .limit(1)
+        .abortSignal(signal);
       if (error) throw new Error(error.message);
-      return Boolean(capabilities.data?.length && models.data?.length);
+      return data.length > 0;
     });
   }
 

@@ -171,7 +171,6 @@ afterEach(async () => {
   held = undefined;
   sent = [];
   await database.query("delete from public.openrouter_models");
-  await database.query("delete from public.ai_model_capability_catalogs");
 });
 
 afterAll(async () => {
@@ -238,14 +237,11 @@ async function connectOpenRouter() {
   return { ...stored, connectionId: id, startChat };
 }
 
-/** What the backend stores when it fills the shared lists. */
-async function fillSharedCatalogs(modelId: string) {
+/** What the backend stores when it fills the shared model list. */
+async function fillModelList(modelId: string, supportsTools = true) {
   await database.query(
-    "insert into public.ai_model_capability_catalogs (source, catalog, refreshed_at) values ('ai_iq', '{}', now())",
-  );
-  await database.query(
-    "insert into public.openrouter_models (id, provider, name, supports_tools) values ($1, 'test', 'Test', true)",
-    [modelId],
+    "insert into public.openrouter_models (id, provider, name, supports_tools) values ($1, 'test', 'Test', $2)",
+    [modelId, supportsTools],
   );
 }
 const modelReads = () =>
@@ -270,7 +266,7 @@ it("starts the first chat when the shared model list is filled a moment later", 
   const { userId, startChat } = await connectOpenRouter();
   const { answer } = startChat();
   await eventually(modelReads).toBeGreaterThan(2);
-  await fillSharedCatalogs(AGENT_CHAT_DEFAULT_MODEL_ID);
+  await fillModelList(AGENT_CHAT_DEFAULT_MODEL_ID);
 
   expect((await answer).status).toBeLessThan(300);
   expect(
@@ -284,9 +280,11 @@ it("starts the first chat when the shared model list is filled a moment later", 
 it("waits for the shared model list when a chat asks for its model first", async () => {
   const { userId, connectionId } = await connectOpenRouter();
   const path = `/preferences/chat/selection?connectionId=${connectionId}`;
+  // A local seed fills the list with models that no chat can use.
+  await fillModelList("test/seeded-model", false);
   const { answer } = call(userId, "GET", path);
   await eventually(modelReads).toBeGreaterThan(2);
-  await fillSharedCatalogs(AGENT_CHAT_DEFAULT_MODEL_ID);
+  await fillModelList(AGENT_CHAT_DEFAULT_MODEL_ID);
 
   expect(await answer).toMatchObject({
     status: 200,
@@ -314,12 +312,13 @@ it("asks to try again when the shared model list stays empty", async () => {
 
 it("refuses a chat at once when the filled list has no default model", async () => {
   const { startChat } = await connectOpenRouter();
-  await fillSharedCatalogs("test/other-model");
+  await fillModelList("test/other-model");
   expect(await startChat().answer).toMatchObject({
     status: 400,
     body: { error: expect.stringContaining("default OpenRouter model") },
   });
-  expect(modelReads()).toBeLessThanOrEqual(3);
+  // The first read, the check of the list, and one read after the check.
+  expect(modelReads()).toBe(3);
 });
 
 it("stops the wait for the shared model list when the client leaves", async () => {
@@ -329,7 +328,7 @@ it("stops the wait for the shared model list when the client leaves", async () =
   client.leave();
   await delay(200);
   const reads = modelReads();
-  await fillSharedCatalogs(AGENT_CHAT_DEFAULT_MODEL_ID);
+  await fillModelList(AGENT_CHAT_DEFAULT_MODEL_ID);
   await delay(1_500);
 
   expect(modelReads()).toBe(reads);
