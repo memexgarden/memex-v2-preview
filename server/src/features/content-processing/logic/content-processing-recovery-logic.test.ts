@@ -89,22 +89,7 @@ function setUp(
               )
               .map(({ id, updated_at }) => ({ id, updated_at })),
           ),
-        listOldRequests: (query: {
-          updatedBefore: string;
-          excludedSources: string[];
-          limit: number;
-        }) =>
-          Effect.sync(() =>
-            [...byId.values()]
-              .filter(
-                (row) =>
-                  row.overall_status === "running" &&
-                  row.updated_at < query.updatedBefore &&
-                  !query.excludedSources.includes(row.source),
-              )
-              .slice(0, query.limit)
-              .map(({ id }) => id),
-          ),
+        listOldRequests: () => Effect.succeed([]),
         loadRequest: async (id: string) => ({ ...byId.get(id)! }),
         updateRequestIfUnchanged: async (input: {
           requestId: string;
@@ -125,7 +110,7 @@ function setUp(
       },
     },
     services: {
-      logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      logger: { info: vi.fn(), error: vi.fn() },
       backendSentry: {
         captureException: (error: unknown) => reported.push(error),
       },
@@ -152,9 +137,6 @@ function setUp(
         if (stage !== "auto_tagging")
           byId.get(row.id)!.overall_status = "failed";
       }),
-    isWaitingForPdf: () => Effect.succeed(false),
-    isReplaced: () => Effect.succeed(false),
-    recordFailure: () => Effect.void,
     embedPendingEntity: ({ entityId }: { entityId: string }) =>
       Effect.sync(() => embedded.push(entityId)),
   } as unknown as ContentProcessingRecoveryDeps;
@@ -210,31 +192,6 @@ describe("the recovery of interrupted saves", () => {
 
     expect(resumed).toEqual([]);
     expect(failed).toEqual([]);
-  });
-
-  test("ends a request that did not change for 24 hours and never starts it", async () => {
-    const { recover, resumed, failed, rows } = setUp([
-      save("old", {
-        indexing_status: "running",
-        updated_at: ago(24 * HOUR + 1),
-      }),
-      save("recent", {
-        indexing_status: "running",
-        updated_at: ago(24 * HOUR - 1000),
-      }),
-    ]);
-
-    await expect(recover()).resolves.toMatchObject({
-      endedRequestCount: 1,
-      resumedRequestCount: 1,
-    });
-
-    expect(resumed).toEqual(["recent:indexing"]);
-    expect(failed).toEqual([]);
-    expect(rows.get("old")).toMatchObject({
-      overall_status: "failed",
-      indexing_status: "failed",
-    });
   });
 
   test("gives a save that only starts the time to mark its request", async () => {

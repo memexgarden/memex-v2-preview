@@ -85,7 +85,10 @@ test("an old save ends as failed and shows among the failed links", async () => 
   const { addRequest, backend, read, recover, user } = await setUp();
   const id = await addRequest({ updated_at: hoursAgo(25) });
 
-  expect(await recover()).toMatchObject({ endedRequestCount: 1 });
+  expect(await recover()).toMatchObject({
+    endedRequestCount: 1,
+    resumedRequestCount: 0,
+  });
 
   expect(await read(id)).toMatchObject({
     overall_status: "failed",
@@ -330,4 +333,20 @@ test("a start takes a limited number of old saves, the oldest first", async () =
       }),
     ),
   ).resolves.toEqual([oldest]);
+});
+
+test("only a save that changed in the last 24 hours is resumed", async () => {
+  const { addRequest, storage } = await setUp();
+  const running = { overall_status: "running", fetch_status: "running" };
+  await addRequest({ ...running, updated_at: hoursAgo(24.1) });
+  const recent = await addRequest({ ...running, updated_at: hoursAgo(23.9) });
+
+  const rows = await Effect.runPromise(
+    storage.contentProcessing.listInterruptedRequests({
+      updatedSince: hoursAgo(24),
+      excludedSources: [],
+    }),
+  );
+
+  expect(rows.map(({ id }) => id)).toEqual([recent]);
 });
