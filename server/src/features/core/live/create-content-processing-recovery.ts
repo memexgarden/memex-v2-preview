@@ -4,6 +4,7 @@ import { ContentProcessingRecoveryLogic } from "~/features/content-processing/lo
 import type { ContentProcessingRequestRow } from "~/features/content-processing/storage/types";
 import type { ContentProcessingStage } from "~/features/content-processing/types";
 import {
+  countStageAttempt,
   markContentProcessingStageFailed,
   markContentProcessingStageFailedAndContinue,
 } from "~/features/content-processing/utils/processing-requests";
@@ -166,11 +167,11 @@ function resumeSaveIndexing(params: {
       isObjectRecord(request.result_payload) &&
       request.result_payload.indexingCheckpoint
     ) {
-      yield* attempt(() =>
-        deps.storage.contentProcessing.updateRequest(request.id, {
-          indexing_attempts: request.indexing_attempts + 1,
-        }),
-      );
+      yield* countStageAttempt({
+        deps,
+        requestId: request.id,
+        stage: "indexing",
+      });
     }
     const resumed = yield* resumeContentIndexingEffect({
       deps,
