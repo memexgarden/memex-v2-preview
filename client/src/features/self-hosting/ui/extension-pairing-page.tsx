@@ -8,13 +8,14 @@ import { useUIContext } from "@/features/core/live/ui/context-provider";
 export function ExtensionPairingPage(props: {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
 }) {
-  const { services, bgModules } = useUIContext();
+  const { services, bgModules, globalLogic } = useUIContext();
   const { logic, state } = useLogic({
     LogicClass: ExtensionPairingPageLogic,
     deps: {
       auth: props.auth,
       extensionPairing: services.extensionPairing,
-      errorHandling: bgModules.errorHandling,
+      bgModules,
+      globalLogic,
     },
   });
   const isConnecting = state.connectState === "running";
