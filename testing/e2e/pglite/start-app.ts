@@ -1,7 +1,9 @@
 import { App, setExperimental } from "@supabase/lite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import dns from "node:dns/promises";
 import { createServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import { fileURLToPath } from "node:url";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/runtime/config.ts";
@@ -70,6 +72,11 @@ const isIndexWrite = ({ pathname }: URL) =>
   /^\/collections\/\w+\/points(\/(payload|delete|vectors|vectors\/delete))?$/.test(
     pathname,
   );
+// The check of an outside address must not depend on a real name server.
+dns.lookup = (async () => [
+  { address: "93.184.216.34", family: 4 },
+]) as unknown as typeof dns.lookup;
+syncBuiltinESMExports();
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.origin !== origin) {
