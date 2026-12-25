@@ -224,7 +224,7 @@ describe("the processing after a save", () => {
     ).toMatchObject([{ requestId: "active-1", stage: "enrichment" }]);
 
     finishEnrichment();
-    await settle();
+    await backend.backgroundWork();
 
     expect(tagging()).toHaveLength(1);
     expect(JSON.stringify(tagging()[0])).toContain(TEST_REQUEST_ID);
@@ -348,6 +348,7 @@ describe("the processing after a save", () => {
     });
 
     const { entity } = await save(backend, { data: pdf });
+    await backend.backgroundWork();
 
     expect(entity).toMatchObject({ contentEntityId: pageId, page_count: 12 });
     expect(
@@ -389,6 +390,8 @@ describe("the processing after a save", () => {
 
     await save(tagged, { data: page });
     await save(untagged, { data: page });
+    await tagged.backgroundWork();
+    await untagged.backgroundWork();
 
     expect(tagged.inputsOf("invokeRegisteredFunction")).toEqual([
       [
@@ -444,6 +447,7 @@ describe("a save with a video to transcribe", () => {
     expect(backend.inputsOf(SCHEDULE_INDEX)).toEqual([]);
 
     await afterEnrichment();
+    await backend.backgroundWork();
 
     expect(
       backend.inputsOf("services.mediaTranscriptionRunner.trigger"),
@@ -510,9 +514,7 @@ describe("a save with a video to transcribe", () => {
     const backend = createTestSaveContentBackend({
       respond: {
         ...queuedTranscription,
-        "services.mediaTranscriptionRunner.trigger": async () => {
-          throw failure;
-        },
+        "services.mediaTranscriptionRunner.trigger": () => Effect.fail(failure),
         "workflow.contentProcessing.loadContentProcessingRequest": async ({
           requestId,
         }) => ({

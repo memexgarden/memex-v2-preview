@@ -217,6 +217,7 @@ function startPageTools(
           if (cleanupPromise) return;
           detachBridge = options.pageHelperHost.attachPageTools({
             globalLogic,
+            pageHost: mount.host,
           });
         }),
       ),

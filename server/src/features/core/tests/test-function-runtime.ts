@@ -25,6 +25,7 @@ export async function startTestFunctionRuntime(
   const env = {
     [backgroundWorkerServiceAuth.envVar]: workerToken,
     MEMEX_API_URL: stack.apiUrl,
+    MEMEX_DIRECT_DATABASE_URL: stack.databaseUrl,
     MEMEX_SERVICE_ROLE_KEY: stack.serviceRoleKey,
     MEMEX_AUTH_KEY: stack.serviceRoleKey,
     MEMEX_STORAGE_KEY: stack.serviceRoleKey,

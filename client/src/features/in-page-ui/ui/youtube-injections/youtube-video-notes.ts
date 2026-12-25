@@ -12,7 +12,7 @@ import {
 import { hasConnectedAIProvider } from "@/features/ai-runtime/types";
 import { getApiUrl } from "@/features/core/utils/api-url";
 import type { VideoPlayer } from "@/features/video/types";
-import { reportYoutubeError } from "./youtube-error-report";
+import { reportYoutubeError, showNoYoutubeVideo } from "./youtube-error-report";
 import type { YoutubeInjectionPage } from "./youtube-injection-page";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";
 import type { YoutubeVideoCache } from "./youtube-video-cache";
@@ -70,7 +70,7 @@ function openOnboardingDemoSummary(
 function runVideoAction(
   ctx: VideoNoteContext,
   action: Effect.Effect<void, unknown>,
-  report: { context: string; message: (error: unknown) => string },
+  report: { context: string; message: string },
 ): Promise<void> {
   return runBoundaryEffect(
     action.pipe(
@@ -80,7 +80,7 @@ function runVideoAction(
           reportYoutubeError(ctx, {
             error,
             context: report.context,
-            message: report.message(error),
+            message: report.message,
           });
         }),
       ),
@@ -126,7 +126,7 @@ export function summarizeYoutubeVideo(
 ): Promise<void> {
   return runVideoAction(ctx, summarizeYoutubeVideoEffect(ctx, options), {
     context: "youtube-summarize-video",
-    message: () => "Could not open the video summary. Please try again.",
+    message: "Could not open the video summary. Try again.",
   });
 }
 
@@ -159,7 +159,10 @@ function summarizeYoutubeVideoEffect(
 
     const videoMetadata = ctx.videoCache.getVideoMetadata();
     const videoId = videoMetadata?.videoId;
-    if (!videoId) return;
+    if (!videoId) {
+      showNoYoutubeVideo(ctx);
+      return;
+    }
 
     const settings = ctx.deps.globalLogic.plugins.settings.state.settings;
     if (
@@ -225,9 +228,7 @@ export function addYoutubeNoteFromRange(
 ): Promise<void> {
   return runVideoAction(ctx, addYoutubeNoteFromRangeEffect(ctx, options), {
     context: "youtube-add-note",
-    message: (error) =>
-      "Failed to add video timestamp: " +
-      (error instanceof Error ? error.message : String(error)),
+    message: "Could not add the video timestamp. Try again.",
   });
 }
 
@@ -238,6 +239,11 @@ function addYoutubeNoteFromRangeEffect(
   return Effect.gen(function* () {
     const signal = ctx.getSignal();
     if (ctx.shouldBlockEmbedNote()) {
+      return;
+    }
+    const videoId = ctx.videoCache.getVideoMetadata()?.videoId;
+    if (!videoId) {
+      showNoYoutubeVideo(ctx);
       return;
     }
 
@@ -280,10 +286,6 @@ function addYoutubeNoteFromRangeEffect(
         new Error("Failed to resolve video timestamp for selector"),
       );
     }
-
-    const videoMetadata = ctx.videoCache.getVideoMetadata();
-    let videoId = videoMetadata?.videoId;
-    if (!videoId) return;
 
     const videoEntity = ctx.videoCache.cacheVideoLocally(videoId);
     const contentId = videoEntity.id;

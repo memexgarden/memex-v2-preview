@@ -1,5 +1,9 @@
 import { Effect } from "effect";
-import type { SettingsOperationContext } from "./settings-operation-context";
+import {
+  reportActionFailure,
+  request,
+  type SettingsOperationContext,
+} from "./settings-operation-context";
 import type { ProcessedUserAvatarImage } from "@/features/user-profile/types";
 import {
   getMemexUserAvatarUrl,
@@ -116,19 +120,32 @@ function uploadProfileImageEffect(
         catch: (error) => error,
       });
       if (userId) {
-        yield* Effect.tryPromise({
-          try: () =>
-            ctx.deps.bgModules.imageSupport.invalidateImage(
-              kind.getUrl(userId, ctx.deps.services.runtimeConfig),
-            ),
-          catch: (error) => error,
-        });
+        yield* resetCachedProfileImage(ctx, { getUrl: kind.getUrl, userId });
       }
       ctx.setState({
         [kind.refreshKey]: ctx.getState()[kind.refreshKey] + 1,
       });
       showSavedMessage(ctx);
     }),
+  );
+}
+
+/** The image is saved by then, so a failed reset is only reported. */
+export function resetCachedProfileImage(
+  ctx: Pick<SettingsOperationContext, "deps">,
+  { getUrl, userId }: Pick<ProfileImageKind, "getUrl"> & { userId: string },
+): Effect.Effect<void> {
+  const { bgModules, services } = ctx.deps;
+  return request(() =>
+    bgModules.imageSupport.invalidateImage(
+      getUrl(userId, services.runtimeConfig),
+    ),
+  ).pipe(
+    reportActionFailure(ctx, {
+      context: "settings-reset-cached-image",
+      userId,
+    }),
+    Effect.ignore,
   );
 }
 

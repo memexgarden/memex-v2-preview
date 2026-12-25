@@ -80,3 +80,7 @@ export async function failSettingsLoad(browser: Browser) {
     },
   };
 }
+
+/** Holds the content of the references that a chat message needs before its run. */
+export const holdReferenceContexts = (browser: Browser) =>
+  holdAnswers(browser, "**/api/v1/functions/get-agent-reference-context");

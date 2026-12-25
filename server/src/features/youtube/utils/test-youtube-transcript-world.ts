@@ -42,11 +42,16 @@ export function createYoutubeTranscriptWorld(
         bytes: "avatar",
         contentType: "image/jpeg",
       }),
-      "services.youtubeChannels.fetchChannelInfo": async () =>
-        loadYoutubeChannelAboutFixture().channelInfo,
-      "services.youtubeTranscripts.fetchVideoInfo": async () => videoInfo,
-      "services.youtubeTranscripts.fetchTranscript": async () => captions,
-      "services.youtubeTranscripts.fetchAudio": async () => ({
+      "services.youtubeChannels.fetchChannelInfo": Effect.promise(
+        async () => loadYoutubeChannelAboutFixture().channelInfo,
+      ),
+      "services.youtubeTranscripts.fetchVideoInfo": Effect.promise(
+        async () => videoInfo,
+      ),
+      "services.youtubeTranscripts.fetchTranscript": Effect.promise(
+        async () => captions,
+      ),
+      "services.youtubeTranscripts.fetchAudio": Effect.succeed({
         url: "https://audio.example/stream",
         durationSeconds: 60,
       }),

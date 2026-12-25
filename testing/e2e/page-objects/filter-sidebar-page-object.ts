@@ -7,9 +7,10 @@ import type { Locator, Screen } from "e2e";
  * Tags).
  */
 export class FilterSidebarPageObject {
-  readonly #screen: Screen;
+  readonly #screen: Pick<Screen, "getByRole" | "getByText">;
 
-  constructor(_app: WebApp, screen: Screen) {
+  /** `screen` is the whole page, or the in-page UI of the extension. */
+  constructor(_app: WebApp, screen: Pick<Screen, "getByRole" | "getByText">) {
     this.#screen = screen;
   }
 

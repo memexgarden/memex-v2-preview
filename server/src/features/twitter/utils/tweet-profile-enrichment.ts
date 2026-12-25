@@ -38,29 +38,29 @@ function resolveTwitterAvatarFallbackSourceUrl(params: {
   authorHandle: string;
   provider?: SaveContentProvider;
 }): Effect.Effect<string | undefined> {
-  return attempt(() =>
-    params.deps.twitterWorkflow.getTwitterProfileData({
+  return params.deps.twitterWorkflow
+    .getTwitterProfileData({
       username: params.authorHandle,
       userId: params.deps.userId,
       provider: params.provider,
-    }),
-  ).pipe(
-    Effect.map((profile) => {
-      const avatar = profile.media.find(
-        (entry): entry is AvatarMediaEntry => entry.type === "avatar",
-      );
-      return avatar?.original_url?.trim() ? avatar.original_url : undefined;
-    }),
-    Effect.catch((error) =>
-      Effect.sync(() => {
-        params.deps.services.logger.error(
-          "Failed to fetch Twitter profile avatar",
-          { authorHandle: params.authorHandle, error },
+    })
+    .pipe(
+      Effect.map((profile) => {
+        const avatar = profile.media.find(
+          (entry): entry is AvatarMediaEntry => entry.type === "avatar",
         );
-        return undefined;
+        return avatar?.original_url?.trim() ? avatar.original_url : undefined;
       }),
-    ),
-  );
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          params.deps.services.logger.error(
+            "Failed to fetch Twitter profile avatar",
+            { authorHandle: params.authorHandle, error },
+          );
+          return undefined;
+        }),
+      ),
+    );
 }
 
 /** Whether the author got a new avatar. A tweet without it is complete. */

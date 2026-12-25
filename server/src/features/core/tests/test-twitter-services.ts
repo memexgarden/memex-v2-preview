@@ -1,8 +1,12 @@
 import { Effect } from "effect";
-import type { TwitterServiceInterface } from "../../twitter/types";
+import type {
+  TwitterAuthenticatedUserProfile,
+  TwitterServiceInterface,
+} from "../../twitter/types";
 import { parseTwitterProfilePayload } from "../../twitter/utils/parse-twitter-profile-payload";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
 import type { TwitterBotServiceInterface } from "../../twitter-bot/services/types";
+import { attempt } from "../utils/attempt";
 import {
   ONE_PIXEL_GIF_DATA_URL,
   ONE_PIXEL_PNG_BYTES,
@@ -10,20 +14,25 @@ import {
 
 const DEFAULT_TWEET_CREATED_AT = "Mon Sep 24 03:35:21 +0000 2012";
 
-export type TestTwitterServiceOptions = {
+type TwitterAnswer<Name extends keyof TwitterServiceInterface> = Effect.Success<
+  ReturnType<TwitterServiceInterface[Name]>
+>;
+
+/** The tests answer with a Promise. The Service gives it as an Effect. */
+type PromiseAnswers = {
+  [Name in keyof TwitterServiceInterface]: (
+    ...input: Parameters<TwitterServiceInterface[Name]>
+  ) => Promise<TwitterAnswer<Name>>;
+};
+
+export type TestTwitterServiceOptions = Partial<
+  Omit<PromiseAnswers, "fetchTweet" | "fetchRemoteImageAsset">
+> & {
   tweetsById?: Record<string, unknown>;
   profilesByUsername?: Record<string, unknown>;
-  authenticatedUserProfile?: Awaited<
-    ReturnType<TwitterServiceInterface["fetchAuthenticatedUserProfile"]>
-  >;
+  authenticatedUserProfile?: TwitterAnswer<"fetchAuthenticatedUserProfile">;
   strictUnexpectedCalls?: boolean;
   fetchTweet?: (tweetId: string) => Promise<unknown>;
-  fetchBroadcast?: TwitterServiceInterface["fetchBroadcast"];
-  fetchUserProfileByUsername?: (username: string) => Promise<unknown>;
-  resolveTcoUrl?: TwitterServiceInterface["resolveTcoUrl"];
-  fetchPublicXUserProfileByUsername?: TwitterServiceInterface["fetchPublicXUserProfileByUsername"];
-  fetchPublicXUserProfileByUserId?: TwitterServiceInterface["fetchPublicXUserProfileByUserId"];
-  fetchAuthenticatedUserProfile?: TwitterServiceInterface["fetchAuthenticatedUserProfile"];
 };
 
 export type TestTwitterBotServiceOptions = {
@@ -117,19 +126,22 @@ export class TestTwitterService implements TwitterServiceInterface {
     this.tweetsById.set(params.tweetId, params.payload);
   }
 
-  async fetchBroadcast(
-    broadcastId: string,
-  ): ReturnType<TwitterServiceInterface["fetchBroadcast"]> {
-    if (this.options.fetchBroadcast) {
-      return this.options.fetchBroadcast(broadcastId);
-    }
-
-    throw new Error(
-      `Unexpected TestTwitterService.fetchBroadcast call for broadcastId "${broadcastId}"`,
-    );
+  fetchBroadcast(broadcastId: string) {
+    return attempt(async () => {
+      if (this.options.fetchBroadcast) {
+        return this.options.fetchBroadcast(broadcastId);
+      }
+      throw new Error(
+        `Unexpected TestTwitterService.fetchBroadcast call for broadcastId "${broadcastId}"`,
+      );
+    });
   }
 
-  async fetchTweet(tweetId: string): Promise<unknown> {
+  fetchTweet(tweetId: string) {
+    return attempt(() => this.readTweet(tweetId));
+  }
+
+  private async readTweet(tweetId: string): Promise<unknown> {
     if (this.options.fetchTweet) {
       return this.options.fetchTweet(tweetId);
     }
@@ -151,51 +163,31 @@ export class TestTwitterService implements TwitterServiceInterface {
     this.profilesByUsername.set(params.username, params.payload);
   }
 
-  async fetchUserProfileByUsername(username: string): Promise<unknown> {
-    if (this.options.fetchUserProfileByUsername) {
-      return this.options.fetchUserProfileByUsername(username);
-    }
-
-    return (
-      this.profilesByUsername.get(username) ??
-      buildDefaultTwitterProfilePayload(username)
-    );
-  }
-
-  async fetchRemoteImageAsset(
-    _sourceUrl: string,
-  ): Promise<
-    Awaited<ReturnType<TwitterServiceInterface["fetchRemoteImageAsset"]>>
-  > {
-    return {
+  fetchRemoteImageAsset(_sourceUrl: string) {
+    return Effect.succeed({
       bytes: ONE_PIXEL_PNG_BYTES,
       contentType: "image/png",
-    };
+    });
   }
 
-  async resolveTcoUrl(
-    url: string,
-  ): ReturnType<TwitterServiceInterface["resolveTcoUrl"]> {
-    if (this.options.resolveTcoUrl) {
-      return this.options.resolveTcoUrl(url);
-    }
-
-    return url;
+  resolveTcoUrl(url: string) {
+    return attempt(async () => this.options.resolveTcoUrl?.(url) ?? url);
   }
 
-  async fetchPublicXUserProfileByUsername(
+  fetchPublicXUserProfileByUsername(username: string) {
+    return attempt(() => this.readPublicProfile(username));
+  }
+
+  private async readPublicProfile(
     username: string,
-  ): ReturnType<TwitterServiceInterface["fetchPublicXUserProfileByUsername"]> {
+  ): Promise<TwitterAuthenticatedUserProfile> {
     if (this.options.fetchPublicXUserProfileByUsername) {
       return this.options.fetchPublicXUserProfileByUsername(username);
     }
 
-    if (
-      this.profilesByUsername.has(username) ||
-      this.options.fetchUserProfileByUsername
-    ) {
+    if (this.profilesByUsername.has(username)) {
       const profile = parseTwitterProfilePayload(
-        await this.fetchUserProfileByUsername(username),
+        this.profilesByUsername.get(username),
       );
       return {
         id: profile.author_id,
@@ -221,42 +213,31 @@ export class TestTwitterService implements TwitterServiceInterface {
     };
   }
 
-  async fetchPublicXUserProfileByUserId(
-    userId: string,
-  ): ReturnType<TwitterServiceInterface["fetchPublicXUserProfileByUserId"]> {
-    if (this.options.fetchPublicXUserProfileByUserId) {
-      return this.options.fetchPublicXUserProfileByUserId(userId);
-    }
-
-    return {
-      id: userId,
-      name: `X User ${userId}`,
-      username: `x_user_${userId}`,
-      description: null,
-      profileImageUrl: null,
-    };
+  fetchPublicXUserProfileByUserId(userId: string) {
+    return attempt(
+      async () =>
+        this.options.fetchPublicXUserProfileByUserId?.(userId) ?? {
+          id: userId,
+          name: `X User ${userId}`,
+          username: `x_user_${userId}`,
+          description: null,
+          profileImageUrl: null,
+        },
+    );
   }
 
-  async fetchAuthenticatedUserProfile(
-    params: Parameters<
-      TwitterServiceInterface["fetchAuthenticatedUserProfile"]
-    >[0],
-  ): ReturnType<TwitterServiceInterface["fetchAuthenticatedUserProfile"]> {
-    if (this.options.fetchAuthenticatedUserProfile) {
-      return this.options.fetchAuthenticatedUserProfile(params);
-    }
-
-    if (this.options.authenticatedUserProfile) {
-      return this.options.authenticatedUserProfile;
-    }
-
-    return {
-      id: "test-twitter-user",
-      name: "Test Twitter User",
-      username: "test_user",
-      description: "Test Twitter bio",
-      profileImageUrl: "https://x.example/test-avatar.jpg",
-    };
+  fetchAuthenticatedUserProfile(params: { accessToken: string }) {
+    return attempt(
+      async () =>
+        this.options.fetchAuthenticatedUserProfile?.(params) ??
+        this.options.authenticatedUserProfile ?? {
+          id: "test-twitter-user",
+          name: "Test Twitter User",
+          username: "test_user",
+          description: "Test Twitter bio",
+          profileImageUrl: "https://x.example/test-avatar.jpg",
+        },
+    );
   }
 }
 

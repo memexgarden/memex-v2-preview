@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { createTestWorkOwnership } from "../../core/tests/test-work-ownership";
 import { attempt } from "../../core/utils/attempt";
 
 /** An input value whose fields a test reads by name. */
@@ -51,9 +52,8 @@ const defaultResponses: Record<string, Responder> = {
   "storage.pageInteractions.upsertContentEntity": nothing,
   "storage.pageInteractions.upsertContentEntityRelationship": nothing,
   "services.backendSentry.captureException": () => undefined,
-  "services.edgeRuntime.getWaitUntil": () => undefined,
   "services.logger.error": () => undefined,
-  "services.mediaTranscriptionRunner.trigger": nothing,
+  "services.mediaTranscriptionRunner.trigger": () => Effect.void,
   "workflow.contentProcessing.createContentProcessingRequest": async () => ({
     id: TEST_REQUEST_ID,
     retried: false,
@@ -106,6 +106,12 @@ const EFFECT_OPERATIONS = [
   "social.getFacebookPostData",
   "social.getInstagram",
   "social.getLinkedIn",
+  "social.getRumble",
+  "social.getTweet",
+  "social.getTwitter",
+  "tiktok.",
+  "youtube.",
+  "services.reddit.",
   "services.pageInteractions.",
   "workflow.enrichment.",
   "workflow.mediaTranscriptionQueue.",
@@ -155,7 +161,14 @@ export function createTestSaveContentBackend({
   respond?: Record<string, Responder>;
 } = {}) {
   const calls: RecordedCall[] = [];
-  const responses = { ...defaultResponses, ...respond };
+  const background: Promise<unknown>[] = [];
+  const responses: Record<string, Responder> = {
+    ...defaultResponses,
+    "services.edgeRuntime.getWaitUntil": () => (work: Promise<unknown>) => {
+      background.push(work);
+    },
+    ...respond,
+  };
 
   const invoke = (name: string, args: unknown[]) => {
     const response = responses[name];
@@ -181,6 +194,7 @@ export function createTestSaveContentBackend({
       apply: (_target, _receiver, args) => invoke(path, args),
     });
 
+  const workOwnership = createTestWorkOwnership();
   const deps = {
     storage: node("storage"),
     services: new Proxy(
@@ -188,7 +202,7 @@ export function createTestSaveContentBackend({
       {
         get: (_target, key) =>
           key === "workOwnership"
-            ? { hold: (_key: string, work: unknown) => work }
+            ? workOwnership
             : typeof key === "symbol"
               ? undefined
               : Reflect.get(node("services"), key),
@@ -209,6 +223,12 @@ export function createTestSaveContentBackend({
   return {
     deps,
     calls,
+    /** Waits for the work after the response, and for work that it starts. */
+    backgroundWork: async (): Promise<void> => {
+      for (let next = background.shift(); next; next = background.shift()) {
+        await next;
+      }
+    },
     /** The inputs of each call to the operation, in order. */
     inputsOf: (name: string): RecordedInput[] =>
       calls

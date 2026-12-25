@@ -48,8 +48,14 @@ export function runXSyncAction(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
   input: ManageXSyncInput,
 ): Promise<void> {
+  const userId = ctx.deps.globalLogic.state.user?.id;
   return ctx
-    .runSettingsWrite("xSync", () => manageXSync(ctx, input))
+    .runSettingsWrite("xSync", () =>
+      manageXSync(ctx, input).pipe(
+        reportActionFailure(ctx, { context: "settings-x-sync", userId }),
+        Effect.asVoid,
+      ),
+    )
     .catch(() => {
       // The task shows the failure in the X sync row.
     });

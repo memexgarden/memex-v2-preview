@@ -471,3 +471,24 @@ export async function storeLinkedAiAccount(
     operation: "Store a linked AI account",
   });
 }
+
+/**
+ * The first OpenRouter key of a new test backend starts a refresh of the model
+ * list. Until it ends, Ask has no default model and keeps the error on screen.
+ */
+export async function waitUntilDefaultModelIsReady(): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const rows = await serviceRows<{ id: string }>("openrouter_models", {
+      id: "eq.deepseek/deepseek-v4-flash",
+      is_available: "is.true",
+      supports_tools: "is.true",
+      select: "id",
+    });
+    if (rows.length > 0) return;
+    if (Date.now() >= deadline) {
+      throw new Error("The default chat model was not ready in time");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}

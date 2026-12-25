@@ -36,6 +36,12 @@
             "testing/e2e/scenarios/agent-chat/stop-generating.e2e.ts"
           ]
         },
+        "leave-chat-while-message-prepares": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/leave-chat-while-message-prepares.e2e.ts"
+          ]
+        },
         "send-while-an-error-message-is-open": {
           "status": "covered",
           "scenarios": [
@@ -859,6 +865,13 @@
             "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
           ]
         },
+        "tab-key-skips-the-closed-sidebar": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/closed-sidebar-keyboard.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/logout-with-open-page.e2e.ts"
+          ]
+        },
         "reorder-ribbon-actions": {
           "status": "covered",
           "scenarios": [
@@ -875,6 +888,12 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/extension/signed-in/open-highlight-from-library.e2e.ts"
+          ]
+        },
+        "messages-over-open-sidebar": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/twitter/failed-save-messages.e2e.ts"
           ]
         },
         "save-page-from-ribbon": {
@@ -2070,6 +2089,13 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/user-profile/share-display-name-gate.e2e.ts"
+          ]
+        },
+        "x-account-in-name-form": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/user-profile/x-account-in-name-form.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/share-name-form-after-account-change.e2e.ts"
           ]
         }
       }

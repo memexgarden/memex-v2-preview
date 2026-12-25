@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import {
   hydrateUserSettingsFromStorage,
@@ -274,10 +275,24 @@ it("reports a purchase restore that fails after another account signs in", async
   expect(page.failures).toEqual(["settings-restore-purchase"]);
 }, 30000);
 
-it("reports a Kindle sync that fails after another account signs in", async () => {
+it("reports a Kindle sync once that fails after another account signs in", async () => {
   const page = await openSettings();
   const bridge = Promise.withResolvers<never>();
-  page.uiCapabilities.kindleImport.forceSync = () => bridge.promise;
+  const { kindleImport } = page.uiCapabilities;
+  const { forceSync } = kindleImport;
+  kindleImport.forceSync = (params) =>
+    forceSync({
+      ...params,
+      bridgeService: {
+        ...params.bridgeService,
+        canUseDirectExtensionRuntime: () => false,
+        sendForceSyncCommand: () =>
+          Effect.tryPromise({
+            try: () => bridge.promise,
+            catch: (error) => error as Error,
+          }),
+      },
+    });
   const sync = page.logic.manualSyncKindleImport();
 
   await page.signInSecond();
@@ -285,7 +300,7 @@ it("reports a Kindle sync that fails after another account signs in", async () =
   await sync;
 
   expect(page.logic.state.kindleManualSyncError).toBeNull();
-  expect(page.failures).toEqual(["settings-earlier-account-failed"]);
+  expect(page.failures).toEqual(["kindle-import:force-sync"]);
 }, 30000);
 
 it.each<[string, (logic: SettingsLogic) => Promise<void>]>([
@@ -543,5 +558,7 @@ it("does not delete an account whose session starts before the page shows it", a
 
   expect(calls.calls).toEqual([]);
   expect(page.leftBehind).toEqual([]);
-  expect(page.logic.state.deleteAccountError).toBe("Your account changed.");
+  expect(page.logic.state.deleteAccountError).toBe(
+    "Your account changed. Check which account is signed in, then try again.",
+  );
 }, 30000);

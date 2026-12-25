@@ -37,10 +37,6 @@ import {
   XIcon,
 } from "@/features/icons/ui";
 
-/** The outline button is translucent in dark mode, so it needs a solid back. */
-const CATEGORY_ARROW_CLASS =
-  "invisible absolute top-1/2 z-10 -translate-y-1/2 rounded-lg bg-popover md:hidden";
-
 export interface SettingsShellProps {
   navGroups: SettingsNavGroup[];
   activePage: SettingsPageId;
@@ -130,12 +126,7 @@ export function SettingsShell({
                 isSearching && "max-md:hidden md:invisible",
               )}
             >
-              <div
-                className={cn(
-                  CATEGORY_ARROW_CLASS,
-                  "left-0 group-data-overflow-x-start:visible",
-                )}
-              >
+              <div className="invisible absolute top-1/2 left-0 z-10 -translate-y-1/2 rounded-lg bg-popover group-data-overflow-x-start:visible md:hidden">
                 <Button
                   aria-label="Scroll settings categories left"
                   variant="outline"
@@ -198,12 +189,7 @@ export function SettingsShell({
                   </div>
                 </ScrollAreaPrimitive.Content>
               </ScrollAreaPrimitive.Viewport>
-              <div
-                className={cn(
-                  CATEGORY_ARROW_CLASS,
-                  "right-0 group-data-overflow-x-end:visible",
-                )}
-              >
+              <div className="invisible absolute top-1/2 right-0 z-10 -translate-y-1/2 rounded-lg bg-popover group-data-overflow-x-end:visible md:hidden">
                 <Button
                   aria-label="Scroll settings categories right"
                   variant="outline"

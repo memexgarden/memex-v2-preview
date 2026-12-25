@@ -298,6 +298,9 @@ async function setupSharedBackground(options?: {
       "upload-image",
       "prepare-pdf-source-upload",
       "delete-content-entity",
+      "upload-user-avatar",
+      "upload-user-banner",
+      "sync-x-profile",
     ] as const)
       cloud.setMockResponse(name, ((
         input: never,
@@ -458,13 +461,14 @@ export async function setupSharedReadApp(
     signedOut?: boolean;
   } & Pick<
       NonNullable<Parameters<typeof setupGlobalUILogicTest>[0]>,
-      "initialInputs"
+      "initialInputs" | "rpcTransport"
     >,
 ) {
   const bg = await setupSharedBackground(options);
   const ui = await setupGlobalUILogicTest({
     initialUser: options?.signedOut ? undefined : bg.firstUser,
     initialInputs: options?.initialInputs,
+    rpcTransport: options?.rpcTransport,
     modules: bg.modules,
   });
   return { ...ui, ...bg, uiServices: ui.services };

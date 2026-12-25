@@ -24,7 +24,6 @@ import type {
   MemexSocialOperation,
 } from "@app/common/features/self-hosting/types";
 import type { RumbleServiceInterface } from "../rumble/types";
-import type { ScraperServiceInterface } from "../scrapers/types";
 import type {
   YoutubeChannelServiceInterface,
   YoutubeTranscriptServiceInterface,
@@ -34,41 +33,20 @@ export type SocialContentProviderAcquireOptions = {
   upstreamBearerToken?: string;
 };
 
-export type AcquireSocialContent = (
+/** A stop of the Effect also stops the provider request. */
+export type AcquireSocialContentEffect = (
   operation: MemexSocialOperation,
   input: Record<string, string>,
   options?: SocialContentProviderAcquireOptions,
-) => Promise<unknown>;
-
-/** A stop of the Effect also stops the provider request. */
-export type AcquireSocialContentEffect = (
-  ...input: Parameters<AcquireSocialContent>
 ) => Effect.Effect<unknown, unknown>;
 
-export interface SocialContentProviderServiceInterface {
-  acquire: AcquireSocialContent;
-}
-
 /** The platform services that the social provider supplies by itself. */
-export type SocialContentPlatformServiceInterface =
-  SocialContentProviderServiceInterface &
-    Pick<RumbleServiceInterface, "fetchVideo" | "fetchChannel"> &
-    Required<
-      Pick<
-        YoutubeChannelServiceInterface,
-        | "searchChannels"
-        | "fetchChannelInfo"
-        | "fetchChannelVideoPage"
-        | "fetchChannelVideos"
-      >
-    > &
-    Required<
-      Pick<
-        YoutubeTranscriptServiceInterface,
-        "fetchVideoInfo" | "fetchTranscript" | "fetchAudio"
-      >
-    > &
-    Pick<ScraperServiceInterface, "fetchJSON">;
+export type SocialContentPlatformServiceInterface = Pick<
+  RumbleServiceInterface,
+  "fetchVideo" | "fetchChannel"
+> &
+  YoutubeChannelServiceInterface &
+  Required<YoutubeTranscriptServiceInterface>;
 
 /**
  * Records what the social provider answered while memex.garden fetches a URL,
@@ -85,12 +63,9 @@ export interface ProviderResponseTape {
     configuredMode: MemexSocialProviderMode,
   ) => MemexSocialProviderMode;
   isReplayingProviderResponses: () => boolean;
-  /** Stops the provider requests of the current recording. */
-  recordingSignal: () => AbortSignal | undefined;
   recordProviderResponses: <T>(
     providerMode: MemexSocialProviderMode,
     run: () => Promise<T>,
-    signal?: AbortSignal,
   ) => Promise<{ result: T; recording: ProviderResponseRecording }>;
   replayProviderResponses: <T>(
     recording: ProviderResponseRecording,

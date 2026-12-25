@@ -177,14 +177,22 @@ function resume(
     }),
   );
   return Effect.uninterruptibleMask((restore) =>
-    xSync.setPausedAt({ userId, pausedAt: null }).pipe(
-      // Only a paused connection gets this step, so a stop before its likes
-      // listener exists pauses it again.
-      Effect.andThen(
-        onStop(restore(sync), () => undoAtStop(deps, userId, pauseAgain)),
+    xSync
+      .setPausedAt({
+        userId,
+        pausedAt: null,
+        // A resume syncs at once. Without the check of today, the same sweep
+        // would claim the connection as due and pay X again.
+        lastDailyCheckOn: new Date().toISOString().slice(0, 10),
+      })
+      .pipe(
+        // Only a paused connection gets this step, so a stop before its likes
+        // listener exists pauses it again.
+        Effect.andThen(
+          onStop(restore(sync), () => undoAtStop(deps, userId, pauseAgain)),
+        ),
+        Effect.asVoid,
       ),
-      Effect.asVoid,
-    ),
   );
 }
 

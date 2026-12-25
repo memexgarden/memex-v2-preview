@@ -45,6 +45,7 @@ import {
 import { ProviderModelCatalog } from "../../provider-models/utils/provider-model-catalog";
 import { ProviderModelCatalogStorage } from "../../provider-models/storage/provider-model-catalog-storage";
 import { ModelCatalogRefreshLogic } from "../../provider-models/logic/model-catalog-refresh-logic";
+import { readAfterFirstFill } from "../../provider-models/utils/read-after-first-fill";
 import { RuntimeEncryption } from "../utils/encryption";
 import { runRuntimeEffect } from "../utils/runtime-scope";
 import { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
@@ -98,10 +99,11 @@ export function createProviderRuntime(
     kimi: env.kimiCommand,
     qwen: env.qwenCommand,
   });
+  const providerModelCatalog = new ProviderModelCatalogStorage({ db });
   const modelCatalogRefresh = new ModelCatalogRefreshLogic({
     storage: {
       aiRuntime: storage,
-      providerModelCatalog: new ProviderModelCatalogStorage({ db }),
+      providerModelCatalog,
     },
     discover: (account, signal) =>
       connections.discoverModels({ ...account, signal }),
@@ -161,6 +163,8 @@ export function createProviderRuntime(
     listConnectionModels: (params) => modelCatalogRefresh.list(params),
     listCachedConnectionModels: (connection) =>
       modelCatalogRefresh.listCached(connection),
+    readAfterFirstFill: (read) =>
+      readAfterFirstFill({ read, isFilled: providerModelCatalog.isFilled() }),
   });
   const executionRequests = new ExecutionRequestLogic({
     storage,

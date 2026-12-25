@@ -25,9 +25,9 @@ const ENQUEUE_FUNCTION = "**/api/v1/functions/enqueue-auto-tagging-backfill";
 // The app's texts for the dropped connections, copied from an observed run
 // (2026-12-15).
 const COUNT_ERROR =
-  "Could not count the library items: [CloudFunctionsService] get-auto-tagging-backfill-estimate could not reach Memex. Check your internet connection and try again.";
+  "Could not count the library items: Could not reach Memex. Check your internet connection and try again.";
 const ENQUEUE_ERROR =
-  "Saved the rule, but could not apply it to your library: [CloudFunctionsService] enqueue-auto-tagging-backfill could not reach Memex. Check your internet connection and try again.";
+  "Saved the rule, but could not apply it to your library: Could not reach Memex. Check your internet connection and try again.";
 // The Save menu choice with the app's scan count for the two saved pages.
 const FULL_LIBRARY_SCANS_2 = "Apply to full library Scans 2 items";
 // The queue rows that a library backfill writes.

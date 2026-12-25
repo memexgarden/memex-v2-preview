@@ -114,7 +114,9 @@ it("does not save a chat link for the account that signed in during the load", a
 
   const { logic } = await opening;
   await vi.waitFor(() =>
-    expect(logic.state.loadError).toBe("Your account changed."),
+    expect(logic.state.loadError).toBe(
+      "Your account changed. Check which account is signed in, then try again.",
+    ),
   );
   expect(app.saves.calls).toEqual([]);
 }, 30_000);

@@ -129,9 +129,7 @@ export class FetchSocialContentLogic extends Logic<
         return this.fetchYoutube(userId, type, url, externalId);
       case "tiktok":
         return this.only(
-          this.fromPromise(() =>
-            this.deps.providers.getTiktokVideoCoreData(externalId),
-          ),
+          this.deps.providers.getTiktokVideoCoreData(externalId),
         );
       case "instagram":
         return this.fetchInstagram(url, externalId);
@@ -175,12 +173,10 @@ export class FetchSocialContentLogic extends Logic<
     userId: string,
     handle: string,
   ): Effect.Effect<Entity, unknown> {
-    return this.fromPromise(() =>
-      this.deps.providers.getTwitterProfileData({
-        username: handle,
-        userId,
-      }),
-    );
+    return this.deps.providers.getTwitterProfileData({
+      username: handle,
+      userId,
+    });
   }
 
   // A save saves each quoted post through the save flow, and enrichment
@@ -202,9 +198,10 @@ export class FetchSocialContentLogic extends Logic<
           handles.add(handle);
         }
       };
-      const main = yield* this.fromPromise(() =>
-        this.deps.providers.getTweetSaveData({ tweetId, userId }),
-      );
+      const main = yield* this.deps.providers.getTweetSaveData({
+        tweetId,
+        userId,
+      });
       addHandles(main.entity);
       const seen = new Set([tweetId]);
       let quotedId = main.quotedTweetExternalId ?? undefined;
@@ -214,12 +211,10 @@ export class FetchSocialContentLogic extends Logic<
         quotedId = undefined;
         yield* this.related(relatedEntities, "quoted-post", () =>
           Effect.gen({ self: this }, function* () {
-            const quoted = yield* this.fromPromise(() =>
-              this.deps.providers.getTweetSaveData({
-                tweetId: id,
-                userId,
-              }),
-            );
+            const quoted = yield* this.deps.providers.getTweetSaveData({
+              tweetId: id,
+              userId,
+            });
             addHandles(quoted.entity);
             quotedId = quoted.quotedTweetExternalId ?? undefined;
             return quoted.entity;
@@ -342,16 +337,14 @@ export class FetchSocialContentLogic extends Logic<
 
   private fetchReddit(url: string): Effect.Effect<Fetched, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const post = yield* this.fromPromise(() =>
-        this.deps.providers.fetchRedditPostByUrl(url),
-      );
+      const post = yield* this.deps.providers.fetchRedditPostByUrl(url);
       const relatedEntities: Related = [];
       const subredditName = post.entity.subreddit_name?.trim();
       if (subredditName) {
         yield* this.related(relatedEntities, "subreddit", () =>
-          this.fromPromise(() =>
-            this.deps.providers.fetchRedditSubredditByName(subredditName),
-          ).pipe(Effect.map((subreddit) => subreddit.entity)),
+          this.deps.providers
+            .fetchRedditSubredditByName(subredditName)
+            .pipe(Effect.map((subreddit) => subreddit.entity)),
         );
       }
       return { entity: post.entity, relatedEntities };
@@ -360,16 +353,14 @@ export class FetchSocialContentLogic extends Logic<
 
   private fetchRumble(url: string): Effect.Effect<Fetched, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const video = yield* this.fromPromise(() =>
-        this.deps.providers.getRumbleVideoSaveData(url),
-      );
+      const video = yield* this.deps.providers.getRumbleVideoSaveData(url);
       const relatedEntities: Related = [];
       const channelUrl = video.author_url?.trim();
       if (channelUrl) {
         yield* this.related(relatedEntities, "channel", () =>
-          this.fromPromise(() =>
-            this.deps.providers.fetchRumbleChannel(channelUrl),
-          ).pipe(Effect.map(toRumbleChannelEntity)),
+          this.deps.providers
+            .fetchRumbleChannel(channelUrl)
+            .pipe(Effect.map(toRumbleChannelEntity)),
         );
       }
       return { entity: video, relatedEntities };

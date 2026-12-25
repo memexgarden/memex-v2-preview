@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import type { Deferred, Effect } from "effect";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -59,14 +60,16 @@ export type SaveNoteToPageRequest = {
   options?: SaveNoteToPageOptions;
   /** The local copy of an edit that waits. It outlives an account change. */
   draft?: UnsavedAnnotationSaveEntry;
+  /** A slow save calls this when a local copy of the text is stored. */
+  onDraftKept: (noteId: AnnotationEntity["id"]) => Effect.Effect<void>;
 };
 
 export type SaveNoteToPageResult = AnnotationEntity["id"] | undefined | void;
 
 export type QueuedAnnotationSave = {
   request: SaveNoteToPageRequest;
-  resolve: (noteId: SaveNoteToPageResult) => void;
-  reject: (error: unknown) => void;
+  answer: Deferred.Deferred<SaveNoteToPageResult, unknown>;
+  releaseTab: () => void;
 };
 
 export type UnsavedAnnotationSavesStorage = {

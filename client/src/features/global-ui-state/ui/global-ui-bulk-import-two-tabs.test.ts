@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { setupGlobalUILogicTest } from "./test-fixtures/global-ui-harness";
 import {
   importUrls,
@@ -89,11 +89,21 @@ it("removes a restored import that this tab finished, and keeps the other one", 
 }, 30_000);
 
 it("does not store an import again that the other tab finished", async () => {
-  const { app, id, tab, otherTab, openBoth, jobIds, liveIds } =
-    await setupTwoTabs();
+  const { app, id, tab, otherTab, openBoth, jobIds } = await setupTwoTabs();
   const earlier = await app.queueRequest(id, "https://example.com/earlier");
   await app.storeProgress(id, storedImport(id, earlier));
+  const { remoteInterface } = app.modules.pageInteractions;
+  const readProgress = remoteInterface.getSaveContentBulkImportProgress;
+  const poll =
+    Promise.withResolvers<Awaited<ReturnType<typeof readProgress>>>();
+  onTestFinished(() => poll.resolve({ items: [] }));
+  // The first tab reads once to open and then polls. An answer to its poll
+  // would tell it that the import failed, and it would have nothing to store.
+  vi.spyOn(remoteInterface, "getSaveContentBulkImportProgress")
+    .mockImplementationOnce(readProgress)
+    .mockReturnValueOnce(poll.promise);
   await openBoth();
+  expect(tab.state.saveContentBulkImportPollState).toBe("running");
   await app.sql.query(
     "update public.content_processing_requests set overall_status = 'failed', fetch_status = 'failed' where id = $1",
     [earlier],
@@ -105,7 +115,7 @@ it("does not store an import again that the other tab finished", async () => {
     "setSaveContentBulkImportProgressCache",
   );
 
-  expect(liveIds(tab)).toEqual(["earlier"]);
+  expect(app.itemStates()).toEqual(["queued"]);
   tab.toggleSaveContentBulkImportFailures();
 
   await vi.waitFor(() => expect(stored).toHaveBeenCalledOnce());

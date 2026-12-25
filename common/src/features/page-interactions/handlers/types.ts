@@ -16,6 +16,20 @@ export interface SaveContentUnsavedReference {
   pdfSourceStorage?: PdfSourceStorageReference;
 }
 
+/**
+ * The server can need minutes for a new page or the transcript of a video
+ * range. One request does not live that long, so such a save gets a receipt.
+ */
+export function hasSlowReference(
+  references: SaveContentUnsavedReference[] | undefined,
+): boolean {
+  return (references ?? []).some(
+    ({ entity }) =>
+      entity != null &&
+      (entity.type !== "selector" || entity.selector_type === "media_range"),
+  );
+}
+
 export interface PdfSourceStorageReference {
   bucket?: "pdf-assets";
   storagePath: string;
