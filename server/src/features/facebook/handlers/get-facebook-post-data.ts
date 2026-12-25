@@ -16,7 +16,7 @@ import {
   isUnsupportedFacebookStoryUrl,
 } from "@app/common/features/social-media/utils/facebook-url";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 
 type FacebookApiObject = Record<string, unknown>;
 
@@ -472,17 +472,29 @@ export function getFacebookPostData(params: {
   }
   return params.deps.services.facebook
     .fetchPost(params.sourceUrl)
-    .pipe(
-      Effect.flatMap((payload) =>
-        attempt(() => toFacebookPostEntity(payload, params)),
-      ),
-    );
+    .pipe(Effect.flatMap((payload) => toFacebookPostEntity(payload, params)));
 }
 
-async function toFacebookPostEntity(
+function toFacebookPostEntity(
   payload: unknown,
   params: { sourceUrl: string; sourceExternalId?: string },
-): Promise<FacebookContentEntity> {
+): Effect.Effect<FacebookContentEntity, unknown> {
+  return Effect.gen(function* () {
+    const { result, post } = yield* attemptSync(() =>
+      readFacebookPost(payload, params),
+    );
+    const media = yield* attempt(() =>
+      buildFacebookMedia({ postId: post.post_id, result }),
+    );
+    return { ...post, media };
+  });
+}
+
+/** Reads all but the media. Throws when the answer misses a needed field. */
+function readFacebookPost(
+  payload: unknown,
+  params: { sourceUrl: string; sourceExternalId?: string },
+): { result: FacebookApiObject; post: Omit<FacebookContentEntity, "media"> } {
   const result = asObject(asObject(payload)?.results);
   if (!result) {
     throw new Error("Facebook API response missing results payload");
@@ -515,17 +527,13 @@ async function toFacebookPostEntity(
       getFacebookHandleFromUrl(asString(result.url) ?? "") ??
         getFacebookHandleFromUrl(params.sourceUrl),
     ) ?? undefined;
-  const media = await buildFacebookMedia({
-    postId,
-    result,
-  });
   const now = Date.now();
   const canonicalExternalId = buildCanonicalExternalId({
     postId,
     sourceVideoId: videoId,
   });
 
-  return {
+  const post: Omit<FacebookContentEntity, "media"> = {
     id: canonicalExternalId,
     type: "facebook",
     external_id: canonicalExternalId,
@@ -538,8 +546,8 @@ async function toFacebookPostEntity(
     author_id: authorId,
     ...(authorAvatarUrl ? { author_profile_picture_url: authorAvatarUrl } : {}),
     published_at: normalizeTimestamp(result.timestamp),
-    media,
     created_at: now,
     updated_at: now,
   };
+  return { result, post };
 }

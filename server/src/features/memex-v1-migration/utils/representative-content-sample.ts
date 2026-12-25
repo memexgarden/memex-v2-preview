@@ -112,14 +112,11 @@ export function runRepresentativeContentSample(
       selectedContent,
       contentTagRelationships,
       sampleProjection,
-    } = yield* attempt((signal) =>
-      selectRepresentativeContent(context, {
-        run,
-        fullProjection,
-        preferredSourceIds: options.preferredSourceIds,
-        signal,
-      }),
-    );
+    } = yield* selectRepresentativeContent(context, {
+      run,
+      fullProjection,
+      preferredSourceIds: options.preferredSourceIds,
+    });
 
     context.progress.completedContent = new Map();
     context.progress.completedAnnotations = new Set();
