@@ -119,19 +119,18 @@ export function saveContentEntityCore(params: {
       authUserId,
       storage,
     });
-    const librarySaveChargeMicros = yield* attempt(() =>
-      resolveLibrarySaveCharge({
-        payload,
-        contentType,
-        initializedPdfSave,
-        contentEntityId:
-          initializedPdfSave?.contentEntityId ??
-          existingEntity?.id ??
-          payload.data.id,
-        authUserId,
-        deps,
-      }),
-    );
+    const librarySaveChargeMicros = yield* resolveLibrarySaveCharge({
+      payload,
+      contentType,
+      initializedPdfSave,
+      contentEntityId:
+        initializedPdfSave?.contentEntityId ??
+        existingEntity?.id ??
+        payload.data.id,
+      externalId,
+      authUserId,
+      deps,
+    });
     const shouldReturnExistingEntityImmediately =
       payload.waitForEnrichment === true &&
       !(contentType === "twitter" && isForcedRetryProcessingPayload(payload)) &&

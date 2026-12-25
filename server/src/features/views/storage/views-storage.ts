@@ -9,7 +9,7 @@ import type {
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
+import { writePostgrestEffect } from "~/features/core/utils/postgrest-write";
 import type {
   ViewRelevanceClassification,
   ViewRow,
@@ -84,33 +84,34 @@ export class ViewsStorage {
     return data?.id ?? null;
   }
 
-  async createViewWithAi(params: {
+  createViewWithAi(params: {
     userId: string;
     title: string;
     description: string;
     favicon: string;
     editorScope: ViewScopeV1;
     aiFilters: ViewAiFilterDefinition[];
-  }): Promise<ViewRow> {
-    const { data: viewId, error } = await this.deps.db.rpc(
-      "create_view_with_ai",
-      {
+  }): Effect.Effect<ViewRow, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db.rpc("create_view_with_ai", {
         p_user_id: params.userId,
         p_title: params.title,
         p_description: params.description,
         p_favicon: params.favicon,
         p_editor_scope: viewScopeToJson(params.editorScope),
         p_ai_filters: toJson(params.aiFilters),
-      },
+      }),
+    ).pipe(
+      Effect.flatMap((viewId) => this.getViewById(viewId)),
+      Effect.flatMap((view) =>
+        view
+          ? Effect.succeed(view)
+          : Effect.fail(new Error("Created view was not found")),
+      ),
     );
-
-    if (error) throw error;
-    const view = await runBoundaryEffect(this.getViewById(viewId));
-    if (!view) throw new Error("Created view was not found");
-    return view;
   }
 
-  async updateViewWithAi(params: {
+  updateViewWithAi(params: {
     viewId: string;
     ownerUserId: string;
     expectedRevision: number;
@@ -119,42 +120,46 @@ export class ViewsStorage {
     favicon?: string;
     editorScope?: ViewScopeV1;
     aiFilters?: ViewAiFilterDefinition[];
-  }): Promise<ViewRow> {
-    const { error } = await this.deps.db.rpc("update_view_with_ai", {
-      p_user_id: params.ownerUserId,
-      p_view_id: params.viewId,
-      p_expected_revision: params.expectedRevision,
-      ...(params.title !== undefined ? { p_title: params.title } : {}),
-      ...(params.description !== undefined
-        ? { p_description: params.description }
-        : {}),
-      ...(params.favicon !== undefined ? { p_favicon: params.favicon } : {}),
-      ...(params.editorScope
-        ? { p_editor_scope: viewScopeToJson(params.editorScope) }
-        : {}),
-      ...(params.aiFilters ? { p_ai_filters: toJson(params.aiFilters) } : {}),
-    });
-
-    if (error) throw error;
-    const view = await runBoundaryEffect(this.getViewById(params.viewId));
-    if (!view) throw new Error("Updated view was not found");
-    return view;
+  }): Effect.Effect<ViewRow, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db.rpc("update_view_with_ai", {
+        p_user_id: params.ownerUserId,
+        p_view_id: params.viewId,
+        p_expected_revision: params.expectedRevision,
+        ...(params.title !== undefined ? { p_title: params.title } : {}),
+        ...(params.description !== undefined
+          ? { p_description: params.description }
+          : {}),
+        ...(params.favicon !== undefined ? { p_favicon: params.favicon } : {}),
+        ...(params.editorScope
+          ? { p_editor_scope: viewScopeToJson(params.editorScope) }
+          : {}),
+        ...(params.aiFilters ? { p_ai_filters: toJson(params.aiFilters) } : {}),
+      }),
+    ).pipe(
+      Effect.andThen(this.getViewById(params.viewId)),
+      Effect.flatMap((view) =>
+        view
+          ? Effect.succeed(view)
+          : Effect.fail(new Error("Updated view was not found")),
+      ),
+    );
   }
 
-  async deleteViewWithAi(params: {
+  deleteViewWithAi(params: {
     viewId: string;
     ownerUserId: string;
     expectedRevision?: number;
-  }): Promise<void> {
-    const { error } = await this.deps.db.rpc("delete_view_with_ai", {
-      p_user_id: params.ownerUserId,
-      p_view_id: params.viewId,
-      ...(params.expectedRevision !== undefined
-        ? { p_expected_revision: params.expectedRevision }
-        : {}),
-    });
-
-    if (error) throw error;
+  }): Effect.Effect<void, unknown> {
+    return writePostgrestEffect(() =>
+      this.deps.db.rpc("delete_view_with_ai", {
+        p_user_id: params.ownerUserId,
+        p_view_id: params.viewId,
+        ...(params.expectedRevision !== undefined
+          ? { p_expected_revision: params.expectedRevision }
+          : {}),
+      }),
+    ).pipe(Effect.asVoid);
   }
 
   getViewById(viewId: string): Effect.Effect<ViewRow | null, unknown> {

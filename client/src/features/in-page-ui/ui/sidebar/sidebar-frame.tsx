@@ -132,6 +132,8 @@ const SidebarFramePanel: FC<
             ? "document-flow"
             : "overlay"
       }
+      // A closed sidebar stays mounted outside the window, where the keyboard would still reach it.
+      inert={!isSidebarOpen && !shouldShowMobileActionBarRail}
       // Reviewed: RX-12
       role={isFloating ? "dialog" : undefined}
       aria-modal={isFloating ? false : undefined}

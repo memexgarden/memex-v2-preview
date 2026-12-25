@@ -167,7 +167,7 @@ function ensureRumbleChannelSaved(
     }
 
     const channel = toRumbleChannelEntity(
-      yield* attempt(async () => deps.services.rumble.fetchChannel(authorUrl)),
+      yield* deps.services.rumble.fetchChannel(authorUrl),
     );
     const saved = yield* Effect.uninterruptible(
       attempt(async () =>

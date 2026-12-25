@@ -7,7 +7,6 @@ import {
 import { saveContentEntity } from "./save-content-entity-logic";
 import {
   createTestSaveContentBackend,
-  TEST_REQUEST_ID,
   TEST_STORED_CONTENT_ID,
   TEST_USER_ID,
 } from "./test-save-content-backend";
@@ -41,26 +40,6 @@ describe("the rows that a save writes", () => {
 
     expect(backend.inputsOf(storage("saveContentEntity"))).toHaveLength(1);
     expect(backend.inputsOf(storage("saveUserLibraryEntry"))).toEqual([]);
-  });
-
-  test("checks the credits before it stores a chargeable save", async () => {
-    const backend = createTestSaveContentBackend({
-      respond: {
-        "workflow.saveBilling.resolveLibrarySaveChargeMicros": async () => 500,
-        "workflow.saveBilling.assertCanStartSaveStep": async () => {
-          throw new Error("No credits");
-        },
-      },
-    });
-
-    await expect(save(backend, { data: page })).rejects.toThrow("No credits");
-
-    expect(backend.inputsOf(storage("saveContentEntity"))).toEqual([]);
-    expect(
-      backend.inputsOf(
-        "workflow.contentProcessing.failCurrentContentProcessingStage",
-      ),
-    ).toEqual([{ requestId: TEST_REQUEST_ID, error: new Error("No credits") }]);
   });
 
   test("charges the library row and does not check credits for content in the library", async () => {

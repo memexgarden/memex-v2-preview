@@ -7,7 +7,7 @@ import { isMemexUrl } from "@/features/core/utils/memex-url-utils";
 
 type RedditContentScriptLogicDeps = Pick<
   ContentScriptServicesDeps,
-  "document" | "bgModules"
+  "document" | "bgModules" | "readSaveAccount"
 > & { redditHttp: RedditHttpServiceInterface };
 
 export class RedditContentScriptLogic extends Logic<
@@ -67,15 +67,18 @@ export class RedditContentScriptLogic extends Logic<
 /** The click saves a post for the user, so the save and its failure report finish also after a stop. */
 function savePostEffect(
   permalink: string,
-  { bgModules, redditHttp }: RedditContentScriptLogicDeps,
+  { bgModules, readSaveAccount, redditHttp }: RedditContentScriptLogicDeps,
 ): Effect.Effect<void> {
   return Effect.uninterruptible(
     Effect.gen(function* () {
+      const account = yield* readSaveAccount();
       const post = yield* redditHttp.getPostDataByPermalink(permalink);
+      yield* account.requireSame();
       yield* Effect.tryPromise({
         try: () =>
           bgModules.pageInteractions.createPageFromData({
             data: { ...post, url: permalink },
+            expectedUserId: account.userId,
           }),
         catch: (error) => error,
       });

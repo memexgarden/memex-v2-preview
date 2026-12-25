@@ -14,7 +14,6 @@ import {
 } from "@app/common/features/content-bodies/utils/content-body-metadata";
 import type { ObjectStorageAccess } from "../../object-storage/types";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { ContentBodyStorageInterface } from "../types";
 
 type MetadataRecord = Record<string, unknown>;
@@ -94,10 +93,6 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
         catch: (cause) => cause,
       });
     });
-  }
-
-  readBody(ref: ContentBodyRef): Promise<string> {
-    return runBoundaryEffect(this.readBodyEffect(ref));
   }
 
   async removeBodies(paths: string[]): Promise<void> {
@@ -247,13 +242,6 @@ export class ContentBodyStorage implements ContentBodyStorageInterface {
       }
       return next as T;
     });
-  }
-
-  hydrateBodies<T extends object>(
-    target: T,
-    options: ContentBodyHydrationOptions,
-  ): Promise<T> {
-    return runBoundaryEffect(this.hydrateBodiesEffect(target, options));
   }
 
   hydrateManyBodies<T extends object>(

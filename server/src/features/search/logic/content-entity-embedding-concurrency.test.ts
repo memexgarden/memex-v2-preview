@@ -24,6 +24,7 @@ import {
 } from "../utils/qdrant-search-types";
 import { syncAndEmbedContentEntityEffect } from "./content-entity-embedding-logic";
 import { QdrantChunkIndexingLogicPlugin } from "./qdrant-chunk-indexing-logic-plugin";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 type QdrantScrollPoint = {
   id: string;
@@ -77,10 +78,12 @@ describe("content-entity-embedding-logic PDF image concurrency", () => {
     onTestFinished(async () => {
       try {
         if (pdfEntityId) {
-          await searchQdrant.deleteContentPoints(
-            pdfEntityId,
-            [],
-            Number.MAX_SAFE_INTEGER,
+          await runBoundaryEffect(
+            searchQdrant.deleteContentPoints(
+              pdfEntityId,
+              [],
+              Number.MAX_SAFE_INTEGER,
+            ),
           );
         }
         if (uploadedPaths.length > 0) {

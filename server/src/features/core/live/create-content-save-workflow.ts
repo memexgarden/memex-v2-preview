@@ -106,12 +106,12 @@ export function createContentSaveWorkflow({
     storage,
     services,
     hydrateBodies: (target, options) =>
-      storage.contentBodies.hydrateBodies(target, options),
+      storage.contentBodies.hydrateBodiesEffect(target, options),
   });
   const savedContentMedia = new SavedContentMediaLogic({
     storage,
     hydrateBodies: (target, options) =>
-      storage.contentBodies.hydrateBodies(target, options),
+      storage.contentBodies.hydrateBodiesEffect(target, options),
     selfHosted,
   });
   const fallback = new MemexV1WebHtmlFallbackLogic({

@@ -1,11 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { App, setExperimental } from "@supabase/lite";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import {
-  createDatabaseTemplate,
-  openTestDatabase,
-} from "../../../../../../../../testing/e2e/pglite/database";
+import { openTestDatabase } from "../../../../../../../../testing/e2e/pglite/database";
 import { createTestObjectStorage } from "../../../../../../../../testing/e2e/pglite/object-storage";
+import { loadDatabaseTemplate } from "./test-database-template";
 
 const ORIGIN = "http://127.0.0.1:54321";
 type Send = (request: Request) => Promise<Response>;
@@ -16,7 +14,7 @@ type Send = (request: Request) => Promise<Response>;
  */
 export async function openIsolatedDatabase() {
   setExperimental("storage", true);
-  const connection = await openTestDatabase(await createDatabaseTemplate());
+  const connection = await openTestDatabase(await loadDatabaseTemplate());
   // This server ignores the condition of a unique index, so it would give one
   // account for each user. The same rule with the provider column avoids that.
   for (const statement of [

@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { closeUnreadBody } from "../../core/utils/close-unread-body";
 import { readEffect } from "../../core/utils/read-effect";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
@@ -64,7 +63,7 @@ export class RedditService implements DirectRedditServiceInterface {
     private readonly deps: { outbound: SafeOutboundRequestServiceInterface },
   ) {}
 
-  fetchRemoteAssetEffect(
+  fetchRemoteAsset(
     sourceUrl: string,
   ): Effect.Effect<RedditRemoteAsset, unknown> {
     return this.deps.outbound
@@ -105,7 +104,7 @@ export class RedditService implements DirectRedditServiceInterface {
       );
   }
 
-  resolveVideoAudioFileUrlEffect(
+  resolveVideoAudioFileUrl(
     videoUrl: string | undefined,
   ): Effect.Effect<string | undefined> {
     return Effect.gen({ self: this }, function* () {
@@ -141,11 +140,7 @@ export class RedditService implements DirectRedditServiceInterface {
     });
   }
 
-  resolveShareUrl(url: string): Promise<string> {
-    return runBoundaryEffect(this.resolveShareUrlEffect(url));
-  }
-
-  private resolveShareUrlEffect(
+  resolveShareUrl(
     url: string,
   ): Effect.Effect<string, RedditShareUrlResolutionError> {
     if (!shouldResolveRedditShareUrl(url)) return Effect.succeed(url);

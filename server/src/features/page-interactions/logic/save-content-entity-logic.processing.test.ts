@@ -510,9 +510,7 @@ describe("a save with a video to transcribe", () => {
     const backend = createTestSaveContentBackend({
       respond: {
         ...queuedTranscription,
-        "services.mediaTranscriptionRunner.trigger": async () => {
-          throw failure;
-        },
+        "services.mediaTranscriptionRunner.trigger": () => Effect.fail(failure),
         "workflow.contentProcessing.loadContentProcessingRequest": async ({
           requestId,
         }) => ({

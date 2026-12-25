@@ -68,7 +68,7 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
         Effect.sync(() => reported.push(error) > 0),
     },
     reddit: createRedditService({
-      acquire: (...input) => provider.acquire(...input),
+      acquire: (...input) => provider.acquireEffect(...input),
       config,
     }),
     youtubeTranscripts: createYoutubeTranscriptService(provider),
@@ -76,7 +76,7 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
     twitter: createTwitterService(provider),
     linkedIn: wrapLinkedInService({
       config: { ...config, mode: "socialcrawl" },
-      acquire: (...input) => provider.acquire(...input),
+      acquire: (...input) => provider.acquireEffect(...input),
       currentProviderMode: providerResponseTape.currentProviderMode,
       direct: new LinkedInService({
         outbound: new SafeOutboundRequestService(

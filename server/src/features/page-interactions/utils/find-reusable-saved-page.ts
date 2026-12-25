@@ -81,9 +81,9 @@ export function findReusableSavedPage(params: {
 
     const { html_ref: htmlRef } = savedPage as { html_ref?: unknown };
     if (!isContentBodyRef(htmlRef)) return null;
-    const storedHtml = yield* attempt(() =>
-      storage.contentBodies.readBody(htmlRef),
-    ).pipe(Effect.orElseSucceed(() => null));
+    const storedHtml = yield* storage.contentBodies
+      .readBodyEffect(htmlRef)
+      .pipe(Effect.orElseSucceed(() => null));
     if (storedHtml === null) return null;
     const storedText = yield* attempt(() => extractHtmlText(storedHtml));
     if (storedText.length < MIN_READABLE_CHARACTERS) return null;

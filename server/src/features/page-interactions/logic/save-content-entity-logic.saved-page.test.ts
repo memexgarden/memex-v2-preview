@@ -24,7 +24,7 @@ const EXTERNAL_ID = "en.wikipedia.org--wiki--Romanesque_art";
 const PERSONAL_ID = "5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b";
 
 const LOOKUP = "storage.pageInteractions.findContentInUserLibraryByExternalId";
-const READ_BODY = "storage.contentBodies.readBody";
+const READ_BODY = "storage.contentBodies.readBodyEffect";
 const DOWNLOAD = "workflow.preparation.applyPublicWebDetectionForTypedSave";
 const bodyRef = {
   path: "7154ecde-adbd-5a3b-8c92-4a58d08eb4f3/html/capture.html",

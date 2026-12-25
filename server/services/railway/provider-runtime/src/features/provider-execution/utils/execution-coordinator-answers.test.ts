@@ -1,22 +1,47 @@
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY,
   AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
 } from "@app/common/features/ai-runtime/types";
 import { MEMEX_ACTION_CATALOG } from "@app/common/features/core/utils/agent-actions/agent-action-catalog";
-import type { AiExecutionEvent } from "../../core/types";
+import type { AiExecutionEvent, AiExecutionRequest } from "../../core/types";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
+import type { CodexTurn } from "./test-codex-process";
 import {
-  chatCapture,
+  serveMemexTools,
   setupCoordinator,
-  toolFreeRequest,
-  type ScriptedProcess,
 } from "./test-execution-coordinator-scenario";
+import { chatCapture } from "./test-stored-execution";
+
+// Each test uses a real database, which is slow on a loaded machine.
+vi.setConfig({ testTimeout: 20_000, expect: { poll: { timeout: 10_000 } } });
 
 const { request, validAnswer } = chatCapture;
 const [firstSource] = request.sourcePackets;
 /** The stored token form, which only the runtime itself may write. */
 const unsupportedToken = `{{content:${firstSource.id}}}`;
+let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
+
+beforeAll(async () => {
+  database = await openIsolatedDatabase();
+}, 60_000);
+afterAll(() => database?.close());
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 /** The event types that clients received, with the text or title of each. */
 function outline(live: AiExecutionEvent[]): string[] {
@@ -32,38 +57,39 @@ function outline(live: AiExecutionEvent[]): string[] {
   });
 }
 
-function delta(process: ScriptedProcess, text: string, messageId = "answer") {
-  process.events({ type: "message_delta", messageId, text });
-}
-
-function complete(process: ScriptedProcess, text: string): void {
-  process.frame({
-    events: [{ type: "message_completed", messageId: "answer", text }],
-    nativeSessionId: "native-2",
-    terminalStatus: "completed",
+async function runTurn(
+  turn: CodexTurn,
+  overrides?: Partial<AiExecutionRequest>,
+) {
+  const scenario = await setupCoordinator(database, {
+    request: overrides,
+    turns: [turn],
   });
+  await scenario.run();
+  return { ...scenario, stored: await scenario.storedExecution() };
 }
 
-beforeEach(() => {
-  vi.spyOn(console, "warn").mockImplementation(() => undefined);
-});
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
+/** A turn that answers with only the complete text. */
+const complete =
+  (text: string): CodexTurn =>
+  (process) => {
+    process.message(text);
+    process.completeTurn();
+  };
 
 describe("ExecutionCoordinator answers", () => {
   it("clears streamed text with an invalid citation and sends the checked answer at the end", async () => {
-    const scenario = setupCoordinator({
+    const scenario = await setupCoordinator(database, {
       turns: [
         async (process) => {
-          delta(process, "First sentence. ");
+          process.delta("First sentence. ");
           await expect
             .poll(() => scenario.live.some((e) => e.type === "message_delta"))
             .toBe(true);
-          delta(process, `Second.${unsupportedToken} `);
-          delta(process, "Third.");
-          complete(process, "First sentence.{{ref-1}}");
+          process.delta(`Second.${unsupportedToken} `);
+          process.delta("Third.");
+          process.message("First sentence.{{ref-1}}");
+          process.completeTurn();
         },
       ],
     });
@@ -80,156 +106,126 @@ describe("ExecutionCoordinator answers", () => {
         "completed",
       ]
     `);
-    expect(scenario.lastCall("updateExecution")?.status).toBe("completed");
+    const { result } = await scenario.storedExecution();
+    expect(result?.output).toMatchObject({
+      text: `First sentence.${unsupportedToken}`,
+    });
   });
 
   it("asks once for a repair of an answer with an invalid citation", async () => {
-    const prepareFollowUpTurn = vi.fn((text: string) => ({ repair: text }));
-    const scenario = setupCoordinator({
-      protocol: { prepareFollowUpTurn },
-      turns: [
-        async (process) => {
-          complete(process, `Wrong.${unsupportedToken}`);
-          await expect.poll(() => process.written.length).toBe(1);
-          complete(process, "Right.{{ref-1}}");
-        },
-      ],
+    const scenario = await setupCoordinator(database);
+    const process = await scenario.start();
+    void complete(`Wrong.${unsupportedToken}`)(process);
+    await expect.poll(() => process.turnInputs.length).toBe(2);
+    expect(process.turnInputs[1]).toContain("This run has 7 citable sources");
+    expect(process.turnInputs[1]).toContain(
+      "Your answer was rejected because its citations",
+    );
+    void complete("Right.{{ref-1}}")(process);
+    await scenario.settle();
+    expect(await scenario.storedExecution()).toMatchObject({
+      status: "completed",
+      result: { output: { text: `Right.${unsupportedToken}` } },
     });
-    await scenario.run();
-    expect(prepareFollowUpTurn).toHaveBeenCalledOnce();
-    const [prompt] = prepareFollowUpTurn.mock.calls[0];
-    expect(prompt).toContain("This run has 7 citable sources");
-    expect(prompt).toContain("Your answer was rejected because its citations");
-    expect(scenario.lastCall("updateExecution")?.status).toBe("completed");
   });
 
-  it("fails the run when a repaired or unrepairable answer stays invalid", async () => {
-    const scenario = setupCoordinator({
-      turns: [(process) => complete(process, `Wrong.${unsupportedToken}`)],
-    });
-    await scenario.run();
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
+  it("fails the run when a repaired answer stays invalid", async () => {
+    const scenario = await setupCoordinator(database);
+    const process = await scenario.start();
+    void complete(`Wrong.${unsupportedToken}`)(process);
+    await expect.poll(() => process.turnInputs.length).toBe(2);
+    void complete(`Wrong.${unsupportedToken}`)(process);
+    await scenario.settle();
+    expect(process.turnInputs).toHaveLength(2);
+    expect(await scenario.storedExecution()).toMatchObject({
       status: "failed",
       error: { code: "invalid_result", retryable: false },
+      result: null,
     });
   });
 
-  it("keeps an answer whose sentences are not all cited", async () => {
-    const scenario = setupCoordinator({
-      request: toolFreeRequest({
-        metadata: { ...request.metadata, requiresFullContentGrounding: true },
-      }),
-      turns: [
-        (process) =>
-          complete(
-            process,
-            "This is cited.{{ref-1}} This sentence is not cited.",
-          ),
-      ],
+  it("keeps an answer that also after a repair does not cite all sentences", async () => {
+    const answer = complete(
+      "This is cited.{{ref-1}} This sentence is not cited.",
+    );
+    const scenario = await setupCoordinator(database, {
+      request: { metadata: { requiresFullContentGrounding: true } },
     });
-    await scenario.run();
+    const process = await scenario.start();
+    void answer(process);
+    await expect.poll(() => process.turnInputs.length).toBe(2);
+    void answer(process);
+    await scenario.settle();
+    expect(process.turnInputs).toHaveLength(2);
     expect(console.warn).toHaveBeenCalledWith(
       "[provider-runtime] citation_coverage_incomplete",
-      expect.objectContaining({ repairRequested: false }),
+      expect.objectContaining({ repairRequested: true }),
     );
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
+    expect(await scenario.storedExecution()).toMatchObject({
       status: "completed",
       result: { citations: [{ sourceId: firstSource.id, status: "resolved" }] },
     });
   });
 
   it("refuses an empty answer and a grounded answer without any source", async () => {
-    const run = async (
-      answer: string,
-      overrides: Parameters<typeof toolFreeRequest>[0],
-    ) => {
-      const scenario = setupCoordinator({
-        request: toolFreeRequest(overrides),
-        turns: [(process) => complete(process, answer)],
-      });
-      await scenario.run();
-      return scenario.lastCall("updateExecution")?.error;
-    };
-    await expect(run(" ", {})).resolves.toMatchObject({
-      message: "Provider returned an empty final result",
+    const empty = await runTurn(complete(" "));
+    expect(empty.stored.error?.message).toBe(
+      "Provider returned an empty final result",
+    );
+    const ungrounded = await runTurn(complete("Answer."), {
+      sourcePackets: [],
+      metadata: { requiresFullContentGrounding: true },
     });
-    await expect(
-      run("Answer.", {
-        sourcePackets: [],
-        metadata: { ...request.metadata, requiresFullContentGrounding: true },
-      }),
-    ).resolves.toMatchObject({
-      message:
-        "The request required full-content grounding, but no full-content source was registered",
-    });
+    expect(ungrounded.stored.error?.message).toBe(
+      "The request required full-content grounding, but no full-content source was registered",
+    );
   });
 
   it("parses a structured answer, also in a code fence, and refuses other text", async () => {
-    const run = async (answer: string) => {
-      const scenario = setupCoordinator({
-        request: toolFreeRequest({
-          resultContract: { type: "json", schemaName: "tags", schema: {} },
-        }),
-        turns: [(process) => complete(process, answer)],
-      });
-      await scenario.run();
-      return scenario.lastCall("updateExecution");
-    };
-    await expect(run('```json\n{"tags":["http"]}\n```')).resolves.toMatchObject(
-      {
-        result: { output: { type: "structured", value: { tags: ["http"] } } },
-      },
-    );
-    await expect(run("no JSON")).resolves.toMatchObject({
-      error: {
-        code: "invalid_result",
-        message: "Provider returned invalid structured output",
-      },
+    const resultContract = {
+      type: "json",
+      schemaName: "tags",
+      schema: {},
+    } as const;
+    const fenced = await runTurn(complete('```json\n{"tags":["http"]}\n```'), {
+      resultContract,
+    });
+    expect(fenced.stored.result?.output).toEqual({
+      type: "structured",
+      value: { tags: ["http"] },
+    });
+    const text = await runTurn(complete("no JSON"), { resultContract });
+    expect(text.stored.error).toMatchObject({
+      code: "invalid_result",
+      message: "Provider returned invalid structured output",
     });
   });
 });
 
 describe("ExecutionCoordinator live events", () => {
-  it("separates reasoning segments, shows commentary and resets text before a tool call", async () => {
-    const scenario = setupCoordinator({
-      turns: [
-        (process) => {
-          process.events(
-            { type: "reasoning_delta", messageId: "r-1", text: "Look" },
-            { type: "reasoning_delta", messageId: "r-1", text: " here." },
-            { type: "reasoning_delta", messageId: "r-2", text: "Then this." },
-            {
-              type: "message_completed",
-              messageId: "note",
-              phase: "commentary",
-              text: "Reading the page",
-            },
-          );
-          delta(process, "Draft", "draft");
-          process.events(
-            {
-              type: "tool_call_started",
-              toolCall: { id: "tool-1", name: "search" },
-            } as never,
-            {
-              type: "tool_call_completed",
-              result: { toolCallId: "tool-1", status: "completed" },
-            } as never,
-          );
-          process.answer(validAnswer);
-        },
-      ],
-    });
-    await scenario.run();
+  it("separates reasoning segments and resets text before a tool call", async () => {
+    const { providerChatSourceEffects } = request.metadata!;
+    const toolCall = { id: "tool-1", tool: "read", status: "completed" };
+    const scenario = await runTurn(
+      (process) => {
+        process.reasoning("r-1", "Look");
+        process.reasoning("r-1", " here.");
+        process.reasoning("r-2", "Then this.");
+        process.delta("Draft", { id: "draft" });
+        process.toolCall("started", toolCall);
+        process.toolCall("completed", toolCall);
+        process.answer(validAnswer);
+      },
+      { metadata: { providerChatSourceEffects } },
+    );
     expect(outline(scenario.live).filter((entry) => !entry.includes("answer:")))
       .toMatchInlineSnapshot(`
       [
         "status",
-        "reasoning_delta r-1: Look here.",
-        "reasoning_delta r-2: 
+        "reasoning_delta r-1:0: Look here.",
+        "reasoning_delta r-2:0: 
 
       Then this.",
-        "activity: Reading the page",
         "message_delta draft: Draft",
         "message_reset",
         "tool_call_started",
@@ -243,38 +239,32 @@ describe("ExecutionCoordinator live events", () => {
         "completed",
       ]
     `);
-    expect(scenario.lastCall("persistChatExecution")?.reasoningText).toBe(
-      "Look here.\n\nThen this.",
-    );
+    const messages = await scenario.storedMessages();
+    expect(
+      messages.find(({ id }) => id.endsWith(":assistant"))?.content,
+    ).toMatchObject({
+      parts: [
+        { type: "reasoning", text: "Look here.\n\nThen this." },
+        { type: "text" },
+      ],
+    });
     expect(
       scenario.live.find((event) => event.type === "tool_call_completed"),
-    ).toMatchObject({
-      result: {
-        stateChanges: request.metadata?.providerChatSourceEffects,
-      },
-    });
+    ).toMatchObject({ result: { stateChanges: providerChatSourceEffects } });
   });
 
   it("streams only the declared final answer of a provider that classifies its text", async () => {
-    const scenario = setupCoordinator({
-      protocol: { classifiesMessagePhases: true },
-      turns: [
-        (process) => {
-          delta(process, "Not classified. ");
-          process.events({
-            type: "message_delta",
-            messageId: "answer",
-            phase: "final_answer",
-            text: "Final.",
-          });
-          complete(process, "Final.");
-        },
-      ],
+    const scenario = await runTurn((process) => {
+      process.message("Reading the page", { id: "note", phase: "commentary" });
+      process.delta("Not classified. ");
+      process.delta("Final.", { phase: "final_answer" });
+      process.message("Final.", { phase: "final_answer" });
+      process.completeTurn();
     });
-    await scenario.run();
     expect(outline(scenario.live)).toMatchInlineSnapshot(`
       [
         "status",
+        "activity: Reading the page",
         "message_delta answer: Final.",
         "message_completed answer: Final.",
         "checkpoint_created",
@@ -284,50 +274,46 @@ describe("ExecutionCoordinator live events", () => {
   });
 
   it("waits for a decision on an approval, then continues", async () => {
-    const scenario = setupCoordinator({
-      turns: [
-        async (process) => {
-          process.events({
-            type: "approval_requested",
-            approval: { id: "approval-1" },
-          } as never);
-          await expect.poll(() => process.written.length).toBe(1);
-          process.answer(validAnswer);
-        },
-      ],
-    });
-    await scenario.create();
-    await expect
-      .poll(() => scenario.live.some((e) => e.type === "approval_requested"))
-      .toBe(true);
-    await runRuntimeEffect(
-      scenario.coordinator.approve(
-        scenario.request.userId,
-        scenario.request.executionId,
-        {
-          approvalId: "approval-1",
-          decision: "approved",
-          decidedByUserId: scenario.request.userId,
-          decidedAt: "2026-12-08T09:00:00.000Z",
-        },
-      ),
+    const scenario = await setupCoordinator(database);
+    const { userId, request: started } = scenario;
+    const process = await scenario.start();
+    const before = scenario.log.length;
+    process.requestApproval();
+    const findApproval = () =>
+      scenario.live.find((event) => event.type === "approval_requested");
+    await expect.poll(findApproval).toBeDefined();
+    expect((await scenario.storedExecution()).status).toBe(
+      "waiting_for_approval",
     );
-    await scenario.settle();
-    const start = scenario.log.indexOf("process.start") + 1;
-    expect(scenario.log.slice(start, start + 10)).toMatchInlineSnapshot(`
+    await runRuntimeEffect(
+      scenario.coordinator.approve(userId, started.executionId, {
+        approvalId: findApproval()!.approval.id,
+        decision: "approved",
+        decidedByUserId: userId,
+        decidedAt: new Date().toISOString(),
+      }),
+    );
+    expect(process.decisions).toEqual(["accept"]);
+    // The approval and its decision are saved before clients see them.
+    expect(scenario.log.slice(before)).toMatchInlineSnapshot(`
       [
-        "storage.updateExecution waiting_for_approval",
+        "execution waiting_for_approval",
         "event status waiting_for_approval",
-        "storage.createApproval",
+        "client status",
+        "ai_runtime_approvals",
         "event approval_requested",
-        "storage.getAuthorizedConnectionOwners",
-        "storage.decideApproval",
-        "storage.updateExecution running",
-        "process.write {"approval":"approved"}",
+        "client approval_requested",
+        "ai_runtime_approvals",
+        "execution running",
         "event approval_decided",
+        "client approval_decided",
         "event status running",
+        "client status",
       ]
     `);
+    process.answer(validAnswer);
+    await scenario.settle();
+    expect((await scenario.storedExecution()).status).toBe("completed");
   });
 
   it("adds a source that a Memex tool registered to the run", async () => {
@@ -335,52 +321,40 @@ describe("ExecutionCoordinator live events", () => {
       (entry) => entry.sourceProjection,
     )!;
     const addedId = "61d10e5b-ca36-54d1-b2a0-000000000001";
+    const processedId = "61d10e5b-ca36-54d1-b2a0-000000000002";
     const added = {
       ...firstSource,
       id: addedId,
       contentEntityId: addedId,
       segments: [{ ...firstSource.segments[0], id: addedId }],
     };
-    const loopbackFetch = globalThis.fetch;
-    vi.stubGlobal("fetch", async () =>
-      Response.json({
-        jsonrpc: "2.0",
-        id: 1,
-        result: {
-          structuredContent: { sources: [], annotations: [] },
-          _meta: {
-            [AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY]: {
-              version: AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
-              sourcePackets: [added],
-              contentEntityIds: ["entity-1"],
-              contentProcessingRequestIds: ["processing-1"],
-            },
+    const { memexMcpUrl } = await serveMemexTools(200, {
+      jsonrpc: "2.0",
+      id: 1,
+      result: {
+        structuredContent: { sources: [], annotations: [] },
+        _meta: {
+          [AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_META_KEY]: {
+            version: AI_RUNTIME_SOURCE_REGISTRATION_ENVELOPE_VERSION,
+            sourcePackets: [added],
+            contentEntityIds: [processedId],
+            contentProcessingRequestIds: ["processing-1"],
           },
         },
-      }),
-    );
-    const scenario = setupCoordinator({
-      request,
+      },
+    });
+    const scenario = await setupCoordinator(database, {
+      memexMcpUrl,
+      request: { mcpPolicy: request.mcpPolicy },
       turns: [
         async (process) => {
-          const [server] = process.context.execution.request.mcpPolicy.servers!;
-          const response = await loopbackFetch(server.url!, {
-            method: "POST",
-            headers: {
-              ...(server.metadata?.headers as Record<string, string>),
-              "content-type": "application/json",
+          await process.requestMemex({
+            method: "tools/call",
+            params: {
+              name: action.api.mcpToolName,
+              arguments: { path: action.id, input: {} },
             },
-            body: JSON.stringify({
-              jsonrpc: "2.0",
-              id: 1,
-              method: "tools/call",
-              params: {
-                name: action.api.mcpToolName,
-                arguments: { path: action.id, input: {} },
-              },
-            }),
           });
-          await response.text();
           // The run had seven sources; the new one is the eighth.
           process.answer("New.{{ref-8}}");
         },
@@ -391,16 +365,16 @@ describe("ExecutionCoordinator live events", () => {
       scenario.live.find((event) => event.type === "source_effect"),
     ).toMatchObject({
       effect: {
-        contentEntityIds: ["entity-1"],
+        contentEntityIds: [processedId],
         contentProcessingRequestIds: ["processing-1"],
       },
     });
-    expect(scenario.lastCall("updateExecution")).toMatchObject({
+    expect(await scenario.storedExecution()).toMatchObject({
       status: "completed",
       result: {
         citations: [{ sourceId: added.id }],
         stateChanges: {
-          contentEntityIds: expect.arrayContaining(["entity-1"]),
+          contentEntityIds: expect.arrayContaining([processedId]),
         },
       },
     });

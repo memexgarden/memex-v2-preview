@@ -12,16 +12,11 @@ export type ContentBodiesWorkflow = Pick<
 
 /** Stored page bodies. Another feature selects the methods that it uses. */
 export interface ContentBodyStorageInterface {
-  readBody(ref: ContentBodyRef): Promise<string>;
   readBodyEffect(ref: ContentBodyRef): Effect.Effect<string, unknown>;
   removeBodies(paths: string[]): Promise<void>;
   offloadMetadataBodies<T extends object>(
     contentEntityId: string,
     metadata: T,
-  ): Promise<T>;
-  hydrateBodies<T extends object>(
-    target: T,
-    options: ContentBodyHydrationOptions,
   ): Promise<T>;
   hydrateBodiesEffect<T extends object>(
     target: T,
