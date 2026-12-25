@@ -1,6 +1,9 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "@app/common/features/ai-runtime/services/types";
+import {
+  AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
+  type AiExecutionEvent,
+} from "@app/common/features/ai-runtime/services/types";
 import { AIProviderConnectionRequiredError } from "@app/common/features/core/utils/ai-connection-errors";
 import {
   AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
@@ -17,6 +20,15 @@ import type {
 
 interface ProviderRuntimeTaskLogicDeps {
   services: Pick<BackendServicesModules, "providerRuntime">;
+}
+
+/** Leaves the events of a run, which cancels a run that has not ended. */
+function leaveEvents(
+  events: AsyncIterable<AiExecutionEvent>,
+): Effect.Effect<void> {
+  return Effect.tryPromise(async () => {
+    await events[Symbol.asyncIterator]().return?.();
+  }).pipe(Effect.ignore);
 }
 
 export class ProviderRuntimeTaskLogic extends Logic<
@@ -59,38 +71,49 @@ export class ProviderRuntimeTaskLogic extends Logic<
       }
 
       const executionId = generateUUID();
-      const result = yield* Effect.tryPromise({
-        try: async (signal) =>
-          drainAiExecutionStream(
-            await providerRuntime.executeTaskForUser({
+      const start = Effect.tryPromise({
+        try: (signal) =>
+          providerRuntime.executeTaskForUser({
+            userId: params.userId,
+            userJwt: params.userJwt,
+            signal,
+            request: {
+              version: 1,
+              sourceEffectsProtocolVersion:
+                AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
+              executionId,
               userId: params.userId,
-              userJwt: params.userJwt,
-              signal,
-              request: {
-                version: 1,
-                sourceEffectsProtocolVersion:
-                  AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-                executionId,
-                userId: params.userId,
-                ...(!params.requiredProvider && connectionId
-                  ? { connectionId }
-                  : {}),
-                taskKind: params.taskKind,
-                input: { type: "text", text: params.input },
-                instructionProfile: params.instructionProfile,
-                sourcePackets: params.sourcePackets ?? [],
-                workspace: { files: [] },
-                toolPolicy:
-                  params.toolPolicy ??
-                  ({ approval: "never", deniedToolNames: ["*"] } as const),
-                mcpPolicy: { memexGatewayEnabled: false, servers: [] },
-                resultContract: params.resultContract ?? { type: "text" },
-                metadata,
-              },
-            }),
-          ),
+              ...(!params.requiredProvider && connectionId
+                ? { connectionId }
+                : {}),
+              taskKind: params.taskKind,
+              input: { type: "text", text: params.input },
+              instructionProfile: params.instructionProfile,
+              sourcePackets: params.sourcePackets ?? [],
+              workspace: { files: [] },
+              toolPolicy:
+                params.toolPolicy ??
+                ({ approval: "never", deniedToolNames: ["*"] } as const),
+              mcpPolicy: { memexGatewayEnabled: false, servers: [] },
+              resultContract: params.resultContract ?? { type: "text" },
+              metadata,
+            },
+          }),
         catch: (error) => error,
       });
+      // The signal of the start ends with the start. A stop after that, also one
+      // before the first read, leaves the events.
+      const result = yield* Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          const events = yield* restore(start);
+          return yield* restore(
+            Effect.tryPromise({
+              try: () => drainAiExecutionStream(events),
+              catch: (error) => error,
+            }),
+          ).pipe(Effect.onInterrupt(() => leaveEvents(events)));
+        }),
+      );
       if (result.error) {
         if (
           result.error.code === "authentication_required" ||
