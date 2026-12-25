@@ -24,7 +24,6 @@ function answerWithLastResult({ cloud }: SearchApp) {
   return requests;
 }
 
-/** Holds the next write of the browser storage. */
 function holdStorageWrite({ webExtAPIs }: SearchApp) {
   const started = Promise.withResolvers<void>();
   const write = Promise.withResolvers<void>();

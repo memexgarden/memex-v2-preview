@@ -158,26 +158,6 @@ describe("ProviderConnectionGateLogic when the gate closes", () => {
     ]);
   });
 
-  it("cancels a sign-in once when the gate opens again during its cancellation", async () => {
-    const test = await setup();
-    const cancellation = Promise.withResolvers<void>();
-    test.aiExecutions.cancelSubscription.mockReturnValue(cancellation.promise);
-    test.logic.chooseSubscription("claude");
-    test.started.resolve(CEREMONY);
-    await flush();
-    test.logic.resetConnection();
-    await test.logic.cleanup();
-    await test.logic.initialize();
-    test.logic.resetConnection();
-    cancellation.reject(new Error("Cancel refused"));
-    await flush();
-
-    expect(test.aiExecutions.cancelSubscription).toHaveBeenCalledOnce();
-    expect(test.reportedContexts).toEqual([
-      "provider-connection-gate:cancel-subscription",
-    ]);
-  });
-
   it("reports a failed authorization code after the gate closed", async () => {
     const test = await setup();
     test.logic.chooseSubscription("claude");

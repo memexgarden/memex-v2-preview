@@ -102,6 +102,27 @@ describe("ProviderConnectionGateLogic requests when the gate closes", () => {
     expect(updates.signal?.aborted).toBe(true);
   });
 
+  it("cancels a sign-in once when the gate opens again during its cancellation", async () => {
+    const gate = await setup();
+    const { logic, reportedContexts, requests, waitForRequests } = gate;
+    const cancelUrl = `${UPDATES_URL}/cancel`;
+    await gate.startSignIn(1);
+    logic.resetConnection();
+    const [cancellation] = await waitForRequests("POST", cancelUrl, 1);
+    await logic.cleanup();
+    await logic.initialize();
+    logic.resetConnection();
+    cancellation.resolve(makeJsonResponse({ error: "Cancel refused" }, 400));
+    await vi.waitFor(() => expect(reportedContexts).not.toEqual([]));
+
+    expect(requests("POST", cancelUrl)).toHaveLength(1);
+    expect(reportedContexts).toEqual([
+      "provider-connection-gate:cancel-subscription",
+    ]);
+    // The next close tries the failed cancellation again.
+    await gate.closeGate(2);
+  });
+
   it("reports no error of an update stream that the close ended", async () => {
     const { reportedContexts, startSignIn, closeGate } = await setup();
     await startSignIn(1);
