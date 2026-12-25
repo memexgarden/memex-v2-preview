@@ -22,6 +22,7 @@ import {
   listConnections,
   replaceConnectionModelCatalog,
   replaceConnectionCredential,
+  isConnectionRevoked,
   revokeConnection,
   saveOpenRouterCredential,
   setConnectionValidation,
@@ -220,6 +221,13 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     params: ConnectCodexSubscriptionParams,
   ): Effect.Effect<AiRuntimeConnection, unknown> {
     return connectCodexSubscription(this.deps, params);
+  }
+
+  isConnectionRevoked(
+    userId: string,
+    connectionId: string,
+  ): Effect.Effect<boolean, unknown> {
+    return isConnectionRevoked(this.deps.db, userId, connectionId);
   }
 
   revokeConnection(
