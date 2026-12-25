@@ -17,6 +17,7 @@ import { setupStorage } from "@/features/core/live/storage";
 import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import {
@@ -125,7 +126,7 @@ async function setup() {
   const cached = () => Object.values(globalLogic.state.contentEntities);
   const button = document.querySelector<HTMLElement>(".memex-video-overlay");
   if (!button) throw new Error("The video has no Memex button");
-  const request = (action: "ask" | "note") => {
+  const request = (action: "ask" | "note" | "transcript") => {
     shown.length = 0;
     events.emitDetached({
       type: "videoActionRequested",
@@ -140,6 +141,7 @@ async function setup() {
     answers,
     noRows,
     cached,
+    events,
     globalLogic,
     logic,
     lookups,
@@ -200,6 +202,27 @@ describe("VideoTranscriptionLogic", () => {
         message: expect.stringContaining(message),
       }),
     ]);
+  });
+
+  it("shows an error for each action on a video that it cannot find", async () => {
+    const { events, request } = await setup();
+    window.location.href = "https://www.tiktok.com/foryou";
+    for (const action of ["ask", "note", "transcript"] as const) {
+      const shown = await openErrorBox(events);
+      request(action);
+      await vi.waitFor(() =>
+        expect(shown()).toEqual(["Could not find the post for this video."]),
+      );
+    }
+
+    const shown = await openErrorBox(events);
+    events.emitDetached({
+      type: "videoTimestampReferenceRequested",
+      routing: "new-note",
+    });
+    await vi.waitFor(() =>
+      expect(shown()).toEqual(["Could not find a video on this page."]),
+    );
   });
 
   it("opens no sidebar when the page closes the action first", async () => {

@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { DashboardBootLogic } from "./dashboard-boot-logic";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
 import { STORED_IMPORT, setupKindleImportApp } from "./test-kindle-import-app";
@@ -28,7 +29,10 @@ async function setup() {
 
 type App = Awaited<ReturnType<typeof setup>>;
 
-async function importFromOverlay({ uiContext, uiCapabilities }: App) {
+async function importFromOverlay(
+  { uiContext, uiCapabilities }: App,
+  parsed = STORED_IMPORT.parsed,
+) {
   const logic = new DashboardKindleClippingsImportOverlayLogic({
     initialInputs: {
       sourceText: "clippings",
@@ -38,7 +42,7 @@ async function importFromOverlay({ uiContext, uiCapabilities }: App) {
       onClose: () => {},
       tool: await uiCapabilities.kindleClippingsTool.load(),
       landingState: {
-        parsed: STORED_IMPORT.parsed,
+        parsed,
         canExport: true,
         books: [],
       },
@@ -126,3 +130,18 @@ it.each(imports)(
   },
   30_000,
 );
+
+it("shows which books an import from the overlay skipped", async () => {
+  const app = await setup();
+  const shown = await openErrorBox(app.globalLogic.events);
+  const { books } = STORED_IMPORT.parsed;
+
+  await importFromOverlay(app, {
+    ...STORED_IMPORT.parsed,
+    books: books.map((book) => ({ ...book, isbn_13: [] })),
+  });
+
+  expect(shown()).toEqual([
+    "1 Kindle import book was skipped because ISBN metadata is missing:\n- The Book",
+  ]);
+}, 30_000);

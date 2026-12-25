@@ -306,7 +306,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     if (!tweetUrl) {
       this.uiEvents?.emit({
         type: "showError",
-        errorCategory: "yellow",
+        errorCategory: "red",
         message: "Could not find the X post for this video.",
       });
       return;
@@ -336,7 +336,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     if (!video || !button || !Number.isFinite(video.currentTime)) {
       this.uiEvents?.emit({
         type: "showError",
-        errorCategory: "yellow",
+        errorCategory: "red",
         message: "Could not find an X video on this page.",
       });
       return;
@@ -386,7 +386,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       if (!article || !tweetUrl) {
         uiEvents.emitDetached({
           type: "showError",
-          errorCategory: "yellow",
+          errorCategory: "red",
           message: "Could not find the X post for this video.",
         });
         return;
@@ -457,7 +457,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     if (!article || !tweetUrl) {
       uiEvents.emitDetached({
         type: "showError",
-        errorCategory: "yellow",
+        errorCategory: "red",
         message: "Could not find the X post for this video.",
       });
       return;

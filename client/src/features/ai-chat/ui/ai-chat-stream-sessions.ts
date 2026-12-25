@@ -158,11 +158,11 @@ function cancelExecutionDirect(
           errorClass: "red",
         });
         if (ctx.getSignal().aborted) return;
-        const message = error instanceof Error ? error.message : String(error);
         emitErrorToContentScript({
           logger: ctx.deps.services.logger,
           events: ctx.getInputs().events,
-          message: `Failed to stop AI chat response: ${message}`,
+          message: "Could not stop the AI reply. It may still be running.",
+          errorCategory: "red",
         });
       }),
     ),

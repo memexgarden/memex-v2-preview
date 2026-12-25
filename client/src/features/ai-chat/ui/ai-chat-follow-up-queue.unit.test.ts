@@ -2,6 +2,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { JSONContent } from "@tiptap/core";
 import type { MemexEditorRef } from "@/features/editor/types";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import {
   CAPTURED_MESSAGE_ID_A,
   DEMO_USER,
@@ -198,24 +199,23 @@ describe("AIChatLogic follow-up queue", () => {
     expect(logic.state.steeringQueuedFollowUpId).toBeNull();
   });
 
-  it("keeps the message queued and reports a failed steer", async () => {
-    const { logic, draftId, editor, queue, capturedErrors, uiErrors } =
+  it("keeps the message queued, and shows and reports a failed steer", async () => {
+    const { logic, globalLogic, draftId, editor, queue, capturedErrors } =
       await setupStreaming({
         steerExecution: async () => {
           throw new Error("Steering is closed");
         },
       });
     editor.type("steer this");
+    const shown = await openErrorBox(globalLogic.events);
 
     logic.followUpQueue.sendFollowUpWhileRunning(draftId, false);
-    await vi.waitFor(() => expect(uiErrors).toHaveLength(1));
+    await vi.waitFor(() => expect(shown()).toHaveLength(1));
 
     expect(queue()).toEqual(["steer this"]);
-    expect(uiErrors).toMatchInlineSnapshot(`
-      [
-        "Failed to steer AI chat follow-up: Steering is closed",
-      ]
-    `);
+    expect(shown()).toEqual([
+      "Could not add the message to the running reply. It stays in the queue.",
+    ]);
     expect(
       capturedErrors.map((event) =>
         event.type === "captureError" ? event.options?.context : event.type,
@@ -238,6 +238,33 @@ describe("AIChatLogic follow-up queue", () => {
     logic.followUpQueue.sendFollowUpWhileRunning(draftId, true);
 
     expect(queue()).toEqual(["queue this"]);
+  });
+
+  it("says that a changed edit is lost when the reply ends and the draft stays", async () => {
+    const test = await setupStreaming();
+    const { logic, globalLogic, enqueue, editor, stream } = test;
+    editor.type("queued text");
+    const queuedId = enqueue() ?? "";
+    editor.type("thread draft");
+    logic.followUpQueue.beginQueuedFollowUpEdit(queuedId);
+    editor.type("changed text");
+    const shown = await openErrorBox(globalLogic.events);
+
+    stream.push(
+      makeCompletedExecutionEvent(
+        stream.executionId,
+        2,
+        STEVE_JOBS_PARTIAL_BULLET,
+      ),
+    );
+    stream.complete();
+
+    await vi.waitFor(() =>
+      expect(shown()).toEqual([
+        "The queued message is being sent. Your changes to it were discarded.",
+      ]),
+    );
+    expect(editor.text()).toBe("thread draft");
   });
 
   it("takes the next queued message out of the queue to send it when the reply ends", async () => {

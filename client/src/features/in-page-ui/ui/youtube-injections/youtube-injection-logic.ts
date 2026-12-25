@@ -183,7 +183,7 @@ export class YouTubeInjectionLogic extends Logic<
           if (this.shouldBlockEmbedNoteUntilPlayback()) {
             this.currentInputs.events.emitDetached({
               type: "showError",
-              errorCategory: "yellow",
+              errorCategory: "red",
               message: ADD_NOTE_BEFORE_PLAYBACK_TOOLTIP,
             });
             return;

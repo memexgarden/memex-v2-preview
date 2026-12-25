@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import {
   addDesktopPlayer,
   clearDocument,
@@ -58,16 +59,11 @@ describe("YouTubeInjectionLogic transcript", () => {
       viewerSourceUrl: "https://example.com/article",
     });
     await injection.logic.initialize();
+    const shown = await openErrorBox(injection.events);
 
     injection.logic.openTranscriptInSidebar();
 
-    expect(injection.eventsOfType("showError")).toEqual([
-      {
-        type: "showError",
-        errorCategory: "yellow",
-        message: "No YouTube video found for transcript",
-      },
-    ]);
+    expect(shown()).toEqual(["Could not find a YouTube video on this page."]);
     await injection.logic.cleanup();
   });
 

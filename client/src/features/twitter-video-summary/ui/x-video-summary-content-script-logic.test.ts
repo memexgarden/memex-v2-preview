@@ -5,6 +5,7 @@ import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { XVideoSummaryContentScriptLogic } from "./x-video-summary-content-script-logic";
 
 import {
@@ -311,8 +312,6 @@ it("reports each failure of a summary", async () => {
   const untracked = await start({ trackStart: () => Promise.reject(error) });
   untracked.events.emit(request("ask"));
   await settle();
-  document.querySelector("article a")!.remove();
-  untracked.events.emit(request("ask"));
 
   expect(broken.reported).toEqual([
     {
@@ -332,20 +331,13 @@ it("reports each failure of a summary", async () => {
   expect(untracked.reported).toMatchObject([
     { options: { context: "onboarding X summary progress" } },
   ]);
-  expect(untracked.emitted.at(-1)).toEqual({
-    type: "showError",
-    errorCategory: "yellow",
-    message: "Could not find the X post for this video.",
-  });
 });
 
 it("opens the transcript of the post", async () => {
   const { events, emitted } = await start();
-  const root = post(11);
+  post(11);
   await settle();
 
-  events.emit(request("transcript"));
-  root.querySelector("a")!.remove();
   events.emit(request("transcript"));
 
   expect(emitted.filter(({ type }) => type !== "videoActionRequested")).toEqual(
@@ -359,11 +351,6 @@ it("opens the transcript of the post", async () => {
           type: "twitter-video-transcript",
           sourceUrl: "https://x.com/writer/status/11",
         },
-      },
-      {
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Could not find the X post for this video.",
       },
     ],
   );
@@ -406,11 +393,9 @@ it("adds a note at a time of the video", async () => {
 
 it("shows why a note was not added", async () => {
   const { events, emitted } = await start({ userId: null });
-  const root = post(11);
+  post(11);
   await settle();
 
-  events.emit(request("timestamp", { startTime: 0 }));
-  root.querySelector("a")!.remove();
   events.emit(request("timestamp", { startTime: 0 }));
   await settle();
 
@@ -421,16 +406,12 @@ it("shows why a note was not added", async () => {
       message:
         "Failed to add video timestamp: You need to be logged in to add notes",
     },
-    {
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not find the X post for this video.",
-    },
   ]);
 });
 
 it("adds the time of the active video for a shortcut", async () => {
   const { events, emitted, cached } = await start({ storedPage: page });
+  const shown = await openErrorBox(events);
   const shortcut = {
     type: "videoTimestampReferenceRequested",
     routing: "last-active-editor",
@@ -464,9 +445,27 @@ it("adds the time of the active video for a shortcut", async () => {
     "entityCreated",
     "sidebarOpen",
   ]);
-  expect(emitted[1].message).toBe("Could not find an X video on this page.");
+  expect(shown()).toEqual(["Could not find an X video on this page."]);
   expect(emitted[6].selectorReferenceRouting).toBe("last-active-editor");
   expect(cached[1]).toMatchObject({ start_time: 5, color: 1 });
+});
+
+it("shows an error for each action on a video without a post", async () => {
+  const { events } = await start();
+  const root = post(11);
+  await settle();
+  root.querySelector("a")!.remove();
+  const failedActions = [
+    request("ask"),
+    request("transcript"),
+    request("timestamp", { startTime: 0 }),
+  ];
+  for (const action of failedActions) {
+    const shown = await openErrorBox(events);
+    events.emit(action);
+    await settle();
+    expect(shown()).toEqual(["Could not find the X post for this video."]);
+  }
 });
 
 it("finds the post of each video in a quoted post", async () => {

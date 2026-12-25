@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished } from "vitest";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import {
   STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
   steveJobsDConferenceLocalhostAssistantContent,
@@ -332,6 +333,7 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
       cancelExecutionError: cancelError,
       streamReturnError: shutdownError,
     });
+    const shown = await openErrorBox(ctx.globalLogic.events);
 
     const sendPromise = ctx.sendSteveJobsPrompt(1);
     const start = await ctx.pendingStarts.next();
@@ -367,9 +369,9 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
         },
       ]),
     );
-    expect(ctx.uiErrors).toContain(
-      "Failed to stop AI chat response: Provider cancel endpoint returned 503",
-    );
+    expect(shown()).toEqual([
+      "Could not stop the AI reply. It may still be running.",
+    ]);
   });
 
   it("never attaches the view signal to durable reference preparation and keeps saveThread durable across view cleanup", async () => {

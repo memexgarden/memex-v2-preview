@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import {
   mapSharedContentIdDeterministicSync,
   mapUserTimedSelectorContentIdDeterministic,
@@ -105,7 +106,7 @@ describe("YouTubeInjectionLogic notes", () => {
     await logic.cleanup();
   });
 
-  it("asks to wait while the duration loads for a range note", async () => {
+  it("asks to wait while the duration loads for a note or a summary of a range", async () => {
     addDesktopPlayer();
     const injection = createInjection();
     injection.player!.media.duration = 0;
@@ -113,15 +114,13 @@ describe("YouTubeInjectionLogic notes", () => {
     await startWithPlayer(injection);
     logic.updateRange([10, 20]);
 
-    await logic.addNoteFromRange();
-
-    expect(injection.eventsOfType("showError")).toEqual([
-      {
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Video duration is still loading. Please try again.",
-      },
-    ]);
+    for (const action of [logic.addNoteFromRange, logic.summarizeVideo]) {
+      const shown = await openErrorBox(injection.events);
+      await action();
+      expect(shown()).toEqual([
+        "Video duration is still loading. Please try again.",
+      ]);
+    }
     expect(
       injection.globalLogic.addContentEntitiesToCache,
     ).not.toHaveBeenCalled();
@@ -187,6 +186,7 @@ describe("YouTubeInjectionLogic notes", () => {
     const injection = createInjection({ viewerActionBarMountPoint: actionBar });
     const { logic, events, player } = injection;
     await startWithPlayer(injection);
+    const shown = await openErrorBox(events);
 
     await logic.addNoteFromRange();
     events.emit({
@@ -195,13 +195,7 @@ describe("YouTubeInjectionLogic notes", () => {
     } as never);
 
     expect(injection.eventsOfType("sidebarOpen")).toEqual([]);
-    expect(injection.eventsOfType("showError")).toEqual([
-      {
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Play the video to add your first note",
-      },
-    ]);
+    expect(shown()).toEqual(["Play the video to add your first note"]);
 
     player!.media.currentTime = 3;
     await logic.addNoteFromRange();

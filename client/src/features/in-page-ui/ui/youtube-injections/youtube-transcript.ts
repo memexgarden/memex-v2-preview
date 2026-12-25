@@ -15,8 +15,8 @@ export function openYoutubeTranscriptInSidebar(
   if (!videoId) {
     events.emitDetached({
       type: "showError",
-      errorCategory: "yellow",
-      message: "No YouTube video found for transcript",
+      errorCategory: "red",
+      message: "Could not find a YouTube video on this page.",
     });
     return;
   }

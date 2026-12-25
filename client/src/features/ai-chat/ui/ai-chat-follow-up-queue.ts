@@ -330,7 +330,8 @@ function recoverQueuedFollowUpEdit(
       logger: ctx.deps.services.logger,
       events: ctx.getInputs().events,
       message:
-        "Queued message is no longer queued. Your unsaved edit was discarded.",
+        "The queued message is being sent. Your changes to it were discarded.",
+      errorCategory: "red",
     });
   }
 }
@@ -395,11 +396,12 @@ export function handleQueuedFollowUpSteeringError(
       errorClass: "red",
     },
   });
-  const message = error instanceof Error ? error.message : String(error);
   emitErrorToContentScript({
     logger: ctx.deps.services.logger,
     events: ctx.getInputs().events,
-    message: `Failed to steer AI chat follow-up: ${message}`,
+    message:
+      "Could not add the message to the running reply. It stays in the queue.",
+    errorCategory: "red",
   });
 }
 

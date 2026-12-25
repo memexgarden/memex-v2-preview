@@ -130,7 +130,7 @@ export class VideoTranscriptionLogic extends Logic<
     if (event.type === "videoTimestampReferenceRequested") {
       const entry = pickActiveVideo([...this.overlays.values()]);
       if (!entry || !Number.isFinite(entry.video.currentTime)) {
-        this.showError("yellow", "Could not find a video on this page.");
+        this.showError("Could not find a video on this page.");
         return;
       }
       void this.addTimestampNote(entry, entry.video.currentTime, event.routing);
@@ -342,7 +342,7 @@ export class VideoTranscriptionLogic extends Logic<
   private showTranscript(entry: VideoOverlay) {
     const url = this.resolvePostUrl(entry);
     if (!url) {
-      this.showError("yellow", "Could not find the post for this video.");
+      this.showError("Could not find the post for this video.");
       return;
     }
     this.deps.events.emitDetached({
@@ -383,7 +383,7 @@ export class VideoTranscriptionLogic extends Logic<
       });
       if (signal.aborted) return null;
       if (!post || !type) {
-        this.showError("yellow", "Could not find the post for this video.");
+        this.showError("Could not find the post for this video.");
         return null;
       }
       const { url, externalId, normalizedUrl } = post;
@@ -477,7 +477,7 @@ export class VideoTranscriptionLogic extends Logic<
       },
     });
     if (this.deps.globalLogic.state.user?.id !== userId) return;
-    this.showError("red", `${failureMessage}: ${outcome.message}`);
+    this.showError(`${failureMessage}: ${outcome.message}`);
   }
 
   private ask(entry: VideoOverlay, shiftKey: boolean) {
@@ -576,10 +576,10 @@ export class VideoTranscriptionLogic extends Logic<
     });
   }
 
-  private showError(errorCategory: "yellow" | "red", message: string) {
+  private showError(message: string) {
     this.deps.events.emitDetached({
       type: "showError",
-      errorCategory,
+      errorCategory: "red",
       message,
     });
   }

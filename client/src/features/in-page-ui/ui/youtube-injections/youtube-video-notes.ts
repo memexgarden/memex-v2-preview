@@ -146,7 +146,7 @@ function summarizeYoutubeVideoEffect(
     if (hasSelectedRange && !isResolvedDuration(videoDuration)) {
       ctx.getInputs().events.emitDetached({
         type: "showError",
-        errorCategory: "yellow",
+        errorCategory: "red",
         message: "Video duration is still loading. Please try again.",
       });
       return;
@@ -261,7 +261,7 @@ function addYoutubeNoteFromRangeEffect(
     if (hasSelectedRange && !isResolvedDuration(videoDuration)) {
       ctx.getInputs().events.emitDetached({
         type: "showError",
-        errorCategory: "yellow",
+        errorCategory: "red",
         message: "Video duration is still loading. Please try again.",
       });
       return;
