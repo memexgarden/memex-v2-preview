@@ -17,9 +17,13 @@ import {
 import {
   loadRedditFixture,
   loadRedditVideoFixture,
+  loadSubredditFixture,
 } from "../../reddit/testing/fixtures";
 import { mapReddit3PostToEntity } from "../../reddit/utils/reddit-post-mapping";
+import { mapSubredditAboutToEntity } from "../../reddit/utils/subreddit-mapping";
 import { loadTiktokFixture } from "../../tiktok/testing/fixtures";
+import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
+import { parseTweetPayload } from "../../twitter/utils/parse-tweet-payload";
 import {
   loadYoutubeChannelAboutFixture,
   loadYoutubeTweetReferenceFixture,
@@ -76,6 +80,25 @@ export const savedContent = {
   async redditImage(): Promise<SavedContent> {
     const post = mapReddit3PostToEntity(loadRedditFixture().rawBody);
     return { type: "reddit", metadata: toMetadata(post) };
+  },
+
+  async subreddit(): Promise<SavedContent> {
+    const { rawBody } = loadSubredditFixture();
+    const subreddit = mapSubredditAboutToEntity(rawBody);
+    return { type: "subreddit", metadata: toMetadata(subreddit) };
+  },
+
+  /** A tweet of an author that no other test saves. */
+  async twitter(): Promise<SavedContent> {
+    const { tweetId, tweetPayload } = loadTweetVideoTranscriptFixture();
+    const tweet = parseTweetPayload(tweetPayload, tweetId);
+    return {
+      type: "twitter",
+      metadata: {
+        ...toMetadata(tweet),
+        author_handle: `author_${randomUUID().slice(0, 8)}`,
+      },
+    };
   },
 
   async instagram(): Promise<SavedContent> {

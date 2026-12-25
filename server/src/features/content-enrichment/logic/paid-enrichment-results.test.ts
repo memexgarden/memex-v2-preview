@@ -1,5 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createTestBackend } from "../../core/tests/api";
+import { TestMediaTranscriptionService } from "../../core/tests/test-transcription-services";
+import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
 import {
   createEnrichment,
   type EnrichmentFaults,
@@ -19,6 +23,7 @@ const results = {
   linkedInImage: { ...NOTHING, descriptions: 1 },
   linkedInVideo: { ...NOTHING, transcripts: 1 },
   tiktok: { descriptions: 1, transcripts: 1, summaries: 1 },
+  twitter: { descriptions: 1, transcripts: 1, summaries: 1 },
   image: { ...NOTHING, descriptions: 1 },
   youtube: { descriptions: 1, transcripts: 1, summaries: 1 },
 };
@@ -74,6 +79,7 @@ it.each([
   ["instagramProfile", ["instagramProfile:upload-image"]],
   ["linkedInVideo", ["linkedin:download-linkedin-video-thumbnail"]],
   ["tiktok", ["tiktok:upload-image"]],
+  ["twitter", ["twitter:cache-image", "twitter:upload-avatar"]],
 ] as const)(
   "keeps the paid results of %s when no stored image can be read",
   async (provider, reports) => {
@@ -91,7 +97,7 @@ it.each([
   60_000,
 );
 
-it.each(["facebook", "reddit"] as const)(
+it.each(["facebook", "reddit", "twitter"] as const)(
   "keeps the paid transcript of %s when the speakers have no names",
   async (provider) => {
     const item = await save(await savedContent[provider](), {
@@ -105,6 +111,69 @@ it.each(["facebook", "reddit"] as const)(
   },
   60_000,
 );
+
+describe("a tweet", () => {
+  it("pays again only for the video that failed", async () => {
+    const tweet = await savedContent.twitter();
+    const { media } = tweet.metadata as { media: { type: string }[] };
+    const video = (name: string) => ({
+      ...media[0],
+      original_url: `https://video.example/${name}.mp4`,
+      audio_url: `https://video.example/${name}.m4a`,
+      thumbnail: undefined,
+    });
+    const urls: string[] = [];
+    let isAway = true;
+    const item = await save({
+      ...tweet,
+      metadata: { ...tweet.metadata, media: [video("one"), video("two")] },
+      services: {
+        mediaTranscription: Object.assign(new TestMediaTranscriptionService(), {
+          transcribeMediaUrl: (url: string) => {
+            urls.push(url);
+            return isAway && url.includes("two")
+              ? Effect.fail(new Error("The provider is away"))
+              : Effect.succeed(
+                  loadTweetVideoTranscriptFixture().transcriptionResponse,
+                );
+          },
+        }),
+      },
+    });
+
+    expect(await item.enrich()).toMatchObject({
+      reason: { message: "The provider is away" },
+    });
+    expect((await item.storedResults()).transcripts).toBe(1);
+
+    isAway = false;
+    await item.enrich();
+
+    expect((await item.storedResults()).transcripts).toBe(2);
+    expect(urls.filter((url) => url.includes("one"))).toHaveLength(1);
+  }, 60_000);
+
+  it("keeps its paid descriptions when a broadcast has no replay", async () => {
+    const tweet = await savedContent.twitter();
+    const image = {
+      type: "image",
+      asset_id: randomUUID(),
+      original_url: "https://pbs.twimg.com/media/one.jpg",
+    };
+    const broadcast = {
+      type: "video",
+      original_url: "https://x.com/i/broadcasts/1abcdefGHIJKL",
+    };
+    const item = await save({
+      ...tweet,
+      metadata: { ...tweet.metadata, media: [image, broadcast] },
+    });
+
+    expect(await item.enrich()).toMatchObject({ status: "rejected" });
+
+    expect((await item.storedResults()).descriptions).toBe(1);
+  }, 60_000);
+});
 
 it("keeps the paid description and the avatar when the LinkedIn author is not saved", async () => {
   const item = await save(await savedContent.linkedInImage(), {
