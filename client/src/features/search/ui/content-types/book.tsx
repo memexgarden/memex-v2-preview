@@ -263,6 +263,8 @@ const BookContent = ({
       </div>
     ) : null);
   const coverUrl = normalizeBookCoverUrl(entity.cover_url, runtimeConfig);
+  const isTitleSectionAlwaysVisible =
+    titleSectionVisibility !== "hover" || !supportsHover;
   return (
     <div className={cn("h-full min-h-57.5")}>
       <div
@@ -298,7 +300,7 @@ const BookContent = ({
                 className={cn(
                   "shrink-0",
                   // The title covers the lower part of the narrow card.
-                  titleSectionVisibility !== "hover" &&
+                  isTitleSectionAlwaysVisible &&
                     "-translate-y-10 @sm:translate-y-0",
                 )}
               />
@@ -371,8 +373,7 @@ const BookContent = ({
             "absolute inset-x-0 bottom-0 box-border flex flex-col gap-0.5 bg-card p-2",
             "z-2",
             "@sm:hidden",
-            titleSectionVisibility === "hover" &&
-              supportsHover &&
+            !isTitleSectionAlwaysVisible &&
               "invisible group-hover/result-card:visible group-focus-within/result-card:visible",
           )}
         >
