@@ -322,7 +322,6 @@ it("keeps a note without an owner savable for each account", async () => {
   );
   expect((await save(owner, note(id, ownerText))).status).toBe(200);
   expect(await stored(id)).toMatchObject({
-    // The note stays without an owner and is in the library of the account.
     entity: [{ user_id: null, text: ownerText }],
     library: [{ id, user_id: owner.id }],
   });
