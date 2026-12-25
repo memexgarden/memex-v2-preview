@@ -1,10 +1,6 @@
 import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
-import type {
-  SignupAvatarAsset,
-  GoogleProviderTokenRefresh,
-  AuthServiceInterface,
-} from "./types";
+import type { SignupAvatarAsset, AuthServiceInterface } from "./types";
 
 const SIGNUP_AVATAR_REQUEST_HEADERS = {
   "User-Agent":
@@ -43,59 +39,8 @@ export class AuthService implements AuthServiceInterface {
   constructor(
     private readonly deps: {
       fetch: typeof globalThis.fetch;
-      googleOAuth: { clientId: string; clientSecret: string };
     },
   ) {}
-
-  async refreshGoogleProviderToken(
-    refreshToken: string,
-  ): Promise<GoogleProviderTokenRefresh> {
-    const clientId = this.deps.googleOAuth.clientId.trim();
-    const clientSecret = this.deps.googleOAuth.clientSecret.trim();
-    if (!clientId || !clientSecret) {
-      throw new Error(
-        "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required for YouTube subscription sync",
-      );
-    }
-
-    const response = await this.deps.fetch(
-      "https://oauth2.googleapis.com/token",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: new URLSearchParams({
-          client_id: clientId,
-          client_secret: clientSecret,
-          grant_type: "refresh_token",
-          refresh_token: refreshToken,
-        }),
-      },
-    );
-    const body = (await response.json().catch(() => null)) as {
-      access_token?: unknown;
-      refresh_token?: unknown;
-      error?: unknown;
-      error_description?: unknown;
-    } | null;
-    if (!response.ok || typeof body?.access_token !== "string") {
-      const reason =
-        typeof body?.error_description === "string"
-          ? body.error_description
-          : typeof body?.error === "string"
-            ? body.error
-            : `HTTP ${response.status}`;
-      throw new Error(`Google OAuth token refresh failed: ${reason}`);
-    }
-
-    return {
-      accessToken: body.access_token,
-      ...(typeof body.refresh_token === "string"
-        ? { refreshToken: body.refresh_token }
-        : {}),
-    };
-  }
 
   fetchSignupAvatar(
     sourceUrl: string,

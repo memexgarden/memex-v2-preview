@@ -142,16 +142,14 @@ export class AnnotationSaveLogic extends Logic<
       );
 
       if (payload.waitForEnrichment || payload.waitForIndexing) {
-        const enrichResult = yield* attempt(() =>
-          operations.invokeEnrichment({
-            contentEntityId,
-            contentType: "annotation",
-            reason: isUpdate ? "update" : "insert",
-            waitForEnrichment: true,
-            waitForIndexing: payload.waitForIndexing,
-            processingRequestId,
-          }),
-        );
+        const enrichResult = yield* operations.invokeEnrichment({
+          contentEntityId,
+          contentType: "annotation",
+          reason: isUpdate ? "update" : "insert",
+          waitForEnrichment: true,
+          waitForIndexing: payload.waitForIndexing,
+          processingRequestId,
+        });
         if (payload.waitForIndexing) {
           yield* attempt(() =>
             operations.waitForStage({

@@ -110,19 +110,21 @@ async function setup(
       waitForIndexing?: boolean;
       skipBilling?: boolean;
     }) =>
-      context.pageInteractionsRuntimeWorkflow.enrichment.invokeEnrichContentFunction(
-        {
-          ...options,
-          invokeEnrichment: (payload) => {
-            const answer = provider.answers[provider.calls];
-            provider.calls += 1;
-            return (answer ?? provider.answers.at(-1)!)(payload);
+      runBoundaryEffect(
+        context.pageInteractionsRuntimeWorkflow.enrichment.invokeEnrichContentFunction(
+          {
+            ...options,
+            invokeEnrichment: (payload) => {
+              const answer = provider.answers[provider.calls];
+              provider.calls += 1;
+              return (answer ?? provider.answers.at(-1)!)(payload);
+            },
+            contentEntityId,
+            contentType: content.type,
+            reason: "insert",
+            processingRequestId,
           },
-          contentEntityId,
-          contentType: content.type,
-          reason: "insert",
-          processingRequestId,
-        },
+        ),
       ),
     async readRequest() {
       const { rows } = await backend.db.query(

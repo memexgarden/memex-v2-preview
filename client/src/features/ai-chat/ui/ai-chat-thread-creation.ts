@@ -34,7 +34,7 @@ export type AIChatThreadCreationContext = Pick<
   "deps" | "getState" | "getViewSource"
 >;
 
-export async function createNewThreadWithConfirmation(
+export function createNewThreadWithConfirmation(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -56,26 +56,24 @@ export async function createNewThreadWithConfirmation(
     | "setState"
   >,
 ): Promise<void> {
-  if (ctx.getInputs().readOnly) {
-    return;
-  }
-
-  if (isNewThreadDisabled(ctx)) {
-    return;
-  }
-
-  if (
-    shouldConfirmNewThreadCreation(ctx) &&
-    !(await ctx.plugins.confirmation.request({
-      title: "Discard draft",
-      description: "Start a new chat and discard the current draft?",
-      confirmLabel: "Discard",
-    }))
-  ) {
-    return;
-  }
-
-  await createNewThread(ctx);
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      if (ctx.getInputs().readOnly || isNewThreadDisabled(ctx)) return;
+      if (shouldConfirmNewThreadCreation(ctx)) {
+        const confirmed = yield* Effect.tryPromise({
+          try: () =>
+            ctx.plugins.confirmation.request({
+              title: "Discard draft",
+              description: "Start a new chat and discard the current draft?",
+              confirmLabel: "Discard",
+            }),
+          catch: (error) => error,
+        });
+        if (!confirmed) return;
+      }
+      yield* createNewThreadEffect(ctx);
+    }),
+  );
 }
 
 type NewThreadContext = Pick<

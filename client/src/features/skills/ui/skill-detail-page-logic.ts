@@ -75,6 +75,8 @@ export class SkillDetailPageLogic extends Logic<
       window.clearTimeout(this.copyResetTimeout);
       this.copyResetTimeout = null;
     }
+    // A copy of the previous skill can still run.
+    this.setState({ copySkillState: "pristine", copySkillError: null });
     const skillId = this.currentInputs.skillId;
     if (skillId == null) {
       this.setState({
@@ -102,10 +104,7 @@ export class SkillDetailPageLogic extends Logic<
             try: () => this.deps.loadSkillLibrary(),
             catch: (error) => error,
           });
-          const detail = yield* Effect.tryPromise({
-            try: () => loadSkillDetail(skillId),
-            catch: (error) => error,
-          });
+          const detail = yield* loadSkillDetail(skillId);
           if (signal.aborted) return;
           this.showDetail(detail);
         }),
@@ -149,21 +148,23 @@ export class SkillDetailPageLogic extends Logic<
     const detail = this.state.detail;
     if (detail == null) return;
 
-    void this.executeTask("copySkill", () =>
-      this.copySkillEffect(detail.markdown),
-    );
+    void this.executeTask("copySkill", () => this.copySkillEffect(detail));
   };
 
-  private copySkillEffect(markdown: string): Effect.Effect<void, unknown> {
+  private copySkillEffect(detail: SkillDetail): Effect.Effect<void, unknown> {
+    const showResult = (copyState: "copied" | "error") =>
+      Effect.sync(() => {
+        if (this.state.detail === detail) this.setCopyState(copyState);
+      });
     return Effect.tryPromise({
       try: () =>
-        this.currentInputs.clipboardService.copyText(markdown, {
+        this.currentInputs.clipboardService.copyText(detail.markdown, {
           selectionFallback: "after-api-unavailable",
         }),
       catch: (error) => error,
     }).pipe(
-      Effect.tap(() => Effect.sync(() => this.setCopyState("copied"))),
-      Effect.tapError(() => Effect.sync(() => this.setCopyState("error"))),
+      Effect.tap(() => showResult("copied")),
+      Effect.tapError(() => showResult("error")),
     );
   }
 

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { cleanHtml } from "../utils/clean-html";
 import type { PageContent } from "@/features/page-interactions/types";
 import type {
@@ -136,18 +137,20 @@ export class ContentExtractionService implements ContentExtractionServiceInterfa
     return btoa(binary);
   }
 
-  async fetchImage(url: string): Promise<FetchImageResult> {
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch image: ${response.statusText}`);
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-
-    return {
-      bytesBase64: this.arrayBufferToBase64(arrayBuffer),
-      mimeType: response.headers.get("content-type") || "image/jpeg",
-    };
+  fetchImage(url: string): Effect.Effect<FetchImageResult, unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const response = await fetch(url, { signal });
+        if (!response.ok) {
+          throw new Error(`Failed to fetch image: ${response.statusText}`);
+        }
+        return {
+          bytesBase64: this.arrayBufferToBase64(await response.arrayBuffer()),
+          mimeType: response.headers.get("content-type") || "image/jpeg",
+        };
+      },
+      catch: (error) => error,
+    });
   }
 
   getCurrentPageContent(): PageContent {

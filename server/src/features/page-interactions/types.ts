@@ -210,7 +210,7 @@ export type PageRetrievalRequest = {
   billingContext: ReturnType<typeof getContentProcessingBillingContext>;
   loadStoredPersonalCopy?: (
     error: WebFetchFailedError,
-  ) => Promise<{ html: string; sourceId: string } | null>;
+  ) => Effect.Effect<{ html: string; sourceId: string } | null, unknown>;
 };
 
 export type PageRetrievalEvaluation = <const Q extends TypeSafeQuestions>(
@@ -252,7 +252,7 @@ export type StoredQuotedEntity<T> = StoredEntityWithStatus<T> & {
 export type EnrichContentOperations = {
   invokeEnrichContentFunction: (
     params: SaveContentEnrichmentInput & { deps: FunctionHandlerDeps },
-  ) => Promise<EnrichContentOutput | null>;
+  ) => Effect.Effect<EnrichContentOutput | null, unknown>;
 };
 
 export type PageContentOperations = {

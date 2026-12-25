@@ -20,6 +20,19 @@ export class ViewerPageObject {
   }
 
   /**
+   * Whether the browser leaves the page without a question. The reader shows a
+   * save at once, but asks before it leaves until the server has answered.
+   */
+  async canLeave(): Promise<boolean> {
+    if (!this.#browser) {
+      throw new Error("ViewerPageObject needs the browser to leave the page.");
+    }
+    return this.#browser.evaluate(() =>
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  }
+
+  /**
    * Opens a link that can be new to the library, at the address of the phone
    * dashboard's reader. The reader saves a link that the library does not have.
    */

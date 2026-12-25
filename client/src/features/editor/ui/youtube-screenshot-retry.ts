@@ -75,16 +75,11 @@ export function retryYoutubeScreenshotEffect({
         return yield* Effect.fail(new Error("No active YouTube player found"));
       }
       if (screenshotTime != null && !Number.isNaN(screenshotTime)) {
-        yield* Effect.tryPromise({
-          try: async () => {
-            player.setCurrentTime(screenshotTime);
-            await waitForVideoFrameAtTime({
-              player,
-              targetTime: screenshotTime,
-            });
-          },
+        yield* Effect.try({
+          try: () => player.setCurrentTime(screenshotTime),
           catch: (error) => error,
         });
+        yield* waitForVideoFrameAtTime({ player, targetTime: screenshotTime });
       }
       const screenshot = yield* Effect.tryPromise({
         try: async () => player.getScreenshot(),

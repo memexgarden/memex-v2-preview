@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Cause, Effect, Result } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { KindleImportSettings } from "@app/common/features/books/types";
@@ -42,7 +42,9 @@ import {
 } from "../utils/kindle-runtime-message-listeners";
 import { filterPayloadForDelta } from "../utils/kindle-sync-delta";
 import {
+  applyKindleSchedule,
   DEFAULT_SYNCS_PER_DAY,
+  KINDLE_ALARM_NAME,
   normalizeSyncsPerDay,
 } from "../utils/kindle-sync-schedule";
 
@@ -55,8 +57,6 @@ export interface Deps extends BackgroundModuleDeps {
   browserService: KindleImportBrowserServiceInterface;
 }
 
-const KINDLE_ALARM_NAME = "memex-kindle-import-sync";
-const MIN_ALARM_PERIOD_MINUTES = 60;
 const MAX_SYNC_ATTEMPTS = 4;
 
 const request = <A>(run: () => Promise<A>) =>
@@ -102,18 +102,39 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
   }
 
   /** The extension calls this after module initialization for the current user. */
-  async refreshForCurrentUser(): Promise<void> {
-    try {
-      if (!(await this.isFeatureEnabledForCurrentUser())) {
-        return;
-      }
-      await this.reconcileAlarmOnStartup();
-    } catch (error) {
-      this.setState({
-        lastError: error instanceof Error ? error.message : String(error),
-      });
-      this.emitState();
-    }
+  refreshForCurrentUser(): Promise<void> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        if (yield* request(() => this.isFeatureEnabledForCurrentUser())) {
+          yield* this.reconcileAlarmOnStartup();
+        }
+      }).pipe(this.reportScheduleFailure("kindle-import:start-schedule")),
+    );
+  }
+
+  /** Nobody waits for the schedule, so its failure goes to the error report and the status. */
+  private reportScheduleFailure(context: string) {
+    return (work: Effect.Effect<void, unknown>): Effect.Effect<void> =>
+      work.pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            const error = Cause.squash(cause);
+            if (isAccountChangedError(error)) return;
+            this.deps.services.errorHandling.captureError(error, {
+              context,
+              errorClass: "yellow",
+            });
+            this.setLastError(
+              error instanceof Error ? error.message : String(error),
+            );
+          }),
+        ),
+      );
+  }
+
+  private setLastError(lastError: string): void {
+    this.setState({ lastError });
+    this.emitState();
   }
 
   private async isFeatureEnabledForCurrentUser(): Promise<boolean> {
@@ -147,13 +168,27 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return userId;
   }
 
-  private async loadSettings(): Promise<KindleImportSettings> {
-    const userId = await this.getCurrentUserId();
-    const settings = await this.deps.storage.user.getUserSettings(userId);
-    return {
-      ...this.getDefaultSettings(),
-      ...(settings?.kindleImport?.config ?? {}),
-    };
+  private loadSettings(): Effect.Effect<KindleImportSettings, unknown> {
+    return request(() => this.getCurrentUserId()).pipe(
+      Effect.flatMap((userId) => this.loadSettingsOf(userId)),
+    );
+  }
+
+  /** Fails after an account change, so no account gets the settings of another one. */
+  private loadSettingsOf(
+    userId: string,
+  ): Effect.Effect<KindleImportSettings, unknown> {
+    const { services, storage } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      const settings = yield* request(() =>
+        storage.user.getUserSettings(userId),
+      );
+      yield* requireCurrentAccount(services.auth, userId);
+      return {
+        ...this.getDefaultSettings(),
+        ...(settings?.kindleImport?.config ?? {}),
+      };
+    });
   }
 
   /** Fails after an account change when the caller gives its account. */
@@ -192,21 +227,12 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     });
   }
 
-  private async refreshStatus(): Promise<KindleImportBackgroundState> {
-    const settings = await this.loadSettings();
-    this.setState({
-      settings,
-    });
-    this.emitState();
-    return this.state as KindleImportBackgroundState;
-  }
-
-  async getStatus(): Promise<KindleImportBackgroundState> {
-    const settings = await this.loadSettings();
-    return {
-      ...this.state,
-      settings,
-    };
+  getStatus(): Promise<KindleImportBackgroundState> {
+    return runBoundaryEffect(
+      this.loadSettings().pipe(
+        Effect.map((settings) => ({ ...this.state, settings })),
+      ),
+    );
   }
 
   async enrichClippingBookMetadata(
@@ -246,8 +272,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     expectedUserId?: string,
   ): Effect.Effect<KindleImportSettings, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const existing =
-        this.state.settings ?? (yield* request(() => this.loadSettings()));
+      const existing = this.state.settings ?? (yield* this.loadSettings());
       const enabled = input.pause
         ? false
         : input.resume
@@ -280,7 +305,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
       this.setState({
         settings,
       });
-      yield* request(() => this.syncAlarmFromSettings(settings));
+      yield* applyKindleSchedule(this.deps, settings);
       this.emitState();
       return settings;
     }).pipe(Effect.catchDefect((defect) => Effect.fail(defect)));
@@ -294,103 +319,51 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return this.updateSettings({ resume: true });
   }
 
-  private isAlarmEnabledForSettings(settings: KindleImportSettings): boolean {
-    return settings.enabled;
-  }
-
-  private async reconcileAlarmOnStartup(): Promise<void> {
-    if (!this.deps.browserService.canScheduleAlarm()) {
-      return;
-    }
-
-    if (await this.deps.browserService.hasAlarm(KINDLE_ALARM_NAME)) {
-      return;
-    }
-
-    const storedAlarmEnabled = await this.deps.alarmStorage.getEnabled();
-    if (storedAlarmEnabled === false) {
-      return;
-    }
-
-    try {
-      const settings = (await this.refreshStatus()).settings;
-      if (settings) {
-        await this.syncAlarmFromSettings(settings);
+  private reconcileAlarmOnStartup(): Effect.Effect<void, unknown> {
+    const { alarmStorage, browserService, services } = this.deps;
+    return Effect.gen({ self: this }, function* () {
+      if (!browserService.canScheduleAlarm()) return;
+      if (yield* request(() => browserService.hasAlarm(KINDLE_ALARM_NAME))) {
+        return;
       }
-    } catch {
-      return;
-    }
+      if ((yield* request(() => alarmStorage.getEnabled())) === false) return;
+      const user = yield* request(() => services.auth.getCurrentUser());
+      // A signed-out user has no schedule to restore.
+      if (!user) return;
+      const settings = yield* this.loadSettingsOf(user.uid);
+      this.setState({ settings });
+      this.emitState();
+      yield* applyKindleSchedule(this.deps, settings);
+    });
   }
 
-  private async syncAlarmFromSettings(
-    settings: KindleImportSettings,
-  ): Promise<void> {
-    const alarmEnabled = this.isAlarmEnabledForSettings(settings);
-    await this.deps.alarmStorage.setEnabled(alarmEnabled);
-
-    if (!this.deps.browserService.canScheduleAlarm()) {
-      return;
-    }
-
-    if (!alarmEnabled) {
-      await this.deps.browserService.clearAlarm(KINDLE_ALARM_NAME);
-      return;
-    }
-
-    const syncsPerDay =
-      Number.isFinite(settings.syncsPerDay) && settings.syncsPerDay > 0
-        ? settings.syncsPerDay
-        : DEFAULT_SYNCS_PER_DAY;
-    const periodInMinutes = Math.max(
-      MIN_ALARM_PERIOD_MINUTES,
-      1440 / syncsPerDay,
+  private runAutoSync(): Promise<void> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        if (this.state.isSyncing) return;
+        const user = yield* request(() =>
+          this.deps.services.auth.getCurrentUser(),
+        );
+        // An alarm also fires while nobody is signed in.
+        if (!user) return this.setLastError("No current user");
+        const settings = yield* this.loadSettingsOf(user.uid);
+        this.setState({ settings });
+        this.emitState();
+        if (!settings.enabled) {
+          yield* applyKindleSchedule(this.deps, settings);
+          return;
+        }
+        if (this.state.needsReauth) return;
+        // The sync reports its own failure and keeps it in the status.
+        yield* Effect.ignore(
+          request(() =>
+            this.manualSync({
+              marketplaceDomain: settings.marketplaceDomain ?? undefined,
+            }),
+          ),
+        );
+      }).pipe(this.reportScheduleFailure("kindle-import:alarm")),
     );
-    this.deps.browserService.scheduleAlarm({
-      name: KINDLE_ALARM_NAME,
-      periodInMinutes,
-    });
-  }
-
-  private async runAutoSync(): Promise<void> {
-    if (this.state.isSyncing) {
-      return;
-    }
-
-    let settings: KindleImportSettings | null = null;
-    try {
-      settings = (await this.refreshStatus()).settings;
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Kindle import alarm failed to refresh settings";
-      this.setState({ lastError: message });
-      this.emitState();
-      return;
-    }
-
-    if (!settings) {
-      await this.deps.alarmStorage.setEnabled(false);
-      return;
-    }
-
-    if (!settings.enabled) {
-      await this.syncAlarmFromSettings(settings);
-      return;
-    }
-
-    if (this.state.needsReauth) {
-      return;
-    }
-
-    await this.manualSync({
-      marketplaceDomain: settings.marketplaceDomain ?? undefined,
-    }).catch((error) => {
-      const message =
-        error instanceof Error ? error.message : "Kindle import failed";
-      this.setState({ lastError: message });
-      this.emitState();
-    });
   }
 
   private setupRuntimeMessageListeners(): void {
@@ -414,23 +387,28 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async startLoginFlow(input?: {
+  startLoginFlow(input?: {
     marketplaceDomain?: string;
     syncsPerDay?: number;
   }): Promise<KindleImportSettings> {
-    const marketplaceDomain = normalizeMarketplaceDomain(
-      input?.marketplaceDomain ?? this.state.settings?.marketplaceDomain,
+    const { browserService, httpService } = this.deps;
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const marketplaceDomain = normalizeMarketplaceDomain(
+          input?.marketplaceDomain ?? this.state.settings?.marketplaceDomain,
+        );
+        const settings = yield* this.saveSettings({
+          marketplaceDomain,
+          syncsPerDay: input?.syncsPerDay ?? DEFAULT_SYNCS_PER_DAY,
+        });
+        yield* request(() =>
+          browserService.createLoginTab(
+            httpService.getNotebookUrl(marketplaceDomain),
+          ),
+        );
+        return settings;
+      }),
     );
-    const syncsPerDay = input?.syncsPerDay ?? DEFAULT_SYNCS_PER_DAY;
-
-    const settings = await this.updateSettings({
-      marketplaceDomain,
-      syncsPerDay,
-    });
-    await this.deps.browserService.createLoginTab(
-      this.deps.httpService.getNotebookUrl(marketplaceDomain),
-    );
-    return settings;
   }
 
   /**
@@ -455,7 +433,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     const sync = Effect.gen({ self: this }, function* () {
       const userId = yield* request(() => this.getCurrentUserId());
       const existingSettings =
-        this.state.settings ?? (yield* request(() => this.loadSettings()));
+        this.state.settings ?? (yield* this.loadSettings());
       const marketplaceDomain = normalizeMarketplaceDomain(
         params.input?.marketplaceDomain ?? existingSettings.marketplaceDomain,
       );

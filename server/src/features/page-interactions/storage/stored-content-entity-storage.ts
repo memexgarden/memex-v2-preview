@@ -1,6 +1,5 @@
 import type {
   LinkedInContentEntity,
-  PdfContentEntity,
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
@@ -37,32 +36,6 @@ export async function getStoredContentEntity(
   const { data, error } = await query.maybeSingle();
   if (error) throw error;
   return data;
-}
-
-export async function loadPdfContentEntity(
-  db: BackendDatabaseClient,
-  contentEntityId: string,
-): Promise<StoredEntityWithStatus<PdfContentEntity> | null> {
-  const data = await getStoredContentEntity(db, {
-    contentEntityId,
-    type: "pdf",
-  });
-  if (!data) return null;
-
-  const metadata = toMetadataObject(data.metadata) as Omit<
-    PdfContentEntity,
-    "id" | "type" | "external_id" | "user_id" | "created_at" | "updated_at"
-  >;
-  return {
-    ...metadata,
-    status: data.lifecycle_status ?? undefined,
-    id: data.id,
-    type: "pdf",
-    external_id: data.external_id ?? undefined,
-    user_id: data.user_id ?? undefined,
-    created_at: Date.parse(data.created_at),
-    updated_at: Date.parse(data.updated_at),
-  };
 }
 
 export async function loadSharedTwitterContentEntity(

@@ -310,15 +310,19 @@ export class TestRevenueCatService implements RevenueCatServiceInterface {
     this.customerStateByUserId.set(params.userId, params.customerState);
   }
 
-  async getCustomerState(appUserId: string): Promise<RevenueCatCustomerState> {
-    if (this.options.getCustomerState) {
-      return this.options.getCustomerState(appUserId);
-    }
+  getCustomerState(
+    appUserId: string,
+  ): Effect.Effect<RevenueCatCustomerState, unknown> {
+    return attempt(async () => {
+      if (this.options.getCustomerState) {
+        return this.options.getCustomerState(appUserId);
+      }
 
-    return (
-      this.customerStateByUserId.get(appUserId) ??
-      buildDefaultRevenueCatCustomerState(appUserId)
-    );
+      return (
+        this.customerStateByUserId.get(appUserId) ??
+        buildDefaultRevenueCatCustomerState(appUserId)
+      );
+    });
   }
 }
 

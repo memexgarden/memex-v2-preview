@@ -43,20 +43,6 @@ export interface ContentProcessingStorageInterface {
     runId: string;
     destinationUserId: string;
   }): Promise<string | null>;
-  findActiveRequest(params: {
-    source: string;
-    contentEntityId?: string | null;
-    userId?: string | null;
-    parentRequestId?: string | null;
-  }): Promise<ContentProcessingRequestRow | null>;
-  listChildren(params: {
-    parentRequestId: string;
-    source?: string;
-  }): Promise<ContentProcessingRequestRow[]>;
-  updateRequestAndReturn(
-    requestId: string,
-    patch: ContentProcessingRequestUpdate,
-  ): Promise<ContentProcessingRequestRow>;
   findActiveRequestForContentEntity(params: {
     contentEntityId: string;
     excludeRequestId?: string;

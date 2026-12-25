@@ -1,13 +1,6 @@
 import { Duration, Effect, Result } from "effect";
 
-function tryPromise(tryFn) {
-  return Effect.tryPromise({
-    try: tryFn,
-    catch: (error) => error,
-  });
-}
-
-function transcribeChunkBufferWithGroqRetryEffect({
+export function transcribeChunkBufferWithGroqRetryEffect({
   audioBuffer,
   backpressureStatuses,
   chunkIndex,
@@ -38,19 +31,17 @@ function transcribeChunkBufferWithGroqRetryEffect({
 
     while (attempt < rateLimitMaxAttempts) {
       const outcome = yield* Effect.result(
-        tryPromise(() =>
-          transcribeChunkBufferWithGroq({
-            audioBuffer,
-            chunkIndex,
-            contentType,
-            fileName,
-            groqApiKey,
-            includeWordTimestamps,
-            preserveSourceEncoding,
-            requestId,
-            timeoutMs,
-          }),
-        ),
+        transcribeChunkBufferWithGroq({
+          audioBuffer,
+          chunkIndex,
+          contentType,
+          fileName,
+          groqApiKey,
+          includeWordTimestamps,
+          preserveSourceEncoding,
+          requestId,
+          timeoutMs,
+        }),
       );
       if (Result.isSuccess(outcome)) {
         return outcome.success;
@@ -116,9 +107,4 @@ function transcribeChunkBufferWithGroqRetryEffect({
       ),
     );
   });
-}
-
-// Promise boundary for the legacy Promise-based callers of the worker.
-export function transcribeChunkBufferWithGroqRetry(params) {
-  return Effect.runPromise(transcribeChunkBufferWithGroqRetryEffect(params));
 }

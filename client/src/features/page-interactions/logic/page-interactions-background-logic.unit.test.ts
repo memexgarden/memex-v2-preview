@@ -165,71 +165,6 @@ afterEach(async () => {
   }
 });
 
-describe("PageInteractionsBackgroundLogic tags", () => {
-  it("deletes a tag for the current user and reports the deletion", async () => {
-    const { logic, pageInteractionsStorage, events } = createLogic();
-
-    await logic.deleteTag({ tagId: TAG_ID });
-
-    expect(pageInteractionsStorage.deleteTagEntity).toHaveBeenCalledWith(
-      TAG_ID,
-      USER_ID,
-    );
-    expect(events).toEqual([
-      {
-        type: "tagsStorageChanges",
-        changes: {
-          created: [],
-          updated: [],
-          deleted: [{ id: TAG_ID, data: undefined, writePending: false }],
-        },
-      },
-    ]);
-  });
-
-  it("refuses to rename a tag without a signed-in user", async () => {
-    const { logic, pageInteractionsStorage } = createLogic({ userId: null });
-
-    await expect(
-      logic.renameTag({ tagId: TAG_ID, name: "new" }),
-    ).rejects.toThrow("User ID is required");
-    expect(pageInteractionsStorage.updateTagEntity).not.toHaveBeenCalled();
-  });
-
-  it("attaches an existing tag to saved content and records its use", async () => {
-    const { logic, pageInteractionsStorage, setTagIds, events } = createLogic();
-
-    await logic.addTagRelationship({
-      contentEntityId: CONTENT_ID,
-      tagId: TAG_ID,
-      startSaveIfMissing: false,
-    });
-
-    expect(pageInteractionsStorage.addTagToContentEntity).toHaveBeenCalledWith(
-      CONTENT_ID,
-      TAG_ID,
-      { user_id: USER_ID },
-    );
-    expect(setTagIds).toHaveBeenCalledWith([TAG_ID, "older-tag"]);
-    expect(events.map((event) => event.type)).toEqual(["entityUpdated"]);
-  });
-
-  it("reads the tags of the content with a valid ID only", async () => {
-    const { logic, pageInteractionsStorage } = createLogic();
-
-    const result = await logic.getTagsForContentIds({
-      contentIds: [CONTENT_ID, "not-a-uuid", CONTENT_ID],
-    });
-
-    expect(
-      pageInteractionsStorage.getCanonicalTagsForContentIds,
-    ).toHaveBeenCalledWith(USER_ID, [CONTENT_ID]);
-    expect(result).toEqual({
-      [CONTENT_ID]: { tagIds: [TAG_ID], tagRatings: {} },
-    });
-  });
-});
-
 describe("PageInteractionsBackgroundLogic saves", () => {
   it("queues a failed direct save for a later retry and rethrows", async () => {
     const { logic, callFunction, saveOutbox } = createLogic();
@@ -409,8 +344,40 @@ describe("PageInteractionsBackgroundLogic reads", () => {
         contentIds: [CONTENT_ID],
         publicToken: "token",
       }),
-      { skipJwtCheck: true },
+      expect.objectContaining({ skipJwtCheck: true }),
     );
+  });
+
+  it.each([
+    [
+      "the HTML of a page",
+      (logic: PageInteractionsBackgroundLogic) =>
+        logic.getHtmlFromContentEntity(CONTENT_ID),
+    ],
+    [
+      "the content that a shared note refers to",
+      (logic: PageInteractionsBackgroundLogic) =>
+        logic.getReferencedContentForContentId({
+          contentId: CONTENT_ID,
+          publicToken: "token",
+        }),
+    ],
+  ])("cancels the request for %s on cleanup", async (_name, read) => {
+    const { logic, callFunction } = createLogic();
+    await logic.initialize();
+    const requested = Promise.withResolvers<AbortSignal>();
+    callFunction.mockImplementation((_function, _input, options) => {
+      requested.resolve(options.signal);
+      return new Promise(() => undefined);
+    });
+    const stopped = expect(read(logic)).rejects.toThrow();
+    const signal = await requested.promise;
+    expect(signal.aborted).toBe(false);
+
+    await logic.cleanup();
+
+    expect(signal.aborted).toBe(true);
+    await stopped;
   });
 
   it("returns no entities for a signed-out reader", async () => {

@@ -115,7 +115,6 @@ export interface MemexEditorRef {
   ) => void | Promise<void>;
   appendContent: (content: string) => void; // html string - appends to end
   getEditorId: () => string;
-  insertImageFromBase64: (imageBase64: string) => Promise<void>;
   clearContent: () => void;
   confirmEdit: (options?: EditorConfirmEditOptions) => void;
   executeEditorCommand: (request: EditorCommandRequest) => Promise<boolean>;
