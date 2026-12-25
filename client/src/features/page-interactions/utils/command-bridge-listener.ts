@@ -1,6 +1,7 @@
 import { isExtensionCommandBridgeSender } from "@/features/web-extension-api/utils/command-bridge";
 import type { ChatThread } from "@app/common/features/ai-chat/storage/types";
 import { MEMEX_EXTENSION_COMMANDS } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
+import type { PageRuntimeMessageListener } from "../services/types";
 import type { PageInteractionsBackgroundDeps } from "./operation-context";
 
 /** Commands from a Memex web app page, relayed by the content script. */
@@ -17,7 +18,11 @@ export function registerCommandBridgeListener({
     threadId?: ChatThread["id"];
   }) => Promise<void>;
 }): () => void {
-  return deps.browser.onRuntimeMessage(({ message, sender, sendResponse }) => {
+  const listener: PageRuntimeMessageListener = ({
+    message,
+    sender,
+    sendResponse,
+  }) => {
     if (
       message?.type === MEMEX_EXTENSION_COMMANDS.openPageAndScrollToSelector ||
       message?.type === MEMEX_EXTENSION_COMMANDS.openPageWithSidebar
@@ -51,5 +56,12 @@ export function registerCommandBridgeListener({
         );
       return true;
     }
+  };
+  return deps.browser.onRuntimeMessage({
+    types: [
+      MEMEX_EXTENSION_COMMANDS.openPageAndScrollToSelector,
+      MEMEX_EXTENSION_COMMANDS.openPageWithSidebar,
+    ],
+    listener,
   });
 }
