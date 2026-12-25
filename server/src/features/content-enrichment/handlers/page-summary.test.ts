@@ -1,10 +1,11 @@
 /**
  * Which step asks for the AI summary of a page, and that it asks once. The
  * save, the enrichment, the indexing, Storage and the database are real. The
- * doubles are the AI provider, because a request costs credits, and the site
- * of the page.
+ * doubles are the AI provider and the AI page check, because a request costs
+ * credits, and the site of the page.
  */
 import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { ProviderRuntimeService } from "@app/common/features/ai-runtime/services/provider-runtime-service";
@@ -27,6 +28,8 @@ let backend: TestBackend;
 beforeAll(async () => {
   backend = await createTestBackend();
   pointBackendCodeAtNamespace(backend);
+  // The lock on a running save. Without it the recovery can run the save again.
+  process.env.MEMEX_DIRECT_DATABASE_URL = backend.stack.databaseUrl;
 });
 
 afterAll(() => backend.close());
@@ -50,6 +53,16 @@ class NoConnections extends ProviderRuntimeService {
 
 async function setup(answer: () => Promise<void> = async () => undefined) {
   const user = await backend.createUser();
+  // The library save has a price.
+  const granted = await backend.serviceClient.rpc(
+    "memex_patch_user_entitlements",
+    {
+      p_user_id: user.id,
+      p_set_usage_balance_payg_micros: 10_000_000,
+      p_set_usage_balance_subscription_micros: 0,
+    },
+  );
+  expect(granted.error).toBeNull();
   const openRouter = new TestOpenRouterService();
   const requests: string[] = [];
   openRouter.setMockResponse("chat", async ({ messages }) => {
@@ -58,8 +71,31 @@ async function setup(answer: () => Promise<void> = async () => undefined) {
     return { content: SUMMARY, usage: ZERO_USAGE };
   });
   const reports: (string | undefined)[] = [];
+  const testServices = createTestBackendServices();
   const services = {
-    ...createTestBackendServices(),
+    ...testServices,
+    pageInteractions: Object.assign(
+      Object.create(testServices.pageInteractions) as object,
+      {
+        fetchPublicUrlResponse: () =>
+          Effect.sync(() => ({
+            response: new Response(HTML, {
+              headers: { "content-type": "text/html; charset=utf-8" },
+            }),
+            bytes: new TextEncoder().encode(HTML),
+          })),
+        fetchFeedCandidate: () => Effect.fail(new Error("No feed")),
+      },
+    ),
+    typeSafe: {
+      hasApiKey: () => true,
+      evaluate: () =>
+        Effect.succeed({
+          model: "test",
+          answers: { content: { type: "choice", choice: "usable" } },
+          usage: { input_tokens: 0, output_tokens: 0 },
+        }),
+    },
     openRouter,
     providerRuntime: new NoConnections(),
     logger: new MemoryLoggerService(),
@@ -74,42 +110,46 @@ async function setup(answer: () => Promise<void> = async () => undefined) {
   } as unknown as ReturnType<typeof createTestBackendServices>;
   const { db } = setupDatabaseDeps({ services });
   const backgroundWork: Promise<unknown>[] = [];
-  const createDeps = (userId: string | null) => ({
-    ...createWorkerFunctionDeps({
-      db,
-      services,
-      requestUrl: backend.stack.apiUrl,
-      userId,
-    }),
-    backgroundTaskTracker: {
-      track: ({ promise }: { promise: Promise<unknown> }) => {
-        backgroundWork.push(promise.catch(() => undefined));
+  // The functions that a handler calls get these same deps, so the tracker must
+  // be on them and not on a copy.
+  const createDeps = (userId: string | null) =>
+    Object.assign(
+      createWorkerFunctionDeps({
+        db,
+        services,
+        requestUrl: backend.stack.apiUrl,
+        userId,
+      }),
+      {
+        backgroundTaskTracker: {
+          track: ({ promise }: { promise: Promise<unknown> }) => {
+            backgroundWork.push(promise.catch(() => undefined));
+          },
+        },
       },
-    },
-  });
+    );
+  const deps = createDeps(user.id);
   return {
-    deps: createDeps(user.id),
+    deps,
     depsWithoutUser: createDeps(null),
     requests,
     reports,
     /** A page of the person that is stored, but not enriched or indexed. */
     async storePage(type: string, metadata: object = { html: HTML }) {
       const id = randomUUID();
+      const stored = await deps.storage.contentBodies.offloadMetadataBodies(
+        id,
+        {
+          url: `https://${id}.example.com/story`,
+          title: TITLE,
+          description: DESCRIPTION,
+          ...metadata,
+        },
+      );
       await backend.db.query(
         `insert into public.content_entities (id, type, user_id, external_id, metadata)
          values ($1, $2, $3, $4, $5)`,
-        [
-          id,
-          type,
-          user.id,
-          id,
-          {
-            url: `https://${id}.example.com/story`,
-            title: TITLE,
-            description: DESCRIPTION,
-            ...metadata,
-          },
-        ],
+        [id, type, user.id, id, stored],
       );
       return id;
     },
