@@ -34,7 +34,10 @@ test("only the fake key works, and a real key stays unused", async () => {
 test("a request without an answer fails and says so in the log", () =>
   withExpectedConsoleCalls({
     expectations: [
-      { method: "error", messageMatches: /Write a poem/ },
+      {
+        method: "error",
+        messageMatches: /^\[fake-openrouter\] .*Write a poem/,
+      },
       { method: "error", messageMatches: /v1\/unknown/ },
     ],
     run: async () => {
