@@ -4,7 +4,8 @@ import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import { setupContentScriptLogicTest } from "./test-fixtures/content-script-harness";
 
 const PAGE_URL = "https://example.com/articles/flows";
-const PDF_URL = "https://example.com/files/flows.pdf";
+// The arXiv paper of the shared PDF fixture.
+const PDF_URL = "https://arxiv.org/pdf/2406.00693v2.pdf";
 
 const unsavedStatus = async () => ({ unsaved: true });
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { serveContentSaves } from "./test-fixtures/content-save-server";
@@ -5,6 +6,15 @@ import { setupSharedContentScriptApp } from "./test-fixtures/shared-read-app";
 
 const PAGE_URL = "https://example.com/articles/save";
 const PAGE_HTML = "<html><body><p>Page body for the save</p></body></html>";
+// The arXiv paper of the shared PDF fixture, with the content that the server read.
+const PDF_URL = "https://arxiv.org/pdf/2406.00693v2.pdf";
+const [{ type, metadata }] = JSON.parse(
+  readFileSync(
+    "../server/src/features/page-interactions/testing/pdf-fixtures/2406.00693v2/recording.json",
+    "utf8",
+  ),
+).expected.contentEntities;
+const PDF = { type, title: metadata.title };
 
 async function setupUnsavedPage(
   pageInteractions: Record<string, (...args: never[]) => unknown>,
@@ -42,21 +52,20 @@ describe("ContentScriptGlobalUILogic page save", () => {
   });
 
   it("shows the content that the server stored for a PDF", async () => {
-    const url = "https://example.com/files/paper.pdf";
-    const app = await setupUnsavedPage({}, url);
+    const app = await setupUnsavedPage({}, PDF_URL);
     const { logic, pageId } = app;
-    const server = serveContentSaves(app, () => ({ type: "pdf" }));
+    const server = serveContentSaves(app, () => PDF);
 
     await logic.saveCurrentPage();
 
     const stored = await server.saved(app.firstUser.id);
-    expect(stored).toMatchObject([{ type: "pdf", metadata: { url } }]);
+    expect(stored).toMatchObject([{ type: "pdf", metadata: { url: PDF_URL } }]);
     const [{ id: savedId }] = stored;
     expect(savedId).not.toBe(pageId);
     expect(logic.state.currentContentEntity).toBe(savedId);
     expect(logic.state.contentEntities[savedId]).toMatchObject({
-      type: "pdf",
-      url,
+      ...PDF,
+      url: PDF_URL,
       unsaved: false,
     });
     expect(logic.state.contentEntities[pageId]).toBeUndefined();

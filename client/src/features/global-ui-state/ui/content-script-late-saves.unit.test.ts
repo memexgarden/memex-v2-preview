@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
@@ -6,7 +7,15 @@ import { serveContentSaves } from "./test-fixtures/content-save-server";
 import { setupSharedContentScriptApp } from "./test-fixtures/shared-read-app";
 
 const PAGE_URL = "https://en.wikipedia.org/wiki/Memex";
-const PDF_URL = "https://example.com/files/memex.pdf";
+// The arXiv paper of the shared PDF fixture, with the content that the server read.
+const PDF_URL = "https://arxiv.org/pdf/2406.00693v2.pdf";
+const [{ type, metadata }] = JSON.parse(
+  readFileSync(
+    "../server/src/features/page-interactions/testing/pdf-fixtures/2406.00693v2/recording.json",
+    "utf8",
+  ),
+).expected.contentEntities;
+const PDF = { type, title: metadata.title };
 const IMAGE_URL =
   "https://upload.wikimedia.org/wikipedia/commons/8/87/Vannevar_Bush_portrait.jpg";
 
@@ -17,7 +26,7 @@ async function setup(url: string) {
     cleanedHtml: "<html><body><p>Memex</p></body></html>",
     innerText: "Memex",
   });
-  const server = serveContentSaves(app, () => ({ type: "pdf" }));
+  const server = serveContentSaves(app, () => PDF);
   return { ...app, server };
 }
 
