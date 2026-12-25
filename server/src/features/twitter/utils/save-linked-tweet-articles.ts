@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type { TweetContentEntity } from "@app/common/features/page-interactions/types";
 import { mapPublicWebContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import {
@@ -59,13 +59,11 @@ export function saveLinkedTweetArticles(params: {
     let failed = 0;
     for (const url of getLinkedArticleUrls(tweet)) {
       const article = Effect.gen(function* () {
-        const isLinked = existingTargets?.has(
-          mapPublicWebContentIdDeterministicSync({
-            externalId: getContentIdForUrl(url),
-          }),
-        );
-        if (isLinked) return;
-        const { entity } = yield* attemptWrite(async () =>
+        const articleId = mapPublicWebContentIdDeterministicSync({
+          externalId: getContentIdForUrl(url),
+        });
+        if (existingTargets?.has(articleId)) return;
+        const saved = yield* attemptWrite(async () =>
           deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
             {
               data: {
@@ -81,7 +79,22 @@ export function saveLinkedTweetArticles(params: {
             deps,
             { source: "tweet-linked-article" },
           ),
-        );
+        ).pipe(Effect.result);
+        if (Result.isFailure(saved)) {
+          // The save of an indexed article also fails when only its search
+          // update does. The article is there, so the tweet can link to it.
+          const status = yield* databaseStep(async () =>
+            deps.storage.pageInteractions.getContentEntityLifecycleStatus(
+              articleId,
+            ),
+          );
+          if (status !== "indexing-done") {
+            return yield* Effect.fail(saved.failure);
+          }
+        }
+        const entity = Result.isSuccess(saved)
+          ? saved.success.entity
+          : { contentEntityId: articleId };
         const contentId =
           "contentEntityId" in entity ? entity.contentEntityId : undefined;
         if (typeof contentId !== "string") {
@@ -106,6 +119,7 @@ export function saveLinkedTweetArticles(params: {
             contentId,
           }),
         );
+        if (Result.isFailure(saved)) return yield* Effect.fail(saved.failure);
       });
       yield* article.pipe(
         Effect.uninterruptible,
