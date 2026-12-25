@@ -10,6 +10,7 @@ import type {
   SaveContentUrlOutput,
 } from "@app/common/features/page-interactions/handlers/types";
 import type { GetContentParams } from "../types";
+import { NoReadableContentError } from "../../core/errors/no-readable-content-error";
 import { getReturnedContentEntityId } from "../../core/utils/get-returned-content-entity-id";
 
 export type GetContentDependencies = {
@@ -78,7 +79,21 @@ export class GetContentLogic extends Logic<
             annotations?: AgentSourceAnnotation[];
           }>,
         catch: (error) => error,
-      });
+      }).pipe(
+        Effect.catch((error) =>
+          error instanceof NoReadableContentError
+            ? Effect.succeed(null)
+            : Effect.fail(error),
+        ),
+      );
+      if (!referenceContext) {
+        return {
+          mode: "save" as const,
+          contentEntityId: contentId,
+          sources: [],
+          annotations: [],
+        };
+      }
       const source = referenceContext.sources?.find(
         (candidate) => candidate.contentEntityId === contentId,
       );
