@@ -118,11 +118,14 @@ export function captureNoteDraft(
     relatedContentIds: referenceIds,
     tag_ids: tagIds,
     isUpdate: request.isUpdate ?? false,
-    savedAt: Date.now(),
+    savedAt: request.submittedAt,
   };
 }
 
-/** Replaces the references of a draft that `references` also contains. */
+/**
+ * The cached page of a draft can lack data that a retry needs, for example the
+ * uploaded file of a PDF. Only the reference that the save built has it.
+ */
 export function withFullReferences(
   draft: UnsavedAnnotationSaveEntry,
   references: UnsavedAnnotationSaveEntry["unsavedReferences"],

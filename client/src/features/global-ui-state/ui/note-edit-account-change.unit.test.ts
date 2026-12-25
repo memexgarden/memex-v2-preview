@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { locks } from "node:worker_threads";
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { CoreBackgroundModules } from "@/features/core/live/background-worker/types";
@@ -13,7 +14,7 @@ import {
   setupGlobalUILogicTest,
 } from "./test-fixtures/global-ui-harness";
 
-const DRAFTS_KEY = "memex-unsaved-annotation-saves-v1";
+const DRAFTS_ENTRY = "memex-unsaved-annotation-saves-v1";
 const PAGE = { ...buildPageEntity("page-1"), unsaved: true };
 const owner = buildTestUser({ id: "u" });
 const nextUser = buildTestUser({ id: "next-user" });
@@ -51,7 +52,7 @@ async function setup() {
   const globalLogic = await openView(owner);
   globalLogic.addContentEntitiesToCache([PAGE as never]);
   const drafts = async () => {
-    const stored = (await background.localArea.get(DRAFTS_KEY))[DRAFTS_KEY];
+    const stored = (await background.localArea.get(DRAFTS_ENTRY))[DRAFTS_ENTRY];
     return (
       (stored as UnsavedAnnotationSavesStorage | undefined)?.entries ?? []
     ).map((entry) => ({
@@ -119,6 +120,41 @@ it("keeps a waiting edit for its account when the first save fails after an acco
   expect(await drafts()).toEqual([]);
 });
 
+it("keeps the later text when the first save sends a PDF that took long to upload", async () => {
+  const { answers, background, drafts, globalLogic } = await setup();
+  const pdf = { ...PAGE, id: "pdf-1", type: "pdf" };
+  globalLogic.addContentEntitiesToCache([pdf as never]);
+  globalLogic.setCurrentContentEntity("pdf-1");
+  const upload = Promise.withResolvers<void>();
+  globalLogic.setCurrentPdfUnsavedReference(
+    Effect.promise(() => upload.promise).pipe(
+      Effect.as({ clientReferenceId: "pdf-1", entity: pdf as never }),
+    ),
+  );
+  const save = (text: string, isUpdate: boolean) =>
+    globalLogic.saveNoteToPage(buildNote(text), "pdf-1", "note-1", isUpdate);
+  const first = save("First text", false);
+  const second = save("Second text", true);
+  const submittedAt = Date.now();
+  await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(submittedAt));
+  upload.resolve();
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+  globalLogic.acceptAuthenticatedUser(nextUser);
+  answers[0]!.reject(new Error("offline"));
+  await Promise.all([first, second]);
+
+  const laterText = [{ ...SECOND_EDIT, pages: ["pdf-1"] }];
+  expect(await drafts()).toEqual(laterText);
+  // The device sends the first text again when the owner is back.
+  const replay = background.logic.replayQueuedSaveRequests();
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  answers[1]!.resolve({ entities: [] });
+  await replay;
+  expect(await background.outbox.rows()).toEqual([]);
+  expect(await drafts()).toEqual(laterText);
+});
+
 it("keeps a waiting edit when the first save succeeds after an account change", async () => {
   const { answers, drafts, editTwice, globalLogic } = await setup();
   const { first, second } = await editTwice();
@@ -129,6 +165,39 @@ it("keeps a waiting edit when the first save succeeds after an account change", 
 
   expect(answers).toHaveLength(1);
   expect(await drafts()).toEqual([SECOND_EDIT]);
+});
+
+it("shows the kept edit when the server has the text of the first save", async () => {
+  const { answers, background, editTwice, globalLogic, openView } =
+    await setup();
+  const { first, second } = await editTwice();
+  globalLogic.acceptAuthenticatedUser(nextUser);
+  answers[0]!.resolve({ entities: [] });
+  await Promise.all([first, second]);
+  const saved = {
+    id: "note-1",
+    type: "annotation",
+    user_id: "u",
+    content: buildNote("First text"),
+    tag_ids: [],
+  };
+  Object.assign(background.logic.remoteInterface, {
+    getReferencesForContentId: async () => ({
+      contentEntities: [saved],
+      rootReferenceIds: ["note-1"],
+      tagEntities: [],
+    }),
+  });
+
+  const ownerView = await openView(owner);
+  await ownerView.loadNotesForContentId("page-1", true);
+
+  expect(ownerView.state.notesLoadStateByContentEntityId["page-1"]).toBe(
+    "success",
+  );
+  const shown = ownerView.state.contentEntities["note-1"];
+  expect(shown).toMatchObject({ localSaveFailed: true });
+  expect(JSON.stringify(shown)).toContain("Second text");
 });
 
 it("keeps a new note when the account changes before the note has an ID", async () => {

@@ -72,6 +72,7 @@ export class GlobalUIAnnotationSaveQueueController {
     return JSON.stringify([ownerId, id]);
   }
 
+  private lastSubmittedAt = 0;
   private activeAnnotationSaveIds = new Set<AnnotationEntity["id"]>();
   /** Counts the finished saves, so a slow draft read can see a newer save. */
   private finishedSaves = 0;
@@ -435,8 +436,10 @@ export class GlobalUIAnnotationSaveQueueController {
     const ownerId = this.state.user?.id;
     if (!ownerId) throw new AccountChangedError();
     const signal = this.signal;
+    this.lastSubmittedAt = Math.max(Date.now(), this.lastSubmittedAt + 1);
     const request: SaveNoteToPageRequest = {
       ownerId,
+      submittedAt: this.lastSubmittedAt,
       isCurrent: () =>
         !signal.aborted &&
         this.state.user?.id === ownerId &&

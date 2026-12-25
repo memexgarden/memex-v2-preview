@@ -206,7 +206,7 @@ export class GlobalUINoteSaveRequestController {
               relatedContentIds: allReferenceIds,
               tag_ids: alltag_ids,
               isUpdate: isUpdate ?? false,
-              savedAt: Date.now(),
+              savedAt: request.submittedAt,
             };
 
             if (sourceContentUnsavedReference) {
