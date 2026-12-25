@@ -3,7 +3,6 @@ import { expect, it, onTestFinished } from "vitest";
 import { createTestBackend, type TestUser } from "../../core/tests/api";
 import { createAiPromptRulesKit } from "../testing/test-ai-prompt-rules";
 
-/** Two accounts with a page each. Only the first one has a rule. */
 async function setup() {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());

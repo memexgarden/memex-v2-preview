@@ -1,6 +1,9 @@
 import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
-import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  runOnTestServer,
+  seedOwnNote,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { RULES_TABLE, setupManagerApp } from "./test-auto-tagging-app";
 import { group } from "./test-auto-tagging-manager-logic";
 
@@ -11,6 +14,11 @@ async function setup() {
   const app = await setupManagerApp();
   const ruleId = await app.insertRule();
   await app.plugin.loadRulesIntoCache({ force: true });
+  const { page } = await seedOwnNote(app);
+  await app.sql.query(
+    "insert into public.user_content_entities (user_id, content_id) values ($1, $2)",
+    [app.secondUser.id, page],
+  );
   return {
     ...app,
     ruleId,
@@ -22,6 +30,15 @@ async function setup() {
       const { rows } = await app.sql.query(
         `select id from public.${RULES_TABLE} where user_id = $1`,
         [app.secondUser.id],
+      );
+      return rows;
+    },
+    storedQueue: async () => {
+      const { rows } = await app.sql.query(
+        `select user_id, result_payload->'autoTaggingBackfill'->>'ruleId' as rule_id
+           from public.content_processing_requests
+          where user_id = any($1::uuid[]) and content_entity_id = $2 and source = 'auto-tagging-backfill'`,
+        [[app.firstUser.id, app.secondUser.id], page],
       );
       return rows;
     },
@@ -72,6 +89,26 @@ it("shows why a new rule was not saved", async () => {
   });
 });
 
+it("applies a rule to the library of its account", async () => {
+  const app = await setup();
+  app.draftRule();
+
+  app.logic.applyToFullLibrary();
+  await vi.waitFor(
+    () => expect(app.logic.state.fullLibraryApplyState).not.toBe("running"),
+    { timeout: 10_000 },
+  );
+
+  expect(app.logic.state.errorMessage).toBeNull();
+  const rules = await app.storedRules();
+  expect(await app.storedQueue()).toEqual([
+    {
+      user_id: app.firstUser.id,
+      rule_id: rules.find(({ id }) => id !== app.ruleId)!.id,
+    },
+  ]);
+});
+
 it("does not apply a rule to the library of an account that signs in during its save", async () => {
   const app = await setup();
   app.draftRule();
@@ -89,5 +126,6 @@ it("does not apply a rule to the library of an account that signs in during its 
 
   expect(await app.storedRules()).toHaveLength(2);
   expect(await app.rulesOfSecond()).toEqual([]);
+  expect(await app.storedQueue()).toEqual([]);
   expect(app.logic.state.errorMessage).toContain("Your account changed.");
 });
