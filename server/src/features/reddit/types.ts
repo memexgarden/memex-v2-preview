@@ -4,7 +4,7 @@ import type {
   SubredditContentEntity,
 } from "@app/common/features/page-interactions/types";
 
-export interface RedditFetchResponse {
+interface RedditFetchResponse {
   data: {
     children: {
       data: RedditContentEntity;
