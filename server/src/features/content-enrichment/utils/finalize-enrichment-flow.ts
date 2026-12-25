@@ -179,12 +179,15 @@ function startAutoTagging(flow: EnrichmentFlow): Effect.Effect<void, unknown> {
   });
 }
 
+const isPage = ({ contentType }: EnrichmentFlow) =>
+  contentType === "web" || contentType === "substack";
+
 function startDownstreamWork(
   flow: EnrichmentFlow,
 ): Effect.Effect<void, unknown> {
-  const { backgroundCompletionPromise: background, contentType } = flow;
+  const { backgroundCompletionPromise: background } = flow;
   return Effect.gen(function* () {
-    if (background && contentType !== "web" && contentType !== "substack") {
+    if (background && !isPage(flow)) {
       // Index the final persisted content without holding the required-media response.
       const indexAfterBackground = attempt(() => background).pipe(
         Effect.andThen(indexEnrichedContent(flow)),
@@ -206,7 +209,16 @@ function indexEnrichedContent(
   flow: EnrichmentFlow,
 ): Effect.Effect<void, unknown> {
   const { deps, entityId, contentType, processingRequestId } = flow;
-  const target = { deps, entityId, contentType, processingRequestId };
+  const target = {
+    deps,
+    entityId,
+    contentType,
+    processingRequestId,
+    // The background part of a page is its summary. Without a user it cannot
+    // ask for one, but indexing can ask for the owner of the page.
+    hasSummaryInEnrichment:
+      isPage(flow) && Boolean(flow.backgroundCompletionPromise && deps.userId),
+  };
   return Effect.gen(function* () {
     if (flow.deferIndexing) return;
     if (flow.waitForIndexing) {

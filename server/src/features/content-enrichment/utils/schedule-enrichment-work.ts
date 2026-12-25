@@ -29,6 +29,7 @@ export function scheduleIndexContentInvocation(params: {
   entityId: string;
   contentType: EnrichableContentType;
   processingRequestId?: string;
+  hasSummaryInEnrichment?: boolean;
 }): ReturnType<typeof triggerIndexContentBestEffort> {
   const invocationPromise = triggerIndexContentBestEffort(
     params.deps,
@@ -38,6 +39,7 @@ export function scheduleIndexContentInvocation(params: {
       user_id: params.deps.userId ?? undefined,
       processing_request_id: params.processingRequestId,
       wait_for_indexing_fanout: false,
+      summary_in_enrichment: params.hasSummaryInEnrichment,
     },
     `enrich-content:${params.contentType}:index-content`,
   );
@@ -87,6 +89,7 @@ export async function invokeIndexContentFunction(params: {
   entityId: string;
   contentType: EnrichableContentType;
   processingRequestId?: string;
+  hasSummaryInEnrichment?: boolean;
 }): Promise<void> {
   const payload = {
     entity_id: params.entityId,
@@ -94,6 +97,7 @@ export async function invokeIndexContentFunction(params: {
     user_id: params.deps.userId ?? undefined,
     processing_request_id: params.processingRequestId,
     wait_for_indexing_fanout: false,
+    summary_in_enrichment: params.hasSummaryInEnrichment,
   };
 
   await invokeIndexContentAndEnsureSuccess(params.deps, payload);

@@ -21,8 +21,8 @@ import {
   createDeferredEnrichContentResult,
   type EnrichContentResult,
 } from "../../core/utils/deferred-enrichment";
-import { extractHtmlText } from "../../core/utils/extract-html-text";
 import { reportAsyncEnrichmentIssue } from "../utils/error-reporting";
+import { getPageSummaryText } from "../utils/summary-source-text";
 import {
   uploadOriginalRemoteImageEffect,
   uploadRemoteImageWithRailwayFallbackEffect,
@@ -35,6 +35,7 @@ import {
 type EnrichWebContentInput = {
   entity_id?: string;
   waitForEnrichment?: boolean;
+  processingRequestId?: string;
 };
 
 const SOCIAL_PREVIEW_IMAGE_META_KEYS = new Set([
@@ -208,31 +209,16 @@ function uploadPageFavicon(params: {
   });
 }
 
-async function extractWebSummarySourceText(
-  metadata: Partial<PageLikeEntity>,
-): Promise<string | undefined> {
-  const fullText = asNonEmptyString(metadata.full_text);
-  if (fullText) {
-    return fullText;
-  }
-
-  const html = asNonEmptyString(metadata.html);
-  if (!html) {
-    return undefined;
-  }
-
-  return asNonEmptyString(await extractHtmlText(html));
-}
-
 function generateWebSummary(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   contentType: PageLikeContentType;
   metadata: Partial<PageLikeEntity>;
+  processingRequestId?: string;
 }): Effect.Effect<string | undefined, unknown> {
   return Effect.gen(function* () {
     const sourceText = yield* attempt(() =>
-      extractWebSummarySourceText(params.metadata),
+      getPageSummaryText(params.metadata as Record<string, unknown>),
     );
     if (!sourceText) {
       return undefined;
@@ -255,6 +241,8 @@ function generateWebSummary(params: {
           await params.deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
             {
               deps: params.deps,
+              // Indexing can finish first. The request is then not active.
+              requestId: params.processingRequestId,
               contentEntityId: params.entityId,
               error,
             },
@@ -458,6 +446,7 @@ const enrichWebContentEffect = Effect.fnUntraced(function* (
       entityId: row.id,
       contentType,
       metadata,
+      processingRequestId: payload.processingRequestId,
     });
     const isNew = Boolean(summary && metadata.summary !== summary);
     if (isNew) {

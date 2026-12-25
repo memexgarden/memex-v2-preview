@@ -9,6 +9,7 @@ import type { ContentEntityRow } from "../../core/utils/content-entity";
 import { attempt, databaseStep } from "../../core/utils/attempt";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
+import { asText, getMetadataSummaryText } from "../utils/summary-source-text";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type {
   AiExecutionInstructionProfile,
@@ -59,12 +60,6 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
-}
-
-function asText(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const normalized = value.trim();
-  return normalized || undefined;
 }
 
 function hasStoredSummary(metadata: Record<string, unknown>): boolean {
@@ -149,33 +144,6 @@ function getTranscriptionSource(
     );
 }
 
-function getScalarSource(
-  metadata: Record<string, unknown>,
-): SummarySource | undefined {
-  const textValues = [
-    metadata.title,
-    metadata.subtitle,
-    metadata.description,
-    metadata.abstract,
-    metadata.caption,
-    metadata.text,
-    metadata.full_text,
-    metadata.article_body,
-    metadata.og_description,
-    metadata.quote_post,
-    metadata.quote_tweet,
-    metadata.keywords,
-    metadata.author_name,
-    metadata.author,
-    metadata.page_title,
-  ]
-    .flatMap((value) => asText(value) ?? [])
-    .join("\n\n")
-    .trim();
-
-  return textValues ? { text: textValues } : undefined;
-}
-
 async function getPdfSource(params: {
   storage: SummarySourceStorage;
   contentEntityId: string;
@@ -216,12 +184,13 @@ function getSummarySource({
     return attempt(() => getPdfSource({ storage, contentEntityId: row.id }));
   }
   return Effect.gen(function* () {
+    const metadataText = getMetadataSummaryText(metadata);
     return (
       getMediaTranscriptSource(metadata) ??
       (row.type === "transcribedMedia"
         ? yield* getTranscriptionSource(storage, row.id)
         : undefined) ??
-      getScalarSource(metadata)
+      (metadataText ? { text: metadataText } : undefined)
     );
   });
 }
