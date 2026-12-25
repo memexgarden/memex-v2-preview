@@ -51,7 +51,10 @@ test("a person who signs in on the web app is signed in to the extension too, al
   screen,
   extension,
 }) => {
-  await delaySignInLink(browser, 1_500);
+  // A page that opens after the link would tell the extension too.
+  let dashboardIsOpen = () => {};
+  const dashboard = new Promise<void>((resolve) => (dashboardIsOpen = resolve));
+  await delaySignInLink(browser, 1_500, dashboard);
   await extension.closeOnboardingTab();
   // The page stays open after the sign-in of a new account.
   const account = await createExtensionTestAccount(extension.namespace);
@@ -65,6 +68,11 @@ test("a person who signs in on the web app is signed in to the extension too, al
   await webSignIn.goto();
   await webSignIn.openEmailLogIn();
   await webSignIn.signIn(account);
+  await expect(browser).toHaveURL(
+    `${extension.namespace.serverOrigin}/dashboard`,
+    { timeout: 20_000 },
+  );
+  dashboardIsOpen();
 
   // The person opens no other Memex page after the sign-in.
   await expect

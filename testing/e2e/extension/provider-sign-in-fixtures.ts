@@ -12,9 +12,17 @@ const PROVIDER_START = "**/api/v1/auth/authorize?**";
 /** The web app records its sign-in link here. The extension then asks for it. */
 const SIGN_IN_LINK = "**/api/v1/auth/extension-link";
 
-/** Sends the sign-in link of the web app late, as on a slow connection. */
-export function delaySignInLink(browser: Browser, ms: number): Promise<void> {
+/**
+ * Sends the sign-in link of the web app late, as on a slow connection. With
+ * `after`, the delay starts only then.
+ */
+export function delaySignInLink(
+  browser: Browser,
+  ms: number,
+  after?: Promise<void>,
+): Promise<void> {
   return browser.route(SIGN_IN_LINK, async (route) => {
+    await after;
     await new Promise((resolve) => setTimeout(resolve, ms));
     await route.continue();
   });
