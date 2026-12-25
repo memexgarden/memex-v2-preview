@@ -1,11 +1,16 @@
 /**
- * A save of an indexed post while the search service is down. The database, its
+ * A save of indexed content while the search service is down. The database, its
  * triggers and Qdrant are real. Only the address of Qdrant changes.
  */
 import { randomUUID } from "node:crypto";
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import { expect, onTestFinished, test } from "vitest";
-import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import type { AutoTagContentInput } from "../../auto-tagging/types";
+import { autoTagContent } from "../../auto-tagging/handlers/auto-tag-content";
+import {
+  createAiPromptRulesKit,
+  pointBackendCodeAtNamespace,
+} from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
@@ -15,7 +20,10 @@ import { saveContentEntity } from "./save-content-entity-logic";
 
 const CLOSED_PORT = "http://127.0.0.1:1";
 
-test("a save that search missed ends its other steps, fails and is complete after a repeat", async () => {
+type SavedType = "instagram" | "pdf";
+
+/** Content without a text, so that its tagging is one of the last steps. */
+async function setUpIndexedContent(type: SavedType) {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
   pointBackendCodeAtNamespace(backend);
@@ -29,40 +37,39 @@ test("a save that search missed ends its other steps, fails and is complete afte
   await search.ensureCollection();
 
   const externalId = randomUUID();
-  const post = {
-    type: "instagram" as const,
-    external_id: externalId,
-    url: `https://www.instagram.com/p/${externalId}/`,
-  };
-  const postId = mapSharedContentIdDeterministicSync({
-    type: "instagram",
-    externalId,
-  });
+  const url =
+    type === "pdf"
+      ? `https://example.com/${externalId}.pdf`
+      : `https://www.instagram.com/p/${externalId}/`;
+  const content = { type, external_id: externalId, url };
+  const contentId =
+    type === "pdf"
+      ? randomUUID()
+      : mapSharedContentIdDeterministicSync({ type, externalId });
   onTestFinished(async () => {
-    await search.deleteContentPoints(postId);
+    await search.deleteContentPoints(contentId);
     await backend.db.query(
       "delete from public.content_entities where id = $1",
-      [postId],
+      [contentId],
     );
   });
-  // Without a text, the tagging is one of the last steps.
   await backend.db.query(
     `insert into public.content_entities
        (id, type, external_id, metadata, lifecycle_status)
-     values ($1, 'instagram', $2, $3, 'indexing-done')`,
-    [postId, externalId, post],
+     values ($1, $2, $3, $4, 'indexing-done')`,
+    [contentId, type, externalId, content],
   );
   await backend.db.query(
     `insert into public.qdrant_search_sync_queue
        (content_id, revision, indexed_revision) values ($1, 1, 1)`,
-    [postId],
+    [contentId],
   );
   await search.syncPoints([
     {
       id: randomUUID(),
       text: "Loops learn.",
       payload: {
-        content_id: postId,
+        content_id: contentId,
         chunk_type: "text",
         revision: 1,
         user_ids: [],
@@ -72,14 +79,34 @@ test("a save that search missed ends its other steps, fails and is complete afte
 
   const save = (qdrantUrl: string) => {
     process.env.QDRANT_URL = qdrantUrl;
+    const services = createTestBackendServices();
+    services.pdfIngestionRunner.initializePdfSource = async () => ({
+      entity: {
+        ...content,
+        type: "pdf",
+        id: contentId,
+        contentEntityId: contentId,
+        user_id: undefined,
+        created_at: Date.now(),
+        updated_at: Date.now(),
+        status: "indexing-done",
+      },
+      contentEntityId: contentId,
+      fingerprint: externalId,
+      isNew: false,
+    });
     const deps = {
-      ...setupDatabaseDeps({ services: createTestBackendServices() }),
+      ...setupDatabaseDeps({ services }),
       userId: reader.id,
+      invokeRegisteredFunction: (name: string, input: AutoTagContentInput) => {
+        expect(name).toBe("auto-tag-content");
+        return autoTagContent(input, deps);
+      },
     } as unknown as FunctionHandlerDeps;
     return saveContentEntity(
       {
-        data: post,
-        skipFetchHydration: true,
+        data: content,
+        skipFetchHydration: type !== "pdf",
         skipBilling: true,
       } as never,
       deps,
@@ -99,16 +126,21 @@ test("a save that search missed ends its other steps, fails and is complete afte
              order by created_at)
             from public.content_processing_requests
            where user_id = $1) as requests`,
-      [reader.id, postId],
+      [reader.id, contentId],
     );
     const found = await backend.qdrantPoints({
       must: [
-        { key: "content_id", match: { value: postId } },
+        { key: "content_id", match: { value: contentId } },
         { key: "user_ids", match: { any: [reader.id] } },
       ],
     });
     return { ...rows[0], found: found.length };
   };
+  return { backend, contentId, reader, readState, save };
+}
+
+test("a save that search missed ends its other steps, fails and is complete after a repeat", async () => {
+  const { backend, readState, save } = await setUpIndexedContent("instagram");
 
   await expect(save(CLOSED_PORT)).rejects.toThrow("fetch failed");
   const missed = {
@@ -143,3 +175,36 @@ test("a save that search missed ends its other steps, fails and is complete afte
     found: 1,
   });
 }, 60_000);
+
+test.each(["instagram", "pdf"] as const)(
+  "%s content that search missed still gets the tags of its rules",
+  async (type) => {
+    const { backend, contentId, reader, readState, save } =
+      await setUpIndexedContent(type);
+    const rules = createAiPromptRulesKit(backend);
+    const tagId = await rules.createTag(reader, "Saved");
+    await rules.createRule(reader, {
+      add_tag_ids: [tagId],
+      condition_expression: { type: "contentType", contentType: type },
+    });
+
+    await expect(save(CLOSED_PORT)).rejects.toThrow("fetch failed");
+
+    await backend.waitFor(
+      async () => (await rules.contentTags(reader, contentId)).length > 0,
+      { description: "the tag of the rule", timeoutMs: 20_000 },
+    );
+    expect(await rules.contentTags(reader, contentId)).toMatchObject([
+      { tag_id: tagId },
+    ]);
+    expect(await readState()).toMatchObject({
+      saved: 1,
+      isSearchCurrent: false,
+      requests: [
+        { overall: "failed", indexing: "failed", error: "fetch failed" },
+      ],
+      found: 0,
+    });
+  },
+  60_000,
+);
