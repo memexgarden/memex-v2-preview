@@ -132,16 +132,6 @@ describe("Qdrant points", () => {
     });
   });
 
-  test("reads existing point IDs", async () => {
-    const { storage, requests } = createTestQdrantHttp(() => [{ id: uuid(1) }]);
-    await expect(
-      storage.getExistingPointIds([uuid(1), uuid(3)]),
-    ).resolves.toEqual(new Set([uuid(1)]));
-    expect(requests.map(({ body }) => body)).toEqual([
-      { ids: [uuid(1), uuid(3)], with_payload: false, with_vector: false },
-    ]);
-  });
-
   test("updates vectors and payload, and deletes points", async () => {
     const { storage, requests } = createTestQdrantHttp();
     await storage.updateDenseVectors([{ id: uuid(1), dense: vector(2) }]);
@@ -208,7 +198,6 @@ describe("Qdrant points", () => {
     await storage.syncPoints([]);
     await storage.updateDenseVectors([]);
     await storage.deletePoints([]);
-    await storage.getExistingPointIds([]);
     await storage.queryBatch([]);
     expect(requests).toEqual([]);
   });
