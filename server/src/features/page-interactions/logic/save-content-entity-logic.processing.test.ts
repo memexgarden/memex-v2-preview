@@ -9,6 +9,7 @@ import { ContentProcessingPendingError } from "../../content-processing/types";
 import { saveContentEntity } from "./save-content-entity-logic";
 import {
   createTestSaveContentBackend,
+  PAGE_HTML,
   TEST_REQUEST_ID,
 } from "./test-save-content-backend";
 import { useSaveContentDatabase, X_POST } from "./test-save-content-database";
@@ -69,6 +70,9 @@ describe("the processing after a save", () => {
     const saved = await save(backend, { data: page, provider: "x" });
 
     expect(saved.jobId).toBe(TEST_REQUEST_ID);
+    expect(await content.readFiles()).toEqual([
+      { path: expect.stringContaining(`${pageId}/html/`), text: PAGE_HTML },
+    ]);
     expect(
       backend.inputsOf(processing("markContentProcessingStageCompleted")),
     ).toEqual([
@@ -485,20 +489,16 @@ describe("a save with a video to transcribe", () => {
     expect(backend.inputsOf("invokeRegisteredFunction")).toHaveLength(1);
   });
 
-  test("waits for the transcription and returns the stored post", async () => {
+  test("waits for the transcription and then returns the post as it is stored", async () => {
     const backend = content.createBackend({
       respond: {
         ...queuedTranscription,
-        // The enrichment worker stores its result.
-        [ENRICH]: async () => {
-          await content.query(
-            `update public.content_entities
-                set metadata = metadata || '{"title": "Stored", "text": "Stored text"}'
-              where id = $1`,
-            [reelId],
-          );
-          return { entity: { title: "Enriched" } };
-        },
+        "social.getInstagramPostData": async () => ({
+          ...reel,
+          title: "Baking bread",
+        }),
+        // The answer of the enrichment has no result of the transcription.
+        [ENRICH]: async () => ({ entity: { title: "Answer" } }),
       },
     });
 
@@ -513,9 +513,13 @@ describe("a save with a video to transcribe", () => {
       deferIndexing: true,
       deferProcessingStageCompletion: true,
     });
+    const [stored] = await content.readContent();
+    expect(stored).toMatchObject({
+      id: reelId,
+      metadata: { title: "Baking bread" },
+    });
     expect(entity).toMatchObject({
-      title: "Stored",
-      text: "Stored text",
+      title: stored.metadata.title,
       contentEntityId: reelId,
     });
     expect(backend.inputsOf(SCHEDULE_INDEX)).toHaveLength(1);

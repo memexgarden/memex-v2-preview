@@ -71,6 +71,10 @@ describe("a save request", () => {
 
     expect(saved).toMatchObject({ isNew: false, entity: { id } });
     expect(backend.namesOf(/^workflow/)).toEqual([]);
+    const files = await content.readFiles();
+    expect(files.map(({ text }) => JSON.parse(text))).toEqual([
+      video.media[0].transcript,
+    ]);
 
     await saveContentEntity({ data, tags: ["music"] } as never, backend.deps);
     expect(backend.inputsOf(CREATE)).toHaveLength(1);

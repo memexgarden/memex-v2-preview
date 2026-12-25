@@ -102,6 +102,12 @@ describe("the rows that a save writes", () => {
     expect(await content.readContent()).toMatchObject([
       { id: personalId, type: "web", user_id: content.userId },
     ]);
+    expect(await content.readFiles()).toEqual([
+      {
+        path: expect.stringContaining(`${personalId}/html/`),
+        text: pageFromBrowser.html,
+      },
+    ]);
   });
 
   test("saves a chat that was stored twice to the entry in the library", async () => {
@@ -173,12 +179,15 @@ describe("the rows that a save writes", () => {
   });
 
   test("finds the ID of a TikTok short link and refuses other links", async () => {
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         "services.pageInteractions.fetchRedirectResponse": async () => ({
           url: "https://www.tiktok.com/@scout2015/video/6718335390845095173",
         }),
-        "tiktok.getTiktokVideoCoreData": async () => ({ type: "tiktok" }),
+        "tiktok.getTiktokVideoCoreData": async () => ({
+          type: "tiktok",
+          external_id: "6718335390845095173",
+        }),
       },
     });
     const video = (original_url: string) => ({
@@ -195,6 +204,9 @@ describe("the rows that a save writes", () => {
         .inputsOf("tiktok.getTiktokVideoCoreData")
         .map((input) => input[0]),
     ).toEqual(["6718335390845095173"]);
+    expect(await content.readContent()).toMatchObject([
+      { type: "tiktok", external_id: "6718335390845095173" },
+    ]);
   });
 
   test("gives a transcript segment the same ID for each user", async () => {

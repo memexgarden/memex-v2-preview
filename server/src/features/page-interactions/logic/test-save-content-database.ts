@@ -1,6 +1,7 @@
 /** An isolated database for the saves of one test file, and direct reads of its rows. */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach } from "vitest";
+import { CONTENT_BODIES_STORAGE_BUCKET } from "@app/common/features/content-bodies/types";
 import { openIsolatedDatabase } from "../../core/tests/isolated-database";
 import {
   createTestSaveContentBackend,
@@ -35,6 +36,7 @@ export function useSaveContentDatabase() {
   }, 60_000);
   beforeEach(async () => {
     await database.query("delete from public.content_entities", []);
+    await database.query("delete from storage.objects", []);
     userId = await database.createUser();
   });
   afterAll(() => database?.close());
@@ -107,6 +109,23 @@ export function useSaveContentDatabase() {
         `select id, type, external_id, user_id, metadata
            from public.content_entities order by created_at, id`,
       ),
+    /** The stored page text and transcripts, by the content that they belong to. */
+    async readFiles() {
+      const files = await query<{ name: string }>(
+        `select name from storage.objects
+          where bucket_id = $1 order by name`,
+        [CONTENT_BODIES_STORAGE_BUCKET],
+      );
+      return Promise.all(
+        files.map(async ({ name: path }) => {
+          const { data, error } = await database.objects.objectStorage.download(
+            { bucket: CONTENT_BODIES_STORAGE_BUCKET, path },
+          );
+          if (error) throw error;
+          return { path, text: await data.text() };
+        }),
+      );
+    },
     readLibrary: () =>
       query<{ id: string; content_id: string }>(
         `select id, content_id from public.user_content_entities

@@ -29,7 +29,8 @@ export const TEST_REQUEST_ID = "7d1a5b0e-6f0c-4c53-8a41-1be0a2f3c4d5";
 const TEST_STORED_CONTENT_ID = "11f0c7a2-5a0e-4d0b-9d55-6a7b8c9d0e1f";
 
 const PAGE_TEXT = "Feed the starter twice a day. ".repeat(20);
-const PAGE_HTML = `<html><head><title>Sourdough</title><meta property="og:title" content="Sourdough"></head><body><article><h1>Sourdough</h1><p>${PAGE_TEXT}</p></article></body></html>`;
+/** The page that the site of each saved page sends. */
+export const PAGE_HTML = `<html><head><title>Sourdough</title><meta property="og:title" content="Sourdough"></head><body><article><h1>Sourdough</h1><p>${PAGE_TEXT}</p></article></body></html>`;
 
 const nothing = async () => undefined;
 
@@ -164,29 +165,13 @@ function withoutDeps(value: unknown): unknown {
   return input;
 }
 
-/** The real Storage of the backend. Only the files are kept in memory. */
-function createStorage({ db }: TestDatabase) {
-  const files = new Map<string, Uint8Array<ArrayBuffer>>();
+function createStorage({ db, objects }: TestDatabase) {
   type StorageDeps = Parameters<typeof createBackendStorage>[0];
   return createBackendStorage({
     db,
     initDb: () => undefined,
     getServerTimestamp: Date.now,
-    objectStorage: {
-      upload: async ({ path, body }) => {
-        files.set(path, body as Uint8Array<ArrayBuffer>);
-        return { data: { path }, error: null };
-      },
-    } as Partial<StorageDeps["objectStorage"]> as StorageDeps["objectStorage"],
-    openObjectReads: () =>
-      ({
-        download: async ({ path }) => ({
-          data: new Blob([files.get(path)!]),
-          error: null,
-        }),
-      }) as Partial<ReturnType<StorageDeps["openObjectReads"]>> as ReturnType<
-        StorageDeps["openObjectReads"]
-      >,
+    ...objects,
     xSync: {} as StorageDeps["xSync"],
     searchQdrant: {} as StorageDeps["searchQdrant"],
   });
