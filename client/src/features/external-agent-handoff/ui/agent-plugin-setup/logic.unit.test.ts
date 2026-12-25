@@ -144,8 +144,7 @@ async function setup() {
     startSignIn,
     showUserCode,
     openWebApp,
-    /** The network is down for the first settings requests, and then works. */
-    failSettingsRequests: (failures: number) => {
+    failFirstSettingsRequests: (failures: number) => {
       const requests = { count: 0 };
       const send = app.cloud.call;
       vi.spyOn(app.cloud, "call").mockImplementation(async (name, ...rest) => {
@@ -278,7 +277,7 @@ it("Back cancels the settings read that waits for the plugin", async () => {
 
 it("keeps the tab and the wait when one settings read fails", async () => {
   const t = await setup();
-  const requests = t.failSettingsRequests(1);
+  const requests = t.failFirstSettingsRequests(1);
   const tab = await t.openWebApp();
   await vi.waitFor(() => expect(requests.count).toBe(3), 4_000);
 
@@ -290,7 +289,7 @@ it("keeps the tab and the wait when one settings read fails", async () => {
 
 it("closes the tab when the settings reads keep failing", async () => {
   const t = await setup();
-  const requests = t.failSettingsRequests(Infinity);
+  const requests = t.failFirstSettingsRequests(Infinity);
   const tab = await t.openWebApp();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   onTestFinished(() => void vi.useRealTimers());
