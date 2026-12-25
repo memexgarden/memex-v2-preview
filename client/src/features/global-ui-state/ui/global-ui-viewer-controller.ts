@@ -25,6 +25,30 @@ type GlobalUIViewerControllerDeps = Pick<
   | "setSharedState"
 >;
 
+function mergeStoredTags(
+  existing: CachedContentEntity,
+  stored: ContentEntityTags,
+  failed: ReadonlySet<string>,
+): Pick<CachedContentEntity, "tag_ids" | "tag_ratings"> {
+  const shownIds = existing.tag_ids ?? [];
+  const isShown = (id: string) =>
+    failed.has(id) ? stored.tagIds.includes(id) : shownIds.includes(id);
+  const tagIds = [
+    ...shownIds.filter((id) => !failed.has(id) && !stored.tagIds.includes(id)),
+    ...stored.tagIds.filter(isShown),
+  ];
+  return {
+    tag_ids: tagIds,
+    tag_ratings: Object.fromEntries(
+      tagIds.map((id) => [
+        id,
+        (failed.has(id) ? stored.tagRatings : existing.tag_ratings)?.[id] ??
+          null,
+      ]),
+    ),
+  };
+}
+
 /**
  * Connects the reader document and the viewer bridge to the global UI state:
  * it applies the viewer content, the storage readiness and the bridged
@@ -107,9 +131,15 @@ export class GlobalUIViewerController {
       : null;
   };
 
+  /**
+   * Shows the stored state of the tags whose change failed. The other tags stay,
+   * because a newer change that is not stored yet can show them.
+   */
   reconcileContentEntityTagCache = (
     tagsByContentId: Record<string, ContentEntityTags>,
+    failedTagIds: string[],
   ): void => {
+    const failed = new Set(failedTagIds);
     const currentContentEntities = this.state.contentEntities;
     const nextContentEntities: Record<string, CachedContentEntity> = {
       ...currentContentEntities,
@@ -124,8 +154,7 @@ export class GlobalUIViewerController {
       hasMatchedEntry = true;
       nextContentEntities[contentId] = {
         ...existing,
-        tag_ids: tags.tagIds,
-        tag_ratings: tags.tagRatings,
+        ...mergeStoredTags(existing, tags, failed),
       };
     }
 

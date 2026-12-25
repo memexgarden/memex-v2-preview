@@ -445,18 +445,10 @@ export class YouTubeInjectionLogic extends Logic<
     this.playerButton.remove();
     this.mobileMount.removeSpeedControlAnchor();
 
-    const chapterButtonContainer = this.page
-      .getDocument()
-      .getElementById("memex-chapter-summarize-container");
-    if (chapterButtonContainer) {
-      chapterButtonContainer.remove();
-    }
-
     this.setState({
       mountPoint: null,
       mobileSpeedControlAnchor: null,
       playerButtonMountPoint: null,
-      chapterButtonMountPoint: null,
     });
   }
 }

@@ -214,11 +214,11 @@ function showTagError(
  * Rule W: the change of a user's tag and its failure report run to the end
  * after cleanup, so there is no signal. Another account sees no failure of it.
  */
-function saveTagChange(
+function saveTagChange<Saved>(
   deps: TagWriteDeps,
   params: {
-    write: () => Promise<unknown>;
-    onSaved?: () => void;
+    write: () => Promise<Saved>;
+    onSaved?: (saved: Saved) => void;
     context: string;
     failureMessage: string;
   },
@@ -227,9 +227,7 @@ function saveTagChange(
     Effect.suspend(() => {
       const isSameAccount = trackAccount(deps.getGlobalState);
       return cacheRead(() =>
-        deps.withTabBlocking(async () => {
-          await params.write();
-        }),
+        deps.withTabBlocking(async () => params.write()),
       ).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
@@ -240,9 +238,9 @@ function saveTagChange(
             showTagError(deps, params.failureMessage, error);
           }),
         ),
-        Effect.andThen(
+        Effect.andThen((saved) =>
           Effect.sync(() => {
-            if (isSameAccount()) params.onSaved?.();
+            if (isSameAccount()) params.onSaved?.(saved);
           }),
         ),
       );
@@ -260,7 +258,13 @@ type TagAddDeps = TagWriteDeps &
 
 function saveTag(
   deps: TagAddDeps,
-  params: { contentId: string; tagId: string; name?: string },
+  params: {
+    contentId: string;
+    tagId: string;
+    name?: string;
+    /** The account has the name already, with this ID. */
+    onOtherTagStored?: (storedTagId: string) => void;
+  },
 ): Effect.Effect<void, unknown> {
   return saveTagChange(deps, {
     context: "tags-plugin:persist-assignment",
@@ -305,7 +309,9 @@ function saveTag(
           contentEntity?.unsaved === true || isCurrentContentEntityTarget,
       });
     },
-    onSaved: () => {
+    onSaved: (saved) => {
+      if (saved && saved.tagId !== params.tagId)
+        params.onOtherTagStored?.(saved.tagId);
       const onboardingSubstepId = deps.resolveTagOnboardingSubstep(
         deps.browserLocation.getCurrentUrl(),
       );
@@ -324,6 +330,23 @@ export function persistTagForContentEntity(
   params: { contentId: string; tagId: string; name?: string },
 ): Promise<void> {
   return runBoundaryEffect(saveTag(deps, params));
+}
+
+function replaceShownTag(
+  ctx: TagCacheContext<
+    PluginDeps<
+      "getGlobalState" | "setContentEntities" | "events" | "isActionAllowed"
+    >
+  >,
+  params: { contentId: string; tagId: string; storedTagId: string },
+): void {
+  const { contentId, tagId, storedTagId } = params;
+  const { [tagId]: shown, ...tagEntities } = ctx.getState().tagEntities;
+  if (shown && !tagEntities[storedTagId])
+    tagEntities[storedTagId] = { ...shown, id: storedTagId };
+  ctx.setState({ tagEntities });
+  removeTagFromContentEntityCache(ctx.deps, { contentId, tagId });
+  applyTagToContentEntityCache(ctx, { contentId, tagId: storedTagId });
 }
 
 /** Shows a tag on the entity and saves it. A failed save takes the tag away again. */
@@ -366,7 +389,13 @@ export function addTagForContentEntity(
       if (!tagId || !shown.allowed || !shown.didChange) return;
 
       const isSameAccount = trackAccount(deps.getGlobalState);
-      yield* saveTag(deps, { contentId, tagId, name }).pipe(
+      yield* saveTag(deps, {
+        contentId,
+        tagId,
+        name,
+        onOtherTagStored: (storedTagId) =>
+          replaceShownTag(ctx, { contentId, tagId, storedTagId }),
+      }).pipe(
         Effect.tapError(() =>
           Effect.sync(() => {
             if (!isSameAccount()) return;

@@ -556,6 +556,16 @@ export class TagsGlobalPlugin extends LogicPlugin<
                 ),
             },
             item,
+          ).pipe(
+            // The library shows the ID that does not exist. The load reports
+            // its own failure.
+            Effect.tap((storedId) =>
+              storedId === item.id
+                ? Effect.void
+                : Effect.ignore(
+                    cacheRead(() => this.loadAllTagsIntoCache({ force: true })),
+                  ),
+            ),
           ),
         };
       },

@@ -265,6 +265,7 @@ function saveAppearanceOfAnnotation(
         return attempt(() =>
           context.bgModules.pageInteractions.updateSelector({
             selector: updatedSelector,
+            expectedUserId: userId,
           }),
         ).pipe(
           Effect.tap(() =>

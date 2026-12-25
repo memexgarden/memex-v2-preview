@@ -3,7 +3,8 @@ import { cacheRead } from "@/features/core/utils/cache-read";
 import type { TagsGlobalLogicPluginDependencies } from "./tags-global-plugin-types";
 
 /**
- * Saves a new tag or folder and its place in a folder, and gives its ID.
+ * Saves a new tag or folder and its place in a folder, and gives its ID. A tag
+ * whose name the account has already keeps its stored ID.
  *
  * Rule W: these are parts of one user write. When cleanup starts after the tag
  * is created, the tag still goes to its folder, so there is no signal.
@@ -46,6 +47,6 @@ export function saveNewTagOrFolder(
         }),
       );
     }
-    return id;
+    return tagId;
   });
 }

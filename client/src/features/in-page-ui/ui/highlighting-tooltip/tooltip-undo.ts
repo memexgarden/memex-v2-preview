@@ -51,11 +51,15 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     highlightHistory.push(item);
   };
 
-  const deleteNoteEffect = (noteId: string): Effect.Effect<void, unknown> =>
+  const deleteNoteEffect = (
+    noteId: string,
+    userId: string | undefined,
+  ): Effect.Effect<void, unknown> =>
     Effect.tryPromise({
       try: () =>
         ctx.deps.bgModules.pageInteractions.deleteAnnotation({
           annotationContentId: noteId,
+          expectedUserId: userId,
         }),
       catch: (error) => error,
     }).pipe(Effect.asVoid);
@@ -70,14 +74,15 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     const isUsedElsewhere = findAnnotationsForSelector(state, selectorId).some(
       ({ id }) => id !== noteId,
     );
+    const deletedIds = new Set(
+      isUsedElsewhere ? [noteId] : [noteId, selectorId],
+    );
     const { contentEntities, referencesByContentEntityId } =
-      getCacheWithoutEntities({
-        state,
-        deletedIds: new Set(isUsedElsewhere ? [noteId] : [noteId, selectorId]),
-      });
+      getCacheWithoutEntities({ state, deletedIds });
     globalLogic.replaceContentEntityCache(
       contentEntities,
       referencesByContentEntityId,
+      deletedIds,
     );
   };
 
@@ -104,12 +109,13 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
   ): Effect.Effect<void, unknown> =>
     Effect.uninterruptible(
       Effect.gen(function* () {
+        const userId = ctx.deps.globalLogic.state.user?.id;
         const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
         const failures: unknown[] = [];
         for (let item = items.shift(); item; item = items.shift()) {
           const undone = item;
           const exit = yield* Effect.exit(
-            deleteNoteEffect(undone.noteId).pipe(
+            deleteNoteEffect(undone.noteId, userId).pipe(
               Effect.andThen(Effect.sync(() => removeFromCache(undone))),
             ),
           );

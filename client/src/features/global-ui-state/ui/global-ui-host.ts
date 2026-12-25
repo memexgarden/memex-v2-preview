@@ -2,6 +2,7 @@ import type { Effect } from "effect";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { TaskName } from "@app/common/features/core/logic/logic";
 import type { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
+import type { DeletedContent } from "../utils/deleted-content";
 import type { ExtGlobalUIState } from "../types";
 import type { BaseGlobalUILogic } from "./base-global-ui-logic";
 import type {
@@ -180,4 +181,5 @@ export type GlobalUIPartDeps = GlobalUIHost &
   GlobalUILinks & {
     /** For the result of a write that can end while the Logic is closed. */
     closedViewUpdates: ClosedViewUpdates;
+    deletedContent: DeletedContent;
   };
