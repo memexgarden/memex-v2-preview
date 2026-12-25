@@ -1,5 +1,6 @@
 import { Effect } from "effect";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { toCommonJson } from "../../core/utils/to-common-json";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   isUuidString,
@@ -12,6 +13,7 @@ import { dedupeFetchedEntities } from "../utils/dedupe-fetched-entities";
 import { extractAnnotationRelationshipIdsFromContent } from "../utils/extract-annotation-relationship-ids-from-content";
 import { normalizeAnnotationReferenceIds } from "../utils/normalize-annotation-reference-ids";
 import { normalizeAnnotationTagIds } from "../utils/normalize-annotation-tag-ids";
+import { ContentEntityNotSavableError } from "../utils/content-entity-not-savable-error";
 import { getContentEntityById } from "../utils/get-content-entity-by-id";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
@@ -50,6 +52,17 @@ export class AnnotationSaveLogic extends Logic<
         return yield* Effect.fail(new Error("Authentication required"));
       }
 
+      const annotationId = payload.data.id;
+      if (!isUuidString(annotationId)) {
+        return yield* Effect.fail(
+          new Error("Content entity ID must be a valid UUID"),
+        );
+      }
+      const hasStoredNote = yield* this.assertNoteCanBeSaved({
+        annotationId,
+        userId,
+      });
+
       const resolvedReferences = yield* attempt(() =>
         operations.resolveReferences({
           payload,
@@ -60,18 +73,11 @@ export class AnnotationSaveLogic extends Logic<
       payload = resolvedReferences.payload;
 
       const annotation = payload.data as Partial<AnnotationEntity>;
-      if (!isUuidString(annotation.id)) {
-        return yield* Effect.fail(
-          new Error("Content entity ID must be a valid UUID"),
-        );
-      }
-
       const normalizedReferenceContentIds = normalizeAnnotationReferenceIds([
         ...extractAnnotationRelationshipIdsFromContent(annotation.content),
         ...(payload.relatedContentIds ?? []),
       ]);
 
-      const annotationId = annotation.id;
       const existingAnnotation = yield* attempt(() =>
         getContentEntityById({
           deps: this.deps,
@@ -81,17 +87,36 @@ export class AnnotationSaveLogic extends Logic<
       );
       const isUpdate = existingAnnotation?.type === "annotation";
 
+      const annotationMetadata = {
+        content: annotation.content,
+        text: annotation.text,
+        ...(typeof annotation.private === "boolean"
+          ? { private: annotation.private }
+          : {}),
+      };
+      if (!hasStoredNote) {
+        // The save below replaces the text of a stored note without a check of
+        // the owner. An owner never changes, so store the note first: of two
+        // saves at the same time, only one can.
+        yield* attemptWrite(() =>
+          this.deps.storage.pageInteractions.upsertContentEntity({
+            row: {
+              id: annotationId,
+              type: "annotation",
+              user_id: userId,
+              metadata: toCommonJson(annotationMetadata),
+            },
+            ignoreDuplicates: true,
+          }),
+        );
+        yield* this.assertNoteCanBeSaved({ annotationId, userId });
+      }
+
       yield* attempt(() =>
         this.deps.storage.pageInteractions.saveAnnotationWithRelationships({
           userId,
           annotationId,
-          annotationMetadata: {
-            content: annotation.content,
-            text: annotation.text,
-            ...(typeof annotation.private === "boolean"
-              ? { private: annotation.private }
-              : {}),
-          },
+          annotationMetadata,
           newSelectors: [],
           sourceContentExternalId: payload.sourceContentExternalId,
           relatedContentIds: normalizeAnnotationReferenceIds(
@@ -212,6 +237,50 @@ export class AnnotationSaveLogic extends Logic<
         ]) ?? [responseEntity],
         isNew: !isUpdate,
       };
+    });
+  }
+
+  /**
+   * Refuses an ID that belongs to something else than a note of the user.
+   * The ID can name the note itself or its library entry. Returns whether the
+   * note is stored.
+   */
+  private assertNoteCanBeSaved(params: {
+    annotationId: string;
+    userId: string;
+  }): Effect.Effect<boolean, unknown> {
+    const { annotationId, userId } = params;
+    const { pageInteractions } = this.deps.storage;
+    return Effect.gen(function* () {
+      const [storedNote, libraryEntry] = yield* Effect.all(
+        [
+          attempt(() =>
+            pageInteractions.getStoredContentEntity({
+              contentEntityId: annotationId,
+            }),
+          ),
+          pageInteractions.getLibraryEntryById(annotationId),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const linkedNote =
+        libraryEntry && libraryEntry.content_id !== annotationId
+          ? yield* attempt(() =>
+              pageInteractions.getStoredContentEntity({
+                contentEntityId: libraryEntry.content_id,
+              }),
+            )
+          : null;
+      const isOfAnotherAccount =
+        libraryEntry != null && libraryEntry.user_id !== userId;
+      const isNotOwnNote = [storedNote, linkedNote].some(
+        (note) =>
+          note && (note.type !== "annotation" || note.user_id !== userId),
+      );
+      if (isOfAnotherAccount || isNotOwnNote) {
+        return yield* Effect.fail(new ContentEntityNotSavableError());
+      }
+      return storedNote != null;
     });
   }
 }

@@ -32,11 +32,13 @@ const defaultResponses: Record<string, Responder> = {
   "storage.pageInteractions.getContentEntityByExternalId": async () => null,
   "storage.pageInteractions.getContentEntityLifecycleStatus": async () => null,
   "storage.pageInteractions.getDirectContentEntitiesByIds": async () => [],
+  "storage.pageInteractions.getStoredContentEntity": async () => null,
   "storage.pageInteractions.getUserLibraryEntryIdForContentId": async () =>
     null,
   "storage.pageInteractions.loadSharedTwitterContentEntity": async () => null,
   "storage.pageInteractions.loadStoredQuotedLinkedInPost": async () => null,
   "storage.pageInteractions.loadStoredQuotedTweet": async () => null,
+  "storage.pageInteractions.lookupUserLibraryRowByAnyId": async () => null,
   "storage.pageInteractions.saveContentEntity": async ({ data }) => ({
     contentEntityId: data?.id ?? TEST_STORED_CONTENT_ID,
     isNew: true,
