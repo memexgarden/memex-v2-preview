@@ -114,6 +114,12 @@ describe("local idle auto-shutdown config and activity filtering", () => {
     expect(taggedCaddyfile).toContain(
       "log_append @workers_key memex_internal_caller workers",
     );
+    const siteBlockIdx = taggedCaddyfile.indexOf(
+      ":{$MEMEX_GATEWAY_LISTEN_PORT",
+    );
+    const tagIdx = taggedCaddyfile.indexOf("@workers_key");
+    expect(siteBlockIdx).toBeGreaterThan(-1);
+    expect(tagIdx).toBeGreaterThan(siteBlockIdx);
 
     expect(
       isGatewayActivityLogLine(

@@ -165,8 +165,10 @@ export function injectLocalWorkersAccessLogTag(source) {
   if (source.includes("memex_internal_caller")) {
     return source;
   }
+  const afterGlobal = stripLeadingGlobalOptions(source);
+  const globalEndOffset = source.length - afterGlobal.length;
   const anchor = "\tlog {\n";
-  const index = source.indexOf(anchor);
+  const index = source.indexOf(anchor, globalEndOffset);
   if (index === -1) {
     return source;
   }
