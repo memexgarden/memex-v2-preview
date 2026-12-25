@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { makeSignature } from "better-auth/crypto";
+import { Effect } from "effect";
+import { attempt, issueSession } from "./operation.mjs";
 import {
   authError,
   invalidSession,
@@ -58,8 +59,8 @@ export function createExtensionSessionLinkTransport({
     return response;
   };
 
-  async function record(request) {
-    const active = await sessionTransport.accessSession(request);
+  const record = Effect.fnUntraced(function* (request) {
+    const active = yield* sessionTransport.accessSession(request);
     if (!active) return invalidSession();
     if (active.readOnlyDemo) return readOnlyDemoError();
     if (active.user.is_anonymous) {
@@ -71,20 +72,22 @@ export function createExtensionSessionLinkTransport({
     }
     const token = randomBytes(32).toString("base64url");
     const previous = readToken(request);
-    const { rowCount } = await pool.query(
-      `with replaced as (
+    const { rowCount } = yield* attempt(() =>
+      pool.query(
+        `with replaced as (
                  delete from memex_auth.extension_session_link where token_digest = $5
              )
              insert into memex_auth.extension_session_link (token_digest, user_id, source_session_id, expires_at)
              select $1, $2, $3, now() + $4::integer * interval '1 second'
               where not memex_auth.is_demo_readonly($2)`,
-      [
-        digest(token),
-        active.user.id,
-        active.session.id,
-        linkLifetimeSeconds,
-        previous ? digest(previous) : null,
-      ],
+        [
+          digest(token),
+          active.user.id,
+          active.session.id,
+          linkLifetimeSeconds,
+          previous ? digest(previous) : null,
+        ],
+      ),
     );
     if (!rowCount) return readOnlyDemoError();
     return new Response(null, {
@@ -94,9 +97,9 @@ export function createExtensionSessionLinkTransport({
         "set-cookie": cookie(token, linkLifetimeSeconds),
       },
     });
-  }
+  });
 
-  async function session(request) {
+  const session = Effect.fnUntraced(function* (request) {
     if (!linkOrigins.has(request.headers.get("origin"))) {
       return authError(
         403,
@@ -114,47 +117,39 @@ export function createExtensionSessionLinkTransport({
     // A second factor carries over only from a session that verified it.
     const {
       rows: [link],
-    } = await pool.query(
-      `select l.user_id, s."memexProvider" as provider, coalesce(s."memexMfaVerified", false) as mfa_verified
+    } = yield* attempt(() =>
+      pool.query(
+        `select l.user_id, s."memexProvider" as provider, coalesce(s."memexMfaVerified", false) as mfa_verified
                from memex_auth.extension_session_link l
                join memex_auth.session s on s.id = l.source_session_id and s."userId" = l.user_id
                join memex_auth."user" u on u.id = l.user_id
               where l.token_digest = $1 and l.expires_at > now() and s."expiresAt" > now()
                 and not (coalesce(u."twoFactorEnabled", false) and not coalesce(s."memexMfaVerified", false))`,
-      [digest(token)],
+        [digest(token)],
+      ),
     );
     if (!link) return cleared(missing);
-    const ctx = await auth.$context;
-    const created = await ctx.internalAdapter.createSession(
-      link.user_id,
-      false,
-      {
-        ipAddress: request.headers.get("x-forwarded-for") || "",
-        userAgent: request.headers.get("user-agent") || "",
-      },
-    );
-    let sessionIssued = false;
-    try {
-      const bearer = `${created.token}.${await makeSignature(created.token, ctx.secret)}`;
-      const response = await sessionTransport.sessionResponse(
-        bearer,
-        link.provider,
-        link.mfa_verified,
-      );
-      sessionIssued = response.ok;
-      return response;
-    } finally {
-      if (!sessionIssued)
-        await ctx.internalAdapter.deleteSession(created.token);
-    }
-  }
+    return yield* issueSession({
+      auth,
+      request,
+      userId: link.user_id,
+      respond: (bearer) =>
+        sessionTransport.sessionResponse(
+          bearer,
+          link.provider,
+          link.mfa_verified,
+        ),
+    });
+  });
 
-  async function remove(request) {
+  const remove = Effect.fnUntraced(function* (request) {
     const token = readToken(request);
     if (token)
-      await pool.query(
-        "delete from memex_auth.extension_session_link where token_digest = $1",
-        [digest(token)],
+      yield* attempt(() =>
+        pool.query(
+          "delete from memex_auth.extension_session_link where token_digest = $1",
+          [digest(token)],
+        ),
       );
     return cleared(
       new Response(null, {
@@ -162,18 +157,18 @@ export function createExtensionSessionLinkTransport({
         headers: { "cache-control": "no-store" },
       }),
     );
-  }
+  });
 
-  async function handle(request) {
+  const handle = Effect.fnUntraced(function* (request) {
     const { pathname } = new URL(request.url);
     if (pathname === linkPath && request.method === "POST")
-      return record(request);
+      return yield* record(request);
     if (pathname === linkPath && request.method === "DELETE")
-      return remove(request);
+      return yield* remove(request);
     if (pathname === sessionPath && request.method === "POST")
-      return session(request);
+      return yield* session(request);
     return null;
-  }
+  });
 
   return { handle };
 }
