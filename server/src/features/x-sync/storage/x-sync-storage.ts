@@ -472,7 +472,14 @@ export class XSyncStorage {
     return this.write("update X sync pause state", () =>
       this.db
         .from(TABLE)
-        .update({ paused_at: params.pausedAt })
+        .update({
+          paused_at: params.pausedAt,
+          // A resume syncs at once. Without the check of today, the same
+          // sweep would claim the connection as due and pay X again.
+          ...(params.pausedAt === null
+            ? { last_daily_check_on: new Date().toISOString().slice(0, 10) }
+            : {}),
+        })
         .eq("user_id", params.userId),
     );
   }
