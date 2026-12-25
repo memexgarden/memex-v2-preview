@@ -11,6 +11,7 @@ import {
   saveCapturedPage,
   waitUntilSearchable,
 } from "../../fixtures-captured-pages.ts";
+import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { ExtensionPairingPageObject } from "../../page-objects/extension-pairing-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
@@ -26,6 +27,11 @@ const SECOND_PAGE_URL =
   "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/meter";
 const NOTE = "Ask the zoo about the puggles";
 const DRAFT = "Compare this with my other notes";
+const NEXT_NOTE = "Echidnas are not in the petting area";
+// Every note save goes through this backend function.
+const SAVE_FUNCTION = "**/api/v1/functions/save-content-entity";
+const STORED_NOTE_MESSAGE =
+  "There was an issue saving your note. We saved it to local storage so you can retry";
 
 /**
  * The first account has a page with a note, and a chat. The second account has
@@ -213,6 +219,41 @@ describe("another account signs in while the dashboard is open", () => {
     await expect(library.card(secondPage.title)).toBeVisible();
     await expect(notes.note(NOTE)).toBeHidden();
     await expect(library.card(firstPage.title)).toBeHidden();
+  });
+
+  test("keeps the message about a note that this device stored", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    evidence,
+  }) => {
+    const { library, notes, secondTab, firstPage, ...t } = await setUp({
+      app,
+      browser,
+      screen,
+      accounts,
+    });
+    const message = new AppShellPageObject(app, screen).notification(
+      STORED_NOTE_MESSAGE,
+    );
+    await library.goto();
+    await library.openCardNotes(firstPage.title);
+    await browser.route(SAVE_FUNCTION, (route) => route.abort());
+    await notes.writeNewNote(NEXT_NOTE);
+    await notes.saveNote();
+    await expect(message).toBeVisible({ timeout: 30_000 });
+    await evidence.capture("message-of-stored-note", undefined, {
+      layout: true,
+    });
+
+    await t.inSecondTab(() => secondTab.switchAccount(t.second));
+
+    await evidence.capture("message-after-account-change", undefined, {
+      layout: true,
+    });
+    await expect(message).toBeVisible();
+    await expect(notes.note(NEXT_NOTE)).toBeHidden();
   });
 });
 
