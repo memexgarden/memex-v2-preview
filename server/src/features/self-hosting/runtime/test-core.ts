@@ -57,7 +57,6 @@ type CoreOptions = {
   env?: Record<string, string>;
 };
 
-/** The settings of a core with its real modules on free ports. */
 export async function prepareCore(options: CoreOptions) {
   const { modules, enabled, database } = options;
   const outside = await startOutsideServices({ hold: options.hold });

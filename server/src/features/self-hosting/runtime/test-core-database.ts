@@ -24,7 +24,6 @@ function serverMessage(type: string, body: Buffer): Buffer {
 const authenticationOk = serverMessage("R", Buffer.alloc(4));
 const readyForQuery = serverMessage("Z", Buffer.from("I"));
 
-/** The settings of a client: its login role and its search path. */
 function readStartup(packet: Buffer) {
   const fields = packet.subarray(8).toString().split("\0");
   const values = new Map<string, string>();
