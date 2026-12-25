@@ -49,8 +49,8 @@ const recordedItems = [
 
 /**
  * A user who saved the recorded items in the test backend. The test can hold or
- * replace the answers to one kind of request. Without `isIndexed`, the items wait
- * for the search index until the test calls `indexItem`.
+ * replace the answers to one kind of request. With `isIndexed: false`, the items
+ * wait for the search index until the test calls `indexItem`.
  */
 export async function createRecordedSearch(
   backend: Awaited<ReturnType<typeof createTestBackend>>,
