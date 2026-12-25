@@ -1,12 +1,12 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
-import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import type {
   QdrantSearchGroup,
   QdrantSearchHit,
   QdrantSearchQuery,
 } from "../types";
 import {
-  queryDenseGroups,
+  queryDenseGroupsEffect,
   type QdrantDenseGroupedSearchQuery,
 } from "./qdrant-dense-groups";
 
@@ -33,7 +33,7 @@ function makeHit(docId: string): QdrantSearchHit {
   };
 }
 
-describe("queryDenseGroups", () => {
+describe("queryDenseGroupsEffect", () => {
   test("bounds dense batch concurrency to 4 and preserves document order", async () => {
     // 6 batches of 128 documents = 768 discovered documents.
     const docIds = Array.from({ length: 768 }, (_, index) => `doc-${index}`);
@@ -71,7 +71,9 @@ describe("queryDenseGroups", () => {
       },
     };
 
-    const [groups] = await queryDenseGroups(qdrant, [makeQuery(768)]);
+    const [groups] = await Effect.runPromise(
+      queryDenseGroupsEffect(qdrant, [makeQuery(768)]),
+    );
 
     expect(batchCount).toBe(6);
     expect(maxActive).toBe(4);
@@ -114,32 +116,10 @@ describe("queryDenseGroups", () => {
       },
     };
 
-    await expect(queryDenseGroups(qdrant, [makeQuery(768)])).rejects.toBe(
-      failure,
-    );
+    await expect(
+      Effect.runPromise(queryDenseGroupsEffect(qdrant, [makeQuery(768)])),
+    ).rejects.toBe(failure);
     expect(startedBatches).toEqual([0, 1, 2, 3]);
     expect(abortedBatches.toSorted((a, b) => a - b)).toEqual([0, 2, 3]);
-  });
-
-  test("rejects an already-aborted signal without calling Qdrant", async () => {
-    const controller = new AbortController();
-    controller.abort();
-    let called = false;
-
-    const qdrant = {
-      queryGroupsBatch: async (): Promise<QdrantSearchGroup[][]> => {
-        called = true;
-        return [];
-      },
-      queryBatch: async (): Promise<QdrantSearchHit[][]> => {
-        called = true;
-        return [];
-      },
-    };
-
-    await expect(
-      queryDenseGroups(qdrant, [makeQuery(10)], controller.signal),
-    ).rejects.toBeInstanceOf(RequestCancelledError);
-    expect(called).toBe(false);
   });
 });
