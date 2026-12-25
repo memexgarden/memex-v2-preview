@@ -128,8 +128,8 @@ export class AnnotationSaveLogic extends Logic<
         yield* this.assertNoteCanBeSaved({ annotationId, userId });
       }
 
-      yield* attempt(() =>
-        this.deps.storage.pageInteractions.saveAnnotationWithRelationships({
+      yield* this.deps.storage.pageInteractions.saveAnnotationWithRelationships(
+        {
           closedPageIds,
           userId,
           annotationId,
@@ -142,7 +142,7 @@ export class AnnotationSaveLogic extends Logic<
           tag_ids: normalizeAnnotationTagIds(annotation.tag_ids),
           isUpdate,
           createdAt: getContentEntityCreatedAt(annotation),
-        }),
+        },
       );
 
       const [savedAnnotation] = yield* attempt(() =>

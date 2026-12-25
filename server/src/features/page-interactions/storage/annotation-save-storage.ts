@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { attemptWrite } from "../../core/utils/attempt";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import type {
@@ -19,9 +20,11 @@ type Rpc = (name: string, args: Record<string, unknown>) => unknown;
 export function saveAnnotationWithRelationships(
   deps: { db: BackendDatabaseClient; saveAnnotation: SaveAnnotation },
   { closedPageIds, ...params }: SaveAnnotationParams,
-): Promise<void> {
+): Effect.Effect<void, unknown> {
   const { db, saveAnnotation } = deps;
-  if (closedPageIds.length === 0) return saveAnnotation(db, params);
+  if (closedPageIds.length === 0) {
+    return attemptWrite(() => saveAnnotation(db, params));
+  }
   const closed = new Set(closedPageIds);
   const rpc: Rpc = (name, args) =>
     (db.rpc as Rpc).call(
@@ -39,7 +42,7 @@ export function saveAnnotationWithRelationships(
   const client: BackendDatabaseClient = Object.create(db, {
     rpc: { value: rpc },
   });
-  return saveAnnotation(client, params);
+  return attemptWrite(() => saveAnnotation(client, params));
 }
 
 /** The pages of each stored selector among the references of a note. */

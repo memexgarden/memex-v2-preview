@@ -222,7 +222,9 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     contentIds: string[];
   }): Effect.Effect<string[], unknown>;
-  saveAnnotationWithRelationships(params: SaveAnnotationParams): Promise<void>;
+  saveAnnotationWithRelationships(
+    params: SaveAnnotationParams,
+  ): Effect.Effect<void, unknown>;
   listSegmentPages(params: {
     userId: string;
     referenceIds: string[];
