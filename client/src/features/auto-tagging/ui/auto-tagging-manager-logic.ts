@@ -174,14 +174,6 @@ export class AutoTaggingManagerLogic extends Logic<
     return getAutoTaggingRules({ rulesById });
   }
 
-  getSaveMenuReference(
-    referenceRect: DOMRect | null,
-  ): { getBoundingClientRect: () => DOMRect } | null {
-    return referenceRect
-      ? { getBoundingClientRect: () => referenceRect }
-      : null;
-  }
-
   get currentAiPromptCharacterCount(): number {
     return getCurrentAiPromptCharacterCount(this.state.rulesExpression);
   }
