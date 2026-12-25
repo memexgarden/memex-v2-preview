@@ -127,12 +127,11 @@ const hasEmailAlreadyRegisteredProfile = (
   storage: InitializeUserInput["storage"],
   email: string,
   currentUserId: string,
-): Effect.Effect<boolean> =>
+): Effect.Effect<boolean, unknown> =>
   attempt(() => storage.user.getUserByEmail(email)).pipe(
     Effect.map(
       (existingUser) => !!existingUser && existingUser.id !== currentUserId,
     ),
-    Effect.orElseSucceed(() => false),
   );
 
 const wrapError = (err: unknown, context: string): Error => {
@@ -397,8 +396,26 @@ function recoverProfileCreation({
   userId: string;
   createUserError: unknown;
 }): Effect.Effect<boolean, unknown> {
+  const fail = (lookupError?: unknown) => {
+    console.error(
+      "Failed during new-user initialization storage setup:",
+      createUserError,
+      ...(lookupError ? [lookupError] : []),
+    );
+    return Effect.fail(
+      new Error("Memex could not set up the account. Try again.", {
+        cause: createUserError,
+      }),
+    );
+  };
+
   return Effect.gen(function* () {
-    if (yield* hasEmailAlreadyRegisteredProfile(storage, email, userId)) {
+    const isEmailTaken = yield* hasEmailAlreadyRegisteredProfile(
+      storage,
+      email,
+      userId,
+    ).pipe(Effect.catch(fail));
+    if (isEmailTaken) {
       return yield* Effect.fail(
         new Error("This email address has already been registered."),
       );
@@ -407,15 +424,10 @@ function recoverProfileCreation({
     if (isEmailAlreadyRegisteredError(createUserError)) {
       const initializedUser = yield* storage.user
         .getUserEffect(userId)
-        .pipe(Effect.orElseSucceed(() => null));
+        .pipe(Effect.catch(fail));
       if (initializedUser) return false;
     }
-
-    console.error(
-      "Failed during new-user initialization storage setup:",
-      createUserError,
-    );
-    return yield* Effect.fail(createUserError);
+    return yield* fail();
   });
 }
 

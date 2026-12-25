@@ -308,7 +308,14 @@ export class UsersStorage {
             .abortSignal(signal)
             .maybeSingle(),
         );
-        return error || !data ? null : yield* this.getUserEffect(data.id);
+        if (error) {
+          return yield* Effect.fail(
+            new Error("Failed to look up a profile by its email address", {
+              cause: error,
+            }),
+          );
+        }
+        return data ? yield* this.getUserEffect(data.id) : null;
       }),
     );
   }
