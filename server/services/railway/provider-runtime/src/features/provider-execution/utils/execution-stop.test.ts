@@ -8,21 +8,19 @@ import {
   it,
   vi,
 } from "vitest";
+import { existsSync } from "node:fs";
 import { Exit, Scope } from "effect";
 import {
   createRuntimeScope,
   runRuntimeEffect,
 } from "../../core/utils/runtime-scope";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
-import {
-  chatCapture,
-  setupCoordinator,
-  type ScriptedProcess,
-} from "./test-execution-coordinator-scenario";
-import { createStoredRequest } from "./test-stored-execution";
+import type { CodexProcess, CodexTurn } from "./test-codex-process";
+import { setupCoordinator } from "./test-execution-coordinator-scenario";
+import { chatCapture } from "./test-stored-execution";
 
 // Each test uses a real database, which is slow on a loaded machine.
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 20_000, expect: { poll: { timeout: 10_000 } } });
 
 const { request: captured, validAnswer } = chatCapture;
 let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
@@ -32,31 +30,14 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => database?.close());
 
-type Options = Omit<
-  NonNullable<Parameters<typeof setupCoordinator>[0]>,
-  "request"
-> &
-  Parameters<typeof createStoredRequest>[1];
-
-/** The coordinator of a request whose account is in the database. */
-async function setup({ request, send, ...options }: Options = {}) {
-  const stored = await createStoredRequest(database, { request, send });
-  const scenario = setupCoordinator({
-    ...options,
-    request: stored.request,
-    realStorage: stored.storage,
-  });
-  return { ...stored, ...scenario };
-}
-
-const rateLimited = (process: ScriptedProcess) => {
+const rateLimited = (process: CodexProcess) => {
   process.line("stderr", "rate limit exceeded");
   process.end(1);
 };
 
 /** A run that waits for the delay after a rate limit. */
-async function waitForRetry(turns: ((process: ScriptedProcess) => void)[]) {
-  const scenario = await setup({
+async function waitForRetry(turns: CodexTurn[]) {
+  const scenario = await setupCoordinator(database, {
     request: {
       taskKind: "auto_tagging",
       toolPolicy: { approval: "provider_default", deniedToolNames: ["*"] },
@@ -91,78 +72,66 @@ describe("Stop of a provider run", () => {
   it("reaches a provider that starts while the Stop reads the execution", async () => {
     const processStart = Promise.withResolvers<void>();
     const statusRead = Promise.withResolvers<void>();
-    const scenario = await setup({
+    const statusAnswer = Promise.withResolvers<void>();
+    const scenario = await setupCoordinator(database, {
       onProcessStart: () => processStart.promise,
       send: async (request) => {
         const answer = await database.answer(request);
         const { pathname } = new URL(request.url);
-        if (request.method === "GET" && pathname.endsWith("_executions"))
-          await statusRead.promise;
+        if (request.method === "GET" && pathname.endsWith("_executions")) {
+          statusRead.resolve();
+          await statusAnswer.promise;
+        }
         return answer;
       },
     });
-    const { userId, executionId } = scenario.request;
     await scenario.create();
-    await expect.poll(() => scenario.log).toContain("process.start");
+    await expect.poll(() => scenario.launches.length).toBe(1);
 
-    const stopped = runRuntimeEffect(
-      scenario.coordinator.cancel(userId, executionId),
-    );
-    await expect.poll(() => scenario.log).toContain("storage.getExecution");
+    const stopped = scenario.stop();
+    await statusRead.promise;
     processStart.resolve();
     await expect.poll(() => scenario.processes.length).toBe(1);
     const [process] = scenario.processes;
-    process.events({
-      type: "message_delta",
-      messageId: "answer",
-      text: "Started. ",
-    });
+    process.delta("Started. ");
     await expect
       .poll(() => scenario.live.some((e) => e.type === "message_delta"))
       .toBe(true);
-    expect(process.written).toEqual([]);
+    expect(process.stops).toBe(0);
 
-    statusRead.resolve();
+    statusAnswer.resolve();
     await stopped;
-    expect(process.written).toEqual([{ cancel: true }]);
+    expect(process.stops).toBe(1);
     process.end(1);
     await scenario.settle();
-    expect((await scenario.storedExecution()).status).toBe("cancelled");
-  });
-
-  it("ends the wait after a rate limit without another provider start", async () => {
-    const scenario = await waitForRetry([rateLimited]);
-    await runRuntimeEffect(
-      scenario.coordinator.cancel(
-        scenario.request.userId,
-        scenario.request.executionId,
-      ),
-    );
-    await scenario.settle();
-    scenario.expectNoDelay();
-    expect(scenario.processes).toHaveLength(1);
     expect(await scenario.storedExecution()).toMatchObject({
       status: "cancelled",
       error: { code: "cancelled" },
     });
-    expect(
-      scenario.live.filter((event) => event.type === "error"),
-    ).toHaveLength(1);
+  });
+
+  it("ends the wait after a rate limit without another provider start", async () => {
+    const scenario = await waitForRetry([rateLimited]);
+    await scenario.stop();
+    await scenario.settle();
+    scenario.expectNoDelay();
+    expect(scenario.launches).toHaveLength(1);
+    expect(await scenario.storedExecution()).toMatchObject({
+      status: "cancelled",
+      error: { code: "cancelled" },
+    });
+    const events = await scenario.storedEvents();
+    expect(events.filter(({ type }) => type === "error")).toHaveLength(1);
   });
 
   it("does not start a citation repair after the answer", async () => {
-    const prepareFollowUpTurn = vi.fn((text: string) => ({ repair: text }));
-    const rejected = `Wrong.{{content:${captured.sourcePackets[0].id}}}`;
-    const scenario = await setup({ protocol: { prepareFollowUpTurn } });
-    const { userId, executionId } = scenario.request;
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const [process] = scenario.processes;
-    await runRuntimeEffect(scenario.coordinator.cancel(userId, executionId));
-    process.answer(rejected);
+    const scenario = await setupCoordinator(database);
+    const process = await scenario.start();
+    await scenario.stop();
+    process.answer(`Wrong.{{content:${captured.sourcePackets[0].id}}}`);
     await scenario.settle();
-    expect(prepareFollowUpTurn).not.toHaveBeenCalled();
-    expect(process.written).toEqual([{ cancel: true }]);
+    expect(process.turnInputs).toHaveLength(1);
+    expect(process.stops).toBe(1);
     expect((await scenario.storedExecution()).status).toBe("cancelled");
   });
 });
@@ -175,10 +144,8 @@ describe("Shutdown of a provider run", () => {
     ]);
     await runRuntimeEffect(scenario.coordinator.shutdown());
     scenario.expectNoDelay();
-    expect(scenario.processes).toHaveLength(1);
-    expect(
-      scenario.log.filter((entry) => entry === "home.acquire"),
-    ).toHaveLength(1);
+    expect(scenario.launches).toHaveLength(1);
+    expect(await scenario.openFiles()).toEqual([]);
     expect(await scenario.storedExecution()).toMatchObject({
       status: "failed",
       error: { message: "Provider runtime is shutting down", retryable: true },
@@ -189,21 +156,24 @@ describe("Shutdown of a provider run", () => {
 
   it("stops the provider before it saves the chat of an interrupted run", async () => {
     const processScope = createRuntimeScope();
-    const scenario = await setup({ processScope });
-    await scenario.create();
-    await expect.poll(() => scenario.processes.length).toBe(1);
+    const scenario = await setupCoordinator(database, { processScope });
+    const process = await scenario.start();
+    const [{ cwd }] = scenario.launches;
+    const workspaceAtEnd = process.wait().then(() => existsSync(cwd));
     const before = scenario.log.length;
     await runRuntimeEffect(Scope.close(processScope, Exit.void));
     await scenario.settle();
     expect(scenario.log.slice(before)).toEqual([
       "process.cancel",
-      "storage.persistChatExecution final",
-      "chat.index",
-      "storage.releaseSessionLease",
-      "workspace.dispose",
-      "home.dispose",
+      "process.end",
+      "persist_ai_runtime_chat_messages",
+      "chat final",
+      "session released",
     ]);
-    const [message] = await scenario.storedMessages();
-    expect(message.role).toBe("user");
+    expect(await workspaceAtEnd).toBe(true);
+    expect(await scenario.openFiles()).toEqual([]);
+    expect(await scenario.storedLeases()).toEqual([{ lease: null }]);
+    const messages = await scenario.storedMessages();
+    expect(messages.map(({ role }) => role)).toEqual(["user"]);
   });
 });
