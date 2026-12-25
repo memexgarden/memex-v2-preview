@@ -125,6 +125,7 @@ async function setup() {
   };
   return {
     connect,
+    connections,
     initialize,
     logic,
     processes,
@@ -208,6 +209,35 @@ it("saves a rotated credential and removes its home before shutdown continues", 
     credential: codexBundle(codexFile("rotated")),
   });
   await running;
+});
+
+it("stops the provider before it removes the login when the caller leaves", async () => {
+  const { connect, connections, processes, started } = await setup();
+  const account = await connect({
+    provider: "codex",
+    authMode: "subscription",
+    credential: codexBundle(codexFile("first")),
+  });
+  const caller = new AbortController();
+  const running = runRuntimeEffect(
+    connections.discoverModels({
+      ...account,
+      signal: new AbortController().signal,
+    }),
+    { signal: caller.signal },
+  ).catch(() => undefined);
+  await started;
+  const home = processes.launches[0].env.CODEX_HOME;
+  await writeFile(join(home, "auth.json"), codexFile("rotated"));
+
+  caller.abort();
+  await running;
+
+  expect(processes.running).toBe(0);
+  expect(existsSync(home)).toBe(false);
+  expect(await storedConnection(account.connectionId)).toMatchObject({
+    credential: codexBundle(codexFile("rotated")),
+  });
 });
 
 it("saves the failure of a discovery that ends by itself", async () => {

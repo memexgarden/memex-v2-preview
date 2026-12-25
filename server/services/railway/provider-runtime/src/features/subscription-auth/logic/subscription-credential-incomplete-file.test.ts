@@ -57,11 +57,13 @@ async function acquire(
       capabilities: {} as CreateConnectionParams["capabilities"],
     }),
   );
-  const lease = await new SubscriptionCredentialLogic({
-    storage,
-    files: new SubscriptionCredentialFiles(root, encryption),
-    refresher: { refresh: vi.fn() },
-  }).acquire({ userId, connectionId });
+  const lease = await runRuntimeEffect(
+    new SubscriptionCredentialLogic({
+      storage,
+      files: new SubscriptionCredentialFiles(root, encryption),
+      refresher: { refresh: vi.fn() },
+    }).acquire({ userId, connectionId }),
+  );
   return {
     lease,
     stored: async () => {
@@ -126,7 +128,7 @@ describe("a credential file that is not complete", () => {
         async () => expect(await stored()).toBe(bundle(fileName, complete)),
         { timeout: 3_000 },
       );
-      await lease.close();
+      await runRuntimeEffect(lease.close);
     },
   );
 
@@ -136,13 +138,17 @@ describe("a credential file that is not complete", () => {
     const path = join(lease.path, ".credentials.json");
     const message = "Claude subscription credentials file is not complete JSON";
     await writeFile(path, claudeFile(""));
-    await lease.flush();
+    await runRuntimeEffect(lease.flush);
     await writeFile(path, "access-secret");
 
-    await expect(lease.flush()).rejects.toThrow(message);
-    await expect(lease.confirmValidation()).rejects.toThrow(message);
-    await expect(lease.requireReauthentication()).rejects.toThrow(message);
-    await expect(lease.close()).rejects.toThrow(message);
+    await expect(runRuntimeEffect(lease.flush)).rejects.toThrow(message);
+    await expect(runRuntimeEffect(lease.confirmValidation)).rejects.toThrow(
+      message,
+    );
+    await expect(
+      runRuntimeEffect(lease.requireReauthentication),
+    ).rejects.toThrow(message);
+    await expect(runRuntimeEffect(lease.close)).rejects.toThrow(message);
 
     expect(lease.signal.aborted).toBe(false);
     expect(await stored()).toBe(first);
