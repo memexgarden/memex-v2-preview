@@ -1,4 +1,5 @@
 import { Effect, Schedule } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type {
   XHistoryImportRunnerInput,
   XHistoryImportRunnerServiceInterface,
@@ -14,11 +15,8 @@ export class HttpXHistoryImportRunnerService implements XHistoryImportRunnerServ
     },
   ) {}
 
-  trigger(input: XHistoryImportRunnerInput): Effect.Effect<void, unknown> {
-    return Effect.tryPromise({
-      try: (signal) => this.post(input, signal),
-      catch: (error) => error,
-    }).pipe(
+  trigger(input: XHistoryImportRunnerInput): Effect.Effect<void, Error> {
+    return this.post(input).pipe(
       Effect.retry({
         while: (error) => error instanceof WorkerUnavailableError,
         times: 2,
@@ -27,36 +25,46 @@ export class HttpXHistoryImportRunnerService implements XHistoryImportRunnerServ
     );
   }
 
-  private async post(
-    input: XHistoryImportRunnerInput,
-    signal: AbortSignal,
-  ): Promise<void> {
+  private post(input: XHistoryImportRunnerInput): Effect.Effect<void, Error> {
     const { serviceUrl, authToken } = this.deps;
     if (!serviceUrl) {
-      throw new Error("X history import worker URL is not configured");
+      return Effect.fail(
+        new Error("X history import worker URL is not configured"),
+      );
     }
-    const response = await this.deps
-      .fetch(`${serviceUrl.replace(/\/+$/g, "")}/run/x-history-import`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-        },
-        body: JSON.stringify(input),
-        signal,
-      })
-      .catch((cause: unknown) => {
-        throw new WorkerUnavailableError(
-          "Could not reach the X history import worker",
-          { cause },
-        );
+    return Effect.gen({ self: this }, function* () {
+      const signal = yield* Effect.abortSignal;
+      const response = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.fetch(
+            `${serviceUrl.replace(/\/+$/g, "")}/run/x-history-import`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+              },
+              body: JSON.stringify(input),
+              signal,
+            },
+          ),
+        catch: (cause) =>
+          new WorkerUnavailableError(
+            "Could not reach the X history import worker",
+            { cause },
+          ),
       });
-    if (response.ok) {
-      return;
-    }
-    const message = `X history import worker failed (${response.status}): ${await response.text()}`;
-    throw response.status >= 500
-      ? new WorkerUnavailableError(message)
-      : new Error(message);
+      if (response.ok) return;
+      // The status says enough about a refusal whose text is lost.
+      const text = yield* attempt(() => response.text()).pipe(
+        Effect.orElseSucceed(() => ""),
+      );
+      const message = `X history import worker failed (${response.status}): ${text}`;
+      yield* Effect.fail(
+        response.status >= 500
+          ? new WorkerUnavailableError(message)
+          : new Error(message),
+      );
+    }).pipe(Effect.scoped);
   }
 }
