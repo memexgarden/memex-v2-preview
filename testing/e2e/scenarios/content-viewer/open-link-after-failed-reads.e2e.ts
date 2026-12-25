@@ -13,6 +13,7 @@ import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
 // A page of testing/e2e/captures/web-pages-two-domains.json.
 const PAGE_URL = "https://en.wikipedia.org/wiki/Echidna";
+const HEADING = "Echidna";
 const NOTE = "Ask the zoo about the puggles";
 
 /** Opens the link of a saved note while the connection for its reads is down. */
@@ -86,7 +87,9 @@ describe("a saved link whose reads fail", () => {
     await reads.restore();
     await viewer.tryAgainButton.click();
     await expect(browser).toHaveTitle(page.title);
-    await expect(viewer.documentFrame).toBeVisible();
+    await expect(viewer.documentText(HEADING)).toBeVisible({
+      timeout: 30_000,
+    });
     await expect(viewer.linkFailure).toBeHidden();
     await evidence.capture("opened-after-retry", undefined, { layout: true });
   });
