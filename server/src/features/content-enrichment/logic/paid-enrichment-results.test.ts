@@ -187,6 +187,13 @@ it("reports a stored article link as an update when its search update fails", as
   const url = `https://article.example/${randomUUID()}`;
   const { pageInteractions } = createTestBackendServices();
   const page = `<!doctype html><html><head><title>Loops</title><meta property="og:title" content="Loops"></head><body><p>${"Loops learn. ".repeat(50)}</p></body></html>`;
+  pageInteractions.fetchPublicUrlResponse = () =>
+    Effect.succeed({
+      response: new Response(page, {
+        headers: { "content-type": "text/html" },
+      }),
+      bytes: new TextEncoder().encode(page),
+    });
   const externalId = getContentIdForUrl(url);
   const pageId = mapPublicWebContentIdDeterministicSync({ externalId });
   await backend.db.query(
@@ -212,14 +219,7 @@ it("reports a stored article link as an update when its search update fails", as
       type: "twitter",
       metadata: { text: `Read ${url}`, media: [] },
       services: {
-        pageInteractions: Object.assign(pageInteractions, {
-          fetchPublicUrlResponse: async () => ({
-            response: new Response(page, {
-              headers: { "content-type": "text/html" },
-            }),
-            bytes: new TextEncoder().encode(page),
-          }),
-        }),
+        pageInteractions,
         typeSafe: new TypeSafeService({
           apiKey: "test",
           fetch: async () =>
