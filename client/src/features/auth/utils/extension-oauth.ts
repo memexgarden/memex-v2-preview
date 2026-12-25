@@ -65,7 +65,7 @@ export function requestExtensionOAuth(
       Effect.forkChild({ startImmediately: true }),
     );
     yield* createOffscreenDocument(context, {
-      requestId: request.id,
+      request,
       provider,
       options,
     }).pipe(
@@ -261,22 +261,24 @@ function createOffscreenDocument(
     webExtension,
   }: Pick<AuthOperationContext, "extensionBrowser" | "webExtension">,
   {
-    requestId,
+    request,
     provider,
     options,
   }: {
-    requestId: string;
+    request: ExtensionOAuthRequest;
     provider: OAuthProviderId;
     options?: OAuthRequestOptions;
   },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     yield* call(() => extensionBrowser.ensureOffscreenRuntime());
+    // The offscreen document has one page. Do not close that of a newer request.
+    if (request.isReplaced) return;
     const response = yield* call(() =>
       webExtension.sendRuntimeMessage<OffscreenAuthStartResponse>({
         message: {
           type: MEMEX_OFFSCREEN_AUTH_START,
-          requestId,
+          requestId: request.id,
           provider,
           ...(options?.scopes ? { scopes: options.scopes } : {}),
         },

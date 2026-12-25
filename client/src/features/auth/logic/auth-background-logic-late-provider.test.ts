@@ -120,6 +120,31 @@ describe("AuthBackgroundLogic with a slow offscreen page", TIMEOUT, () => {
     await t.expectAccount(t.first.user.id);
   });
 
+  it("does not start the page of an older request after that of a newer one", async () => {
+    const t = await setupAuthAccounts({ provider: "google" });
+    const request = requestFromTab(t.logic, 42);
+    const openOlder = t.outside.hold("offscreen.ensure");
+    const older = request("requestOAuth", ["google"]);
+    await settle();
+    const openNewer = t.outside.hold("offscreen.ensure");
+    const newer = request("requestOAuth", ["google"]);
+    await settle();
+    openNewer();
+    await settle();
+    openOlder();
+    expect(await older).toMatchObject({
+      error: { message: "OAuth request cancelled" },
+    });
+    await settle();
+    const starts = t.outside.trace.filter((line) =>
+      line.startsWith("runtime.send"),
+    );
+    expect(starts).toHaveLength(1);
+    t.outside.sendOAuthResult(resultOf(t.second, "google"));
+    expect(await newer).toMatchObject({ result: { isNewUser: false } });
+    await t.expectAccount(t.second.user.id);
+  });
+
   it("reports an error that its tab cannot take", async () => {
     const { t, reply } = await requestFromTab42();
     t.outside.failures.set("options.oauthError", new Error("no tab"));
