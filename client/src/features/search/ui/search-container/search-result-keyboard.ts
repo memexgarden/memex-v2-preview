@@ -175,7 +175,6 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     });
   };
 
-  /** Selects a result in the reference mode of the user. */
   const selectResultEntity = (entity: SearchResultEntity): Promise<void> =>
     runBoundaryEffect(
       Effect.suspend(() =>

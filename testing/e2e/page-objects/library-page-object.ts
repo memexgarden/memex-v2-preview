@@ -227,7 +227,6 @@ export class LibraryPageObject {
     return this.#screen.getByRole("button", { name: /^Sort by / });
   }
 
-  /** One choice in the open sort menu. */
   sortChoice(order: "Newest" | "Oldest"): Locator {
     return this.#screen
       .getByRole("menu", { name: "Sort results", exact: true })
