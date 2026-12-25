@@ -1,57 +1,92 @@
+import { Effect } from "effect";
 import {
   getNamedEntityExtractionCertaintyRank,
   normalizeNamedEntityText,
   type NamedEntityExtractionCertainty,
 } from "@app/common/features/named-entities/types";
-import type { ExtractionUnit, ResolvedMention, SkippedMention } from "../types";
-import type { NamedEntitiesStorageInterface } from "../storage/types";
+import { attempt, databaseStep } from "../../core/utils/attempt";
+import type { PersistNamedEntityResolutionParams } from "../types";
+import type {
+  ContentEntityNamedEntityRecord,
+  NamedEntitiesStorageInterface,
+  NamedEntityEvidenceRecord,
+  NamedEntitySkippedMentionRecord,
+} from "../storage/types";
 
-export async function persistNamedEntityResolution(params: {
+/**
+ * Replaces the entities of the content. The old links go last: they are the
+ * only record of the entities whose user counts must change, so a run after a
+ * failure still finds them.
+ */
+export function persistNamedEntityResolution({
+  namedEntitiesStorage: storage,
+  ...params
+}: PersistNamedEntityResolutionParams & {
   namedEntitiesStorage: NamedEntitiesStorageInterface;
-  userId: string;
-  contentEntityId: string;
-  contentRow: Record<string, unknown>;
-  unitsById: Map<string, ExtractionUnit>;
-  resolvedMentions: ResolvedMention[];
-  skippedMentions: SkippedMention[];
-}): Promise<void> {
-  const { namedEntitiesStorage } = params;
-  const previousNamedEntityIds = await clearNamedEntityAssociations({
-    storage: namedEntitiesStorage,
-    contentEntityId: params.contentEntityId,
-  });
-  await clearSkippedNamedEntityMentions({
-    storage: namedEntitiesStorage,
-    contentEntityId: params.contentEntityId,
-  });
-  await persistSkippedMentions({
-    storage: namedEntitiesStorage,
-    contentEntityId: params.contentEntityId,
-    contentRow: params.contentRow,
-    unitsById: params.unitsById,
-    skippedMentions: params.skippedMentions,
-  });
-  if (params.resolvedMentions.length === 0) {
-    await refreshUserNamedEntityRollupsForContent({
-      storage: namedEntitiesStorage,
-      contentEntityId: params.contentEntityId,
-      namedEntityIds: previousNamedEntityIds,
-    });
-    return;
-  }
+}): Effect.Effect<void, unknown> {
+  const { contentEntityId } = params;
+  return Effect.gen(function* () {
+    const previous = yield* attempt(() =>
+      storage.getContentEntityRollups(contentEntityId),
+    );
+    const evidence = buildEvidenceRows(params);
+    const current = buildRollupRows(params, evidence);
+    const skippedMentions = buildSkippedMentionRows(params);
 
-  const evidenceRowsByKey = new Map<
-    string,
-    {
-      contentEntityId: string;
-      searchChunkId: string;
-      selectorContentEntityId: string | null;
-      namedEntityId: string;
-      mentionText: string;
-      normalizedMention: string;
-      extractionCertainty: NamedEntityExtractionCertainty;
+    yield* attempt(() => storage.clearSkippedMentions(contentEntityId));
+    if (skippedMentions.length > 0) {
+      yield* attempt(() => storage.insertSkippedMentions(skippedMentions));
     }
-  >();
+    if (current.length > 0) {
+      yield* attempt(() => storage.upsertContentEntityRollups(current));
+    }
+    yield* attempt(() => storage.clearEvidence(contentEntityId));
+    if (evidence.length > 0) {
+      yield* attempt(() => storage.insertEvidence(evidence));
+    }
+
+    const currentIds = new Set(current.map((row) => row.namedEntityId));
+    const removed = previous.filter(
+      (row) => !currentIds.has(row.namedEntityId),
+    );
+    const affectedIds = [
+      ...removed.map((row) => row.namedEntityId),
+      ...currentIds,
+    ];
+    if (affectedIds.length === 0) return;
+    yield* Effect.gen(function* () {
+      if (removed.length > 0) {
+        yield* attempt(() =>
+          storage.deleteContentEntityRollups({
+            contentEntityId,
+            namedEntityIds: removed.map((row) => row.namedEntityId),
+          }),
+        );
+      }
+      yield* databaseStep(() =>
+        storage.refreshUserRollupsForContent({
+          contentEntityId,
+          namedEntityIds: affectedIds,
+        }),
+      );
+    }).pipe(
+      // The next run needs the old links again. The first error stays.
+      Effect.tapError(() =>
+        removed.length === 0
+          ? Effect.void
+          : databaseStep(() =>
+              storage.upsertContentEntityRollups(removed),
+            ).pipe(Effect.ignore),
+      ),
+      Effect.uninterruptible,
+    );
+  });
+}
+
+function buildEvidenceRows(
+  params: PersistNamedEntityResolutionParams,
+): NamedEntityEvidenceRecord[] {
+  const evidenceRowsByKey = new Map<string, NamedEntityEvidenceRecord>();
   for (const mention of params.resolvedMentions) {
     const unit = params.unitsById.get(mention.unitId);
     if (!unit) {
@@ -85,22 +120,13 @@ export async function persistNamedEntityResolution(params: {
       evidenceRowsByKey.set(key, row);
     }
   }
-  const evidenceRows = [...evidenceRowsByKey.values()];
-  const resolvedMentionsWithUnits = params.resolvedMentions.flatMap(
-    (mention) => {
-      const unit = params.unitsById.get(mention.unitId);
-      return unit ? [{ mention, unit }] : [];
-    },
-  );
-  if (resolvedMentionsWithUnits.length === 0) {
-    await refreshUserNamedEntityRollupsForContent({
-      storage: namedEntitiesStorage,
-      contentEntityId: params.contentEntityId,
-      namedEntityIds: previousNamedEntityIds,
-    });
-    return;
-  }
+  return [...evidenceRowsByKey.values()];
+}
 
+function buildRollupRows(
+  params: PersistNamedEntityResolutionParams,
+  evidenceRows: NamedEntityEvidenceRecord[],
+): ContentEntityNamedEntityRecord[] {
   const grouped = new Map<
     string,
     {
@@ -115,7 +141,8 @@ export async function persistNamedEntityResolution(params: {
       (evidenceCountByNamedEntityId.get(evidenceRow.namedEntityId) ?? 0) + 1,
     );
   }
-  for (const { mention } of resolvedMentionsWithUnits) {
+  for (const mention of params.resolvedMentions) {
+    if (!params.unitsById.has(mention.unitId)) continue;
     const existing = grouped.get(mention.namedEntityId) ?? {
       extractionCertainty: mention.extractionCertainty,
       evidenceCount: 0,
@@ -131,49 +158,22 @@ export async function persistNamedEntityResolution(params: {
     grouped.set(mention.namedEntityId, existing);
   }
 
-  const rollupRows = [...grouped.entries()].map(([namedEntityId, row]) => ({
+  return [...grouped.entries()].map(([namedEntityId, row]) => ({
     contentEntityId: params.contentEntityId,
     namedEntityId,
     extractionCertainty: row.extractionCertainty,
     evidenceCount: row.evidenceCount,
   }));
-
-  await namedEntitiesStorage.upsertContentEntityRollups(rollupRows);
-
-  if (evidenceRows.length > 0) {
-    await namedEntitiesStorage.insertEvidence(evidenceRows);
-  }
-
-  await refreshUserNamedEntityRollupsForContent({
-    storage: namedEntitiesStorage,
-    contentEntityId: params.contentEntityId,
-    namedEntityIds: [...previousNamedEntityIds, ...Array.from(grouped.keys())],
-  });
 }
 
-async function clearSkippedNamedEntityMentions(params: {
-  storage: NamedEntitiesStorageInterface;
-  contentEntityId: string;
-}): Promise<void> {
-  await params.storage.clearSkippedMentions(params.contentEntityId);
-}
-
-async function persistSkippedMentions(params: {
-  storage: NamedEntitiesStorageInterface;
-  contentEntityId: string;
-  contentRow: Record<string, unknown>;
-  unitsById: Map<string, ExtractionUnit>;
-  skippedMentions: SkippedMention[];
-}): Promise<void> {
-  if (params.skippedMentions.length === 0) {
-    return;
-  }
-
+function buildSkippedMentionRows(
+  params: PersistNamedEntityResolutionParams,
+): NamedEntitySkippedMentionRecord[] {
   const indexingGenerationId =
     typeof params.contentRow.named_entity_generation_id === "string"
       ? params.contentRow.named_entity_generation_id
       : null;
-  const rows = params.skippedMentions.flatMap((mention) => {
+  return params.skippedMentions.flatMap((mention) => {
     const unit = params.unitsById.get(mention.unitId);
     if (!unit) {
       return [];
@@ -193,32 +193,5 @@ async function persistSkippedMentions(params: {
         indexingGenerationId,
       },
     ];
-  });
-  if (rows.length === 0) {
-    return;
-  }
-
-  await params.storage.insertSkippedMentions(rows);
-}
-
-export async function clearNamedEntityAssociations(params: {
-  storage: NamedEntitiesStorageInterface;
-  contentEntityId: string;
-}): Promise<string[]> {
-  return params.storage.clearContentAssociations(params.contentEntityId);
-}
-
-export async function refreshUserNamedEntityRollupsForContent(params: {
-  storage: NamedEntitiesStorageInterface;
-  contentEntityId: string;
-  namedEntityIds: string[];
-}): Promise<void> {
-  const namedEntityIds = Array.from(new Set(params.namedEntityIds));
-  if (namedEntityIds.length === 0) {
-    return;
-  }
-  await params.storage.refreshUserRollupsForContent({
-    contentEntityId: params.contentEntityId,
-    namedEntityIds,
   });
 }

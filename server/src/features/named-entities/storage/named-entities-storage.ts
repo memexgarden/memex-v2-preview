@@ -318,33 +318,52 @@ export class NamedEntitiesStorage {
     }
   }
 
-  async clearContentAssociations(contentEntityId: string): Promise<string[]> {
+  async getContentEntityRollups(
+    contentEntityId: string,
+  ): Promise<ContentEntityNamedEntityRecord[]> {
     const { data, error } = await this.deps.db
       .from("content_entity_named_entities")
-      .select("named_entity_id")
+      .select("named_entity_id, extraction_certainty, evidence_count")
       .eq("content_entity_id", contentEntityId);
     if (error) {
       throw error;
     }
-    const previousNamedEntityIds = [
-      ...new Set((data ?? []).map((row) => row.named_entity_id)),
-    ];
+    return data.map((row) => ({
+      contentEntityId,
+      namedEntityId: row.named_entity_id,
+      extractionCertainty:
+        row.extraction_certainty as NamedEntityExtractionCertainty,
+      evidenceCount: row.evidence_count,
+    }));
+  }
 
-    const { error: evidenceError } = await this.deps.db
+  async deleteContentEntityRollups(params: {
+    contentEntityId: string;
+    namedEntityIds: string[];
+  }): Promise<void> {
+    for (const ids of chunkValues(
+      params.namedEntityIds,
+      MAX_IN_FILTER_VALUES,
+    )) {
+      const { error } = await this.deps.db
+        .from("content_entity_named_entities")
+        .delete()
+        .eq("content_entity_id", params.contentEntityId)
+        .in("named_entity_id", ids);
+      if (error) {
+        throw error;
+      }
+    }
+  }
+
+  async clearEvidence(contentEntityId: string): Promise<void> {
+    const { error } = await this.deps.db
       .from("content_search_chunk_named_entities")
       .delete()
       .eq("content_entity_id", contentEntityId);
-    if (evidenceError) {
-      throw evidenceError;
+    if (error) {
+      throw error;
     }
-    const { error: rollupError } = await this.deps.db
-      .from("content_entity_named_entities")
-      .delete()
-      .eq("content_entity_id", contentEntityId);
-    if (rollupError) {
-      throw rollupError;
-    }
-    return previousNamedEntityIds;
   }
 
   async upsertContentEntityRollups(
