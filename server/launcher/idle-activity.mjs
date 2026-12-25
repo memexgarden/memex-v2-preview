@@ -163,13 +163,6 @@ export const recordStackActivityEffect = Effect.fnUntraced(function* (
   );
 });
 
-/** Nobody waits for this write. A later request records the activity again. */
-function recordInBackground(activityFile, options) {
-  Effect.runFork(
-    Effect.ignore(recordStackActivityEffect(activityFile, options)),
-  );
-}
-
 export const readStackActivityMsEffect = Effect.fnUntraced(
   function* (activityFile) {
     if (!activityFile) return 0;
@@ -190,12 +183,17 @@ export const readStackActivityMsEffect = Effect.fnUntraced(
   },
 );
 
+/**
+ * `run` starts an Effect of the process that owns the services. Nobody waits
+ * for a write. A later request records the activity again.
+ */
 export function createThrottledActivityToucher(
   getActivityFile,
   {
+    run,
     throttleMs = DEFAULT_ACTIVITY_THROTTLE_MS,
     ignoreServices = ["workers"],
-  } = {},
+  },
 ) {
   const ignored = new Set(ignoreServices);
   let lastTouchAt = 0;
@@ -205,20 +203,26 @@ export function createThrottledActivityToucher(
     const now = Date.now();
     if (now - lastTouchAt < throttleMs) return;
     lastTouchAt = now;
-    recordInBackground(activityFile, {
-      nowMs: now,
-      source: `activator:${serviceName}`,
-    });
+    run(
+      Effect.ignore(
+        recordStackActivityEffect(activityFile, {
+          nowMs: now,
+          source: `activator:${serviceName}`,
+        }),
+      ),
+    );
   };
 }
 
+/** `run` starts a write that nobody waits for. */
 export function createLocalActivityTracker({
+  run,
   activityFile,
   servers = [],
   hasBackgroundTasks = () => false,
   throttleMs = DEFAULT_ACTIVITY_THROTTLE_MS,
   heartbeatIntervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS,
-} = {}) {
+}) {
   const resolvedFile =
     typeof activityFile === "string" ? activityFile.trim() : "";
   if (!resolvedFile) return null;
@@ -243,7 +247,11 @@ export function createLocalActivityTracker({
       return;
     }
     lastWrittenAt = now;
-    recordInBackground(resolvedFile, { nowMs: now, source });
+    run(
+      Effect.ignore(
+        recordStackActivityEffect(resolvedFile, { nowMs: now, source }),
+      ),
+    );
   };
 
   const ensureHeartbeat = () => {

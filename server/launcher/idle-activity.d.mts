@@ -30,7 +30,8 @@ export function readStackActivityMsEffect(
   activityFile: string | null | undefined,
 ): Effect.Effect<number, unknown>;
 
-export function createLocalActivityTracker(options?: {
+export function createLocalActivityTracker(options: {
+  run: (effect: Effect.Effect<void>) => unknown;
   activityFile?: string | null;
   servers?: readonly unknown[];
   hasBackgroundTasks?: () => boolean;

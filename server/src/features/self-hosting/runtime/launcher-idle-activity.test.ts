@@ -251,6 +251,7 @@ describe("local idle auto-shutdown config and activity filtering", () => {
     const port = (server.address() as AddressInfo).port;
 
     const tracker = createLocalActivityTracker({
+      run: Effect.runFork,
       activityFile,
       servers: [server],
       hasBackgroundTasks: () => bgActive,
