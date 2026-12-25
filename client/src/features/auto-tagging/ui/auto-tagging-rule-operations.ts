@@ -47,10 +47,8 @@ export function saveRuleEnabled(
         enabledOverrides: { ...getEnabledOverrides(), [ruleId]: enabled },
         errorMessage: null,
       });
-      yield* Effect.tryPromise({
-        try: () =>
-          deps.globalLogic.plugins.autoTagging.updateRule(ruleId, { enabled }),
-        catch: (error) => error,
+      yield* deps.globalLogic.plugins.autoTagging.updateRule(ruleId, {
+        enabled,
       });
     }).pipe(
       Effect.catch((error) =>
@@ -119,24 +117,21 @@ export function saveRuleDraft(
       });
       const id = state.isCreatingRule ? null : state.editingRuleId;
       const plugin = deps.globalLogic.plugins.autoTagging;
-      const saved = yield* Effect.tryPromise({
-        try: () =>
-          id
-            ? plugin.updateRule(id, data).then(() => id)
-            : plugin.createRule(data),
-        catch: (error) => {
-          deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "Could not save auto-tagging rule",
-              errorClass: "red",
-            },
-          });
-          const message = normalizeErrorMessage(error);
-          onError(message);
-          return new Error(message, { cause: error });
-        },
+      const write = id
+        ? Effect.as(plugin.updateRule(id, data), id)
+        : plugin.createRule(data);
+      const saved = yield* Effect.mapError(write, (error) => {
+        deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "Could not save auto-tagging rule",
+            errorClass: "red",
+          },
+        });
+        const message = normalizeErrorMessage(error);
+        onError(message);
+        return new Error(message, { cause: error });
       });
       onSaved(saved);
     }),
@@ -165,21 +160,19 @@ export function deleteRule(
   return Effect.uninterruptible(
     Effect.gen(function* () {
       onError(null);
-      yield* Effect.tryPromise({
-        try: () => deps.globalLogic.plugins.autoTagging.deleteRule(ruleId),
-        catch: (error) => {
-          deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "Could not delete auto-tagging rule",
-              errorClass: "red",
-            },
-          });
-          const message = normalizeErrorMessage(error);
-          onError(message);
-          return new Error(message, { cause: error });
-        },
+      const deletion = deps.globalLogic.plugins.autoTagging.deleteRule(ruleId);
+      yield* Effect.mapError(deletion, (error) => {
+        deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "Could not delete auto-tagging rule",
+            errorClass: "red",
+          },
+        });
+        const message = normalizeErrorMessage(error);
+        onError(message);
+        return new Error(message, { cause: error });
       });
       onDeleted();
     }),
