@@ -10,6 +10,7 @@ import {
 import type { SearchExternalAgent } from "./search-external-agent";
 import type { SearchFailedUrlInbox } from "./search-failed-url-inbox";
 import type { SearchViewSettings } from "./search-view-settings";
+import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { NamedEntityFeedbackType } from "@app/common/features/named-entities/types";
 import { getAnnotationTitle } from "../utils/safe-content";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -154,42 +155,62 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
       undefined,
     );
 
-  /** The save finishes after a close; the background reports its failure, and the app shows it. */
+  /**
+   * The save finishes after a close, and the app shows why it failed. The
+   * next account does not see it.
+   */
+  const showSaveFailure = <A>(
+    save: Effect.Effect<A, unknown>,
+    onShown?: (error: unknown) => void,
+  ): Effect.Effect<A | undefined> => {
+    const { globalLogic } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return save.pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (
+            globalLogic.state.user?.id === userId &&
+            !(error instanceof SaveInsufficientCreditsError)
+          ) {
+            globalLogic.events.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message: `Could not save content: ${normalizeErrorMessage(error, "Unknown error")}`,
+            });
+            onShown?.(error);
+          }
+          return undefined;
+        }),
+      ),
+      Effect.uninterruptible,
+    );
+  };
+
+  /** The background reports a failure of this save. */
   const saveToLibrary = (
     contentId: string,
   ): Effect.Effect<ContentEntity | undefined> => {
     const { globalLogic, bgModules } = ctx.deps;
     const userId = globalLogic.state.user?.id;
-    return Effect.gen(function* () {
-      const savedEntity = yield* Effect.tryPromise({
-        try: () =>
-          bgModules.pageInteractions.saveContentEntityToUserLibrary({
-            contentId,
-          }),
-        catch: (error) => error,
-      }).pipe(Effect.map((entity) => ({ ...entity, unsaved: false })));
-      if (globalLogic.state.user?.id === userId) {
-        globalLogic.addContentEntitiesToCache([savedEntity]);
-        ctx.setState({
-          filteredResults: ctx
-            .merges()
-            .mergeUpdatedEntityIntoResults(savedEntity),
-        });
-      }
-      return savedEntity;
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => {
-          if (globalLogic.state.user?.id !== userId) return undefined;
-          globalLogic.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: `Could not save content: ${normalizeErrorMessage(error, "Unknown error")}`,
+    return showSaveFailure(
+      Effect.gen(function* () {
+        const savedEntity = yield* Effect.tryPromise({
+          try: () =>
+            bgModules.pageInteractions.saveContentEntityToUserLibrary({
+              contentId,
+            }),
+          catch: (error) => error,
+        }).pipe(Effect.map((entity) => ({ ...entity, unsaved: false })));
+        if (globalLogic.state.user?.id === userId) {
+          globalLogic.addContentEntitiesToCache([savedEntity]);
+          ctx.setState({
+            filteredResults: ctx
+              .merges()
+              .mergeUpdatedEntityIntoResults(savedEntity),
           });
-          return undefined;
-        }),
-      ),
-      Effect.uninterruptible,
+        }
+        return savedEntity;
+      }),
     );
   };
 
@@ -214,16 +235,26 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
       return undefined;
     }
 
-    const { globalLogic } = ctx.deps;
-    // Only its owner can write a note. Others add it to their library.
-    if (
-      entity.type === "annotation" &&
-      entity.user_id != null &&
-      entity.user_id !== globalLogic.state.user?.id
-    ) {
-      return saveAnnotationToLibrary(entity.id);
-    }
-    return globalLogic.saveUnsavedContentEntity(entity);
+    const { globalLogic, bgModules } = ctx.deps;
+    return runSearch(
+      showSaveFailure(
+        Effect.tryPromise({
+          try: () => globalLogic.saveUnsavedContentEntity(entity),
+          catch: (error) => error,
+        }),
+        (error) =>
+          bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "search:save-unsaved-result",
+              errorClass: "red",
+            },
+          }),
+      ),
+      ctx.getSignal(),
+      undefined,
+    );
   };
 
   const removeTag = (entityId: string, tagId: string): Promise<void> => {

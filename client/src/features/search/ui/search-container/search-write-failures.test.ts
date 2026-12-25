@@ -168,37 +168,28 @@ it("shows why another person's note could not be saved to the library", async ()
   ]);
 }, 30_000);
 
-it("adds an unsaved note of another person to the library", async () => {
-  const { logic, cloud, firstUser, secondUser, sql, shownErrors } =
-    await startWithResults();
-  const { note } = await seedOwnNote({ sql, firstUser: secondUser });
-  // The server function writes with the rights of the server.
-  cloud.setMockResponse(
-    "save-user-library-entry",
-    async (input: { contentEntityId: string }) => {
-      const { rows } = await sql.query<{ libraryId: string }>(
-        `insert into public.user_content_entities (user_id, content_id)
-         values ($1, $2) returning id as "libraryId"`,
-        [firstUser.id, input.contentEntityId],
-      );
-      return rows[0];
-    },
-  );
+it("shows why an unsaved result could not be saved", async () => {
+  const { logic, cloud, reportsOf, shownErrors } = await startWithResults();
+  const saves = holdCloudCalls(cloud, "save-content-entity");
 
-  const saved = await logic.saveUnsavedResult({
+  const finished = logic.saveUnsavedResult({
     ...fixtureResults[0],
-    id: note,
-    type: "annotation",
-    user_id: secondUser.id,
     unsaved: true,
   } as SearchResultEntity);
+  const { reply } = await saves.next();
+  reply.reject(failure());
 
-  expect(saved).toMatchObject({
-    id: note,
-    user_id: secondUser.id,
-    unsaved: false,
-  });
-  expect(shownErrors).toEqual([]);
+  await expect(finished).resolves.toBeUndefined();
+  expect(shownErrors).toEqual([
+    {
+      type: "showError",
+      errorCategory: "red",
+      message: "Could not save content: Server unavailable",
+    },
+  ]);
+  await expect
+    .poll(() => reportsOf("save-unsaved-result"))
+    .toEqual(["search:save-unsaved-result"]);
 }, 30_000);
 
 it("does not give a result saved to the library to the next account", async () => {
