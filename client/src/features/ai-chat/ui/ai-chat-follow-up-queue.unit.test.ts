@@ -261,7 +261,7 @@ describe("AIChatLogic follow-up queue", () => {
 
     await vi.waitFor(() =>
       expect(shown()).toEqual([
-        "The queued message is being sent. Your changes to it were discarded. Send them as a new message.",
+        "The queued message is being sent. Your changes to it were lost. Type them again as a new message.",
       ]),
     );
     expect(editor.text()).toBe("thread draft");

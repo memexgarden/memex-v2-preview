@@ -330,7 +330,7 @@ function recoverQueuedFollowUpEdit(
       logger: ctx.deps.services.logger,
       events: ctx.getInputs().events,
       message:
-        "The queued message is being sent. Your changes to it were discarded. Send them as a new message.",
+        "The queued message is being sent. Your changes to it were lost. Type them again as a new message.",
       errorCategory: "red",
     });
   }

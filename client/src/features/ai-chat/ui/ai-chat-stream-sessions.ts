@@ -184,7 +184,8 @@ function cancelEndedExecution(
       emitErrorToContentScript({
         logger: ctx.deps.services.logger,
         events: ctx.getInputs().events,
-        message: "Could not stop the AI reply. It may still be running.",
+        message:
+          "Could not stop the AI reply. It may still be running. Reload the page later to see its answer.",
         errorCategory: "red",
       });
     }),
