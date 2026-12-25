@@ -9,6 +9,7 @@ import {
   validatePerformanceValues,
 } from "../../../server/launcher/performance.mjs";
 import { parseEnvFile } from "../../../server/launcher/storage-environment.mjs";
+import { FAKE_OPENROUTER_KEY } from "../fake-openrouter/key.ts";
 import { overridesMarker } from "./namespace-env.mjs";
 
 // The values come from the launcher's preset, so that a change of the preset
@@ -50,7 +51,7 @@ export const writeOverrides = Effect.fnUntraced(function* ({ home, offset }) {
     // `node --watch` on workers or provider-runtime.
     "MEMEX_LAUNCHER_DISABLE_WATCH=true",
     "MEMEX_LAUNCHER_SMALL_WAL=true",
-    `MEMEX_LAUNCHER_PROVIDER_PRELOAD=${new URL("provider-http-replay.mjs", import.meta.url).href}`,
+    `MEMEX_LAUNCHER_PROVIDER_PRELOAD=${new URL("../fake-openrouter/preload.mjs", import.meta.url).href}`,
     // Several namespaces run at once on one Mac, each with little data.
     // A value above this block or in provider-keys.env wins, such as the
     // short idle sleep that run-full.mjs sets for one namespace.
@@ -97,17 +98,23 @@ export const writeOverrides = Effect.fnUntraced(function* ({ home, offset }) {
     "",
   );
   // Optional per-namespace provider keys (never committed, never printed):
-  // <home>/provider-keys.env is appended last, so it wins over everything
-  // above and can enable a paid provider (for example
-  // MEMEX_SOCIAL_PROVIDER_MODE=socialcrawl). The only way a key reaches a
-  // namespace.
+  // <home>/provider-keys.env wins over everything above and can enable a paid
+  // provider (for example MEMEX_SOCIAL_PROVIDER_MODE=socialcrawl). The only way
+  // a key reaches a namespace. An AI key in it is left out, see below.
   const providerKeysFile = path.join(home, "provider-keys.env");
   if (existsSync(providerKeysFile)) {
     lines.push(
       "# Provider keys from provider-keys.env",
-      (yield* io(() => readFile(providerKeysFile, "utf8"))).trim(),
+      (yield* io(() => readFile(providerKeysFile, "utf8")))
+        .replace(/^.*(?:OPENROUTER|TYPESAFE)_API_KEY=.*\n?/gm, "")
+        .trim(),
       "",
     );
   }
+  lines.push(
+    "# The fake OpenRouter accepts only this key. No test uses a real one.",
+    `OPENROUTER_API_KEY=${FAKE_OPENROUTER_KEY}`,
+    "",
+  );
   yield* io(() => writeFile(envFile, base + lines.join("\n"), { mode: 0o600 }));
 });

@@ -1,7 +1,7 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import {
-  providerApiKey,
   readUserSettings,
   serviceRows,
   signIn,
@@ -11,7 +11,7 @@ import {
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 
-// Memex's default chat model, as the live OpenRouter catalog names it.
+// Memex's default chat model, as the recorded OpenRouter catalog names it.
 const DEFAULT_MODEL = "DeepSeek V4 Flash 0423";
 
 // The picker's reasoning levels, as the app labels them.
@@ -29,7 +29,7 @@ async function connectOpenRouter(
   settings: SettingsAiPageObject,
 ): Promise<void> {
   await settings.goto();
-  await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+  await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
   await expect(settings.addProviderDialog).toBeHidden();
 }
 

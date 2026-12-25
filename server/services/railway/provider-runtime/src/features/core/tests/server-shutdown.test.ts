@@ -119,6 +119,7 @@ beforeAll(async () => {
       authRoot: join(directory, "auth"),
       workspaceRoot: join(directory, "workspaces"),
       codexCommand: "unused",
+      openRouterBaseUrl: "http://127.0.0.1:9",
       claudeCommand: loginCommand,
       grokCommand: "unused",
       museCommand: "unused",

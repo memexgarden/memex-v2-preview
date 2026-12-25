@@ -117,33 +117,20 @@ const androidAvd = process.env.E2E_FULL_ANDROID_AVD ?? "memex_android_36_e2e2";
 // keys: what a newly created namespace gets in provider-keys.env (copied from
 // the repo's env files, never printed). Existing files are left alone.
 const namespaces = {
-  harness: { offset: 1000, keys: ["stripe", "openrouter", "e2eOpenrouter"] },
-  library: { offset: 1100, keys: ["stripe", "openrouter"] },
-  backend: { offset: 1300, keys: ["stripe", "openrouter"] },
-  content: { offset: 1400, keys: ["stripe", "openrouter", "e2eOpenrouter"] },
-  ai: { offset: 1500, keys: ["stripe", "openrouter", "e2eOpenrouter"] },
+  harness: { offset: 1000, keys: ["stripe"] },
+  library: { offset: 1100, keys: ["stripe"] },
+  backend: { offset: 1300, keys: ["stripe"] },
+  content: { offset: 1400, keys: ["stripe"] },
+  ai: { offset: 1500, keys: ["stripe"] },
   idle: { offset: 1800, keys: ["stripe"], idleSleep: true },
-  extension: {
-    offset: 1900,
-    keys: ["stripe", "openrouter", "e2eOpenrouter"],
-  },
+  extension: { offset: 1900, keys: ["stripe"] },
   // The Stripe-free account deletion test needs a stack without any key.
   nostripe: { offset: 3600, keys: [] },
-  mobile: { offset: 1200, keys: ["stripe", "openrouter"], mobile: true },
-  mobile2: { offset: 4300, keys: ["stripe", "openrouter"], mobile: true },
+  mobile: { offset: 1200, keys: ["stripe"], mobile: true },
+  mobile2: { offset: 4300, keys: ["stripe"], mobile: true },
 };
 const keySources = {
   stripe: ["server/.env.local", "STRIPE_SECRET_KEY", "STRIPE_SECRET_KEY"],
-  openrouter: [
-    "server/.env.external-apis.local",
-    "OPENROUTER_API_KEY",
-    "OPENROUTER_API_KEY",
-  ],
-  e2eOpenrouter: [
-    "server/.env.external-apis.local",
-    "OPENROUTER_API_KEY",
-    "E2E_OPENROUTER_API_KEY",
-  ],
 };
 
 // --------------------------------------------------------------- web groups
@@ -210,6 +197,7 @@ const filesUnder = (dir) => {
 function launcherStamp(ns) {
   const files = [
     ...filesUnder(path.join(repoRoot, "server/launcher")),
+    ...filesUnder(path.join(repoRoot, "testing/e2e/fake-openrouter")),
     ...[
       "scripts/dev/local-functions-env.mjs",
       "server/services/railway/auth/credential.mjs",

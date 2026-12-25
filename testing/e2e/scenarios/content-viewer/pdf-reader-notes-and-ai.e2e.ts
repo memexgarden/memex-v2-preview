@@ -1,10 +1,10 @@
 import type { Browser, WebApp } from "@e2e-dev/web";
 import { describe } from "@e2e-dev/web";
 import { expect, type Screen } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import {
   addNote,
   type BackendProbe,
-  providerApiKey,
   readChatMessages,
   readChatThreads,
   savePage,
@@ -139,7 +139,7 @@ describe("notes beside a PDF in the reader", () => {
   );
 });
 
-// Live provider (OpenRouter, the account's own key entered in Settings).
+// The fake OpenRouter of the test backend answers.
 // Assertions are structural only: threads, messages, references and finished
 // answers, never the answer's wording.
 
@@ -156,7 +156,7 @@ async function connectOpenRouter(
   const settings = new SettingsAiPageObject(app, screen);
   await settings.goto();
   await expect(settings.noLinkedAccountsMessage).toBeVisible();
-  await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+  await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
   await expect(settings.addProviderDialog).toBeHidden();
   await expect
     .poll(

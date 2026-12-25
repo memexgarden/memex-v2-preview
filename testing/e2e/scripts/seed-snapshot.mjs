@@ -22,7 +22,7 @@ import { cloneDirectory, log, repoRoot } from "./namespace-build.mjs";
 import { primaryCheckout } from "./primary-checkout.mjs";
 
 // Raise when what a snapshot holds changes, so each one is made again.
-const snapshotVersion = 1;
+const snapshotVersion = 2;
 // The seeded pages are live web pages, which tests compare with the live page.
 const maxAgeMs = 7 * 24 * 60 * 60 * 1000;
 // Without these lines the launcher takes the versions of the checkout it runs in.
@@ -34,8 +34,8 @@ async function providerStripeKey(home) {
   const file = path.join(home, "provider-keys.env");
   if (!existsSync(file)) return null;
   const keys = parseEnvFile(await readFile(file, "utf8"));
-  // Without this key too, `up` does not seed.
-  return keys.OPENROUTER_API_KEY ? keys.STRIPE_SECRET_KEY : null;
+  // Without this key `up` does not seed.
+  return keys.STRIPE_SECRET_KEY ?? null;
 }
 
 /**
@@ -55,6 +55,7 @@ export async function snapshotDirectory(home) {
       "server/database",
       "server/launcher/manifest.json",
       "server/launcher/prepare.mjs",
+      "testing/e2e/fake-openrouter",
       "testing/e2e/seed-catalog.json",
     ],
   });

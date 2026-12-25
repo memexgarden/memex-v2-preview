@@ -114,7 +114,11 @@ export function createProviderRuntime(
     new MuseSessionAdapter(env.museCommand),
     new KimiAcpAdapter(env.kimiCommand),
     new QwenAcpAdapter(env.qwenCommand),
-    new OpenRouterCodexAdapter(env.codexCommand, codexSessionState),
+    new OpenRouterCodexAdapter(
+      env.codexCommand,
+      codexSessionState,
+      env.openRouterBaseUrl,
+    ),
   ]);
   const eventPublisher = new DurableEventPublisher(storage);
   const executionCapacity = new ExecutionCapacity({
