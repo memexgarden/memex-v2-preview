@@ -25,6 +25,15 @@ export interface MigrationAdminResponse {
   body: unknown;
 }
 
+export class UnreadableBodyError extends Error {
+  readonly name = "UnreadableBodyError";
+}
+
+/** No complete answer says whether the credentials are valid. */
+export class MigrationAdminCredentialsUnverifiedError extends Error {
+  readonly name = "MigrationAdminCredentialsUnverifiedError";
+}
+
 export interface MemexV1StoredWebHtmlServiceInterface {
   readStoredWebHtml(
     legacyFirebaseUid: string,
