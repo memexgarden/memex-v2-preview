@@ -79,6 +79,7 @@ const defaultResponses: Record<string, Responder> = {
   "workflow.preparation.applyRequestedSaveTagsToContentEntity": async () => [],
   "workflow.preparation.completeAutoTaggingSkippedIfNoActiveRules": async () =>
     false,
+  "workflow.preparation.findRowOfItemStoredTwice": async () => null,
   "workflow.preparation.hasCompleteSocialIdentitySearchChunks": async () =>
     true,
   "workflow.preparation.hasCompleteTwitterProfileSearchChunks": async () =>

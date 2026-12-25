@@ -290,6 +290,32 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     );
   }
 
+  listOwnedContentRows(params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  }): Effect.Effect<{ id: string; isInLibrary: boolean }[], unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("content_entities")
+        .select("id, user_content_entities(user_id)")
+        .eq("type", params.type)
+        .eq("external_id", params.externalId)
+        .eq("user_id", params.userId)
+        .eq("user_content_entities.user_id", params.userId)
+        .order("created_at")
+        .order("id")
+        .abortSignal(signal),
+    ).pipe(
+      Effect.map((rows) =>
+        rows.map((row) => ({
+          id: row.id,
+          isInLibrary: row.user_content_entities.length > 0,
+        })),
+      ),
+    );
+  }
+
   getStoredContentEntity(params: {
     contentEntityId?: string;
     type?: ContentEntityRow["type"];

@@ -108,6 +108,12 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   listContentEntityLookupRows(
     contentEntityIds: string[],
   ): Effect.Effect<ContentEntityLookupRow[], unknown>;
+  /** The rows that a user owns for one item, the oldest first. */
+  listOwnedContentRows(params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  }): Effect.Effect<{ id: string; isInLibrary: boolean }[], unknown>;
   getStoredContentEntity(params: {
     contentEntityId?: string;
     type?: ContentEntityRow["type"];

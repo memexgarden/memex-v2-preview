@@ -227,6 +227,10 @@ export function saveContentEntityCore(params: {
           userId,
           authUserId,
           storage,
+          findRowOfItemStoredTwice: (item) =>
+            deps.pageInteractionsRuntimeWorkflow.preparation.findRowOfItemStoredTwice(
+              item,
+            ),
         });
         yield* refreshSavedContentMetadata({
           contentEntityId,
