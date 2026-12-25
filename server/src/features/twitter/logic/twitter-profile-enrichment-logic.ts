@@ -9,9 +9,8 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentEntityPersistence } from "../../page-interactions/types";
-import { attempt } from "../../core/utils/attempt";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
-import type { EnrichContentResult } from "../../core/utils/deferred-enrichment";
+import { attempt, attemptWrite, databaseStep } from "../../core/utils/attempt";
+import type { EnrichmentPlan } from "../../core/utils/deferred-enrichment";
 import {
   getTwitterProfileAvatarAssetPath,
   getTwitterProfileBannerAssetPath,
@@ -23,10 +22,7 @@ type TwitterProfileEnrichmentLogicProps = BackendLogicProps<
   "twitter",
   "openRouter" | "backendSentry" | "logger"
 > &
-  Pick<
-    TwitterContentEnrichmentCollaborators,
-    "reportAsyncEnrichmentIssue" | "createDeferredEnrichContentResult"
-  > &
+  Pick<TwitterContentEnrichmentCollaborators, "reportAsyncEnrichmentIssue"> &
   Pick<TwitterWorkflow, "uploadTwitterProfileImageAsset"> & {
     pageInteractions: Pick<
       ContentEntityPersistence,
@@ -99,7 +95,7 @@ export class TwitterProfileEnrichmentLogic extends Logic<
   enrich(
     payload: EnrichTwitterProfileContentInput,
     userId: string | null,
-  ): Effect.Effect<EnrichContentResult, unknown> {
+  ): Effect.Effect<EnrichContentOutput | EnrichmentPlan, unknown> {
     return Effect.gen({ self: this }, function* () {
       const entityId = payload.entity_id?.trim();
       if (!entityId) {
@@ -156,43 +152,28 @@ export class TwitterProfileEnrichmentLogic extends Logic<
             : "No-op: twitter profile already enriched",
           includeEntity,
         });
-      const storeDescriptions = (
-        analysis.updated
-          ? attempt(() =>
-              this.deps.pageInteractions.patchContentEntityMetadata({
-                contentEntityId: row.id,
-                patch: { media },
-              }),
-            )
-          : Effect.void
-      ).pipe(
-        Effect.as(buildOutput(analysis.updated, payload.waitForEnrichment)),
-      );
-      // The uploads end before a failure of the descriptions counts.
-      const storeAll = (descriptions: Effect.Effect<unknown, unknown>) =>
-        Effect.gen({ self: this }, function* () {
-          const [stored, uploaded] = yield* Effect.all(
-            [
-              Effect.exit(descriptions),
-              this.persistTwitterProfileMedia({ ...profile, media }),
-            ],
-            { concurrency: "unbounded" },
-          );
-          yield* stored;
-          return buildOutput(analysis.updated || uploaded);
-        });
-
-      if (!payload.waitForEnrichment) {
-        return yield* storeAll(storeDescriptions);
-      }
-
-      const requiredResult = runBoundaryEffect(storeDescriptions);
-      return this.deps.createDeferredEnrichContentResult({
-        requiredResult,
-        backgroundResult: runBoundaryEffect(
-          storeAll(attempt(() => requiredResult)),
-        ),
+      const storeImages = this.persistTwitterProfileMedia({
+        ...profile,
+        media,
       });
+      const storeDescriptions = databaseStep(() =>
+        this.deps.pageInteractions.patchContentEntityMetadata({
+          contentEntityId: row.id,
+          patch: { media },
+        }),
+      ).pipe(
+        // The images are stored also when the descriptions are lost.
+        Effect.tapError(() => Effect.exit(storeImages)),
+      );
+      return {
+        required: (analysis.updated ? storeDescriptions : Effect.void).pipe(
+          Effect.as(buildOutput(analysis.updated, payload.waitForEnrichment)),
+        ),
+        background: () =>
+          Effect.map(storeImages, (uploaded) =>
+            buildOutput(analysis.updated || uploaded),
+          ),
+      };
     });
   }
 
@@ -264,7 +245,7 @@ export class TwitterProfileEnrichmentLogic extends Logic<
         return false;
       }
 
-      return yield* attempt<unknown>(() =>
+      return yield* attemptWrite<unknown>(() =>
         entry.type === "avatar"
           ? this.deps.uploadRemoteAvatar({
               sourceUrls: [

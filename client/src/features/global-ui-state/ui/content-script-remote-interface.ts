@@ -233,7 +233,8 @@ export function createContentScriptRemoteInterface(
   return {
     events: deps.events,
     auth: {
-      setCurrentUserEntitlements: async (entitlements) => {
+      setCurrentUserEntitlements: async (userId, entitlements) => {
+        if (deps.getState().user?.id !== userId) return;
         deps.setUserEntitlementsState(entitlements);
       },
     },

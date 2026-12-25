@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import { errors } from "./errors.mjs";
 import { signJwt } from "./tokens.mjs";
 import { classifyUserFile } from "./user-file.mjs";
@@ -9,25 +10,30 @@ export class StorageGatewayLogic {
     this.deps = deps;
   }
 
-  async signDownload({ bucket, name, expiresIn }) {
-    if (!(await this.deps.storage.headObject(bucket, name)))
-      throw errors.noSuchKey();
-    return signJwt(
-      { url: `${bucket}/${name}`, scope: "download" },
-      this.deps.authJwtSecret,
-      expiresIn,
-    );
+  signDownload({ bucket, name, expiresIn }) {
+    return Effect.gen({ self: this }, function* () {
+      if (!(yield* this.deps.storage.headObject(bucket, name))) {
+        return yield* Effect.fail(errors.noSuchKey());
+      }
+      return signJwt(
+        { url: `${bucket}/${name}`, scope: "download" },
+        this.deps.authJwtSecret,
+        expiresIn,
+      );
+    });
   }
 
-  async signUpload({ bucket, name, upsert }) {
-    if (!upsert && (await this.deps.storage.headObject(bucket, name))) {
-      throw errors.duplicate();
-    }
-    return signJwt(
-      { url: `${bucket}/${name}`, upsert, scope: "upload" },
-      this.deps.authJwtSecret,
-      SIGNED_UPLOAD_URL_TTL_SECONDS,
-    );
+  signUpload({ bucket, name, upsert }) {
+    return Effect.gen({ self: this }, function* () {
+      if (!upsert && (yield* this.deps.storage.headObject(bucket, name))) {
+        return yield* Effect.fail(errors.duplicate());
+      }
+      return signJwt(
+        { url: `${bucket}/${name}`, upsert, scope: "upload" },
+        this.deps.authJwtSecret,
+        SIGNED_UPLOAD_URL_TTL_SECONDS,
+      );
+    });
   }
 
   readObject(params) {
@@ -38,104 +44,109 @@ export class StorageGatewayLogic {
     return this.deps.imageRender.renderImage(params);
   }
 
-  async putObject({ bucket, name, upsert, upload, owner, sourceName }) {
-    const destination = { bucket, name };
-    if (sourceName) {
-      const source = classifyUserFile(bucket, sourceName);
-      const target = classifyUserFile(bucket, name);
-      if (
-        source?.kind !== "pdf" ||
-        !source.userId ||
-        source.userId !== owner?.toLowerCase() ||
-        target?.kind !== "pdf" ||
-        target.userId
-      ) {
-        throw errors.accessDenied();
+  putObject({ bucket, name, upsert, upload, owner, sourceName }) {
+    return Effect.gen({ self: this }, function* () {
+      const destination = { bucket, name };
+      if (sourceName) {
+        const source = classifyUserFile(bucket, sourceName);
+        const target = classifyUserFile(bucket, name);
+        if (
+          source?.kind !== "pdf" ||
+          !source.userId ||
+          source.userId !== owner?.toLowerCase() ||
+          target?.kind !== "pdf" ||
+          target.userId
+        ) {
+          return yield* Effect.fail(errors.accessDenied());
+        }
       }
-    }
-    return this.deps.quota.mutate(
-      {
-        operation: sourceName ? "move" : "put",
-        source: sourceName ? { bucket, name: sourceName } : destination,
-        destination: sourceName ? destination : undefined,
-        owner,
-        size: upload.contentLength,
-      },
-      async () => {
-        await this.deps.storage.putObject(bucket, name, upsert, upload);
-        if (sourceName)
-          await this.deps.storage.deleteObject(bucket, sourceName);
-      },
-    );
-  }
-
-  async moveObject({ source, destination }) {
-    const head = await this.deps.storage.headObject(source.bucket, source.name);
-    if (!head) throw errors.noSuchKey();
-    await this.deps.quota.mutate(
-      {
-        operation: "move",
-        source,
-        destination,
-        size: head.ContentLength,
-      },
-      async () => {
-        const current = await this.deps.storage.headObject(
-          source.bucket,
-          source.name,
-        );
-        if (!current) throw errors.noSuchKey();
-        if (
-          current.ContentLength !== head.ContentLength ||
-          current.ETag !== head.ETag
-        ) {
-          throw errors.invalidRequest(
-            "The source object changed during the move",
-          );
-        }
-        if (
-          await this.deps.storage.headObject(
-            destination.bucket,
-            destination.name,
-          )
-        ) {
-          throw errors.duplicate();
-        }
-        await this.deps.storage.moveObject(source, destination);
-      },
-    );
-  }
-
-  async deleteObjects({ bucket, names }) {
-    const deleted = [];
-    for (const name of names) {
-      const head = await this.deps.storage.headObject(bucket, name);
-      if (!head) continue;
-      await this.removeObject(bucket, name);
-      deleted.push({
-        bucket_id: bucket,
-        name,
-        metadata: {
-          size: head.ContentLength,
-          mimetype: head.ContentType,
-          eTag: head.ETag,
+      const { storage, quota } = this.deps;
+      yield* quota.mutate(
+        {
+          operation: sourceName ? "move" : "put",
+          source: sourceName ? { bucket, name: sourceName } : destination,
+          destination: sourceName ? destination : undefined,
+          owner,
+          size: upload.contentLength,
         },
-      });
-    }
-    return deleted;
+        Effect.gen(function* () {
+          yield* storage.putObject(bucket, name, upsert, upload);
+          if (sourceName) yield* storage.deleteObject(bucket, sourceName);
+        }),
+      );
+    });
   }
 
-  async deleteObject({ bucket, name }) {
-    if (!(await this.deps.storage.headObject(bucket, name))) {
-      throw errors.noSuchKey();
-    }
-    await this.removeObject(bucket, name);
+  moveObject({ source, destination }) {
+    return Effect.gen({ self: this }, function* () {
+      const { storage, quota } = this.deps;
+      const head = yield* storage.headObject(source.bucket, source.name);
+      if (!head) return yield* Effect.fail(errors.noSuchKey());
+      yield* quota.mutate(
+        {
+          operation: "move",
+          source,
+          destination,
+          size: head.ContentLength,
+        },
+        Effect.gen(function* () {
+          const current = yield* storage.headObject(source.bucket, source.name);
+          if (!current) return yield* Effect.fail(errors.noSuchKey());
+          if (
+            current.ContentLength !== head.ContentLength ||
+            current.ETag !== head.ETag
+          ) {
+            return yield* Effect.fail(
+              errors.invalidRequest(
+                "The source object changed during the move",
+              ),
+            );
+          }
+          if (yield* storage.headObject(destination.bucket, destination.name)) {
+            return yield* Effect.fail(errors.duplicate());
+          }
+          yield* storage.moveObject(source, destination);
+        }),
+      );
+    });
+  }
+
+  /** Each name is an Effect, so an invalid name stops only the later ones. */
+  deleteObjects({ bucket, names }) {
+    return Effect.gen({ self: this }, function* () {
+      const deleted = [];
+      for (const readName of names) {
+        const name = yield* readName;
+        const head = yield* this.deps.storage.headObject(bucket, name);
+        if (!head) continue;
+        yield* this.removeObject(bucket, name);
+        deleted.push({
+          bucket_id: bucket,
+          name,
+          metadata: {
+            size: head.ContentLength,
+            mimetype: head.ContentType,
+            eTag: head.ETag,
+          },
+        });
+      }
+      return deleted;
+    });
+  }
+
+  deleteObject({ bucket, name }) {
+    return Effect.gen({ self: this }, function* () {
+      if (!(yield* this.deps.storage.headObject(bucket, name))) {
+        return yield* Effect.fail(errors.noSuchKey());
+      }
+      yield* this.removeObject(bucket, name);
+    });
   }
 
   removeObject(bucket, name) {
     return this.deps.quota.mutate(
       { operation: "delete", source: { bucket, name } },
-      () => this.deps.storage.deleteObject(bucket, name),
+      this.deps.storage.deleteObject(bucket, name),
     );
   }
 }

@@ -298,7 +298,6 @@ export function releaseSessionLease(
         status: "ready",
       })
       .eq("id", params.sessionId)
-      .eq("lease_execution_id", params.executionId)
       .eq("lease_token", params.leaseToken);
     if (error) throw new Error(error.message);
   });

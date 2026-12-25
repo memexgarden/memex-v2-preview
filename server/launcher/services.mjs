@@ -13,6 +13,7 @@ import {
 } from "./manifest.mjs";
 import { applyPerformanceSettings } from "./performance.mjs";
 import { httpReady } from "./probes.mjs";
+import { STOP_WINDOW_MS } from "./stop-windows.mjs";
 import {
   resolveIdleSleepMinutes,
   shouldWatchLocalRuntime,
@@ -176,6 +177,12 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
         HOST: config.mode === "railway" ? "::" : "127.0.0.1",
         MEMEX_SELF_HOSTED_RUNTIME: "native",
         MEMEX_RUNTIME_MODE: config.mode,
+        // A supervisor or a watchdog that starts core sets its own window.
+        MEMEX_STOP_WINDOW_MS: String(
+          config.mode === "railway"
+            ? STOP_WINDOW_MS.railway
+            : STOP_WINDOW_MS.systemd,
+        ),
         // Only Core manages the self-hosted installation.
         ...(config.mode === "self-hosted" && config.envFilePath
           ? { MEMEX_ENV_FILE: path.resolve(config.envFilePath) }
@@ -387,6 +394,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       name: "provider-runtime",
       port: config.ports.providerRuntime,
       dependsOn: ["postgres", "core"],
+      stopWindowMs: STOP_WINDOW_MS.providerRuntime,
       command: config.nodeBin,
       args: existsSync(bundledProviderEntry)
         ? useLocalWatch

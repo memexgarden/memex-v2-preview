@@ -99,8 +99,8 @@ export class NotesListLogic extends Logic<
     setEditMode: (id, mode) => this.setEditMode(id, mode),
     selectSource: (source) =>
       source.type === "my"
-        ? this.selectMyNotes()
-        : this.selectSharedNoteSource(source.sharedResourceId),
+        ? this.selectMyNotesEffect()
+        : selectNotesListSharedSource(this.operations, source.sharedResourceId),
     getResolvedContentEntityId: () => this.getResolvedContentEntityId(),
     isCurrentContentEntityAnnotation: () =>
       this.isCurrentContentEntityAnnotation(),
@@ -316,9 +316,6 @@ export class NotesListLogic extends Logic<
     });
   };
 
-  private loadNotes = (options?: { force?: boolean }) =>
-    Effect.runPromise(loadNotesListNotes(this.operations, options));
-
   refreshSharedNoteSourcesForCurrentContent = () =>
     Effect.runPromise(refreshNotesListSharedSources(this.operations));
 
@@ -443,23 +440,25 @@ export class NotesListLogic extends Logic<
   retryUnsavedNotes = (noteIds: AnnotationEntity["id"][]) =>
     retryNotesListUnsavedNotes(this.operations, noteIds);
 
-  selectMyNotes = async () => {
-    const selectedSource = { type: "my" } as const;
-    beginNotesListSourceSelection(this.operations, selectedSource);
-    this.setState({
-      selectedSource,
-      isSourceDropdownOpen: false,
-      selectedSharedSourceNotesLoadState: "pristine",
+  selectMyNotes = () => Effect.runPromise(this.selectMyNotesEffect());
+
+  private selectMyNotesEffect(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const selectedSource = { type: "my" } as const;
+      beginNotesListSourceSelection(this.operations, selectedSource);
+      this.setState({
+        selectedSource,
+        isSourceDropdownOpen: false,
+        selectedSharedSourceNotesLoadState: "pristine",
+      });
+      if (this.state.loadedAccess && this.hasCachedMyNotesForCurrentContent()) {
+        return Effect.void;
+      }
+      return loadNotesListNotes(this.operations, {
+        force: !this.isCurrentContentEntityAnnotation(),
+      });
     });
-    if (this.state.loadedAccess && this.hasCachedMyNotesForCurrentContent()) {
-      return;
-    }
-    if (this.isCurrentContentEntityAnnotation()) {
-      await this.loadNotes();
-      return;
-    }
-    await this.loadNotes({ force: true });
-  };
+  }
 
   selectSharedNoteSource = (sharedResourceId: string) =>
     Effect.runPromise(

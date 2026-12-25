@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { HostEnvironment } from "@app/common/features/ui-environment/utils/host-environment";
@@ -44,7 +45,7 @@ function createLogic(options: { isMobileApp?: boolean } = {}) {
     requestUpgradeFlow: vi.fn(async (_params?: { signal?: AbortSignal }) => ({
       status: "purchased",
     })),
-    syncEntitlementsState: vi.fn(async () => undefined),
+    syncEntitlementsState: vi.fn(() => Effect.void),
   };
   const logic = new AddCreditsLogic({
     services: { logger: { warn } },

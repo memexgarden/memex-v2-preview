@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { vi } from "vitest";
-import { MockWebExtAPIs } from "@/features/app-runtime/utils/web-ext-apis-mock";
 import type { CommonClientServices } from "@/features/core/live/services/types";
 import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import { createOutbox } from "./test-save-outbox";
@@ -11,6 +10,7 @@ export const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
 export function makePageInteractionsRpc(
   cloudFunctions?: CommonClientServices["cloudFunctions"],
   locks: LockManager = navigator.locks,
+  outbox = createOutbox(),
 ) {
   const getTab = vi.fn(async (id: number) => ({
     id,
@@ -32,7 +32,6 @@ export function makePageInteractionsRpc(
       session,
   );
   const captureError = vi.fn();
-  const outbox = createOutbox();
   const upsert = vi.fn(async (..._a: unknown[]) => undefined);
   const stop = vi.fn();
   const start = vi.fn();
@@ -45,7 +44,7 @@ export function makePageInteractionsRpc(
     tag_ids: [],
     external_id: "12345",
   };
-  const { local: localArea } = new MockWebExtAPIs().storage;
+  const { localArea } = outbox;
   const annotationBackups = new GlobalUIStorage({
     storage: localArea,
     locks,

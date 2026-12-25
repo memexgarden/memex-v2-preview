@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { onTestFinished, vi } from "vitest";
 import { AutoTaggingManagerLogic } from "./auto-tagging-manager-logic";
 
@@ -34,15 +35,21 @@ export function preference(modelId: string) {
   };
 }
 
+/** A rule write as the auto-tagging plugin gives it. */
+export const ruleWrite = <A>(
+  write: () => Promise<A>,
+): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: write, catch: (error) => error });
+
 function fakeBackend(rules: ReturnType<typeof rule>[]) {
   return {
     autoTagging: {
       rules,
       state: { rulesById: {} },
       loadRulesIntoCache: vi.fn(async () => rules),
-      createRule: vi.fn(async () => "new-rule"),
-      updateRule: vi.fn(async () => undefined),
-      deleteRule: vi.fn(async () => undefined),
+      createRule: vi.fn(() => ruleWrite(async () => "new-rule")),
+      updateRule: vi.fn(() => ruleWrite(async () => undefined)),
+      deleteRule: vi.fn(() => ruleWrite(async () => undefined)),
     },
     tags: {
       state: { tagEntities: {} },

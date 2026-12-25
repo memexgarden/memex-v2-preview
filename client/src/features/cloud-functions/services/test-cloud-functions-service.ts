@@ -13,7 +13,7 @@ import type {
 
 type MockResponse = (
   data?: Record<string, unknown>,
-  options?: { accessToken?: string },
+  options?: { accessToken?: string; signal?: AbortSignal },
 ) => Promise<unknown>;
 
 export class TestCloudFunctionsService implements CloudFunctionsServiceInterface {

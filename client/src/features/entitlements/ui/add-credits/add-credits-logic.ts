@@ -545,10 +545,7 @@ export class AddCreditsLogic extends Logic<
         this.setState({ step: "packs" });
         return;
       }
-      yield* Effect.tryPromise({
-        try: () => this.deps.globalLogic.syncEntitlementsState(entitlements),
-        catch: (error) => error,
-      });
+      yield* this.deps.globalLogic.syncEntitlementsState(entitlements);
       if (this.signal.aborted) return;
       this.showSuccess(entitlements);
     });
