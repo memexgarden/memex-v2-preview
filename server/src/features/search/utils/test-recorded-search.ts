@@ -166,6 +166,7 @@ export async function createRecordedSearch(
 
   return {
     control,
+    edgeRuntime: services.edgeRuntime,
     held,
     library,
     release: released.resolve,

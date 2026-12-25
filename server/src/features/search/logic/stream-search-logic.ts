@@ -323,12 +323,13 @@ async function streamSearch(
             serverTiming ? { ...output.meta, serverTiming } : output.meta,
           );
           if (!isDemoSearch && !isReadOnlyDemoSearch(effectiveDeps)) {
-            void recordSearchOutputTrace({
+            const recorded = recordSearchOutputTrace({
               input,
               output,
               deps: effectiveDeps,
               userId,
             });
+            effectiveDeps.services.edgeRuntime.getWaitUntil()?.(recorded);
           }
         } catch (error) {
           if (!streamSignal.aborted && input.streamLibraryBrowse === true) {
