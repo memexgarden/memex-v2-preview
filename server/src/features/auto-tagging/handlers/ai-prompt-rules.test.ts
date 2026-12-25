@@ -335,6 +335,7 @@ describe("AI prompt auto-tagging rules", () => {
           {
             content_entity_id: pageId,
             overall_status: "failed",
+            auto_tagging_attempts: 1,
             auto_tagging_status: "failed",
             auto_tagging_error: expectedErrors[index],
             last_error_stage: "auto_tagging",
