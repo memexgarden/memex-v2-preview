@@ -522,6 +522,7 @@ export class LinkedInContentScriptLogic extends Logic<
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
         this.pendingSaves.set(menuItem, saveRequest.id);
+        const { userId } = yield* this.deps.readSaveAccount();
         this.uiEvents?.emitDetached({
           type: "showSaveNotification",
           notificationType: "linkedin",
@@ -540,6 +541,7 @@ export class LinkedInContentScriptLogic extends Logic<
               responseMode: "content",
               waitForFetch: true,
               waitForEnrichment: false,
+              expectedUserId: userId,
             }),
           catch: (error) => error,
         });

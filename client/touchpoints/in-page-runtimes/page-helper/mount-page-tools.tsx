@@ -91,23 +91,38 @@ function setupPageTools(options: PageToolsOptions) {
   });
   // The site scripts start before the page state exists.
   const pageState: { globalLogic?: ContentScriptGlobalUILogic } = {};
-  const services = setupContentScriptServicesWithLazySiteLogic({
-    window,
-    webExtAPIs: mockChrome,
-    document,
-    bgModules,
-    runtimeConfig: createAppRuntimeConfig(),
-    inlineIcons: options.inlineIcons,
-    readSaveAccount: createPageStateAccountReader(
-      () => pageState.globalLogic?.state.user,
-    ),
-  });
-  return { bgModules, services, pageState };
+  const attachSiteEvents = () => {
+    const events = pageState.globalLogic?.events;
+    if (!events) return;
+    services.youtubeShorts.attachEvents(events);
+    services.tiktok?.attachEvents(events);
+    services.linkedin?.attachEvents(events);
+  };
+  const services = setupContentScriptServicesWithLazySiteLogic(
+    {
+      window,
+      webExtAPIs: mockChrome,
+      document,
+      bgModules,
+      runtimeConfig: createAppRuntimeConfig(),
+      inlineIcons: options.inlineIcons,
+      readSaveAccount: createPageStateAccountReader(
+        () => pageState.globalLogic?.state.user,
+      ),
+    },
+    attachSiteEvents,
+  );
+  return { bgModules, services, pageState, attachSiteEvents };
 }
 
 function mountPageTools(
   options: PageToolsOptions,
-  { bgModules, services, pageState }: ReturnType<typeof setupPageTools>,
+  {
+    bgModules,
+    services,
+    pageState,
+    attachSiteEvents,
+  }: ReturnType<typeof setupPageTools>,
 ) {
   // Without UI capabilities, shared highlights show static avatars instead
   // of profile cards, which need the user's account.
@@ -122,7 +137,7 @@ function mountPageTools(
     },
   });
   pageState.globalLogic = globalLogic;
-  services.youtubeShorts.attachEvents(globalLogic.events);
+  attachSiteEvents();
   const mount = options.createMount();
   globalLogic.attachShadowRoot(mount.shadow);
   const reportRuntimeError = (error: unknown) =>

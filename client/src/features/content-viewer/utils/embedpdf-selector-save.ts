@@ -245,7 +245,12 @@ function sendSelector(
     }
 
     if (params.isStored) {
-      yield* attempt(() => pageInteractions.updateSelector({ selector }));
+      yield* attempt(() =>
+        pageInteractions.updateSelector({
+          selector,
+          expectedUserId: params.userId,
+        }),
+      );
       return undefined;
     }
     return yield* attempt(() =>

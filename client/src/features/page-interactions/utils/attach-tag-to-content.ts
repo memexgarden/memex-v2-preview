@@ -1,7 +1,10 @@
 import { saveCurrentPageEffect } from "./get-or-create-page";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { Cause, Effect, Schedule } from "effect";
-import { requireCurrentUserId } from "./require-current-user-id";
+import {
+  requireCurrentUserId,
+  requireWriteAccount,
+} from "./require-current-user-id";
 import type {
   ContentEntity,
   ContentType,
@@ -139,11 +142,12 @@ export function attachTagToContentEffect(
         provisionedId ??
         (yield* resolveTagAttachContentEntityId(ctx.deps, params));
       if (startSaveIfMissing && !provisionedId) {
-        yield* checkAccount;
+        const { accessToken } = yield* requireWriteAccount(ctx.deps, userId);
         yield* tryAsync(() =>
           ctx.deps.services.cloudFunctions.callFunction(
             "save-user-library-entry",
             { contentEntityId: id },
+            { accessToken },
           ),
         );
         provisionedId = id;

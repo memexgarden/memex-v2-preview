@@ -29,13 +29,14 @@ function deleteHighlightContent(
 ): Effect.Effect<void, unknown> {
   const { globalLogic } = ctx.deps;
   const selector = globalLogic.state.contentEntities?.[selectorId];
+  const userId = globalLogic.state.user?.id;
   const isSameAccount = trackAccount(() => globalLogic.state);
   return Effect.uninterruptible(
     Effect.gen(function* () {
       yield* submitSelectorWrite<unknown, SelectorEntity>({
         globalLogic,
         selectorId,
-        userId: globalLogic.state.user?.id,
+        userId,
         stored: selector?.type === "selector" ? selector : undefined,
         // The server deletes by ID, so no value of a failed change is sent.
         runsAfterFailure: true,
@@ -44,6 +45,7 @@ function deleteHighlightContent(
             try: () =>
               ctx.deps.bgModules.pageInteractions.deleteSelector({
                 selectorContentId: selectorId,
+                expectedUserId: userId,
               }),
             catch: (error) => error,
           }),
@@ -54,6 +56,7 @@ function deleteHighlightContent(
           try: () =>
             ctx.deps.bgModules.pageInteractions.deleteAnnotation({
               annotationContentId: noteId,
+              expectedUserId: userId,
             }),
           catch: (error) => error,
         });

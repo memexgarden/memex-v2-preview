@@ -115,6 +115,7 @@ export class GlobalUINoteActionsController {
               this.deps.bgModules.pageInteractions.setAnnotationPrivate({
                 annotationId: noteId,
                 isPrivate,
+                expectedUserId: userId,
               }),
             catch: (error) => error,
           }).pipe(
@@ -181,6 +182,7 @@ export class GlobalUINoteActionsController {
     id: AnnotationEntity["id"],
   ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
+      const userId = this.state.user?.id;
       const isSameAccount = trackAccount(() => this.state);
       yield* failOnThrow(
         Effect.gen({ self: this }, function* () {
@@ -189,6 +191,7 @@ export class GlobalUINoteActionsController {
             try: () =>
               this.deps.bgModules.pageInteractions.deleteAnnotation({
                 annotationContentId: id,
+                expectedUserId: userId,
               }),
             catch: (error) => error,
           }).pipe(

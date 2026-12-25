@@ -105,7 +105,10 @@ export class InstagramInteractionLogic extends Logic<
         });
         const entity = yield* Effect.tryPromise({
           try: () =>
-            bgModules.pageInteractions.saveContentEntity({ data: { url } }),
+            bgModules.pageInteractions.saveContentEntity({
+              data: { url },
+              expectedUserId: owner,
+            }),
           catch: (error) => error,
         });
         this.notificationEvents?.emitDetached({

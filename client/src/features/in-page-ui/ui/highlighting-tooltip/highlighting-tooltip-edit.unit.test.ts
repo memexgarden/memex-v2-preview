@@ -50,6 +50,7 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalledTimes(1);
     expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalledWith({
       annotationContentId: "note-1",
+      expectedUserId: USER_ID,
     });
     expect(tooltip.globalState.contentEntities["note-1"]).toBeUndefined();
     expect(tooltip.logic.state.isUndoTooltipVisible).toBe(false);
@@ -139,6 +140,7 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
 
     expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalledWith({
       annotationContentId: "note-1",
+      expectedUserId: USER_ID,
     });
     vi.advanceTimersByTime(20000);
     await flush();
@@ -196,9 +198,11 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
 
     expect(tooltip.pageInteractions.deleteSelector).toHaveBeenCalledWith({
       selectorContentId: "selector-9",
+      expectedUserId: USER_ID,
     });
     expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalledWith({
       annotationContentId: "note-9",
+      expectedUserId: USER_ID,
     });
     expect(tooltip.highlightAnchoring.removeHighlight).toHaveBeenCalledWith(
       "selector-9",
@@ -335,6 +339,7 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     ).toHaveBeenCalled();
     expect(tooltip.pageInteractions.updateSelector).toHaveBeenCalledWith({
       selector: updatedSelector,
+      expectedUserId: USER_ID,
     });
     expect(tooltip.logic.state.isColorPickerOpen).toBe(false);
     expect(tooltip.highlightAnchoring.addHighlight).not.toHaveBeenCalled();

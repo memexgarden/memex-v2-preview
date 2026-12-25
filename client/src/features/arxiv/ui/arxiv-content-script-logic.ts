@@ -228,15 +228,19 @@ export class ArxivContentScriptLogic extends Logic<
     pdfUrl: string,
     button: HTMLAnchorElement,
   ): Effect.Effect<void> {
+    const { bgModules, readSaveAccount } = this.deps;
     return Effect.uninterruptible(
-      Effect.tryPromise({
-        try: () =>
-          this.deps.bgModules.pageInteractions.saveContentEntity({
-            data: { url: pdfUrl },
-          }),
-        catch: (error) => error,
+      Effect.gen(function* () {
+        const { userId } = yield* readSaveAccount();
+        yield* Effect.tryPromise({
+          try: () =>
+            bgModules.pageInteractions.saveContentEntity({
+              data: { url: pdfUrl },
+              expectedUserId: userId,
+            }),
+          catch: (error) => error,
+        });
       }).pipe(
-        Effect.asVoid,
         Effect.catch((error) => {
           button.textContent = SAVE_FAILED_BUTTON_LABEL;
           return this.reportFailureEffect(error, "arxiv-save-pdf");
