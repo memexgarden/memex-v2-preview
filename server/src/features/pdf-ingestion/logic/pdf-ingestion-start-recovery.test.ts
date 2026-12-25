@@ -11,6 +11,7 @@ import { describeRequest } from "../../core/tests/stop-point";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { saveContentEntity } from "../../page-interactions/handlers/save-content-entity";
+import { PdfIngestionService } from "../services/pdf-ingestion-service";
 import { PdfNativeDocumentService } from "../services/pdf-native-document-service";
 import { PdfIngestionStorage } from "../storage/pdf-ingestion-storage";
 import { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
@@ -62,12 +63,27 @@ async function uploadPaper() {
     objectStorage: createObjectStorageAccess({ logger, fetch: stackFetch })
       .objectStorage,
   });
-  const { deps, chatRequests, indexDispatches } = createTestPdfIngestionDeps({
+  const { deps, chatRequests } = createTestPdfIngestionDeps({
     storage: new TestPdfIngestionStorage(),
     logger,
     nativeDocuments: new PdfNativeDocumentService({ logger }),
   });
   deps.storage = { pdfIngestion: storage };
+  // The functions of the test stack do the indexing and the tagging.
+  let onIndexing: (() => void) | undefined;
+  deps.services.pdfIngestion = new PdfIngestionService({
+    logger,
+    functionsUrl: backend.stack.functionsUrl,
+    functionsApiKey: backend.stack.publishableKey,
+    backgroundWorkerServiceToken: backend.stack.backgroundWorkerToken,
+    fetchImpl: async (input, init) => {
+      if (onIndexing && String(input).endsWith("/index-content")) {
+        onIndexing();
+        return new Promise<never>(() => {});
+      }
+      return fetch(input, init);
+    },
+  });
   deps.saveContentEntityFn = saveContentEntity;
   deps.saveContentEntityDeps = createWorkerFunctionDeps({
     db,
@@ -143,7 +159,6 @@ async function uploadPaper() {
   return {
     bytes,
     chatRequests,
-    indexDispatches,
     readJobs,
     startedJobs,
     /** Runs the action once, before the next request that moves a source. */
@@ -161,19 +176,13 @@ async function uploadPaper() {
     },
     /** Stops the worker when it has read all pages and waits for the index. */
     async stopWorkerInLastIndexing() {
-      const { pdfIngestion } = deps.services;
-      const dispatch = pdfIngestion.dispatchIndexContent;
       const waiting = Promise.withResolvers<void>();
-      pdfIngestion.dispatchIndexContent = () =>
-        Effect.suspend(() => {
-          waiting.resolve();
-          return Effect.never;
-        });
+      onIndexing = waiting.resolve;
       const worker = createWorker();
       await worker.start();
       await waiting.promise;
       await worker.stop();
-      pdfIngestion.dispatchIndexContent = dispatch;
+      onIndexing = undefined;
     },
     /** What the worker does for the job that the last save started. */
     runStartedJob: () =>
@@ -213,6 +222,19 @@ async function uploadPaper() {
           pageJobMaxAttempts: 5,
         }),
       ),
+    /** The pages whose text the search has. */
+    async readIndexedPages(contentEntityId: string) {
+      const { rows } = await backend.db.query<{ page: number }>(
+        `select distinct generate_series(
+                  (metadata->>'pageStart')::int, (metadata->>'pageEnd')::int
+                ) as page
+           from public.content_search_chunks
+          where content_entity_id = $1 and chunk_type = 'text_chunk'
+          order by page`,
+        [contentEntityId],
+      );
+      return rows.map(({ page }) => page);
+    },
     async countDescribedImages(contentEntityId: string) {
       const { rows } = await backend.db.query<{ count: number }>(
         `select count(*)::int from public.content_entities
@@ -379,6 +401,7 @@ it("indexes a PDF whose worker stopped before the last indexing when a person sa
   expect(await paper.readJobs()).toMatchObject([
     { id: jobId, status: "running" },
   ]);
+  await expect(paper.readIndexedPages(contentEntityId)).resolves.toEqual([]);
   const paidRequests = paper.chatRequests.length;
 
   const again = await paper.saveAgain();
@@ -392,7 +415,9 @@ it("indexes a PDF whose worker stopped before the last indexing when a person sa
   await expect(paper.runStartedJob()).resolves.toMatchObject({
     status: "completed",
   });
-  expect(paper.indexDispatches).toEqual([contentEntityId]);
+  await expect(paper.readIndexedPages(contentEntityId)).resolves.toEqual(
+    paperRecording.expected.documentPages.map((page) => page.page_number),
+  );
   expect(paper.chatRequests).toHaveLength(paidRequests);
   await expectReadToTheEnd(paper, contentEntityId);
 }, 60_000);
