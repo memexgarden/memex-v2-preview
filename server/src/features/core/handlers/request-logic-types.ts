@@ -7,6 +7,7 @@ import type {
   OffscreenOAuthDocumentLogicInterface,
 } from "../../auth/types";
 import type {
+  AutoTaggingBackfillQueueLogicInterface,
   AutoTaggingLogicInterface,
   AutoTaggingRulesLogicInterface,
 } from "../../auto-tagging/types";
@@ -44,7 +45,11 @@ export type RequestLogicWorkflows = {
   agentRuntimeActionsWorkflow: RequestLogicWorkflow<AgentRuntimeActionsLogicInterface>;
   authWorkflow: RequestLogicWorkflow<AuthLogicInterface>;
   autoTaggingRulesWorkflow: RequestLogicWorkflow<AutoTaggingRulesLogicInterface>;
-  autoTaggingWorkflow: RequestLogicWorkflow<AutoTaggingLogicInterface>;
+  autoTaggingWorkflow: RequestLogicWorkflow<AutoTaggingLogicInterface> & {
+    createBackfillQueueLogic: (
+      deps: FunctionHandlerDeps,
+    ) => Promise<AutoTaggingBackfillQueueLogicInterface>;
+  };
   contentEnrichmentRequestWorkflow: RequestLogicWorkflow<ContentEnrichmentLogicInterface>;
   contentProcessingRecoveryWorkflow: RequestLogicWorkflow<ContentProcessingRecoveryLogicInterface>;
   contentNoteWorkflow: RequestLogicWorkflow<PageInteractionsLogicInterface>;

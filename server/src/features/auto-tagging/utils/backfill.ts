@@ -19,7 +19,6 @@ import {
   estimateUsageMicros,
   resolveBackfillSelection,
 } from "./backfill-selection";
-import { queueBackfillRows } from "./backfill-queue";
 import { startAutoTaggingBackfill } from "./backfill-start";
 
 function estimateSelection(
@@ -99,16 +98,16 @@ export function enqueueAutoTaggingBackfill(
     }
 
     const estimate = yield* estimateSelection(selection, userId, deps);
+    const queue = yield* readEffect(() =>
+      deps.autoTaggingWorkflow.createBackfillQueueLogic(deps),
+    );
     const batchId = getBatchId();
-    const { queuedCount, updatedCount } = yield* queueBackfillRows({
-      deps,
-      rows: {
-        userId,
-        ruleId: rule.id,
-        target: selection.target,
-        batchId,
-        candidates: selection.eligibleCandidates,
-      },
+    const { queuedCount, updatedCount } = yield* queue.queueRows({
+      userId,
+      ruleId: rule.id,
+      target: selection.target,
+      batchId,
+      candidates: selection.eligibleCandidates,
     });
     const isStarted =
       queuedCount + updatedCount === 0 ||
@@ -158,6 +157,9 @@ export function enqueueAutoTaggingBackfillForContentEntities(params: {
       return result;
     }
 
+    const queue = yield* readEffect(() =>
+      deps.autoTaggingWorkflow.createBackfillQueueLogic(deps),
+    );
     const rules = yield* storage.getActiveRules(userId);
     result.ruleCount = rules.length;
     for (const rule of rules) {
@@ -179,15 +181,12 @@ export function enqueueAutoTaggingBackfillForContentEntities(params: {
       result.eligibleCount += selection.eligibleCandidates.length;
       result.skippedAlreadyTaggedCount += selection.alreadyTaggedCount;
       const batchId = getBatchId();
-      const { queuedCount, updatedCount } = yield* queueBackfillRows({
-        deps,
-        rows: {
-          userId,
-          ruleId: selection.rule.id,
-          target: selection.target,
-          batchId,
-          candidates: selection.eligibleCandidates,
-        },
+      const { queuedCount, updatedCount } = yield* queue.queueRows({
+        userId,
+        ruleId: selection.rule.id,
+        target: selection.target,
+        batchId,
+        candidates: selection.eligibleCandidates,
       });
       result.queuedCount += queuedCount;
       result.updatedCount += updatedCount;

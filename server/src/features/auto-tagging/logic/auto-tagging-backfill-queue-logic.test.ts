@@ -6,7 +6,7 @@ import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
 import { describeRequest } from "../../core/tests/stop-point";
 import { enqueueAutoTaggingBackfill } from "../handlers/enqueue-auto-tagging-backfill";
-import { AutoTaggingBackfillLogic } from "../logic/auto-tagging-backfill-logic";
+import { AutoTaggingBackfillLogic } from "./auto-tagging-backfill-logic";
 import {
   createAiPromptRulesKit,
   pointBackendCodeAtNamespace,
@@ -210,20 +210,15 @@ it("returns the error of the queue write when the cleanup fails too", async () =
   ]);
 });
 
-it("queues the pages without the lock when the lock is unavailable", async () => {
+it("queues nothing when the lock is unavailable", async () => {
   const { user, open } = await setUp(["Sourdough"]);
   const process = createProcess("postgres://127.0.0.1:1/unavailable");
-  const { start, sentry, backfillRunner } = open({ process });
+  const { start, backfillRunner } = open({ process });
 
-  expect(await start()).toMatchObject({ success: true, queuedCount: 1 });
+  await expect(start()).rejects.toThrow("ECONNREFUSED");
 
-  expect(await kit.backfillRows(user)).toMatchObject([
-    { overall_status: "queued" },
-  ]);
-  expect(backfillRunner.triggers).toHaveLength(1);
-  expect(sentry.captured).toMatchObject([
-    { options: { context: "auto-tagging-backfill:queue-lock" } },
-  ]);
+  expect(await kit.backfillRows(user)).toEqual([]);
+  expect(backfillRunner.triggers).toEqual([]);
 });
 
 it("ends the wait for another start after 30 seconds", async () => {

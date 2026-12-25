@@ -67,6 +67,11 @@ export function createAutoTaggingRequestLogic(): FunctionHandlerDeps["autoTaggin
         billingStorage: storage,
       });
     },
+    createBackfillQueueLogic: async (deps) => {
+      const { AutoTaggingBackfillQueueLogic } =
+        await import("~/features/auto-tagging/logic/auto-tagging-backfill-queue-logic");
+      return new AutoTaggingBackfillQueueLogic(deps);
+    },
   };
 }
 
