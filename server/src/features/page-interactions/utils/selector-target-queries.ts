@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import { writePostgrestEffect } from "../../core/utils/postgrest-write";
-import type { SelectorTargetLink } from "./types";
+import type { SelectorTargetLink } from "../storage/types";
 
 /** Adds the link, or gives an existing one the time of this save. */
 export function saveSelectorTarget(
@@ -39,7 +39,6 @@ export function listSelectorTargets(
   );
 }
 
-/** Whether more than one account has this content in the library. */
 export function isInSeveralLibraries(
   db: BackendDatabaseClient,
   contentEntityId: string,

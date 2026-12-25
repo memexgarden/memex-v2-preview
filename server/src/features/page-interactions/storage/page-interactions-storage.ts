@@ -15,8 +15,8 @@ import {
 import * as contentProcessingRequests from "./content-processing-request-storage";
 import * as failureInbox from "./failure-inbox-storage";
 import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
-import * as selectorTargets from "./selector-target-storage";
 import * as storedEntities from "./stored-content-entity-storage";
+import * as selectorTargets from "../utils/selector-target-queries";
 import type { ContentEntityRow } from "../types";
 import type {
   CommonPageOperations,
