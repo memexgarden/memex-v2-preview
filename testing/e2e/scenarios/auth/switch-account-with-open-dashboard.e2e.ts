@@ -12,6 +12,7 @@ import {
   waitUntilSearchable,
 } from "../../fixtures-captured-pages.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
+import { ExtensionPairingPageObject } from "../../page-objects/extension-pairing-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { NotesSidebarPageObject } from "../../page-objects/notes-sidebar-page-object.ts";
 import { SecondTabPageObject } from "../../page-objects/second-tab-page-object.ts";
@@ -42,7 +43,8 @@ async function setUp({
   accounts: Accounts;
 }) {
   const first = await accounts.create();
-  const second = await accounts.create();
+  // The account menu shows the first letter of the name.
+  const second = await accounts.create({ name: "Second Tester" });
   const firstPage = await saveCapturedPage(first, FIRST_PAGE_URL);
   const secondPage = await saveCapturedPage(second, SECOND_PAGE_URL);
   await addNote(first, firstPage.id, NOTE);
@@ -150,6 +152,43 @@ describe("another account signs in while the dashboard is open", () => {
     });
   });
 
+  test("removes the chat list and the attached page of the first account", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    evidence,
+  }) => {
+    const { ask, library, secondTab, chat, firstPage, secondPage, ...t } =
+      await setUp({ app, browser, screen, accounts });
+    await ask.gotoThread(chat.id);
+    await expect(ask.sentMessage(chat.question)).toBeVisible();
+    await ask.addReference(firstPage.title);
+    await expect(ask.referenceChip(firstPage.title)).toBeVisible();
+    await ask.openHistory();
+    await expect(ask.historyThread(chat.title)).toBeVisible();
+    await evidence.capture("chat-list-of-first-account", undefined, {
+      layout: true,
+    });
+
+    await t.inSecondTab(() => secondTab.switchAccount(t.second));
+
+    await evidence.capture("chat-list-after-account-change", undefined, {
+      layout: true,
+    });
+    await expect(library.card(secondPage.title)).toBeVisible();
+    await expect(ask.historyThread(chat.title)).toBeHidden();
+    await ask.goto();
+    await expect(ask.messageField).toHaveText("");
+    await expect(ask.referenceChips).toHaveCount(0);
+    await ask.openHistory();
+    await expect(ask.historySearchField).toBeVisible();
+    await expect(ask.historyThread(chat.title)).toBeHidden();
+    await evidence.capture("chat-list-of-next-account", undefined, {
+      layout: true,
+    });
+  });
+
   test("closes the open notes of the first account", async ({
     app,
     browser,
@@ -227,5 +266,39 @@ describe("the account signs out in another tab", () => {
     await expect(new SignInPageObject(app, screen).heading).toBeVisible();
     await expect(notes.note(NOTE)).toBeHidden();
     await expect(library.card(firstPage.title)).toBeHidden();
+  });
+
+  test("brings the next account back to the page that connects the extension", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    evidence,
+  }) => {
+    const first = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
+    await signIn(app, browser, first);
+    const pairing = new ExtensionPairingPageObject(app, screen);
+    const signInPage = new SignInPageObject(app, screen);
+    await pairing.goto("?code=unknown");
+    await expect(pairing.heading).toBeVisible();
+    await evidence.capture("connection-page-of-first-account", undefined, {
+      layout: true,
+    });
+    const [pairingTab] = browser.tabs();
+
+    await new SecondTabPageObject(app, browser, screen).signOut();
+    await pairingTab!.activate();
+
+    await evidence.capture("connection-page-after-sign-out", undefined, {
+      layout: true,
+    });
+    await expect(signInPage.heading).toBeVisible();
+    await signInPage.openEmailLogIn();
+    await signInPage.signIn(second);
+    await expect(pairing.heading).toBeVisible();
+    await evidence.capture("connection-page-of-next-account", undefined, {
+      layout: true,
+    });
   });
 });

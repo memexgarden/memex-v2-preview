@@ -610,6 +610,7 @@
         "change-account-with-open-dashboard": {
           "status": "covered",
           "scenarios": [
+            "testing/e2e/scenarios/auth/switch-account-with-open-reader.e2e.ts",
             "testing/e2e/scenarios/auth/switch-account-with-open-dashboard.e2e.ts"
           ]
         },

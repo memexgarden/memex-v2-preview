@@ -26,7 +26,8 @@ test("an open page shows nothing of the first account after another account sign
 }) => {
   const { namespace } = extension;
   const first = await createExtensionTestAccount(namespace);
-  const second = await createExtensionTestAccount(namespace);
+  const secondName = "Second Tester";
+  const second = await createExtensionTestAccount(namespace, secondName);
   await extension.openOptions(browser, "auth");
   await new ExtensionSignInPageObject(screen).logInWithEmail(
     first.email,
@@ -55,7 +56,7 @@ test("an open page shows nothing of the first account after another account sign
   // "Sign in" on the Memex servers page. The open page stays as it is.
   await new SecondTabPageObject(app, browser, screen).switchAccount({
     ...second,
-    name: "Extension E2E Peer",
+    name: secondName,
   });
   await extension.openOptions(browser, "instances");
   await new ExtensionServersPageObject(screen).signIn.tap();

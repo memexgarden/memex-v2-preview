@@ -75,7 +75,7 @@ describe("another account signs in while the reader saves a link", () => {
     backend,
   }) => {
     const first = await accounts.create();
-    const second = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
     const [readerTab] = browser.tabs();
@@ -108,7 +108,7 @@ describe("another account signs in while the reader saves a link", () => {
     backend,
   }) => {
     const first = await accounts.create();
-    const second = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
     const library = new AddContentPageObject(app, screen);
@@ -143,7 +143,7 @@ describe("another account signs in while the reader saves a local PDF", () => {
     backend,
   }) => {
     const first = await accounts.create();
-    const second = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
     const library = new AddContentPageObject(app, screen);
@@ -187,7 +187,7 @@ describe("another account signs in while the reader saves a local PDF", () => {
     backend,
   }) => {
     const first = await accounts.create();
-    const second = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
     const library = new AddContentPageObject(app, screen);
@@ -226,7 +226,7 @@ describe("another account signs in while the dashboard uploads a PDF", () => {
     evidence,
   }) => {
     const first = await accounts.create();
-    const second = await accounts.create();
+    const second = await accounts.create({ name: "Second Tester" });
     await signIn(app, browser, first);
     const addContent = new AddContentPageObject(app, screen);
     const [dashboardTab] = browser.tabs();
