@@ -1,12 +1,15 @@
 import { expect, it } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
-import { serveContentSaves } from "./test-fixtures/content-save-server";
+import { watchCloudCalls } from "./test-fixtures/cloud-call-watch";
 import {
   buildSavedPage,
   holdCloudCalls,
   seedOwnNote,
   setupSharedReadApp,
+  runOnTestServer,
 } from "./test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const empty: ContentReferences = { contentEntities: [], tagEntities: [] };
 const withNote = (id = crypto.randomUUID()): ContentReferences => ({
@@ -187,7 +190,7 @@ it("keeps a submitted note when the reader opens another public link", async () 
   const app = await setupOwnPage();
   const { globalLogic, note, page, noteIds } = app;
   globalLogic.addContentEntitiesToCache([buildSavedPage(page)]);
-  const server = serveContentSaves(app);
+  const server = watchCloudCalls(app);
   const save = server.holdRequest("save-content-entity");
   await globalLogic.loadNotesForContentId(page, true, null);
   await globalLogic.loadNotesForContentId(page, true, crypto.randomUUID());

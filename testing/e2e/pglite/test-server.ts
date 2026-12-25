@@ -1,23 +1,20 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
-import { watchProcess } from "./watched-process";
+import { getFreePort } from "../../../server/src/features/core/tests/test-free-port";
+import { fetchFromProcess, watchProcess } from "./watched-process";
+
+declare module "vitest" {
+  interface ProvidedContext {
+    /** The address where a test file takes a server and gives it back. */
+    testServerPool: string;
+  }
+}
 
 // In a jsdom test, Vite replaces a `new URL` with `import.meta.url`.
-const REPO_ROOT = `${resolve(import.meta.dirname, "../../..")}/`;
+export const REPO_ROOT = `${resolve(import.meta.dirname, "../../..")}/`;
 const START_TIMEOUT_MS = 50_000;
-
-async function findFreePort(): Promise<number> {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const { port } = probe.address() as AddressInfo;
-  probe.close();
-  await once(probe, "close");
-  return port;
-}
 
 /** Gives a request of the data client the path that the server has for it. */
 async function toServerRequest(input: RequestInfo | URL, init?: RequestInit) {
@@ -34,11 +31,11 @@ async function toServerRequest(input: RequestInfo | URL, init?: RequestInit) {
 
 /**
  * Starts the self-hosted server of the browser tests in its own process, with
- * an empty PGlite database. Its functions and its token check are the real
- * ones. Only the Services for other sites are doubles.
+ * an empty PGlite database from the template file. Its functions and its token
+ * check are the real ones. Only the Services for other sites are doubles.
  */
-export async function startTestServer() {
-  const port = await findFreePort();
+export async function startTestServer(databaseTemplate: string) {
+  const port = await getFreePort();
   const origin = `http://127.0.0.1:${port}`;
   const secretKey = `sb_secret_${randomUUID().replaceAll("-", "")}`;
   const child = spawn(
@@ -57,6 +54,7 @@ export async function startTestServer() {
         // The types of the phone app require it.
         NODE_ENV: "development",
         MEMEX_E2E_SECRET_KEY: secretKey,
+        MEMEX_E2E_DATABASE_TEMPLATE: databaseTemplate,
         QDRANT_URL: "http://qdrant.internal",
         QDRANT_API_KEY: "test",
       },
@@ -80,8 +78,42 @@ export async function startTestServer() {
     await new Promise((next) => setTimeout(next, 100));
   }
 
+  return {
+    origin,
+    secretKey,
+    waitForEarlyEnd: server.waitForEarlyEnd,
+    /** Gives the server an empty database and no outside answers. */
+    reset: async () => {
+      const response = await server.fetch(`${origin}/__e2e/reset`, {
+        method: "POST",
+      });
+      if (!response.ok) throw new Error("The test server has no new database");
+    },
+    stop,
+  };
+}
+
+/**
+ * Takes a server from the pool of the run. The pool started it, so the pool
+ * knows why it ended.
+ */
+export async function takeTestServer(pool: string) {
+  const ask = async (path: string) => {
+    const response = await fetch(`${pool}${path}`);
+    if (!response.ok) throw new Error(await response.text());
+    return response.json();
+  };
+  const { origin, secretKey } = (await ask("/take")) as {
+    origin: string;
+    secretKey: string;
+  };
+  const query = `?origin=${encodeURIComponent(origin)}`;
+  const fetchFromServer = fetchFromProcess(async () => {
+    const reason: string | null = await ask(`/early-end${query}`);
+    return reason === null ? undefined : new Error(reason);
+  });
   const runSql = async (sql: string, params?: unknown[]) => {
-    const response = await server.fetch(`${origin}/__e2e/query`, {
+    const response = await fetchFromServer(`${origin}/__e2e/query`, {
       method: "POST",
       body: JSON.stringify({ sql, params }),
     });
@@ -93,7 +125,7 @@ export async function startTestServer() {
     /** The key with all rights on the database, for the setup of a test. */
     secretKey,
     fetch: async (input: RequestInfo | URL, init?: RequestInit) =>
-      server.fetch(...(await toServerRequest(input, init))),
+      fetchFromServer(...(await toServerRequest(input, init))),
     /** Reads and writes the database of the server without Storage code. */
     sql: {
       query: (sql: string, params: unknown[] = []) => runSql(sql, params),
@@ -111,7 +143,7 @@ export async function startTestServer() {
       contentType?: string;
       status?: number;
     }) => {
-      const response = await server.fetch(`${origin}/__e2e/outside`, {
+      const response = await fetchFromServer(`${origin}/__e2e/outside`, {
         method: "POST",
         body: JSON.stringify({
           address,
@@ -122,8 +154,9 @@ export async function startTestServer() {
       });
       if (!response.ok) throw new Error(`No answer is set for ${address}`);
     },
-    stop,
+    giveBack: async () => void (await ask(`/give-back${query}`)),
   };
 }
 
 export type TestServer = Awaited<ReturnType<typeof startTestServer>>;
+export type TestServerAccess = Awaited<ReturnType<typeof takeTestServer>>;

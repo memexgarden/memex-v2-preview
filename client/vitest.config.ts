@@ -63,6 +63,7 @@ export default defineConfig({
       "src/**/*.test.tsx",
       "touchpoints/{web,extension,in-page-runtimes,obsidian,bookmarklet}/**/*.test.{ts,tsx}",
     ],
+    globalSetup: ["../testing/e2e/pglite/test-server-pool.ts"],
     setupFiles: ["src/features/testing/utils/vitest-console-filter.setup.ts"],
     fileParallelism: false,
     // CI runs four files at a time, where the defaults are too short: 1 second

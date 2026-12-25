@@ -5,8 +5,11 @@ import type {
 } from "@app/common/features/named-entities/types";
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { setupSearchApp } from "./test-search-app";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const ENTITY_READ = "search-named-entity-filter-options";
 const DOMAIN_READ = "search_user_web_domains";
@@ -115,7 +118,7 @@ async function startSearch() {
   app.cloud.setMockResponse(ENTITY_READ, (request: EntityRequest) =>
     readEntityPage(app, { ...request, limit: pageSize }),
   );
-  const { calls, holdAnswer } = serveContentSaves(app);
+  const { calls, holdAnswer } = watchCloudCalls(app);
   const entityReads = () => calls.filter((name) => name === ENTITY_READ).length;
   const { logic } = app;
   await logic.initialize();
