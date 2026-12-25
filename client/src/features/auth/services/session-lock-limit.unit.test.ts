@@ -83,7 +83,29 @@ afterEach(() => void vi.useRealTimers());
 
 type Tab = ReturnType<typeof openTab>;
 
+/** The headers arrive, but the body never ends. */
+const stalledBody: typeof fetch = async () =>
+  new Response(new ReadableStream());
+
+const noAccount: typeof fetch = async (input, init) =>
+  String(input).includes("/user")
+    ? noAnswer(input, init)
+    : Response.json(authSession());
+
 it.each([
+  {
+    name: "refresh with a stalled body",
+    session: { lifetimeSeconds: 0 },
+    answer: stalledBody,
+    start: ({ client }: Tab) => client.getSession(),
+  },
+  {
+    name: "account read of a password sign-in",
+    session: {},
+    answer: noAccount,
+    start: ({ service }: Tab) =>
+      service.signInWithPasswordOrChallenge("a@memex.garden", "password"),
+  },
   {
     name: "refresh",
     session: { lifetimeSeconds: 0 },
@@ -108,10 +130,10 @@ it.each([
   },
 ])(
   "lets another tab sign in after a $name without an answer",
-  async ({ session, start }) => {
+  async ({ session, start, answer = noAnswer }) => {
     const before = authSession(session);
     store(before);
-    const waiting = openTab(noAnswer);
+    const waiting = openTab(answer);
     const cut = start(waiting).then(
       () => "answered",
       (error: Error) => error.name,
@@ -126,7 +148,7 @@ it.each([
 
     await vi.advanceTimersByTimeAsync(1);
     expect(await cut).toBe("AuthOperationTimeoutError");
-    expect(waiting.fetchRequest.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(waiting.fetchRequest.mock.lastCall?.[1]?.signal?.aborted).toBe(true);
     expect((await signIn).session).toEqual(next);
     expect(stored()).toEqual(next);
   },

@@ -101,9 +101,10 @@ export function createInstanceAuthRequest(deps: InstanceAuthDeps) {
       if (options.legacyClientHeaders && deps.legacyClientInfo) {
         headers.set("x-client-info", deps.legacyClientInfo);
       }
-      const response = yield* Effect.tryPromise({
-        try: (signal) =>
-          (deps.fetch ?? fetch)(`${endpoint}/${path}`, {
+      // One step, so that a cancellation also reaches a body that stalls.
+      const { response, data } = yield* Effect.tryPromise({
+        try: async (signal) => {
+          const response = await (deps.fetch ?? fetch)(`${endpoint}/${path}`, {
             method,
             body: options.body ? JSON.stringify(options.body) : undefined,
             headers,
@@ -113,16 +114,13 @@ export function createInstanceAuthRequest(deps: InstanceAuthDeps) {
               cache: "no-store",
               redirect: "error",
             }),
-          }),
+          });
+          const data: unknown =
+            response.status === 204 ? undefined : await response.json();
+          return { response, data };
+        },
         catch: (error) => error,
       });
-      const data: unknown =
-        response.status === 204
-          ? undefined
-          : yield* Effect.tryPromise({
-              try: () => response.json(),
-              catch: (error) => error,
-            });
       yield* checkSelected;
       if (response.ok) return data;
       if (

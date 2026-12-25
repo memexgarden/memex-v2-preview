@@ -212,7 +212,7 @@ export class AuthService implements AppAuthServiceInterface {
             }),
           );
           const installed = yield* call(() =>
-            this.auth.signInWith(() => request),
+            this.auth.signInWith(() => request, { canRepeat: true }),
           );
           return installed
             ? { user: toInstanceSession(installed).user }

@@ -94,12 +94,14 @@ export interface MemexAuthClientServiceInterface {
   /**
    * Installs the session that `request` gets, as one step of the session queue.
    * A sign-in or a sign-out that starts later runs after it. Null when the
-   * request gives no tokens.
+   * request gives no tokens. With `canRepeat`, the user can send the sign-in
+   * again, so its account read has a time limit.
    */
   signInWith(
     request: (
       loadSession: Effect.Effect<MemexAuthSession | null, unknown>,
     ) => Effect.Effect<MemexAuthTokens | null, unknown>,
+    options?: { canRepeat: boolean },
   ): Promise<MemexAuthSession | null>;
   /**
    * Installs the session that `request` gets, unless a session is there or the

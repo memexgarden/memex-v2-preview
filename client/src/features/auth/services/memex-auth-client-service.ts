@@ -373,6 +373,7 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
 
   private restore(
     tokens: MemexAuthTokens,
+    canRepeat = false,
   ): Effect.Effect<MemexAuthSession, unknown> {
     return Effect.gen({ self: this }, function* () {
       if (!tokens.access_token || !tokens.refresh_token) {
@@ -388,7 +389,7 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
         token_type: "bearer",
         expires_at: expiresAt,
         expires_in: expiresIn,
-        user: yield* requestUserOfNewSession(
+        user: yield* (canRepeat ? requestUser : requestUserOfNewSession)(
           this.deps.request,
           tokens.access_token,
         ),
@@ -401,8 +402,9 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
   /** Takes the tokens of a sign-in, which end the wait for a callback. */
   private install(
     tokens: MemexAuthTokens,
+    canRepeat?: boolean,
   ): Effect.Effect<MemexAuthSession, unknown> {
-    return this.restore(tokens).pipe(
+    return this.restore(tokens, canRepeat).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
           this.handledCallback = true;
@@ -417,11 +419,12 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
 
   signInWith(
     request: Parameters<MemexAuthClientServiceInterface["signInWith"]>[0],
+    options?: { canRepeat: boolean },
   ): Promise<MemexAuthSession | null> {
     return this.run(
       Effect.gen({ self: this }, function* () {
         const tokens = yield* request(this.loadSession());
-        return tokens ? yield* this.install(tokens) : null;
+        return tokens ? yield* this.install(tokens, options?.canRepeat) : null;
       }),
     );
   }
