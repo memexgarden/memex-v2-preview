@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
   createTestSaveContentBackend,
   TEST_REQUEST_ID,
@@ -16,14 +17,16 @@ const enrich = async (taggingStatus: string, isDeferred = false) => {
       }),
     },
   });
-  await invokeEnrichContentFunction({
-    deps: backend.deps,
-    contentEntityId: "5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b",
-    contentType: "youtube",
-    reason: "insert",
-    processingRequestId: TEST_REQUEST_ID,
-    deferProcessingStageCompletion: isDeferred,
-  });
+  await runBoundaryEffect(
+    invokeEnrichContentFunction({
+      deps: backend.deps,
+      contentEntityId: "5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b",
+      contentType: "youtube",
+      reason: "insert",
+      processingRequestId: TEST_REQUEST_ID,
+      deferProcessingStageCompletion: isDeferred,
+    }),
+  );
   return backend.inputsOf("invokeRegisteredFunction").map((input) => input[0]);
 };
 

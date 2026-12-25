@@ -70,15 +70,13 @@ export function saveContentEntityCore(params: {
         saveContentEntity: (input) => saveContentEntity(input, deps),
       }),
     );
-    const prepared = yield* attempt(() =>
-      prepareSaveContentData({
-        payload: unsavedReferenceResult.payload,
-        deps,
-        authUserId,
-        processingRequestId,
-        pageContentValidated: params.pageContentValidated ?? false,
-      }),
-    );
+    const prepared = yield* prepareSaveContentData({
+      payload: unsavedReferenceResult.payload,
+      deps,
+      authUserId,
+      processingRequestId,
+      pageContentValidated: params.pageContentValidated ?? false,
+    });
     const {
       externalId,
       bookAliasKeys,
@@ -97,18 +95,16 @@ export function saveContentEntityCore(params: {
       existingBookContentId,
       isPersonalWebHtmlFallback,
       entityData: preparedEntityData,
-    } = yield* attempt(() =>
-      findExistingSaveContentEntity({
-        payload: prepared.payload,
-        contentType,
-        entityData: prepared.entityData,
-        externalId,
-        bookAliasKeys,
-        userId,
-        authUserId,
-        storage,
-      }),
-    );
+    } = yield* findExistingSaveContentEntity({
+      payload: prepared.payload,
+      contentType,
+      entityData: prepared.entityData,
+      externalId,
+      bookAliasKeys,
+      userId,
+      authUserId,
+      storage,
+    });
     const librarySaveChargeMicros = yield* attempt(() =>
       resolveLibrarySaveCharge({
         payload,
@@ -164,27 +160,25 @@ export function saveContentEntityCore(params: {
         ENRICHMENT_DONE_STATUS ||
         hasIndexingDoneStatus(persistedExistingTwitterEntity));
 
-    const hydration = yield* attempt(() =>
-      hydrateSaveContentEntity({
-        payload,
-        contentType,
-        entityData: preparedEntityData,
-        externalId,
-        existingEntity,
-        authUserId,
-        saveReferencedContent: (input) =>
-          saveContentEntity(input, { ...deps, userId: deps.userId ?? null }),
-        twitter: {
-          storedEntity:
-            persistedExistingTwitterEntity as TweetContentEntity | null,
-          shouldRefreshMetadata: shouldRefreshPersistedTwitterMetadata,
-          incomingTwitterMedia,
-        },
-        pageContentValidated,
-        shouldReturnExistingEntityImmediately,
-        deps,
-      }),
-    );
+    const hydration = yield* hydrateSaveContentEntity({
+      payload,
+      contentType,
+      entityData: preparedEntityData,
+      externalId,
+      existingEntity,
+      authUserId,
+      saveReferencedContent: (input) =>
+        saveContentEntity(input, { ...deps, userId: deps.userId ?? null }),
+      twitter: {
+        storedEntity:
+          persistedExistingTwitterEntity as TweetContentEntity | null,
+        shouldRefreshMetadata: shouldRefreshPersistedTwitterMetadata,
+        incomingTwitterMedia,
+      },
+      pageContentValidated,
+      shouldReturnExistingEntityImmediately,
+      deps,
+    });
     const { entityData } = hydration;
     contentType = hydration.contentType ?? contentType;
     const fetchedEntities = hydration.fetchedEntities ?? [
@@ -207,60 +201,52 @@ export function saveContentEntityCore(params: {
       insertedNewContentEntity,
       deterministicSharedSelectorLibraryId,
       missingWebMetadataToRefresh,
-    } = yield* attempt(() =>
-      persistSaveContentEntity({
-        payload,
-        contentType,
-        entityData,
-        initializedPdfSave,
-        existingBookContentId,
-        isPersonalWebHtmlFallback,
-        userId,
-        authUserId,
-        storage,
-      }),
-    );
-    yield* attempt(() =>
-      refreshSavedContentMetadata({
-        contentEntityId,
-        contentType,
-        entityData,
-        existingEntity,
-        bookAliasKeys,
-        metadataToRefresh: hydration.metadataToRefresh,
-        missingWebMetadataToRefresh,
-        storedTwitterEntity: existingEntity ?? existingSharedTwitterEntity,
-        incomingTwitterMedia,
-        shouldShortCircuitExistingTwitterSave,
-        skipUserLibrary: payload.skipUserLibrary,
-        authUserId,
-        storage,
-      }),
-    );
+    } = yield* persistSaveContentEntity({
+      payload,
+      contentType,
+      entityData,
+      initializedPdfSave,
+      existingBookContentId,
+      isPersonalWebHtmlFallback,
+      userId,
+      authUserId,
+      storage,
+    });
+    yield* refreshSavedContentMetadata({
+      contentEntityId,
+      contentType,
+      entityData,
+      existingEntity,
+      bookAliasKeys,
+      metadataToRefresh: hydration.metadataToRefresh,
+      missingWebMetadataToRefresh,
+      storedTwitterEntity: existingEntity ?? existingSharedTwitterEntity,
+      incomingTwitterMedia,
+      shouldShortCircuitExistingTwitterSave,
+      skipUserLibrary: payload.skipUserLibrary,
+      authUserId,
+      storage,
+    });
 
     const libraryEntry = payload.skipUserLibrary
       ? null
-      : yield* attempt(() =>
-          saveContentLibraryEntry({
-            payload,
-            contentType,
-            contentEntityId,
-            entityData,
-            externalId,
-            requestedCreatedAt: prepared.requestedCreatedAt,
-            librarySaveChargeMicros,
-            deterministicSharedSelectorLibraryId,
-            authUserId,
-            deps,
-          }),
-        );
-    yield* attempt(() =>
-      saveUnsavedReferenceRelationships({
-        unsavedReferences: payload.unsavedReferences,
-        contentEntityId,
-        deps,
-      }),
-    );
+      : yield* saveContentLibraryEntry({
+          payload,
+          contentType,
+          contentEntityId,
+          entityData,
+          externalId,
+          requestedCreatedAt: prepared.requestedCreatedAt,
+          librarySaveChargeMicros,
+          deterministicSharedSelectorLibraryId,
+          authUserId,
+          deps,
+        });
+    yield* saveUnsavedReferenceRelationships({
+      unsavedReferences: payload.unsavedReferences,
+      contentEntityId,
+      deps,
+    });
 
     const isNewLibraryEntry = libraryEntry?.isNewLibraryEntry ?? false;
     const appliedRequestedTags = libraryEntry?.appliedRequestedTags ?? [];
@@ -289,34 +275,30 @@ export function saveContentEntityCore(params: {
       isNew: isNewLibraryEntry,
       isUpdate,
     } as SavedContentEntity;
-    const plan = yield* attempt(() =>
-      planSaveContentProcessing({
-        payload,
-        contentType,
-        contentEntityId,
-        entity: savedEntity,
-        processingRequestId,
-        authUserId,
-        insertedNewContentEntity,
-        isPdfContent,
-        isUpdateType,
-        needsAwaitedRequiredMediaEnrichment,
-        shouldReturnExistingEntityImmediately,
-        shouldShortCircuitExistingTwitterSave,
-        shouldWaitForEnrichment,
-        deps,
-      }),
-    );
-    const { entity, tags } = yield* attempt(() =>
-      ensureRequestedSaveTags({
-        payload,
-        contentEntityId,
-        entity: savedEntity,
-        appliedRequestedTags,
-        authUserId,
-        deps,
-      }),
-    );
+    const plan = yield* planSaveContentProcessing({
+      payload,
+      contentType,
+      contentEntityId,
+      entity: savedEntity,
+      processingRequestId,
+      authUserId,
+      insertedNewContentEntity,
+      isPdfContent,
+      isUpdateType,
+      needsAwaitedRequiredMediaEnrichment,
+      shouldReturnExistingEntityImmediately,
+      shouldShortCircuitExistingTwitterSave,
+      shouldWaitForEnrichment,
+      deps,
+    });
+    const { entity, tags } = yield* ensureRequestedSaveTags({
+      payload,
+      contentEntityId,
+      entity: savedEntity,
+      appliedRequestedTags,
+      authUserId,
+      deps,
+    });
 
     yield* attempt(() =>
       contentProcessing.markContentProcessingStageCompleted({
@@ -348,19 +330,17 @@ export function saveContentEntityCore(params: {
     });
     const hasQueuedMediaTranscription =
       mediaTranscription.requestIds.length > 0;
-    const autoTagging = yield* attempt(() =>
-      startSaveContentAutoTagging({
-        contentType,
-        contentEntityId,
-        processingRequestId,
-        isPdfContent,
-        hasQueuedMediaTranscription,
-        shouldSkipAsyncProcessing: plan.shouldSkipAsyncProcessing,
-        skipEnrichmentScheduling: payload.skipEnrichmentScheduling,
-        authUserId,
-        deps,
-      }),
-    );
+    const autoTagging = yield* startSaveContentAutoTagging({
+      contentType,
+      contentEntityId,
+      processingRequestId,
+      isPdfContent,
+      hasQueuedMediaTranscription,
+      shouldSkipAsyncProcessing: plan.shouldSkipAsyncProcessing,
+      skipEnrichmentScheduling: payload.skipEnrichmentScheduling,
+      authUserId,
+      deps,
+    });
     if (hasQueuedMediaTranscription && processingRequestId) {
       yield* attempt(() =>
         contentProcessing.patchContentProcessingResult({

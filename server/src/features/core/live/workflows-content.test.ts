@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { describe, expect, test, vi } from "vitest";
 import type { ImagesStorageInterface } from "~/features/images/storage/types";
 import type { FunctionHandlerDeps } from "../handlers/types";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { createFakeBackend } from "./test-fake-backend";
 
 const contentId = "6f1f4a8e-3f55-4c0e-8f0a-2b7a5d1c9e11";
@@ -118,12 +119,14 @@ describe("content save workflow", () => {
       },
     });
 
-    await workflows.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
-      input: { contentEntityId: contentId },
-      userId: "user-1",
-      syncSearchContentUserIds: async () => {},
-      syncSocialTargets: async () => {},
-    });
+    await runBoundaryEffect(
+      workflows.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
+        input: { contentEntityId: contentId },
+        userId: "user-1",
+        syncSearchContentUserIds: async () => {},
+        syncSocialTargets: async () => {},
+      }),
+    );
 
     const chargeMicros =
       await workflows.contentBillingWorkflow.resolveLibrarySaveChargeMicros({

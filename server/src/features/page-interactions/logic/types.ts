@@ -116,19 +116,22 @@ export type FetchPublicUrlContentOperation = (params: {
   service: PageInteractionsServiceInterface;
   logger: LoggerServiceInterface;
   ignoreConfiguredPrivateHosts?: boolean;
-}) => Promise<FetchedPublicUrlContent>;
+}) => Effect.Effect<FetchedPublicUrlContent, unknown>;
 
 export type FetchPublicWebPageContentOperation = (params: {
   url: string;
   service: PageInteractionsServiceInterface;
   logger: LoggerServiceInterface;
-}) => Promise<{
-  html: string;
-  title?: string;
-  description?: string;
-  image_url?: string;
-  published_at?: number;
-}>;
+}) => Effect.Effect<
+  {
+    html: string;
+    title?: string;
+    description?: string;
+    image_url?: string;
+    published_at?: number;
+  },
+  unknown
+>;
 
 export type SaveContentOperations = {
   saveContentBatch: (params: {
@@ -284,7 +287,10 @@ export interface MemexV1WebHtmlFallbackLogicInterface {
     processingRequestId?: string;
     url: string;
     error: unknown;
-  }): Promise<{ html: string; sourceId: string; fetchError: string } | null>;
+  }): Effect.Effect<
+    { html: string; sourceId: string; fetchError: string } | null,
+    unknown
+  >;
 }
 
 export interface PatchContentEntityMetadataLogicInterface {
@@ -352,17 +358,17 @@ export interface SaveContentBatchLogicInterface {
     payload: SaveContentBatchInput,
     runtime: SaveBatchQueueRuntime,
     saveContentEntity: SaveBatchItem,
-  ): Promise<SaveContentBatchOutput>;
+  ): Effect.Effect<SaveContentBatchOutput, unknown>;
   processQueuedSaveContentBulkImportItem(
     params: SaveContentBulkImportItemRun,
-  ): Promise<SaveContentBulkImportItemResult>;
+  ): Effect.Effect<SaveContentBulkImportItemResult, unknown>;
   refreshSaveContentBulkImportParent(params: {
     operations: Pick<
       SaveBatchProcessingOperations,
       "completePipeline" | "patchResult"
     >;
     parentRequestId: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
   saveContentEntityReceipt(
     payload: SaveContentItemInput,
     runtime: {
@@ -475,7 +481,7 @@ export interface SaveTagsLogicInterface {
   resolveRequestedSaveTags(params: {
     userId: string;
     payload: Pick<SaveContentInputInternal, "tags" | "tag_ids">;
-  }): Promise<TagEntity[]>;
+  }): Effect.Effect<TagEntity[], unknown>;
 }
 
 export interface SaveUserLibraryEntryLogicInterface {
@@ -488,7 +494,7 @@ export interface SaveUserLibraryEntryLogicInterface {
       libraryId: string,
       tweet?: Record<string, unknown>,
     ) => Promise<void>;
-  }): Promise<SaveUserLibraryEntryOutput>;
+  }): Effect.Effect<SaveUserLibraryEntryOutput, unknown>;
 }
 
 export type SavedContentMediaTranscription =
