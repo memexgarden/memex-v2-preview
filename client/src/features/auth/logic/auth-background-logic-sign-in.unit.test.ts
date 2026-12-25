@@ -164,9 +164,10 @@ describe("AuthBackgroundLogic anonymous accounts", () => {
       "cache.remove",
       "event null true",
     ]);
-    // The session counts as loaded, so this does not read the profile again.
-    await expect(t.logic.hydrateCurrentUserProfile()).resolves.toBeNull();
-    expect(t.trace).toEqual([]);
+    const nextRead = t.logic.hydrateCurrentUserProfile();
+    await vi.advanceTimersByTimeAsync(7 * 250);
+    await expect(nextRead).resolves.toBeNull();
+    expect(t.trace).toContain("user.profile anon");
   });
 
   it("reuses the session, and initializes an anonymous one again", async () => {

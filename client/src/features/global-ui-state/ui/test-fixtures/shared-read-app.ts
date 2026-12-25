@@ -339,6 +339,7 @@ async function setupSharedBackground(options?: {
       "upload-user-avatar",
       "upload-user-banner",
       "sync-x-profile",
+      "claim-shared-resource-invite",
     ])
       answerOnServer(name);
   }
