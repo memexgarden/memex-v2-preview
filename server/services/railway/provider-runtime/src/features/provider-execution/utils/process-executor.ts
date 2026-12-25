@@ -149,7 +149,7 @@ class NodeRuntimeProcessHandle implements RuntimeProcessHandle {
 }
 
 export class NodeProcessExecutor implements ProcessExecutor {
-  private readonly active = new Set<RuntimeProcessHandle>();
+  private readonly active = new Map<RuntimeProcessHandle, ProcessLaunchSpec>();
   private stopping = false;
 
   constructor(private readonly inheritedEnvironment: NodeJS.ProcessEnv) {}
@@ -158,10 +158,17 @@ export class NodeProcessExecutor implements ProcessExecutor {
     return this.active.size > 0;
   }
 
-  async shutdown(): Promise<void> {
-    this.stopping = true;
-    for (const handle of this.active) handle.cancel();
-    await Promise.allSettled([...this.active].map((handle) => handle.wait()));
+  shutdown(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      this.stopping = true;
+      for (const [handle, spec] of this.active)
+        if (!spec.finishesAtShutdown) handle.cancel();
+      return Effect.forEach(
+        Array.from(this.active.keys()),
+        (handle) => Effect.ignore(attempt(() => handle.wait())),
+        { concurrency: "unbounded", discard: true },
+      );
+    });
   }
 
   start(spec: ProcessLaunchSpec): Promise<RuntimeProcessHandle> {
@@ -215,7 +222,7 @@ export class NodeProcessExecutor implements ProcessExecutor {
       detached: process.platform !== "win32",
     });
     const handle = new NodeRuntimeProcessHandle(child);
-    this.active.add(handle);
+    this.active.set(handle, spec);
     const abort = () => handle.cancel();
     spec.signal?.addEventListener("abort", abort, { once: true });
     void handle

@@ -6,7 +6,10 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 import { buildSharedReadPath } from "@app/common/features/core/utils/content/shared-link-url";
 import { isNativeTouchPresentation } from "@/features/core/utils/host-environment";
 import type { ToolPageDependencies } from "../tool-page-dependencies";
-import { openToolSession } from "../../utils/open-tool-session";
+import {
+  runInToolSession,
+  type ToolSession,
+} from "../../utils/open-tool-session";
 import { normalizeWebsiteToolUrl } from "../../utils/website-tool-url";
 
 const PDF_MIME_TYPE = "application/pdf";
@@ -159,33 +162,39 @@ export class PdfToolLandingLogic extends Logic<
     >,
   ): Effect.Effect<void, Error> {
     const { signal } = this;
-    return Effect.gen({ self: this }, function* () {
-      const { bgModules, userId } = yield* openToolSession(loadWebPlatform);
-      const { pageInteractions } = bgModules;
-      const { url } = params;
-      if (url) {
-        const { libraryEntryId } = yield* Effect.tryPromise({
-          try: () =>
-            importPdfUrl({ url, pageInteractions, expectedUserId: userId }),
+    const importInSession = Effect.fnUntraced(
+      { self: this },
+      function* ({ bgModules: { pageInteractions }, userId }: ToolSession) {
+        const { url } = params;
+        if (url) {
+          const { libraryEntryId } = yield* Effect.tryPromise({
+            try: () =>
+              importPdfUrl({ url, pageInteractions, expectedUserId: userId }),
+            catch: (error) => error,
+          });
+          yield* this.openImportedPdfEffect(() => libraryEntryId, signal);
+          return;
+        }
+
+        const { importPdfToLibrary } = yield* Effect.tryPromise({
+          try: () => import("@/features/core/utils/import-pdf-to-library"),
           catch: (error) => error,
         });
-        yield* this.openImportedPdfEffect(() => libraryEntryId, signal);
-        return;
-      }
-
-      const { importPdfToLibrary } = yield* Effect.tryPromise({
-        try: () => import("@/features/core/utils/import-pdf-to-library"),
-        catch: (error) => error,
-      });
-      const importedEntity = yield* importPdfToLibrary({
-        ...params,
-        pageInteractions,
-        expectedUserId: userId,
-      });
-      yield* this.openImportedPdfEffect(
-        () => getEntityId(importedEntity),
-        signal,
-      );
+        const importedEntity = yield* importPdfToLibrary({
+          ...params,
+          pageInteractions,
+          expectedUserId: userId,
+        });
+        yield* this.openImportedPdfEffect(
+          () => getEntityId(importedEntity),
+          signal,
+        );
+      },
+    );
+    return runInToolSession({
+      loadWebPlatform,
+      failureContext: "Failed to import a PDF in the PDF tool",
+      work: importInSession,
     }).pipe(
       Effect.mapError((error) => {
         console.error("Failed to import PDF tool file", error);

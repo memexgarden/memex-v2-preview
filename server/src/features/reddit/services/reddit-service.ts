@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { closeUnreadBody } from "../../core/utils/close-unread-body";
 import { readEffect } from "../../core/utils/read-effect";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import type { DirectRedditServiceInterface, RedditRemoteAsset } from "../types";
@@ -50,6 +51,7 @@ function requestShareUrl(
       signal,
     }),
   ).pipe(
+    Effect.tap(closeUnreadBody),
     Effect.timeoutOrElse({
       duration: REDDIT_SHARE_URL_FETCH_TIMEOUT_MS,
       orElse: () => Effect.fail(new Error("This operation was aborted")),

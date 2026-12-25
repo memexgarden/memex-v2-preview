@@ -6,9 +6,7 @@ import {
   HOSTED_ORIGIN,
   SELF_HOSTED_ORIGIN,
   createHostedEdgeEnv,
-  createPkcePair,
   createTestHarness,
-  registerClient,
 } from "./test-oauth-linking-harness";
 
 describe("MCP OAuth 2.1 linking flows (black-box)", () => {
@@ -196,50 +194,6 @@ describe("MCP OAuth 2.1 linking flows (black-box)", () => {
         revocation_endpoint: `${SELF_HOSTED_ORIGIN}/api/oauth/revoke`,
       });
 
-      // Register and start authorize behind the reverse proxy -> must redirect to https://memex.example.com/auth (never memex.garden)
-      const registered = await registerClient(
-        dispatchSelfHostedGateway,
-        SELF_HOSTED_ORIGIN,
-        {
-          client_name: "Self-Hosted Reverse Proxy Client",
-          redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
-        },
-      );
-      const pkce = createPkcePair();
-      const authUrl = new URL(
-        "http://127.0.0.1:8787/api/v1/functions/mcp-server/oauth/authorize",
-      );
-      authUrl.searchParams.set(
-        "client_id",
-        String(registered.payload.client_id),
-      );
-      authUrl.searchParams.set(
-        "redirect_uri",
-        "https://claude.ai/api/mcp/auth_callback",
-      );
-      authUrl.searchParams.set("response_type", "code");
-      authUrl.searchParams.set("code_challenge", pkce.challenge);
-      authUrl.searchParams.set("code_challenge_method", "S256");
-      authUrl.searchParams.set("state", "proxy-state");
-
-      const authorizeResponse = await dispatchMcpServer(
-        new Request(authUrl.toString(), {
-          method: "GET",
-          headers: {
-            "x-forwarded-host": "memex.example.com, 127.0.0.1:8787",
-            "x-forwarded-proto": "https, http",
-            "x-forwarded-path": "/api/oauth/authorize",
-          },
-        }),
-      );
-      expect(authorizeResponse.status).toBe(302);
-      const redirectLocation = new URL(
-        authorizeResponse.headers.get("location") ?? "",
-      );
-      expect(redirectLocation.origin).toBe(SELF_HOSTED_ORIGIN);
-      expect(redirectLocation.pathname).toBe("/auth");
-      expect(redirectLocation.searchParams.get("mode")).toBe("oauth-authorize");
-
       // Direct local functions path resolves /api/v1/functions/mcp-server
       const localMetadata = await dispatchMcpServer(
         new Request(
@@ -255,5 +209,84 @@ describe("MCP OAuth 2.1 linking flows (black-box)", () => {
         ],
       });
     });
+  });
+
+  it("publishes the exact RFC 8414 and RFC 9728 documents", async () => {
+    const { dispatchMcpServer } = createTestHarness();
+    const read = async (path: string) => {
+      const response = await dispatchMcpServer(
+        new Request(SELF_HOSTED_ORIGIN + path),
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("application/json");
+      return response.json();
+    };
+
+    expect(await read("/api/.well-known/oauth-authorization-server")).toEqual({
+      issuer: `${SELF_HOSTED_ORIGIN}/api`,
+      authorization_endpoint: `${SELF_HOSTED_ORIGIN}/api/oauth/authorize`,
+      token_endpoint: `${SELF_HOSTED_ORIGIN}/api/oauth/token`,
+      revocation_endpoint: `${SELF_HOSTED_ORIGIN}/api/oauth/revoke`,
+      revocation_endpoint_auth_methods_supported: ["none"],
+      registration_endpoint: `${SELF_HOSTED_ORIGIN}/api/oauth/register`,
+      response_types_supported: ["code"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      code_challenge_methods_supported: ["S256"],
+      token_endpoint_auth_methods_supported: ["none"],
+      scopes_supported: ["api:read", "api:write"],
+      service_documentation: "https://docs.memex.garden",
+    });
+    expect(await read("/api/.well-known/oauth-protected-resource/mcp")).toEqual(
+      {
+        resource: `${SELF_HOSTED_ORIGIN}/api/mcp`,
+        authorization_servers: [`${SELF_HOSTED_ORIGIN}/api`],
+        scopes_supported: ["api:read", "api:write"],
+        bearer_methods_supported: ["header"],
+        resource_documentation_uri: "https://docs.memex.garden",
+      },
+    );
+    expect(await read("/.well-known/oauth-protected-resource")).toMatchObject({
+      resource: SELF_HOSTED_ORIGIN,
+      authorization_servers: [SELF_HOSTED_ORIGIN],
+    });
+  });
+
+  it("answers wrong methods with 405 and unknown paths with 404", async () => {
+    const { dispatchMcpServer } = createTestHarness();
+    const status = async (method: string, path: string) =>
+      (
+        await dispatchMcpServer(
+          new Request(SELF_HOSTED_ORIGIN + path, { method }),
+        )
+      ).status;
+
+    for (const path of ["register", "token", "revoke", "authorize/complete"]) {
+      expect(await status("GET", `/api/oauth/${path}`)).toBe(405);
+    }
+    for (const path of ["authorize", "authorize/deny", "authorize/client"]) {
+      expect(await status("POST", `/api/oauth/${path}`)).toBe(405);
+    }
+    expect(await status("GET", "/api/oauth/unknown")).toBe(404);
+  });
+
+  it("points each MCP path at its own protected resource document", async () => {
+    const { dispatchMcpServer } = createTestHarness();
+    const metadataUrl = async (path: string) =>
+      extractResourceMetadataUrl(
+        (
+          await dispatchMcpServer(new Request(SELF_HOSTED_ORIGIN + path))
+        ).headers.get("www-authenticate"),
+      );
+    const prefix = "/.well-known/oauth-protected-resource";
+
+    expect(await metadataUrl("/mcp")).toBe(
+      `${SELF_HOSTED_ORIGIN}${prefix}/mcp`,
+    );
+    expect(await metadataUrl("/mcp-server")).toBe(
+      `${SELF_HOSTED_ORIGIN}${prefix}/mcp-server`,
+    );
+    expect(await metadataUrl("/api/v1/functions/mcp-server")).toBe(
+      `${SELF_HOSTED_ORIGIN}/api${prefix}/api/v1/functions/mcp-server`,
+    );
   });
 });

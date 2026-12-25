@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import {
   holdCloudCalls,
@@ -80,3 +80,11 @@ it.each(["answer", "failure"])(
     expect(capturedErrors).toEqual([]);
   },
 );
+
+it("stops the request for the note when the page closes", async () => {
+  const { logic, loading, read } = await setupNotePage();
+  expect(read.signal?.aborted).toBe(false);
+  await logic.cleanup();
+  await loading;
+  await vi.waitFor(() => expect(read.signal?.aborted).toBe(true));
+});

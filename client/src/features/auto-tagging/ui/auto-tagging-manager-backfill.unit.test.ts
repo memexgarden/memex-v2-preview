@@ -5,6 +5,7 @@ import {
   preference,
   reportedContexts,
   setupManager,
+  ruleWrite,
 } from "./test-auto-tagging-manager-logic";
 
 const RECT = {} as DOMRect;
@@ -165,7 +166,11 @@ describe("AutoTaggingManagerLogic full library backfill", () => {
     logic.editRule("r1");
     logic.setRulesExpression(group({ type: "ai", prompt: "birds" }));
     logic.applyToFullLibrary();
-    backend.autoTagging.updateRule.mockRejectedValue(new Error("offline"));
+    backend.autoTagging.updateRule.mockReturnValue(
+      ruleWrite(async () => {
+        throw new Error("offline");
+      }),
+    );
     logic.confirmAiBackfill();
     await vi.waitFor(() =>
       expect(logic.state).toMatchObject({
@@ -200,7 +205,9 @@ describe("AutoTaggingManagerLogic full library backfill", () => {
   it("starts the backfill and reports its failure also after cleanup", async () => {
     const { logic, backend } = await setupManager();
     const save = Promise.withResolvers<undefined>();
-    backend.autoTagging.updateRule.mockReturnValue(save.promise);
+    backend.autoTagging.updateRule.mockReturnValue(
+      ruleWrite(() => save.promise),
+    );
     backend.pageInteractions.enqueueAutoTaggingBackfill.mockRejectedValue(
       new Error("offline"),
     );

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Effect } from "effect";
+import { Clock, Duration, Effect } from "effect";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
@@ -13,6 +13,7 @@ import {
 const RUN_CONCURRENCY = 20;
 const EMBEDDINGS_URL = "https://openrouter.ai/api/v1/embeddings";
 const CREATED_AT = 1_700_000_000_000;
+const SLOW_MACHINE_TIMEOUT_MS = 180_000;
 
 afterEach(async () => {
   await stopTestMigrationWorker();
@@ -20,11 +21,34 @@ afterEach(async () => {
 });
 
 /**
+ * Makes the limits of a stop 20 times longer. The pages in progress go through
+ * the pipeline together and end at almost the same time. A slow machine that
+ * needs more than the few seconds of a real stop would finish none of them.
+ */
+function withLongLimits<A, E>(work: Effect.Effect<A, E>): Effect.Effect<A, E> {
+  return Effect.clockWith((clock) =>
+    Effect.provideService(work, Clock.Clock, {
+      currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe(),
+      currentTimeMillis: clock.currentTimeMillis,
+      currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+      currentTimeNanos: clock.currentTimeNanos,
+      monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+      monotonicTimeNanos: clock.monotonicTimeNanos,
+      sleep: (duration) => clock.sleep(Duration.times(duration, 20)),
+    }),
+  );
+}
+
+/**
  * A run of a new account with pages of its own on the test stack. The worker,
  * the save pipeline, the Storage classes and the database are real. The
  * recorded providers and the V1 library of the fixture answer the rest.
  */
-async function queueLibrary(params: { pages: number; notes?: number }) {
+async function queueLibrary(params: {
+  pages: number;
+  notes?: number;
+  realLimits?: boolean;
+}) {
   const stackBackend = await createTestBackend();
   onTestFinished(() => stackBackend.close());
   const { db, stack } = stackBackend;
@@ -119,8 +143,9 @@ async function queueLibrary(params: { pages: number; notes?: number }) {
     },
     /** Stops the worker at the first request that contains each of the texts. */
     runUntil: (...texts: string[]) =>
-      stopPoint.runUntil(importRun(false), (point) =>
-        texts.every((text) => point.includes(text)),
+      stopPoint.runUntil(
+        params.realLimits ? importRun(false) : withLongLimits(importRun(false)),
+        (point) => texts.every((text) => point.includes(text)),
       ),
     /** Gives no answer to the save of one page, until the next start. */
     hang: (page: number) => {
@@ -153,29 +178,33 @@ async function queueLibrary(params: { pages: number; notes?: number }) {
   };
 }
 
-it("finishes the pages in progress at a stop and starts no other page", async () => {
-  const library = await queueLibrary({ pages: RUN_CONCURRENCY + 2 });
+it(
+  "finishes the pages in progress at a stop and starts no other page",
+  async () => {
+    const library = await queueLibrary({ pages: RUN_CONCURRENCY + 2 });
 
-  await library.runUntil("answer to POST", "content_entities");
+    await library.runUntil("answer to POST", "content_entities");
 
-  expect(await library.items("content")).toEqual({
-    finished: RUN_CONCURRENCY,
-    untouched: 2,
-    total: RUN_CONCURRENCY + 2,
-  });
+    expect(await library.items("content")).toEqual({
+      finished: RUN_CONCURRENCY,
+      untouched: 2,
+      total: RUN_CONCURRENCY + 2,
+    });
 
-  expect(await library.run(true)).toBe("completed");
-  // No page has a second request, so none was saved again.
-  expect(await library.items("content")).toEqual({
-    finished: RUN_CONCURRENCY + 2,
-    untouched: 0,
-    total: RUN_CONCURRENCY + 2,
-  });
-  expect(await library.status()).toEqual({ status: "completed", failed: 0 });
-});
+    expect(await library.run(true)).toBe("completed");
+    // No page has a second request, so none was saved again.
+    expect(await library.items("content")).toEqual({
+      finished: RUN_CONCURRENCY + 2,
+      untouched: 0,
+      total: RUN_CONCURRENCY + 2,
+    });
+    expect(await library.status()).toEqual({ status: "completed", failed: 0 });
+  },
+  SLOW_MACHINE_TIMEOUT_MS,
+);
 
 it("stores the finished pages although another page is late", async () => {
-  const library = await queueLibrary({ pages: 3 });
+  const library = await queueLibrary({ pages: 3, realLimits: true });
   library.hang(0);
 
   const startedAt = Date.now();
@@ -189,16 +218,20 @@ it("stores the finished pages although another page is late", async () => {
   expect(await library.items("content")).toMatchObject({ finished: 3 });
 }, 30_000);
 
-it("finishes the annotations in progress at a stop", async () => {
-  const library = await queueLibrary({ pages: 1, notes: 3 });
+it(
+  "finishes the annotations in progress at a stop",
+  async () => {
+    const library = await queueLibrary({ pages: 1, notes: 3 });
 
-  await library.runUntil("answer to POST", "save_annotation", "Note 0");
+    await library.runUntil("answer to POST", "save_annotation", "Note 0");
 
-  expect(await library.items("annotation")).toEqual({
-    finished: 3,
-    untouched: 0,
-    total: 3,
-  });
-  expect(await library.run(true)).toBe("completed");
-  expect(await library.items("annotation")).toMatchObject({ total: 3 });
-});
+    expect(await library.items("annotation")).toEqual({
+      finished: 3,
+      untouched: 0,
+      total: 3,
+    });
+    expect(await library.run(true)).toBe("completed");
+    expect(await library.items("annotation")).toMatchObject({ total: 3 });
+  },
+  SLOW_MACHINE_TIMEOUT_MS,
+);

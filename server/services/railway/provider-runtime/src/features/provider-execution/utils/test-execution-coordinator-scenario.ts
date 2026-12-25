@@ -317,16 +317,16 @@ export function setupCoordinator(
   };
   const leaseController = new AbortController();
   const credentials = {
-    acquire: async (params: {
-      prepare?: (path: string) => Promise<void>;
+    acquire: Effect.fnUntraced(function* (params: {
+      prepare?: (path: string) => Effect.Effect<unknown, unknown>;
       forValidation?: boolean;
-    }) => {
+    }) {
       log.push(
         `credential.acquire${params.forValidation ? " to validate" : ""}`,
       );
-      await params.prepare?.("/homes/subscription");
-      const record = (name: string) => async () =>
-        void log.push(`credential.${name}`);
+      if (params.prepare) yield* params.prepare("/homes/subscription");
+      const record = (name: string) =>
+        Effect.sync(() => void log.push(`credential.${name}`));
       return {
         ...credential,
         path: "/homes/subscription",
@@ -334,12 +334,12 @@ export function setupCoordinator(
         flush: record("flush"),
         confirmValidation: record("confirmValidation"),
         requireReauthentication: record("requireReauthentication"),
-        close: async () => {
+        close: attempt(async () => {
           log.push("credential.close");
           await options.closeCredential?.();
-        },
+        }),
       };
-    },
+    }),
     shutdown: () => void log.push("credential.shutdown"),
   } as unknown as CoordinatorParameters[7];
 

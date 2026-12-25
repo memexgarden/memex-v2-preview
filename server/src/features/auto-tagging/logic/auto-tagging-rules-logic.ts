@@ -28,7 +28,7 @@ export class AutoTaggingRulesLogic extends Logic<
         pageInteractions.getAutoTaggingRules({ user_id: userId }),
       );
       const managedRuleIds = views
-        ? yield* readEffect(() => views.listAiFilterRuleIds(userId))
+        ? yield* views.listAiFilterRuleIds(userId)
         : new Set<string>();
       return { rules: rules.filter((rule) => !managedRuleIds.has(rule.id)) };
     });

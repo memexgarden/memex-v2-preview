@@ -75,9 +75,11 @@ it("keeps the old chunk of a highlight until the new one is stored", async () =>
   const stored = await persist(firstPage, OLD_TEXT);
   const { searchChunkId } = stored!;
   const { search, searchQdrant } = createDeps().storage;
-  await searchQdrant!.updateDenseVectors([
-    { id: searchChunkId, dense: testVector(1) },
-  ]);
+  await runBoundaryEffect(
+    searchQdrant!.updateDenseVectors([
+      { id: searchChunkId, dense: testVector(1) },
+    ]),
+  );
   const embedded = await search.writeMissingSearchChunkEmbedding({
     searchChunkId,
     contentEntityId: firstPage,

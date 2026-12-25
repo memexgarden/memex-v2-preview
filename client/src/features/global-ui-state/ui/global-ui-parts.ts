@@ -99,8 +99,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.publicProfiles.cachePublicUserProfiles(...args),
     checkExtensionValidity: (...args) =>
       parts.tabGuards.checkExtensionValidity(...args),
-    clearAnnotationsConfirmedByOwnReferences: (...args) =>
-      parts.contentCache.clearAnnotationsConfirmedByOwnReferences(...args),
+    confirmReadAnnotations: (...args) =>
+      parts.contentCache.confirmReadAnnotations(...args),
     collectReferencedSelectorsFromReferenceIds: (...args) =>
       parts.noteReferences.collectReferencedSelectorsFromReferenceIds(...args),
     confirmAnnotationRead: (...args) =>
@@ -159,6 +159,10 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.boot.loadLibraryResourcesIntoGlobalCache(...args),
     loadNotesForContentId: (...args) =>
       parts.notesLoad.loadNotesForContentId(...args),
+    loadUnsavedAnnotationSavesFromLocalStorage: (...args) =>
+      parts.annotationSaveQueue.loadUnsavedAnnotationSavesFromLocalStorage(
+        ...args,
+      ),
     loadPersistedUIState: (...args) =>
       parts.preferences.loadPersistedUIState(...args),
     markDeferredLibraryResourcesPending: (...args) =>

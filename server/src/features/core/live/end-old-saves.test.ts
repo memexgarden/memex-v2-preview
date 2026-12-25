@@ -1,0 +1,352 @@
+/** Saves that are older than the recovery window, on the real database. */
+import { Effect } from "effect";
+import { expect, onTestFinished, test } from "vitest";
+import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
+import { ContentProcessingStorage } from "../../content-processing/storage/content-processing-storage";
+import { createTestBackend } from "../tests/api";
+import { hoursAgo, setUpOldRequests } from "../tests/test-old-requests";
+import { createContentProcessingRecoveryLogic } from "./create-content-processing-recovery";
+
+const message =
+  "This save stopped before it finished. Save the item again to retry.";
+const SOURCES_OF_OTHERS = [
+  ["media-transcription", {}],
+  ["auto-tagging-backfill", {}],
+  ["save-content-bulk-import", {}],
+  ["save-content-bulk-import-item", {}],
+  ["memex-v1-page", {}],
+] as const;
+
+async function setUp() {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const requests = await setUpOldRequests(backend);
+  const { deps, own } = requests;
+
+  class OwnRequestsStorage extends ContentProcessingStorage {
+    override listOldRequests(
+      params: Parameters<ContentProcessingStorage["listOldRequests"]>[0],
+    ) {
+      return super
+        .listOldRequests(params)
+        .pipe(Effect.map((ids) => own(ids, (id) => id)));
+    }
+    override listInterruptedRequests(
+      params: Parameters<
+        ContentProcessingStorage["listInterruptedRequests"]
+      >[0],
+    ) {
+      return super
+        .listInterruptedRequests(params)
+        .pipe(Effect.map((rows) => own(rows, ({ id }) => id)));
+    }
+  }
+  const { search } = deps.storage;
+  const storage = {
+    ...deps.storage,
+    contentProcessing: new OwnRequestsStorage({ db: deps.db }),
+    // The test has no chunks, and those of other tests are not its own.
+    search: Object.assign(Object.create(search) as typeof search, {
+      listEntitiesWithPendingSearchChunkEmbeddings: async () => [],
+    }),
+  };
+  return {
+    backend,
+    ...requests,
+    storage,
+    recover: () =>
+      Effect.runPromise(
+        createContentProcessingRecoveryLogic({
+          ...deps,
+          storage,
+          isServiceRequest: true,
+        }).recover(),
+      ),
+    async listFailureNotes() {
+      const { rows } = await backend.db.query(
+        "select failure_message from public.user_failed_url_inbox where user_id = $1",
+        [requests.user.id],
+      );
+      return rows;
+    },
+    async addEntity(type: string) {
+      const { rows } = await backend.db.query<{ id: string }>(
+        `insert into public.content_entities (type, user_id, metadata)
+         values ($1, $2, '{"title": "Sourdough", "url": "https://en.wikipedia.org/wiki/Sourdough"}')
+         returning id`,
+        [type, requests.user.id],
+      );
+      return rows[0]!.id;
+    },
+  };
+}
+
+test("an old save ends as failed and shows among the failed links", async () => {
+  const { addRequest, backend, read, recover, user } = await setUp();
+  const id = await addRequest({ updated_at: hoursAgo(25) });
+
+  expect(await recover()).toMatchObject({
+    endedRequestCount: 1,
+    resumedRequestCount: 0,
+  });
+
+  expect(await read(id)).toMatchObject({
+    overall_status: "failed",
+    current_stage: "fetch",
+    fetch_status: "failed",
+    fetch_error: message,
+    last_error_stage: "fetch",
+    last_error_message: message,
+  });
+  expect(
+    await new PageInteractionsStorage({
+      storage: backend.serviceClient,
+    }).listFailedUrlInboxEntries(user.id),
+  ).toMatchObject([{ id, failure_message: message }]);
+});
+
+test("an old save that stopped after its fetch fails its open stage", async () => {
+  const { addEntity, addRequest, listFailureNotes, read, recover } =
+    await setUp();
+  const id = await addRequest({
+    updated_at: hoursAgo(25),
+    content_entity_id: await addEntity("web"),
+    content_type: "web",
+    current_stage: "indexing",
+    fetch_status: "completed",
+    enrichment_status: "completed",
+    indexing_status: "running",
+  });
+
+  await recover();
+
+  expect(await read(id)).toMatchObject({
+    overall_status: "failed",
+    fetch_status: "completed",
+    indexing_status: "failed",
+    indexing_error: message,
+  });
+  expect(await listFailureNotes()).toEqual([{ failure_message: message }]);
+});
+
+const page = (type: string) => ({
+  data: {
+    type,
+    url: 'https://en.wikipedia.org/wiki/Sourdough_(bread)?search="rye, 80%"',
+  },
+});
+const readBy = (type: string, status = "completed") => ({
+  original_payload: page(type),
+  overall_status: status,
+  fetch_status: status,
+});
+const oldPage = {
+  created_at: hoursAgo(26),
+  updated_at: hoursAgo(25),
+  original_payload: page("web"),
+};
+
+async function listFailedLinks({
+  backend,
+  user,
+}: Pick<Awaited<ReturnType<typeof setUp>>, "backend" | "user">) {
+  const entries = await new PageInteractionsStorage({
+    storage: backend.serviceClient,
+  }).listFailedUrlInboxEntries(user.id);
+  return entries.map(({ id }) => id);
+}
+
+test.each(["completed", "running"])(
+  "an old save does not show as failed next to a newer %s one",
+  async (status) => {
+    const setup = await setUp();
+    const { addRequest, listFailureNotes, otherProcess, read, recover } = setup;
+    const old = await addRequest(oldPage);
+    const newer = await addRequest(readBy("web", status));
+    const before = await read(newer);
+
+    // A save that runs has a live process.
+    await Effect.runPromise(
+      otherProcess.hold(`content-processing:${newer}`, Effect.promise(recover)),
+    );
+
+    expect(await read(old)).toMatchObject({
+      overall_status: "failed",
+      fetch_status: "skipped",
+      last_error_message: "A newer save replaced this one.",
+    });
+    expect(await read(newer)).toEqual(before);
+    expect(await listFailedLinks(setup)).toEqual([]);
+    expect(await listFailureNotes()).toEqual([]);
+  },
+);
+
+test("a newer save of the same stored content also counts", async () => {
+  const { addEntity, addRequest, listFailureNotes, read, recover } =
+    await setUp();
+  const stored = {
+    content_entity_id: await addEntity("web"),
+    content_type: "web",
+    fetch_status: "completed",
+    enrichment_status: "completed",
+    indexing_status: "completed",
+  };
+  const old = await addRequest({
+    ...oldPage,
+    ...stored,
+    current_stage: "auto_tagging",
+    auto_tagging_status: "running",
+  });
+  const newer = await addRequest({ ...stored, overall_status: "completed" });
+  const before = await read(newer);
+
+  await recover();
+
+  expect(await read(old)).toMatchObject({
+    overall_status: "failed",
+    auto_tagging_status: "skipped",
+  });
+  expect(await read(newer)).toEqual(before);
+  expect(await listFailureNotes()).toEqual([]);
+});
+
+test("an old save shows as failed when nothing newer stored its page", async () => {
+  const setup = await setUp();
+  const { addRequest, backend, recover } = setup;
+  const other = await backend.createUser();
+  const old = await addRequest(oldPage);
+  await addRequest({ ...readBy("web"), created_at: hoursAgo(27) });
+  await addRequest({ ...readBy("web"), user_id: other.id });
+  await addRequest({ ...readBy("web"), source: "auto-tagging-backfill" });
+  await addRequest(readBy("selector"));
+  await addRequest(readBy("web", "failed"));
+
+  await recover();
+
+  expect(await listFailedLinks(setup)).toEqual([old]);
+});
+
+test("an old save that another process works on stays as it is", async () => {
+  const { addRequest, otherProcess, read, recover } = await setUp();
+  const id = await addRequest({ updated_at: hoursAgo(25) });
+  const free = await addRequest({ updated_at: hoursAgo(25) });
+  const before = await read(id);
+
+  await Effect.runPromise(
+    otherProcess.hold(`content-processing:${id}`, Effect.promise(recover)),
+  );
+
+  expect(await read(id)).toEqual(before);
+  expect(await read(free)).toMatchObject({ overall_status: "failed" });
+});
+
+test("a save that changes while the recovery reads it stays as it is", async () => {
+  const { addRequest, backend, onRequest, read, recover } = await setUp();
+  const id = await addRequest({ updated_at: hoursAgo(25) });
+  let isWritten = false;
+  onRequest(async (request) => {
+    if (!request.startsWith("PATCH") || !request.includes(id)) return;
+    isWritten = true;
+    await backend.db.query(
+      "update public.content_processing_requests set fetch_attempts = 2 where id = $1",
+      [id],
+    );
+  });
+
+  await recover();
+
+  expect(isWritten).toBe(true);
+  expect(await read(id)).toMatchObject({
+    overall_status: "running",
+    fetch_status: "running",
+    fetch_attempts: 2,
+  });
+});
+
+test("work that another recovery owns stays as it is", async () => {
+  const { addEntity, addRequest, backend, read, recover, user } = await setUp();
+  const ids = await Promise.all(
+    SOURCES_OF_OTHERS.map(([source]) =>
+      addRequest({ source, updated_at: hoursAgo(25) }),
+    ),
+  );
+  const pdfId = await addEntity("pdf");
+  await backend.db.query(
+    `insert into public.pdf_ingestion_jobs
+       (content_entity_id, user_id, status, model, transcription_prompt, source_storage_path)
+     values ($1, $2, 'running', 'model', 'prompt', 'path')`,
+    [pdfId, user.id],
+  );
+  const pdf = await addRequest({
+    updated_at: hoursAgo(25),
+    content_entity_id: pdfId,
+    content_type: "pdf",
+    current_stage: "auto_tagging",
+    fetch_status: "completed",
+    enrichment_status: "skipped",
+    indexing_status: "skipped",
+  });
+  const free = await addRequest({ updated_at: hoursAgo(25) });
+  const before = await Promise.all([...ids, pdf].map(read));
+
+  await recover();
+
+  expect(await Promise.all([...ids, pdf].map(read))).toEqual(before);
+  expect(await read(free)).toMatchObject({ overall_status: "failed" });
+
+  // Without its PDF job, nothing else ends the save.
+  await backend.db.query(
+    "update public.pdf_ingestion_jobs set status = 'completed' where content_entity_id = $1",
+    [pdfId],
+  );
+  await recover();
+  expect(await read(pdf)).toMatchObject({ overall_status: "failed" });
+});
+
+test("a save that cannot be ended does not stop the others", async () => {
+  const { addRequest, onRequest, read, recover, reported } = await setUp();
+  const broken = await addRequest({ updated_at: hoursAgo(26) });
+  const next = await addRequest({ updated_at: hoursAgo(25) });
+  onRequest(async (request) => {
+    if (request.startsWith("PATCH") && request.includes(broken))
+      throw new TypeError("fetch failed");
+  });
+
+  expect(await recover()).toMatchObject({ endedRequestCount: 1 });
+
+  expect(await read(broken)).toMatchObject({ overall_status: "running" });
+  expect(await read(next)).toMatchObject({ overall_status: "failed" });
+  expect(reported).toEqual([expect.stringContaining("fetch failed")]);
+});
+
+test("a start takes a limited number of old saves, the oldest first", async () => {
+  const { addRequest, deps } = await setUp();
+  await addRequest({ updated_at: "1990-01-02T00:00:00Z" });
+  const oldest = await addRequest({ updated_at: "1990-01-01T00:00:00Z" });
+
+  await expect(
+    Effect.runPromise(
+      new ContentProcessingStorage({ db: deps.db }).listOldRequests({
+        updatedBefore: hoursAgo(24),
+        excludedSources: ["none"],
+        limit: 1,
+      }),
+    ),
+  ).resolves.toEqual([oldest]);
+});
+
+test("only a save that changed in the last 24 hours is resumed", async () => {
+  const { addRequest, storage } = await setUp();
+  const running = { overall_status: "running", fetch_status: "running" };
+  await addRequest({ ...running, updated_at: hoursAgo(24.1) });
+  const recent = await addRequest({ ...running, updated_at: hoursAgo(23.9) });
+
+  const rows = await Effect.runPromise(
+    storage.contentProcessing.listInterruptedRequests({
+      updatedSince: hoursAgo(24),
+      excludedSources: [],
+    }),
+  );
+
+  expect(rows.map(({ id }) => id)).toEqual([recent]);
+});

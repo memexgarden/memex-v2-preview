@@ -270,14 +270,13 @@ describe("AiRuntimeStorage sessions", () => {
     await runRuntimeEffect(
       storage.releaseSessionLease({
         sessionId: "session-1",
-        executionId: "execution-1",
         leaseToken: "lease-1",
       }),
     );
     expect(requests).toMatchInlineSnapshot(`
       [
         "POST rpc/commit_ai_runtime_session_checkpoint",
-        "PATCH ai_runtime_sessions?id=eq.session-1&lease_execution_id=eq.execution-1&lease_token=eq.lease-1",
+        "PATCH ai_runtime_sessions?id=eq.session-1&lease_token=eq.lease-1",
       ]
     `);
     expect(bodies).toMatchInlineSnapshot(`

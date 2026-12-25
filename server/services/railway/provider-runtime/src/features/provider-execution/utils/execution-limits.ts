@@ -12,6 +12,12 @@ export const STOPPABLE_STATUSES: AiExecution["status"][] = [
   "checkpointing",
 ];
 
+export const EXECUTION_CANCELLED = {
+  code: "cancelled",
+  message: "Execution cancelled",
+  retryable: false,
+} satisfies AiExecution["error"];
+
 /**
  * Provider CLIs run as this server's own user. One that can still run commands
  * or read files here could read this server's secrets.

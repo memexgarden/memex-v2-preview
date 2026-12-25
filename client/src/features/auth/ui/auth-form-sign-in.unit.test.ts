@@ -203,6 +203,53 @@ describe("auth form email sign-in", () => {
     expect(form.authService.authWithEmailAndPassword).toHaveBeenCalledOnce();
   });
 
+  it("does not close a window whose form closed during the sign-in", async () => {
+    const signedIn = deferred<never>();
+    const form = createAuthFormLogic();
+    form.authService.authWithEmailAndPassword.mockReturnValueOnce(
+      signedIn.promise,
+    );
+    form.logic.setMode("login");
+    fillIn(form);
+    const submitting = form.logic.submitEmailPassword();
+
+    await form.logic.cleanup();
+    signedIn.resolve(undefined as never);
+    await submitting;
+
+    expect(form.onSuccess).toHaveBeenCalledOnce();
+    expect(closeWindow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      request: "sendPasswordResetEmail" as const,
+      mode: "forgot-password" as const,
+      report: "Failed to send the password reset email",
+    },
+    {
+      request: "updatePassword" as const,
+      mode: "recovery" as const,
+      report: "Failed to save the new password",
+    },
+  ])(
+    "shows and reports a failed $request",
+    async ({ request, mode, report }) => {
+      const form = createAuthFormLogic();
+      const error = new Error("Offline");
+      form.authService[request].mockRejectedValueOnce(error);
+      form.logic.setMode(mode);
+      fillIn(form);
+
+      await form.logic[request]();
+
+      expect(form.logic.state.error).toBe("Offline");
+      expect(form.logger.error).toHaveBeenCalledExactlyOnceWith(report, {
+        error,
+      });
+    },
+  );
+
   it("sends the reset email from the forgot-password form", async () => {
     const form = createAuthFormLogic();
     form.logic.setMode("forgot-password");

@@ -367,19 +367,25 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
       }>
     >
   >;
-  getPdfDocumentData(params: {
-    contentId: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  }): Promise<{
+  getPdfDocumentData(
+    params: {
+      contentId: string;
+      publicToken?: string;
+      sharedResourceId?: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<{
     entity: ContentEntity | null;
     pages: PdfDocumentPage[];
   }>;
-  getPdfViewerSourceUrl(params: {
-    contentId: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  }): Promise<{ sourceUrl: string | null }>;
+  getPdfViewerSourceUrl(
+    params: {
+      contentId: string;
+      publicToken?: string;
+      sharedResourceId?: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<{ sourceUrl: string | null }>;
   fetchPdfBytesByUrl(params: { url: string }): Promise<{
     pdfBase64: string;
     sourceUrl: string;

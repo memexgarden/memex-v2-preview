@@ -1,6 +1,10 @@
 import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { normalizeBannerMimeType } from "../utils/user-image-mime-type";
 import type { UsersServiceInterface, UsersRemoteImage } from "./types";
+
+/** The setup of an X profile waits for its images, one after the other. */
+const IMAGE_TIMEOUT_MS = 10_000;
 
 const attempt = <A>(
   run: (signal: AbortSignal) => Promise<A>,
@@ -44,7 +48,9 @@ export class UsersService implements UsersServiceInterface {
     profileImageUrl: string,
   ): Effect.Effect<UsersRemoteImage, unknown> {
     return attempt(async (signal) => {
-      const response = await this.deps.fetch(profileImageUrl, { signal });
+      const response = await this.deps.fetch(profileImageUrl, {
+        signal: combineSignals(signal, AbortSignal.timeout(IMAGE_TIMEOUT_MS)),
+      });
       if (!response.ok) {
         throw new Error(`Failed to fetch X avatar image: ${response.status}`);
       }
@@ -66,7 +72,7 @@ export class UsersService implements UsersServiceInterface {
         headers: {
           Accept: "image/avif,image/webp,image/*,*/*;q=0.8",
         },
-        signal,
+        signal: combineSignals(signal, AbortSignal.timeout(IMAGE_TIMEOUT_MS)),
       });
       if (!response.ok) {
         throw new Error(`Failed to fetch X banner image: ${response.status}`);

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
 import type { MediaTranscription } from "@app/common/features/media-transcription/types";
 import instagramTranscriptJson from "../../../../../server/database/seed/object-storage/content-bodies/f7b5c5e9-9a24-576b-93b2-644bfb92af65/transcript/b28fd7bc460a05af2cb4aa7b4c4780dc0e04908e2336063439abb387c45d8bea.json";
@@ -9,8 +8,6 @@ import youtubeTranscriptJson from "../../../../../server/database/seed/object-st
 import {
   completeEnsure,
   createVideo,
-  expectAbort,
-  nextLookup,
   setupHarness,
   setupSidebar,
 } from "./test-media-transcription-harness";
@@ -76,96 +73,43 @@ const YOUTUBE_VIDEO = seededTranscript(
   "https://i.ytimg.com/vi_webp/m_Pj7-q_P_Y/maxresdefault.webp",
 );
 
-describe("mediaTranscription.findExistingTranscription cancellation", () => {
-  it("aborts an obsolete lookup and skips ensureContentEntity on switch", async () => {
-    const h = setupHarness();
-    const mt = h.bgModules.mediaTranscription;
-    const latest = new LatestRequest(new AbortController().signal);
-
-    const superseded = mt.findExistingTranscription(
-      INSTAGRAM_REEL.identifiers,
-      { signal: latest.start() },
-    );
-    const first = await nextLookup(h.postgrest);
-
-    const replacement = mt.findExistingTranscription(
-      YOUTUBE_VIDEO.identifiers,
-      { signal: latest.start() },
-    );
-    expect(first.signal?.aborted).toBe(true);
-    await expectAbort(superseded);
-    expect(h.bgErrors).toEqual([]);
-
-    const second = await nextLookup(h.postgrest);
-    second.respondJson([{ data: YOUTUBE_VIDEO }]);
-
-    await completeEnsure(h.postgrest, YOUTUBE_VIDEO.id);
-
-    await expect(replacement).resolves.toEqual(YOUTUBE_VIDEO);
-    expect(h.savedIds).toEqual([YOUTUBE_VIDEO.id]);
-    expect(h.postgrest.requests).toHaveLength(4);
-    expect(h.bgErrors).toEqual([]);
-  });
-
-  it("finishes an ongoing ensureContentEntity entitlement read and save after abort", async () => {
-    const h = setupHarness();
-    const controller = new AbortController();
-
-    const lookupPromise =
-      h.bgModules.mediaTranscription.findExistingTranscription(
-        INSTAGRAM_REEL.identifiers,
-        { signal: controller.signal },
-      );
-    const lookup = await nextLookup(h.postgrest);
-    lookup.respondJson([{ data: INSTAGRAM_REEL }]);
-
-    // Abort after ensureContentEntity starts: deductUsageBalance reads entitlement (no debit write) and save finishes.
-    await completeEnsure(h.postgrest, INSTAGRAM_REEL.id, {
-      beforeRespond: () => controller.abort(),
-    });
-
-    await expect(lookupPromise).resolves.toEqual(INSTAGRAM_REEL);
-    expect(h.savedIds).toEqual([INSTAGRAM_REEL.id]);
-    expect(h.postgrest.requests).toHaveLength(3);
-    expect(h.bgErrors).toEqual([]);
-  });
-});
-
 describe("VideoTranscriptSidebarLogic transcript switching cancellation", () => {
-  it("cancels superseded lookups on element switch and same-element identifier change", async () => {
+  it("submits only the last video on element switch and same-element identifier change", async () => {
     const videoB = createVideo(INSTAGRAM_REEL);
     const h = setupSidebar(YOUTUBE_VIDEO);
+    const preparations: PromiseWithResolvers<string | null>[] = [];
+    vi.spyOn(h.audioExtraction, "getServerTranscriptionUrl").mockImplementation(
+      () => {
+        const preparation = Promise.withResolvers<string | null>();
+        preparations.push(preparation);
+        return Effect.promise(() => preparation.promise);
+      },
+    );
+    const calls: unknown[] = [];
+    h.cloudFunctions.setMockResponse(
+      "transcribe-media",
+      async (payload?: Record<string, unknown>) => {
+        calls.push(payload?.identifiers);
+        return YOUTUBE_VIDEO;
+      },
+    );
     await h.logic.initialize();
-
-    const first = await nextLookup(h.postgrest);
-
     h.logic.receiveInputs(h.toInputs(INSTAGRAM_REEL, videoB));
-    expect(first.signal?.aborted).toBe(true);
-
-    const second = await nextLookup(h.postgrest);
-
-    // Same video element with updated identifiers cancels the in-flight lookup.
+    // The same video element gets other identifiers.
     h.logic.receiveInputs(h.toInputs(YOUTUBE_VIDEO, videoB));
-    expect(second.signal?.aborted).toBe(true);
+    await vi.waitFor(() => expect(preparations).toHaveLength(3));
 
-    const third = await nextLookup(h.postgrest);
-    const loaded = new Promise<void>((resolve) => {
-      const off = h.logic.subscribe(() => {
-        if (h.logic.state.loadState === "success") {
-          off();
-          resolve();
-        }
-      });
-    });
-    third.respondJson([{ data: YOUTUBE_VIDEO }]);
-
+    for (const { resolve } of preparations) {
+      resolve(YOUTUBE_VIDEO.metadata.current_src);
+    }
     await completeEnsure(h.postgrest, YOUTUBE_VIDEO.id);
-    await loaded;
+    await vi.waitFor(() => expect(h.logic.state.loadState).toBe("success"));
 
+    expect(calls).toEqual([YOUTUBE_VIDEO.identifiers]);
     expect(h.logic.state.transcript).toEqual(YOUTUBE_VIDEO.transcript);
     expect(h.logic.state.loadError).toBeNull();
     expect(h.savedIds).toEqual([YOUTUBE_VIDEO.id]);
-    expect(h.postgrest.requests).toHaveLength(5);
+    expect(h.postgrest.requests).toHaveLength(1);
     expect(h.bgErrors).toEqual([]);
     expect(h.uiErrors).toEqual([]);
   });
@@ -182,12 +126,19 @@ describe("VideoTranscriptSidebarLogic transcript switching cancellation", () => 
     onTestFinished(() => {
       read.mockRestore();
     });
+    const submitted = Promise.withResolvers<unknown>();
+    h.cloudFunctions.setMockResponse(
+      "transcribe-media",
+      (payload?: Record<string, unknown>) => {
+        submitted.resolve(payload?.identifiers);
+        return new Promise(() => undefined);
+      },
+    );
     await h.logic.initialize();
-    (await nextLookup(h.postgrest)).respondJson([]);
     const reader = await reading.promise;
     const abort = vi.spyOn(reader, "abort");
     h.logic.receiveInputs(h.toInputs(YOUTUBE_VIDEO));
-    await nextLookup(h.postgrest);
+    expect(await submitted.promise).toEqual(YOUTUBE_VIDEO.identifiers);
     expect(abort).toHaveBeenCalledOnce();
     expect(h.savedIds).toEqual([]);
     expect(h.uiErrors).toEqual([]);
@@ -225,24 +176,18 @@ describe("VideoTranscriptSidebarLogic transcript switching cancellation", () => 
 
     await h.logic.initialize();
 
-    const lookupA = await nextLookup(h.postgrest);
-    lookupA.respondJson([]);
     await startedA.promise;
 
     h.logic.receiveInputs(h.toInputs(YOUTUBE_VIDEO));
     deferredA.resolve(INSTAGRAM_REEL.metadata.current_src);
 
-    const lookupB = await nextLookup(h.postgrest);
-    lookupB.respondJson([]);
     await submitted.promise;
     expect(calls).toEqual([YOUTUBE_VIDEO.identifiers]);
 
     await h.logic.cleanup();
     deferredB.resolve(YOUTUBE_VIDEO);
 
-    await completeEnsure(h.postgrest, YOUTUBE_VIDEO.id, {
-      entitlement: false,
-    });
+    await completeEnsure(h.postgrest, YOUTUBE_VIDEO.id);
     const call = spy.mock.results[0];
     if (call?.type !== "return") {
       throw new Error("Expected transcribeMedia call");
@@ -250,7 +195,7 @@ describe("VideoTranscriptSidebarLogic transcript switching cancellation", () => 
     await expect(call.value).resolves.toEqual(YOUTUBE_VIDEO);
 
     expect(h.savedIds).toEqual([YOUTUBE_VIDEO.id]);
-    expect(h.postgrest.requests).toHaveLength(3);
+    expect(h.postgrest.requests).toHaveLength(1);
     expect(h.logic.state.transcript).toBeNull();
     expect(h.logic.state.loadError).toBeNull();
     expect(h.bgErrors).toEqual([]);
@@ -274,7 +219,6 @@ describe("VideoTranscriptSidebarLogic transcript switching cancellation", () => 
         return response.promise;
       });
       await h.logic.initialize();
-      (await nextLookup(h.postgrest)).respondJson([]);
       await submitted.promise;
 
       if (closeDuringSubmit) await h.logic.cleanup();
@@ -315,7 +259,6 @@ describe("VideoTranscriptSidebarLogic transcript switching cancellation", () => 
       });
       const error = new Error("offline");
       await h.logic.initialize();
-      (await nextLookup(h.postgrest)).respondJson([]);
       await started.promise;
 
       if (closeDuringPreparation) await h.logic.cleanup();

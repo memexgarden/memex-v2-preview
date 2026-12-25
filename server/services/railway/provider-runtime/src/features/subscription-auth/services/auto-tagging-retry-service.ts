@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 import { attempt, untilAborted } from "../../core/utils/attempt";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { AutoTaggingRetryServiceInterface } from "./types";
@@ -12,7 +12,7 @@ const MAX_ATTEMPTS = 3;
  * for want of a connection.
  */
 export class AutoTaggingRetryService implements AutoTaggingRetryServiceInterface {
-  private readonly pending = new Set<Promise<void>>();
+  private readonly pending = new Set<Deferred.Deferred<void>>();
   private readonly stopController = new AbortController();
 
   constructor(
@@ -25,17 +25,27 @@ export class AutoTaggingRetryService implements AutoTaggingRetryServiceInterface
   ) {}
 
   start(connection: { id: string; userId: string }): void {
-    const request = runRuntimeEffect(
-      this.requestWithRetries(connection.userId),
-    ).catch((error: unknown) => {
-      // The connection is already saved, so the login must not fail.
-      console.error("Auto-tagging retry after a connection failed", {
-        connectionId: connection.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
-    this.pending.add(request);
-    void request.finally(() => this.pending.delete(request));
+    const finished = Deferred.makeUnsafe<void>();
+    this.pending.add(finished);
+    void runRuntimeEffect(
+      this.requestWithRetries(connection.userId).pipe(
+        // The connection is already saved, so the login must not fail.
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            console.error("Auto-tagging retry after a connection failed", {
+              connectionId: connection.id,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          ),
+        ),
+        Effect.ensuring(
+          Effect.suspend(() => {
+            this.pending.delete(finished);
+            return Deferred.succeed(finished, undefined);
+          }),
+        ),
+      ),
+    );
   }
 
   hasActiveWork(): boolean {
@@ -46,8 +56,13 @@ export class AutoTaggingRetryService implements AutoTaggingRetryServiceInterface
     this.stopController.abort();
   }
 
-  async settled(): Promise<void> {
-    await Promise.all(this.pending);
+  settled(): Effect.Effect<void> {
+    return Effect.suspend(() =>
+      Effect.forEach(Array.from(this.pending), Deferred.await, {
+        concurrency: "unbounded",
+        discard: true,
+      }),
+    );
   }
 
   private requestWithRetries(userId: string): Effect.Effect<void, unknown> {

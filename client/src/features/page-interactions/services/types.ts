@@ -7,6 +7,7 @@ import type {
   PageEntity,
   SubstackPostEntity,
 } from "@app/common/features/page-interactions/types";
+import type { TypedMessageListener } from "@/features/web-extension-api/utils/wake-event";
 import type { PageContent } from "../types";
 
 export interface SupportedCurrentWindowTabImportPreview {
@@ -55,7 +56,12 @@ export type PageRuntimeMessageListener = (event: {
 
 export interface PageInteractionsBrowserServiceInterface {
   getRuntimeId(): string;
-  onRuntimeMessage(listener: PageRuntimeMessageListener): () => void;
+  onRuntimeMessage(
+    listener: TypedMessageListener<
+      MemexExtensionCommand["type"],
+      PageRuntimeMessageListener
+    >,
+  ): () => void;
   onHistoryStateUpdated(listener: PageNavigationListener): () => void;
   onNavigationCommitted(listener: PageNavigationListener): () => void;
   onTabUpdated(

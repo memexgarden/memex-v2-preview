@@ -16,6 +16,7 @@ import {
 } from "./ai-chat-model-preferences";
 import { readSelectedModelMetadata } from "./ai-chat-openrouter-models";
 import { updateAIChatConfig } from "./ai-chat-provider-models";
+import { trackAccount } from "./ai-chat-read-scope";
 import { sendMessageEffect, type sendMessage } from "./ai-chat-send-message";
 import {
   createNewThreadEffect,
@@ -169,7 +170,9 @@ export function continueReadOnlyThreadInNewThread(
       return;
     }
 
+    const accountChanged = trackAccount(ctx);
     yield* createNewThreadEffect(ctx);
+    if (accountChanged()) return;
     yield* sendMessageEffect(ctx, 1, { ...options, queuedContent: content });
   });
 }

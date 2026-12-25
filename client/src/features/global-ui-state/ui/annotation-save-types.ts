@@ -49,12 +49,16 @@ export type SaveNoteToPageOptions = {
 
 export type SaveNoteToPageRequest = {
   ownerId: string;
+  /** Orders the edits of a note. A later edit has a higher time. */
+  submittedAt: number;
   isCurrent: () => boolean;
   note: JSONContent;
   targetContentId: ContentEntity["id"];
   pregeneratedId?: AnnotationEntity["id"];
   isUpdate?: boolean;
   options?: SaveNoteToPageOptions;
+  /** The local copy of an edit that waits. It outlives an account change. */
+  draft?: UnsavedAnnotationSaveEntry;
 };
 
 export type SaveNoteToPageResult = AnnotationEntity["id"] | undefined | void;

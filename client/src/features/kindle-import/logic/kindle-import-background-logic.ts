@@ -205,23 +205,24 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
       yield* checkAccount;
       const userId =
         expectedUserId ?? (yield* request(() => this.getCurrentUserId()));
-      const existingSettings =
-        (yield* request(() => user.getUserSettings(userId))) ??
-        structuredClone(SETTINGS_CONFIG);
-      const nextKindleSettings: KindleImportSettings = {
+      let nextKindleSettings: KindleImportSettings = {
         ...this.getDefaultSettings(),
-        ...(existingSettings.kindleImport?.config ?? {}),
         ...updates,
       };
-      const nextSettings = {
-        ...existingSettings,
-        kindleImport: {
-          ...SETTINGS_CONFIG.kindleImport,
-          ...(existingSettings.kindleImport ?? {}),
-          config: nextKindleSettings,
-        },
-      };
-      yield* request(() => user.setUserSettings(userId, nextSettings));
+      yield* user.updateUserSettings(userId, ({ kindleImport }) => {
+        nextKindleSettings = {
+          ...this.getDefaultSettings(),
+          ...(kindleImport?.config ?? {}),
+          ...updates,
+        };
+        return {
+          kindleImport: {
+            ...SETTINGS_CONFIG.kindleImport,
+            ...(kindleImport ?? {}),
+            config: nextKindleSettings,
+          },
+        };
+      });
       yield* checkAccount;
       return nextKindleSettings;
     });

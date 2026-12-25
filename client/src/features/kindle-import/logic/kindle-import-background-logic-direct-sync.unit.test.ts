@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   FOCUSING_ILLUSION,
@@ -309,9 +310,9 @@ describe("KindleImportBackgroundLogic save attempts", () => {
 
   it("reports a failure to save the error status separately", async () => {
     const harness = directSync({ fetchRoutes: {} });
-    harness.setUserSettings.mockImplementationOnce(async () => undefined);
-    harness.setUserSettings.mockRejectedValueOnce(
-      new Error("Settings write failed"),
+    harness.updateUserSettings.mockReturnValueOnce(Effect.succeed(true));
+    harness.updateUserSettings.mockReturnValueOnce(
+      Effect.fail(new Error("Settings write failed")),
     );
     await harness.logic.initialize();
 
@@ -341,7 +342,7 @@ describe("KindleImportBackgroundLogic save attempts", () => {
 
     await expect(harness.logic.manualSync()).rejects.toThrow("No current user");
 
-    expect(harness.setUserSettings).not.toHaveBeenCalled();
+    expect(harness.updateUserSettings).not.toHaveBeenCalled();
     expect(harness.captureError).toHaveBeenCalledTimes(1);
     expect(harness.logic.state).toEqual({
       isSyncing: false,

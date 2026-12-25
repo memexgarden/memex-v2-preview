@@ -15,7 +15,9 @@ import {
   QDRANT_DENSE_VECTOR,
   QDRANT_LEXICAL_VECTOR,
 } from "../utils/qdrant-search-types";
+import { attemptSync } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import * as collections from "./qdrant-collection-storage";
 import {
   allowsPrivateHttp,
@@ -105,10 +107,6 @@ export class QdrantSearchStorage {
       request: (...args) => this.request(...args),
       requestEffect: (...args) => requestQdrantEffect(this.connection, ...args),
     };
-  }
-
-  getCollectionName(): string {
-    return this.deps.collection;
   }
 
   getSyncTarget(): string {
@@ -214,41 +212,79 @@ export class QdrantSearchStorage {
     }
   });
 
-  async getExistingPointIds(ids: string[]): Promise<Set<string>> {
-    if (ids.length === 0) return new Set();
-    ids.forEach(validateId);
-    const result = await this.request("POST", `${this.collectionPath}/points`, {
-      ids,
-      with_payload: false,
-      with_vector: false,
+  /**
+   * Gives the IDs that have no point. A concurrent sync can delete a point
+   * while its text is embedded, and Qdrant then refuses the whole request.
+   */
+  readonly updateDenseVectors = Effect.fnUntraced(function* (
+    this: QdrantSearchStorage,
+    updates: QdrantDenseVectorUpdate[],
+  ): Effect.fn.Return<string[], unknown> {
+    if (updates.length === 0) return [];
+    yield* attemptSync(() => {
+      for (const update of updates) {
+        validateId(update.id);
+        validateVector(update.dense);
+      }
     });
-    if (!Array.isArray(result)) {
-      throw new Error("Invalid Qdrant point retrieval response");
-    }
-    return new Set(
-      result.map((value) => {
-        const point = record(value, "retrieved point");
-        if (typeof point.id !== "string") {
-          throw new Error("Invalid Qdrant retrieved point ID");
-        }
-        validateId(point.id);
-        return point.id;
+    const refused = yield* this.writeDenseVectors(updates).pipe(
+      Effect.as(undefined),
+      Effect.catchIf(
+        (error): error is QdrantHttpError =>
+          error instanceof QdrantHttpError && error.status === 404,
+        (error) => Effect.succeed(error),
+      ),
+    );
+    if (!refused) return [];
+    const existing = yield* this.readExistingPointIds(
+      updates.map(({ id }) => id),
+    );
+    const missing = updates.filter(({ id }) => !existing.has(id));
+    if (missing.length === 0) return yield* Effect.fail(refused);
+    if (missing.length < updates.length)
+      yield* this.writeDenseVectors(
+        updates.filter(({ id }) => existing.has(id)),
+      );
+    return missing.map(({ id }) => id);
+  });
+
+  private writeDenseVectors(
+    updates: QdrantDenseVectorUpdate[],
+  ): Effect.Effect<void, unknown> {
+    return submitWrite(() =>
+      this.write("PUT", "/points/vectors", {
+        points: updates.map((update) => ({
+          id: update.id,
+          vector: { [QDRANT_DENSE_VECTOR]: update.dense },
+        })),
       }),
     );
   }
 
-  async updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void> {
-    if (updates.length === 0) return;
-    for (const update of updates) {
-      validateId(update.id);
-      validateVector(update.dense);
-    }
-    await this.write("PUT", "/points/vectors", {
-      points: updates.map((update) => ({
-        id: update.id,
-        vector: { [QDRANT_DENSE_VECTOR]: update.dense },
-      })),
-    });
+  private readExistingPointIds(
+    ids: string[],
+  ): Effect.Effect<Set<string>, unknown> {
+    return requestQdrantEffect(
+      this.connection,
+      "POST",
+      `${this.collectionPath}/points`,
+      { ids, with_payload: false, with_vector: false },
+    ).pipe(
+      Effect.flatMap((result) =>
+        attemptSync(() => {
+          if (!Array.isArray(result))
+            throw new Error("Invalid Qdrant point retrieval response");
+          return new Set(
+            result.map((value) => {
+              const { id } = record(value, "retrieved point");
+              if (typeof id !== "string")
+                throw new Error("Invalid Qdrant retrieved point ID");
+              return id;
+            }),
+          );
+        }),
+      ),
+    );
   }
 
   /** Keeps the point, so the search still finds it by its words. */

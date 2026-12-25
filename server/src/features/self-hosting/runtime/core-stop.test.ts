@@ -186,6 +186,22 @@ it("finishes each accepted answer of one connection before it closes it", async 
   expect(await exited).toEqual([0, null]);
 });
 
+it("tells the client of a stored page that the connection closes", async () => {
+  const { ports, store, exited, stop } = await startReads();
+  const pipeline = openPipeline(ports.server);
+  pipeline.get("first");
+  const read = await store.next(isPage("first"));
+
+  stop();
+  await waitUntilClosed(ports.server);
+  answer(read, "first saved");
+
+  const [headers] = (await pipeline.closed).split("\r\n\r\n");
+  expect(headers).toMatch(/^connection: close$/im);
+  expect(headers).not.toMatch(/keep-alive/i);
+  expect(await exited).toEqual([0, null]);
+});
+
 it("takes no request that comes behind an accepted one after the stop", async () => {
   const { ports, store, exited, stop } = await startReads();
   const pipeline = openPipeline(ports.server);

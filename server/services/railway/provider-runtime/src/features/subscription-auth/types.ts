@@ -50,10 +50,11 @@ export interface SubscriptionCredentialLease {
   connection: AiRuntimeConnection;
   credential: string;
   signal: AbortSignal;
-  flush(): Promise<void>;
-  confirmValidation(): Promise<void>;
-  requireReauthentication(): Promise<void>;
-  close(): Promise<void>;
+  /** Saves what the provider wrote to its login file. */
+  flush: Effect.Effect<void, unknown>;
+  confirmValidation: Effect.Effect<void, unknown>;
+  requireReauthentication: Effect.Effect<void, unknown>;
+  close: Effect.Effect<void, unknown>;
 }
 
 export interface SubscriptionCredentialOwner {
@@ -62,8 +63,8 @@ export interface SubscriptionCredentialOwner {
     connectionId: string;
     connectionCredential?: AiRuntimeConnectionCredential;
     forValidation?: boolean;
-    prepare?: (path: string) => Promise<void>;
-  }): Promise<SubscriptionCredentialLease>;
+    prepare?: (path: string) => Effect.Effect<unknown, unknown>;
+  }): Effect.Effect<SubscriptionCredentialLease, unknown>;
   refreshIfNeeded(params: {
     userId: string;
     connectionId: string;
@@ -81,10 +82,13 @@ export interface SubscriptionCredentialOwner {
 export interface SubscriptionTokenRefreshInput {
   provider: "claude" | "codex" | "muse";
   credential: string;
-  signal?: AbortSignal;
 }
 
 export interface SubscriptionTokenRefreshServiceInterface {
+  /**
+   * Has its own time limit and takes no signal. The provider accepts the old
+   * token only once, so a stopped request could lose the new one.
+   */
   refresh(
     params: SubscriptionTokenRefreshInput,
   ): Effect.Effect<string, unknown>;

@@ -201,7 +201,12 @@ describe(
     it("reads the thread again when the next account signs in after a sign-out", async () => {
       const app = await setupChatAccounts();
       const threadId = await app.saveThread(app.second);
-      const logic = await app.openChat();
+      let threadInAddress: string | undefined;
+      const logic = await app.openChat({
+        onAgentSessionChange: (id) => {
+          threadInAddress = id;
+        },
+      });
       const read = app.holdNext(THREAD_READ);
       void logic.loadThread(threadId);
       await read.reached;
@@ -209,6 +214,8 @@ describe(
       read.release();
       await settled();
       expect(logic.state.threadLoadState).toBe("pristine");
+      // A reload of the page before the sign-in still finds the thread.
+      expect(threadInAddress).toBe(threadId);
       await app.signIn(app.second);
 
       await vi.waitFor(() =>

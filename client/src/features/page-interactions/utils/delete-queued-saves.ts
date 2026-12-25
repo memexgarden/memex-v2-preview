@@ -4,7 +4,7 @@ import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
 import type { DeleteContentEntityOutput } from "@app/common/features/page-interactions/handlers/types";
 import type { PageInteractionsBackgroundDeps } from "./operation-context";
 import {
-  clearSavedAnnotation,
+  clearSavedRequest,
   reportFailure,
   withAnnotationWrite,
 } from "./save-outbox";
@@ -120,7 +120,7 @@ export function deletePageAndQueuedSaves(
     for (const row of rows) {
       const id = annotationIdOf(row);
       if (id !== undefined && deletedIds.has(id) && !ofPage.includes(row))
-        yield* clearSavedAnnotation(deps, row.id);
+        yield* clearSavedRequest(deps, row.id);
     }
     const queuedIds = ofPage.flatMap((row) => annotationIdOf(row) ?? []);
     yield* removeDrafts(deps, {
