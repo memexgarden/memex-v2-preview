@@ -26,7 +26,7 @@ const DEFAULT_CONCURRENCY = 2;
 
 type MediaTranscriptionWork = Pick<
   MediaTranscriptionLogic,
-  "listUnfinishedRequests" | "processRequests"
+  "endOldRequests" | "listUnfinishedRequests" | "processRequests"
 >;
 
 function createWorkerLogic(db: BackendDatabaseClient): MediaTranscriptionLogic {
@@ -74,7 +74,7 @@ export function createMediaTranscriptionRunner({
   const logic = createLogic();
   // Calls for one entity share a run, so each run takes all calls made before it.
   const waitingCalls = new Map<string, Map<string, MediaTranscriptionCall>>();
-  let stopped = false;
+  const stopping = new AbortController();
 
   const work = createDirectWork<string, MediaTranscriptionResult>({
     runnerName: RUNNER_NAME,
@@ -106,7 +106,7 @@ export function createMediaTranscriptionRunner({
   }
 
   async function reportRecoveryFailure(error: unknown): Promise<void> {
-    if (stopped) return;
+    if (stopping.signal.aborted) return;
     logger.error("[media-transcription-runner] recovery failed", { error });
     await captureBackendSentryException(error, {
       context: "media-transcription:recovery",
@@ -139,9 +139,12 @@ export function createMediaTranscriptionRunner({
   return {
     async start() {
       await resumeUnfinishedRequests().catch(reportRecoveryFailure);
+      await runBoundaryEffect(logic.endOldRequests(), {
+        signal: stopping.signal,
+      }).catch(reportRecoveryFailure);
     },
     async stop() {
-      stopped = true;
+      stopping.abort();
       await work.stop();
     },
     async run(payload: unknown = {}) {

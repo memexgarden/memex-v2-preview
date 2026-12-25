@@ -23,7 +23,7 @@ const attempt = <A>(run: () => Promise<A>) =>
 
 /** The account that asked for an import. */
 export type ImportAccount = {
-  /** The save is refused for another account. */
+  /** The upload and the save are refused for another account. */
   expectedUserId?: string;
   /** False after the account changed. Then the import sends nothing more. */
   isSameAccount?: () => boolean;
@@ -87,6 +87,7 @@ export function importPdfToLibrary(
       pageInteractions.uploadPdfSourceForIngestion({
         sourceFileName,
         bytes: pdfBytes,
+        ...(expectedUserId !== undefined && { expectedUserId }),
       }),
     );
     const now = Date.now();

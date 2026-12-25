@@ -416,8 +416,9 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     );
 
   private setupUpdateManagement() {
-    const { webExtAPIs } = this.deps;
-    const backgroundEvent1 = webExtAPIs.runtime.onUpdateAvailable;
+    const { webExtAPIs, wakeEvents } = this.deps;
+    const backgroundEvent1 =
+      wakeEvents?.updateAvailable ?? webExtAPIs.runtime.onUpdateAvailable;
     const backgroundListener1: Parameters<
       NonNullable<typeof backgroundEvent1>["addListener"]
     >[0] = (details) => {
@@ -440,7 +441,7 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       backgroundEvent2.removeListener(backgroundListener2),
     );
 
-    const backgroundEvent3 = webExtAPIs.tabs.onUpdated;
+    const backgroundEvent3 = wakeEvents?.tabLoaded ?? webExtAPIs.tabs.onUpdated;
     const backgroundListener3: Parameters<
       NonNullable<typeof backgroundEvent3>["addListener"]
     >[0] = async (tabId, changeInfo) => {

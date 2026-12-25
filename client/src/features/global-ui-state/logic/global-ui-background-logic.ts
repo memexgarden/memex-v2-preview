@@ -72,7 +72,14 @@ export class GlobalUIBackgroundLogic extends LogicWithRPC<
       (stored) => {
         if ("knownJobIds" in change) {
           const known = new Set(change.knownJobIds);
-          return [...jobs, ...stored.filter((job) => !known.has(job.id))];
+          const isStored = new Set([
+            ...change.newJobIds,
+            ...stored.map((job) => job.id),
+          ]);
+          return [
+            ...jobs.filter((job) => isStored.has(job.id)),
+            ...stored.filter((job) => !known.has(job.id)),
+          ];
         }
         const fetched = new Set(change.fetchedRequestIds);
         return stored

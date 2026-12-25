@@ -2,10 +2,11 @@ import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
-import { connect, createServer, type AddressInfo } from "node:net";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, onTestFinished } from "vitest";
+import { getFreePort } from "../../core/tests/test-free-port";
 import {
   callerKey,
   startOutsideServices,
@@ -18,15 +19,6 @@ export const agentToken = randomUUID();
 
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
-
-export async function getFreePort() {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return port;
-}
 
 /** Sends no request: core would accept it before it handles the signal. */
 function isPortOpen(port: number) {

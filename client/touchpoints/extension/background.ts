@@ -51,10 +51,21 @@ import {
   setExtensionCommandBridgeErrorHandling,
   setupExtensionCommandBridgeOriginCheck,
 } from "@/features/web-extension-api/utils/command-bridge";
-import { holdWakeEvents } from "@/features/web-extension-api/utils/wake-event";
+import { FAILED_START } from "@/features/web-extension-api/utils/wake-event";
+import { holdWakeEvents } from "@/features/core/live/background-worker/wake-events";
+import { createWakeAccount } from "@/features/web-extension-api/utils/wake-event-checks";
+import { holdRpcWakeEvents } from "@/features/core/live/background-worker/wake-rpc";
+import { ExtensionAuthSessionStorage } from "@/features/auth/storage/extension-auth-session-storage";
+import { readStoredAccount } from "@/features/auth/utils/read-stored-account";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
-const wakeEvents = holdWakeEvents(chrome);
+const wakeAccount = createWakeAccount();
+const wakeEvents = holdWakeEvents(chrome, wakeAccount);
+const rpcWakeEvents = holdRpcWakeEvents({
+  runtime: chrome.runtime,
+  account: wakeAccount,
+  failedStart: FAILED_START,
+});
 const backendProfileWakeEvents = holdBackendProfileWakeEvents(chrome);
 
 function formatRpcErrorContext(params: {
@@ -109,6 +120,7 @@ function setupBackground({
   const db = getDatabaseClient();
   const errorHandling = new BackgroundSentryErrorHandlingService({ logger });
   const auth = getMemexAuthClient();
+  auth.subscribe((session) => wakeAccount.update(session?.user.id ?? null));
   const { adminUpdate, onCompatibilityError } =
     setupExtensionBackendProfileBackground({
       logger,
@@ -131,6 +143,7 @@ function setupBackground({
             }),
     });
   const rpcTransport = new WebExtensionRpcTransport({
+    runtimeEvents: rpcWakeEvents.runtimeEvents,
     onError: (error, { moduleName, methodName, event }) => {
       services.errorHandling.captureError(error, {
         context: formatRpcErrorContext({
@@ -263,6 +276,15 @@ const startBackground: Effect.Effect<void> = Effect.gen(function* () {
   const backendProfile = yield* call(() =>
     initializeExtensionBackendProfile({ persistDefault: true }),
   );
+  // Before the services exist, nothing can change the account.
+  wakeAccount.update(
+    yield* readStoredAccount({
+      storage: new ExtensionAuthSessionStorage({
+        getStorageArea: () => chrome.storage.local,
+      }),
+      storageKey: backendProfile.authStorageKey,
+    }),
+  );
   const context = yield* attempt(() =>
     setupBackground({ backendProfile, offscreenDocuments }),
   );
@@ -287,7 +309,14 @@ const startBackground: Effect.Effect<void> = Effect.gen(function* () {
       logger.error("Failed to initialize background script", {
         error: Cause.squash(cause),
       });
+    }),
+  ),
+  // Also a single module can fail to start. Its messages still get an answer.
+  Effect.ensuring(
+    Effect.sync(() => {
       backendProfileWakeEvents.failStart();
+      rpcWakeEvents.failStart();
+      wakeEvents.failStart();
     }),
   ),
 );

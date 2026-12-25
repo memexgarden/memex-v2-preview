@@ -22,6 +22,7 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 
+export const SAVE_CONTENT_BULK_IMPORT_SOURCE = "save-content-bulk-import";
 export const SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE =
   "save-content-bulk-import-item";
 

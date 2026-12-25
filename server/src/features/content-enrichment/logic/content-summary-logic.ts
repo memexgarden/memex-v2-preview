@@ -94,12 +94,9 @@ function toSeconds(value: unknown): number | undefined {
   return parts.reduce((total, part) => total * 60 + part, 0);
 }
 
-async function getTranscriptSource(params: {
-  storage: SummarySourceStorage;
-  row: ContentEntityRow;
-  metadata: Record<string, unknown>;
-}): Promise<SummarySource | undefined> {
-  const { metadata } = params;
+function getMediaTranscriptSource(
+  metadata: Record<string, unknown>,
+): SummarySource | undefined {
   const media = Array.isArray(metadata.media) ? metadata.media : [];
   for (const entry of media) {
     const transcript = asRecord(asRecord(entry).transcript);
@@ -122,34 +119,34 @@ async function getTranscriptSource(params: {
     );
     if (text) return { text, preserveTranscriptReferences: true };
   }
+  return undefined;
+}
 
-  if (params.row.type !== "transcribedMedia") return undefined;
-
-  const identifiers = Array.isArray(metadata.identifiers)
-    ? metadata.identifiers.filter(
-        (value): value is string => typeof value === "string",
-      )
-    : [];
-  if (identifiers.length === 0) return undefined;
-
-  const transcription = asRecord(
-    await params.storage.contentEnrichment.getMediaTranscriptionDataByIdentifiers(
-      identifiers,
-    ),
-  );
-  const transcript = Array.isArray(transcription.transcript)
-    ? transcription.transcript
-    : [];
-  const text = formatTranscriptForSummary(
-    transcript.flatMap((segment) => {
-      const record = asRecord(segment);
-      const segmentText = asText(record.text);
-      if (!segmentText) return [];
-      const offset = toSeconds(record.offset);
-      return [{ text: segmentText, start: offset, offset }];
-    }),
-  );
-  return text ? { text, preserveTranscriptReferences: true } : undefined;
+/**
+ * A transcribed video has the ID of its transcript. Its lookup keys do not
+ * name one video: another video of the same length and size shares a key.
+ */
+function getTranscriptionSource(
+  storage: SummarySourceStorage,
+  transcriptionId: string,
+): Effect.Effect<SummarySource | undefined, unknown> {
+  return storage.contentEnrichment
+    .getMediaTranscriptionData(transcriptionId)
+    .pipe(
+      Effect.map((data) => {
+        const { transcript } = asRecord(data);
+        const text = formatTranscriptForSummary(
+          (Array.isArray(transcript) ? transcript : []).flatMap((segment) => {
+            const record = asRecord(segment);
+            const segmentText = asText(record.text);
+            if (!segmentText) return [];
+            const offset = toSeconds(record.offset);
+            return [{ text: segmentText, start: offset, offset }];
+          }),
+        );
+        return text ? { text, preserveTranscriptReferences: true } : undefined;
+      }),
+    );
 }
 
 function getScalarSource(
@@ -206,21 +203,27 @@ async function getPdfSource(params: {
   };
 }
 
-async function getSummarySource(params: {
+function getSummarySource({
+  storage,
+  row,
+  metadata,
+}: {
   storage: SummarySourceStorage;
   row: ContentEntityRow;
   metadata: Record<string, unknown>;
-}): Promise<SummarySource | undefined> {
-  if (params.row.type === "pdf") {
-    return getPdfSource({
-      storage: params.storage,
-      contentEntityId: params.row.id,
-    });
+}): Effect.Effect<SummarySource | undefined, unknown> {
+  if (row.type === "pdf") {
+    return attempt(() => getPdfSource({ storage, contentEntityId: row.id }));
   }
-
-  return (
-    (await getTranscriptSource(params)) ?? getScalarSource(params.metadata)
-  );
+  return Effect.gen(function* () {
+    return (
+      getMediaTranscriptSource(metadata) ??
+      (row.type === "transcribedMedia"
+        ? yield* getTranscriptionSource(storage, row.id)
+        : undefined) ??
+      getScalarSource(metadata)
+    );
+  });
 }
 
 type SummaryRequest = {
@@ -282,13 +285,11 @@ export class ContentSummaryLogic extends Logic<
     if (hasStoredSummary(metadata)) return Effect.succeed(undefined);
 
     return Effect.gen({ self: this }, function* () {
-      const source = yield* attempt(() =>
-        getSummarySource({
-          storage: this.deps.storage,
-          row: params.row,
-          metadata,
-        }),
-      );
+      const source = yield* getSummarySource({
+        storage: this.deps.storage,
+        row: params.row,
+        metadata,
+      });
       if (!source) return undefined;
 
       const summary = yield* Effect.interruptible(

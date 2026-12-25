@@ -1,7 +1,7 @@
 import type { Effect } from "effect";
 import type { Database } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import { toCommonJson } from "../../core/utils/to-common-json";
 import type { PdfMetadata } from "../types";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
@@ -283,6 +283,25 @@ export class PdfIngestionStorage {
     return data ?? [];
   }
 
+  listOldIngestionJobs(params: {
+    updatedBefore: string;
+    limit: number;
+  }): Effect.Effect<string[], unknown> {
+    return attempt(async (signal) => {
+      const { data, error } = await this.deps.db
+        .from("pdf_ingestion_jobs")
+        .select("id")
+        .in("status", ["pending", "running"])
+        .lt("updated_at", params.updatedBefore)
+        .order("updated_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(params.limit)
+        .abortSignal(signal);
+      throwStorageError(error, "Failed to list old PDF ingestion jobs");
+      return (data ?? []).map(({ id }) => id);
+    });
+  }
+
   async insertIngestionJob(row: Tables["pdf_ingestion_jobs"]["Insert"]) {
     const { data, error } = await this.deps.db
       .from("pdf_ingestion_jobs")
@@ -297,7 +316,7 @@ export class PdfIngestionStorage {
     const { data, error } = await this.deps.db
       .from("pdf_ingestion_jobs")
       .select(
-        "id, user_id, content_entity_id, status, model, transcription_prompt, source_storage_path, include_extracted_images, processed_pages, total_pages, usage, started_at, options",
+        "id, user_id, content_entity_id, status, model, transcription_prompt, source_storage_path, include_extracted_images, processed_pages, total_pages, usage, started_at, updated_at, options",
       )
       .eq("id", jobId)
       .maybeSingle();
@@ -305,16 +324,25 @@ export class PdfIngestionStorage {
     return data ?? null;
   }
 
-  async updateIngestionJob(
+  /** Is false when no job matched. */
+  updateIngestionJob(
     jobId: string,
     patch: Tables["pdf_ingestion_jobs"]["Update"],
     context: string,
-  ) {
-    const { error } = await this.deps.db
-      .from("pdf_ingestion_jobs")
-      .update(patch)
-      .eq("id", jobId);
-    throwStorageError(error, context);
+    /** Writes only while the job still has this `updated_at`. */
+    unchangedSince?: string,
+  ): Effect.Effect<boolean, unknown> {
+    return databaseStep(async () => {
+      const update = this.deps.db
+        .from("pdf_ingestion_jobs")
+        .update(patch)
+        .eq("id", jobId);
+      const { data, error } = await (
+        unchangedSince ? update.eq("updated_at", unchangedSince) : update
+      ).select("id");
+      throwStorageError(error, context);
+      return (data ?? []).length > 0;
+    });
   }
 
   async linkUserContent(row: Tables["user_content_entities"]["Insert"]) {

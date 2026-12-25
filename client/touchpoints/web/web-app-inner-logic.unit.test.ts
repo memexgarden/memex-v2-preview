@@ -18,6 +18,7 @@ import {
   OnboardingBackgroundLogic,
   type Deps as OnboardingDeps,
 } from "@/features/onboarding/logic/onboarding-background-logic";
+import { getWebAppInnerBootState } from "./web-app-boot-state";
 import {
   WebAppInnerLogic,
   type WebAppInnerLogicInputs,
@@ -85,6 +86,7 @@ async function openPage(
     twitterBotDashboardViewer: globalLogic.state.twitterBotDashboardViewer,
     navigate: () => {},
     renderBeforeLoad: false,
+    hasAccountLeft: false,
     ...inputs,
   };
   const { logic } = await setupLogicTest(
@@ -474,3 +476,29 @@ it("stops the wait for a missing profile when the page closes", async () => {
 
   expect(page.background.trace).not.toContain("auth.signOut");
 });
+
+it.each([
+  ["/dashboard/ask", "?agentSessionId=thread-1", "/auth"],
+  ["/read", "?url=https%3A%2F%2Fexample.com", "/auth"],
+  [
+    "/auth/extension-pairing",
+    "?nonce=1",
+    "/auth?next=%2Fauth%2Fextension-pairing%3Fnonce%3D1",
+  ],
+])(
+  "sends a person who signs out on %s to the sign-in page",
+  async (pathname, search, authPath) => {
+    const { initialInputs, logic } = await openPage({
+      pathname,
+      search,
+      user: null,
+      hasAuthSession: false,
+      hasAccountLeft: true,
+    });
+
+    expect(getWebAppInnerBootState(initialInputs, logic.state)).toMatchObject({
+      redirectToAuth: true,
+      authPath,
+    });
+  },
+);

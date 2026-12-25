@@ -1,5 +1,4 @@
 import { Cause, Effect } from "effect";
-import { attempt } from "./features/core/utils/attempt";
 import { corsHeaders, header } from "./features/core/utils/request-headers";
 import {
   createServer,
@@ -25,6 +24,7 @@ import {
   AuthServiceUnavailableError,
   authenticateRuntimeRequest,
 } from "./features/core/utils/request-auth";
+import { describeError } from "./features/core/utils/describe-error";
 import { loadEnv } from "./features/core/utils/env";
 import { getBearerToken, writeJson } from "./features/core/utils/http";
 import { ModelCatalogPendingError } from "./features/provider-models/utils/model-catalog-pending-error";
@@ -90,7 +90,7 @@ function handleRequest(
     const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
     for (const login of logins) {
       const handled = yield* Effect.uninterruptible(
-        attempt(() => login.handle(request, response)),
+        login.handle(request, response),
       );
       if (handled) return;
     }
@@ -128,9 +128,7 @@ function handleRequest(
       if (request.method === "GET" && url.pathname === "/connections") {
         if (!isDemoUserId(auth.userId)) {
           for (const login of logins) {
-            yield* Effect.uninterruptible(
-              attempt(() => login.claimForUser(auth.userId)),
-            );
+            yield* Effect.uninterruptible(login.claimForUser(auth.userId));
           }
         }
         const listed = yield* connections.list(auth.userId);
@@ -187,8 +185,7 @@ function handleRequest(
             return;
           }
           if (writeExecutionError(response, error)) return;
-          const message =
-            error instanceof Error ? error.message : String(error);
+          const message = describeError(error);
           const status = /bearer token|service token/i.test(message)
             ? 401
             : 400;

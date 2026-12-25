@@ -185,7 +185,9 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
     ).resolves.toBe("pristine");
 
     const entitlements = { ...buildTestEntitlements(), updatedAt: 2 };
-    await logic.remoteInterface.auth.setCurrentUserEntitlements(entitlements);
+    const { setCurrentUserEntitlements } = logic.remoteInterface.auth;
+    await setCurrentUserEntitlements(logic.state.user!.id, entitlements);
+    await setCurrentUserEntitlements("another-user", null);
     expect(logic.state.user?.entitlements).toEqual(entitlements);
 
     setCurrentPageUrl("https://example.com/second-page");

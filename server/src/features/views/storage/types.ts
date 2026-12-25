@@ -43,7 +43,7 @@ export interface ViewsStorageInterface {
     userId: string;
     viewId: string;
   }): Promise<string[]>;
-  listAiFilterRuleIds(userId: string): Promise<Set<string>>;
+  listAiFilterRuleIds(userId: string): Effect.Effect<Set<string>, unknown>;
   listAiFilterTagIds(userId: string): Effect.Effect<Set<string>, unknown>;
   listGrantedViewResources(userId: string): Effect.Effect<
     Array<{

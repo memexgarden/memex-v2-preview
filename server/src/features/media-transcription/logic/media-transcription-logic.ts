@@ -2,7 +2,8 @@ import { Effect, Schedule } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, DATABASE_RETRY } from "../../core/utils/attempt";
+import { attempt, attemptSync, DATABASE_RETRY } from "../../core/utils/attempt";
+import { OLD_ITEM_LIMIT } from "../../core/utils/end-old-items";
 import {
   JOB_STOP_LIMIT,
   onStop,
@@ -94,6 +95,34 @@ export class MediaTranscriptionLogic extends Logic<
         updatedSince: new Date(Date.now() - RECOVERY_WINDOW_MS).toISOString(),
       }),
     ).pipe(Effect.retry(DATABASE_RETRY));
+  }
+
+  /** Ends the requests that are too old for the recovery. */
+  endOldRequests(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const updatedBefore = new Date(
+        Date.now() - RECOVERY_WINDOW_MS,
+      ).toISOString();
+      const requestIds = yield* this.deps.storage
+        .listOldProcessingRequests({
+          source: MEDIA_TRANSCRIPTION_SOURCE,
+          updatedBefore,
+          limit: OLD_ITEM_LIMIT,
+        })
+        .pipe(Effect.retry(DATABASE_RETRY));
+      const deps = yield* attemptSync(() => this.deps.createFunctionDeps(null));
+      yield* deps.pageInteractionsRuntimeWorkflow.contentProcessing.endOldContentProcessingRequests(
+        {
+          deps,
+          kind: "media-transcription",
+          requestIds,
+          updatedBefore,
+          error: new Error(
+            "This transcription stopped before it finished. Save the item again to retry.",
+          ),
+        },
+      );
+    });
   }
 
   /**

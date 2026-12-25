@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   ContentEntity,
   PdfContentEntity,
@@ -179,13 +180,17 @@ export function setCurrentPdfUnsavedReferenceForViewer(params: {
   }
 
   globalLogic.setCurrentPdfUnsavedReference(
-    buildPdfUnsavedReference({
-      entity,
-      document: resolvedDocument.document as PdfViewerDocument,
-      sourceUrl: resolvedDocument.sourceUrl,
-      uploadPdfSourceForIngestion:
-        params.pageInteractions.uploadPdfSourceForIngestion,
-    }),
+    // Each run belongs to the account that is signed in when it starts.
+    Effect.suspend(() =>
+      buildPdfUnsavedReference({
+        entity,
+        document: resolvedDocument.document as PdfViewerDocument,
+        sourceUrl: resolvedDocument.sourceUrl,
+        uploadPdfSourceForIngestion:
+          params.pageInteractions.uploadPdfSourceForIngestion,
+        expectedUserId: globalLogic.state.user?.id,
+      }),
+    ),
   );
 }
 

@@ -7,6 +7,8 @@ import { ConsoleLoggerService } from "@app/common/features/core/services/console
 import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/runtime/config.ts";
 import * as functionNames from "../../../server/src/features/cloud-functions/utils/registry.ts";
 import { createTestBackendServices } from "../../../server/src/features/core/tests/test-services.ts";
+import { loadTiktokFixture } from "../../../server/src/features/tiktok/testing/fixtures.ts";
+import { TypeSafeService } from "../../../server/src/features/typesafe/services/type-safe-service.ts";
 import { createSelfHostedFunctionRuntime } from "../../../server/src/features/self-hosting/runtime/function-runtime.ts";
 import { createSelfHostedStaticWebRuntime } from "../../../server/src/features/self-hosting/runtime/static-web.ts";
 import {
@@ -25,7 +27,9 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 
 const origin = `http://127.0.0.1:${port}`;
-const secretKey = `sb_secret_${randomUUID().replaceAll("-", "")}`;
+const secretKey =
+  process.env.MEMEX_E2E_SECRET_KEY ??
+  `sb_secret_${randomUUID().replaceAll("-", "")}`;
 const jwtSecret = randomUUID() + randomUUID();
 const authTokens = createAuthTokens({
   issuer: `${origin}/api/v1/auth`,
@@ -56,9 +60,31 @@ const dataRoute = /^\/api\/v1\/(auth|rest|storage)(?=\/|$)/;
 const functionApp = new AsyncLocalStorage<
   Awaited<ReturnType<typeof createApplication>>
 >();
+/** The answers that a test gives for outside addresses. All others fail. */
+const outsideAnswers = new Map<
+  string,
+  { status: number; contentType: string; bodyBase64: string }
+>();
+/** The search index accepts what a save writes to it, and has no reads. */
+const isIndexWrite = ({ pathname }: URL) =>
+  /^\/collections\/\w+\/points(\/(payload|delete|vectors|vectors\/delete))?$/.test(
+    pathname,
+  );
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.origin !== origin) {
+    const answer = outsideAnswers.get(url.href);
+    if (url.origin === process.env.QDRANT_URL && isIndexWrite(url))
+      return Promise.resolve(
+        Response.json({ status: "ok", result: { status: "completed" } }),
+      );
+    if (answer)
+      return Promise.resolve(
+        new Response(Buffer.from(answer.bodyBase64, "base64"), {
+          status: answer.status,
+          headers: { "content-type": answer.contentType },
+        }),
+      );
     return Promise.reject(new Error(`External E2E request: ${url.origin}`));
   }
   const active = functionApp.getStore();
@@ -87,13 +113,55 @@ const config = loadSelfHostedServerConfig({
   MEMEX_TRANSCRIPTION_RUNTIME_URL: origin,
   MEMEX_MODEL_ORIGIN: origin,
 });
+/** The model that checks a saved page accepts each page. */
+const approvePage: typeof fetch = async (_input, init) => {
+  const { model, questions } = JSON.parse(String(init?.body)) as {
+    model: string;
+    questions: Record<string, { criteria: Record<string, string> }>;
+  };
+  const approved = ["usable", "same_page_complete"];
+  const answers = Object.entries(questions).map(([name, { criteria }]) => {
+    const choice = approved.find((answer) => answer in criteria);
+    if (!choice) throw new Error(`No test answer for the question ${name}`);
+    const probabilities = Object.keys(criteria).map((answer) => [
+      answer,
+      answer === choice ? 1 : 0,
+    ]);
+    return [
+      name,
+      {
+        type: "choice",
+        choice,
+        confidence: 1,
+        probabilities: Object.fromEntries(probabilities),
+      },
+    ];
+  });
+  return Response.json({
+    model,
+    answers: Object.fromEntries(answers),
+    usage: { input_tokens: 1, output_tokens: 1 },
+  });
+};
+/** The recorded TikTok video, under the ID that the save asks for. */
+const fetchRecordedTiktok = async (videoId: string): Promise<unknown> => {
+  const { mockedPayload, videoId: recordedId } = loadTiktokFixture();
+  return JSON.parse(
+    JSON.stringify(mockedPayload).replaceAll(recordedId, videoId),
+  );
+};
 const staticWeb = createSelfHostedStaticWebRuntime(config);
 const logger = new ConsoleLoggerService({ minLevel: "info" });
 const functions = createSelfHostedFunctionRuntime({
   config,
   logger,
   functionNames,
-  createServices: () => createTestBackendServices(),
+  createServices: () => ({
+    ...createTestBackendServices({
+      overrides: { tiktok: { fetchPostDetail: fetchRecordedTiktok } },
+    }),
+    typeSafe: new TypeSafeService({ apiKey: "test", fetch: approvePage }),
+  }),
 });
 setExperimental("storage", true);
 const snapshot = await createDatabaseTemplate();
@@ -116,6 +184,12 @@ async function createApplication() {
     });
     app._storageAdapter = createTestObjectStorage();
     await app.init();
+    await connection.driver.exec(
+      `insert into storage.buckets (id, name, public)
+       select name, name, false
+         from unnest(array['images', 'media', 'pdf-assets', 'content-bodies']) as name
+       on conflict do nothing`,
+    );
     return { app, connection };
   } catch (error) {
     await connection.close();
@@ -287,6 +361,18 @@ const server = createServer((request, response) => {
       );
       response.setHeader("content-type", "application/json");
       response.end(JSON.stringify(result));
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/__e2e/outside") {
+      const webRequest = await toWebRequest({
+        request,
+        url,
+        maxBodyBytes: config.maxRequestBodyBytes,
+      });
+      const { address, ...answer } = await webRequest.json();
+      outsideAnswers.set(new URL(address).href, answer);
+      response.writeHead(204).end();
       return;
     }
 

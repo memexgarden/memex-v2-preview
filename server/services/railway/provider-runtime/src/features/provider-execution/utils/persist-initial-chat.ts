@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
+import { describeError } from "../../core/utils/describe-error";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import type { ChatIndexingServiceInterface } from "../services/types";
 import { startChatIndexing } from "./start-chat-indexing";
@@ -53,7 +54,7 @@ export function failUnsavedExecution(
     status: "failed",
     error: {
       code: "internal_error",
-      message: error instanceof Error ? error.message : String(error),
+      message: describeError(error),
       retryable: false,
     },
   });

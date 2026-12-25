@@ -47,11 +47,11 @@ let server: Server | undefined;
 
 beforeAll(async () => {
   database = await openIsolatedDatabase();
-  storage = new AiRuntimeStorage({ db: database.db, encryption });
 }, 60_000);
 afterAll(() => database?.close());
 
 beforeEach(() => {
+  storage = new AiRuntimeStorage({ db: database.db, encryption });
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 afterEach(async () => {
@@ -66,7 +66,12 @@ const encode = (value: unknown) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /** The credential file that the CLI of a provider writes after a sign-in. */
-function credentialFile(name: LoginName, subject: string, token: string) {
+function credentialFile(
+  name: LoginName,
+  subject: string,
+  token: string,
+  renewedAt = new Date(),
+) {
   if (name === "claude")
     return {
       path: ".credentials.json",
@@ -113,6 +118,7 @@ function credentialFile(name: LoginName, subject: string, token: string) {
     path: "auth.json",
     content: JSON.stringify({
       auth_mode: "chatgpt",
+      last_refresh: renewedAt.toISOString(),
       tokens: {
         id_token: `${body}.${signature.toString("base64url")}`,
         access_token: "access",
@@ -230,7 +236,7 @@ async function openLogin(params: {
   } as unknown as BridgeParams);
 
   server = createServer((request, response) => {
-    void bridge.handle(request, response);
+    void runRuntimeEffect(bridge.handle(request, response));
   });
   await new Promise<void>((ready) => server!.listen(0, "127.0.0.1", ready));
   const { port } = server.address() as AddressInfo;
@@ -318,6 +324,14 @@ async function finishLogin(name: "chatgpt" | "claude") {
     },
   });
   await login.finish();
+  const storedToken = async () => {
+    const [row] = await connections();
+    const stored = encryption.decryptText({
+      ciphertext: row.credential_ciphertext,
+      iv: row.credential_iv,
+    });
+    return readSubscriptionRefreshToken("codex", stored);
+  };
   const connections = () =>
     database.query<{
       id: string;
@@ -328,7 +342,14 @@ async function finishLogin(name: "chatgpt" | "claude") {
       "select id, status, credential_ciphertext, credential_iv from public.ai_runtime_connections where user_id = $1",
       [userId],
     );
-  return { ...login, userId, subject, updateUserById, connections };
+  return {
+    ...login,
+    userId,
+    subject,
+    updateUserById,
+    connections,
+    storedToken,
+  };
 }
 
 const NAMES: LoginName[] = ["chatgpt", "claude", "grok"];
@@ -388,9 +409,9 @@ it.each(NAMES)(
 
 it("keeps a renewed ChatGPT token when the contact is saved again", async () => {
   const login = await finishLogin("chatgpt");
-  await expect(login.bridge.claimForUser(login.userId)).rejects.toThrow(
-    "auth is down",
-  );
+  await expect(
+    runRuntimeEffect(login.bridge.claimForUser(login.userId)),
+  ).rejects.toThrow("auth is down");
   const [{ id: connectionId }] = await login.connections();
   await runRuntimeEffect(
     storage.saveSubscriptionCredential({
@@ -403,14 +424,9 @@ it("keeps a renewed ChatGPT token when the contact is saved again", async () => 
     }),
   );
 
-  await login.bridge.claimForUser(login.userId);
+  await runRuntimeEffect(login.bridge.claimForUser(login.userId));
 
-  const [row] = await login.connections();
-  const stored = encryption.decryptText({
-    ciphertext: row.credential_ciphertext,
-    iv: row.credential_iv,
-  });
-  expect(readSubscriptionRefreshToken("codex", stored)).toBe("renewed-token");
+  expect(await login.storedToken()).toBe("renewed-token");
   expect(login.updateUserById).toHaveBeenLastCalledWith(login.userId, {
     user_metadata: {
       contact_email: "person@login.test",
@@ -419,15 +435,70 @@ it("keeps a renewed ChatGPT token when the contact is saved again", async () => 
   });
 });
 
+it.each(["a new account", "an account that needs a sign-in"])(
+  "keeps a renewed ChatGPT token after a lost answer to the save of %s",
+  async (account) => {
+    let answersAreLost = false;
+    storage = new AiRuntimeStorage({
+      db: database.connect(async (request) => {
+        const isSave =
+          request.method === "POST" &&
+          /\/(ai_runtime_connections|save_ai_runtime_connection_credential)$/.test(
+            new URL(request.url).pathname,
+          );
+        const response = await database.answer(request);
+        if (isSave && answersAreLost) throw new TypeError("fetch failed");
+        return response;
+      }),
+      encryption,
+    });
+    const login = await finishLogin("chatgpt");
+    const save = (token: string, renewedAt?: Date) =>
+      runRuntimeEffect(
+        storage.connectCodexSubscription({
+          userId: login.userId,
+          displayName: "ChatGPT",
+          credential: bundle(
+            credentialFile("chatgpt", login.subject, token, renewedAt),
+          ),
+          capabilities: {} as never,
+        }),
+      );
+    if (account !== "a new account") {
+      await save("rejected-token", new Date(Date.now() - HOUR));
+      await database.query(
+        "update public.ai_runtime_connections set status = 'reauthentication_required' where user_id = $1",
+        [login.userId],
+      );
+    }
+    answersAreLost = true;
+    await expect(
+      runRuntimeEffect(login.bridge.claimForUser(login.userId)),
+    ).rejects.toThrow("fetch failed");
+    answersAreLost = false;
+    expect(await login.storedToken()).toBe("first-token");
+    await save("renewed-token", new Date(Date.now() + 1_000));
+    login.updateUserById.mockResolvedValue({ data: {}, error: null });
+
+    await runRuntimeEffect(login.bridge.claimForUser(login.userId)).catch(
+      () => undefined,
+    );
+    await runRuntimeEffect(login.bridge.claimForUser(login.userId));
+
+    expect(await login.storedToken()).toBe("renewed-token");
+    expect(await login.connections()).toMatchObject([{ status: "connected" }]);
+  },
+);
+
 it("keeps a Claude account disconnected when the contact is saved again", async () => {
   const login = await finishLogin("claude");
-  await expect(login.bridge.claimForUser(login.userId)).rejects.toThrow(
-    "auth is down",
-  );
+  await expect(
+    runRuntimeEffect(login.bridge.claimForUser(login.userId)),
+  ).rejects.toThrow("auth is down");
   const [{ id }] = await login.connections();
   await runRuntimeEffect(storage.revokeConnection(login.userId, id));
 
-  await login.bridge.claimForUser(login.userId);
+  await runRuntimeEffect(login.bridge.claimForUser(login.userId));
 
   expect(login.updateUserById).toHaveBeenCalledTimes(2);
   expect(
@@ -440,8 +511,8 @@ it("connects one account for claims at the same time", async () => {
   login.updateUserById.mockReset().mockResolvedValue({ data: {}, error: null });
 
   await Promise.all([
-    login.bridge.claimForUser(login.userId),
-    login.bridge.claimForUser(login.userId),
+    runRuntimeEffect(login.bridge.claimForUser(login.userId)),
+    runRuntimeEffect(login.bridge.claimForUser(login.userId)),
   ]);
 
   expect(await login.connections()).toHaveLength(1);

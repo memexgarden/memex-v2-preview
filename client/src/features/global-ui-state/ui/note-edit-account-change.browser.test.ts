@@ -164,6 +164,19 @@ it("keeps a waiting edit when the first save succeeds after an account change", 
   expect(await drafts()).toEqual([SECOND_EDIT]);
 });
 
+it("keeps a waiting edit when the account signs out", async () => {
+  const { answers, drafts, editTwice, globalLogic } = await setup();
+  const { first, second } = await editTwice();
+
+  globalLogic.clearWebsiteAuthentication();
+  answers[0]!.reject(new Error("offline"));
+  await Promise.all([first, second]);
+
+  expect(answers).toHaveLength(1);
+  expect(await drafts()).toEqual([SECOND_EDIT]);
+  expect(globalLogic.state.contentEntities["note-1"]).toBeUndefined();
+});
+
 it("keeps a new note when the account changes before the note has an ID", async () => {
   const { answers, drafts, globalLogic } = await setup();
   const saving = globalLogic.saveNoteToPage(buildNote("First text"), "page-1");

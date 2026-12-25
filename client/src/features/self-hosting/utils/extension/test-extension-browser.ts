@@ -166,6 +166,12 @@ export function installExtensionBrowser() {
       onMessage: {
         addListener: (listener: MessageListener) =>
           messageListeners.push(listener),
+        removeListener: (listener: MessageListener) =>
+          messageListeners.splice(messageListeners.indexOf(listener), 1),
+      },
+      onUpdateAvailable: {
+        addListener: () => undefined,
+        removeListener: () => undefined,
       },
     },
   });
@@ -223,11 +229,11 @@ export function installExtensionBrowser() {
       menuClickListeners.length = 0;
     },
     clickMenu: (menuItemId: string) =>
-      menuClickListeners.forEach((listener) => listener({ menuItemId })),
+      [...menuClickListeners].forEach((listener) => listener({ menuItemId })),
     /** The response of the first listener that keeps the channel open. */
     send: (message: unknown, sender: Sender): Promise<unknown> =>
       new Promise((resolve) => {
-        const open = messageListeners.map((listener) =>
+        const open = [...messageListeners].map((listener) =>
           listener(message, sender, resolve),
         );
         if (!open.includes(true)) resolve(undefined);

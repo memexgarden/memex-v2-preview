@@ -1,5 +1,6 @@
 import { AiRuntimeCitationValidationError } from "../../core/utils/common-runtime-values";
 import type { AiExecution } from "../../core/types";
+import { describeError } from "../../core/utils/describe-error";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 
 export class ConnectionRevokedError extends Error {
@@ -162,9 +163,11 @@ function classifyExecutionFailure(
   return {
     status: "failed",
     code: "internal_error",
-    message: /\b401\b|\bunauthorized\b/.test(normalized)
-      ? errorMessage || message
-      : message,
+    message: describeError(
+      /\b401\b|\bunauthorized\b/.test(normalized)
+        ? errorMessage || message
+        : message,
+    ),
     retryable: true,
   };
 }

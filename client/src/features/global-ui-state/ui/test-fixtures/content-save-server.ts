@@ -1,5 +1,9 @@
-import { onTestFinished, vi } from "vitest";
 import type { UploadImageInput } from "@app/common/features/images/types";
+import {
+  watchCloudCalls,
+  type CloudCall,
+  type CloudInput,
+} from "./cloud-call-watch";
 import type { setupSharedReadApp } from "./shared-read-app";
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
@@ -15,13 +19,8 @@ type SaveItem = {
   skipUserLibrary?: boolean;
 };
 type SaveInput = SaveItem | { items: SaveItem[] };
-type CloudInput = Record<string, unknown>;
-type CloudCall = (
-  name: string,
-  input: CloudInput,
-  options?: { accessToken?: string; signal?: AbortSignal },
-) => Promise<unknown>;
-type Stage = "request" | "answer";
+/** The server keeps these long texts of a page outside the database. */
+const TEXTS_OUTSIDE_DATABASE = new Set(["html", "full_html", "full_text"]);
 
 /** The account that the server finds for the token of a request. */
 export function accountOf(accessToken?: string): string {
@@ -31,6 +30,10 @@ export function accountOf(accessToken?: string): string {
 }
 
 /**
+ * Do not use this double in a new test: a test file that calls
+ * `runOnTestServer` saves with the real server and watches it with
+ * `watchCloudCalls`.
+ *
  * A double of the save functions that stores each item in the real database. As
  * on the server, the token of the request decides the account. A request
  * without a token gets the one of the session that is active when it is sent.
@@ -41,15 +44,7 @@ export function serveContentSaves(
   { cloud, sql, services }: Pick<SharedReadApp, "cloud" | "sql" | "services">,
   readSource?: () => { id?: string; type?: string },
 ) {
-  const calls: string[] = [];
   const files = new Map<string, { bytes: string; mimeType: string }>();
-  const holds: {
-    stage: Stage;
-    name: string;
-    index: number;
-    run: (input: CloudInput) => Promise<void>;
-  }[] = [];
-
   const store = async (userId: string, item: SaveItem) => {
     for (const { clientReferenceId, entity } of item.unsavedReferences ?? [])
       await store(userId, {
@@ -69,7 +64,9 @@ export function serveContentSaves(
         isOwned ? userId : null,
         data.type,
         data.external_id ?? null,
-        JSON.stringify(data),
+        JSON.stringify(data, (key, value) =>
+          TEXTS_OUTSIDE_DATABASE.has(key) ? undefined : value,
+        ),
       ],
     );
     const saved = {
@@ -118,79 +115,23 @@ export function serveContentSaves(
   };
 
   const answerOther = cloud.call as CloudCall;
-  const callFunction: CloudCall = async (name, input, options) => {
-    calls.push(name);
-    const index = calls.filter((call) => call === name).length;
-    const wait = (stage: Stage) =>
-      holds
-        .find(
-          (hold) =>
-            hold.stage === stage && hold.name === name && hold.index === index,
-        )
-        ?.run(input);
-    const accessToken =
-      options?.accessToken ??
-      (await services.auth.getCurrentSession())?.accessToken;
-    await wait("request");
-    options?.signal?.throwIfAborted();
-    const answer =
-      name === "save-content-entity"
-        ? await save(input as SaveInput, accessToken)
-        : name === "upload-image"
-          ? await uploadImage(
-              input as CloudInput & UploadImageInput,
-              accessToken,
-            )
-          : await answerOther(name, input, { ...options, accessToken });
-    await wait("answer");
-    return answer;
-  };
-  vi.spyOn(cloud, "callFunction").mockImplementation(callFunction as never);
-  vi.spyOn(cloud, "call").mockImplementation(callFunction as never);
-
-  const hold = (stage: Stage, name: string, index: number) => {
-    const reached = Promise.withResolvers<CloudInput>();
-    const release = Promise.withResolvers<void>();
-    onTestFinished(() => release.resolve());
-    holds.push({
-      stage,
-      name,
-      index,
-      run: (input) => {
-        reached.resolve(input);
-        return release.promise;
-      },
-    });
-    return {
-      reached: reached.promise,
-      release: release.resolve,
-      fail: release.reject,
-    };
-  };
-  /** The content that the database has for the account. */
-  const saved = async (userId: string) => {
-    const { rows } = await sql.query<{
-      entryId: string;
-      id: string;
-      type: string;
-      metadata: Record<string, unknown>;
-    }>(
-      'select u.id as "entryId", c.id, c.type, c.metadata from public.user_content_entities u join public.content_entities c on c.id = u.content_id where u.user_id = $1 order by c.type::text',
-      [userId],
-    );
-    return rows;
-  };
+  cloud.call = (async (
+    name: string,
+    input: CloudInput,
+    options?: { accessToken?: string },
+  ) =>
+    name === "save-content-entity"
+      ? save(input as SaveInput, options?.accessToken)
+      : name === "upload-image"
+        ? uploadImage(
+            input as CloudInput & UploadImageInput,
+            options?.accessToken,
+          )
+        : answerOther(name, input, options)) as never;
 
   return {
-    calls,
+    ...watchCloudCalls({ cloud, sql, services }),
     /** The object storage of the server, which is outside the database. */
     files,
-    /** Holds a request before the server handles it. */
-    holdRequest: (name: string, index = 1) => hold("request", name, index),
-    /** Holds the answer of a request that the server has already handled. */
-    holdAnswer: (name: string, index = 1) => hold("answer", name, index),
-    saved,
-    savedTypes: async (userId: string) =>
-      (await saved(userId)).map(({ type }) => type),
   };
 }

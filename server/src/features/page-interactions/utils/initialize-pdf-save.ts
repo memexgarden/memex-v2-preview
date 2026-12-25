@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type { PageInteractionsRuntimeWorkflow } from "../../core/handlers/types";
 import { getPdfMetadataPublishedAt } from "./get-pdf-metadata-published-at";
 import type {
@@ -13,15 +15,15 @@ export type InitializedPdfSave = Awaited<
   >
 >;
 
-export async function initializePdfSave(params: {
+export function initializePdfSave(params: {
   pdfData: Partial<PdfContentEntity>;
   payload: SaveContentInputInternal;
   deps: Pick<FunctionHandlerDeps, "pageInteractionsRuntimeWorkflow">;
   authUserId: string;
   processingRequestId?: string;
-}): Promise<InitializedPdfSave> {
+}): Effect.Effect<InitializedPdfSave, unknown> {
   const { pdfData, payload, deps, authUserId, processingRequestId } = params;
-  const { saveBilling } = deps.pageInteractionsRuntimeWorkflow;
+  const { preparation, saveBilling } = deps.pageInteractionsRuntimeWorkflow;
   const pdfPublishedAt = getPdfMetadataPublishedAt(pdfData);
   const pdfEntityData: Partial<PdfContentEntity> & { status: string } = {
     ...pdfData,
@@ -34,20 +36,22 @@ export async function initializePdfSave(params: {
         : []),
     status: PDF_INDEXING_STARTED_STATUS,
   };
-  return deps.pageInteractionsRuntimeWorkflow.preparation.initializePdfContentForSave(
-    {
-      userId: authUserId,
-      payload,
-      entity: pdfEntityData,
-      processingRequestId,
-      ...(payload.skipUserLibrary ||
-      payload.skipBilling ||
-      authUserId.length === 0
+  return Effect.gen(function* () {
+    const pageLimit =
+      payload.skipUserLibrary || payload.skipBilling || authUserId.length === 0
         ? {}
         : {
             maxBillablePages:
-              await saveBilling.getMaxBillablePdfPages(authUserId),
-          }),
-    },
-  );
+              yield* saveBilling.getMaxBillablePdfPages(authUserId),
+          };
+    return yield* attempt(() =>
+      preparation.initializePdfContentForSave({
+        userId: authUserId,
+        payload,
+        entity: pdfEntityData,
+        processingRequestId,
+        ...pageLimit,
+      }),
+    );
+  });
 }

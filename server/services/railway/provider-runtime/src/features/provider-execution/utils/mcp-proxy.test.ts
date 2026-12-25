@@ -448,6 +448,27 @@ describe("ExecutionMcpProxy source results", () => {
         },
       }),
     ],
+    [
+      "sources that name one page differently",
+      sourceResult({
+        structuredContent: {
+          sources: ["First title", "Second title"].map((title, index) => ({
+            contentEntityId: "content-1",
+            title,
+            url: "https://example.com/a",
+            chunks: [
+              {
+                contentEntityId: `chunk-${index}`,
+                text: "text",
+                url: "https://example.com/a",
+              },
+            ],
+          })),
+          annotations: [],
+        },
+        envelope: { sourceIds: ["chunk-0", "chunk-1"] },
+      }),
+    ],
   ])("does not give the agent a result with %s", async (_name, body) => {
     const { proxy, send, effects, registry } = await startProxy(async () =>
       jsonResponse(body),

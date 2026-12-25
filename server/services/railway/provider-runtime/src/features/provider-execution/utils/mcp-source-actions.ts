@@ -138,15 +138,11 @@ function registerSourceResult(
       throw new Error("source_envelope_mismatch");
     }
   }
-  const effect = registry.register({
-    ...envelope,
-    sourceIds: undefined,
-    sourcePackets,
-  });
-  const sourceContext = formatAiRuntimeSourcesAsYAML({
-    sourcePackets,
-    registeredSourcePackets: registry.packets,
-  });
+  const { effect, description } = registry.register(
+    { ...envelope, sourceIds: undefined, sourcePackets },
+    (registeredSourcePackets) =>
+      formatAiRuntimeSourcesAsYAML({ sourcePackets, registeredSourcePackets }),
+  );
   const structuredContent = Object.fromEntries(
     Object.entries(result.structuredContent as JsonRecord).filter(
       ([key]) => key !== "sources" && key !== "annotations",
@@ -163,7 +159,7 @@ function registerSourceResult(
     effect,
     result: {
       ...result,
-      content: [{ type: "text", text: sourceContext }],
+      content: [{ type: "text", text: description }],
       structuredContent: Object.keys(structuredContent).length
         ? structuredContent
         : undefined,

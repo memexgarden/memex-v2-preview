@@ -88,7 +88,7 @@ export type PersistNamedEntityResolutionParams = {
 export interface NamedEntityResolutionWorkflow {
   resolveMentions(
     params: ResolveNamedEntityMentionsParams,
-  ): Promise<ResolvedMentionsResult>;
+  ): Effect.Effect<ResolvedMentionsResult, unknown>;
   persistResolution(
     params: PersistNamedEntityResolutionParams,
   ): Effect.Effect<void, unknown>;

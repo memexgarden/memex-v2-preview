@@ -33,8 +33,8 @@ export function resolveAttemptFailure(params: {
     params.latency.record("failed");
     resources.process?.cancel();
     yield* Effect.ignore(attempt(() => resources.process?.wait()));
-    const providerError = yield* attempt(() =>
-      resources.subscriptionLease?.flush(),
+    const providerError = yield* (
+      resources.subscriptionLease?.flush ?? Effect.void
     ).pipe(
       Effect.match({
         onFailure: (credentialError) => credentialError,
@@ -150,7 +150,7 @@ export function reportAttemptFailure(
       attempt(() => events.flush()),
     );
     if (subscriptionLease && status === "waiting_for_authentication") {
-      steps.push(attempt(() => subscriptionLease.requireReauthentication()));
+      steps.push(subscriptionLease.requireReauthentication);
     }
     const exits = [];
     for (const step of steps) exits.push(yield* Effect.exit(step));
