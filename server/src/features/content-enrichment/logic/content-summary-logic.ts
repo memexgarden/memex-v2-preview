@@ -1,13 +1,12 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
-  ContentSummaryWorkflow,
   EnrichDefaultSummaryInput,
   SummarizeForIndexingArgs,
 } from "../../core/handlers/content-enrichment-workflow-types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { ContentEntityRow } from "../../core/utils/content-entity";
-import { databaseStep } from "../../core/utils/attempt";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -224,6 +223,12 @@ async function getSummarySource(params: {
   );
 }
 
+type SummaryRequest = {
+  userId: string;
+  input: string;
+  instructionProfile: AiExecutionInstructionProfile;
+};
+
 type ContentSummaryLogicDeps = {
   storage: SummarySourceStorage;
   services: Pick<
@@ -250,17 +255,18 @@ type ContentSummaryLogicDeps = {
   }) => Promise<void>;
 };
 
-export class ContentSummaryLogic
-  extends Logic<ContentSummaryLogicDeps, Record<string, never>>
-  implements ContentSummaryWorkflow
-{
+/** A stop ends the request for a summary, and is no failure of a provider. */
+export class ContentSummaryLogic extends Logic<
+  ContentSummaryLogicDeps,
+  Record<string, never>
+> {
   constructor(deps: ContentSummaryLogicDeps) {
     super({ deps, initialState: {} });
   }
 
-  async enrichDefaultContentSummary(
-    params: EnrichDefaultSummaryInput,
-  ): Promise<string | undefined> {
+  enrichDefaultContentSummary(
+    params: Omit<EnrichDefaultSummaryInput, "signal">,
+  ): Effect.Effect<string | undefined, unknown> {
     // YouTube enrichment owns the localized media summary. Indexing can
     // run before it finishes and must not generate a second, top-level copy.
     if (
@@ -269,182 +275,203 @@ export class ContentSummaryLogic
       params.row.type === "youtube" ||
       params.row.type === "youtubeShorts"
     ) {
-      return undefined;
+      return Effect.succeed(undefined);
     }
 
     const metadata = asRecord(params.row.metadata);
-    if (hasStoredSummary(metadata)) return undefined;
+    if (hasStoredSummary(metadata)) return Effect.succeed(undefined);
 
-    const source = await getSummarySource({
-      storage: this.deps.storage,
-      row: params.row,
-      metadata,
-    });
-    if (!source) return undefined;
+    return Effect.gen({ self: this }, function* () {
+      const source = yield* attempt(() =>
+        getSummarySource({
+          storage: this.deps.storage,
+          row: params.row,
+          metadata,
+        }),
+      );
+      if (!source) return undefined;
 
-    const summary = await this.summarizeForIndexing({
-      signal: params.signal,
-      text: source.text.slice(0, SUMMARY_SOURCE_LIMIT),
-      userId: params.userId,
-      preserveTranscriptReferences: source.preserveTranscriptReferences,
-      onError: async (error) => {
-        this.deps.services.logger.error("Failed to generate default summary", {
-          entityId: params.row.id,
-          error,
-        });
-        await this.deps.recordSummaryAiConnectionUnavailable({
-          requestId: params.processingRequestId,
-          contentEntityId: params.row.id,
-          error,
-        });
-      },
-    });
-    const normalizedSummary = summary?.trim();
-    if (!normalizedSummary) return undefined;
+      const summary = yield* Effect.interruptible(
+        this.summarizeForIndexing({
+          text: source.text.slice(0, SUMMARY_SOURCE_LIMIT),
+          userId: params.userId,
+          preserveTranscriptReferences: source.preserveTranscriptReferences,
+          onError: async (error) => {
+            this.deps.services.logger.error(
+              "Failed to generate default summary",
+              { entityId: params.row.id, error },
+            );
+            await this.deps.recordSummaryAiConnectionUnavailable({
+              requestId: params.processingRequestId,
+              contentEntityId: params.row.id,
+              error,
+            });
+          },
+        }),
+      );
+      const normalizedSummary = summary?.trim();
+      if (!normalizedSummary) return undefined;
 
-    // The summary is paid. The save starts even after a stop.
-    await runBoundaryEffect(
-      databaseStep(() =>
+      // The summary is paid. A stop after its answer waits for the save.
+      yield* databaseStep(() =>
         this.deps.saveSummary({
           contentEntityId: params.row.id,
           summary: normalizedSummary,
         }),
-      ),
-    );
-
-    return normalizedSummary;
+      );
+      return normalizedSummary;
+    }).pipe(Effect.uninterruptible);
   }
 
-  private async summarizeWithSelectedProvider(params: {
+  private summarizeWithSelectedProvider(params: {
     userId: string;
     text: string;
     preserveTranscriptReferences?: boolean;
     instructionProfile?: AiExecutionInstructionProfile;
-    signal?: AbortSignal;
-  }): Promise<string | undefined> {
-    const { signal } = params;
-    signal?.throwIfAborted();
-    const { providerRuntime, openRouter } = this.deps.services;
+  }): Effect.Effect<string | undefined, unknown> {
     const input = params.preserveTranscriptReferences
       ? `${params.text}\n\nKeep the relevant [m:ss] or [h:mm:ss] timestamp markers next to the claims they support. Do not invent or alter timestamp markers.`
       : params.text;
     const instructionProfile =
       params.instructionProfile ?? CONTENT_SUMMARY_INSTRUCTION_PROFILE;
-    try {
-      if (!providerRuntime) {
-        throw new Error("Provider runtime service is not configured");
+    const request = { userId: params.userId, input, instructionProfile };
+    const isContentSummary =
+      instructionProfile.id === CONTENT_SUMMARY_INSTRUCTION_PROFILE.id;
+    return Effect.gen({ self: this }, function* () {
+      const answer = yield* this.askConnectedProvider(request).pipe(
+        // The runtime retries an authentication failure once with a fresh native
+        // home. Only automatic content summaries may switch provider afterward.
+        Effect.catch((error) =>
+          isContentSummary &&
+          (isAIProviderConnectionRequiredError(error) ||
+            // The chosen provider is disconnected and no other connected
+            // account offers an equivalent model.
+            error instanceof AiConnectionUnavailableError)
+            ? Effect.sync(() => this.reportFallback(request, error))
+            : Effect.fail(error),
+        ),
+      );
+      if (answer) return answer.outputText?.trim();
+
+      if (!isContentSummary) {
+        return yield* Effect.fail(
+          new Error("A connected provider is required for discovery summaries"),
+        );
       }
-      const connections = await providerRuntime.listConnectionsForUser({
-        userId: params.userId,
-      });
-      if (
-        connections.some(
-          (connection) =>
-            connection.status === "connected" &&
-            // The runtime does not select OpenRouter for background tasks.
-            connection.provider !== "openrouter",
-        )
-      ) {
-        const result = await this.deps.executeProviderRuntimeTask({
-          userId: params.userId,
+
+      // Automatic content summaries must survive absent or unavailable user providers.
+      // Keep this exception here, not in the routing for user-initiated AI tasks.
+      const { aiBillingWorkflow, services } = this.deps;
+      const result = yield* attempt((signal) =>
+        services.openRouter.chat({
+          model: createOpenRouterChatModelConfig("qwen/qwen3.7-flash"),
+          messages: [
+            { role: "system", content: instructionProfile.instructions },
+            { role: "user", content: input },
+          ],
+          reasoning: false,
+          billingContext: aiBillingWorkflow.getContentProcessingBillingContext({
+            processingJobId: generateUUID(),
+            userId: params.userId,
+          }),
+          signal,
+        }),
+      );
+      return result.content?.trim();
+    });
+  }
+
+  /** Answers nothing when the user has no provider for background tasks. */
+  private askConnectedProvider({
+    userId,
+    input,
+    instructionProfile,
+  }: SummaryRequest): Effect.Effect<
+    { outputText?: string } | undefined,
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      const { providerRuntime } = this.deps.services;
+      if (!providerRuntime) {
+        return yield* Effect.fail(
+          new Error("Provider runtime service is not configured"),
+        );
+      }
+      const connections = yield* attempt(() =>
+        providerRuntime.listConnectionsForUser({ userId }),
+      );
+      const isConnected = connections.some(
+        (connection) =>
+          connection.status === "connected" &&
+          // The runtime does not select OpenRouter for background tasks.
+          connection.provider !== "openrouter",
+      );
+      if (!isConnected) return undefined;
+      return yield* attempt((signal) =>
+        this.deps.executeProviderRuntimeTask({
+          userId,
           taskKind: CONTENT_SUMMARY_TASK_KIND,
           input,
           instructionProfile,
           metadata: { source: instructionProfile.id },
           signal,
-        });
-        return result.outputText?.trim();
-      }
-    } catch (error) {
-      signal?.throwIfAborted();
-      // The runtime retries an authentication failure once with a fresh native
-      // home. Only automatic content summaries may switch provider afterward.
-      if (
-        instructionProfile.id !== CONTENT_SUMMARY_INSTRUCTION_PROFILE.id ||
-        !(
-          isAIProviderConnectionRequiredError(error) ||
-          // The chosen provider is disconnected and no other connected
-          // account offers an equivalent model.
-          error instanceof AiConnectionUnavailableError
-        )
-      ) {
-        throw error;
-      }
-      this.deps.services.logger.warn(
-        "Content summary provider failed; using OpenRouter fallback",
-        { error },
-      );
-      this.deps.services.backendSentry.captureException(error, {
-        context: "content-summary:provider-fallback",
-        extras: {
-          userId: params.userId,
-          instructionProfile: instructionProfile.id,
-        },
-      });
-    }
-
-    if (instructionProfile.id !== CONTENT_SUMMARY_INSTRUCTION_PROFILE.id) {
-      throw new Error(
-        "A connected provider is required for discovery summaries",
-      );
-    }
-
-    // Automatic content summaries must survive absent or unavailable user providers.
-    // Keep this exception here, not in the routing for user-initiated AI tasks.
-    const result = await openRouter.chat({
-      model: createOpenRouterChatModelConfig("qwen/qwen3.7-flash"),
-      messages: [
-        { role: "system", content: instructionProfile.instructions },
-        { role: "user", content: input },
-      ],
-      reasoning: false,
-      billingContext:
-        this.deps.aiBillingWorkflow.getContentProcessingBillingContext({
-          processingJobId: generateUUID(),
-          userId: params.userId,
         }),
-      signal,
+      );
     });
-    return result.content?.trim();
   }
 
-  async summarizeForIndexing(
-    args: SummarizeForIndexingArgs,
-  ): Promise<string | undefined> {
+  private reportFallback(
+    { userId, instructionProfile }: SummaryRequest,
+    error: unknown,
+  ): undefined {
+    this.deps.services.logger.warn(
+      "Content summary provider failed; using OpenRouter fallback",
+      { error },
+    );
+    this.deps.services.backendSentry.captureException(error, {
+      context: "content-summary:provider-fallback",
+      extras: { userId, instructionProfile: instructionProfile.id },
+    });
+  }
+
+  summarizeForIndexing(
+    args: Omit<SummarizeForIndexingArgs, "signal">,
+  ): Effect.Effect<string | undefined, unknown> {
     const { text, onError } = args;
-
-    try {
-      const userId = args.userId?.trim();
-      if (!userId) {
-        throw new Error(
-          "A user is required to select an AI provider for content summaries",
+    const userId = args.userId?.trim();
+    const summary = userId
+      ? this.summarizeWithSelectedProvider({
+          userId,
+          text,
+          preserveTranscriptReferences:
+            args.preserveTranscriptReferences === true,
+          instructionProfile:
+            args.preserveTranscriptReferences === "required"
+              ? TIMESTAMPED_SUMMARY_INSTRUCTION_PROFILE
+              : undefined,
+        })
+      : Effect.fail(
+          new Error(
+            "A user is required to select an AI provider for content summaries",
+          ),
         );
-      }
-      return await this.summarizeWithSelectedProvider({
-        userId,
-        text,
-        preserveTranscriptReferences:
-          args.preserveTranscriptReferences === true,
-        instructionProfile:
-          args.preserveTranscriptReferences === "required"
-            ? TIMESTAMPED_SUMMARY_INSTRUCTION_PROFILE
-            : undefined,
-        signal: args.signal,
-      });
-    } catch (e) {
-      // A stop is not a failure of the provider.
-      args.signal?.throwIfAborted();
-      this.deps.services.logger.error("Failed to summarize text for indexing", {
-        error: e,
-      });
-      await onError?.(e);
-      return undefined;
-    }
+    return summary.pipe(
+      Effect.catch((error) => {
+        this.deps.services.logger.error(
+          "Failed to summarize text for indexing",
+          { error },
+        );
+        return attempt(async () => {
+          await onError?.(error);
+          return undefined;
+        });
+      }),
+    );
   }
 
-  async summarizeForDiscovery(
-    args: SummarizeForIndexingArgs,
-  ): Promise<string | undefined> {
+  summarizeForDiscovery(
+    args: Omit<SummarizeForIndexingArgs, "signal">,
+  ): Effect.Effect<string | undefined, unknown> {
     const { text } = args;
 
     const prompt = `Convert the following summary into a highly condensed "discovery fingerprint" optimized for vector search indexing.\x20
@@ -460,30 +487,33 @@ Rules:
 Summary to condense:
 ${text}`;
 
-    try {
-      const userId = args.userId?.trim();
-      if (!userId) {
-        throw new Error(
-          "A user is required to select an AI provider for discovery summaries",
+    const userId = args.userId?.trim();
+    const summary = userId
+      ? this.summarizeWithSelectedProvider({
+          userId,
+          text: prompt,
+          instructionProfile: {
+            id: "content_discovery_summary",
+            version: "1",
+            instructions:
+              "Create a concise semantic discovery fingerprint. Return only plain text.",
+          },
+        })
+      : Effect.fail(
+          new Error(
+            "A user is required to select an AI provider for discovery summaries",
+          ),
         );
-      }
-      return await this.summarizeWithSelectedProvider({
-        userId,
-        text: prompt,
-        instructionProfile: {
-          id: "content_discovery_summary",
-          version: "1",
-          instructions:
-            "Create a concise semantic discovery fingerprint. Return only plain text.",
-        },
-        signal: args.signal,
-      });
-    } catch (e) {
-      args.signal?.throwIfAborted();
-      this.deps.services.logger.error("Failed to generate discovery summary", {
-        error: e,
-      });
-      return undefined;
-    }
+    return summary.pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.deps.services.logger.error(
+            "Failed to generate discovery summary",
+            { error },
+          );
+          return undefined;
+        }),
+      ),
+    );
   }
 }

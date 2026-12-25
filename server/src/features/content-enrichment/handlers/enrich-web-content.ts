@@ -224,39 +224,44 @@ async function extractWebSummarySourceText(
   return asNonEmptyString(await extractHtmlText(html));
 }
 
-async function generateWebSummary(params: {
+function generateWebSummary(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   contentType: PageLikeContentType;
   metadata: Partial<PageLikeEntity>;
-  signal: AbortSignal;
-}): Promise<string | undefined> {
-  const sourceText = await extractWebSummarySourceText(params.metadata);
-  if (!sourceText) {
-    return undefined;
-  }
+}): Effect.Effect<string | undefined, unknown> {
+  return Effect.gen(function* () {
+    const sourceText = yield* attempt(() =>
+      extractWebSummarySourceText(params.metadata),
+    );
+    if (!sourceText) {
+      return undefined;
+    }
 
-  return params.deps.contentSummaryWorkflow.summarizeForIndexing({
-    text: sourceText,
-    signal: params.signal,
-    userId: params.deps.userId,
-    onError: async (error) => {
-      reportAsyncEnrichmentIssue({
-        backendSentry: params.deps.services.backendSentry,
-        error,
-        contentType: params.contentType,
-        stage: "generate-summary",
-        entityId: params.entityId,
+    return yield* attempt((signal) =>
+      params.deps.contentSummaryWorkflow.summarizeForIndexing({
+        text: sourceText,
+        signal,
         userId: params.deps.userId,
-      });
-      await params.deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
-        {
-          deps: params.deps,
-          contentEntityId: params.entityId,
-          error,
+        onError: async (error) => {
+          reportAsyncEnrichmentIssue({
+            backendSentry: params.deps.services.backendSentry,
+            error,
+            contentType: params.contentType,
+            stage: "generate-summary",
+            entityId: params.entityId,
+            userId: params.deps.userId,
+          });
+          await params.deps.contentProcessingWorkflow.recordSummaryAiConnectionUnavailable(
+            {
+              deps: params.deps,
+              contentEntityId: params.entityId,
+              error,
+            },
+          );
         },
-      );
-    },
+      }),
+    );
   });
 }
 
@@ -448,15 +453,12 @@ const enrichWebContentEffect = Effect.fnUntraced(function* (
     includeEntity: payload.waitForEnrichment,
   });
   const storeSummary = Effect.gen(function* () {
-    const summary = yield* attempt((signal) =>
-      generateWebSummary({
-        deps,
-        entityId: row.id,
-        contentType,
-        metadata,
-        signal,
-      }),
-    );
+    const summary = yield* generateWebSummary({
+      deps,
+      entityId: row.id,
+      contentType,
+      metadata,
+    });
     const isNew = Boolean(summary && metadata.summary !== summary);
     if (isNew) {
       yield* databaseStep(() =>

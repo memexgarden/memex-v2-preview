@@ -5,7 +5,8 @@ import { ZERO_USAGE } from "../../core/tests/test-open-router-responses";
 import { TestOpenRouterService } from "../../core/tests/test-open-router-service";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import type { OpenRouterChatOptions } from "../../open-router/types";
-import { identifyTranscriptSpeakerIds } from "../utils/speaker-identification";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { identifyTranscriptSpeakerIds } from "../handlers/video-enrichment-operations";
 import { ContentSummaryLogic } from "./content-summary-logic";
 import { createEnrichment } from "./test-paid-enrichment";
 import { savedContent } from "./test-saved-content";
@@ -72,7 +73,7 @@ function createStoppedTask() {
     signal?: AbortSignal;
   }) => {
     tasks += 1;
-    stop.abort(new Error("The worker stops"));
+    stop.abort();
     return waitForStop(signal);
   };
   const errors: unknown[] = [];
@@ -116,15 +117,17 @@ it("does not ask another provider for a stopped summary", async () => {
   });
 
   await expect(
-    logic.summarizeForIndexing({
-      text: "The text of a page",
-      userId,
-      signal: task.stop.signal,
-      onError: (error) => {
-        task.errors.push(error);
-      },
-    }),
-  ).rejects.toThrow("The worker stops");
+    runBoundaryEffect(
+      logic.summarizeForIndexing({
+        text: "The text of a page",
+        userId,
+        onError: (error) => {
+          task.errors.push(error);
+        },
+      }),
+      { signal: task.stop.signal },
+    ),
+  ).rejects.toThrow("Request cancelled");
 
   expect(task.taskCount()).toBe(1);
   expect(fallbacks).toBe(0);
@@ -157,7 +160,7 @@ it("does not ask a second time for stopped speaker names", async () => {
       },
       signal: task.stop.signal,
     }),
-  ).rejects.toThrow("The worker stops");
+  ).rejects.toThrow("Request cancelled");
 
   expect(task.taskCount()).toBe(1);
   expect(task.errors).toEqual([]);

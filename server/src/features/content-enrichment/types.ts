@@ -22,11 +22,15 @@ export type {
 export type TranscribeMediaUrlCandidatesWithBilling =
   typeof import("./utils/transcribe-media-url-candidates-with-billing").transcribeMediaUrlCandidatesWithBilling;
 
-export type IdentifyTranscriptSpeakerIds =
-  typeof import("./utils/speaker-identification").identifyTranscriptSpeakerIds;
+type SpeakerIdentification =
+  typeof import("./utils/speaker-identification").identifyTranscriptSpeakerIdsEffect;
+
+export type IdentifyTranscriptSpeakerIds = (
+  params: Parameters<SpeakerIdentification>[0] & { signal?: AbortSignal },
+) => Promise<Effect.Success<ReturnType<SpeakerIdentification>>>;
 
 export type EnrichVideoMediaSummaries =
-  typeof import("./utils/enrich-video-media-summaries").enrichVideoMediaSummaries;
+  VideoSummaryOperations["enrichVideoMediaSummaries"];
 
 export type HasMissingVideoMediaSummaries =
   typeof import("./utils/enrich-video-media-summaries").hasMissingVideoMediaSummaries;
