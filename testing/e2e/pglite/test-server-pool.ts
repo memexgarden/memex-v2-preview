@@ -5,9 +5,14 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { TestProject } from "vitest/node";
 import { REPO_ROOT, startTestServer, type TestServer } from "./test-server";
+
+const BUILD_TEMPLATE = fileURLToPath(
+  new URL("./build-template.ts", import.meta.url),
+);
 
 /**
  * Keeps the test servers between the files of a run, because the start of one
@@ -25,7 +30,7 @@ export default async function setup(project: TestProject) {
     const file = join(folder, crypto.randomUUID());
     await promisify(execFile)(
       `${REPO_ROOT}node_modules/.bin/tsx`,
-      ["testing/e2e/pglite/build-template.ts", file],
+      [BUILD_TEMPLATE, file],
       { cwd: REPO_ROOT },
     );
     return file;
