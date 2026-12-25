@@ -16,7 +16,6 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { Effect } from "effect";
 import {
   applyRailwayPerformance,
   applyRailwayRelease,
@@ -25,7 +24,6 @@ import {
   createBackupLocation,
   readBackupSettings,
 } from "./backup-location.mjs";
-import { createBackup as createBackupEffect } from "./backup.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
@@ -184,10 +182,6 @@ async function acquireOperationsLock() {
       /* ignore */
     }
   };
-}
-
-function timestamp() {
-  return new Date().toISOString().replace(/[:.]/g, "-").replace("T", "_");
 }
 
 function sleep(milliseconds) {
@@ -378,11 +372,15 @@ async function waitForPublicReadiness(timeoutMs = 120_000, explicitUrl = null) {
   throw new Error(`Instance ${readinessError}`);
 }
 
-function createBackup(reason) {
-  return Effect.runPromise(
-    createBackupEffect({
+async function createBackup(reason) {
+  // Loaded here, so that a restore also starts while the packages are missing.
+  const [{ Effect }, backup] = await Promise.all([
+    import("effect"),
+    import("./backup.mjs"),
+  ]);
+  return await Effect.runPromise(
+    backup.createBackup({
       reason,
-      backupId: timestamp(),
       stateRoot,
       installRoot,
       envPath,

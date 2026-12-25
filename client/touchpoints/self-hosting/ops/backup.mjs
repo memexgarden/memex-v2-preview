@@ -13,7 +13,6 @@ import { cleanUpBackups, io } from "./backup-retention.mjs";
  */
 export const createBackup = Effect.fnUntraced(function* ({
   reason,
-  backupId,
   stateRoot,
   installRoot,
   envPath,
@@ -29,10 +28,11 @@ export const createBackup = Effect.fnUntraced(function* ({
   postgresEnvironment,
   backupPassphrase,
 }) {
+  const startedAt = new Date().toISOString();
+  const backupId = startedAt.replace(/[:.]/g, "-").replace("T", "_");
   const destination = path.join(stateRoot, "backups", backupId);
   const staging = path.join(destination, "staging");
   yield* io(() => mkdir(staging, { recursive: true }));
-  const startedAt = new Date().toISOString();
   log(`Creating ${reason} backup ${backupId}`);
   const settings = yield* io(() => readBackupSettings(stateRoot));
   const location = yield* Effect.try({
