@@ -40,7 +40,9 @@ function createSearch(callerId: string) {
   return {
     workflows,
     preview: (twitterBotDashboardTid: string) =>
-      resolveEffectiveSearchUser({ deps, twitterBotDashboardTid }),
+      Effect.runPromise(
+        resolveEffectiveSearchUser({ deps, twitterBotDashboardTid }),
+      ),
   };
 }
 
