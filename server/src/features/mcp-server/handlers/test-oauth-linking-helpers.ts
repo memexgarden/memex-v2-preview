@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
+import type { TestBackend } from "~/features/core/tests/api";
 import {
+  SELF_HOSTED_ORIGIN,
   VALID_SESSION_TOKEN,
   createPkcePair,
   createTestHarness,
@@ -17,22 +20,105 @@ export function extractResourceMetadataUrl(
   return match[1];
 }
 
+export function sha256Base64Url(value: string): string {
+  return createHash("sha256").update(value).digest("base64url");
+}
+
+type GrantTable =
+  | "mcp_oauth_consents"
+  | "mcp_oauth_authorization_codes"
+  | "mcp_oauth_access_tokens"
+  | "mcp_oauth_refresh_tokens";
+
+type StoredGrant = Record<string, unknown> & {
+  expires_at: Date;
+  family_id: string;
+  consumed_at: Date | null;
+  revoked_at: Date | null;
+  rotated_at: Date | null;
+};
+
+/** Reads and writes the OAuth rows without the Storage code. */
+function openOAuthRows(db: TestBackend["db"]) {
+  const keyOf = (table: GrantTable) =>
+    table === "mcp_oauth_authorization_codes" ? "code_hash" : "token_hash";
+  return {
+    ofClient: async (table: GrantTable, clientId: string) => {
+      const { rows } = await db.query<StoredGrant>(
+        `select * from public.${table} where client_id = $1`,
+        [clientId],
+      );
+      return rows;
+    },
+    /** The row of a code or token that a client holds. */
+    find: async (table: GrantTable, secret: string) => {
+      const { rows } = await db.query<StoredGrant>(
+        `select * from public.${table} where ${keyOf(table)} = $1`,
+        [sha256Base64Url(secret)],
+      );
+      if (!rows[0]) throw new Error(`No row in ${table}`);
+      return rows[0];
+    },
+    change: async (
+      table: GrantTable,
+      secret: string,
+      values: Record<string, unknown>,
+    ) => {
+      const columns = Object.keys(values).map(
+        (column, index) => `${column} = $${index + 2}`,
+      );
+      const { rowCount } = await db.query(
+        `update public.${table} set ${columns.join(", ")}
+         where ${keyOf(table)} = $1`,
+        [sha256Base64Url(secret), ...Object.values(values)],
+      );
+      if (rowCount !== 1) throw new Error(`No row in ${table}`);
+    },
+    disableClient: async (clientId: string) => {
+      const { rowCount } = await db.query(
+        `update public.mcp_oauth_clients set disabled_at = now()
+         where client_id = $1`,
+        [clientId],
+      );
+      if (rowCount !== 1) throw new Error("No such client");
+    },
+  };
+}
+
 /**
- * One registered client that talks to the MCP server function directly, so a
- * test can look at the exact response of each OAuth endpoint.
+ * A new user and a new registered client on the real database. Requests go to
+ * the MCP server function, or with `viaGateway` through the self-hosted
+ * gateway.
  */
 export async function createOAuthTestClient(params: {
-  harness: ReturnType<typeof createTestHarness>;
-  origin: string;
-  redirectUri: string;
+  backend: TestBackend;
+  origin?: string;
+  redirectUri?: string;
+  /** The user of the session. A new user by default. */
+  userId?: string;
+  viaGateway?: boolean;
 }) {
-  const { harness, origin, redirectUri } = params;
-  const send = harness.dispatchMcpServer;
-  const { payload } = await registerClient(send, origin, {
-    client_name: "Contract Client",
-    redirect_uris: [redirectUri],
+  const {
+    backend,
+    origin = SELF_HOSTED_ORIGIN,
+    redirectUri = "https://connector.example/callback",
+  } = params;
+  const userId = params.userId ?? (await backend.createUser()).id;
+  const harness = createTestHarness({
+    db: backend.serviceClient,
+    sessions: new Map([[VALID_SESSION_TOKEN, userId]]),
   });
-  const clientId = String(payload.client_id);
+  const send = params.viaGateway
+    ? (request: Request) => harness.dispatchSelfHostedGateway(request, origin)
+    : harness.dispatchMcpServer;
+  const register = async (redirectUris = [redirectUri]) => {
+    const { payload } = await registerClient(send, origin, {
+      client_name: "Contract Client",
+      redirect_uris: redirectUris,
+    });
+    return String(payload.client_id);
+  };
+  const clientId = await register();
   const pkce = createPkcePair();
 
   const post = (path: string, body: Record<string, unknown>, token?: string) =>
@@ -47,6 +133,20 @@ export async function createOAuthTestClient(params: {
       }),
     );
 
+  /** Sends the parameters as a form, as OAuth clients do. */
+  const postForm = (
+    path: string,
+    body: Record<string, string>,
+    headers: Record<string, string> = {},
+  ) =>
+    send(
+      new Request(`${origin}/api${path}`, {
+        method: "POST",
+        headers,
+        body: new URLSearchParams(body),
+      }),
+    );
+
   const authorize = (query: Record<string, string>, path = "") =>
     send(
       new Request(
@@ -54,10 +154,7 @@ export async function createOAuthTestClient(params: {
       ),
     );
 
-  const complete = (
-    overrides: Record<string, unknown> = {},
-    sessionToken = VALID_SESSION_TOKEN,
-  ) =>
+  const complete = (overrides: Record<string, unknown> = {}) =>
     post(
       "/oauth/authorize/complete",
       {
@@ -70,7 +167,7 @@ export async function createOAuthTestClient(params: {
           ...overrides,
         },
       },
-      sessionToken,
+      VALID_SESSION_TOKEN,
     );
 
   const issueCode = async (resource: string, scope?: string) => {
@@ -105,8 +202,14 @@ export async function createOAuthTestClient(params: {
 
   return {
     clientId,
+    userId,
     pkce,
+    harness,
+    rows: openOAuthRows(backend.db),
+    send,
+    register,
     post,
+    postForm,
     authorize,
     complete,
     issueCode,
