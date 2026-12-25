@@ -1,15 +1,18 @@
 import type { WebApp } from "@e2e-dev/web";
 import type { Locator, Screen } from "e2e";
 
+type Queries = Pick<Screen, "getByRole" | "getByText">;
+
 /**
  * The views list of the dashboard sidebar and the "Share "<view>"" dialog
  * that a view's row menu opens.
  */
 export class ViewShareDialogPageObject {
   readonly #app: WebApp;
-  readonly #screen: Screen;
+  readonly #screen: Queries;
 
-  constructor(app: WebApp, screen: Screen) {
+  /** `screen` is the whole page, or the in-page UI of the extension. */
+  constructor(app: WebApp, screen: Queries) {
     this.#app = app;
     this.#screen = screen;
   }

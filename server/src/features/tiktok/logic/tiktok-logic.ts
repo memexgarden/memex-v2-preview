@@ -138,9 +138,8 @@ function persistTiktokImages(params: {
           }),
         );
         if (isStored) return [];
-        const { bytes, contentType } = yield* attempt(async () =>
-          deps.services.tiktok.fetchRemoteAsset(sourceUrl),
-        );
+        const { bytes, contentType } =
+          yield* deps.services.tiktok.fetchRemoteAsset(sourceUrl);
         yield* Effect.uninterruptible(
           attempt(async () =>
             deps.storage.tiktok.uploadImageAsset({
@@ -228,7 +227,7 @@ type TiktokLogicDeps = TiktokEnrichmentDeps & {
   fetchVideoCoreData: (
     videoId: string,
     options?: GetTiktokVideoCoreDataOptions,
-  ) => Promise<TiktokContentEntity>;
+  ) => Effect.Effect<TiktokContentEntity, unknown>;
   selfHosted: boolean;
 };
 
@@ -440,14 +439,11 @@ export class TiktokLogic
               rowUserId: row.user_id,
             }),
           );
-      return yield* attempt(async (signal) =>
-        deps.fetchVideoCoreData(videoId, {
-          signal,
-          existingEntity: metadata,
-          fetchTranscript: true,
-          billingUserId,
-        }),
-      );
+      return yield* deps.fetchVideoCoreData(videoId, {
+        existingEntity: metadata,
+        fetchTranscript: true,
+        billingUserId,
+      });
     });
   }
 

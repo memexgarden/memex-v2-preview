@@ -8,7 +8,7 @@ import { DurableEventPublisher } from "../../provider-state/utils/append-only-ev
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { resolveExecutionFailure } from "./execution-failure";
 import { streamExecution } from "./stream-execution";
-import { toolFreeRequest } from "./test-execution-coordinator-scenario";
+import { toolFreeRequest } from "./test-stored-execution";
 
 // Each test uses a real database, which is slow on a loaded machine.
 vi.setConfig({ testTimeout: 20_000 });

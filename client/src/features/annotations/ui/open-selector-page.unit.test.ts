@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { MEMEX_EXTENSION_COMMAND_READY_ELEMENT_ID } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
@@ -10,7 +11,10 @@ const MESSAGE = "Could not open the page of the highlight.";
 const CONTEXT = "annotations:open-page-and-scroll-to-selector";
 
 /** Opens a highlight whose page is not cached, with the real app and database. */
-async function setup(options: { isWebApp: boolean }) {
+async function setup(options: {
+  isWebApp: boolean;
+  selector?: Parameters<typeof createTestSelector>[1];
+}) {
   const app = await setupSharedReadApp();
   const { globalLogic, bgModules, uiServices } = app;
   const shown: string[] = [];
@@ -21,24 +25,29 @@ async function setup(options: { isWebApp: boolean }) {
   const pageId = crypto.randomUUID();
   app.capturedErrors.length = 0;
   const open = () =>
-    openSelectorPage({
-      deps: {
-        browser: { openInNewTab: (url) => void openedUrls.push(url) },
-        buildFlags: { isWebApp: options.isWebApp },
-        errorHandling: bgModules.errorHandling,
-        events: globalLogic.events,
-        pageInteractions: bgModules.pageInteractions,
-        runtimeConfig: createAppRuntimeConfig(),
-        services: { logger: uiServices.logger },
-        webExtension: new WebExtensionService({
-          runtime: app.webExtAPIs.runtime,
-          windowObject: window,
+    Effect.runPromise(
+      openSelectorPage({
+        deps: {
+          browser: { openInNewTab: (url) => void openedUrls.push(url) },
+          buildFlags: { isWebApp: options.isWebApp },
+          errorHandling: bgModules.errorHandling,
+          events: globalLogic.events,
+          pageInteractions: bgModules.pageInteractions,
+          runtimeConfig: createAppRuntimeConfig(),
+          services: { logger: uiServices.logger },
+          webExtension: new WebExtensionService({
+            runtime: app.webExtAPIs.runtime,
+            windowObject: window,
+          }),
+        },
+        getContentEntities: () => globalLogic.state.contentEntities,
+        selector: createTestSelector(crypto.randomUUID(), {
+          target_id: pageId,
+          ...options.selector,
         }),
-      },
-      getContentEntities: () => globalLogic.state.contentEntities,
-      selector: createTestSelector(crypto.randomUUID(), { target_id: pageId }),
-      signal: new AbortController().signal,
-    });
+        signal: new AbortController().signal,
+      }),
+    );
   return {
     ...app,
     open,
@@ -93,6 +102,30 @@ describe("the page of a highlight that does not open", () => {
     ]);
     expect(app.openedUrls).toEqual([]);
   }, 30_000);
+
+  it.each([
+    { reason: "The page was not found.", selector: {} },
+    {
+      reason: "The page has no web address.",
+      selector: { target_entity: { type: "web" } },
+    },
+    {
+      reason: "Only the Memex extension can open this highlight.",
+      selector: { selector_type: "image" },
+    },
+  ])(
+    "shows in the web app: $reason",
+    async ({ reason, selector }) => {
+      const app = await setup({ isWebApp: true, selector });
+
+      await app.open();
+
+      expect(app.shown).toEqual([`${MESSAGE} ${reason}`]);
+      expect(app.captured()).toEqual([{ context: CONTEXT, message: reason }]);
+      expect(app.openedUrls).toEqual([]);
+    },
+    30_000,
+  );
 
   it("shows and captures the error of the link that replaces the extension", async () => {
     const app = await setup({ isWebApp: true });

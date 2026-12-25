@@ -352,6 +352,15 @@ test("each command of the hosted CI jobs runs in the contributor check", (contex
   for (const command of hosted) {
     assert.ok(ran.includes(command), `${command}\n${ran.join("\n")}`);
   }
+  // When `checks` skips lint via MEMEX_SKIP_LINT_IN_FAST_CHECKS, `lint` runs
+  // both disjoint halves in parallel.
+  if (workflow.includes("MEMEX_SKIP_LINT_IN_FAST_CHECKS")) {
+    assert.match(workflow, /shard:\s*\[ci-client,\s*ci-workspace\]/);
+    assert.match(
+      workflow,
+      /bash scripts\/checks\/lint\.sh \$\{\{ matrix\.shard \}\}/,
+    );
+  }
   // The pattern above finds only `run: pnpm` lines, and this job runs `node`.
   assert.match(
     read("../.github/actions/distribution-builds/action.yml"),

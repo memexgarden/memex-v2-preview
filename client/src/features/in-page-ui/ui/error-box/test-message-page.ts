@@ -19,7 +19,6 @@ let html: string;
 const PAGE = `
   import { createElement as h, useState } from "react";
   import { createRoot } from "react-dom/client";
-  import { EventEmitter } from "@app/common/features/core/events/event-emitter";
   import { setupCoreBackgroundModules } from "@/features/core/live/background-worker/core-modules";
   import { getApiUrl, getDatabaseClient, getFunctionsUrl, getPublishableKey } from "@/features/core/live/setup/database-client";
   import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
@@ -34,6 +33,7 @@ const PAGE = `
   import { ConfirmationDialogView } from "@/features/core/ui/components/confirmation-dialog";
   import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay";
   import { Dialog, DialogPopup, DialogTitle, useResponsiveDialog } from "@/features/core/ui/components/responsive-dialog";
+  import { toastManager } from "@/features/core/ui/coss/toast";
   import { ResponsiveToastProvider } from "@/features/core/ui/components/responsive-toast-provider";
   import { MemexEditor } from "@/features/editor/ui";
   import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
@@ -78,7 +78,7 @@ const PAGE = `
     createPluginFactories: createGlobalUIPluginFactories,
     initialInputs: { closeTab: () => {} },
   });
-  const events = new EventEmitter();
+  const { events } = globalLogic;
 
   function RenameDialog({ isOpen, onClose }) {
     const dialog = useResponsiveDialog({ isOpen, onClose });
@@ -109,8 +109,10 @@ const PAGE = `
         lifecycle: "external", uiCapabilities: createAppUICapabilities(),
       }, h(Page))));
   Object.assign(globalThis, {
-    showMessage: (message) =>
-      events.emitDetached({ type: "showError", errorCategory: "red", message }),
+    showMessage: (message, options) =>
+      events.emitDetached({ type: "showError", errorCategory: "red", message, ...options }),
+    showNotice: (title) => toastManager.add({ type: "error", title, timeout: 0 }),
+    setAccount: (id) => globalLogic.acceptAuthenticatedUser(id ? { id } : null),
     answerImageId: () => imageIdAnswer.resolve(),
   });
 `;

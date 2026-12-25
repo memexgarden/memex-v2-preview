@@ -1,8 +1,13 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
-import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  holdCloudCalls,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { setupChatAccounts } from "./test-fixtures/ai-chat-accounts-app";
+
+runOnTestServer();
 
 async function setup() {
   const app = await setupChatAccounts();
@@ -42,7 +47,7 @@ describe("AIChatLogic late answers", { timeout: 30_000 }, () => {
   it("keeps the note of the open thread when a note of an earlier thread fails", async () => {
     const app = await setup();
     const { capturedErrors, logic, nextThreadId, reply } = app;
-    const server = serveContentSaves(app);
+    const server = watchCloudCalls(app);
     const save = server.holdRequest("save-content-entity");
     const unhandled: unknown[] = [];
     const record = (error: unknown) => unhandled.push(error);

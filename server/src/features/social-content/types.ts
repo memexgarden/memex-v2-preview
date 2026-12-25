@@ -34,13 +34,18 @@ export type SocialContentProviderAcquireOptions = {
   upstreamBearerToken?: string;
 };
 
-export type AcquireSocialContent = (
+type AcquireSocialContent = (
   operation: MemexSocialOperation,
   input: Record<string, string>,
   options?: SocialContentProviderAcquireOptions,
 ) => Promise<unknown>;
 
-export interface SocialContentProviderServiceInterface {
+/** A stop of the Effect also stops the provider request. */
+export type AcquireSocialContentEffect = (
+  ...input: Parameters<AcquireSocialContent>
+) => Effect.Effect<unknown, unknown>;
+
+interface SocialContentProviderServiceInterface {
   acquire: AcquireSocialContent;
 }
 

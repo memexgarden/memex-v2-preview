@@ -25,6 +25,8 @@ export interface KindleNotebookSyncButtonProps {
   bridgeService: KindleImportBridgeServiceInterface;
   lastSyncAt?: string | null;
   marketplaceDomain?: string;
+  /** The message of the last sync, when it saved only a part. */
+  notice?: string | null;
   status?: KindleImportStatus;
   syncsPerDay: number;
 }
@@ -39,7 +41,8 @@ export const KindleNotebookSyncButton = (
       ...props,
     },
   });
-  const { shadowRoot, lastSyncAt, syncStatus, requestSyncError } = state;
+  const { shadowRoot, lastSyncAt, syncStatus, syncNotice, requestSyncError } =
+    state;
 
   if (!shadowRoot) {
     return null;
@@ -69,6 +72,9 @@ export const KindleNotebookSyncButton = (
             <span className={cn(undefined, "text-muted-foreground", "text-sm")}>
               {tooltipCopy.lastSync}
             </span>
+            {syncNotice ? (
+              <span className="max-w-64 text-center text-sm">{syncNotice}</span>
+            ) : null}
             {requestSyncError ? (
               <span className="text-destructive-foreground text-sm">
                 {requestSyncError}

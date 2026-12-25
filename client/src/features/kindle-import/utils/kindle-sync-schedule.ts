@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import type { KindleImportSettings } from "@app/common/features/books/types";
 import type { KindleImportBrowserServiceInterface } from "../services/types";
-import type { KindleImportAlarmStorageInterface } from "../storage/types";
+import type { KindleImportStorageInterface } from "../storage/types";
 
 export const KINDLE_ALARM_NAME = "memex-kindle-import-sync";
 const MIN_ALARM_PERIOD_MINUTES = 60;
@@ -17,10 +17,10 @@ export function normalizeSyncsPerDay(value: number | undefined): number {
 /** Writes the stored flag first: after a failed alarm the next start tries again. */
 export function applyKindleSchedule(
   {
-    alarmStorage,
+    kindleImportStorage,
     browserService,
   }: {
-    alarmStorage: KindleImportAlarmStorageInterface;
+    kindleImportStorage: Pick<KindleImportStorageInterface, "setAlarmEnabled">;
     browserService: KindleImportBrowserServiceInterface;
   },
   { enabled, syncsPerDay }: KindleImportSettings,
@@ -28,7 +28,7 @@ export function applyKindleSchedule(
   const request = <A>(run: () => Promise<A>) =>
     Effect.tryPromise({ try: run, catch: (error) => error });
   return Effect.gen(function* () {
-    yield* request(() => alarmStorage.setEnabled(enabled));
+    yield* request(() => kindleImportStorage.setAlarmEnabled(enabled));
     if (!browserService.canScheduleAlarm()) return;
     if (!enabled) {
       yield* request(() => browserService.clearAlarm(KINDLE_ALARM_NAME));

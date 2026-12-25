@@ -58,6 +58,7 @@ import type {
   SaveContentEntityOptions,
 } from "./types";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
+import { ContentEntityNotSavableError } from "../utils/content-entity-not-savable-error";
 
 export function saveContentEntity(
   payload: SaveContentUrlInput,
@@ -458,6 +459,8 @@ function saveItem(
       : getFailureTrackingEntityId(payload);
     if (
       error instanceof ContentProcessingPendingError ||
+      // The list would show the address of the item of the other account.
+      error instanceof ContentEntityNotSavableError ||
       !deps.userId ||
       !entityId
     ) {

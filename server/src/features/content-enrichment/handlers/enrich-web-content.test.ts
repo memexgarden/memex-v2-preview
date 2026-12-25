@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
@@ -82,9 +83,8 @@ async function enrichPage(options: {
       services: {
         ...services,
         contentEnrichment: {
-          optimizeRemoteImage: async () => {
-            throw new Error("The image service is not available");
-          },
+          optimizeRemoteImage: () =>
+            Effect.fail(new Error("The image service is not available")),
           fetchRemoteImageAsset: options.fetchImage,
         },
         faviconDiscovery: new FaviconDiscoveryService({

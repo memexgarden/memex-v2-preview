@@ -108,8 +108,8 @@ function createLogic(stripe: StripeService) {
         logger: new MemoryLoggerService(),
       },
       searchIndex: {
-        collectTargets: () => Promise.reject(new Error("No search index")),
-        syncAfterDeletion: () => Promise.reject(new Error("No search index")),
+        collectTargets: () => Effect.fail(new Error("No search index")),
+        syncAfterDeletion: () => Effect.fail(new Error("No search index")),
       },
     }),
   };

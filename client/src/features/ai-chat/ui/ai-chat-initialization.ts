@@ -6,6 +6,7 @@ import { isAskAIGlobalDebugOverrideEnabled } from "./debug";
 import type { AIChatLogicProps } from "./ai-chat-logic-types";
 import { deriveAIChatAuthGateState } from "../utils/ai-chat-initial-state";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { clearAccountChat } from "./ai-chat-account-content";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
 import { startThreadReads, trackAccount } from "./ai-chat-read-scope";
@@ -204,6 +205,9 @@ function watchChatAccount(ctx: AIChatInitializationContext): void {
       if (!stoppedReads || !getLiveGlobalState(ctx).user) return;
       const { threadReads, loadingThreadId, targetMessageId } = stoppedReads;
       stoppedReads = null;
+      if (ctx.getInputs().controlledThreadHistorySidebarIsOpen === true) {
+        fetchAllThreads(ctx);
+      }
       // Another thread opened after the sign-out and started its own reads.
       if (threadReads !== ctx.fields.threadReads) return;
       if (loadingThreadId) {
@@ -248,6 +252,7 @@ function stopAccountReads(ctx: AIChatInitializationContext): StoppedReads {
       ? { loadingThreadId: undefined, threadLoadState: "pristine" }
       : {}),
   });
+  clearAccountChat(ctx, { isThreadLoading: loadingThreadId !== undefined });
   return { threadReads, loadingThreadId, targetMessageId };
 }
 

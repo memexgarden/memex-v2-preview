@@ -37,13 +37,11 @@ function startQueuedRequests(params: {
   if (!(error instanceof MediaTranscriptionQueueError)) {
     return Effect.fail(error);
   }
-  return attempt(() =>
-    triggerMediaTranscriptionWorker({
-      deps,
-      contentEntityId,
-      requestIds: error.requestIds,
-    }),
-  ).pipe(
+  return triggerMediaTranscriptionWorker({
+    deps,
+    contentEntityId,
+    requestIds: error.requestIds,
+  }).pipe(
     // The trigger reports its own failure.
     Effect.ignore,
     Effect.andThen(Effect.fail(error.cause)),
@@ -91,9 +89,7 @@ export function queueSaveContentMediaTranscription(params: {
     const createdRequestIds = requests?.createdRequestIds ?? [];
 
     const triggerOnce = yield* Effect.cached(
-      attempt(() =>
-        triggerMediaTranscriptionWorker({ deps, contentEntityId, requestIds }),
-      ),
+      triggerMediaTranscriptionWorker({ deps, contentEntityId, requestIds }),
     );
     const complete = (wait?: TranscriptionWait) =>
       Effect.gen(function* () {

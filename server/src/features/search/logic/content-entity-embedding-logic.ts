@@ -359,13 +359,11 @@ function syncAndEmbedEffect(
     let failureHandled = false;
 
     return yield* Effect.gen(function* () {
-      yield* attemptWrite(() =>
-        deps.searchWorkflow.syncSearchContentChunks({
-          entityId: input.entityId,
-          chunks: allSearchChunks,
-          deleteStaleWhenEmpty: input.deleteStaleWhenEmpty,
-        }),
-      );
+      yield* deps.searchWorkflow.syncSearchContentChunks({
+        entityId: input.entityId,
+        chunks: allSearchChunks,
+        deleteStaleWhenEmpty: input.deleteStaleWhenEmpty,
+      });
 
       if (!input.embedPendingChunks || pendingChunks.length === 0) {
         return { embeddingUpdated: false };

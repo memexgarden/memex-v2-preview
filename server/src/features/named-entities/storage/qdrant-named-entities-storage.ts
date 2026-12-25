@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { normalizeNamedEntityText } from "@app/common/features/named-entities/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { createQdrantCollectionEffect } from "../../core/utils/create-qdrant-collection";
 import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import { buildPgTrgmSparseVector } from "../utils/pg-trigram-similarity";
@@ -64,27 +63,26 @@ export class QdrantNamedEntitiesStorage {
     return this.collection;
   }
 
-  async ensureCollection(options?: { force?: boolean }): Promise<void> {
-    if (this.collectionEnsured && !options?.force) {
-      return;
-    }
-    await runBoundaryEffect(this.ensureCollectionEffect());
-  }
-
-  private ensureCollectionEffect(): Effect.Effect<void, unknown> {
+  ensureCollection(options?: {
+    force?: boolean;
+  }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
+      if (this.collectionEnsured && !options?.force) return;
       const rawMode = this.deps.memoryMode.trim().toLowerCase();
-      if (rawMode && !["disk", "tenant", "balanced", "ram"].includes(rawMode)) {
+      if (
+        rawMode &&
+        !["disk", "tenant", "tenant-ram", "balanced", "ram"].includes(rawMode)
+      ) {
         return yield* Effect.fail(
           new Error(
-            `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${rawMode}": expected disk, tenant, balanced, or ram`,
+            `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${rawMode}": expected disk, tenant, tenant-ram, balanced, or ram`,
           ),
         );
       }
       const onDisk = rawMode === "disk" || rawMode === "balanced";
       const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
       yield* createQdrantCollectionEffect({
-        request: (method, path, body) => this.requestEffect(method, path, body),
+        request: (method, path, body) => this.request(method, path, body),
         collectionPath,
         definition: {
           sparse_vectors: {
@@ -96,7 +94,7 @@ export class QdrantNamedEntitiesStorage {
         },
       });
 
-      const info = yield* this.requestEffect<{
+      const info = yield* this.request<{
         config?: {
           params?: {
             on_disk_payload?: boolean;
@@ -131,7 +129,7 @@ export class QdrantNamedEntitiesStorage {
         patch.params = { on_disk_payload: onDisk };
       }
       if (Object.keys(patch).length > 0) {
-        yield* this.requestEffect("PATCH", collectionPath, patch);
+        yield* this.request("PATCH", collectionPath, patch);
       }
 
       const indexSpecs: Array<{
@@ -160,7 +158,7 @@ export class QdrantNamedEntitiesStorage {
           if (existingOnDisk === onDisk) {
             continue;
           }
-          yield* this.requestEffect(
+          yield* this.request(
             "DELETE",
             `${collectionPath}/index/${encodeURIComponent(spec.field_name)}?wait=true`,
           );
@@ -170,7 +168,7 @@ export class QdrantNamedEntitiesStorage {
             ? { type: spec.field_schema, on_disk: true }
             : { ...spec.field_schema, on_disk: true }
           : spec.field_schema;
-        yield* this.requestEffect("PUT", `${collectionPath}/index?wait=true`, {
+        yield* this.request("PUT", `${collectionPath}/index?wait=true`, {
           field_name: spec.field_name,
           field_schema: fieldSchema,
         });
@@ -179,148 +177,175 @@ export class QdrantNamedEntitiesStorage {
     });
   }
 
-  async upsertAliases(aliases: QdrantNamedEntityAliasRecord[]): Promise<void> {
-    if (aliases.length === 0) {
-      return;
-    }
-    await this.ensureCollection();
-    const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
-    for (const batch of chunkArray(aliases, 256)) {
-      const points = batch.map((record) => {
-        const normalized =
-          record.normalizedAlias || normalizeNamedEntityText(record.alias);
-        const trigrams = buildPgTrgmSparseVector(normalized);
-        const vector: Record<string, unknown> = {
-          lexical: {
-            text: normalized,
-            model: "qdrant/bm25",
-          },
-        };
-        if (trigrams.indices.length > 0) {
-          vector.trigrams = trigrams;
-        }
-        return {
-          id: record.id,
-          vector,
-          payload: {
-            named_entity_id: record.namedEntityId,
-            alias: record.alias,
-            normalized_alias: normalized,
-            alias_text: normalized,
-            kind: record.kind,
-            extraction_certainty: record.extractionCertainty,
-            is_primary: record.isPrimary,
-          } satisfies QdrantAliasPointPayload,
-        };
-      });
-      await this.request("PUT", `${collectionPath}/points?wait=true`, {
-        points,
-      });
-    }
-  }
-
-  async deleteByAliasIds(aliasIds: string[]): Promise<void> {
-    const uniqueIds = [...new Set(aliasIds.filter(Boolean))];
-    if (uniqueIds.length === 0) {
-      return;
-    }
-    await this.ensureCollection();
-    const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
-    for (const chunk of chunkArray(uniqueIds, 1000)) {
-      await this.request("POST", `${collectionPath}/points/delete?wait=true`, {
-        points: chunk,
-      });
-    }
-  }
-
-  async deleteByNamedEntityIds(namedEntityIds: string[]): Promise<void> {
-    const uniqueIds = [...new Set(namedEntityIds.filter(Boolean))];
-    if (uniqueIds.length === 0) {
-      return;
-    }
-    await this.ensureCollection();
-    const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
-    for (const chunk of chunkArray(uniqueIds, MAX_ENTITY_FILTER_CHUNK_SIZE)) {
-      await this.request("POST", `${collectionPath}/points/delete?wait=true`, {
-        filter: {
-          must: [
-            {
-              key: "named_entity_id",
-              match: { any: chunk },
+  upsertAliases(
+    aliases: QdrantNamedEntityAliasRecord[],
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (aliases.length === 0) {
+        return;
+      }
+      yield* this.ensureCollection();
+      const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
+      for (const batch of chunkArray(aliases, 256)) {
+        const points = batch.map((record) => {
+          const normalized =
+            record.normalizedAlias || normalizeNamedEntityText(record.alias);
+          const trigrams = buildPgTrgmSparseVector(normalized);
+          const vector: Record<string, unknown> = {
+            lexical: {
+              text: normalized,
+              model: "qdrant/bm25",
             },
-          ],
-        },
-      });
-    }
+          };
+          if (trigrams.indices.length > 0) {
+            vector.trigrams = trigrams;
+          }
+          return {
+            id: record.id,
+            vector,
+            payload: {
+              named_entity_id: record.namedEntityId,
+              alias: record.alias,
+              normalized_alias: normalized,
+              alias_text: normalized,
+              kind: record.kind,
+              extraction_certainty: record.extractionCertainty,
+              is_primary: record.isPrimary,
+            } satisfies QdrantAliasPointPayload,
+          };
+        });
+        yield* this.request("PUT", `${collectionPath}/points?wait=true`, {
+          points,
+        });
+      }
+    });
   }
 
-  async retrieveAliasPayloads(
-    aliasIds: string[],
-  ): Promise<Map<string, QdrantAliasPointPayload>> {
-    const uniqueIds = [...new Set(aliasIds.filter(Boolean))];
-    const payloads = new Map<string, QdrantAliasPointPayload>();
-    if (uniqueIds.length === 0) {
-      return payloads;
-    }
-    await this.ensureCollection();
-    const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
-    for (const chunk of chunkArray(uniqueIds, 500)) {
-      const points =
-        (await this.request<QdrantQueryPoint[]>(
+  deleteByAliasIds(aliasIds: string[]): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const uniqueIds = [...new Set(aliasIds.filter(Boolean))];
+      if (uniqueIds.length === 0) {
+        return;
+      }
+      yield* this.ensureCollection();
+      const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
+      for (const chunk of chunkArray(uniqueIds, 1000)) {
+        yield* this.request(
           "POST",
-          `${collectionPath}/points`,
+          `${collectionPath}/points/delete?wait=true`,
           {
-            ids: chunk,
-            with_payload: true,
-            with_vector: false,
+            points: chunk,
           },
-        )) ?? [];
-      for (const point of points) {
-        if (typeof point.id === "string" && point.payload) {
-          payloads.set(point.id, point.payload);
+        );
+      }
+    });
+  }
+
+  deleteByNamedEntityIds(
+    namedEntityIds: string[],
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const uniqueIds = [...new Set(namedEntityIds.filter(Boolean))];
+      if (uniqueIds.length === 0) {
+        return;
+      }
+      yield* this.ensureCollection();
+      const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
+      for (const chunk of chunkArray(uniqueIds, MAX_ENTITY_FILTER_CHUNK_SIZE)) {
+        yield* this.request(
+          "POST",
+          `${collectionPath}/points/delete?wait=true`,
+          {
+            filter: {
+              must: [
+                {
+                  key: "named_entity_id",
+                  match: { any: chunk },
+                },
+              ],
+            },
+          },
+        );
+      }
+    });
+  }
+
+  retrieveAliasPayloads(
+    aliasIds: string[],
+  ): Effect.Effect<Map<string, QdrantAliasPointPayload>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const uniqueIds = [...new Set(aliasIds.filter(Boolean))];
+      const payloads = new Map<string, QdrantAliasPointPayload>();
+      if (uniqueIds.length === 0) {
+        return payloads;
+      }
+      yield* this.ensureCollection();
+      const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
+      for (const chunk of chunkArray(uniqueIds, 500)) {
+        const points =
+          (yield* this.request<QdrantQueryPoint[]>(
+            "POST",
+            `${collectionPath}/points`,
+            {
+              ids: chunk,
+              with_payload: true,
+              with_vector: false,
+            },
+          )) ?? [];
+        for (const point of points) {
+          if (typeof point.id === "string" && point.payload) {
+            payloads.set(point.id, point.payload);
+          }
         }
       }
-    }
-    return payloads;
+      return payloads;
+    });
   }
 
-  async scrollAliasIds(params?: {
+  scrollAliasIds(params?: {
     offset?: string | number | null;
     limit?: number;
-  }): Promise<{ ids: string[]; nextOffset: string | number | null }> {
-    await this.ensureCollection();
-    const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
-    const body: Record<string, unknown> = {
-      limit: params?.limit ?? 500,
-      with_payload: false,
-      with_vector: false,
-    };
-    if (params?.offset !== undefined && params.offset !== null) {
-      body.offset = params.offset;
-    }
-    const result = await this.request<QdrantScrollResult>(
-      "POST",
-      `${collectionPath}/points/scroll`,
-      body,
-    );
-    const ids = (result?.points ?? []).flatMap((point) =>
-      typeof point.id === "string" ? [point.id] : [],
-    );
-    return {
-      ids,
-      nextOffset: result?.next_page_offset ?? null,
-    };
+  }): Effect.Effect<
+    { ids: string[]; nextOffset: string | number | null },
+    unknown
+  > {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.ensureCollection();
+      const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
+      const body: Record<string, unknown> = {
+        limit: params?.limit ?? 500,
+        with_payload: false,
+        with_vector: false,
+      };
+      if (params?.offset !== undefined && params.offset !== null) {
+        body.offset = params.offset;
+      }
+      const result = yield* this.request<QdrantScrollResult>(
+        "POST",
+        `${collectionPath}/points/scroll`,
+        body,
+      );
+      const ids = (result?.points ?? []).flatMap((point) =>
+        typeof point.id === "string" ? [point.id] : [],
+      );
+      return {
+        ids,
+        nextOffset: result?.next_page_offset ?? null,
+      };
+    });
   }
 
-  async countPoints(): Promise<number> {
-    await this.ensureCollection();
-    const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
-    const result = await this.request<{ count?: number }>(
-      "POST",
-      `${collectionPath}/points/count`,
-      { exact: true },
-    );
-    return typeof result?.count === "number" ? result.count : 0;
+  countPoints(): Effect.Effect<number, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.ensureCollection();
+      const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
+      const result = yield* this.request<{ count?: number }>(
+        "POST",
+        `${collectionPath}/points/count`,
+        { exact: true },
+      );
+      return typeof result?.count === "number" ? result.count : 0;
+    });
   }
 
   /**
@@ -371,18 +396,14 @@ export class QdrantNamedEntitiesStorage {
       return Effect.succeed([]);
     }
     const collectionPath = `/collections/${encodeURIComponent(this.collection)}`;
-    return this.requestEffect<QdrantQueryBatchResult[]>(
+    return this.request<QdrantQueryBatchResult[]>(
       "POST",
       `${collectionPath}/points/query/batch`,
       { searches },
     ).pipe(Effect.map((results) => results ?? []));
   }
 
-  private request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    return runBoundaryEffect(this.requestEffect<T>(method, path, body));
-  }
-
-  private requestEffect<T>(
+  private request<T>(
     method: string,
     path: string,
     body?: unknown,

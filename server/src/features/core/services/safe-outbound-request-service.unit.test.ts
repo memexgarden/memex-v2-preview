@@ -186,10 +186,12 @@ describe("SafeOutboundRequestService", () => {
       return new Response(body, { status: 200 });
     }, PUBLIC_DNS);
 
-    const pending = service.fetchBytes("https://example.com/slow-body", {
-      timeoutMs: 200,
-      headersTimeoutMs: 50,
-    });
+    const pending = Effect.runPromise(
+      service.fetchBytesEffect("https://example.com/slow-body", {
+        timeoutMs: 200,
+        headersTimeoutMs: 50,
+      }),
+    );
     const assertion = expect(pending).rejects.toMatchObject({
       name: "TimeoutError",
       message: "Outbound request timed out after 200ms",
@@ -256,9 +258,11 @@ describe("SafeOutboundRequestService", () => {
     expect(vi.getTimerCount()).toBe(0);
 
     await expect(
-      service.fetchBytes("https://origin-a.example/large", {
-        maxResponseBytes: 4,
-      }),
+      Effect.runPromise(
+        service.fetchBytesEffect("https://origin-a.example/large", {
+          maxResponseBytes: 4,
+        }),
+      ),
     ).rejects.toBeInstanceOf(OutboundResponseTooLargeError);
     expect(vi.getTimerCount()).toBe(0);
   });

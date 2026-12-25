@@ -1,7 +1,7 @@
 import { expect } from "e2e";
 import { readUserSettings, serviceRows, signIn, test } from "../../fixtures.ts";
 import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
-import { RECORDED_OPENROUTER_KEY } from "../../fixtures-provider-replay.ts";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { PhoneDashboardPageObject } from "../../page-objects/phone-dashboard-page-object.ts";
 import { BottomSheetPageObject } from "../../page-objects/bottom-sheet-page-object.ts";
@@ -86,7 +86,7 @@ test("OpenRouter in agent setup connects a key and asks in Memex's own chat", as
   await expect(library.agentSetup).toBeHidden();
   await expect(openRouterKey.keyField).toBeFocused();
   await evidence.capture("openrouter-key", openRouterKey.dialog);
-  await openRouterKey.saveKey(RECORDED_OPENROUTER_KEY);
+  await openRouterKey.saveKey(FAKE_OPENROUTER_KEY);
 
   await expect(openRouterKey.dialog).toBeHidden({ timeout: 30_000 });
   await expect(browser).toHaveURL(ASK_URL);
@@ -127,7 +127,7 @@ test("OpenRouter in agent setup adds the item of Add to AI to Memex's own chat",
   await library.chooseCardAction(page!.title!, "Add to AI");
 
   await library.agentSetupButton("OpenRouter").click();
-  await openRouterKey.saveKey(RECORDED_OPENROUTER_KEY);
+  await openRouterKey.saveKey(FAKE_OPENROUTER_KEY);
 
   await expect(browser).toHaveURL(ASK_URL, { timeout: 30_000 });
   await expect(ask.referenceChips).toHaveCount(1);

@@ -56,6 +56,7 @@ export function createSettingsInitialState(): SettingsLogicState {
     unlinkXProfileError: null,
     restorePurchaseResult: null,
     kindleManualSyncError: null,
+    kindleManualSyncNotice: null,
     openRouterKeyError: null,
     xDeveloperCredentialStatus: null,
     xDeveloperCredentialError: null,

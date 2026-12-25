@@ -38,8 +38,22 @@ async function openPage(url: string) {
   }));
   const closed = new AbortController();
   const cleanups: (() => void | Promise<void>)[] = [];
+  let afterUserRead = async () => {};
+  const auth = new Proxy(app.bgModules.auth, {
+    get: (target, name, receiver) =>
+      name === "getCachedCurrentUser"
+        ? async () => {
+            const user = await target.getCachedCurrentUser();
+            await afterUserRead();
+            return user;
+          }
+        : Reflect.get(target, name, receiver),
+  });
   const setup = {
-    bgModules: app.bgModules,
+    bgModules: new Proxy(app.bgModules, {
+      get: (target, name, receiver) =>
+        name === "auth" ? auth : Reflect.get(target, name, receiver),
+    }),
     globalLogic: logic,
     services,
     logger: services.logger,
@@ -85,6 +99,10 @@ async function openPage(url: string) {
       events.flatMap((event) =>
         event.type === "showError" ? [event.message] : [],
       ),
+    /** Another account signs in just before the X save goes out. */
+    signInSecondAfterUserRead: () => {
+      afterUserRead = () => app.switchTo(app.second);
+    },
     /** A closed page UI gets no news of the sign-in. */
     signInSecondAccount: async () => {
       await app.switchTo(app.second);
@@ -220,3 +238,20 @@ it.each([
   },
   30_000,
 );
+
+it("does not save a liked X post for an account that signs in after the last check", async () => {
+  const page = await openPage(X_POST);
+  page.signInSecondAfterUserRead();
+  page.likeXPost();
+
+  await eventually(async () =>
+    expect(page.getReports().length + page.sentSaves().length).toBeGreaterThan(
+      0,
+    ),
+  );
+  expect(page.sentSaves()).toEqual([]);
+  expect(page.getReports()).toEqual([
+    "save-tweet-via-interaction: Your account changed.",
+  ]);
+  expect(page.getShownErrors()).toEqual([]);
+}, 30_000);

@@ -13,7 +13,9 @@
 // iOS and Android apps have their own release workflows.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -56,6 +58,8 @@ const VITE_INPUTS = [
 const exportMobile = (platform) => ({
   command: `pnpm exec expo export --platform ${platform} --output-dir ../../../dist/client/mobile-update/${platform}`,
   cwd: "client/touchpoints/mobile",
+  // Metro's file-map and transform FileStore write non-atomically under TMPDIR.
+  isolatedTmpDir: true,
   env: {
     EXPO_MOBILE_APP_PLATFORM: platform,
     EXPO_NO_DOTENV: "1",
@@ -85,6 +89,7 @@ export const DISTRIBUTIONS = {
       ":(exclude)client/touchpoints/mobile/store-listings",
       ...MOBILE_APP_BUNDLE_PATHSPECS,
     ],
+    parallelSteps: true,
     steps: [exportMobile("ios"), exportMobile("android")],
   },
   obsidian: {
@@ -176,19 +181,59 @@ export async function selectDistributions({ root = repoRoot, base }) {
   };
 }
 
-function runStep({ command, cwd = ".", env = {} }, output) {
-  return new Promise((resolve, reject) => {
-    const child = spawn("sh", ["-c", `exec ${command}`], {
-      cwd: fileURLToPath(new URL(`../../${cwd}`, import.meta.url)),
-      env: { ...process.env, ...env },
-      stdio: ["ignore", "pipe", "pipe"],
+async function runStep(
+  { command, cwd = ".", env = {}, isolatedTmpDir = false },
+  output,
+) {
+  const tmpDir = isolatedTmpDir
+    ? mkdtempSync(path.join(os.tmpdir(), "memex-dist-"))
+    : null;
+  const stepEnv = tmpDir
+    ? {
+        ...process.env,
+        ...env,
+        TMPDIR: tmpDir,
+        TMP: tmpDir,
+        TEMP: tmpDir,
+        EXPO_METRO_CACHE_OUTPUT_DIR: path.join(tmpDir, "metro-cache"),
+      }
+    : { ...process.env, ...env };
+  try {
+    return await new Promise((resolve, reject) => {
+      const child = spawn("sh", ["-c", `exec ${command}`], {
+        cwd: fileURLToPath(new URL(`../../${cwd}`, import.meta.url)),
+        env: stepEnv,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      output.push(`$ ${command}\n`);
+      child.stdout.on("data", (chunk) => output.push(chunk));
+      child.stderr.on("data", (chunk) => output.push(chunk));
+      child.once("error", reject);
+      child.once("close", (code, signal) => resolve(signal ?? code));
     });
-    output.push(`$ ${command}\n`);
-    child.stdout.on("data", (chunk) => output.push(chunk));
-    child.stderr.on("data", (chunk) => output.push(chunk));
-    child.once("error", reject);
-    child.once("close", (code, signal) => resolve(signal ?? code));
-  });
+  } finally {
+    if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+export async function runDistributionSteps(
+  { steps, parallelSteps = false },
+  output,
+) {
+  if (!parallelSteps || steps.length <= 1) {
+    let result = 0;
+    for (const step of steps) {
+      result = await runStep(step, output);
+      if (result !== 0) break;
+    }
+    return result;
+  }
+  const stepOutputs = steps.map(() => []);
+  const results = await Promise.all(
+    steps.map((step, index) => runStep(step, stepOutputs[index])),
+  );
+  for (const stepOutput of stepOutputs) output.push(...stepOutput);
+  return results.find((code) => code !== 0) ?? 0;
 }
 
 async function buildOne(name) {
@@ -199,11 +244,7 @@ async function buildOne(name) {
   const removesLeftover = leftoverFile && !existsSync(leftoverFile);
   const started = performance.now();
   const output = [];
-  let result = 0;
-  for (const step of DISTRIBUTIONS[name].steps) {
-    result = await runStep(step, output);
-    if (result !== 0) break;
-  }
+  const result = await runDistributionSteps(DISTRIBUTIONS[name], output);
   if (removesLeftover) rmSync(leftoverFile, { force: true });
   const seconds = Math.round((performance.now() - started) / 1000);
   // One block for each distribution, because two builds run at a time.

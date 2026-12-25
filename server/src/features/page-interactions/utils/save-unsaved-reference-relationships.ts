@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { assertRelationshipSourceCanBeSaved } from "./assert-relationship-source-can-be-saved";
 import { resolveRequiredReferenceIdForRelationship } from "./resolve-required-reference-id-for-relationship";
 import type { FunctionHandlerDeps } from "./save-content-entity-shared";
 import type { SaveContentInputInternal } from "../logic/types";
@@ -23,6 +24,11 @@ export function saveUnsavedReferenceRelationships(params: {
           referenceId: reference.clientReferenceId,
         }),
       );
+      yield* assertRelationshipSourceCanBeSaved({
+        storage: deps.storage,
+        userId: deps.userId,
+        sourceContentId,
+      });
       yield* attemptWrite(() =>
         deps.storage.pageInteractions.upsertContentEntityRelationship({
           sourceContentId,

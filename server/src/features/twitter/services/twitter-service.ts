@@ -297,7 +297,7 @@ export class TwitterService implements DirectTwitterServiceInterface {
     });
   }
 
-  fetchUserProfileByUsernameEffect(
+  private fetchUserProfileByUsernameEffect(
     username: string,
     params?: { provider?: SaveContentProvider },
   ): Effect.Effect<unknown, unknown> {

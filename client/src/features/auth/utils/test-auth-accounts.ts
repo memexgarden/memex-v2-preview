@@ -28,6 +28,7 @@ type Requests =
   | "initialize"
   | "factor-change"
   | "link"
+  | "unlink"
   | "link-session";
 
 /**
@@ -89,7 +90,11 @@ export async function setupAuthAccounts(
   const accountsByToken = new Map(
     [first, second].map((a) => [a.access_token, a]),
   );
-  const server = { hasLink: options.hasLink === true };
+  const server = {
+    hasLink: options.hasLink === true,
+    /** An expired token cannot be renewed. */
+    isOffline: false,
+  };
   /** Each account update that the auth server got, with the account of its token. */
   const accountUpdates: { accountId?: string; email?: string }[] = [];
   const openSession = async (account: Session) => {
@@ -118,7 +123,7 @@ export async function setupAuthAccounts(
       return Response.json(caller!.user);
     }
     if (path === "extension-link") {
-      if (init?.method === "POST") await answer("link");
+      await answer(init?.method === "POST" ? "link" : "unlink");
       server.hasLink = init?.method === "POST";
       return new Response(null, { status: 204 });
     }
@@ -137,6 +142,7 @@ export async function setupAuthAccounts(
       return Response.json(caller);
     }
     if (url.searchParams.get("grant_type") === "refresh_token") {
+      if (server.isOffline) throw new TypeError("Failed to fetch");
       return openSession(
         body.refresh_token === second.refresh_token ? second : first,
       );
@@ -164,7 +170,7 @@ export async function setupAuthAccounts(
         return () => undefined;
       },
       reportError: (error) => {
-        throw error;
+        if (!server.isOffline) throw error;
       },
     }),
   );
@@ -246,6 +252,14 @@ export async function setupAuthAccounts(
     localStorage.removeItem(SESSION_KEY);
     readStoredSession();
   };
+  /** The stored access token of the session is over; its refresh token is not. */
+  const expireStoredToken = () => {
+    const stored = JSON.parse(localStorage.getItem(SESSION_KEY)!);
+    localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ ...stored, expires_at: 1 }),
+    );
+  };
   const { holdNext: holdProfileRow, ...accounts } = app;
   return {
     ...accounts,
@@ -264,6 +278,7 @@ export async function setupAuthAccounts(
     holdProfileStore,
     signIn,
     signOutElsewhere,
+    expireStoredToken,
     usedAccounts,
     expectAccount,
   };

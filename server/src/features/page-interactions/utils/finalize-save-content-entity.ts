@@ -469,11 +469,9 @@ function syncLibraryUsersToSearchIndex(
         }),
       );
     }
-    yield* attempt(() =>
-      deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-        deps,
-        contentId: contentEntityId,
-      }),
-    );
+    yield* deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+      deps,
+      contentId: contentEntityId,
+    });
   });
 }

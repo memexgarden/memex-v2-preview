@@ -326,10 +326,6 @@ export class AuthService implements AppAuthServiceInterface {
     await this.auth.updateUser({ password });
   };
 
-  updateEmail: AppAuthServiceInterface["updateEmail"] = async (email) => {
-    await this.auth.updateUser({ email });
-  };
-
   convertAnonymousUserWithEmailAndPassword: AppAuthServiceInterface["convertAnonymousUserWithEmailAndPassword"] =
     (email, password, { guestUserId, clientTimeZone }) => {
       const convert = Effect.gen({ self: this }, function* () {
@@ -360,7 +356,8 @@ export class AuthService implements AppAuthServiceInterface {
       return runBoundaryEffect(convert);
     };
 
-  signOut: AppAuthServiceInterface["signOut"] = () => this.auth.signOut();
+  signOut: AppAuthServiceInterface["signOut"] = (params) =>
+    this.auth.signOut(params);
 
   getCurrentSessionId: AppAuthServiceInterface["getCurrentSessionId"] =
     async () => {

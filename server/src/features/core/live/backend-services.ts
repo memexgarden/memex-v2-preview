@@ -173,7 +173,7 @@ export function createBackendServices(options?: {
     config: socialContentProviderConfig,
     responseTape: providerResponseTape,
   });
-  const acquireSocialContent = socialContentProvider.acquire.bind(
+  const acquireSocialContent = socialContentProvider.acquireEffect.bind(
     socialContentProvider,
   );
   const twitterBotRequestTimeoutMs = getPositiveIntegerEnvValue(
@@ -399,7 +399,7 @@ export function createBackendServices(options?: {
     youtubeChannels: createYoutubeChannelService(socialContentProvider),
     youtube: new YoutubeService({ fetch: globalThis.fetch.bind(globalThis) }),
     xOwnKeys: createXOwnKeysRequests(),
-    twitter: createTwitterService(socialContentProvider),
+    twitter: createTwitterService(acquireSocialContent),
     facebook: createFacebookService(acquireSocialContent),
     instagram: createInstagramService(acquireSocialContent),
     tiktok: createTiktokService(acquireSocialContent),

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Effect } from "effect";
+import type { SafeOutboundBytesResponse } from "../../core/utils/outbound-request-safety";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { OpenRouterChatOptions } from "~/features/open-router/types";
 import type { PdfIngestionLogicDeps } from "./pdf-ingestion-logic-types";
@@ -11,6 +12,7 @@ import type {
   PdfRenderedDocument,
 } from "../types";
 import type { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
+import { attemptSync } from "../../core/utils/attempt";
 
 // A real arXiv paper with the model responses recorded from OpenRouter.
 const FIXTURE_DIRECTORY = path.resolve(
@@ -181,10 +183,11 @@ export function createTestPdfIngestionDeps({
   const searchFailure: { error?: Error } = {};
   const recordSearchCall =
     (call: string) =>
-    async ({ contentId }: { contentId: string }) => {
-      searchIndexCalls.push({ call, contentId });
-      if (searchFailure.error) throw searchFailure.error;
-    };
+    ({ contentId }: { contentId: string }) =>
+      attemptSync(() => {
+        searchIndexCalls.push({ call, contentId });
+        if (searchFailure.error) throw searchFailure.error;
+      });
 
   const recordRequestFailure = async ({
     requestId,
@@ -242,10 +245,12 @@ export function createTestPdfIngestionDeps({
         },
       },
       safeOutboundRequests: {
-        fetchBytes: async (url) => {
+        fetchBytesEffect: (url) => {
           const response = sourceResponses.get(String(url));
-          if (!response) throw new Error(`No response for ${String(url)}`);
-          return {
+          if (!response) {
+            return Effect.fail(new Error(`No response for ${String(url)}`));
+          }
+          return Effect.succeed({
             status: response.status,
             bytes: response.bytes,
             headers: new Headers(
@@ -253,11 +258,7 @@ export function createTestPdfIngestionDeps({
                 ? { "content-type": response.contentType }
                 : {},
             ),
-          } as Awaited<
-            ReturnType<
-              PdfIngestionLogicDeps["services"]["safeOutboundRequests"]["fetchBytes"]
-            >
-          >;
+          } as SafeOutboundBytesResponse);
         },
       },
     },

@@ -119,13 +119,14 @@ describe("the processing after a save", () => {
   });
 
   test("fails when the required media is not complete after the enrichment", async () => {
-    const image = { type: "image", id: pageId };
+    const photo = { type: "image", url: `${page.url}/bread.jpg` };
+    const data = { ...page, media: [photo] };
     const backend = createTestSaveContentBackend({
-      respond: { [ENRICH]: async () => ({ entity: { title: "Photo" } }) },
+      respond: { [ENRICH]: async () => ({ entity: data }) },
     });
 
     await expect(
-      save(backend, { data: image, waitForRequiredMediaEnrichment: true }),
+      save(backend, { data, waitForRequiredMediaEnrichment: true }),
     ).rejects.toThrow("Required media enrichment is incomplete");
   });
 
@@ -509,9 +510,7 @@ describe("a save with a video to transcribe", () => {
     const backend = createTestSaveContentBackend({
       respond: {
         ...queuedTranscription,
-        "services.mediaTranscriptionRunner.trigger": async () => {
-          throw failure;
-        },
+        "services.mediaTranscriptionRunner.trigger": () => Effect.fail(failure),
         "workflow.contentProcessing.loadContentProcessingRequest": async ({
           requestId,
         }) => ({

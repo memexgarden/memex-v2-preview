@@ -53,7 +53,7 @@ const defaultResponses: Record<string, Responder> = {
   "services.backendSentry.captureException": () => undefined,
   "services.edgeRuntime.getWaitUntil": () => undefined,
   "services.logger.error": () => undefined,
-  "services.mediaTranscriptionRunner.trigger": nothing,
+  "services.mediaTranscriptionRunner.trigger": () => Effect.void,
   "workflow.contentProcessing.createContentProcessingRequest": async () => ({
     id: TEST_REQUEST_ID,
     retried: false,
@@ -103,12 +103,20 @@ const defaultResponses: Record<string, Responder> = {
 
 /** The operations that return an Effect. Their answers are plain functions too. */
 const EFFECT_OPERATIONS = [
-  "social.getLinkedInProfileSaveData",
+  "social.getFacebookPostData",
+  "social.getInstagram",
+  "social.getLinkedIn",
+  "social.getRumble",
+  "social.getTweet",
+  "social.getTwitter",
+  "tiktok.",
+  "services.reddit.",
   "services.pageInteractions.",
   "workflow.enrichment.",
   "workflow.mediaTranscriptionQueue.",
   "workflow.preparation.",
   "workflow.sharing.",
+  "workflow.syncSearchContentUserIds",
 ];
 /** The start of the PDF import still returns a Promise. */
 const PROMISE_OPERATION = "workflow.preparation.initializePdfContentForSave";

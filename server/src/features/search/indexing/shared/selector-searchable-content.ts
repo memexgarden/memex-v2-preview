@@ -3,6 +3,8 @@ import {
   type SelectorType,
   type YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
+import { Effect } from "effect";
+import { attempt, attemptSync } from "../../../core/utils/attempt";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import type { ContentEmbeddingType } from "./types";
 import { fetchWithInFilter } from "./in-filter";
@@ -80,104 +82,114 @@ function normalizeSelectorType(value: unknown): SelectorType | null {
   }
 }
 
-async function resolveSelectorTargetId(params: {
+function resolveSelectorTargetId(params: {
   deps: FunctionHandlerDeps;
   selectorId: string;
-}): Promise<string | null> {
-  return params.deps.storage.search.getFirstRelationshipTarget(
-    params.selectorId,
+}): Effect.Effect<string | null, unknown> {
+  return attempt(() =>
+    params.deps.storage.search.getFirstRelationshipTarget(params.selectorId),
   );
 }
 
-async function loadSelectorTargetYoutubeEntity(params: {
+function loadSelectorTargetYoutubeEntity(params: {
   deps: FunctionHandlerDeps;
   selectorId: string;
-}): Promise<Partial<YoutubeVideoLikeContentEntity> | null> {
-  const targetId = await resolveSelectorTargetId({
-    deps: params.deps,
-    selectorId: params.selectorId,
+}): Effect.Effect<Partial<YoutubeVideoLikeContentEntity> | null, unknown> {
+  return Effect.gen(function* () {
+    const targetId = yield* resolveSelectorTargetId({
+      deps: params.deps,
+      selectorId: params.selectorId,
+    });
+    if (!targetId) {
+      return null;
+    }
+
+    const data = yield* attempt(() =>
+      params.deps.storage.search.getContentEntityTypeAndMetadata(targetId),
+    );
+
+    if (data?.type !== "youtube" && data?.type !== "youtubeShorts") {
+      return null;
+    }
+
+    const metadata =
+      yield* params.deps.storage.contentBodies.hydrateBodiesEffect(
+        (data.metadata as Record<string, unknown> | null) ?? {},
+        { transcripts: true },
+      );
+
+    return {
+      id: targetId,
+      type: data.type,
+      ...metadata,
+    } as Partial<YoutubeVideoLikeContentEntity>;
   });
-  if (!targetId) {
-    return null;
-  }
-
-  const data =
-    await params.deps.storage.search.getContentEntityTypeAndMetadata(targetId);
-
-  if (data?.type !== "youtube" && data?.type !== "youtubeShorts") {
-    return null;
-  }
-
-  const metadata = await params.deps.storage.contentBodies.hydrateBodies(
-    (data.metadata as Record<string, unknown> | null) ?? {},
-    { transcripts: true },
-  );
-
-  return {
-    id: targetId,
-    type: data.type,
-    ...metadata,
-  } as Partial<YoutubeVideoLikeContentEntity>;
 }
 
-async function loadRelatedTranscriptSelectorContent(params: {
+function loadRelatedTranscriptSelectorContent(params: {
   deps: FunctionHandlerDeps;
   selectorId: string;
-}): Promise<TranscriptSelectorContent[]> {
-  const targetId = await resolveSelectorTargetId({
-    deps: params.deps,
-    selectorId: params.selectorId,
-  });
-  if (!targetId) {
-    return [];
-  }
+}): Effect.Effect<TranscriptSelectorContent[], unknown> {
+  return Effect.gen(function* () {
+    const targetId = yield* resolveSelectorTargetId({
+      deps: params.deps,
+      selectorId: params.selectorId,
+    });
+    if (!targetId) {
+      return [];
+    }
 
-  const selectorIds = [
-    ...new Set(
-      await params.deps.storage.search.getRelationshipSources(targetId),
-    ),
-  ];
-  if (selectorIds.length === 0) {
-    return [];
-  }
+    const selectorIds = [
+      ...new Set(
+        yield* attempt(() =>
+          params.deps.storage.search.getRelationshipSources(targetId),
+        ),
+      ),
+    ];
+    if (selectorIds.length === 0) {
+      return [];
+    }
 
-  const selectorRows = await fetchWithInFilter({
-    ids: selectorIds,
-    fetchByIds: async (ids) => {
-      return (await params.deps.storage.search.getSelectorMetadataRows(
-        ids,
-      )) as Array<{
-        metadata: unknown;
-      }>;
-    },
-  });
-
-  return (selectorRows ?? [])
-    .flatMap((row) => {
-      const metadata = (row.metadata as Record<string, unknown> | null) ?? {};
-      if (
-        !isVideoTranscriptSelectorType(
-          normalizeSelectorType(metadata.selector_type),
-        )
-      ) {
-        return [];
-      }
-
-      const text = getPreferredSelectorText(metadata.text, metadata.quote);
-      const startTime = parseOptionalNumber(metadata.start_time);
-      if (text == null || startTime == null) {
-        return [];
-      }
-
-      return [
-        {
-          text,
-          startTime,
-          endTime: parseOptionalNumber(metadata.end_time),
+    const selectorRows = yield* attempt(() =>
+      fetchWithInFilter({
+        ids: selectorIds,
+        fetchByIds: async (ids) => {
+          return (await params.deps.storage.search.getSelectorMetadataRows(
+            ids,
+          )) as Array<{
+            metadata: unknown;
+          }>;
         },
-      ];
-    })
-    .sort((left, right) => left.startTime - right.startTime);
+      }),
+    );
+
+    return (selectorRows ?? [])
+      .flatMap((row) => {
+        const metadata = (row.metadata as Record<string, unknown> | null) ?? {};
+        if (
+          !isVideoTranscriptSelectorType(
+            normalizeSelectorType(metadata.selector_type),
+          )
+        ) {
+          return [];
+        }
+
+        const text = getPreferredSelectorText(metadata.text, metadata.quote);
+        const startTime = parseOptionalNumber(metadata.start_time);
+        if (text == null || startTime == null) {
+          return [];
+        }
+
+        return [
+          {
+            text,
+            startTime,
+            endTime: parseOptionalNumber(metadata.end_time),
+          },
+        ];
+      })
+      .sort((left, right) => left.startTime - right.startTime);
+  });
 }
 
 function selectMediaRangeTranscriptText(params: {
@@ -348,56 +360,60 @@ function extractExplicitSearchableSelectorContent(
   return null;
 }
 
-export async function resolveSearchableSelectorContent(params: {
+export function resolveSearchableSelectorContent(params: {
   deps: FunctionHandlerDeps;
   selectorId: string;
   userId?: string | null;
   contentRow: Record<string, unknown>;
-}): Promise<SearchableSelectorContent | null> {
-  const explicitContent = extractExplicitSearchableSelectorContent(
-    params.contentRow,
-  );
-  if (explicitContent != null) {
-    return explicitContent;
-  }
+}): Effect.Effect<SearchableSelectorContent | null, unknown> {
+  return Effect.gen(function* () {
+    const explicitContent = extractExplicitSearchableSelectorContent(
+      params.contentRow,
+    );
+    if (explicitContent != null) {
+      return explicitContent;
+    }
 
-  if (
-    normalizeSelectorType(params.contentRow.selector_type) !== "media_range"
-  ) {
-    return null;
-  }
+    if (
+      normalizeSelectorType(params.contentRow.selector_type) !== "media_range"
+    ) {
+      return null;
+    }
 
-  const transcriptTextFromTarget =
-    params.deps.searchRuntimeWorkflow.resolveMediaRangeTextFromYoutubeEntity({
-      entity: await loadSelectorTargetYoutubeEntity({
-        deps: params.deps,
-        selectorId: params.selectorId,
-      }),
-      startTime: parseOptionalNumber(params.contentRow.start_time),
-      endTime: parseOptionalNumber(params.contentRow.end_time),
+    const entity = yield* loadSelectorTargetYoutubeEntity({
+      deps: params.deps,
+      selectorId: params.selectorId,
     });
-  if (transcriptTextFromTarget != null) {
-    return {
-      selectorType: "media_range",
-      text: transcriptTextFromTarget,
-      embeddingType: "text",
-    };
-  }
-
-  const transcriptSelectors = await loadRelatedTranscriptSelectorContent({
-    deps: params.deps,
-    selectorId: params.selectorId,
-  });
-  const transcriptText = selectMediaRangeTranscriptText({
-    contentRow: params.contentRow,
-    transcriptSelectors,
-  });
-
-  return transcriptText != null
-    ? {
+    const transcriptTextFromTarget = yield* attemptSync(() =>
+      params.deps.searchRuntimeWorkflow.resolveMediaRangeTextFromYoutubeEntity({
+        entity,
+        startTime: parseOptionalNumber(params.contentRow.start_time),
+        endTime: parseOptionalNumber(params.contentRow.end_time),
+      }),
+    );
+    if (transcriptTextFromTarget != null) {
+      return {
         selectorType: "media_range",
-        text: transcriptText,
+        text: transcriptTextFromTarget,
         embeddingType: "text",
-      }
-    : null;
+      };
+    }
+
+    const transcriptSelectors = yield* loadRelatedTranscriptSelectorContent({
+      deps: params.deps,
+      selectorId: params.selectorId,
+    });
+    const transcriptText = selectMediaRangeTranscriptText({
+      contentRow: params.contentRow,
+      transcriptSelectors,
+    });
+
+    return transcriptText != null
+      ? {
+          selectorType: "media_range",
+          text: transcriptText,
+          embeddingType: "text",
+        }
+      : null;
+  });
 }

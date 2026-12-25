@@ -1,3 +1,5 @@
+import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+
 type ExtensionOAuthResult = { isNewUser?: boolean } | void;
 
 /** One OAuth request of the extension, from its start until its answer. */
@@ -11,6 +13,7 @@ export function createExtensionOAuthRequest() {
   answer.promise.catch(() => undefined);
   let isReplaced = false;
   return {
+    id: generateUUID(),
     result: answer.promise,
     resolve: answer.resolve,
     reject: (error: Error) => answer.reject(error),

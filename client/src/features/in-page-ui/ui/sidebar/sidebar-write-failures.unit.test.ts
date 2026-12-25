@@ -6,12 +6,15 @@ import type { PdfContentEntity } from "@app/common/features/page-interactions/ty
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import {
-  holdCloudCalls,
-  savedPdfAnswer,
+  runOnTestServer,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import { publishPdf } from "@/features/global-ui-state/ui/test-fixtures/test-pdf";
 import { AUTO_MODE_STORAGE_KEY } from "@/features/in-page-ui/storage/auto-mode-storage";
 import { SidebarLogic } from "./sidebar-logic";
+
+runOnTestServer();
 
 type SharedApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 
@@ -20,13 +23,13 @@ const SAVE_PAGE = {
   shortcutId: "savePage",
 } as const;
 
-function openUnsavedPdf(globalLogic: SharedApp["globalLogic"]) {
+async function openUnsavedPdf(globalLogic: SharedApp["globalLogic"]) {
   const id: string = crypto.randomUUID();
   const pdf = {
     id,
     type: "pdf",
     title: "Paper",
-    url: `https://example.com/${id}.pdf`,
+    url: await publishPdf(id),
     created_at: 1,
     updated_at: 1,
     unsaved: true,
@@ -183,13 +186,13 @@ describe("SidebarLogic writes that fail", () => {
     "reports a page save that failed one time (sidebar closed during the save: %s)",
     async (closeDuringSave) => {
       const app = await setup();
-      const saves = holdCloudCalls(app.cloud, "save-content-entity");
-      const pdf = openUnsavedPdf(app.globalLogic);
+      const saves = watchCloudCalls(app).holdEach("save-content-entity");
+      const pdf = await openUnsavedPdf(app.globalLogic);
 
       const handled = app.globalLogic.events.emit(SAVE_PAGE);
-      const { reply } = await saves.next();
+      const { fail } = await saves.next();
       if (closeDuringSave) await app.logic.cleanup();
-      reply.reject(new Error("offline"));
+      fail(new Error("offline"));
       await handled;
 
       expect(app.capturedContexts()).toEqual([
@@ -210,21 +213,20 @@ describe("SidebarLogic writes that fail", () => {
 
   it("shows the saved page also when the sidebar closes during the save", async () => {
     const app = await setup();
-    const saves = holdCloudCalls<{ data: { url: string } }>(
-      app.cloud,
-      "save-content-entity",
-    );
-    const pdf = openUnsavedPdf(app.globalLogic);
+    const server = watchCloudCalls(app);
+    const save = server.holdRequest("save-content-entity");
+    const pdf = await openUnsavedPdf(app.globalLogic);
 
     const handled = app.globalLogic.events.emit(SAVE_PAGE);
-    const { input, reply } = await saves.next();
+    await save.reached;
     await app.logic.cleanup();
-    const saved = savedPdfAnswer(input.data);
-    reply.resolve(saved);
+    save.release();
     await handled;
 
-    expect(saves.calls.map((call) => call.input.data.url)).toEqual([pdf.url]);
-    expect(app.globalLogic.state.currentContentEntity).toBe(saved.entity.id);
+    const [saved, ...others] = await server.saved(app.firstUser.id);
+    expect(others).toEqual([]);
+    expect(saved).toMatchObject({ type: "pdf", metadata: { url: pdf.url } });
+    expect(app.globalLogic.state.currentContentEntity).toBe(saved.id);
     expect(app.capturedContexts()).toEqual([]);
   }, 30_000);
 
