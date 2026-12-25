@@ -485,6 +485,17 @@ export function createFunctionsTierServer(manifest, handler) {
   return server;
 }
 
+/** Takes no new requests and waits for the accepted ones. */
+export async function closeFunctionsServer(server) {
+  const closed = once(server, "close");
+  server.close();
+  // close() ends only the connections that are idle now. A busy one would stay
+  // open after its response, and its next request would reach this process.
+  const closeIdle = setInterval(() => server.closeIdleConnections(), 100);
+  await closed;
+  clearInterval(closeIdle);
+}
+
 const isEntrypoint =
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -533,9 +544,7 @@ if (isEntrypoint) {
     stopping = true;
     clearTimeout(overlapTimer);
     lifetime.abort();
-    const closed = once(server, "close");
-    server.close();
-    await closed;
+    await closeFunctionsServer(server);
     await runtime.waitForBackgroundTasks();
     process.exit(0);
   }
