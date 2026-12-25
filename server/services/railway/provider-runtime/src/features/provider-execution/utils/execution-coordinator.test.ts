@@ -134,6 +134,7 @@ async function runScenario<
                   return new Map([[request.connectionId, request.userId]]);
                 }
                 if (name === "listCancelledExecutions") return [];
+                if (name === "listConversationTurns") return [];
                 if (name === "issueMcpToken") return "test-token";
                 if (name === "appendEvent") {
                   const payload = arg.payload as AiExecutionEventPayload;

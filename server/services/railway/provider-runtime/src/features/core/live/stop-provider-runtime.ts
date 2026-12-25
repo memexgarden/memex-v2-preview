@@ -78,6 +78,9 @@ export function stopProviderRuntime(params: {
     } else {
       // The scope would wait for the same work again.
       console.error("[provider-runtime] stop_unfinished", {
+        processes: runtime.processes.hasActiveProcesses(),
+        requests: pendingRequests.size > 0,
+        modelDiscoveries: runtime.modelCatalogRefresh.hasActiveWork(),
         credentials: hasUnsavedCredentials(runtime),
         executions: runtime.executionCoordinator.hasActiveExecutions(),
         autoTaggingRetry: runtime.autoTaggingRetry.hasActiveWork(),

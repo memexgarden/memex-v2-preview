@@ -25,8 +25,15 @@ import {
 /** PostgREST gives this code when a single row was asked for and none exists. */
 const NO_ROWS_CODE = "PGRST116";
 const ONE_ACTIVE_RUN_INDEX = "ai_runtime_executions_one_active_session_idx";
-/** Another run can still hold the session, also when it is stopped. */
 const LEASE_REFUSED = "Session lease unavailable";
+/** The statuses in which the database gives a run the lease of its session. */
+const LEASABLE_STATUSES = [
+  "queued",
+  "starting",
+  "running",
+  "waiting_for_input",
+  "waiting_for_approval",
+];
 
 export function getExecutionIfExists(
   db: SupabaseClient,
@@ -212,9 +219,39 @@ export function startExecutionAttempt(
         p_lease_token: params.leaseToken,
       })
       .single<DatabaseRow>();
-    if (error?.message.includes(LEASE_REFUSED)) throw new SessionBusyError();
+    if (
+      error?.message.includes(LEASE_REFUSED) &&
+      (await canStartLater(db, params))
+    ) {
+      throw new SessionBusyError();
+    }
     return mapEncryptedConnectionCredential(requiredData(data, error));
   });
+}
+
+/**
+ * The database refuses a lease with one text for every reason. When the run and
+ * its session are still valid, only another run can have held the session. That
+ * run can give it back before this read, so the lease itself proves nothing.
+ */
+async function canStartLater(
+  db: SupabaseClient,
+  params: StartExecutionAttemptParams,
+): Promise<boolean> {
+  const { data, error } = await db
+    .from("ai_runtime_executions")
+    .select(
+      "id, ai_runtime_sessions!ai_runtime_executions_session_id_fkey!inner(id)",
+    )
+    .eq("id", params.executionId)
+    .eq("user_id", params.userId)
+    .in("status", LEASABLE_STATUSES)
+    .eq("ai_runtime_sessions.id", params.sessionId)
+    .eq("ai_runtime_sessions.state_generation", params.expectedGeneration)
+    .neq("ai_runtime_sessions.status", "closed")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data !== null;
 }
 
 export function issueMcpToken(

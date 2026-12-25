@@ -61,9 +61,10 @@ export function endStoppedExecution(
       if (ended._tag === "Success") {
         if (ended.success) return;
       } else {
+        const error = ended.failure;
         console.error("Stopped provider run could not be ended", {
           sessionId: target.sessionId,
-          error: ended.failure,
+          errorType: error instanceof Error ? error.name : typeof error,
         });
       }
     }

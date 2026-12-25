@@ -4,6 +4,7 @@ import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "../../core/utils/common-runtime-values";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import { addEarlierTurns } from "./earlier-turns";
 import { ExecutionAnswerStream } from "./execution-answer-stream";
 import {
   publishFinalAnswer,
@@ -48,7 +49,8 @@ export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
     Parameters<typeof saveCompletedChat>[0] &
     Parameters<typeof releaseExecutionResources>[0] &
     Pick<AiRuntimeStorageInterface, "renewSessionLease" | "updateExecution"> &
-    Parameters<typeof startWhenSessionIsFree>[0];
+    Parameters<typeof startWhenSessionIsFree>[0] &
+    Parameters<typeof addEarlierTurns>[0];
   events: ExecutionEventSink;
   chatIndexing: ChatIndexingServiceInterface;
 }
@@ -199,7 +201,11 @@ export function runExecutionAttempt(
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
         });
-        execution = { ...execution, status: "running" };
+        execution = {
+          ...execution,
+          request: yield* addEarlierTurns(deps.storage, { execution, session }),
+          status: "running",
+        };
         const runningEvents = new ExecutionEventWriter(deps.events, execution);
         events = runningEvents;
         events.appendLive({ type: "status", status: "running" });

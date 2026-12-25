@@ -51,7 +51,10 @@ afterEach(async () => {
 });
 
 /** Stops the runtime. The test moves the time of its limits. */
-function stop({ runtime, processScope }: TestRuntime) {
+function stop(
+  { runtime, processScope }: TestRuntime,
+  pendingRequests = new Set<Promise<void>>(),
+) {
   vi.useFakeTimers({
     toFake: ["setTimeout", "clearTimeout"],
     shouldAdvanceTime: true,
@@ -61,7 +64,7 @@ function stop({ runtime, processScope }: TestRuntime) {
     stopProviderRuntime({
       runtime,
       server: createServer(),
-      pendingRequests: new Set(),
+      pendingRequests,
       processScope,
     }),
   ).then(stopped);
@@ -150,6 +153,9 @@ it("ends before the platform kills the process", async () => {
 
   await expect.poll(() => stopped.mock.calls.length).toBe(1);
   expect(logged).toHaveBeenCalledWith("[provider-runtime] stop_unfinished", {
+    processes: true,
+    requests: false,
+    modelDiscoveries: false,
     credentials: true,
     executions: false,
     autoTaggingRetry: false,
@@ -160,4 +166,22 @@ it("ends before the platform kills the process", async () => {
   await expect
     .poll(() => runtime.subscriptionAuth.hasActiveCeremonies())
     .toBe(false);
+}, 60_000);
+
+it("names a request as the only work that was not finished", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  opened = await openTestRuntime({ onRequest: async () => undefined });
+
+  const stopped = stop(opened, new Set([new Promise<void>(() => undefined)]));
+  await vi.advanceTimersByTimeAsync(56_000);
+
+  await expect.poll(() => stopped.mock.calls.length).toBe(1);
+  expect(logged).toHaveBeenCalledWith("[provider-runtime] stop_unfinished", {
+    processes: false,
+    requests: true,
+    modelDiscoveries: false,
+    credentials: false,
+    executions: false,
+    autoTaggingRetry: false,
+  });
 }, 60_000);
