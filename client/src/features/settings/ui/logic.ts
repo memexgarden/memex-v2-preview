@@ -287,7 +287,6 @@ export class SettingsLogic<
       { concurrency: "unbounded", discard: true },
     );
   }
-  /** Loads again what the page and the plugin could not load. */
   retryLoad = (): void => {
     const { services, globalLogic } = this.deps;
     void runBoundaryEffect(

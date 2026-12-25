@@ -285,20 +285,3 @@ describe("SettingsViewLogic preferences", () => {
     expect(context.reported).toEqual(["save-hide-scrollbars"]);
   });
 });
-
-describe("SettingsViewLogic linked accounts", () => {
-  it("names the row of a removed account to the settings", async () => {
-    const { logic, settingsLogic } = setupSettingsViewLogic();
-    await logic.initialize();
-
-    logic.removeAiProviderConnection({ provider: "openrouter", id: "key" });
-    logic.removeAiProviderConnection({ provider: "anthropic", id: "c1" });
-
-    expect(settingsLogic.removeAIChatOpenRouterApiKey.mock.calls).toEqual([
-      ["key"],
-    ]);
-    expect(settingsLogic.removeAiRuntimeConnection.mock.calls).toEqual([
-      ["c1"],
-    ]);
-  });
-});

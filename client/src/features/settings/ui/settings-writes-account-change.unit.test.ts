@@ -12,6 +12,10 @@ import {
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { SettingsLogic } from "./logic";
+import {
+  SettingsViewLogic,
+  type SettingsViewLogicDependencies,
+} from "./settings-view-logic";
 
 const savedCredential: XDeveloperCredentialStatus = {
   configured: true,
@@ -58,8 +62,13 @@ async function openSettings() {
       }),
   );
   failures.length = 0;
+  const viewLogic = new SettingsViewLogic({
+    bgModules,
+    initialInputs: { settingsLogic: logic } as SettingsViewLogicDependencies,
+  });
   return {
     logic,
+    viewLogic,
     failures,
     uiCapabilities,
     holdCalls: (name: string) =>
@@ -446,20 +455,22 @@ it("closes the provider dialog of the previous account", async () => {
 it("shows and reports a failed removal of the OpenRouter key one time", async () => {
   const page = await openSettings();
   const calls = page.holdCalls("manage-openrouter-key");
-  const removal = page.logic.removeAIChatOpenRouterApiKey("openrouter");
+  const key = { provider: "openrouter", id: "key-1" };
+  page.viewLogic.removeAiProviderConnection(key);
   const { reply } = await calls.next();
 
   reply.reject(new Error("The key could not be removed"));
-  await removal;
 
-  expect(page.logic.state.aiConnectionErrors).toEqual({
-    openrouter: "Could not remove the OpenRouter key. Try again.",
-  });
+  await expect
+    .poll(() => page.logic.state.aiConnectionErrors)
+    .toEqual({ "key-1": "Could not remove the OpenRouter key. Try again." });
   expect(page.failures).toEqual(["settings-openrouter-key-removal-failed"]);
 
-  const retry = page.logic.removeAIChatOpenRouterApiKey("openrouter");
+  page.viewLogic.removeAiProviderConnection(key);
   const next = await calls.next(1);
   next.reply.resolve({ settings: await page.firstSettings() });
-  await retry;
+  await expect
+    .poll(() => page.logic.state.updateOpenRouterKeyState)
+    .toBe("success");
   expect(page.logic.state.aiConnectionErrors).toEqual({});
 }, 30000);
