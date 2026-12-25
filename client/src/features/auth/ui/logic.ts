@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
@@ -42,6 +43,13 @@ import type {
   AuthSuccessPayload,
 } from "./logic-types";
 
+/**
+ * A window that a person closed and a window that a page of the provider cut
+ * off from this page look the same. In both cases the sign-in link can still
+ * bring the session, so the message about the closed window waits for it.
+ */
+const SESSION_LINK_WAIT_MS = 5_000;
+
 export class AuthPageLogic extends Logic<
   {
     services: { logger: LoggerServiceInterface };
@@ -57,6 +65,8 @@ export class AuthPageLogic extends Logic<
     claude: new LatestRequest(() => this.signal),
     grok: new LatestRequest(() => this.signal),
   };
+  /** Ends with the next sign-in, a finished sign-in and on cleanup. */
+  private readonly closedWindowWait = new LatestRequest(() => this.signal);
   private claudeLoginSignal: AbortSignal | undefined;
   private loginCancelCount = 0;
   private readonly subscriptionLoginFrame: { current: AbortController | null } =
@@ -486,6 +496,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     await this.executeTask("resetPassword", () =>
       requestPasswordReset({
         authService: this.currentInputs.authService,
@@ -512,6 +523,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     const { email, password } = this.state;
     await this.executeTask("signIn", () =>
       signInWithEmail({
@@ -552,6 +564,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     await this.executeTask("oauth", () =>
       performOAuthSignIn({
         providerId,
@@ -569,11 +582,22 @@ export class AuthPageLogic extends Logic<
             resumeLogin: (loginProviderId) => this.resumeLogin(loginProviderId),
           }),
         setSuccessAndClose: (params) => this.setSuccessAndClose(params),
+        onWindowClosed: (message) => this.showClosedWindowLater(message),
       }),
     );
   };
 
+  private showClosedWindowLater(error: string): void {
+    const signal = this.closedWindowWait.start();
+    void runBoundaryEffect(
+      Effect.sync(() => {
+        if (!signal.aborted) this.setState({ error });
+      }).pipe(Effect.delay(SESSION_LINK_WAIT_MS)),
+    );
+  }
+
   private setSuccessAndClose(params?: AuthSuccessPayload) {
+    this.closedWindowWait.cancel();
     const isPageClosed = this.signal.aborted;
     if (this.state.success) {
       return;

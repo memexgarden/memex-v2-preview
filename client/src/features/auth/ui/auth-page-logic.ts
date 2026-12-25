@@ -384,6 +384,8 @@ export class AuthPageLogic extends Logic<
               providerId,
               endpoints: this.endpoints,
               auth: this.deps.bgModules.auth,
+              userId: user?.uid,
+              isExtensionPage: runtimeConfig.isExtensionPage,
               pendingPopup: this.pendingHostedOAuthPopup,
             })
           : this.startOAuth({ providerId, isAnonymous: user?.isAnonymous });

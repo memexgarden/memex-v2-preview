@@ -9,7 +9,9 @@ import {
   isTrustedHostedOAuthTokenMessage,
   replaceHostedOAuthPopup,
 } from "@/features/auth/ui/hosted-oauth-popup";
+import { SIGN_IN_WINDOW_CLOSED } from "@/features/auth/utils/auth-form-errors";
 import { toError } from "@/features/auth/utils/to-error";
+import { readSessionUserId } from "@/features/core/utils/require-current-account";
 import type { AuthSuccessPayload } from "./logic-types";
 import type { AuthPageRuntimeConfig } from "./runtime";
 
@@ -103,11 +105,19 @@ export function requestHostedPopupOAuth({
   providerId,
   endpoints,
   auth,
+  userId,
+  isExtensionPage,
   pendingPopup,
 }: {
   providerId: OAuthProviderId;
   endpoints: { authUrl: string; publicOrigin: string };
-  auth: Pick<AuthBackgroundRemoteInterface, "loginWithToken">;
+  auth: Pick<
+    AuthBackgroundRemoteInterface,
+    "loginWithToken" | "getCurrentAuthUser"
+  >;
+  /** The account that was signed in at the click. */
+  userId: string | undefined;
+  isExtensionPage: boolean;
   /** The Logic owns the open popup; a new sign-in or a closed page closes it. */
   pendingPopup: { current: Window | null };
 }): Effect.Effect<AuthSuccessPayload, Error> {
@@ -126,12 +136,28 @@ export function requestHostedPopupOAuth({
       requestId,
       hostedOrigin: endpoints.publicOrigin,
     }).pipe(
+      Effect.mapError((error) =>
+        // The extension can still get the session through its sign-in link.
+        isExtensionPage
+          ? Object.assign(error, { code: SIGN_IN_WINDOW_CLOSED })
+          : error,
+      ),
       Effect.ensuring(
         Effect.sync(() => {
           if (pendingPopup.current === popup) pendingPopup.current = null;
         }),
       ),
     );
+    // The sign-in link, or another account, can be there first. It stays.
+    if (isExtensionPage) {
+      const currentUserId = yield* readSessionUserId(auth).pipe(
+        Effect.mapError(toError),
+      );
+      if (currentUserId !== userId) {
+        popup.close();
+        return { isNewUser: false };
+      }
+    }
     // Rule W: a received session is stored also when the page closes.
     const result = yield* Effect.uninterruptible(
       Effect.tryPromise({
@@ -165,7 +191,9 @@ function openHostedPopup({
     "popup,width=520,height=720",
   );
   if (!popup) {
-    throw new Error("Failed to open OAuth popup window");
+    throw new Error(
+      "The browser blocked the sign-in window. Allow pop-ups for this page and try again.",
+    );
   }
   return popup;
 }
@@ -206,7 +234,11 @@ function waitForPopupSession({
       if (!popup.closed) return;
       stop();
       resume(
-        Effect.fail(new Error("OAuth popup closed before login completed")),
+        Effect.fail(
+          new Error(
+            "The sign-in window closed before the sign-in finished. Please try again.",
+          ),
+        ),
       );
     }, HOSTED_OAUTH_POPUP_POLL_INTERVAL_MS);
     return Effect.sync(stop);

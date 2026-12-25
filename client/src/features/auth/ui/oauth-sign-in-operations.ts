@@ -7,6 +7,7 @@ import type {
 } from "@/features/auth/services/types";
 import {
   formatAuthError,
+  SIGN_IN_WINDOW_CLOSED,
   type AuthError,
 } from "@/features/auth/utils/auth-form-errors";
 import { captureLoginHashInFrame } from "@/features/auth/utils/capture-login-hash-in-frame";
@@ -147,6 +148,7 @@ export function performOAuthSignIn({
   setState,
   startLoginInFrame,
   setSuccessAndClose,
+  onWindowClosed,
 }: {
   providerId: OAuthProviderId;
   signal: AbortSignal;
@@ -157,6 +159,7 @@ export function performOAuthSignIn({
     loginUrl: string,
   ) => Effect.Effect<void, unknown>;
   setSuccessAndClose: (params?: AuthSuccessPayload) => void;
+  onWindowClosed: (message: string) => void;
 }): Effect.Effect<void, Error> {
   let shouldKeepPendingOAuthState = false;
   return Effect.gen(function* () {
@@ -215,6 +218,11 @@ export function performOAuthSignIn({
       (error as AuthError).code ===
       "auth/account-exists-with-different-credential"
         ? explainAccountConflict(error as AuthError, getInputs().authService)
+        : Effect.fail(error),
+    ),
+    Effect.catch((error) =>
+      (error as AuthError).code === SIGN_IN_WINDOW_CLOSED
+        ? Effect.sync(() => onWindowClosed(formatAuthError(error)))
         : Effect.fail(error),
     ),
     Effect.mapError((error) => new Error(formatAuthError(error))),
