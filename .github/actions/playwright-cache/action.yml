@@ -27,36 +27,34 @@ runs:
       env:
         PLAYWRIGHT_CACHE_KIND: ${{ inputs.kind }}
       run: |
-        version="$(
-          node --input-type=module <<'EOF'
-          import { createRequire } from "node:module";
-          import path from "node:path";
+        version="$(node --input-type=module -e '
+        import { createRequire } from "node:module";
+        import path from "node:path";
 
-          const kind = process.env.PLAYWRIGHT_CACHE_KIND;
-          let pkg;
-          if (kind === "browser") {
-            const e2eRequire = createRequire(
-              path.resolve("node_modules/@e2e-dev/web/package.json"),
-            );
-            pkg = e2eRequire("playwright-core/package.json");
-          } else if (kind === "benchmark") {
-            const rootRequire = createRequire(path.resolve("package.json"));
-            pkg = rootRequire("playwright/package.json");
-          } else {
-            console.error(
-              `Unsupported playwright-cache kind "${kind}"; expected "browser" or "benchmark".`,
-            );
-            process.exit(1);
-          }
-          if (!pkg?.version) {
-            console.error(
-              `Failed to resolve Playwright version for kind "${kind}".`,
-            );
-            process.exit(1);
-          }
-          process.stdout.write(pkg.version);
-          EOF
-        )"
+        const kind = process.env.PLAYWRIGHT_CACHE_KIND;
+        let pkg;
+        if (kind === "browser") {
+          const e2eRequire = createRequire(
+            path.resolve("node_modules/@e2e-dev/web/package.json"),
+          );
+          pkg = e2eRequire("playwright-core/package.json");
+        } else if (kind === "benchmark") {
+          const rootRequire = createRequire(path.resolve("package.json"));
+          pkg = rootRequire("playwright/package.json");
+        } else {
+          console.error(
+            `Unsupported playwright-cache kind "${kind}"; expected "browser" or "benchmark".`,
+          );
+          process.exit(1);
+        }
+        if (!pkg?.version) {
+          console.error(
+            `Failed to resolve Playwright version for kind "${kind}".`,
+          );
+          process.exit(1);
+        }
+        process.stdout.write(pkg.version);
+        ')"
         echo "version=${version}" >> "$GITHUB_OUTPUT"
 
     # When save-cache is true, actions/cache auto-saves ~/.cache/ms-playwright in its post
