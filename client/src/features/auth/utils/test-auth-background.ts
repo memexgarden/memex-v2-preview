@@ -100,6 +100,8 @@ export type AuthBackgroundTestOptions = {
   /** The sign-in link of web app and extension is off by default. */
   sessionLink?: boolean;
   linkedSessionId?: string;
+  /** The storage and the locks that the tabs of one browser share. */
+  sharedBrowser?: { storage: Map<string, unknown>; locks: LockManager };
   hasSessionStorage?: boolean;
   tabs?: TestTab[];
   getActiveBackendProfile?: Deps["getActiveBackendProfile"];
@@ -251,7 +253,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     return server.functionResults[name];
   };
 
-  const extensionStorage = new Map<string, unknown>();
+  const extensionStorage =
+    options.sharedBrowser?.storage ?? new Map<string, unknown>();
   const cacheKey = "memex-auth-current-user-cache-v1";
   if (options.cachedUser !== undefined) {
     extensionStorage.set(cacheKey, { user: options.cachedUser });
@@ -408,6 +411,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     extensionBrowser,
     extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage({
       storage: storageArea,
+      locks: options.sharedBrowser?.locks,
     }),
     currentUserCacheStorage: new AuthCurrentUserCacheStorage({
       storage: storageArea,

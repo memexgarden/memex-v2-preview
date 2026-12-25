@@ -299,6 +299,14 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     );
   }
 
+  listOwnedContentRows(params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  }) {
+    return storedEntities.listOwnedContentRows(this.deps.db, params);
+  }
+
   getStoredContentEntity(params: {
     contentEntityId?: string;
     type?: ContentEntityRow["type"];

@@ -57,6 +57,8 @@ export interface AuthPageLogicState {
   migrationState: AuthMigrationState;
   preflightStage: AuthPreflightStage;
   isConvertingAnonymousUser: boolean;
+  /** The guest agreed to sign in to another account, without the notes. */
+  isLeavingGuest: boolean;
   isEmailFormOpen: boolean;
   helpState: TaskState;
   helpError: string | null;
@@ -110,6 +112,8 @@ export interface AuthPageLogicDependencies {
   closeDelayMs?: number;
   disableSuccessState?: boolean;
   oauthMode?: AuthOAuthMode;
+  /** A provider signs in to its own account and does not convert a guest. */
+  providerLeavesGuest?: boolean;
   mobileOAuthBridge?: MobileOAuthBridge;
   preflight?: AuthPreflightHooks;
   onHelpClick?: (anchor: Element) => void | Promise<void>;

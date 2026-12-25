@@ -52,6 +52,8 @@ export type AdminStatus = {
     lastBackup: Record<string, unknown> | null;
     lastUpdate: Record<string, unknown> | null;
     lastRestore: Record<string, unknown> | null;
+    /** Null when the last cleanup of old backups worked. */
+    backupCleanupFailure: { failedAt: string; error: string } | null;
     pending: string[];
     failures: Array<{
       operation: string;

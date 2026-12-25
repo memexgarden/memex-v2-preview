@@ -8,6 +8,8 @@ import type { SubscriptionOAuthProvider } from "../services/types";
 export interface AuthPageRuntimeConfigParams {
   search: string;
   isFramed?: boolean;
+  /** The page belongs to the installed extension. */
+  isExtensionPage?: boolean;
   isLocalRuntime: boolean;
   isEmulator: boolean;
   isSelfHostedRuntime?: boolean;
@@ -29,6 +31,7 @@ export interface AuthPageRuntimeConfig {
   /** In the setup dialog of a self-hosted instance. */
   isFramedConnectPage: boolean;
   shouldUseHostedPopup: boolean;
+  isExtensionPage: boolean;
   shouldEnableExtensionPreflight: boolean;
 }
 const DEFAULT_MOBILE_OAUTH_CALLBACK_URL = "memex://auth/callback";
@@ -60,6 +63,7 @@ export function readBrowserParams(
   return {
     search: window.location.search,
     isFramed: window.parent !== window,
+    isExtensionPage: window.location.protocol === "chrome-extension:",
     hostname: window.location.hostname,
     userAgent,
     platform,
@@ -89,10 +93,12 @@ export function getAuthPageRuntimeConfig(
   const isFramedConnectPage =
     params.isFramed === true &&
     parseConnectInstanceSearch(params.search) !== null;
+  const isExtensionPage = params.isExtensionPage === true;
   return {
     oauthMode: hasNativeOAuth ? "mobile-bridge" : "redirect",
     isMobileWebView,
     isFramedConnectPage,
+    isExtensionPage,
     oauthProviders: [
       ...params.subscriptionOAuthProviders,
       ...(instanceProviders
@@ -101,9 +107,11 @@ export function getAuthPageRuntimeConfig(
           )
         : socialProviders),
     ],
-    // The providers refuse to load in a frame.
+    // The providers refuse to load in a frame, and they return only to a web
+    // address of the server, not to a page of the extension.
     shouldUseHostedPopup:
       isFramedConnectPage ||
+      isExtensionPage ||
       (!hasNativeOAuth &&
         !params.isLocalRuntime &&
         !params.isEmulator &&
