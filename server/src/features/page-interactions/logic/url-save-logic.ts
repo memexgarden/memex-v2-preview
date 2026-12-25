@@ -64,7 +64,7 @@ type UrlSaveLogicDeps = {
     FunctionHandlerDeps["services"],
     "reddit" | "pageInteractions"
   >;
-  hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodies"];
+  hydrateBodies: FunctionHandlerDeps["storage"]["contentBodies"]["hydrateBodiesEffect"];
 };
 
 export class UrlSaveLogic extends Logic<
@@ -273,12 +273,10 @@ export class UrlSaveLogic extends Logic<
       // HTML only with `includeHtml`) and carries the stored transcripts, as it
       // did while both were inline in metadata.
       const hydratedEntity = storedEntity
-        ? yield* attempt(() =>
-            this.deps.hydrateBodies(storedEntity, {
-              html: true,
-              transcripts: true,
-            }),
-          )
+        ? yield* this.deps.hydrateBodies(storedEntity, {
+            html: true,
+            transcripts: true,
+          })
         : storedEntity;
 
       const responseEntity = yield* attempt(() =>

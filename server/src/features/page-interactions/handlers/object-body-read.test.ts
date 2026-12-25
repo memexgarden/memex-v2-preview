@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { CONTENT_BODIES_STORAGE_BUCKET } from "@app/common/features/content-bodies/types";
 import type { Json } from "@app/common/features/core/database/database.types";
+import type { YoutubeContentEntity } from "@app/common/features/page-interactions/types";
 import { mapSharedContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { openObjectStorage } from "../../core/live/object-storage";
@@ -12,9 +13,18 @@ import { createPageInteractionsStorage } from "../../core/live/create-page-inter
 import { createYoutubeTranscriptWorkflow } from "../../core/live/create-youtube-workflows";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
-import { RequestCancelledError } from "../../core/utils/boundary-effect";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 import { fetchYoutubeTranscript } from "../../youtube/handlers/fetch-transcript";
 import { loadYoutubeTweetReferenceFixture } from "../../youtube/testing/fixtures";
+import { enrichVideoMediaSummariesEffect } from "../../content-enrichment/utils/enrich-video-media-summaries";
+import { SearchStorage } from "../../search/storage/search-storage";
+import { createDirectSearchQueries } from "../../search/utils/pg-direct";
+import { indexContentEffect } from "../../search/utils/index-content-worker";
+import { hydrateSaveOutputTranscripts } from "../utils/hydrate-save-output-transcripts";
+import type { SaveContentOutput } from "../utils/save-content-entity-shared";
 import { PageInteractionsObjectStorage } from "../storage/page-interactions-object-storage";
 import {
   getContentEntities,
@@ -185,7 +195,7 @@ async function setup(
 
   const storage: Pick<
     FunctionHandlerDeps["storage"],
-    "pageInteractions" | "pageInteractionObjects" | "contentBodies"
+    "pageInteractions" | "pageInteractionObjects" | "contentBodies" | "search"
   > = {
     pageInteractions: createPageInteractionsStorage({
       db: backend.serviceClient,
@@ -196,6 +206,10 @@ async function setup(
       ...objects,
     }),
     contentBodies,
+    search: new SearchStorage({
+      db: backend.serviceClient,
+      directQueries: createDirectSearchQueries(() => undefined),
+    }),
   };
   const baseServices = createTestBackendServices({ db: backend.serviceClient });
   const services: FunctionHandlerDeps["services"] = {
@@ -297,6 +311,56 @@ it.each(["web", "youtube", "pdf"] as const)(
     await new Promise((resolve) => setImmediate(resolve));
     expect(reads).toHaveLength(1);
     expect(getAudioFetchCalls()).toBe(0);
+  },
+  60_000,
+);
+
+it.each(["index", "summary", "save answer"] as const)(
+  "stops the storage read of the %s work with its caller",
+  async (work) => {
+    const { id, deps, controller, pending, release, reads } = await setup(
+      work === "index" ? "web" : "youtube",
+      { holdRead: true },
+    );
+    const [entity] =
+      await deps.storage.pageInteractions.getDirectContentEntitiesByIds([id], {
+        user_id: deps.userId!,
+      });
+    const storedVideo = entity as YoutubeContentEntity;
+    const stopped: Effect.Effect<unknown, unknown> =
+      work === "index"
+        ? indexContentEffect({ content_entity_id: id }, deps)
+        : work === "summary"
+          ? enrichVideoMediaSummariesEffect({
+              media: storedVideo.media ?? [],
+              contentBodies: deps.storage.contentBodies,
+              contentSummaryWorkflow: {
+                summarizeForIndexing: async () => {
+                  throw new Error("A stopped read must not start a summary");
+                },
+              },
+              userId: deps.userId!,
+            })
+          : hydrateSaveOutputTranscripts(
+              {
+                entity: storedVideo,
+                entities: [storedVideo],
+              } as SaveContentOutput,
+              deps,
+            );
+    const result = runBoundaryEffect(stopped, { signal: controller.signal });
+    const request = await Promise.race([
+      pending.promise,
+      result.then(() => {
+        throw new Error("No storage request");
+      }),
+    ]);
+    controller.abort();
+    await expect(result).rejects.toBeInstanceOf(RequestCancelledError);
+    expect(request.signal.aborted).toBe(true);
+    release.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(reads).toHaveLength(1);
   },
   60_000,
 );
