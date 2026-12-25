@@ -4,7 +4,6 @@ import {
   getErrorMessage,
   reportActionFailure,
   request,
-  showToSameAccount,
   type PurchaseRestore,
   type SettingsOperationContext,
 } from "./settings-operation-context";
