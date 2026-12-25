@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export interface ChatIndexingServiceInterface {
   /** Starts the request without a wait. A final failure is logged. */
   start(params: { userId: string; threadId: string }): void;
@@ -5,5 +7,5 @@ export interface ChatIndexingServiceInterface {
    * For the shutdown, after the last run. Waits for the requests that were
    * sent, and ends the waits for another try.
    */
-  settled(): Promise<void>;
+  settled(): Effect.Effect<void>;
 }

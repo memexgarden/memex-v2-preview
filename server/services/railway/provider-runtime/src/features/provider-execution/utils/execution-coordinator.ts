@@ -300,7 +300,7 @@ export class ExecutionCoordinator {
       }
       for (const active of this.active.values()) active.process.cancel();
       yield* this.scopes.awaitAllRunning();
-      yield* Effect.promise(() => this.chatIndexing.settled());
+      yield* this.chatIndexing.settled();
       yield* this.scopes.close();
     });
   }

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatIndexingService } from "./chat-indexing-service";
 
@@ -31,7 +32,7 @@ describe("ChatIndexingService", () => {
   it("asks the functions server to index the chat for its owner", async () => {
     const { requests, service } = setUp([200]);
     service.start(chat);
-    await service.settled();
+    await Effect.runPromise(service.settled());
     expect(requests).toHaveLength(1);
     expect(requests[0].url).toBe(
       "http://127.0.0.1:9/api/v1/functions/index-chat-thread",
@@ -47,7 +48,7 @@ describe("ChatIndexingService", () => {
     const { requests, service } = setUp([new Error("Connection reset"), 200]);
     service.start(chat);
     await vi.waitFor(() => expect(requests).toHaveLength(2));
-    await service.settled();
+    await Effect.runPromise(service.settled());
     expect(requests).toHaveLength(2);
   });
 
@@ -68,7 +69,7 @@ describe("ChatIndexingService", () => {
     const { requests, service } = setUp([503, 200], 60_000);
     service.start(chat);
     await vi.waitFor(() => expect(requests).toHaveLength(1));
-    await service.settled();
+    await Effect.runPromise(service.settled());
     expect(requests).toHaveLength(1);
     expect(log).toHaveBeenCalledWith("Chat indexing request failed", {
       threadId: "thread-1",
@@ -82,7 +83,7 @@ describe("ChatIndexingService", () => {
     const { requests, service } = setUp([answer.promise]);
     service.start(chat);
     let isSettled = false;
-    const settled = service.settled().then(() => {
+    const settled = Effect.runPromise(service.settled()).then(() => {
       isSettled = true;
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -102,7 +103,7 @@ describe("ChatIndexingService", () => {
     const { requests, service } = setUp([Promise.resolve(broken), 200]);
     service.start(chat);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    await service.settled();
+    await Effect.runPromise(service.settled());
     expect(requests).toHaveLength(1);
   });
 });

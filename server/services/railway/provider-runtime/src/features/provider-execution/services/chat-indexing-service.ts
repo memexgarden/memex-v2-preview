@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 import { attempt, untilAborted } from "../../core/utils/attempt";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { ChatIndexingServiceInterface } from "./types";
@@ -8,7 +8,7 @@ const MAX_ATTEMPTS = 3;
 
 /** Asks the functions server to bring the search index of a chat up to date. */
 export class ChatIndexingService implements ChatIndexingServiceInterface {
-  private readonly pending = new Set<Promise<void>>();
+  private readonly pending = new Set<Deferred.Deferred<void>>();
   private readonly stopController = new AbortController();
 
   constructor(
@@ -21,22 +21,37 @@ export class ChatIndexingService implements ChatIndexingServiceInterface {
   ) {}
 
   start(params: { userId: string; threadId: string }): void {
-    const request = runRuntimeEffect(this.requestWithRetries(params)).catch(
-      (error: unknown) => {
+    const finished = Deferred.makeUnsafe<void>();
+    this.pending.add(finished);
+    void runRuntimeEffect(
+      this.requestWithRetries(params).pipe(
         // The answer is already saved, so the execution must not fail.
-        console.error("Chat indexing request failed", {
-          threadId: params.threadId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      },
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            console.error("Chat indexing request failed", {
+              threadId: params.threadId,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          ),
+        ),
+        Effect.ensuring(
+          Effect.suspend(() => {
+            this.pending.delete(finished);
+            return Deferred.succeed(finished, undefined);
+          }),
+        ),
+      ),
     );
-    this.pending.add(request);
-    void request.finally(() => this.pending.delete(request));
   }
 
-  async settled(): Promise<void> {
-    this.stopController.abort();
-    await Promise.all(this.pending);
+  settled(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      this.stopController.abort();
+      return Effect.forEach(Array.from(this.pending), Deferred.await, {
+        concurrency: "unbounded",
+        discard: true,
+      });
+    });
   }
 
   private requestWithRetries(params: {
