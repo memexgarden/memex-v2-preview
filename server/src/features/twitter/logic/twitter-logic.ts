@@ -279,7 +279,6 @@ export class TwitterLogic extends Logic<
     };
   }
 
-  /** The keys of the user, or else the provider that the caller asks for. */
   private resolveRequestAccess(
     userId: string | null,
     provider?: SaveContentProvider,

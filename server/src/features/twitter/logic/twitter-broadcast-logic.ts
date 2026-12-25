@@ -9,7 +9,6 @@ import { hasTwitterVideoTranscript } from "../utils/has-twitter-video-transcript
 
 type TwitterBroadcastLogicProps = BackendLogicProps<never, "twitter">;
 
-/** The video with the audio of its finished broadcast. */
 function toReplay(
   video: VideoMediaEntry,
   broadcastId: string,
