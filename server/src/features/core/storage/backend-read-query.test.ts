@@ -161,9 +161,9 @@ it("keeps original PostgREST failure details in the typed error channel", async 
 it("does not acquire a direct pg pool when the signal is already aborted", async () => {
   let poolCalls = 0;
   const read = readDirectPgEffect({
-    getPool: async () => {
+    getPool: () => {
       poolCalls += 1;
-      throw new Error("Pool must not be acquired after abort");
+      return Effect.die("Pool must not be acquired after abort");
     },
     run: async () => "unreachable",
   });
@@ -190,7 +190,7 @@ it("interrupts a direct pg read immediately while releasing the pooled connectio
   let reportedError: unknown;
 
   const slowRead = readDirectPgEffect({
-    getPool: async () => pool,
+    getPool: () => Effect.succeed(pool),
     onError: (error) => {
       reportedError = error;
     },
@@ -239,7 +239,7 @@ it("interrupts a direct pg read immediately while releasing the pooled connectio
   // The max: 1 pool must have its single connection released cleanly after rollback.
   const rows = await Effect.runPromise(
     readDirectPgEffect({
-      getPool: async () => pool,
+      getPool: () => Effect.succeed(pool),
       run: (client, signal) =>
         runDirectPgReadTransaction({
           client,
@@ -271,7 +271,7 @@ it("rolls back a direct pg transaction and skips the read query when aborted dur
   let queryRan = false;
   const exit = await Effect.runPromiseExit(
     readDirectPgEffect({
-      getPool: async () => pool,
+      getPool: () => Effect.succeed(pool),
       run: (client, signal) =>
         runDirectPgReadTransaction({
           client,
@@ -309,7 +309,7 @@ it("reports a failure to open the direct pg pool", async () => {
 
   const exit = await Effect.runPromiseExit(
     readDirectPgEffect({
-      getPool: () => Promise.reject(failure),
+      getPool: () => Effect.fail(failure),
       onError: (error) => reported.push(error),
       run: async () => "unreachable",
     }),
