@@ -19,15 +19,20 @@ const CAPTURE = fileURLToPath(
   ),
 );
 const SERVICE_TOKEN = "service-token";
+/** The search index is no part of these tests. */
+const CHAT_INDEXING_PATH = `${MEMEX_PUBLIC_ENDPOINT_PATHS.functions}/index-chat-thread`;
+/** What the provider saves in its home for the next message. */
+export const PROVIDER_STATE = "The state of the provider";
 
 /** Repeats what Codex printed, and stops after `deltas` parts of the answer. */
 const recordedCodex = (deltas: number) => `#!${process.execPath}
-const { readFileSync } = require("node:fs");
+const { readFileSync, writeFileSync } = require("node:fs");
 const { createInterface } = require("node:readline");
 const { frames } = JSON.parse(readFileSync(${JSON.stringify(CAPTURE)}, "utf8"));
 const answers = ["initialize", "thread", "turn"];
 const isFinal = frames.findLastIndex((frame) => frame.method === "item/started");
 let deltas = 0;
+writeFileSync(process.env.CODEX_HOME + "/state.txt", ${JSON.stringify(PROVIDER_STATE)});
 const input = createInterface({ input: process.stdin });
 input.on("close", () => process.exit(0));
 input.on("line", (line) => {
@@ -76,19 +81,27 @@ export async function openServerProcesses(encryptionKey: string) {
   const directory = await mkdtemp(join(tmpdir(), "provider-runtime-process-"));
   const processes: ReturnType<typeof spawn>[] = [];
 
+  const unknownRequests: string[] = [];
+
   // Stands in for the gateway in front of the database and the object storage.
   const gateway = createServer((message, response) => {
     void (async () => {
       const url = new URL(message.url ?? "/", database.origin);
-      if (!url.pathname.startsWith(MEMEX_PUBLIC_ENDPOINT_PATHS.rest)) {
+      const { rest, storage } = MEMEX_PUBLIC_ENDPOINT_PATHS;
+      const isRest = url.pathname.startsWith(`${rest}/`);
+      if (!isRest && !url.pathname.startsWith(`${storage}/`)) {
         message.resume();
-        response.end("{}");
+        if (url.pathname === CHAT_INDEXING_PATH) {
+          response.end("{}");
+          return;
+        }
+        unknownRequests.push(`${message.method} ${url.pathname}`);
+        response.writeHead(501).end();
         return;
       }
-      url.pathname = url.pathname.replace(
-        MEMEX_PUBLIC_ENDPOINT_PATHS.rest,
-        "/rest/v1",
-      );
+      url.pathname = isRest
+        ? url.pathname.replace(rest, "/rest/v1")
+        : url.pathname.replace(storage, "/storage/v1");
       const request = await toRequest(message, url);
       request.headers.set("apikey", database.secretKey);
       request.headers.set("authorization", `Bearer ${database.secretKey}`);
@@ -157,7 +170,10 @@ export async function openServerProcesses(encryptionKey: string) {
   }
 
   return {
+    apiUrl,
     database,
+    directory,
+    unknownRequests,
     start,
     async close() {
       await Promise.all(processes.map(stop));
