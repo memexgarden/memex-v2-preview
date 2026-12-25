@@ -1,3 +1,4 @@
+import { requestAuthSessionLock } from "@/features/core/utils/auth-session-lock";
 import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 
 const LINKED_SESSION_KEY = "memex-auth-extension-link-session-v1";
@@ -8,7 +9,20 @@ const LINKED_SESSION_KEY = "memex-auth-extension-link-session-v1";
  * restart does not undo a sign-out on the other side.
  */
 export class AuthExtensionSessionLinkStorage {
-  constructor(private readonly deps: { storage: BrowserStorageArea }) {}
+  constructor(
+    private readonly deps: {
+      storage: BrowserStorageArea;
+      /** Not there on a web app without HTTPS. */
+      locks: LockManager | undefined;
+    },
+  ) {}
+  /** Runs in one tab at a time, so that only one tab links a new session. */
+  runInOneTab<T>(run: () => Promise<T>): Promise<T> {
+    const { locks: lock } = this.deps;
+    return lock
+      ? requestAuthSessionLock({ lock, storageKey: LINKED_SESSION_KEY, run })
+      : run();
+  }
   async getLinkedSessionId(): Promise<string | null> {
     const values = await this.deps.storage.get(LINKED_SESSION_KEY);
     const value: unknown = values[LINKED_SESSION_KEY];

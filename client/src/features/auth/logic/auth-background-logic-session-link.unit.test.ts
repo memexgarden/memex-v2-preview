@@ -130,6 +130,40 @@ describe("AuthBackgroundLogic sign-in link", () => {
     ).toHaveLength(1);
   });
 
+  it("records one link for a sign-in that two tabs of the web app see", async () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal("window", {
+      location: { origin, href: `${origin}/`, pathname: "/", search: "" },
+      history: { state: null, replaceState },
+    });
+    const sharedBrowser = {
+      storage: new Map<string, unknown>(),
+      locks: navigator.locks,
+    };
+    const tabs = [1, 2].map(() =>
+      createAuthBackground({
+        getActiveBackendProfile: activeProfile,
+        isWebApp: true,
+        sessionLink: true,
+        signedInAs: authUser("a"),
+        users: [userDoc("a")],
+        sharedBrowser,
+      }),
+    );
+    const releases = tabs.map((tab) => tab.hold("auth.linkExtensionSession"));
+    await Promise.all(tabs.map((tab) => tab.logic.initialize()));
+    await settle();
+    releases.forEach((release) => release());
+    await Promise.all(tabs.map((tab) => tab.logic.waitForSync()));
+
+    expect(
+      tabs
+        .flatMap((tab) => tab.trace)
+        .filter((entry) => entry === "auth.linkExtensionSession"),
+    ).toHaveLength(1);
+    expect(replaceState).toHaveBeenCalledOnce();
+  });
+
   it("does not link an anonymous session, but remembers it", async () => {
     const t = await start({
       signedInAs: authUser("anon", { isAnonymous: true }),

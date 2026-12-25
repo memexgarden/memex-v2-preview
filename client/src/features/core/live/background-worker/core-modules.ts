@@ -62,6 +62,7 @@ export function setupCoreBackgroundModules(
     }),
     extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage({
       storage: deps.webExtAPIs.storage.local,
+      locks: navigator.locks,
     }),
     currentUserCacheStorage: new AuthCurrentUserCacheStorage({
       storage: deps.webExtAPIs.storage.local,
