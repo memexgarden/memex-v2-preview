@@ -24,6 +24,7 @@ import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { CreateConnectionParams } from "../../provider-state/types";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
+import { SubscriptionTokenRefreshService } from "../services/subscription-token-refresh-service";
 import { SubscriptionCredentialLogic } from "./subscription-credential-logic";
 
 const ORIGIN = "http://127.0.0.1:54321";
@@ -286,6 +287,40 @@ it("finishes the save when the runtime shuts down between two attempts", async (
   await settle(runRefresh(logic, owner));
 
   expect((await readRow()).token).toBe(renewed.token);
+});
+
+it("saves the renewed token when the runtime stops during the request for it", async () => {
+  const { owner, readRow } = await connectClaude();
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<Response>();
+  const logic = new SubscriptionCredentialLogic({
+    storage,
+    files: new TimedCredentialFiles(root, encryption),
+    refresher: new SubscriptionTokenRefreshService({
+      fetch: (_url, init) => {
+        init!.signal!.addEventListener("abort", () =>
+          answer.reject(init!.signal!.reason),
+        );
+        asked.resolve();
+        return answer.promise;
+      },
+    }),
+  });
+  const renewed = credential(0).token;
+
+  const refreshed = runRefresh(logic, owner);
+  await settle(asked.promise);
+  logic.shutdown();
+  answer.resolve(
+    Response.json({
+      access_token: "access",
+      refresh_token: renewed,
+      expires_in: 3_600,
+    }),
+  );
+  await settle(refreshed);
+
+  expect((await readRow()).token).toBe(renewed);
 });
 
 it("recovers the renewed token after the process stopped during the save", async () => {

@@ -132,10 +132,7 @@ let files: SubscriptionCredentialFiles;
 
 function createLogic(
   row: ConnectionRow,
-  refresh: (params: {
-    credential: string;
-    signal?: AbortSignal;
-  }) => Promise<string> = async () =>
+  refresh: (params: { credential: string }) => Promise<string> = async () =>
     claudeCredential("rotated", Date.now() + 10 * HOUR),
 ) {
   const refresher = {
@@ -341,17 +338,31 @@ describe("refreshIfNeeded", () => {
     );
   });
 
-  it("stops one caller by its signal and all work at shutdown", async () => {
+  it("sends no refresh when the runtime stops before the request", async () => {
     const row = new ConnectionRow({
       credential: claudeCredential("first", Date.now() + 1_000),
     });
-    const { logic, refresher } = createLogic(
-      row,
-      ({ signal }) =>
-        new Promise((_resolve, reject) => {
-          signal?.addEventListener("abort", () => reject(signal.reason));
-        }),
+    const { logic, refresher } = createLogic(row);
+    const { claimSubscriptionRefresh } = row;
+    row.claimSubscriptionRefresh = (params) =>
+      claimSubscriptionRefresh(params).pipe(
+        Effect.tap(() => Effect.sync(() => logic.shutdown())),
+      );
+
+    await expect(runRefresh(logic, OWNER)).rejects.toThrow(
+      "Provider runtime is shutting down",
     );
+
+    expect(refresher.refresh).not.toHaveBeenCalled();
+    expect(row.released).toEqual(row.claimTokens);
+  });
+
+  it("lets one caller leave, and starts no other refresh at shutdown", async () => {
+    const row = new ConnectionRow({
+      credential: claudeCredential("first", Date.now() + 1_000),
+    });
+    const renewed = Promise.withResolvers<string>();
+    const { logic, refresher } = createLogic(row, () => renewed.promise);
     const caller = new AbortController();
     const first = runRefresh(logic, {
       ...OWNER,
@@ -364,7 +375,8 @@ describe("refreshIfNeeded", () => {
     await expect(first).rejects.toThrow("caller left");
     expect(logic.hasActiveRefreshes()).toBe(true);
     logic.shutdown();
-    await expect(second).rejects.toThrow("Provider runtime is shutting down");
+    renewed.resolve(claudeCredential("rotated", Date.now() + 10 * HOUR));
+    expect((await second).refreshed).toBe(true);
     await expect(runRefresh(logic, OWNER)).rejects.toThrow(
       "Provider runtime is shutting down",
     );
