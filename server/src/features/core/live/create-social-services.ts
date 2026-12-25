@@ -4,7 +4,6 @@ import type { FetchRasterImageEffect } from "../../images/services/types";
 import type { FacebookServiceInterface } from "../../facebook/types";
 import type { InstagramServiceInterface } from "../../instagram/types";
 import type { RedditServiceInterface } from "../../reddit/types";
-import type { SocialContentProviderService } from "../../social-content/services/social-content-provider-service";
 import type { AcquireSocialContentEffect } from "../../social-content/types";
 import { wrapFacebookService } from "../../social-content/utils/facebook";
 import { wrapInstagramService } from "../../social-content/utils/instagram";
@@ -18,10 +17,6 @@ import type {
   TwitterServiceInterface,
   XOwnKeysRequests,
 } from "../../twitter/types";
-import type {
-  YoutubeChannelServiceInterface,
-  YoutubeTranscriptServiceInterface,
-} from "../../youtube/types";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
 import { attempt } from "../utils/attempt";
 import { runBoundaryEffect } from "../utils/boundary-effect";
@@ -43,46 +38,6 @@ const fetchSocialRasterImage: FetchRasterImageEffect = (sourceUrl, params) =>
     sourceUrl,
     params,
   );
-
-export function createYoutubeTranscriptService(
-  provider: SocialContentProviderService,
-): YoutubeTranscriptServiceInterface {
-  const getYoutubeTranscripts =
-    memoizeAsyncFactory<YoutubeTranscriptServiceInterface>(
-      async () => provider,
-    );
-  return {
-    fetchVideoInfo: async (videoId) =>
-      (await getYoutubeTranscripts()).fetchVideoInfo(videoId),
-    fetchTranscript: async (videoId, language) =>
-      (await getYoutubeTranscripts()).fetchTranscript(videoId, language),
-    fetchAudio: async (videoId) => {
-      const service = await getYoutubeTranscripts();
-      if (!service.fetchAudio) {
-        throw new Error(
-          "The configured social provider cannot fetch YouTube audio",
-        );
-      }
-      return service.fetchAudio(videoId);
-    },
-  };
-}
-
-export function createYoutubeChannelService(
-  provider: SocialContentProviderService,
-): YoutubeChannelServiceInterface {
-  const getYoutubeChannels = memoizeAsyncFactory(async () => provider);
-  return {
-    searchChannels: async (query) =>
-      (await getYoutubeChannels()).searchChannels(query),
-    fetchChannelInfo: async (channelId) =>
-      (await getYoutubeChannels()).fetchChannelInfo(channelId),
-    fetchChannelVideoPage: async (channelId, options) =>
-      (await getYoutubeChannels()).fetchChannelVideoPage!(channelId, options),
-    fetchChannelVideos: async (channelId, options) =>
-      (await getYoutubeChannels()).fetchChannelVideos(channelId, options),
-  };
-}
 
 export function createXOwnKeysRequests(): XOwnKeysRequests {
   const xOwnKeys = new XOwnKeysService();

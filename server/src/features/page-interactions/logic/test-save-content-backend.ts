@@ -110,6 +110,7 @@ const EFFECT_OPERATIONS = [
   "social.getTweet",
   "social.getTwitter",
   "tiktok.",
+  "youtube.",
   "services.reddit.",
   "services.pageInteractions.",
   "workflow.enrichment.",
