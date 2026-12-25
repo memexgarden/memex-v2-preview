@@ -1,6 +1,8 @@
 /** A page message starts the stopped service worker of the extension. */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
+import { MEMEX_EXTENSION_COMMAND_ORIGIN_CHECK_MESSAGE } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
+import { MEMEX_LATEX_RENDER_REQUEST } from "@/features/core/utils/latex-renderer/extension-messages";
 import { createBrowserEvent } from "@/features/onboarding/logic/test-onboarding-background-logic";
 import {
   HOSTED_ID,
@@ -12,7 +14,10 @@ import {
   disposeBackendProfileRuntime,
   endExtensionLocks,
 } from "@/features/self-hosting/utils/extension/test-backend-profile-runtime";
-import { sessionTokens } from "@/features/self-hosting/utils/extension/test-extension-browser";
+import {
+  EXTENSION_ID,
+  sessionTokens,
+} from "@/features/self-hosting/utils/extension/test-extension-browser";
 
 // Only an extension build writes this file.
 vi.mock("./generated-static-sync-token", () => ({
@@ -67,7 +72,12 @@ function addWorkerApis(): void {
 }
 
 /** Runs the first turn of the worker. The profile store answers later. */
-async function wakeWorker() {
+async function wakeWorker({
+  onFirstRead,
+}: {
+  /** Runs at the first async step of the start. */
+  onFirstRead?: () => void;
+} = {}) {
   runtime.browser.stopWorker();
   addWorkerApis();
   vi.stubEnv("VITE_MEMEX_PUBLIC_ORIGIN", HOSTED_ORIGIN);
@@ -76,6 +86,8 @@ async function wakeWorker() {
   vi.spyOn(chrome.storage.local, "get").mockImplementation((async (
     key: string,
   ) => {
+    onFirstRead?.();
+    onFirstRead = undefined;
     await answer.promise;
     return readStorage(key);
   }) as never);
@@ -166,27 +178,113 @@ it("answers the settings page and opens it from the menu", async () => {
     ok: false,
     error: "Server update notices come from Memex only",
   });
-  expect(browser.openedTabs.at(-1)).toMatch(/options\.html#instances$/);
+  await vi.waitFor(() =>
+    expect(browser.openedTabs.at(-1)).toMatch(/options\.html#instances$/),
+  );
 }, 60_000);
 
-it("tells the page that the extension could not start", async () => {
-  await withExpectedConsoleCalls({
-    expectations: [
-      {
-        method: "error",
-        messageIncludes: "Failed to initialize background script",
-      },
-    ],
-    run: async () => {
-      const profileStore = await wakeWorker();
-      const answer = pair();
-      profileStore.reject(new Error("Storage is broken"));
-
-      expect(await answer).toEqual({
-        status: "error",
-        message:
-          "The Memex extension could not start. Reload it and try again.",
-      });
+it("listens to all messages of its first turn before the first async step", async () => {
+  const page = {
+    id: EXTENSION_ID,
+    frameId: 0,
+    url: `${TEAM_ORIGIN}/dashboard`,
+  };
+  let answers: Promise<unknown>[] = [];
+  const profileStore = await wakeWorker({
+    onFirstRead: () => {
+      answers = [
+        pair(),
+        runtime.command({ action: "list" }),
+        runtime.browser.send(
+          { type: MEMEX_EXTENSION_COMMAND_ORIGIN_CHECK_MESSAGE },
+          page,
+        ),
+        runtime.browser.send({ type: MEMEX_LATEX_RENDER_REQUEST }, page),
+      ];
     },
   });
+  profileStore.resolve();
+
+  expect(await Promise.all(answers)).toEqual([
+    { status: "success" },
+    expect.objectContaining({ ok: true }),
+    { isConfiguredInstance: true },
+    expect.objectContaining({ type: "MEMEX_LATEX_RENDER_ERROR" }),
+  ]);
 }, 60_000);
+
+it("starts its modules in order and does not wait for persistent storage", async () => {
+  const steps: string[] = [];
+  vi.stubGlobal("navigator", {
+    locks: navigator.locks,
+    storage: {
+      persist: () => {
+        steps.push("ask for persistent storage");
+        return new Promise(() => undefined);
+      },
+    },
+  });
+  const profileStore = await wakeWorker({
+    onFirstRead: () => steps.push("read the profile"),
+  });
+  const addMenuListener = vi.spyOn(chrome.contextMenus, "create");
+  addMenuListener.mockImplementation((({ id }: { id: string }) =>
+    steps.push(`add the menu ${id}`)) as never);
+  vi.spyOn(self, "addEventListener").mockImplementation((type) => {
+    steps.push(`listen to ${type}`);
+  });
+  vi.spyOn(chrome.tabs.onActivated, "addListener").mockImplementation(() => {
+    steps.push("start the onboarding module");
+  });
+  profileStore.resolve();
+
+  await vi.waitFor(() =>
+    expect(steps).toEqual([
+      "read the profile",
+      "add the menu memex-backend-profile-settings",
+      "ask for persistent storage",
+      "listen to error",
+      "listen to unhandledrejection",
+      "start the onboarding module",
+    ]),
+  );
+}, 60_000);
+
+it.each([
+  ["the profile store", () => undefined, new Error("Storage is broken")],
+  [
+    "a later step",
+    () =>
+      vi.spyOn(chrome.contextMenus, "remove").mockImplementation(() => {
+        throw new Error("Menus are broken");
+      }),
+    null,
+  ],
+])(
+  "tells the page that the start failed at %s",
+  async (_name, breakStep, storeError) => {
+    await withExpectedConsoleCalls({
+      expectations: [
+        {
+          method: "error",
+          messageIncludes: "Failed to initialize background script",
+          maxCalls: 1,
+        },
+      ],
+      run: async () => {
+        const profileStore = await wakeWorker();
+        breakStep();
+        const answer = pair();
+        if (storeError) profileStore.reject(storeError);
+        else profileStore.resolve();
+
+        expect(await answer).toEqual({
+          status: "error",
+          message:
+            "The Memex extension could not start. Reload it and try again.",
+        });
+      },
+    });
+  },
+  60_000,
+);

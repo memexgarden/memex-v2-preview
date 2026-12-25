@@ -1,3 +1,5 @@
+import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { extensionStaticSyncToken } from "./generated-static-sync-token";
 import { setupStorage } from "@/features/core/live/storage";
@@ -20,9 +22,10 @@ import {
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
 import { setupBackgroundModules } from "@/features/core/live/background-worker/modules";
+import type { OffscreenDocumentServiceInterface } from "@/features/offscreen-runtime/types";
+import type { MemexBackendProfile } from "@/features/self-hosting/utils/profiles";
 import { setupOffscreenRuntime } from "@/features/core/live/services/background/offscreen-runtime";
 import { BackgroundContextType } from "@/features/core/live/background-worker/types";
-import { runCacheRead } from "@/features/core/utils/cache-read";
 import {
   followBackgroundAuthSession,
   initializeBackgroundModules,
@@ -90,156 +93,204 @@ function logRuntimeManifestDiagnostics() {
   }
 }
 
-async function main() {
-  try {
-    void extensionStaticSyncToken;
-    logRuntimeManifestDiagnostics();
-    const offscreenDocuments = setupOffscreenRuntime({
-      browser: chrome,
-      registerLatexListener: setupOffscreenLatexRenderer,
-    });
+const attempt = <A>(work: () => A) =>
+  Effect.try({ try: work, catch: (error) => error });
+const call = <A>(work: () => Promise<A>) =>
+  Effect.tryPromise({ try: work, catch: (error) => error });
 
-    const backendProfile = await initializeExtensionBackendProfile({
-      persistDefault: true,
-    });
-    const db = getDatabaseClient();
-    const errorHandling = new BackgroundSentryErrorHandlingService({ logger });
-    const auth = getMemexAuthClient();
-    const { adminUpdate, onCompatibilityError } =
-      setupExtensionBackendProfileBackground({
-        logger,
-        auth,
-        webExtAPIs: chrome,
-        wakeEvents: backendProfileWakeEvents,
-        errorHandling,
-        getPairingAuth: (profile) =>
-          profile.id === backendProfile.id
-            ? auth
-            : createExtensionPairingAuthClient({
-                publicOrigin: profile.discovery.publicOrigin,
-                publishableKey: profile.discovery.publishableKey,
-                storageKey: profile.authStorageKey,
-                reportError: (error, context) =>
-                  errorHandling.captureError(error, {
-                    context,
-                    errorClass: "yellow",
-                  }),
-              }),
-      });
-    const rpcTransport = new WebExtensionRpcTransport({
-      onError: (error, { moduleName, methodName, event }) => {
-        services.errorHandling.captureError(error, {
-          context: formatRpcErrorContext({
-            prefix: "rpc-failure:",
-            moduleName,
-            methodName,
-            event,
-          }),
-          errorClass: "red",
-        });
-      },
-    });
-
-    const contentScriptRpcClient =
-      createRpcClient<ContentScriptRemoteInterface>(rpcTransport);
-    const optionsScriptRpcClient =
-      createRpcClient<OptionsScriptRemoteInterface>(rpcTransport);
-
-    const services = setupBackgroundServices({
+/** Creates the services and modules, and answers the calls to them. */
+function setupBackground({
+  backendProfile,
+  offscreenDocuments,
+}: {
+  backendProfile: MemexBackendProfile;
+  offscreenDocuments: OffscreenDocumentServiceInterface;
+}): BackgroundContextType {
+  const db = getDatabaseClient();
+  const errorHandling = new BackgroundSentryErrorHandlingService({ logger });
+  const auth = getMemexAuthClient();
+  const { adminUpdate, onCompatibilityError } =
+    setupExtensionBackendProfileBackground({
+      logger,
+      auth,
+      webExtAPIs: chrome,
+      wakeEvents: backendProfileWakeEvents,
       errorHandling,
-      db,
-      getApiUrl,
-      getFunctionsUrl,
-      getPublishableKey,
-      getFunctionRequestHeaders: () =>
-        createMemexClientRequestHeaders({
-          clientType: "extension",
-          clientVersion: chrome.runtime.getManifest().version,
-          protocolMin: MEMEX_PROTOCOL_VERSION,
-          protocolMax: MEMEX_PROTOCOL_VERSION,
-          instanceId: backendProfile.discovery.instanceId,
+      getPairingAuth: (profile) =>
+        profile.id === backendProfile.id
+          ? auth
+          : createExtensionPairingAuthClient({
+              publicOrigin: profile.discovery.publicOrigin,
+              publishableKey: profile.discovery.publishableKey,
+              storageKey: profile.authStorageKey,
+              reportError: (error, context) =>
+                errorHandling.captureError(error, {
+                  context,
+                  errorClass: "yellow",
+                }),
+            }),
+    });
+  const rpcTransport = new WebExtensionRpcTransport({
+    onError: (error, { moduleName, methodName, event }) => {
+      services.errorHandling.captureError(error, {
+        context: formatRpcErrorContext({
+          prefix: "rpc-failure:",
+          moduleName,
+          methodName,
+          event,
         }),
-      adminUpdate,
-      onCompatibilityError,
-      webExtAPIs: chrome,
-      contentScriptRpcClient,
-      optionsScriptRpcClient,
-    });
-    setServerUpdateErrorHandling(services.errorHandling);
-    setExtensionCommandBridgeErrorHandling(services.errorHandling);
-    const storage = setupStorage({
-      database: createDatabaseService(db),
-    });
+        errorClass: "red",
+      });
+    },
+  });
 
-    const modules = setupBackgroundModules({
-      webExtAPIs: chrome,
-      wakeEvents,
-      offscreenDocuments,
-      services,
-      storage,
-      contentScriptRpcClient,
-      optionsScriptRpcClient,
-    });
+  const contentScriptRpcClient =
+    createRpcClient<ContentScriptRemoteInterface>(rpcTransport);
+  const optionsScriptRpcClient =
+    createRpcClient<OptionsScriptRemoteInterface>(rpcTransport);
 
-    createRpcServer(rpcTransport, modules);
-    await modules.errorHandling.initialize();
+  const services = setupBackgroundServices({
+    errorHandling,
+    db,
+    getApiUrl,
+    getFunctionsUrl,
+    getPublishableKey,
+    getFunctionRequestHeaders: () =>
+      createMemexClientRequestHeaders({
+        clientType: "extension",
+        clientVersion: chrome.runtime.getManifest().version,
+        protocolMin: MEMEX_PROTOCOL_VERSION,
+        protocolMax: MEMEX_PROTOCOL_VERSION,
+        instanceId: backendProfile.discovery.instanceId,
+      }),
+    adminUpdate,
+    onCompatibilityError,
+    webExtAPIs: chrome,
+    contentScriptRpcClient,
+    optionsScriptRpcClient,
+  });
+  setServerUpdateErrorHandling(services.errorHandling);
+  setExtensionCommandBridgeErrorHandling(services.errorHandling);
+  const storage = setupStorage({
+    database: createDatabaseService(db),
+  });
 
-    // Needed for full protection against data eviction
-    // see: https://developer.chrome.com/docs/extensions/develop/concepts/storage-and-cookies#storage-persistence
-    navigator.storage?.persist?.().then((persistent) => {
-      if (persistent) {
-        return;
-      }
-      services.errorHandling.captureMessage("Storage persistence failed", {
+  const modules = setupBackgroundModules({
+    webExtAPIs: chrome,
+    wakeEvents,
+    offscreenDocuments,
+    services,
+    storage,
+    contentScriptRpcClient,
+    optionsScriptRpcClient,
+  });
+
+  createRpcServer(rpcTransport, modules);
+  return {
+    modules,
+    storage,
+    services,
+    contentScriptRpcClient,
+    optionsScriptRpcClient,
+  };
+}
+
+/**
+ * Needed for full protection against data eviction
+ * see: https://developer.chrome.com/docs/extensions/develop/concepts/storage-and-cookies#storage-persistence
+ */
+function requestPersistentStorage({
+  errorHandling,
+}: Pick<
+  BackgroundContextType["services"],
+  "errorHandling"
+>): Effect.Effect<void> {
+  return call(async () => navigator.storage?.persist?.()).pipe(
+    Effect.map((persistent) => {
+      if (persistent !== false) return;
+      errorHandling.captureMessage("Storage persistence failed", {
         context: "ext-setup",
       });
-    });
-
-    const context: BackgroundContextType = {
-      modules,
-      storage,
-      services,
-      contentScriptRpcClient,
-      optionsScriptRpcClient,
-    };
-
-    setupGlobalBackgroundListeners(context);
-
-    const global = globalThis as typeof globalThis & Record<string, unknown>;
-    global["modules"] = modules;
-    global["bgModules"] = modules;
-    global["storage"] = storage;
-    global["db"] = db;
-    global["bgServices"] = services;
-    global["contentScriptRpcClient"] = contentScriptRpcClient;
-    global["optionsScriptRpcClient"] = optionsScriptRpcClient;
-    global["simulateUpdate"] = (
-      version?: string,
-      reason?: "update" | "updateAnnouncement",
-    ) =>
-      modules.onboarding.simulateUpdate({
-        newVersion: version ?? "4.0.999-test",
-        reason: reason ?? "update",
-      });
-    global["signOutMemex"] = () => services.auth.signOut();
-
-    await modules.auth.initialize();
-    await runCacheRead(
-      initializeBackgroundModules({
-        context,
-        names: [
-          "onboarding",
-          "pageInteractions",
-          "kindleImport",
-          "substackImport",
-        ],
-      }),
-    );
-  } catch (error) {
-    logger.error("Failed to initialize background script", { error });
-    backendProfileWakeEvents.failStart();
-  }
+    }),
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        errorHandling.captureError(error, {
+          context: "ext-setup",
+          errorClass: "green",
+        }),
+      ),
+    ),
+  );
 }
+
+function exposeBackgroundGlobals(context: BackgroundContextType): void {
+  const {
+    modules,
+    storage,
+    services,
+    contentScriptRpcClient,
+    optionsScriptRpcClient,
+  } = context;
+  const global = globalThis as typeof globalThis & Record<string, unknown>;
+  global["modules"] = modules;
+  global["bgModules"] = modules;
+  global["storage"] = storage;
+  global["db"] = getDatabaseClient();
+  global["bgServices"] = services;
+  global["contentScriptRpcClient"] = contentScriptRpcClient;
+  global["optionsScriptRpcClient"] = optionsScriptRpcClient;
+  global["simulateUpdate"] = (
+    version?: string,
+    reason?: "update" | "updateAnnouncement",
+  ) =>
+    modules.onboarding.simulateUpdate({
+      newVersion: version ?? "4.0.999-test",
+      reason: reason ?? "update",
+    });
+  global["signOutMemex"] = () => services.auth.signOut();
+}
+
+/** Runs up to the profile read in the first turn of the service worker. */
+const startBackground: Effect.Effect<void> = Effect.gen(function* () {
+  void extensionStaticSyncToken;
+  logRuntimeManifestDiagnostics();
+  const offscreenDocuments = yield* attempt(() =>
+    setupOffscreenRuntime({
+      browser: chrome,
+      registerLatexListener: setupOffscreenLatexRenderer,
+    }),
+  );
+  const backendProfile = yield* call(() =>
+    initializeExtensionBackendProfile({ persistDefault: true }),
+  );
+  const context = yield* attempt(() =>
+    setupBackground({ backendProfile, offscreenDocuments }),
+  );
+  const { modules, services } = context;
+  yield* call(() => modules.errorHandling.initialize());
+  // The start does not wait for the answer of the browser.
+  yield* Effect.forkDetach(requestPersistentStorage(services), {
+    startImmediately: true,
+  });
+  yield* attempt(() => {
+    setupGlobalBackgroundListeners(context);
+    exposeBackgroundGlobals(context);
+  });
+  yield* call(() => modules.auth.initialize());
+  yield* initializeBackgroundModules({
+    context,
+    names: ["onboarding", "pageInteractions", "kindleImport", "substackImport"],
+  });
+}).pipe(
+  Effect.catchCause((cause) =>
+    Effect.sync(() => {
+      logger.error("Failed to initialize background script", {
+        error: Cause.squash(cause),
+      });
+      backendProfileWakeEvents.failStart();
+    }),
+  ),
+);
 
 function setupGlobalBackgroundListeners(context: BackgroundContextType): void {
   if (import.meta.env.VITE_IS_LOCAL_EXTENSION_BUILD) {
@@ -276,4 +327,4 @@ setupExtensionCommandBridgeOriginCheck({
     import("@/features/self-hosting/utils/extension/backend-profiles"),
 });
 setupExtensionInstallAuthNavigation({ webExtAPIs: chrome, logger });
-main();
+void runBoundaryEffect(startBackground);
