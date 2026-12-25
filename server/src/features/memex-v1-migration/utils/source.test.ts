@@ -53,23 +53,17 @@ it("refuses a page that arrives incomplete, instead of an import without it", as
 });
 
 it("reads on after an empty page that names a next page", async () => {
+  const pageTokens = new Map<string, Array<string | null>>();
   const source = createSource(async (url) => {
     const { pathname, searchParams } = new URL(String(url));
-    return Response.json(
-      searchParams.get("pageToken")
-        ? {
-            documents: [
-              {
-                name: pathname.replace("/v1/", "") + "/saved",
-                fields: { title: { stringValue: "Saved" } },
-              },
-            ],
-          }
-        : { nextPageToken: "next" },
-    );
+    const pageToken = searchParams.get("pageToken");
+    pageTokens.set(pathname, [...(pageTokens.get(pathname) ?? []), pageToken]);
+    return Response.json(pageToken ? {} : { nextPageToken: "next" });
   });
   const { readCounts } = await source.readSnapshot("legacy");
-  expect(new Set(Object.values(readCounts))).toEqual(new Set([1]));
+  expect([...pageTokens.values()]).toEqual(
+    Object.keys(readCounts).map(() => [null, "next"]),
+  );
 });
 
 it("ends a page request that takes too long", async () => {
