@@ -65,9 +65,12 @@ export function requestPasswordReset({
 export function readTokenUserId(auth: {
   refreshIdToken(): Promise<{ accessToken: string }>;
 }): Effect.Effect<string | undefined, unknown> {
-  return call(async () => {
-    const session = await auth.refreshIdToken();
-    return accessTokenUserId(session.accessToken);
+  return Effect.gen(function* () {
+    const { accessToken } = yield* call(() => auth.refreshIdToken());
+    return yield* Effect.try({
+      try: () => accessTokenUserId(accessToken),
+      catch: (error) => error,
+    });
   });
 }
 
