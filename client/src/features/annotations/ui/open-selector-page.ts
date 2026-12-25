@@ -134,7 +134,6 @@ function openPageWithExtension(
   );
 }
 
-/** Falls back to a text fragment link, or shows the error of the extension. */
 function openPageWithoutExtension(
   request: OpenSelectorPageRequest,
   error: unknown,

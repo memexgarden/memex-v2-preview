@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ReaderDocumentPagePart } from "@/features/in-page-ui/ui/phone-shell/types";
 import type { ContentEntityTags } from "@/features/page-interactions/logic/types";
 import type { ExtGlobalUIState } from "../types";
@@ -58,30 +59,42 @@ export class GlobalUIViewerController {
       )
         return;
       const signal = this.signal;
-      void part
-        .anchorAndScrollToSelector({ contentId: event.contentId })
-        .catch((error: unknown) => {
-          if (this.readerDocument !== document || signal.aborted) return;
-          this.deps.bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "Reader scroll to highlight",
-              errorClass: "yellow",
-            },
-          });
-          this.deps.events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: "Could not scroll to this highlight. Please try again.",
-          } as ExtUIEvent);
-        });
+      void Effect.runPromise(
+        Effect.tryPromise({
+          try: () =>
+            part.anchorAndScrollToSelector({ contentId: event.contentId }),
+          catch: (error) => error,
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              if (this.readerDocument !== document || signal.aborted) return;
+              this.reportReaderScrollFailure(error);
+            }),
+          ),
+        ),
+      );
     });
     return () => {
       unsubscribe();
       if (this.readerDocument === document) this.readerDocument = null;
     };
   };
+
+  private reportReaderScrollFailure(error: unknown): void {
+    this.deps.bgModules.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: {
+        context: "Reader scroll to highlight",
+        errorClass: "yellow",
+      },
+    });
+    this.deps.events.emitDetached({
+      type: "showError",
+      errorCategory: "red",
+      message: "Could not scroll to this highlight. Please try again.",
+    } as ExtUIEvent);
+  }
 
   hasReaderDocument = (): boolean => this.readerDocument !== null;
 
