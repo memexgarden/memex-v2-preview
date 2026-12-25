@@ -13,9 +13,6 @@ inputs:
   live-start-key:
     description: Marker key of the live start.
     required: true
-  distributions-key:
-    description: Marker key of the distribution builds, or empty when none changed.
-    required: true
 outputs:
   app:
     description: Whether the app tests passed.
@@ -29,9 +26,6 @@ outputs:
   live-start:
     description: Whether the live start passed.
     value: ${{ (steps.lookup-live-start.outputs.cache-hit == 'true' && steps.latest-browser.outputs.blocked != 'true') || steps.lookup-main.outputs.live-start-found == 'true' }}
-  distributions:
-    description: Whether the distribution builds passed.
-    value: ${{ steps.lookup-distributions.outputs.cache-hit == 'true' || steps.lookup-main.outputs.distributions-found == 'true' }}
 runs:
   using: composite
   steps:
@@ -40,7 +34,7 @@ runs:
     - name: Look for the marker of passed app tests
       id: lookup
       if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: .ci-passed
         key: ${{ inputs.app-key }}
@@ -49,7 +43,7 @@ runs:
     - name: Look for the marker of passed script tests
       id: lookup-scripts
       if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: .scripts-passed
         key: ${{ inputs.scripts-key }}
@@ -58,7 +52,7 @@ runs:
     - name: Look for the marker of passed browser tests
       id: lookup-browser
       if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: .browser-passed
         key: ${{ inputs.browser-key }}
@@ -67,19 +61,10 @@ runs:
     - name: Look for the marker of passed live start
       id: lookup-live-start
       if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: .live-start-passed
         key: ${{ inputs.live-start-key }}
-        lookup-only: true
-
-    - name: Look for the marker of passed distribution builds
-      id: lookup-distributions
-      if: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 && inputs.distributions-key != '' }}
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: .distributions-passed
-        key: ${{ inputs.distributions-key }}
         lookup-only: true
 
     # A cache marker stays after a later failure on the same head, such as a
@@ -93,12 +78,12 @@ runs:
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         JOB: Browser tests and live start (${{ github.event.pull_request.head.sha }})
       shell: bash
-      run: bash scripts/ci/browser-skip-blocked.sh
+      run: bash scripts/ci-browser-skip-blocked.sh
 
     # A run on `main` or of the merge queue cannot restore a cache that a pull
     # request saved, but the API lists the caches of each branch. Every key
-    # includes the workflow file, so only a run of the same workflow can make a
-    # marker for these files.
+    # includes this action and its helper scripts, so only a run of the same
+    # workflow can make a marker for these files.
     - name: Look for markers of a passed pull request
       id: lookup-main
       if: ${{ github.event_name != 'pull_request' && github.run_attempt == 1 }}
@@ -108,6 +93,5 @@ runs:
         SCRIPTS_KEY: ${{ inputs.scripts-key }}
         BROWSER_KEY: ${{ inputs.browser-key }}
         LIVE_START_KEY: ${{ inputs.live-start-key }}
-        DISTRIBUTIONS_KEY: ${{ inputs.distributions-key }}
       shell: bash
-      run: bash scripts/ci/main-markers.sh
+      run: bash scripts/ci-main-markers.sh

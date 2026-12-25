@@ -19,22 +19,12 @@ const checks = {
   ...success,
   steps: [{ name: "Run checks on merge", ...success }],
 };
-const lintClient = {
-  name: "Lint (ci-client)",
-  ...success,
-  steps: [{ name: "Run lint on merge", ...success }],
-};
-const lintWorkspace = {
-  name: "Lint (ci-workspace)",
-  ...success,
-  steps: [{ name: "Run lint on merge", ...success }],
-};
 const benchmark = { name: "Rendering benchmark", ...success };
 const gate = { name: "CI passed", ...success };
 
 function reuse({
   runs = [draft],
-  jobs = [checks, lintClient, lintWorkspace, benchmark, gate],
+  jobs = [checks, benchmark, gate],
   merge = "merge",
   unavailable = false,
 } = {}) {
@@ -53,7 +43,7 @@ esac
 `,
       { mode: 0o755 },
     );
-    execFileSync(process.execPath, ["scripts/ci/passed-draft.ts"], {
+    execFileSync(process.execPath, ["scripts/passed-draft.ts"], {
       env: {
         PATH: dir,
         GITHUB_REPOSITORY: "org/repo",
@@ -96,36 +86,24 @@ test("a passing draft covers its exact merge, ignoring the current run and unrel
   );
 });
 
-test("a later failed run or missing proof keeps both jobs enabled", () => {
+test("a later failed run or missing proof keeps Checks and Rendering benchmark enabled", () => {
   assert.equal(
     reuse({
       runs: [draft, { ...draft, id: 12, run_number: 2, conclusion: "failure" }],
     }),
     "",
   );
-  assert.equal(reuse({ jobs: [checks, lintClient, lintWorkspace, gate] }), "");
-  assert.equal(reuse({ jobs: [checks, lintClient, benchmark, gate] }), "");
+  assert.equal(reuse({ jobs: [checks, gate] }), "");
+  assert.equal(reuse({ jobs: [benchmark, gate] }), "");
   assert.equal(
     reuse({
-      jobs: [
-        checks,
-        lintClient,
-        lintWorkspace,
-        benchmark,
-        { ...gate, conclusion: "skipped" },
-      ],
+      jobs: [checks, benchmark, { ...gate, conclusion: "skipped" }],
     }),
     "",
   );
   assert.equal(
     reuse({
-      jobs: [
-        { ...checks, conclusion: "failure" },
-        lintClient,
-        lintWorkspace,
-        benchmark,
-        gate,
-      ],
+      jobs: [{ ...checks, conclusion: "failure" }, benchmark, gate],
     }),
     "",
   );
