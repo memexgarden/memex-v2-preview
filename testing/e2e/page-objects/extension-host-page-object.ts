@@ -175,6 +175,26 @@ export class ExtensionHostPageObject {
     );
   }
 
+  /**
+   * Presses Tab nine times from the last link of the website, which the
+   * extension's in-page UI follows, and counts the presses that end in it.
+   */
+  async tabStopsInMemex(): Promise<number> {
+    await this.browser.evaluate(() => {
+      const links = [...document.querySelectorAll<HTMLElement>("a[href]")];
+      links.findLast((link) => link.offsetParent)?.focus();
+      return null;
+    });
+    let stops = 0;
+    for (let press = 0; press < 9; press++) {
+      await this.browser.keyboard.press("Tab");
+      stops += await this.browser.evaluate(() =>
+        document.activeElement?.id === "memex-in-page-ui-host" ? 1 : 0,
+      );
+    }
+    return stops;
+  }
+
   /** Clicks the first highlight mark whose text contains `text`. */
   async clickHighlight(text: string): Promise<void> {
     await this.highlightOf(text).first().tap();

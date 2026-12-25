@@ -55,3 +55,32 @@ test("a logout in the sidebar leaves the website open without the person's highl
   await expect(sidebar.noteEditor).toHaveCount(0);
   await evidence.capture("page-after-logout");
 });
+
+test("after a logout in a narrow window the Tab key finds no button of the sidebar", async ({
+  browser,
+  screen,
+  extension,
+}) => {
+  const { namespace } = extension;
+  const account = await createExtensionTestAccount(namespace);
+  await extension.openOptions(browser, "auth");
+  await new ExtensionSignInPageObject(screen).logInWithEmail(
+    account.email,
+    account.password,
+  );
+  await browser.waitForURL(`${namespace.serverOrigin}/dashboard`);
+  await extension.openWebsite(browser, PAGE_URL);
+  await browser.setViewport({ width: 390, height: 844 });
+  await browser.keyboard.press("Alt+n");
+  const sidebar = new ExtensionSidebarPageObject(extension.inPage(browser));
+  await expect(sidebar.noteEditor).toBeVisible();
+
+  await sidebar.logOut();
+
+  await expect
+    .poll(async () => (await extension.storedServers()).accounts)
+    .toEqual({});
+  await expect(sidebar.noteEditor).toHaveCount(0);
+  await expect(browser).toHaveURL(PAGE_URL);
+  expect(await new ExtensionHostPageObject(browser).tabStopsInMemex()).toBe(0);
+});
