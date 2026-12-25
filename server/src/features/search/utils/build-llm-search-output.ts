@@ -61,9 +61,9 @@ const fetchYoutubeTranscriptChunks = (
     return Effect.succeed(undefined);
   }
   // A result without its transcript is still useful.
-  return readEffect(() =>
-    youtubeTranscripts.fetchTranscript(videoId, "en"),
-  ).pipe(Effect.catch(() => Effect.succeed(undefined)));
+  return youtubeTranscripts
+    .fetchTranscript(videoId, "en")
+    .pipe(Effect.catch(() => Effect.succeed(undefined)));
 };
 
 function buildLlmReadyReferences(params: {

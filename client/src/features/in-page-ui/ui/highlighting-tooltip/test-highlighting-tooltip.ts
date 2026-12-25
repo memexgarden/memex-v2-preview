@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { HighlightingTooltipLogic } from "./logic";
 
@@ -59,6 +60,7 @@ export function createTooltip(
     clearHighlightSelection: vi.fn(),
     removeHighlight: vi.fn(),
     renderHighlights: vi.fn(),
+    isOnCurrentPage: () => true,
     selectHighlight: vi.fn((): Range | null => null),
     findAnnotationBySelectorId: vi.fn((): unknown => undefined),
     refreshHighlightColors: vi.fn(),
@@ -97,6 +99,7 @@ export function createTooltip(
     plugins: {
       settings: settingsPlugin,
       highlightAnchoring,
+      highlightSaves: new KeyedSavesPlugin(),
       onboarding: { state: { currentUrl: undefined as string | undefined } },
     },
     getEditor: vi.fn((): unknown => undefined),

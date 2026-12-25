@@ -72,7 +72,10 @@ it.each(FEED_SITES)(
     expect(app.server.calls).not.toContain("save-content-entity");
     expect(app.capturedErrors).toMatchObject([
       {
-        error: { message: "Your account changed." },
+        error: {
+          message:
+            "Your account changed. Check which account is signed in, then try again.",
+        },
         options: { context: site.context },
       },
     ]);

@@ -24,6 +24,20 @@ export class ShareDisplayNameGatePageObject {
     });
   }
 
+  get bannerButton(): Locator {
+    return this.dialog.getByRole("button", {
+      name: "Change profile banner",
+      exact: true,
+    });
+  }
+
+  get pictureButton(): Locator {
+    return this.dialog.getByRole("button", {
+      name: "Change profile picture",
+      exact: true,
+    });
+  }
+
   get saveButton(): Locator {
     return this.dialog.getByRole("button", { name: "Save", exact: true });
   }

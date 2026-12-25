@@ -2,21 +2,11 @@ import { Effect, Exit } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
 import { attemptSync } from "~/features/core/utils/attempt";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
-import type {
-  YoutubeChannelVideo,
-  YoutubeChannelVideoPage,
-} from "~/features/youtube/types";
 import {
   SocialContentProviderError,
   type SocialContentProviderConfig,
 } from "../utils/provider-config";
-import {
-  asRecord,
-  nextProviderCursor,
-  normalizeJsonPayload,
-  youtubeUrl,
-} from "../utils/payload-helpers";
+import { asRecord, youtubeUrl } from "../utils/payload-helpers";
 import { operationInput, memexProviderRequest } from "../utils/requests";
 import {
   toRumbleVideoData,
@@ -25,8 +15,6 @@ import {
 import {
   youtubeChannelInput,
   normalizeYoutubeChannel,
-  normalizeYoutubeChannelSearch,
-  normalizeYoutubeChannelVideos,
 } from "../utils/youtube-channel-payload";
 import {
   normalizeYoutubeAudio,
@@ -89,17 +77,14 @@ export class SocialContentProviderService implements SocialContentPlatformServic
   constructor(
     private readonly deps: {
       config: SocialContentProviderConfig;
-      responseTape: Pick<
-        ProviderResponseTape,
-        "acquireThroughTape" | "recordingSignal"
-      >;
+      responseTape: Pick<ProviderResponseTape, "acquireThroughTape">;
     },
   ) {}
 
   fetchVideo: SocialContentPlatformServiceInterface["fetchVideo"] = (
     videoUrl,
   ) =>
-    this.acquireEffect("rumble-video", { url: videoUrl }).pipe(
+    this.acquire("rumble-video", { url: videoUrl }).pipe(
       Effect.flatMap((payload) =>
         attemptSync(() => toRumbleVideoData(payload)),
       ),
@@ -108,125 +93,51 @@ export class SocialContentProviderService implements SocialContentPlatformServic
   fetchChannel: SocialContentPlatformServiceInterface["fetchChannel"] = (
     channelUrl,
   ) =>
-    this.acquireEffect("rumble-channel", { url: channelUrl }).pipe(
+    this.acquire("rumble-channel", { url: channelUrl }).pipe(
       Effect.flatMap((payload) =>
         attemptSync(() => toRumbleChannelData(payload)),
       ),
     );
 
-  private acquireChannelVideoPage = async (
-    channelIdentifier: string,
-    pageToken?: string,
-  ): Promise<YoutubeChannelVideoPage> => {
-    const payload = await this.acquire("youtube-channel-videos", {
-      ...youtubeChannelInput(channelIdentifier),
-      sort: "newest",
-      ...(pageToken ? { continuationToken: pageToken } : {}),
-    });
-    return {
-      videos: normalizeYoutubeChannelVideos(payload),
-      nextPageToken: nextProviderCursor(payload),
-    };
-  };
-
-  searchChannels: SocialContentPlatformServiceInterface["searchChannels"] =
-    async (query) =>
-      normalizeYoutubeChannelSearch(
-        await this.acquire("youtube-channel-search", { query }),
-      );
-
   fetchChannelInfo: SocialContentPlatformServiceInterface["fetchChannelInfo"] =
-    async (channelIdentifier) =>
-      normalizeYoutubeChannel(
-        await this.acquire(
-          "youtube-channel",
-          youtubeChannelInput(channelIdentifier),
+    (channelIdentifier) =>
+      attemptSync(() => youtubeChannelInput(channelIdentifier)).pipe(
+        Effect.flatMap((input) => this.acquire("youtube-channel", input)),
+        Effect.flatMap((payload) =>
+          attemptSync(() => normalizeYoutubeChannel(payload)),
         ),
       );
 
-  fetchChannelVideoPage: SocialContentPlatformServiceInterface["fetchChannelVideoPage"] =
-    async (channelIdentifier, options = {}) =>
-      this.acquireChannelVideoPage(channelIdentifier, options.pageToken);
-
-  fetchChannelVideos: SocialContentPlatformServiceInterface["fetchChannelVideos"] =
-    async (channelIdentifier, options = {}) => {
-      const videos: YoutubeChannelVideo[] = [];
-      const seenVideoIds = new Set<string>();
-      const seenCursors = new Set<string>();
-      let cursor: string | undefined;
-      let page = 0;
-      do {
-        const result = await this.acquireChannelVideoPage(
-          channelIdentifier,
-          cursor,
-        );
-        let crossedPublishedAfter = false;
-        for (const video of result.videos) {
-          if (seenVideoIds.has(video.videoId)) continue;
-          seenVideoIds.add(video.videoId);
-          if (
-            options.publishedAfter &&
-            video.publishedAt &&
-            Date.parse(video.publishedAt) < Date.parse(options.publishedAfter)
-          ) {
-            crossedPublishedAfter = true;
-            continue;
-          }
-          videos.push(video);
-          if (options.limit && videos.length >= options.limit) {
-            return videos.slice(0, options.limit);
-          }
-        }
-        cursor = result.nextPageToken;
-        page += 1;
-        if (
-          crossedPublishedAfter ||
-          !cursor ||
-          seenCursors.has(cursor) ||
-          page >= 100
-        ) {
-          break;
-        }
-        seenCursors.add(cursor);
-      } while (cursor);
-      return videos;
-    };
-
-  fetchVideoInfo: SocialContentPlatformServiceInterface["fetchVideoInfo"] =
-    async (videoId) =>
-      normalizeYoutubeVideo(
-        await this.acquire("youtube-video", {
-          url: youtubeUrl(videoId),
-        }),
-        videoId,
-      );
-
-  fetchTranscript: SocialContentPlatformServiceInterface["fetchTranscript"] =
-    async (videoId, language) =>
-      normalizeTranscript(
-        await this.acquire("youtube-transcript", {
-          url: youtubeUrl(videoId),
-          language,
-        }),
-      );
-
-  fetchAudio: SocialContentPlatformServiceInterface["fetchAudio"] = async (
+  fetchVideoInfo: SocialContentPlatformServiceInterface["fetchVideoInfo"] = (
     videoId,
   ) =>
-    normalizeYoutubeAudio(
-      await this.acquire("youtube-audio", {
-        url: youtubeUrl(videoId),
-      }),
+    this.acquire("youtube-video", { url: youtubeUrl(videoId) }).pipe(
+      Effect.flatMap((payload) =>
+        attemptSync(() => normalizeYoutubeVideo(payload, videoId)),
+      ),
     );
 
-  fetchJSON: SocialContentPlatformServiceInterface["fetchJSON"] = async <T>(
-    urlToScrape: string,
+  fetchTranscript: SocialContentPlatformServiceInterface["fetchTranscript"] = (
+    videoId,
+    language,
   ) =>
-    normalizeJsonPayload<T>(
-      await this.acquire("web-json", { url: urlToScrape }),
+    this.acquire("youtube-transcript", {
+      url: youtubeUrl(videoId),
+      language,
+    }).pipe(
+      Effect.flatMap((payload) =>
+        attemptSync(() => normalizeTranscript(payload)),
+      ),
     );
 
-  acquireEffect(
+  fetchAudio: SocialContentPlatformServiceInterface["fetchAudio"] = (videoId) =>
+    this.acquire("youtube-audio", { url: youtubeUrl(videoId) }).pipe(
+      Effect.flatMap((payload) =>
+        attemptSync(() => normalizeYoutubeAudio(payload)),
+      ),
+    );
+
+  acquire(
     operation: MemexSocialOperation,
     input: Record<string, string>,
     options?: SocialContentProviderAcquireOptions,
@@ -234,16 +145,6 @@ export class SocialContentProviderService implements SocialContentPlatformServic
     return this.deps.responseTape.acquireThroughTape(operation, input, () =>
       this.acquireLiveEffect(operation, input, options),
     );
-  }
-
-  acquire(
-    operation: MemexSocialOperation,
-    input: Record<string, string>,
-    options?: SocialContentProviderAcquireOptions,
-  ): Promise<unknown> {
-    return runBoundaryEffect(this.acquireEffect(operation, input, options), {
-      signal: this.deps.responseTape.recordingSignal(),
-    });
   }
 
   private acquireLiveEffect(

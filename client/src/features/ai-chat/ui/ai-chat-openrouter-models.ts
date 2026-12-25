@@ -14,6 +14,7 @@ import {
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
 } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { reportChatError } from "./ai-chat-error-report";
 import { trackAccount } from "./ai-chat-read-scope";
 import {
   loadModelsForCurrentRuntime,
@@ -168,6 +169,10 @@ export function removeOpenRouterKey(
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
+          reportChatError(ctx, error, {
+            context: "agent-chat-openrouter-key-remove-failed",
+            errorClass: "yellow",
+          });
           if (accountChanged()) return;
           ctx.setState({
             ...KEY_CHANGE_START,

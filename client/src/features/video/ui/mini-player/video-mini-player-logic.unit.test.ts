@@ -7,6 +7,7 @@ import {
   setupGlobalUILogicTest,
 } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import type { YoutubeIframeApiPlayer } from "../../types";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { VideoMiniPlayerLogic } from "./video-mini-player-logic";
 
 const YOUTUBE_ID = "m_Pj7-q_P_Y";
@@ -61,6 +62,7 @@ async function setup({ signedIn = true }: { signedIn?: boolean } = {}) {
   };
   return {
     answers,
+    events,
     logic,
     open,
     player,
@@ -97,9 +99,10 @@ describe("VideoMiniPlayerLogic", () => {
   it.each([
     { name: "without an account", signedIn: false, throws: false },
     { name: "when the player throws", signedIn: true, throws: true },
-  ])("reports a lost timestamp once, $name", async (testCase) => {
-    const { logic, open, player, reports, shown } = await setup(testCase);
+  ])("shows and reports a lost timestamp once, $name", async (testCase) => {
+    const { events, logic, open, player, reports } = await setup(testCase);
     await open();
+    const errors = await openErrorBox(events);
     if (testCase.throws) {
       player.getCurrentTime = () => {
         throw new Error("player is gone");
@@ -118,7 +121,18 @@ describe("VideoMiniPlayerLogic", () => {
       }),
     ]);
     expect(logic.state.addTimestampState).toBe("error");
-    expect(shown).toEqual([]);
+    expect(errors()).toEqual(["Could not add the video timestamp. Try again."]);
+  });
+
+  it("shows an error when the player gives no current time", async () => {
+    const { events, logic, open, player } = await setup();
+    await open();
+    player.getCurrentTime = () => Number.NaN;
+    const errors = await openErrorBox(events);
+
+    await logic.addCurrentTimestampToLastActiveEditorForPlayer();
+
+    expect(errors()).toEqual(["Could not add the video timestamp. Try again."]);
   });
 
   it("destroys a player that arrives after the mini player closes", async () => {

@@ -39,7 +39,9 @@ afterEach(() => {
 
 it("returns the captured post after a successful read", async () => {
   const { provider } = setup();
-  await expect(provider.acquire(operation, input)).resolves.toEqual(post.data);
+  await expect(
+    runBoundaryEffect(provider.acquire(operation, input)),
+  ).resolves.toEqual(post.data);
 });
 
 it.each([
@@ -63,9 +65,9 @@ it.each([
     const { recording } = await tape.recordProviderResponses(
       "memex",
       async () => {
-        await expect(provider.acquire(operation, input)).rejects.toMatchObject(
-          expected,
-        );
+        await expect(
+          runBoundaryEffect(provider.acquire(operation, input)),
+        ).rejects.toMatchObject(expected);
       },
     );
     expect(recording.responses).toEqual([
@@ -73,7 +75,7 @@ it.each([
     ]);
     await expect(
       tape.replayProviderResponses(recording, () =>
-        provider.acquire(operation, input),
+        runBoundaryEffect(provider.acquire(operation, input)),
       ),
     ).rejects.toBeInstanceOf(SocialContentProviderError);
   },
@@ -84,7 +86,9 @@ it("keeps provider rejection details out of the error", async () => {
   transport.mockResolvedValue(
     Response.json({ success: false, error: { message: post.data.item.text } }),
   );
-  await expect(provider.acquire(operation, input)).rejects.toMatchObject({
+  await expect(
+    runBoundaryEffect(provider.acquire(operation, input)),
+  ).rejects.toMatchObject({
     code: "provider_unavailable",
     message: "Social-content provider rejected the request",
   });
@@ -93,9 +97,9 @@ it("keeps provider rejection details out of the error", async () => {
 it("keeps malformed response text out of the parser cause", async () => {
   const { provider, transport } = setup();
   transport.mockResolvedValue(new Response(post.data.item.text));
-  const error = await provider
-    .acquire(operation, input)
-    .catch((cause: unknown) => cause);
+  const error = await runBoundaryEffect(
+    provider.acquire(operation, input),
+  ).catch((cause: unknown) => cause);
   expect(error).toMatchObject({
     code: "invalid_response",
     cause: expect.any(SyntaxError),
@@ -107,9 +111,9 @@ it("preserves a transport abort before the deadline as an active failure", async
   const { provider, transport } = setup();
   const cause = new DOMException("Aborted", "AbortError");
   transport.mockRejectedValue(cause);
-  const error = await provider
-    .acquire(operation, input)
-    .catch((failure: unknown) => failure);
+  const error = await runBoundaryEffect(
+    provider.acquire(operation, input),
+  ).catch((failure: unknown) => failure);
   expect(error).toMatchObject({
     code: "provider_unavailable",
     message: `Social-content provider request failed for ${operation}`,
@@ -120,7 +124,7 @@ it("preserves a transport abort before the deadline as an active failure", async
 
 it("skips the request when its owner has already cancelled", async () => {
   const { provider, transport } = setup();
-  const work = provider.acquireEffect(operation, input);
+  const work = provider.acquire(operation, input);
   await expect(
     runBoundaryEffect(work, { signal: AbortSignal.abort() }),
   ).rejects.toBeInstanceOf(RequestCancelledError);
@@ -152,10 +156,9 @@ it.each(["fetch", "body"])(
     const { recording } = await tape.recordProviderResponses(
       "socialcrawl",
       async () => {
-        const pending = runBoundaryEffect(
-          provider.acquireEffect(operation, input),
-          { signal: owner.signal },
-        );
+        const pending = runBoundaryEffect(provider.acquire(operation, input), {
+          signal: owner.signal,
+        });
         const signal = await started.promise;
         owner.abort();
         await expect(pending).rejects.toBeInstanceOf(RequestCancelledError);
@@ -182,7 +185,7 @@ it.each(["fetch", "body"])(
       transport.mockResolvedValue(response);
     }
     const pending = expect(
-      provider.acquire(operation, input),
+      runBoundaryEffect(provider.acquire(operation, input)),
     ).rejects.toMatchObject({
       code: "provider_unavailable",
       message: `Social-content provider timed out after ${requestTimeoutMs}ms`,

@@ -381,7 +381,7 @@ export interface SaveContentBatchLogicInterface {
         processingRequestId: string;
       }) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
     },
-  ): Promise<SaveContentReceiptOutput>;
+  ): Effect.Effect<SaveContentReceiptOutput, unknown>;
 }
 
 export type SaveBatchQueueRuntime = Pick<

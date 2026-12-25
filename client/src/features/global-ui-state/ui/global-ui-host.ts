@@ -84,7 +84,6 @@ export type GlobalUILinks = {
   applyQueuedAnnotationSaveOptimisticState: GlobalUIOptimisticNotesController["applyQueuedAnnotationSaveOptimisticState"];
   applySaveContentBulkImportProgressItems: GlobalUIBulkImportProgressController["applySaveContentBulkImportProgressItems"];
   applySavedUnsavedReferenceEntities: GlobalUINoteReferencesController["applySavedUnsavedReferenceEntities"];
-  beginTabBlocking: GlobalUITabGuardsController["beginTabBlocking"];
   bootstrapCurrentUserState: GlobalUIBootController["bootstrapCurrentUserState"];
   buildOptimisticNoteEntity: GlobalUIOptimisticNotesController["buildOptimisticNoteEntity"];
   buildReferencedContentUnsavedReferences: GlobalUINoteReferencesController["buildReferencedContentUnsavedReferences"];
@@ -97,7 +96,6 @@ export type GlobalUILinks = {
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];
   createSaveContentBulkImportJobId: GlobalUIBulkImportProgressController["createSaveContentBulkImportJobId"];
   decrementInFlightSourceContentSave: GlobalUINoteReferencesController["decrementInFlightSourceContentSave"];
-  endTabBlocking: GlobalUITabGuardsController["endTabBlocking"];
   ensureCreditsOrPromptUpgrade: GlobalUIEntitlementsController["ensureCreditsOrPromptUpgrade"];
   ensureSaveContentBulkImportPolling: GlobalUIBulkImportProgressController["ensureSaveContentBulkImportPolling"];
   ensureValidContext: GlobalUITabGuardsController["ensureValidContext"];
@@ -115,6 +113,8 @@ export type GlobalUILinks = {
   hideFullScreenOverlay: GlobalUIOverlayController["hideFullScreenOverlay"];
   hideUpgradeStatusOverlay: GlobalUIOverlayController["hideUpgradeStatusOverlay"];
   hideSaveNotification: GlobalUISaveNotificationController["hideSaveNotification"];
+  holdTab: GlobalUITabGuardsController["holdTab"];
+  keepDraftOfSlowSave: GlobalUIAnnotationSaveQueueController["keepDraftOfSlowSave"];
   incrementInFlightSourceContentSave: GlobalUINoteReferencesController["incrementInFlightSourceContentSave"];
   isAskAiDebugEnabled: GlobalUIPreferencesController["isAskAiDebugEnabled"];
   isDeferredBootBundleReleased: GlobalUIBootController["isDeferredBootBundleReleased"];
@@ -171,6 +171,7 @@ export type GlobalUILinks = {
   trackContentProcessing: GlobalUIContentProcessingController["trackContentProcessing"];
   trackSavedContentProcessing: GlobalUIContentProcessingController["trackSavedContentProcessing"];
   upsertUnsavedAnnotationSaveEntry: GlobalUIAnnotationSaveQueueController["upsertUnsavedAnnotationSaveEntry"];
+  withReleasableTab: GlobalUITabGuardsController["withReleasableTab"];
   withTabBlockingEffect: GlobalUITabGuardsController["withTabBlockingEffect"];
 };
 

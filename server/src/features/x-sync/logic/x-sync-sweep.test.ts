@@ -161,9 +161,6 @@ it("pauses an inactive connection and resumes an active one", async () => {
     connection: {
       paused_at: daysAgo(0.2),
       last_memex_active_at: daysAgo(0.1),
-      // Without this check of today, the same sweep also claims the resumed
-      // connection as due and reads its feeds again.
-      last_daily_check_on: today(),
     },
     answers: { "services.xSync.listLikedPosts": postPage(post("l1")) },
   });
@@ -199,6 +196,13 @@ it("pauses an inactive connection and resumes an active one", async () => {
     "refreshAccessToken",
     "createLikeSubscription",
   ]);
+
+  // The next sweep of the day pays for no second read either.
+  expect(await world.logic.sweep({}, world.save)).toMatchObject({
+    processedUserCount: 0,
+    failedUserCount: 0,
+  });
+  expect(reads(world)).toEqual(["Bookmarks", "LikedPosts"]);
 });
 
 it("resumes only after activity and counts a failed resume", async () => {
@@ -206,7 +210,6 @@ it("resumes only after activity and counts a failed resume", async () => {
   const paused = (last_memex_active_at: string): ConnectionSeed => ({
     paused_at: pausedAt,
     last_memex_active_at,
-    last_daily_check_on: today(),
   });
   const world = await createXSyncWorld({
     enabled: ["like"],

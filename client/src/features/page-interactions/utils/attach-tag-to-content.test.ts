@@ -138,6 +138,9 @@ it("does not save a tagged page in an account that signs in while its tab is rea
   release.resolve();
 
   // The next attempt stops because the account changed.
-  expect(await outcome).toMatchObject({ message: "Your account changed." });
+  expect(await outcome).toMatchObject({
+    message:
+      "Your account changed. Check which account is signed in, then try again.",
+  });
   expect(pageSaves).toEqual([]);
 }, 30_000);

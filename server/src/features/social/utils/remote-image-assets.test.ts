@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, test } from "vitest";
 import type { SocialImageAssetTransform } from "../types";
 import {
@@ -11,10 +12,12 @@ const TRANSFORMED = new Uint8Array([2]);
 test("stores the original image when no processing is asked", async () => {
   const world = createWorld();
 
-  const asset = await uploadRemoteImageAsset(world.deps, {
-    sourceUrl: "https://a.test/a.png",
-    assetPath: "social/a",
-  });
+  const asset = await Effect.runPromise(
+    uploadRemoteImageAsset(world.deps, {
+      sourceUrl: "https://a.test/a.png",
+      assetPath: "social/a",
+    }),
+  );
 
   expect(asset).toEqual({ bytes: ORIGINAL, contentType: "image/png" });
   expect(world.stored).toEqual([
@@ -26,11 +29,13 @@ test("stores the original image when no processing is asked", async () => {
 test("replaces the stored original with the processed image", async () => {
   const world = createWorld();
 
-  const asset = await uploadRemoteImageAsset(world.deps, {
-    sourceUrl: "https://a.test/a.png",
-    assetPath: "social/a",
-    processing: { format: "webp" },
-  });
+  const asset = await Effect.runPromise(
+    uploadRemoteImageAsset(world.deps, {
+      sourceUrl: "https://a.test/a.png",
+      assetPath: "social/a",
+      processing: { format: "webp" },
+    }),
+  );
 
   expect(asset).toEqual({ bytes: TRANSFORMED, contentType: "image/webp" });
   expect(world.stored).toEqual([
@@ -45,16 +50,18 @@ test("replaces the stored original with the processed image", async () => {
 test("uses the first source that works and skips empty ones", async () => {
   const world = createWorld({ failing: ["https://a.test/broken.png"] });
 
-  const asset = await uploadRemoteImageAssetFromSources(world.deps, {
-    sourceUrls: [
-      undefined,
-      "  ",
-      "https://a.test/broken.png",
-      " https://a.test/good.png ",
-      "https://a.test/later.png",
-    ],
-    assetPath: "social/a",
-  });
+  const asset = await Effect.runPromise(
+    uploadRemoteImageAssetFromSources(world.deps, {
+      sourceUrls: [
+        undefined,
+        "  ",
+        "https://a.test/broken.png",
+        " https://a.test/good.png ",
+        "https://a.test/later.png",
+      ],
+      assetPath: "social/a",
+    }),
+  );
 
   expect(asset.sourceUrl).toBe("https://a.test/good.png");
   expect(world.fetched).toEqual([
@@ -69,16 +76,20 @@ test("reports the last failure when no source works", async () => {
   });
 
   await expect(
-    uploadRemoteImageAssetFromSources(world.deps, {
-      sourceUrls: ["https://a.test/1.png", "https://a.test/2.png"],
-      assetPath: "social/a",
-    }),
+    Effect.runPromise(
+      uploadRemoteImageAssetFromSources(world.deps, {
+        sourceUrls: ["https://a.test/1.png", "https://a.test/2.png"],
+        assetPath: "social/a",
+      }),
+    ),
   ).rejects.toThrow("No image at https://a.test/2.png");
   await expect(
-    uploadRemoteImageAssetFromSources(world.deps, {
-      sourceUrls: [undefined],
-      assetPath: "social/a",
-    }),
+    Effect.runPromise(
+      uploadRemoteImageAssetFromSources(world.deps, {
+        sourceUrls: [undefined],
+        assetPath: "social/a",
+      }),
+    ),
   ).rejects.toThrow("No avatar source URLs were available");
 });
 
@@ -92,24 +103,23 @@ function createWorld({ failing = [] }: { failing?: string[] } = {}) {
     transforms,
     deps: {
       service: {
-        async fetchRemoteImageAsset(sourceUrl: string) {
+        fetchRemoteImageAsset(sourceUrl: string) {
           fetched.push(sourceUrl);
-          if (failing.includes(sourceUrl)) {
-            throw new Error(`No image at ${sourceUrl}`);
-          }
-          return { bytes: ORIGINAL, contentType: "image/png" };
+          return failing.includes(sourceUrl)
+            ? Effect.fail(new Error(`No image at ${sourceUrl}`))
+            : Effect.succeed({ bytes: ORIGINAL, contentType: "image/png" });
         },
       },
       storage: {
-        async uploadImageAsset(asset: unknown) {
-          stored.push(asset);
-        },
-        async downloadTransformedImageAsset(params: {
+        uploadImageAsset: (asset: unknown) =>
+          Effect.sync(() => void stored.push(asset)),
+        downloadTransformedImageAsset: (params: {
           transform: SocialImageAssetTransform;
-        }) {
-          transforms.push(params.transform);
-          return TRANSFORMED;
-        },
+        }) =>
+          Effect.sync(() => {
+            transforms.push(params.transform);
+            return TRANSFORMED;
+          }),
       },
     },
   };

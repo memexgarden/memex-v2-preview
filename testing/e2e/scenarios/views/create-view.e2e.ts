@@ -1,8 +1,15 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import { signIn, tagContent, testWithViews as test } from "../../fixtures.ts";
+import {
+  createView,
+  signIn,
+  tagContent,
+  testWithViews as test,
+} from "../../fixtures.ts";
+import { BottomSheetPageObject } from "../../page-objects/bottom-sheet-page-object.ts";
 import { FilterSidebarPageObject } from "../../page-objects/filter-sidebar-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
+import { PhoneDashboardPageObject } from "../../page-objects/phone-dashboard-page-object.ts";
 import { ViewEditorPageObject } from "../../page-objects/view-editor-page-object.ts";
 
 // Real public pages; titles come from the live save. View and tag names are
@@ -62,6 +69,34 @@ describe("create a view", () => {
     await browser.reload();
     await sidebar.openViews();
     await expect(sidebar.viewRow("Reading")).toBeVisible();
+  });
+
+  test("names the phone sheet after what it does, add or edit", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    viewOwners,
+  }) => {
+    const account = await accounts.create();
+    viewOwners.track(account);
+    await createView(account, "Plants", { type: "query", text: "chlorophyll" });
+    await signIn(app, browser, account);
+    const phone = new PhoneDashboardPageObject(app, browser, screen);
+    const sidebar = new FilterSidebarPageObject(app, screen);
+    const sheets = new BottomSheetPageObject(screen);
+    await phone.goto();
+    await sidebar.openFilters();
+
+    await sidebar.chooseViewAction("Plants", "Edit");
+    await expect(sheets.sheet("Edit View")).toBeVisible();
+    await expect(sheets.sheet("Add View")).toBeHidden();
+    await sheets.dismissWithEscape("Edit View");
+    await expect(sheets.sheet("Edit View")).toBeHidden();
+
+    await sidebar.openFilters();
+    await sidebar.startNewView();
+    await expect(sheets.sheet("Add View")).toBeVisible();
   });
 
   test("cannot be created without a name", async ({

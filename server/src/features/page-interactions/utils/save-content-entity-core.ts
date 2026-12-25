@@ -19,6 +19,7 @@ import { queueSaveContentMediaTranscription } from "./queue-save-content-media-t
 import { refreshSavedContentMetadata } from "./refresh-saved-content-metadata";
 import { resolveLibrarySaveCharge } from "./resolve-library-save-charge";
 import type {
+  ContentEntity,
   FunctionHandlerDeps,
   SavedContentEntity,
   TweetContentEntity,
@@ -28,6 +29,7 @@ import {
   isSharedContentType,
   normalizeTwitterMediaEntries,
 } from "./save-content-entity-shared";
+import { runInSaveTurn } from "./run-in-save-turn";
 import { saveContentLibraryEntry } from "./save-content-library-entry";
 import { saveUnsavedReferenceRelationships } from "./save-unsaved-reference-relationships";
 import { scheduleBackgroundSaveTask } from "./schedule-background-save-task";
@@ -113,10 +115,23 @@ export function saveContentEntityCore(params: {
       authUserId,
       storage,
     });
+    // The charge and the write must use the same row.
+    const storedRowId =
+      existingBookContentId ??
+      (!initializedPdfSave && userId && externalId
+        ? yield* deps.pageInteractionsRuntimeWorkflow.preparation.findRowOfItemStoredTwice(
+            {
+              type: contentType as ContentEntity["type"],
+              externalId,
+              userId,
+            },
+          )
+        : null);
     const librarySaveChargeMicros = yield* resolveLibrarySaveCharge({
       payload,
       contentType,
       initializedPdfSave,
+      storedRowId,
       contentEntityId:
         initializedPdfSave?.contentEntityId ??
         existingEntity?.id ??
@@ -206,124 +221,150 @@ export function saveContentEntityCore(params: {
     const {
       contentEntityId,
       insertedNewContentEntity,
-      deterministicSharedSelectorLibraryId,
-      missingWebMetadataToRefresh,
-    } = yield* persistSaveContentEntity({
-      payload,
-      contentType,
+      libraryEntry,
+      isNewLibraryEntry,
+      plan,
+      entity,
+      tags,
+    } = yield* runInSaveTurn({
       entityData,
-      initializedPdfSave,
-      existingBookContentId,
-      isPersonalWebHtmlFallback,
       userId,
-      authUserId,
-      storage,
-    });
-    yield* refreshSavedContentMetadata({
-      contentEntityId,
-      contentType,
-      entityData,
-      existingEntity,
-      bookAliasKeys,
-      metadataToRefresh: hydration.metadataToRefresh,
-      missingWebMetadataToRefresh,
-      storedTwitterEntity: existingEntity ?? existingSharedTwitterEntity,
-      incomingTwitterMedia,
-      shouldShortCircuitExistingTwitterSave,
-      skipUserLibrary: payload.skipUserLibrary,
-      authUserId,
-      storage,
-    });
+      services: deps.services,
+      // The turn lasts until the request names its content. The next copy then
+      // sees that the processing of this content already runs.
+      work: Effect.gen(function* () {
+        const {
+          contentEntityId,
+          insertedNewContentEntity,
+          deterministicSharedSelectorLibraryId,
+          missingWebMetadataToRefresh,
+        } = yield* persistSaveContentEntity({
+          payload,
+          contentType,
+          entityData,
+          initializedPdfSave,
+          storedRowId,
+          isPersonalWebHtmlFallback,
+          userId,
+          authUserId,
+          storage,
+        });
+        yield* refreshSavedContentMetadata({
+          contentEntityId,
+          contentType,
+          entityData,
+          existingEntity,
+          bookAliasKeys,
+          metadataToRefresh: hydration.metadataToRefresh,
+          missingWebMetadataToRefresh,
+          storedTwitterEntity: existingEntity ?? existingSharedTwitterEntity,
+          incomingTwitterMedia,
+          shouldShortCircuitExistingTwitterSave,
+          skipUserLibrary: payload.skipUserLibrary,
+          authUserId,
+          storage,
+        });
 
-    const libraryEntry = payload.skipUserLibrary
-      ? null
-      : yield* saveContentLibraryEntry({
+        const libraryEntry = payload.skipUserLibrary
+          ? null
+          : yield* saveContentLibraryEntry({
+              payload,
+              contentType,
+              contentEntityId,
+              entityData,
+              externalId,
+              requestedCreatedAt: prepared.requestedCreatedAt,
+              librarySaveChargeMicros,
+              deterministicSharedSelectorLibraryId,
+              authUserId,
+              deps,
+            });
+        yield* saveUnsavedReferenceRelationships({
+          unsavedReferences: payload.unsavedReferences,
+          contentEntityId,
+          deps,
+        });
+
+        const isNewLibraryEntry = libraryEntry?.isNewLibraryEntry ?? false;
+        const appliedRequestedTags = libraryEntry?.appliedRequestedTags ?? [];
+        const isUpdateType = [
+          "annotation",
+          "chatThread",
+          "selector",
+          "image",
+          "transcribedMedia",
+        ].includes(contentType);
+        const isUpdate = !isNewLibraryEntry && isUpdateType;
+        const savedEntity = {
+          ...entityData,
+          ...(appliedRequestedTags.length > 0
+            ? {
+                tag_ids: [
+                  ...new Set([
+                    ...getContentEntityTagIds(entityData),
+                    ...appliedRequestedTags.map((tag) => tag.id),
+                  ]),
+                ],
+              }
+            : {}),
+          id: userId ? contentEntityId : undefined,
+          contentEntityId,
+          isNew: isNewLibraryEntry,
+          isUpdate,
+        } as SavedContentEntity;
+        const plan = yield* planSaveContentProcessing({
           payload,
           contentType,
           contentEntityId,
-          entityData,
-          externalId,
-          requestedCreatedAt: prepared.requestedCreatedAt,
-          librarySaveChargeMicros,
-          deterministicSharedSelectorLibraryId,
+          entity: savedEntity,
+          processingRequestId,
+          authUserId,
+          insertedNewContentEntity,
+          isPdfContent,
+          isUpdateType,
+          needsAwaitedRequiredMediaEnrichment,
+          shouldReturnExistingEntityImmediately,
+          shouldShortCircuitExistingTwitterSave,
+          shouldWaitForEnrichment,
+          deps,
+        });
+        const { entity, tags } = yield* ensureRequestedSaveTags({
+          payload,
+          contentEntityId,
+          entity: savedEntity,
+          appliedRequestedTags,
           authUserId,
           deps,
         });
-    yield* saveUnsavedReferenceRelationships({
-      unsavedReferences: payload.unsavedReferences,
-      contentEntityId,
-      deps,
-    });
 
-    const isNewLibraryEntry = libraryEntry?.isNewLibraryEntry ?? false;
-    const appliedRequestedTags = libraryEntry?.appliedRequestedTags ?? [];
-    const isUpdateType = [
-      "annotation",
-      "chatThread",
-      "selector",
-      "image",
-      "transcribedMedia",
-    ].includes(contentType);
-    const isUpdate = !isNewLibraryEntry && isUpdateType;
-    const savedEntity = {
-      ...entityData,
-      ...(appliedRequestedTags.length > 0
-        ? {
-            tag_ids: [
-              ...new Set([
-                ...getContentEntityTagIds(entityData),
-                ...appliedRequestedTags.map((tag) => tag.id),
-              ]),
-            ],
-          }
-        : {}),
-      id: userId ? contentEntityId : undefined,
-      contentEntityId,
-      isNew: isNewLibraryEntry,
-      isUpdate,
-    } as SavedContentEntity;
-    const plan = yield* planSaveContentProcessing({
-      payload,
-      contentType,
-      contentEntityId,
-      entity: savedEntity,
-      processingRequestId,
-      authUserId,
-      insertedNewContentEntity,
-      isPdfContent,
-      isUpdateType,
-      needsAwaitedRequiredMediaEnrichment,
-      shouldReturnExistingEntityImmediately,
-      shouldShortCircuitExistingTwitterSave,
-      shouldWaitForEnrichment,
-      deps,
-    });
-    const { entity, tags } = yield* ensureRequestedSaveTags({
-      payload,
-      contentEntityId,
-      entity: savedEntity,
-      appliedRequestedTags,
-      authUserId,
-      deps,
-    });
-
-    yield* attempt(() =>
-      contentProcessing.markContentProcessingStageCompleted({
-        deps,
-        requestId: processingRequestId,
-        stage: "fetch",
-        contentEntityId,
-        contentType,
-        resultPatch: {
-          entity: {
+        yield* attempt(() =>
+          contentProcessing.markContentProcessingStageCompleted({
+            deps,
+            requestId: processingRequestId,
+            stage: "fetch",
             contentEntityId,
-            type: contentType,
-            isNew: isNewLibraryEntry,
-            isUpdate,
-          },
-        },
+            contentType,
+            resultPatch: {
+              entity: {
+                contentEntityId,
+                type: contentType,
+                isNew: isNewLibraryEntry,
+                isUpdate,
+              },
+            },
+          }),
+        );
+        return {
+          contentEntityId,
+          insertedNewContentEntity,
+          libraryEntry,
+          isNewLibraryEntry,
+          plan,
+          entity,
+          tags,
+        };
       }),
-    );
+    });
     const enrichReason = insertedNewContentEntity ? "insert" : "update";
     const mediaTranscription = yield* queueSaveContentMediaTranscription({
       entity,

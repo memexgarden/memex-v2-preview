@@ -44,6 +44,7 @@ export interface YoutubeReferencePillInputs {
   navigation: ReferenceMediaNavigation;
   services: ExtUIContextType["services"];
   bgModules: ExtUIContextType["bgModules"];
+  getUserId: () => string | undefined;
 }
 
 export class YoutubeReferencePillLogic extends Logic<
@@ -99,6 +100,7 @@ export class YoutubeReferencePillLogic extends Logic<
       navigation,
       services,
       bgModules,
+      getUserId,
     } = this.currentInputs;
     event.preventDefault();
     event.stopPropagation();
@@ -118,7 +120,7 @@ export class YoutubeReferencePillLogic extends Logic<
     }
     await this.plugins.image.runScreenshotRetry(() =>
       retryYoutubeScreenshotEffect({
-        deps: { services, bgModules, events: navigation.events },
+        deps: { services, bgModules, events: navigation.events, getUserId },
         image: this.plugins.image,
         imageId: resolvedImageId,
         fileName: uploadFileName,

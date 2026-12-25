@@ -372,31 +372,6 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     await tooltip.logic.cleanup();
   });
 
-  it("does not restore a highlight whose delete fails after cleanup", async () => {
-    const tooltip = createTooltip();
-    await openWithSelection(tooltip);
-    await tooltip.logic.createHighlight();
-    keyDown("z", primaryModifier());
-    let failDelete = () => {};
-    tooltip.pageInteractions.deleteAnnotation.mockImplementationOnce(
-      () =>
-        new Promise((_resolve, reject) => {
-          failDelete = () => reject(new Error("offline"));
-        }),
-    );
-
-    tooltip.logic.executeImmediateDelete();
-    await vi.waitFor(() =>
-      expect(tooltip.pageInteractions.deleteAnnotation).toHaveBeenCalled(),
-    );
-    const cleanup = tooltip.logic.cleanup();
-    failDelete();
-    await cleanup;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(tooltip.highlightAnchoring.renderHighlights).not.toHaveBeenCalled();
-  });
-
   it("selects a clicked highlight after a restart", async () => {
     const tooltip = createTooltip();
     await tooltip.logic.initialize();

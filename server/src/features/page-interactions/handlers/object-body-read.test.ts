@@ -221,9 +221,11 @@ async function setup(
       fetchVideoInfo: baseServices.youtubeTranscripts.fetchVideoInfo.bind(
         baseServices.youtubeTranscripts,
       ),
-      fetchAudio: async () => {
+      fetchAudio: () => {
         audioFetchCalls += 1;
-        throw new Error("Unexpected external audio transcription call");
+        return Effect.fail(
+          new Error("Unexpected external audio transcription call"),
+        );
       },
     },
   };

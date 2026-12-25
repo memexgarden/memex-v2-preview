@@ -121,6 +121,9 @@ function uploadImageFile(
         progressEventId: tempId,
       }),
     ).pipe(
+      Effect.flatMap(() =>
+        isSameAccount() ? Effect.void : Effect.fail(new AccountChangedError()),
+      ),
       Effect.tapError((error) =>
         Effect.sync(() => {
           if (isAccountChangedError(error)) {

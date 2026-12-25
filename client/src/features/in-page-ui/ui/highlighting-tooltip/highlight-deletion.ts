@@ -1,4 +1,8 @@
 import { Cause, Effect } from "effect";
+import type { SelectorEntity } from "@app/common/features/page-interactions/types";
+import { submitSelectorWrite } from "@/features/core/utils/selector-write-order";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import {
   annotationOnlyReferencesSelector,
   findAnnotationsForSelector,
@@ -23,16 +27,29 @@ function deleteHighlightContent(
   ctx: Pick<HighlightingTooltipCore, "deps" | "getInputs">,
   { selectorId, noteId }: DeletedHighlight,
 ): Effect.Effect<void, unknown> {
+  const { globalLogic } = ctx.deps;
+  const selector = globalLogic.state.contentEntities?.[selectorId];
+  const isSameAccount = trackAccount(() => globalLogic.state);
   return Effect.uninterruptible(
     Effect.gen(function* () {
-      yield* Effect.tryPromise({
-        try: () =>
-          ctx.deps.bgModules.pageInteractions.deleteSelector({
-            selectorContentId: selectorId,
+      yield* submitSelectorWrite<unknown, SelectorEntity>({
+        globalLogic,
+        selectorId,
+        userId: globalLogic.state.user?.id,
+        stored: selector?.type === "selector" ? selector : undefined,
+        // The server deletes by ID, so no value of a failed change is sent.
+        runsAfterFailure: true,
+        write: () =>
+          Effect.tryPromise({
+            try: () =>
+              ctx.deps.bgModules.pageInteractions.deleteSelector({
+                selectorContentId: selectorId,
+              }),
+            catch: (error) => error,
           }),
-        catch: (error) => error,
       });
       if (noteId) {
+        if (!isSameAccount()) yield* Effect.fail(new AccountChangedError());
         yield* Effect.tryPromise({
           try: () =>
             ctx.deps.bgModules.pageInteractions.deleteAnnotation({
@@ -49,6 +66,7 @@ function deleteHighlightContent(
             error,
             context: "highlighting-tooltip:delete-highlight",
             message: "Error deleting highlight: " + (error as Error).message,
+            isSameAccount,
           });
         }),
       ),

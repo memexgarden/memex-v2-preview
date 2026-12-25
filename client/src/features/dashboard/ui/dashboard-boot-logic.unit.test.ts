@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { SaveContentBatchInput } from "@app/common/features/page-interactions/handlers/types";
 import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
@@ -63,7 +64,13 @@ async function setup() {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-const SAVED_ROWS = [{ id: "last-manual-import-started-at", startedAt: 1_500 }];
+const savedRows = ({ first }: Awaited<ReturnType<typeof setup>>) => [
+  {
+    id: `last-manual-import-started-at:${first.user.id}`,
+    startedAt: 1_500,
+    skippedBookKeys: [],
+  },
+];
 const entitiesIn = (saveState: string | undefined) => [
   { type: "book", saveState },
   { type: "selector", saveState },
@@ -77,7 +84,7 @@ it("saves the stored Kindle import and clears it", async () => {
   await page.accept(1);
 
   await vi.waitFor(async () =>
-    expect(await page.storedRows()).toEqual(SAVED_ROWS),
+    expect(await page.storedRows()).toEqual(savedRows(page)),
   );
   expect(page.importedEntities()).toEqual(entitiesIn(undefined));
   expect(page.reports()).toEqual([]);
@@ -93,7 +100,7 @@ it("records a submitted import after the dashboard closes", async () => {
   await page.accept(1);
 
   await vi.waitFor(async () =>
-    expect(await page.storedRows()).toEqual(SAVED_ROWS),
+    expect(await page.storedRows()).toEqual(savedRows(page)),
   );
   expect(page.importedEntities()).toEqual(entitiesIn(undefined));
   await settle();
@@ -135,6 +142,37 @@ it("does not submit an import when the dashboard closes before the save", async 
   expect(page.reports()).toEqual([]);
 }, 30_000);
 
+it("prepares no import when the dashboard closes during the read of the last import time", async () => {
+  const page = await setup();
+  const { clippingsStorage, uiCapabilities } = page;
+  const dashboardImport =
+    await uiCapabilities.kindleImport.loadDashboardImport();
+  const prepareDashboardImport = vi.fn(dashboardImport.prepareDashboardImport);
+  vi.spyOn(
+    uiCapabilities.kindleImport,
+    "loadDashboardImport",
+  ).mockResolvedValue({ ...dashboardImport, prepareDashboardImport });
+  const readTime = clippingsStorage.getLastManualImport.bind(clippingsStorage);
+  const reached = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  vi.spyOn(clippingsStorage, "getLastManualImport").mockImplementation(
+    (userId) =>
+      Effect.promise(() => {
+        reached.resolve();
+        return answer.promise;
+      }).pipe(Effect.andThen(readTime(userId)), Effect.uninterruptible),
+  );
+  page.finishLoad();
+  await reached.promise;
+
+  await page.logic.cleanup();
+  answer.resolve();
+  await settle();
+
+  expect(prepareDashboardImport).not.toHaveBeenCalled();
+  expect(page.reports()).toEqual([]);
+}, 30_000);
+
 it("shows nothing of a submitted import to the next account", async () => {
   const page = await setup();
   page.finishLoad();
@@ -147,7 +185,7 @@ it("shows nothing of a submitted import to the next account", async () => {
   await page.accept(1);
 
   await vi.waitFor(async () =>
-    expect(await page.storedRows()).toEqual(SAVED_ROWS),
+    expect(await page.storedRows()).toEqual(savedRows(page)),
   );
   expect(page.globalLogic.state.contentEntities).toEqual(cached);
   expect(page.messages).toEqual([]);

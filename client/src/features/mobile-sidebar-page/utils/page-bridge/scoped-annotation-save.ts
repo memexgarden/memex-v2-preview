@@ -2,7 +2,11 @@ import { Effect } from "effect";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
-import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
+import { waitForStoredNote } from "@/features/core/utils/stored-note-wait";
+import type {
+  SaveContentOutput,
+  SaveContentUnsavedReference,
+} from "@app/common/features/page-interactions/handlers/types";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -97,7 +101,7 @@ type SaveDeps = {
   globalLogic: Pick<GlobalLogic, "state">;
   pageInteractions: Pick<
     BackgroundModuleRemoteInterfaces["pageInteractions"],
-    "saveAnnotationWithRelationships"
+    "getContentProcessingJobStatus" | "saveAnnotationWithRelationships"
   >;
   onboarding: OnboardingTracker;
   scopeAccess: PageHelperScopeAccess;
@@ -138,8 +142,21 @@ export function saveScopedAnnotationEffect(deps: SaveDeps, params: unknown) {
       try: send,
       catch: (error) => error,
     });
+    const isReceipt = !!result && "processingRequestId" in result;
+    if (isReceipt)
+      yield* waitForStoredNote(
+        deps.pageInteractions,
+        result.processingRequestId,
+      );
     return yield* Effect.try({
-      try: () => finishAnnotationSave(deps, scope, note, result),
+      try: () =>
+        finishAnnotationSave(
+          deps,
+          scope,
+          note,
+          // The page cannot read the job, so it gets no receipt.
+          isReceipt ? undefined : result,
+        ),
       catch: (error) => error,
     });
   });
@@ -377,13 +394,10 @@ function finishAnnotationSave(
     pageIds,
     selectorIds,
   }: AnnotationSave,
-  result: Awaited<
-    ReturnType<SaveDeps["pageInteractions"]["saveAnnotationWithRelationships"]>
-  >,
+  result: SaveContentOutput | void,
 ) {
   const { answer, scopeAccess } = deps;
-  // Record the note and new highlights as created by the page when
-  // the save call returns, including when it returns a processing receipt.
+  // The server has stored the note, so it is the page's own from here.
   scope.pendingCreationIds.delete(annotationId);
   scope.createdAnnotationIds.add(annotationId);
   for (const selectorId of newSelectorIds) {
@@ -394,9 +408,7 @@ function finishAnnotationSave(
     trackNewSelectors(deps, newSelectors, scope.pageId);
   }
   scopeAccess.onPageSaveSettled(scope);
-  if (!result || "processingRequestId" in result) {
-    return answer(scope, result);
-  }
+  if (!result) return answer(scope, undefined);
   const isOwnItem = (entity: ContentEntity) =>
     entity.id === annotationId ||
     newSelectorIds.has(entity.id) ||

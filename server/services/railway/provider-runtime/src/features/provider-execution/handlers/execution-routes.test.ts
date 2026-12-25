@@ -45,13 +45,15 @@ it("selects the account and the model that the request names", async () => {
     taskKind: "chat",
     requestedConnectionId: "connection-1",
     requestedModel: "codex::gpt",
+    waitForFirstFill: true,
   });
-  await select("");
+  await select("?waitForFirstFill=false");
   expect(resolve).toHaveBeenLastCalledWith({
     userId: "user-1",
     taskKind: "chat",
     requestedConnectionId: undefined,
     requestedModel: undefined,
+    waitForFirstFill: false,
   });
 });
 

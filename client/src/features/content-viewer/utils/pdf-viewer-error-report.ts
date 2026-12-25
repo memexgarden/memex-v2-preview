@@ -1,14 +1,5 @@
-import { TaskExitError } from "@app/common/features/core/logic/logic-task";
+import { isLoggedDefect } from "@/features/core/utils/selector-write-order";
 import type { PdfRendererContext } from "./pdf-renderer-types";
-
-/** Whether the queue of the highlight writes already logged this defect. */
-export function isLoggedDefect(error: unknown): boolean {
-  return (
-    error instanceof TaskExitError &&
-    error.outcome.kind === "defect" &&
-    error.outcome.reported
-  );
-}
 
 export function reportPdfViewerError(params: {
   context: Pick<PdfRendererContext, "bgModules" | "events">;

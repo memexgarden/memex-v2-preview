@@ -185,6 +185,7 @@ describe("global UI viewer and misc", () => {
             uploads.push(request);
             await uploadGate;
             if (failUpload) throw new Error("Upload refused");
+            return { userId: "test-user" };
           },
         },
       },

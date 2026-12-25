@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { YoutubeService } from "../services/youtube-service";
 import { createYoutubeCloudflareFallbackProviderError } from "../testing/fixtures";
 import {
@@ -41,12 +42,14 @@ describe("metadata and transcript for a save", () => {
     { logic }: ReturnType<typeof createLogic>,
     currentEntity?: Partial<typeof completeEntity>,
   ) =>
-    logic.getYoutubeMetadataAndTranscriptForSave({
-      userId: "reader",
-      youtubeId: videoId,
-      contentEntityId: " row ",
-      currentEntity,
-    });
+    runBoundaryEffect(
+      logic.getYoutubeMetadataAndTranscriptForSave({
+        userId: "reader",
+        youtubeId: videoId,
+        contentEntityId: " row ",
+        currentEntity,
+      }),
+    );
 
   it("reads both and stores the thumbnail", async () => {
     const world = createLogic();
@@ -121,7 +124,9 @@ describe("metadata and transcript for a save", () => {
 
   it("keeps the metadata when the captions or the thumbnail fail", async () => {
     const world = createLogic({
-      "services.youtubeTranscripts.fetchTranscript": refuse("captions failed"),
+      "services.youtubeTranscripts.fetchTranscript": Effect.fail(
+        new Error("captions failed"),
+      ),
       uploadRemoteImageWithRailwayFallback: refuse("upload failed"),
     });
 
@@ -141,7 +146,7 @@ describe("metadata and transcript for a save", () => {
 
   it("refuses a video without a title", async () => {
     const world = createLogic({
-      "services.youtubeTranscripts.fetchVideoInfo": async () => ({
+      "services.youtubeTranscripts.fetchVideoInfo": Effect.succeed({
         ...videoInfo,
         title: " ",
       }),
@@ -158,9 +163,11 @@ describe("metadata of a video", () => {
   it("reads the video and stores its thumbnail and channel avatar", async () => {
     const world = createLogic({ "storage.youtube.hasImageAsset": true });
 
-    const result = await world.logic.getYoutubeMetadataData("reader", videoId, {
-      id: "row",
-    });
+    const result = await runBoundaryEffect(
+      world.logic.getYoutubeMetadataData("reader", videoId, {
+        id: "row",
+      }),
+    );
 
     expect({ ...result, media: undefined }).toMatchInlineSnapshot(`
       {
@@ -193,11 +200,13 @@ describe("metadata of a video", () => {
   it("stores no asset when the caller does not want them", async () => {
     const world = createLogic();
 
-    const result = await world.logic.getYoutubeMetadataData(
-      "reader",
-      videoId,
-      { id: "row" },
-      { initialVideoInfo: videoInfo, persistAssets: false },
+    const result = await runBoundaryEffect(
+      world.logic.getYoutubeMetadataData(
+        "reader",
+        videoId,
+        { id: "row" },
+        { initialVideoInfo: videoInfo, persistAssets: false },
+      ),
     );
 
     expect(result.channel_avatar_path).toBeUndefined();
@@ -208,10 +217,8 @@ describe("metadata of a video", () => {
     const world = createLogic();
 
     expect(
-      await world.logic.getYoutubeMetadataData(
-        "reader",
-        videoId,
-        completeEntity,
+      await runBoundaryEffect(
+        world.logic.getYoutubeMetadataData("reader", videoId, completeEntity),
       ),
     ).toEqual({
       title: "Stored title",
@@ -228,10 +235,12 @@ describe("metadata of a video", () => {
   it("completes only the channel of a stored video", async () => {
     const world = createLogic();
 
-    const result = await world.logic.getYoutubeMetadataData("reader", videoId, {
-      ...completeEntity,
-      channel_avatar_path: undefined,
-    });
+    const result = await runBoundaryEffect(
+      world.logic.getYoutubeMetadataData("reader", videoId, {
+        ...completeEntity,
+        channel_avatar_path: undefined,
+      }),
+    );
 
     expect(world.names()).toEqual([
       "services.youtubeChannels.fetchChannelInfo",
@@ -257,7 +266,9 @@ describe("metadata of a video", () => {
           youtube.fetchChannelAvatar(url),
       });
 
-      const read = world.logic.getYoutubeMetadataData("reader", videoId);
+      const read = runBoundaryEffect(
+        world.logic.getYoutubeMetadataData("reader", videoId),
+      );
       await vi.advanceTimersByTimeAsync(10_000);
 
       expect((await read).title).toBe(videoInfo.title);
@@ -269,11 +280,13 @@ describe("metadata of a video", () => {
 
   it("reports a failed channel and avatar and keeps the video", async () => {
     const channelFailure = createLogic({
-      "services.youtubeTranscripts.fetchVideoInfo": async () => ({
+      "services.youtubeTranscripts.fetchVideoInfo": Effect.succeed({
         ...videoInfo,
         channel_thumbnail: [],
       }),
-      "services.youtubeChannels.fetchChannelInfo": refuse("status 500"),
+      "services.youtubeChannels.fetchChannelInfo": Effect.fail(
+        new Error("status 500"),
+      ),
     });
     const avatarFailure = createLogic({
       "services.youtube.fetchChannelAvatar": Effect.fail(
@@ -282,9 +295,8 @@ describe("metadata of a video", () => {
     });
 
     for (const world of [channelFailure, avatarFailure]) {
-      const result = await world.logic.getYoutubeMetadataData(
-        "reader",
-        videoId,
+      const result = await runBoundaryEffect(
+        world.logic.getYoutubeMetadataData("reader", videoId),
       );
       expect(result.title).toBe(videoInfo.title);
       expect(result.channel_avatar_path).toBeUndefined();
@@ -306,12 +318,14 @@ describe("captions only", () => {
     { logic }: ReturnType<typeof createLogic>,
     currentEntity: Record<string, unknown> | null = null,
   ) =>
-    logic.getYoutubeTranscriptDataOnly({
-      userId: "reader",
-      youtubeId: videoId,
-      language: " EN ",
-      currentEntity,
-    });
+    runBoundaryEffect(
+      logic.getYoutubeTranscriptDataOnly({
+        userId: "reader",
+        youtubeId: videoId,
+        language: " EN ",
+        currentEntity,
+      }),
+    );
 
   it("reuses stored captions and adds a missing language", async () => {
     const world = createLogic();
@@ -361,7 +375,7 @@ describe("captions only", () => {
 
   it("marks a video without captions as unavailable", async () => {
     const world = createLogic({
-      "services.youtubeTranscripts.fetchTranscript": refuse(noCaptions),
+      "services.youtubeTranscripts.fetchTranscript": Effect.fail(noCaptions),
     });
 
     expect(await read(world, { title: "T" })).toEqual({
@@ -374,10 +388,12 @@ describe("captions only", () => {
 
   it("separates empty captions from failed captions", async () => {
     const empty = createLogic({
-      "services.youtubeTranscripts.fetchTranscript": async () => [],
+      "services.youtubeTranscripts.fetchTranscript": Effect.succeed([]),
     });
     const failed = createLogic({
-      "services.youtubeTranscripts.fetchTranscript": refuse("status 500"),
+      "services.youtubeTranscripts.fetchTranscript": Effect.fail(
+        new Error("status 500"),
+      ),
     });
 
     expect(await read(empty, { title: "T" })).toMatchInlineSnapshot(`
@@ -420,10 +436,12 @@ describe("captions only", () => {
 
 describe("transcription of the audio", () => {
   const transcribe = ({ logic }: ReturnType<typeof createLogic>) =>
-    logic.transcribeYoutubeAudio({
-      youtubeId: videoId,
-      billingUserId: "payer",
-    });
+    runBoundaryEffect(
+      logic.transcribeYoutubeAudio({
+        youtubeId: videoId,
+        billingUserId: "payer",
+      }),
+    );
 
   it("bills the reader and maps the speech", async () => {
     const world = createLogic();
@@ -484,7 +502,7 @@ describe("transcription of the audio", () => {
     await expect(
       transcribe(
         createLogic({
-          "services.youtubeTranscripts.fetchAudio": async () => undefined,
+          "services.youtubeTranscripts.fetchAudio": undefined,
         }),
       ),
     ).rejects.toThrow("YouTube audio is not available on this server");

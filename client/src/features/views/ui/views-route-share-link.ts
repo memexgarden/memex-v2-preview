@@ -6,11 +6,10 @@ import type {
 import { trackAccount } from "@/features/core/utils/track-account";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
-import {
-  buildViewInviteUrl,
-  normalizeErrorMessage,
-} from "../utils/views-route-format";
+import { buildViewInviteUrl } from "../utils/views-route-format";
 import type { ViewsRouteOperationCore } from "./views-route-operation-core";
+
+const LINK_FAILED = "Could not create the View link. Try again.";
 
 type GlobalReaderCore = Pick<ViewsRouteOperationCore, "deps">;
 
@@ -205,12 +204,12 @@ function shareView(
           });
           if (!isSameAccount()) return Effect.void;
           if (isCurrentModal()) {
-            return Effect.fail(new Error(normalizeErrorMessage(error)));
+            return Effect.fail(new Error(LINK_FAILED));
           }
           events.emitDetached({
             type: "showError",
             errorCategory: "red",
-            message: `Could not create the View link: ${normalizeErrorMessage(error)}`,
+            message: LINK_FAILED,
           });
           return Effect.void;
         }),

@@ -356,6 +356,14 @@ export interface AppendOnlyEventPublisher {
     providerEventId?: string;
   }): void;
   flush(executionId: string): Promise<number | undefined>;
+  /**
+   * Keeps the event numbers of a run until `work` ends. Each part of a run that
+   * publishes its events needs this, because the numbers start again after it.
+   */
+  duringRun<A, E>(
+    executionId: string,
+    work: Effect.Effect<A, E>,
+  ): Effect.Effect<A, E>;
   listAfter(
     userId: string,
     executionId: string,

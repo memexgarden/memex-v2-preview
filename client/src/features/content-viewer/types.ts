@@ -232,3 +232,5 @@ export const VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT =
   "parentStateUpdate";
 export const VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD =
   "applyParentStateUpdate";
+/** Parent -> frame: the bottom safe area of the reader page in pixels. */
+export const VIEWER_CONTENT_BRIDGE_BOTTOM_SAFE_AREA_EVENT = "bottomSafeArea";
