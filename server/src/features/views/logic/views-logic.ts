@@ -283,29 +283,28 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     return { success: true };
   }
 
-  private async getViewCreatorDisplayFields(userId: string) {
-    const [creator] = await this.deps.storage.user.getPublicUserProfilesByIds([
-      userId,
-    ]);
-
-    return (
-      creator ?? {
-        userId,
-        name: null,
-        bio: null,
-        socials: {
-          memex: null,
-          x_com: null,
-          website: null,
-          facebook: null,
-          reddit: null,
-          tiktok: null,
-          instagram: null,
-          substack: null,
-          youtube: null,
-          other: [],
-        },
-      }
+  private getViewCreatorDisplayFields(userId: string) {
+    return this.deps.storage.user.getPublicUserProfilesByIds([userId]).pipe(
+      Effect.map(
+        ([creator]) =>
+          creator ?? {
+            userId,
+            name: null,
+            bio: null,
+            socials: {
+              memex: null,
+              x_com: null,
+              website: null,
+              facebook: null,
+              reddit: null,
+              tiktok: null,
+              instagram: null,
+              substack: null,
+              youtube: null,
+              other: [],
+            },
+          },
+      ),
     );
   }
 
@@ -321,9 +320,7 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
       const [tagEntities, creator] = yield* Effect.all(
         [
           views.listTagEntities(tagIds),
-          readEffect(() =>
-            this.getViewCreatorDisplayFields(access.view.userId),
-          ),
+          this.getViewCreatorDisplayFields(access.view.userId),
         ],
         { concurrency: "unbounded" },
       );

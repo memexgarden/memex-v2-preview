@@ -97,8 +97,10 @@ function createBackend(world: {
           ),
       },
       user: {
-        getPublicUserProfilesByIds: async (ids: string[]) =>
-          ids.map((userId) => ({ userId, name: `Name of ${userId}` })),
+        getPublicUserProfilesByIds: (ids: string[]) =>
+          Effect.succeed(
+            ids.map((userId) => ({ userId, name: `Name of ${userId}` })),
+          ),
       },
     },
     services: { crypto: {} },

@@ -413,12 +413,10 @@ export class SharingLogic extends Logic<
         });
       }
 
-      const tagEntities = yield* readEffect(() =>
-        sharing.getOwnerTagEntitiesByIds({
-          ownerUserId: sharedResource.owner_user_id,
-          tagIds: sharedResource.metadata.tag_ids ?? [],
-        }),
-      );
+      const tagEntities = yield* sharing.getOwnerTagEntitiesByIds({
+        ownerUserId: sharedResource.owner_user_id,
+        tagIds: sharedResource.metadata.tag_ids ?? [],
+      });
 
       return {
         resourceType: "search_scope" as const,
@@ -490,10 +488,8 @@ export class SharingLogic extends Logic<
         yield* this.deps.storage.sharing.listActiveGrantsForResource(
           sharedResourceId,
         );
-      const profiles = yield* readEffect(() =>
-        this.deps.storage.user.getPublicUserProfilesByIds(
-          grants.map((grant) => grant.grantee_user_id),
-        ),
+      const profiles = yield* this.deps.storage.user.getPublicUserProfilesByIds(
+        grants.map((grant) => grant.grantee_user_id),
       );
       const profilesByUserId = new Map(
         profiles.map((profile) => [profile.userId, profile]),
