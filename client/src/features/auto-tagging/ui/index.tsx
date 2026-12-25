@@ -239,7 +239,7 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
             data-feature-part={"HeaderRuleIdentity"}
             className={cn(
               "flex min-w-0 flex-1 items-center",
-              hasShortHeader ? "gap-2" : "gap-3",
+              hasShortHeader ? "gap-1" : "gap-3",
             )}
           >
             <Button
@@ -258,11 +258,7 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
         )}
         <div
           data-feature-part={"HeaderActions"}
-          className={cn(
-            "flex items-center",
-            // The touch areas are 6 px wider than the icons on each side.
-            hasShortHeader ? "gap-1.5" : "gap-2",
-          )}
+          className="flex items-center gap-2"
         >
           {state.mode === "list" ? (
             <>
