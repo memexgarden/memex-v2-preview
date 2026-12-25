@@ -7,9 +7,19 @@ const END_WAIT_MS = 1_000;
 
 type ReadEarlyEnd = () => Promise<Error | undefined>;
 
+/** Callers such as auth-js keep only the message of an error. */
+function nameCause(error: unknown): unknown {
+  if (!(error instanceof TypeError) || !(error.cause instanceof Error))
+    return error;
+  const { cause } = error;
+  const code = "code" in cause ? `${cause.code}: ` : "";
+  return new TypeError(`${error.message} (${code}${cause.message})`, { cause });
+}
+
 /**
- * A `fetch` for the server of a watched process. When the process ended too
- * early, a request fails with the reason, and not with a plain "fetch failed".
+ * A `fetch` for the server of a watched process. A failed request tells why the
+ * process ended too early, or what broke the connection, and not only
+ * "fetch failed".
  */
 export function fetchFromProcess(waitForEarlyEnd: ReadEarlyEnd): typeof fetch {
   return async (input, init) => {
@@ -17,7 +27,7 @@ export function fetchFromProcess(waitForEarlyEnd: ReadEarlyEnd): typeof fetch {
       return await fetch(input, init);
     } catch (error) {
       if (init?.signal?.aborted) throw error;
-      throw (await waitForEarlyEnd()) ?? error;
+      throw (await waitForEarlyEnd()) ?? nameCause(error);
     }
   };
 }

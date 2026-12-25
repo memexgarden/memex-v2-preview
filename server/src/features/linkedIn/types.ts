@@ -72,8 +72,10 @@ export type LinkedInCompanyAcquisition =
   };
 
 export interface LinkedInServiceInterface {
-  fetchPublicPost(url: string): Promise<LinkedInPostAcquisition>;
-  fetchPublicCompany(url: string): Promise<LinkedInCompanyAcquisition>;
+  fetchPublicPost(url: string): Effect.Effect<LinkedInPostAcquisition, unknown>;
+  fetchPublicCompany(
+    url: string,
+  ): Effect.Effect<LinkedInCompanyAcquisition, unknown>;
   fetchPublicPostHtmlEffect(url: string): Effect.Effect<string, unknown>;
 }
 
@@ -98,11 +100,11 @@ export type LinkedInSaveDataOperations = {
   getLinkedInCompanySaveData: (
     inputUrl: string,
     service: LinkedInServiceInterface,
-  ) => Promise<LinkedInCompanySaveData>;
+  ) => Effect.Effect<LinkedInCompanySaveData, unknown>;
   getLinkedInPostSaveData: (
     inputUrl: string,
     service: LinkedInServiceInterface,
-  ) => Promise<LinkedInPostSaveData>;
+  ) => Effect.Effect<LinkedInPostSaveData, unknown>;
   getLinkedInProfileSaveData: (
     inputUrl: string,
     service: LinkedInServiceInterface,

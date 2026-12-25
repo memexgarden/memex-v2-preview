@@ -3,6 +3,7 @@
  * the transcription worker's Logic are real. The only double is the provider,
  * because each transcription costs credits.
  */
+import { Effect } from "effect";
 import { loadFacebookReelFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { expect, onTestFinished, test } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
@@ -92,17 +93,18 @@ test("a failed transcription ends the other waits and fails the save", async () 
   });
   // As the worker does, it answers when it has accepted the requests.
   services.mediaTranscriptionRunner = {
-    trigger: async ({ requestIds }) => {
-      work = runBoundaryEffect(
-        worker.processRequests(
-          requestIds.map((requestId) => ({
-            requestId,
-            recovery: false,
-            retryFailed: false,
-          })),
-        ),
-      );
-    },
+    trigger: ({ requestIds }) =>
+      Effect.sync(() => {
+        work = runBoundaryEffect(
+          worker.processRequests(
+            requestIds.map((requestId) => ({
+              requestId,
+              recovery: false,
+              retryFailed: false,
+            })),
+          ),
+        );
+      }),
   };
 
   const transcription = await runBoundaryEffect(
@@ -180,9 +182,10 @@ test("a request that cannot be queued does not lose the requests before it", asy
   const services = {
     ...createTestBackendServices(),
     mediaTranscriptionRunner: {
-      trigger: async ({ requestIds }: { requestIds: string[] }) => {
-        triggers.push(requestIds);
-      },
+      trigger: ({ requestIds }: { requestIds: string[] }) =>
+        Effect.sync(() => {
+          triggers.push(requestIds);
+        }),
     },
   };
   const queue = (lostRequest?: number) => {

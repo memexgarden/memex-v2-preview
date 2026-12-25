@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { RumbleSaveWorkflow } from "../../rumble/types";
 import type {
   TweetSaveData,
@@ -27,7 +28,7 @@ export type SocialSaveWorkflow = RumbleSaveWorkflow & {
     deps: FunctionHandlerDeps,
     provider?: SaveContentProvider,
     prefetchedXPost?: PrefetchedXPost,
-  ) => Promise<TweetSaveData>;
+  ) => Effect.Effect<TweetSaveData, unknown>;
   getTwitterProfileData: (
     username: string,
     deps: FunctionHandlerDeps,

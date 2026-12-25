@@ -31,7 +31,7 @@ export function createTwitterWorkflow({
       backendSentry: services.backendSentry,
       logger: services.logger,
     },
-    hydrateBodies: storage.contentBodies.hydrateBodies.bind(
+    hydrateBodies: storage.contentBodies.hydrateBodiesEffect.bind(
       storage.contentBodies,
     ),
   });

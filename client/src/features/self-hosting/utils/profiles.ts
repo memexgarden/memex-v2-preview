@@ -51,6 +51,19 @@ export type MemexStoredCompatibility = z.infer<
   typeof memexStoredCompatibilitySchema
 >;
 
+/** The last answer of each server, by its profile ID. */
+export type CompatibilityStore = Record<string, MemexStoredCompatibility>;
+
+export const keepCompatibilityOfServers = (
+  compatibility: CompatibilityStore,
+  profiles: MemexBackendProfile[],
+): CompatibilityStore =>
+  Object.fromEntries(
+    profiles.flatMap(({ id }) =>
+      compatibility[id] ? [[id, compatibility[id]]] : [],
+    ),
+  );
+
 export const MEMEX_SERVER_UPDATE_STORAGE_KEY =
   "memex-self-hosting:server-update:v1";
 

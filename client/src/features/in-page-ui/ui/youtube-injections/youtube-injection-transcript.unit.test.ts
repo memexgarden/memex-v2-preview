@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import {
   addDesktopPlayer,
   clearDocument,
@@ -8,6 +9,8 @@ import {
   VIDEO_ID,
   WATCH_URL,
 } from "./test-youtube-injection";
+
+type Logic = ReturnType<typeof createInjection>["logic"];
 
 describe("YouTubeInjectionLogic transcript", () => {
   afterEach(() => {
@@ -53,20 +56,21 @@ describe("YouTubeInjectionLogic transcript", () => {
     await injection.logic.cleanup();
   });
 
-  it("reports a missing video for the transcript", async () => {
+  it.each([
+    ["Transcript", (logic: Logic) => logic.openTranscriptInSidebar()],
+    ["Summarize", (logic: Logic) => logic.summarizeVideo()],
+    ["Add Note", (logic: Logic) => logic.addNoteFromRange()],
+  ])("asks for a video when %s finds none on the page", async (_name, run) => {
     const injection = createInjection({
       viewerSourceUrl: "https://example.com/article",
     });
     await injection.logic.initialize();
+    const shown = await openErrorBox(injection.events);
 
-    injection.logic.openTranscriptInSidebar();
+    await run(injection.logic);
 
-    expect(injection.eventsOfType("showError")).toEqual([
-      {
-        type: "showError",
-        errorCategory: "yellow",
-        message: "No YouTube video found for transcript",
-      },
+    expect(shown()).toEqual([
+      "Could not find a YouTube video on this page. Open a video and try again.",
     ]);
     await injection.logic.cleanup();
   });

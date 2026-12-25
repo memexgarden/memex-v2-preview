@@ -17,6 +17,7 @@ import {
   AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
   type AiExecution,
   type AiExecutionEvent,
+  type AiExecutionStartRequest,
 } from "@app/common/features/ai-runtime/services/types";
 import {
   toAgentRun,
@@ -45,10 +46,10 @@ import { resolveProviderRuntimeConnectionId } from "./ai-chat-provider-models";
 import { normalizeRuntimeReferenceId } from "./ai-chat-references";
 import {
   USER_STOPPED_RESPONSE_MESSAGE,
-  canStoppedSessionUpdateView,
   cancelExecutionForSession,
   clearActiveProviderExecutionIfMatches,
   closeProviderIteratorForSession,
+  endStoppedStream,
   ensureSessionActiveOrThrowStop,
   isActiveStreamSession,
   setActiveProviderExecution,
@@ -281,9 +282,12 @@ function runProviderRuntimeChat(
     const isSessionActive = yield* ensureSessionActive(ctx, session);
     if (!isSessionActive || ctx.getSignal().aborted) return;
     const executionId = generateUUID();
+    const startExecution = (startRequest: AiExecutionStartRequest) =>
+      (session.startedExecution =
+        ctx.deps.bgModules.aiExecutions.startExecution(startRequest));
     const execution = yield* Effect.tryPromise({
       try: () =>
-        ctx.deps.bgModules.aiExecutions.startExecution({
+        startExecution({
           version: 1,
           sourceEffectsProtocolVersion:
             AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
@@ -336,14 +340,6 @@ function runProviderRuntimeChat(
     session.providerExecutionId = execution.id;
     if (readStreamTermination(session) === "explicit-stop") {
       yield* cancelExecutionForSession(ctx, session, execution.id);
-      if (
-        session.preservePartialResponse &&
-        canStoppedSessionUpdateView(ctx, session) &&
-        request.threadId === ctx.getState().threadId
-      ) {
-        applyAgentStreamMessage(ctx, { run: toAgentRun(execution) });
-        callbacks.onExecutionAccepted?.(execution);
-      }
       return yield* responseStopped;
     }
     if (!isCurrentRequest()) {
@@ -374,6 +370,16 @@ function runProviderRuntimeChat(
     let streamedText = "";
     const handleProviderEvent = (event: AiExecutionEvent): "stop" | void => {
       if (!ensureSessionActiveOrThrowStop(ctx, session)) {
+        return "stop";
+      }
+      if (
+        session.isStopRequested &&
+        event.type === "error" &&
+        event.error.code === "cancelled"
+      ) {
+        // The reply can end before the answer to the Stop arrives.
+        session.cancelledExecutionId = execution.id;
+        endStoppedStream(ctx);
         return "stop";
       }
       const agentRunEvent = toAgentRunEvent(execution, event);

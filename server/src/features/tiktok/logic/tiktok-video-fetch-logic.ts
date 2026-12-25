@@ -19,7 +19,6 @@ import {
 } from "@app/common/features/core/utils/social-media/tiktok-media";
 import type { MediaTranscriptionResponse } from "../../media-transcription/types";
 import { attempt, attemptSync } from "../../core/utils/attempt";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 
 type TiktokApiObject = Record<string, unknown>;
@@ -253,12 +252,14 @@ export class TiktokVideoFetchLogic extends Logic<
       asString(englishSubtitle?.Url) ?? asString(englishSubtitle?.url);
     if (!subtitleUrl) return Effect.succeed(undefined);
 
-    return attempt(async () => {
-      const segments = parseWebVttTranscript(
-        await this.deps.services.tiktok.fetchSubtitle(subtitleUrl),
-      );
-      return segments.length > 0 ? { en: segments } : undefined;
-    });
+    return this.deps.services.tiktok.fetchSubtitle(subtitleUrl).pipe(
+      Effect.flatMap((subtitle) =>
+        attemptSync(() => {
+          const segments = parseWebVttTranscript(subtitle);
+          return segments.length > 0 ? { en: segments } : undefined;
+        }),
+      ),
+    );
   }
 
   private fetchTiktokTranscript(params: {
@@ -335,24 +336,12 @@ export class TiktokVideoFetchLogic extends Logic<
     });
   }
 
-  /** The TikTok enrichment takes a Promise. */
   getTiktokVideoCoreData(
     videoId: string,
-    { signal, ...options }: GetTiktokVideoCoreDataOptions = {},
-  ): Promise<TiktokContentEntity> {
-    return runBoundaryEffect(this.readVideoCoreData(videoId, options), {
-      signal,
-    });
-  }
-
-  private readVideoCoreData(
-    videoId: string,
-    options: GetTiktokVideoCoreDataOptions,
+    options: GetTiktokVideoCoreDataOptions = {},
   ): Effect.Effect<TiktokContentEntity, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const payload = yield* attempt(async () =>
-        this.deps.services.tiktok.fetchPostDetail(videoId),
-      );
+      const payload = yield* this.deps.services.tiktok.fetchPostDetail(videoId);
       const itemInfo = asObject(payload);
       const itemStruct = asObject(asObject(itemInfo?.itemInfo)?.itemStruct);
       if (!itemStruct) {

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 
 export interface RumbleVideoData {
@@ -25,8 +26,8 @@ export interface RumbleChannelData {
 
 /** Rumble acquisition is supplied by the configured social-provider adapter. */
 export interface RumbleServiceInterface {
-  fetchVideo(videoUrl: string): Promise<RumbleVideoData>;
-  fetchChannel(channelUrl: string): Promise<RumbleChannelData>;
+  fetchVideo(videoUrl: string): Effect.Effect<RumbleVideoData, unknown>;
+  fetchChannel(channelUrl: string): Effect.Effect<RumbleChannelData, unknown>;
 }
 
 export type { RumbleSaveWorkflow } from "./logic/rumble-save-logic";

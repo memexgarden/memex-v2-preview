@@ -9,6 +9,8 @@ import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { buildVideoTimestampSelector } from "@/features/core/utils/video-timestamp-note";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
+import type { WebExtensionServiceInterface } from "@/features/web-extension-api/types";
+import { getActionFailureMessage } from "@/features/web-extension-api/utils/invalidated-extension-message";
 import { pickActiveVideo } from "@/features/social-media/utils/social-post-video";
 import { isXVideoSummaryHost } from "../utils/content-script-host";
 import type {
@@ -41,6 +43,7 @@ type SelectorReferenceRouting = "new-note" | "last-active-editor";
 
 type XVideoSummaryContentScriptLogicDeps = ContentScriptServicesDeps & {
   assetService: TwitterVideoSummaryAssetServiceInterface;
+  services: { webExtension: WebExtensionServiceInterface };
   /** `CSS.supports` of the page. */
   supportsCss: (condition: string) => boolean;
 };
@@ -307,8 +310,9 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     if (!tweetUrl) {
       this.uiEvents?.emit({
         type: "showError",
-        errorCategory: "yellow",
-        message: "Could not find the X post for this video.",
+        errorCategory: "red",
+        message:
+          "Could not find the X post for this video. Open the post and try again.",
       });
       return;
     }
@@ -337,8 +341,9 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     if (!video || !button || !Number.isFinite(video.currentTime)) {
       this.uiEvents?.emit({
         type: "showError",
-        errorCategory: "yellow",
-        message: "Could not find an X video on this page.",
+        errorCategory: "red",
+        message:
+          "Could not find an X video on this page. Open a video and try again.",
       });
       return;
     }
@@ -382,8 +387,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       uiEvents.emitDetached({
         type: "showError",
         errorCategory: "red",
-        message:
-          "Failed to add video timestamp: You need to be logged in to add notes",
+        message: "Sign in to Memex, then add the timestamp.",
       });
     return Effect.gen({ self: this }, function* () {
       const article = params.button.closest("article");
@@ -396,8 +400,9 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       if (!article || !tweetUrl) {
         uiEvents.emitDetached({
           type: "showError",
-          errorCategory: "yellow",
-          message: "Could not find the X post for this video.",
+          errorCategory: "red",
+          message:
+            "Could not find the X post for this video. Open the post and try again.",
         });
         return;
       }
@@ -454,8 +459,10 @@ export class XVideoSummaryContentScriptLogic extends Logic<
           uiEvents.emitDetached({
             type: "showError",
             errorCategory: "red",
-            message:
-              "Failed to add video timestamp: " + (error as Error).message,
+            message: getActionFailureMessage(
+              this.deps.services.webExtension,
+              "Could not add the video timestamp. Try again.",
+            ),
           });
         }),
       ),
@@ -479,8 +486,9 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     if (!article || !tweetUrl) {
       uiEvents.emitDetached({
         type: "showError",
-        errorCategory: "yellow",
-        message: "Could not find the X post for this video.",
+        errorCategory: "red",
+        message:
+          "Could not find the X post for this video. Open the post and try again.",
       });
       return;
     }
@@ -550,7 +558,10 @@ export class XVideoSummaryContentScriptLogic extends Logic<
           uiEvents.emitDetached({
             type: "showError",
             errorCategory: "red",
-            message: "Could not load the X post for this video.",
+            message: getActionFailureMessage(
+              this.deps.services.webExtension,
+              "Could not load the X post for this video. Try again.",
+            ),
           });
         }),
       ),

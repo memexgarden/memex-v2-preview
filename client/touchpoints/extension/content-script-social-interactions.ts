@@ -54,7 +54,7 @@ export async function setupTwitterInteractions({
     twitterInteractionLogic.attachEvents(globalLogic.events);
     await twitterInteractionLogic.initialize();
     if (isDisposed()) return;
-    /** Gives the X sync status, and fails after another account signed in. */
+    /** Gives the account and its X sync status, and fails after another account signed in. */
     const prepareSave = (userId: string | undefined) =>
       Effect.gen(function* () {
         const owner = userId ?? (yield* readSessionUserId(bgModules.auth));
@@ -64,7 +64,7 @@ export async function setupTwitterInteractions({
             ? yield* readXSyncStatus({ bgModules, globalLogic })
             : settings.state.xSyncStatus;
         yield* requireSessionUserId(bgModules.auth, owner);
-        return xSyncStatus;
+        return { userId: owner, xSyncStatus };
       });
     const unsubscribeTwitterInteractions = services.twitter.events.listen(
       ({ interaction }) => {
@@ -72,7 +72,7 @@ export async function setupTwitterInteractions({
         // The person saved the post on X, so this ends also after a close.
         return runCacheRead(
           Effect.gen(function* () {
-            const xSyncStatus = yield* prepareSave(userId).pipe(
+            const account = yield* prepareSave(userId).pipe(
               Effect.tapError((error) =>
                 Effect.sync(() => {
                   bgModules.errorHandling.events.emitDetached({
@@ -98,7 +98,7 @@ export async function setupTwitterInteractions({
             yield* cacheRead(() =>
               twitterInteractionLogic.saveTweetViaInteraction({
                 ...interaction,
-                xSyncStatus,
+                ...account,
               }),
             );
           }).pipe(

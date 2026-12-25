@@ -21,7 +21,6 @@ type Tape =
       responses: ProviderResponse[];
       // Recording inside a replay records what the replay answers.
       replay?: ProviderResponseRecording;
-      signal?: AbortSignal;
     }
   | { kind: "replay"; recording: ProviderResponseRecording };
 
@@ -98,11 +97,10 @@ export function createProviderResponseTape(
   async function recordProviderResponses<T>(
     providerMode: MemexSocialProviderMode,
     run: () => Promise<T>,
-    signal?: AbortSignal,
   ): Promise<{ result: T; recording: ProviderResponseRecording }> {
     const outer = tapes.getStore();
     const replay = outer?.kind === "replay" ? outer.recording : outer?.replay;
-    const tape: Tape = { kind: "record", responses: [], replay, signal };
+    const tape: Tape = { kind: "record", responses: [], replay };
     const result = await tapes.run(tape, run);
     return {
       result,
@@ -129,11 +127,6 @@ export function createProviderResponseTape(
   function currentReplay(): ProviderResponseRecording | undefined {
     const tape = tapes.getStore();
     return tape?.kind === "replay" ? tape.recording : tape?.replay;
-  }
-
-  function recordingSignal(): AbortSignal | undefined {
-    const tape = tapes.getStore();
-    return tape?.kind === "record" ? tape.signal : undefined;
   }
 
   const isReplayingProviderResponses = (): boolean =>
@@ -200,7 +193,6 @@ export function createProviderResponseTape(
     acquireThroughTape,
     currentProviderMode,
     isReplayingProviderResponses,
-    recordingSignal,
     recordProviderResponses,
     replayProviderResponses,
   };

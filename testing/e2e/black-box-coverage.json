@@ -847,6 +847,13 @@
             "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
           ]
         },
+        "tab-key-skips-the-closed-sidebar": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/closed-sidebar-keyboard.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/logout-with-open-page.e2e.ts"
+          ]
+        },
         "reorder-ribbon-actions": {
           "status": "covered",
           "scenarios": [
@@ -2040,6 +2047,13 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/user-profile/share-display-name-gate.e2e.ts"
+          ]
+        },
+        "x-account-in-name-form": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/user-profile/x-account-in-name-form.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/share-name-form-after-account-change.e2e.ts"
           ]
         }
       }

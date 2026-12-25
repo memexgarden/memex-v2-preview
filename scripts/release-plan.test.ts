@@ -81,7 +81,9 @@ test("drops mobile-ota-<platform> when mobile-native-<platform> ships", () => {
 
 test("formats workflow outputs for GITHUB_OUTPUT", () => {
   const ledger = liveLedger();
-  for (const id of ["backend", "extension", "plugin-grok"]) delete ledger[id];
+  for (const id of ["web", "backend-auth", "extension", "plugin-grok"]) {
+    delete ledger[id];
+  }
   const plan = planRelease({ currentHashes: ALL_HASHES, ledger });
   const lines = formatGithubOutputs({ plan, currentHashes: ALL_HASHES });
   const map = Object.fromEntries(
@@ -91,7 +93,11 @@ test("formats workflow outputs for GITHUB_OUTPUT", () => {
     }),
   );
 
-  assert.equal(map.backend_hash, ALL_HASHES.backend);
+  assert.equal(map.backend_target_ids, "web,backend-auth");
+  assert.deepEqual(JSON.parse(map.backend_targets), {
+    web: ALL_HASHES.web,
+    "backend-auth": ALL_HASHES["backend-auth"],
+  });
   assert.equal(map.backend_has_targets, "true");
   assert.equal(map.extension_has_targets, "true");
   assert.equal(map.obsidian_has_targets, "false");

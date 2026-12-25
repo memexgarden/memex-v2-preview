@@ -123,7 +123,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
           );
         });
         if (skippedBooksMessage) {
-          this.emitMessage("yellow", skippedBooksMessage);
+          this.emitMessage("red", skippedBooksMessage);
         }
 
         yield* request(() =>
@@ -194,10 +194,7 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
     });
   }
 
-  private emitMessage(
-    errorCategory: "green" | "yellow" | "red",
-    message: string,
-  ): void {
+  private emitMessage(errorCategory: "green" | "red", message: string): void {
     this.currentInputs.uiContext.events.emitDetached({
       type: "showError",
       errorCategory,

@@ -30,8 +30,9 @@ export function addTranscriptSegmentsAsReferencesEffect({
       if (targetEntity == null || segments.length === 0) {
         events.emitDetached({
           type: "showError",
-          errorCategory: "yellow",
-          message: "Could not add this transcript reference.",
+          errorCategory: "red",
+          message:
+            "Could not add this transcript reference. Reload the page and try again.",
         });
         return;
       }
@@ -70,8 +71,9 @@ export function addTranscriptSegmentsAsReferencesEffect({
           onError(error);
           events.emitDetached({
             type: "showError",
-            errorCategory: "yellow",
-            message: "Could not add this transcript reference.",
+            errorCategory: "red",
+            message:
+              "Could not add this transcript reference. Reload the page and try again.",
           });
         }),
       ),
