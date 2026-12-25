@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { getImportBridgeDeps } from "@/features/core/live/services/content-script/import-bridge-deps";
@@ -175,20 +175,41 @@ it("reports an X sync change that fails after the page closes", async () => {
   expect(page.failures).toEqual(["settings-x-sync"]);
 }, 30000);
 
-it("reports a Kindle setup that fails in the extension after the page closes", async () => {
+/** Starts the Kindle setup in the extension. Its tab waits for the test. */
+async function startKindleSetup() {
   const page = await openSettings({ isExtensionPage: true });
   const { runtime, tabs } = page.webExtAPIs;
   const opening = Promise.withResolvers<() => void>();
   tabs.create = ((_tab: unknown, opened: () => void) =>
     opening.resolve(opened)) as typeof tabs.create;
-  page.logic.syncOrSetUpKindleImport(false);
+  const setup = page.logic.setUpKindleImport();
   const failTab = await opening.promise;
+  return {
+    ...page,
+    failSetup: async () => {
+      runtime.lastError = { message: "No window is open" };
+      failTab();
+      await setup;
+    },
+  };
+}
+
+it("reports a Kindle setup that fails in the extension after the page closes", async () => {
+  const page = await startKindleSetup();
 
   await page.logic.cleanup();
-  runtime.lastError = { message: "No window is open" };
-  failTab();
+  await page.failSetup();
 
-  await vi.waitFor(() =>
-    expect(page.failures).toEqual(["kindle-import:start-login"]),
-  );
+  expect(page.failures).toEqual(["kindle-import:start-login"]);
+}, 30000);
+
+it("reports a Kindle setup of an earlier account once and does not show it", async () => {
+  const page = await startKindleSetup();
+
+  await page.switchTo(page.second);
+  page.globalLogic.acceptAuthenticatedUser(page.secondUser);
+  await page.failSetup();
+
+  expect(page.failures).toEqual(["kindle-import:start-login"]);
+  expect(page.logic.state.kindleManualSyncError).toBeNull();
 }, 30000);
