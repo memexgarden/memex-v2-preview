@@ -27,8 +27,9 @@ with `--local`, they run local checks and review in parallel.
 `pnpm run pr:ready mode` prints the choice, `remote` or `local`.
 `scripts/ci-inputs.project.json` sets `hostedOnly` for `appTests`, `browser`
 and `liveStart`. GitHub runs these checks on the ready pull request.
-The fast checks include `check:effect`. Drafts also have a separate
-`effect-check.yml` workflow.
+The fast checks include `check:effect`. Unlabelled drafts also have a separate
+`effect-check.yml` workflow; drafts with `remote-babysit` skip it because
+`ci.yml` already runs `check:effect` in `Checks`.
 
 On a customized instance the local project check also runs
 `pnpm run memex:sync check-publish` after integration. It verifies that the
@@ -52,11 +53,10 @@ extension locations.
 
 ## Jobs
 
-- **Checks** and **Lint** run `ci:checks:fast`. In hosted CI, `Checks` runs all
-  non-lint checks with concurrency 4 (`MEMEX_CHECK_CONCURRENCY=4`,
+- **Checks** runs `ci:checks:fast` without lint (`MEMEX_CHECK_CONCURRENCY=4`,
   `MEMEX_HEAVY_CHECK_CONCURRENCY=4`, `MEMEX_SKIP_LINT_IN_FAST_CHECKS=1`), while
-  two parallel **Lint** jobs run `scripts/checks/lint.sh ci-client` and
-  `scripts/checks/lint.sh ci-workspace` (including `check:ui`). Checks cover
+  **Lint (ci-client)** and **Lint (ci-workspace)** run `scripts/checks/lint.sh`
+  directly (with `check:ui` on `ci-workspace`). Checks cover
   types across the app, its tests, the client build configuration, the UI
   end-to-end scenarios, the SDK, scripts, agent hooks and lint plugins, plus
   multi-threaded React Compiler coverage, generated agent plugins, coss CSS,
@@ -66,16 +66,12 @@ extension locations.
   `check:react-compiler` does not cover. [UI patterns](ui-patterns.md) describes
   the separate visual review and evidence required in UI pull requests.
   Locally, `ci:checks:fast` runs each root `check:<name>` and
-  `check:<name>:tests` script, two at a time, including `check:lint`. It
-  prints the whole output of a script as one block when the script ends. Each
-  check runs even after another one failed, and the command fails when any
-  check failed. A name with another second part, such as `check:ext:watch`,
-  does not run. The test programs of the client, the server and the mobile app
-  also read the source, so their source checks do not run a second time. The
-  regex in `ci:checks:fast` has the exclusions, and
-  `scripts/ci/left-out-checks.mjs` has the reason for each one. To add a check
-  to CI, add a `check:<name>` script. To keep a check out of CI, add it to both.
-  `scripts/ci-check-selection.test.ts` fails when they differ.
+  `check:<name>:tests` script, two at a time, including `check:lint`, and prints
+  each script's output as one block. All scripts run even after an earlier
+  failure. Scripts with another second part (such as `check:ext:watch`) do not
+  run, and `:tests` typechecks already cover app, server and mobile sources. The
+  `ci:checks:fast` regex and `scripts/ci/left-out-checks.mjs` list exclusions
+  and must match (`scripts/ci-check-selection.test.ts`).
 - **Script tests** runs `test:scripts` across two parallel shards (`1 of 2` and
   `2 of 2`), starting the heaviest test file first.
 - **Build the test backend** builds stale `runtime` and `web` parts in parallel
@@ -112,15 +108,15 @@ extension locations.
   `plan`. Four `Backend tests` shards wait for the test build and partition the
   stack-backed server tests across four isolated backends (with serial files on
   shard 4). A local `pnpm run test:app` still runs all suites.
-- **Browser tests and live start** opens the built web app in a real browser
-  across two balanced shards (`test:browser --shard=1/2` and `2/2` with
-  `E2E_WORKERS=2` and cached Chromium via `.github/actions/playwright-cache`).
-  **Live start** runs `test:live-start` in parallel against its own clean
-  backend. `scripts/ci/browser-scenarios.mjs` lists the browser scenarios, each
-  with its reason: sign-in, saving a PDF, imports, text search, notes,
-  highlights and shared links. They use an empty backend and no provider key.
-  Shard 1 keeps the head commit job name expected by
-  `scripts/pr-ready-evidence.ts`.
+- **Browser tests**, **Live start**, and **Browser tests and live start** run
+  two parallel browser shards (`test:browser --shard=1/2` and `2/2`,
+  `E2E_WORKERS=2`, cached Chromium via `.github/actions/playwright-cache`) and
+  `test:live-start` in parallel against clean backends. The **Browser tests and
+  live start** gate job (`browser`) waits for all three, fails if any fails,
+  saves pass markers only on full success, and keeps the head commit job name
+  expected by `scripts/pr-ready-evidence.ts` and
+  `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists
+  the scenarios and why each runs without a provider key.
 - **Rendering benchmark** runs the dashboard benchmark on a pull request
   that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
   Playwright of the benchmark cannot install its Chromium on newer images. An
@@ -139,8 +135,8 @@ head, a missing result, a fork or a manual rerun makes them run again.
 The benchmark evidence stays with the draft run. The ready run still
 reports **CI passed**.
 
-Each job except "Checks" and "Rendering benchmark" has a hash of the files
-that it reads. When a job
+Each job except "Checks", "Lint" and "Rendering benchmark" has a hash of the
+files that it reads. When a job
 passed for the same hash before, it does not run again.
 `scripts/ci-inputs.ts` comes from the template, and
 `scripts/ci-inputs.project.json` adds the files of Memex. To run each job
@@ -181,8 +177,9 @@ All public pull request checks run on GitHub's runners (`CI_RUNNER` and
 read and no secret. The repository setting asks a maintainer to approve the
 workflows of a first-time contributor. Later pull requests of that person run
 at once. This approval only starts the checks and does not accept the change.
-Drafts run Gitleaks and `effect-check.yml`. Ready pull requests and drafts with
-`remote-babysit` run `ci.yml`, which includes `check:effect`. Hosted agent review is off
+Unlabelled drafts run Gitleaks and `effect-check.yml`. Ready pull requests and
+drafts with `remote-babysit` run `ci.yml`, which includes `check:effect` (and
+`effect-check.yml` skips `remote-babysit` drafts). Hosted agent review is off
 (`AGENT_REVIEW` is `off`).
 
 [Contributing](../../CONTRIBUTING.md#what-happens-after-you-open-it) describes the

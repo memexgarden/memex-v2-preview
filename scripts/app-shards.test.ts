@@ -353,7 +353,7 @@ test("the browser job shards all scenarios once across the hosted workflow matri
     "utf8",
   );
   const browserBlock = workflow
-    .split("\n  browser:\n")[1]!
+    .split("\n  browser-tests:\n")[1]!
     .split(/\n {2}[\w-]+:/)[0]!;
   const shards = browserBlock
     .match(/shard:\s*(\[[\s\S]*?\])/)![1]!
@@ -383,4 +383,21 @@ test("the browser job shards all scenarios once across the hosted workflow matri
       }),
     );
   }
+
+  // The canonical `browser` gate job must run even after shard or live-start
+  // failures so pr-ready-evidence.ts and browser-skip-blocked.sh see the fail.
+  const browserGate = workflow
+    .split("\n  browser:\n")[1]!
+    .split(/\n {2}[\w-]+:/)[0]!;
+  assert.match(
+    browserGate,
+    /name: Browser tests and live start \(\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\)/,
+  );
+  assert.match(
+    browserGate,
+    /needs: \[plan, build, browser-tests, live-start\]/,
+  );
+  assert.match(browserGate, /if: \$\{\{ always\(\) && !cancelled\(\)/);
+  assert.match(browserGate, /needs\.browser-tests\.result == 'failure'/);
+  assert.match(browserGate, /needs\.live-start\.result == 'failure'/);
 });

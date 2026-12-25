@@ -39,34 +39,33 @@ jobs:
       actions: read
     outputs:
       draft-passed: ${{ steps.draft.outputs.passed }}
-      key: ${{ steps.key.outputs.key }}
-      passed: ${{ steps.markers.outputs.app }}
-      scripts-key: ${{ steps.key.outputs.scripts-key }}
-      scripts-passed: ${{ steps.markers.outputs.scripts }}
-      browser-key: ${{ steps.key.outputs.browser-key }}
-      browser-passed: ${{ steps.markers.outputs.browser }}
-      build-key: ${{ steps.build-key.outputs.key }}
-      build-found: ${{ steps.lookup-build.outputs.cache-hit == 'true' }}
-      distributions: ${{ steps.distributions.outputs.needed != 'false' && steps.markers.outputs.distributions != 'true' }}
-      distributions-key: ${{ steps.distributions.outputs.key }}
-      distributions-names: ${{ steps.distributions.outputs.names }}
-      programs-found: ${{ steps.lookup-programs.outputs.cache-hit == 'true' }}
-      live-start-key: ${{ steps.key.outputs.live-start-key }}
-      live-start-passed: ${{ steps.markers.outputs.live-start }}
+      key: ${{ steps.plan.outputs.key }}
+      passed: ${{ steps.plan.outputs.passed }}
+      scripts-key: ${{ steps.plan.outputs.scripts-key }}
+      scripts-passed: ${{ steps.plan.outputs.scripts-passed }}
+      browser-key: ${{ steps.plan.outputs.browser-key }}
+      browser-passed: ${{ steps.plan.outputs.browser-passed }}
+      build-key: ${{ steps.plan.outputs.build-key }}
+      build-found: ${{ steps.plan.outputs.build-found }}
+      distributions: ${{ steps.plan.outputs.distributions }}
+      distributions-key: ${{ steps.plan.outputs.distributions-key }}
+      distributions-names: ${{ steps.plan.outputs.distributions-names }}
+      programs-found: ${{ steps.plan.outputs.programs-found }}
+      live-start-key: ${{ steps.plan.outputs.live-start-key }}
+      live-start-passed: ${{ steps.plan.outputs.live-start-passed }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The distribution builds compare with the parent commit.
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Set up the pinned Node
+      - name: Set up Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
 
-      - name: Check the draft result
+      - name: Check draft
         id: draft
         if: ${{ github.event.action == 'ready_for_review' && github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.labels.*.name, 'remote-babysit') }}
         env:
@@ -75,48 +74,9 @@ jobs:
           PR_NUMBER: ${{ github.event.number }}
         run: node scripts/ci/passed-draft.ts
 
-      # On a pull request, checkout is the merge with the base branch.
-      - name: Make keys from the files
-        id: key
-        run: node scripts/ci-inputs.ts --github-output
-
-      - name: Make the key of the test build
-        id: build-key
-        run: |
-          key=$(node testing/e2e/scripts/backend-namespace.mjs build-key)
-          echo "key=e2e-build-$RUNNER_OS-$RUNNER_ARCH-$key" >> "$GITHUB_OUTPUT"
-
-      - name: Look for the test build
-        id: lookup-build
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/e2e/_build
-          key: ${{ steps.build-key.outputs.key }}
-          lookup-only: true
-
-      - name: Look for the backend programs of main
-        id: lookup-programs
-        if: ${{ github.event_name == 'push' }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/native-backend/programs
-          key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
-          lookup-only: true
-
-      # The first parent is the base branch or queued PR ahead in the merge queue.
-      - name: Find the distributions that changed
-        id: distributions
-        run: node scripts/ci/build-distributions.mjs --base HEAD^1 --plan
-
-      - name: Look for the markers of earlier passed jobs
-        id: markers
-        uses: ./.github/actions/find-markers
-        with:
-          app-key: ${{ steps.key.outputs.key }}
-          scripts-key: ${{ steps.key.outputs.scripts-key }}
-          browser-key: ${{ steps.key.outputs.browser-key }}
-          live-start-key: ${{ steps.key.outputs.live-start-key }}
-          distributions-key: ${{ steps.distributions.outputs.key }}
+      - name: Compute CI plan
+        id: plan
+        uses: ./.github/actions/ci-plan
 
   # Runs every fast check except oxlint (parallel `lint` job).
   # Only this job saves the pnpm store on `push` to `main`.
@@ -309,10 +269,11 @@ jobs:
           names: ${{ needs.plan.outputs.distributions-names }}
           key: ${{ needs.plan.outputs.distributions-key }}
 
-  # Shard 1 keeps the exact job name expected by scripts/pr-ready-evidence.ts;
-  # live-start runs in parallel below and `passed` saves `.browser-passed`.
-  browser:
-    name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})${{ matrix.shard == 2 && ' [2/2]' || '' }}
+  # Browser shards and live-start run in parallel; `browser` below gates both
+  # under the exact job name expected by scripts/pr-ready-evidence.ts and
+  # scripts/ci/browser-skip-blocked.sh.
+  browser-tests:
+    name: Browser tests ${{ matrix.shard }} of 2
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.browser-passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -336,17 +297,15 @@ jobs:
           path: .cache/e2e/_build
           key: ${{ needs.plan.outputs.build-key }}
 
-      - name: Get the backend programs
+      - name: Get backend programs
         uses: ./.github/actions/backend-programs
 
-      - name: Restore Playwright browser cache
+      - name: Restore Playwright cache
         id: playwright-cache
         uses: ./.github/actions/playwright-cache
         with:
-          kind: browser
           save-cache: ${{ github.event_name == 'push' && matrix.shard == 1 }}
 
-      # No `--with-deps`: Ubuntu runners already include required libraries.
       - name: Install browser
         if: ${{ steps.playwright-cache.outputs.cache-hit != 'true' }}
         run: pnpm run test:browser:install
@@ -377,18 +336,47 @@ jobs:
           path: .cache/e2e/_build
           key: ${{ needs.plan.outputs.build-key }}
 
-      - name: Get the backend programs
+      - name: Get backend programs
         uses: ./.github/actions/backend-programs
 
-      - name: Start the live server
+      - name: Start live server
         run: pnpm run test:live-start
 
-      - name: Create live-start marker
+  browser:
+    name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})
+    needs: [plan, build, browser-tests, live-start]
+    if: ${{ always() && !cancelled() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.plan.outputs.browser-passed != 'true' || needs.plan.outputs.live-start-passed != 'true') }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Verify browser shards and live start
+        if: >-
+          ${{
+            needs.browser-tests.result == 'failure' ||
+            needs.browser-tests.result == 'cancelled' ||
+            needs.live-start.result == 'failure' ||
+            needs.live-start.result == 'cancelled' ||
+            !(needs.browser-tests.result == 'success' || (needs.browser-tests.result == 'skipped' && needs.plan.outputs.browser-passed == 'true')) ||
+            !(needs.live-start.result == 'success' || (needs.live-start.result == 'skipped' && needs.plan.outputs.live-start-passed == 'true'))
+          }}
+        run: |
+          echo 'Browser tests or live start failed.'
+          exit 1
+
+      - name: Create markers
         if: ${{ github.event_name != 'push' }}
-        run: mkdir -p .live-start-passed && touch .live-start-passed/marker
+        run: mkdir -p .browser-passed .live-start-passed && touch .browser-passed/marker .live-start-passed/marker
+
+      - name: Save browser marker
+        if: ${{ github.event_name != 'push' && needs.plan.outputs.browser-passed != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .browser-passed
+          key: ${{ needs.plan.outputs.browser-key }}
 
       - name: Save live-start marker
-        if: ${{ github.event_name != 'push' }}
+        if: ${{ github.event_name != 'push' && needs.plan.outputs.live-start-passed != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -426,8 +414,9 @@ jobs:
         tests,
         backend-tests,
         distributions,
-        browser,
+        browser-tests,
         live-start,
+        browser,
         performance,
       ]
     if: ${{ always() && (github.event.action != 'labeled' || (github.event.pull_request.draft && github.event.label.name == 'remote-babysit')) && (!github.event.pull_request.draft || contains(github.event.pull_request.labels.*.name, 'remote-babysit')) }}
@@ -446,8 +435,9 @@ jobs:
             !(needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
             !(needs.backend-tests.result == 'success' || (needs.backend-tests.result == 'skipped' && needs.plan.outputs.passed == 'true')) ||
             !(needs.distributions.result == 'success' || (needs.distributions.result == 'skipped' && needs.plan.outputs.distributions == 'false')) ||
-            !(needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.plan.outputs.browser-passed == 'true')) ||
+            !(needs.browser-tests.result == 'success' || (needs.browser-tests.result == 'skipped' && needs.plan.outputs.browser-passed == 'true')) ||
             !(needs.live-start.result == 'success' || (needs.live-start.result == 'skipped' && needs.plan.outputs.live-start-passed == 'true')) ||
+            !(needs.browser.result == 'success' || (needs.browser.result == 'skipped' && needs.plan.outputs.browser-passed == 'true' && needs.plan.outputs.live-start-passed == 'true')) ||
             !(needs.performance.result == 'success' || (needs.performance.result == 'skipped' && (github.event_name != 'pull_request' || needs.plan.outputs.draft-passed == 'true')))
           }}
         run: |
@@ -456,7 +446,7 @@ jobs:
 
       # Save markers inline (`passed` has no checkout); push saves even after skips.
       - name: Create pass markers
-        if: ${{ needs.plan.outputs.passed != 'true' || needs.plan.outputs.scripts-passed != 'true' || needs.plan.outputs.browser-passed != 'true' || github.event_name == 'push' }}
+        if: ${{ needs.plan.outputs.passed != 'true' || needs.plan.outputs.scripts-passed != 'true' || github.event_name == 'push' }}
         run: |
           mkdir -p .ci-passed .scripts-passed .browser-passed .live-start-passed
           touch .ci-passed/marker .scripts-passed/marker .browser-passed/marker .live-start-passed/marker
@@ -477,8 +467,8 @@ jobs:
           path: .scripts-passed
           key: ${{ needs.plan.outputs.scripts-key }}
 
-      - name: Save browser marker
-        if: ${{ needs.plan.outputs.browser-passed != 'true' || github.event_name == 'push' }}
+      - name: Save browser marker on main
+        if: ${{ github.event_name == 'push' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

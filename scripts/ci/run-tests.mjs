@@ -245,24 +245,40 @@ async function runAppTests(shard) {
   throw new Error(`Unsupported app test shard "${shard}".`);
 }
 
-// Relative weights from CI timings so both browser shards finish together.
+// Relative durations (seconds at 2 workers) from CI runs so both browser shards
+// finish together even though the e2e runner visits files alphabetically.
 const BROWSER_SCENARIO_WEIGHTS = {
-  "testing/e2e/scenarios/annotations/page-notes.e2e.ts": 95,
-  "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 85,
-  "testing/e2e/scenarios/content-viewer/save-local-pdf.e2e.ts": 82,
-  "testing/e2e/scenarios/settings/appearance.e2e.ts": 46,
-  "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts": 30,
-  "testing/e2e/scenarios/help/account-menu.e2e.ts": 27,
-  "testing/e2e/scenarios/auth/reject-unrequested-sign-in-callback.e2e.ts": 23,
-  "testing/e2e/scenarios/annotations/edit-note-after-failed-save.e2e.ts": 22,
-  "testing/e2e/scenarios/save-outbox/import-urls-in-two-tabs.e2e.ts": 21,
-  "testing/e2e/scenarios/ui-theme/theme-switch.e2e.ts": 16,
-  "testing/e2e/scenarios/search/failed-delete.e2e.ts": 13,
-  "testing/e2e/scenarios/search/cut-search-stream.e2e.ts": 11,
-  "testing/e2e/scenarios/auth/sign-up.e2e.ts": 11,
-  "testing/e2e/scenarios/auth/signed-out-gate.e2e.ts": 10,
-  "testing/e2e/scenarios/sharing/claim-invite-link.e2e.ts": 7,
+  "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 80,
+  "testing/e2e/scenarios/annotations/page-notes.e2e.ts": 65,
+  "testing/e2e/scenarios/content-viewer/save-local-pdf.e2e.ts": 60,
+  "testing/e2e/scenarios/settings/appearance.e2e.ts": 30,
+  "testing/e2e/scenarios/help/account-menu.e2e.ts": 24,
+  "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts": 22,
+  "testing/e2e/scenarios/auth/reject-unrequested-sign-in-callback.e2e.ts": 18,
+  "testing/e2e/scenarios/annotations/edit-note-after-failed-save.e2e.ts": 16,
+  "testing/e2e/scenarios/save-outbox/import-urls-in-two-tabs.e2e.ts": 13,
+  "testing/e2e/scenarios/search/failed-delete.e2e.ts": 10,
+  "testing/e2e/scenarios/auth/sign-up.e2e.ts": 9,
+  "testing/e2e/scenarios/ui-theme/theme-switch.e2e.ts": 9,
+  "testing/e2e/scenarios/auth/signed-out-gate.e2e.ts": 8,
+  "testing/e2e/scenarios/search/cut-search-stream.e2e.ts": 8,
+  "testing/e2e/scenarios/sharing/claim-invite-link.e2e.ts": 5,
 };
+
+function estimateAlphabeticalMakespan(items, workers = 2) {
+  const sorted = [...items].sort((left, right) =>
+    left.file < right.file ? -1 : left.file > right.file ? 1 : 0,
+  );
+  const loads = Array(workers).fill(0);
+  for (const item of sorted) {
+    let minIndex = 0;
+    for (let i = 1; i < workers; i++) {
+      if (loads[i] < loads[minIndex]) minIndex = i;
+    }
+    loads[minIndex] += BROWSER_SCENARIO_WEIGHTS[item.file] ?? 20;
+  }
+  return Math.max(0, ...loads);
+}
 
 function selectBrowserScenarios(scenarios, shard) {
   if (!shard) return scenarios;
@@ -278,12 +294,24 @@ function selectBrowserScenarios(scenarios, shard) {
     items: [],
   }));
   for (const scenario of ordered) {
-    let lightest = buckets[0];
+    let best = buckets[0];
+    let bestMakespan = estimateAlphabeticalMakespan([...best.items, scenario]);
     for (let i = 1; i < buckets.length; i++) {
-      if (buckets[i].weight < lightest.weight) lightest = buckets[i];
+      const candidate = buckets[i];
+      const makespan = estimateAlphabeticalMakespan([
+        ...candidate.items,
+        scenario,
+      ]);
+      if (
+        makespan < bestMakespan ||
+        (makespan === bestMakespan && candidate.weight < best.weight)
+      ) {
+        best = candidate;
+        bestMakespan = makespan;
+      }
     }
-    lightest.items.push(scenario);
-    lightest.weight += BROWSER_SCENARIO_WEIGHTS[scenario.file] ?? 20;
+    best.items.push(scenario);
+    best.weight += BROWSER_SCENARIO_WEIGHTS[scenario.file] ?? 20;
   }
   return buckets[index - 1].items;
 }

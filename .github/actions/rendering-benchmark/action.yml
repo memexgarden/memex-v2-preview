@@ -31,18 +31,12 @@ runs:
         restore-keys: |
           react-compiler-${{ runner.os }}-${{ runner.arch }}-
 
-    - name: Restore or save Playwright benchmark browser cache
-      id: playwright-cache
-      if: ${{ steps.plan.outputs.run == 'true' }}
-      uses: ./.github/actions/playwright-cache
-      with:
-        kind: benchmark
-        save-cache: "true"
-
     # The Chromium of the root `playwright` package, which the baseline names.
-    # `test:browser:install` installs the one of the browser tests.
+    # `test:browser:install` installs the one of the browser tests. This job
+    # runs only on pull requests, so it installs directly (~8s) without writing
+    # per-PR browser caches.
     - name: Install the browser
-      if: ${{ steps.plan.outputs.run == 'true' && steps.playwright-cache.outputs.cache-hit != 'true' }}
+      if: ${{ steps.plan.outputs.run == 'true' }}
       shell: bash
       run: pnpm exec playwright install --only-shell chromium
 

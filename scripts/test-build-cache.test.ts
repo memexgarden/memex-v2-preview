@@ -281,7 +281,7 @@ describe("the workflow and the action of the test build", () => {
     assert.match(workflow, /\n {4}name: Build the test backend\n/);
     assert.match(
       workflow,
-      /\n {4}name: Browser tests and live start \(\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\)(?:\$\{\{ matrix\.shard == 2 && ' \[2\/2\]' \|\| '' \}\})?\n/,
+      /\n {4}name: Browser tests and live start \(\$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}\)\n/,
     );
   });
 
@@ -370,8 +370,9 @@ describe("the workflow and the action of the test build", () => {
       "tests",
       "backend-tests",
       "distributions",
-      "browser",
+      "browser-tests",
       "live-start",
+      "browser",
       "performance",
       "passed",
     ]) {
@@ -427,8 +428,9 @@ describe("the workflow and the action of the test build", () => {
       "tests",
       "backend-tests",
       "distributions",
-      "browser",
+      "browser-tests",
       "live-start",
+      "browser",
       "performance",
       "passed",
     ]);
