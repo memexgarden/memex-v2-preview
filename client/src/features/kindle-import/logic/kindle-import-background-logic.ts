@@ -13,6 +13,7 @@ import type {
   KindleImportSyncInput,
   KindleNotebookDomPayload,
 } from "./types";
+import type { KindleHeldHighlights } from "../storage/types";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import { BaseKindleImportBackgroundLogic } from "./base-kindle-import-background-logic";
 import { normalizeMarketplaceDomain } from "../utils/kindle-marketplace-domain";
@@ -87,13 +88,14 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
 
   /** Nobody waits for the schedule, so its failure goes to the error report and the status. */
   private reportScheduleFailure(context: string) {
+    const { errorHandling } = this.deps.services;
     return (work: Effect.Effect<void, unknown>): Effect.Effect<void> =>
       work.pipe(
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             const error = Cause.squash(cause);
             if (isAccountChangedError(error)) return;
-            this.deps.services.errorHandling.captureError(error, {
+            errorHandling.captureError(error, {
               context,
               errorClass: "yellow",
             });
@@ -371,10 +373,40 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
       const unmatched = new Set(
         yield* this.savePayload({ ...payload, annotations }, userId),
       );
-      const isComplete = unmatched.size === 0;
-      const result = { highlights, unmatched, held, lastSyncAt };
-      const nextHeld = getNextHeldHighlights(result);
-      const isNewSet = hasNewUnmatchedSet(held, nextHeld);
+      const nextHeld = getNextHeldHighlights({
+        highlights,
+        unmatched,
+        held,
+        lastSyncAt,
+      });
+      yield* this.saveSyncResult({
+        marketplaceDomain,
+        userId,
+        unmatchedCount: unmatched.size,
+        nextHeld,
+        isNewSet: hasNewUnmatchedSet(held, nextHeld),
+      });
+    });
+  }
+
+  /**
+   * The record of the saved highlights comes first. When the browser stops the
+   * extension after it, the next sync does not send these highlights again.
+   */
+  private saveSyncResult(params: {
+    marketplaceDomain: string;
+    userId: string;
+    unmatchedCount: number;
+    nextHeld: KindleHeldHighlights;
+    isNewSet: boolean;
+  }): Effect.Effect<void, unknown> {
+    const { marketplaceDomain, userId, unmatchedCount, isNewSet } = params;
+    const { kindleImportStorage } = this.deps;
+    const isComplete = unmatchedCount === 0;
+    return Effect.gen({ self: this }, function* () {
+      if (!isComplete) {
+        yield* kindleImportStorage.setHeldHighlights(userId, params.nextHeld);
+      }
       let isUserSync: boolean;
       do {
         ({ isUserSync } = this);
@@ -386,13 +418,12 @@ export class KindleImportBackgroundLogic extends BaseKindleImportBackgroundLogic
             status: "success",
             errorMessage:
               !isComplete && (isUserSync || isNewSet)
-                ? formatUnmatchedHighlightsMessage(unmatched.size)
+                ? formatUnmatchedHighlightsMessage(unmatchedCount)
                 : null,
           },
           userId,
         );
         if (isComplete) return;
-        yield* kindleImportStorage.setHeldHighlights(userId, nextHeld);
         // A user who joined during the save also gets the message.
       } while (isUserSync !== this.isUserSync);
     });

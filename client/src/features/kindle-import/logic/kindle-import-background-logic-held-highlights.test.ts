@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   runOnTestServer,
   setupSharedReadApp,
@@ -68,6 +68,7 @@ async function setup(lastSyncAt: string | null = LAST_SYNC) {
     highlight,
     orphan,
     readNotes,
+    userStorage: storage.user,
     async sync(
       annotations: unknown[],
       { hasLateBook = false, isFull = false } = {},
@@ -159,6 +160,25 @@ it("stores each change on Amazon, also a change back to an earlier note", async 
   await app.sync([app.highlight, app.orphan]);
   expect(await app.readNotes()).toEqual([
     expect.stringContaining("Focusing illusion"),
+  ]);
+}, 60_000);
+
+it("keeps an edited note when the result of the sync before could not be saved", async () => {
+  const app = await setup();
+  const saveSettings = app.userStorage.updateUserSettings.bind(app.userStorage);
+  // The first save marks the start, the second one holds the result.
+  vi.spyOn(app.userStorage, "updateUserSettings")
+    .mockImplementationOnce(saveSettings)
+    .mockImplementationOnce(() => Effect.fail(new Error("offline")));
+  await expect(app.sync([app.highlight, app.orphan])).rejects.toThrow(
+    "offline",
+  );
+  await app.editNote();
+
+  await app.sync([app.highlight, app.orphan]);
+
+  expect(await app.readNotes()).toEqual([
+    expect.stringContaining("Edited in Memex"),
   ]);
 }, 60_000);
 
