@@ -7,6 +7,7 @@ import {
   readChatThreads,
   signIn,
   test,
+  waitUntilDefaultModelIsReady,
 } from "../../fixtures.ts";
 import { saveCapturedPage } from "../../fixtures-captured-pages.ts";
 import { holdReferenceContexts } from "../../fixtures-routes.ts";
@@ -32,6 +33,7 @@ describe("leave a chat while Memex prepares the message", () => {
       await expect(settings.noLinkedAccountsMessage).toBeVisible();
       await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
       await expect(settings.addProviderDialog).toBeHidden();
+      await waitUntilDefaultModelIsReady();
       await ask.goto();
       await ask.addReference(page.title);
       await expect(ask.referenceChip(page.title)).toBeVisible();
@@ -41,7 +43,8 @@ describe("leave a chat while Memex prepares the message", () => {
       await expect(ask.sentMessage(QUESTION)).toBeVisible();
       await expect.poll(preparation.handled).toBe(1);
       expect(await readAiRuns(account)).toEqual([]);
-      await ask.newChatButton.click();
+      await ask.openHistory();
+      await ask.historyNewChatButton.click();
       await expect(ask.messageArticles).toHaveCount(0);
       expect(await ask.openChatSessionId()).toBeNull();
       preparation.release();
@@ -75,6 +78,9 @@ describe("leave a chat while Memex prepares the message", () => {
         run!.id,
       ]);
 
+      // The history reads its chats only when it opens, so it opens again.
+      await ask.messageField.click();
+      await expect(ask.historyNewChatButton).toBeHidden();
       await ask.openHistory();
       await ask.openHistoryThread(thread!.title);
       await expect(ask.sentMessage(QUESTION)).toBeVisible();
