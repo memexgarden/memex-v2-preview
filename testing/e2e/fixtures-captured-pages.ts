@@ -13,18 +13,19 @@ interface CapturedPage {
 }
 
 /**
- * Saves the two real public pages of
- * `testing/e2e/captures/web-pages-two-domains.json` for the account: the
- * Wikipedia page first, then the MDN page.
+ * Saves the real public pages of
+ * `testing/e2e/captures/web-pages-two-domains.json` for the account, or only
+ * the page at `url`.
  *
  * The save brings the recorded page text, as a save from the browser does. The
  * backend then keeps that copy and calls no external page service, which
  * `savePage` needs a provider key for. The text is a short extract, so it is no
  * base for a scenario about the page content.
  */
-export async function saveCapturedPagesFromTwoDomains(
+async function saveCapturedPages(
   account: TestAccount,
-): Promise<[wikipedia: CapturedPage, mdn: CapturedPage]> {
+  url?: string,
+): Promise<CapturedPage[]> {
   const capture = JSON.parse(
     readFileSync(
       new URL("./captures/web-pages-two-domains.json", import.meta.url),
@@ -33,19 +34,38 @@ export async function saveCapturedPagesFromTwoDomains(
   ) as { pages: { url: string; title: string; html: string }[] };
   const headers = await userHeaders(account);
   const saved: CapturedPage[] = [];
-  for (const { url, title, html } of capture.pages) {
+  for (const page of capture.pages) {
+    if (url && page.url !== url) continue;
     const { entity } = await requireOk<{ entity: { id: string } }>(
       "/api/v1/functions/save-content-by-url",
       {
         method: "POST",
         headers,
-        body: JSON.stringify({ url, title, html }),
+        body: JSON.stringify(page),
         operation: "Prerequisite page save",
       },
     );
-    saved.push({ id: entity.id, url, title });
+    saved.push({ id: entity.id, url: page.url, title: page.title });
   }
-  return saved as [CapturedPage, CapturedPage];
+  return saved;
+}
+
+/** Saves both recorded pages: the Wikipedia page first, then the MDN page. */
+export async function saveCapturedPagesFromTwoDomains(
+  account: TestAccount,
+): Promise<[wikipedia: CapturedPage, mdn: CapturedPage]> {
+  const [wikipedia, mdn] = await saveCapturedPages(account);
+  return [wikipedia!, mdn!];
+}
+
+/** Saves one of the recorded pages, so that two accounts have different pages. */
+export async function saveCapturedPage(
+  account: TestAccount,
+  url: string,
+): Promise<CapturedPage> {
+  const [page] = await saveCapturedPages(account, url);
+  if (!page) throw new Error(`No recorded page has the address ${url}.`);
+  return page;
 }
 
 /**

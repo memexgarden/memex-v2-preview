@@ -67,6 +67,38 @@ export class OptionsScriptGlobalUILogic extends BaseGlobalUILogic<
     };
   }
 
+  /** The page of an open tab has its own load, so only the app pages do this. */
+  protected getStateWithoutAccountContent(): Partial<ExtGlobalUIState> {
+    // An open document that nobody has saved belongs to the tab, not to an
+    // account. The next account can still save it. During its save it already
+    // shows as saved.
+    const { currentContentEntity } = this.state;
+    const open = resolveCurrentContentEntity(this.state);
+    const kept =
+      currentContentEntity &&
+      open &&
+      (open.unsaved || this.runningPdfSaves.has(currentContentEntity))
+        ? {
+            currentContentEntity,
+            contentEntities: { [currentContentEntity]: open },
+          }
+        : { currentContentEntity: undefined, contentEntities: {} };
+    return {
+      ...kept,
+      referencesByContentEntityId: {},
+      notesLoadStateByContentEntityId: {},
+      publicTokenByContentEntityId: {},
+      contentProcessingByEntityId: {},
+      savingContentEntityIds: {},
+      optimisticSavedContentEntityIds: new Set(),
+      visitedSharedLinks: [],
+      pendingDeleteContentEntityId: undefined,
+      showDeletePageConfirmation: false,
+      deletePageState: "pristine",
+      twitterClaimDashboardNotice: null,
+    };
+  }
+
   private currentPdfUnsavedReferenceProvider: PdfUnsavedReferenceProvider;
   private readonly runningPdfSaves = new Map<string, Promise<void>>();
 
