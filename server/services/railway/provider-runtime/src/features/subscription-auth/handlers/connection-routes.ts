@@ -121,13 +121,11 @@ export function handleConnectionRequest(
           new Error(`${provider} does not support subscription login`),
         );
       }
-      const ceremony = yield* attempt(() =>
-        deps.subscriptionAuth.start({
-          userId: auth.userId,
-          provider,
-          displayName: body.label?.trim() || `${provider} subscription`,
-        }),
-      );
+      const ceremony = yield* deps.subscriptionAuth.start({
+        userId: auth.userId,
+        provider,
+        displayName: body.label?.trim() || `${provider} subscription`,
+      });
       writeJson(response, 202, { ceremony }, corsHeaders());
       return true;
     }

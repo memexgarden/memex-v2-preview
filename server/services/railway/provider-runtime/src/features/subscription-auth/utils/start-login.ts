@@ -1,9 +1,7 @@
 import { Effect } from "effect";
 import type { EncryptedValue } from "../../core/utils/encryption";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { assertLoginCanStart } from "./login-capacity";
 import type { SubscriptionAuthCeremony } from "./subscription-auth-coordinator";
-import { attempt } from "../../core/utils/attempt";
 
 interface StartableLogin<Identity> {
   id: string;
@@ -18,8 +16,8 @@ export interface LoginCeremonyDependencies<Provider> {
     userId: string;
     provider: Provider;
     displayName: string;
-    onCredentials: (credential: string) => Promise<void>;
-  }) => Promise<SubscriptionAuthCeremony>;
+    onCredentials: (credential: string) => Effect.Effect<void, unknown>;
+  }) => Effect.Effect<SubscriptionAuthCeremony, unknown>;
   cancel: (userId: string, ceremonyId: string) => void;
   encrypt: (credential: string) => EncryptedValue;
 }
@@ -62,21 +60,20 @@ export function startLogin<
       updatedAt: "",
       expiresAt: "",
     };
-    const ceremony = yield* attempt(() =>
-      deps.start({
+    const ceremony = yield* deps
+      .start({
         userId: login.id,
         provider,
         displayName,
-        onCredentials: (credential) =>
-          runRuntimeEffect(acceptCredential(credential)),
-      }),
-    ).pipe(
-      Effect.tapError(() =>
-        Effect.sync(() => {
-          login.ceremony = undefined;
-        }),
-      ),
-    );
+        onCredentials: acceptCredential,
+      })
+      .pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            login.ceremony = undefined;
+          }),
+        ),
+      );
     if (!logins.has(login.id)) {
       // The cancel or the expiry could not stop a process without an id.
       deps.cancel(login.id, ceremony.id);
