@@ -64,7 +64,10 @@ export async function resolveAnnotationSourceContext(params: {
     },
   });
 
-  const sourceRow = sourceRows?.find((row) => row.id === sourceIds[0]);
+  // A selector is a passage of the note itself or of its page, not a source.
+  const sourceRow = sourceIds
+    .map((id) => sourceRows.find((row) => row.id === id))
+    .find((row) => row && row.type !== "selector");
   if (!sourceRow) {
     return null;
   }
