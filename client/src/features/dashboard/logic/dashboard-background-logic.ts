@@ -5,7 +5,11 @@ import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
 } from "@/features/core/live/background-worker/common";
-import type { DashboardStateCachePatch } from "../utils/state-cache";
+import {
+  getDashboardStateCacheForAccount,
+  mergeDashboardStateCachePatch,
+  type DashboardStateCachePatch,
+} from "../utils/state-cache";
 import type { SearchBackgroundContentInput } from "@/features/search/logic/types";
 import type { DashboardStorage } from "../storage/dashboard-storage";
 import type {
@@ -30,6 +34,7 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
     BackgroundModuleRemoteInterface<DashboardBackgroundEvent>
 > {
   private readonly bootSearchWrites = Semaphore.makeUnsafe(1);
+  private readonly stateCacheWrites = Semaphore.makeUnsafe(1);
 
   constructor(deps: DashboardBackgroundDeps) {
     super({ deps, initialState: {} });
@@ -46,15 +51,25 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
 
   protected async onInitialize(): Promise<void> {}
 
+  /**
+   * Saves the patch for the account of this device. The search of another
+   * account does not stay in the stored cache.
+   */
   persistStateCachePatch(patch: DashboardStateCachePatch): Promise<void> {
     const { dashboardStorage, services } = this.deps;
-    return runBoundaryEffect(
-      call(() => services.auth.getCurrentUser()).pipe(
-        Effect.flatMap((user) =>
-          dashboardStorage.writeStateCachePatch(patch, user?.uid),
+    const save = Effect.gen(function* () {
+      const user = yield* call(() => services.auth.getCurrentUser());
+      const userId = user?.uid;
+      yield* dashboardStorage.updateStateCache((stored) => ({
+        ...mergeDashboardStateCachePatch(
+          getDashboardStateCacheForAccount(stored, userId),
+          patch,
         ),
-      ),
-    );
+        ...(userId && { userId }),
+      }));
+    });
+    // The account read must not change the order of the patches.
+    return runBoundaryEffect(this.stateCacheWrites.withPermit(save));
   }
 
   persistBootSearchParams(

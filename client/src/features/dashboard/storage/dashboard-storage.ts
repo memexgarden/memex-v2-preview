@@ -3,12 +3,10 @@ import type { BrowserStorageArea } from "@/features/local-storage/storage/types"
 import {
   DASHBOARD_BOOT_SEARCH_STORAGE_KEY,
   DASHBOARD_STATE_CACHE_STORAGE_KEY,
-  getDashboardStateCacheForAccount,
-  mergeDashboardStateCachePatch,
   parseDashboardBootSearchRecord,
   parseDashboardStateCache,
   type DashboardBootSearchRecord,
-  type DashboardStateCachePatch,
+  type DashboardStateCacheV1,
 } from "../utils/state-cache";
 
 export class DashboardStorage {
@@ -46,10 +44,9 @@ export class DashboardStorage {
       : this.setItem(DASHBOARD_BOOT_SEARCH_STORAGE_KEY, record);
   }
 
-  /** Merges the patch into the stored cache. The patches run in the order of the calls. */
-  writeStateCachePatch(
-    patch: DashboardStateCachePatch,
-    userId: string | undefined,
+  /** Reads, changes and writes the stored cache as one step, in the order of the calls. */
+  updateStateCache(
+    change: (stored: DashboardStateCacheV1) => DashboardStateCacheV1,
   ): Effect.Effect<void, unknown> {
     const { storageArea } = this.deps;
     let writes = DashboardStorage.stateCacheWrites.get(storageArea);
@@ -66,16 +63,9 @@ export class DashboardStorage {
           try: () =>
             this.setItem(
               DASHBOARD_STATE_CACHE_STORAGE_KEY,
-              parseDashboardStateCache({
-                ...mergeDashboardStateCachePatch(
-                  getDashboardStateCacheForAccount(
-                    parseDashboardStateCache(stored),
-                    userId,
-                  ),
-                  patch,
-                ),
-                ...(userId && { userId }),
-              }),
+              parseDashboardStateCache(
+                change(parseDashboardStateCache(stored)),
+              ),
             ),
           catch: (error) => error,
         }),
