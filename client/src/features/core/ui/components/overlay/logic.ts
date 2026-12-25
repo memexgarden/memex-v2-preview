@@ -67,6 +67,7 @@ interface OpenChangeDetails {
   cancel: () => void;
 }
 
+const TOAST_VIEWPORT = '[data-slot="toast-viewport"]';
 const openOverlays: OverlayLogic[] = [];
 const dismissedEvents = new WeakSet<Event>();
 
@@ -447,6 +448,8 @@ export class OverlayLogic extends Logic<
         role !== "dialog" &&
         role !== "alertdialog";
       return (
+        // Messages lie above every overlay, so a press on one is not outside.
+        element.closest?.(TOAST_VIEWPORT) ||
         this.popupElement?.contains(element) ||
         this.currentInputs.targetRef?.contains(element) ||
         (overlayId &&
