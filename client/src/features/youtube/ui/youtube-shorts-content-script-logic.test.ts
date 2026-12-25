@@ -466,7 +466,7 @@ describe("YouTube Shorts content script", () => {
     page.failSavesWith(
       Object.assign(
         new Error(
-          "[CloudFunctionsService] save-content-entity failed (500 Internal Server Error): Internal server error",
+          "Memex could not complete the request (500 Internal Server Error): Internal server error",
         ),
         { errorCode: SAVE_INSUFFICIENT_CREDITS_ERROR_CODE },
       ),
@@ -488,7 +488,7 @@ describe("YouTube Shorts content script", () => {
     renderCapturedShortsDom();
     const page = await setupShortsPage(LIKE_AND_BOOKMARK_ON);
     const message =
-      "[CloudFunctionsService] save-content-entity could not reach Memex. Check your internet connection and try again.";
+      "Could not reach Memex. Check your internet connection and try again.";
     page.failSavesWith(new Error(message));
 
     click("shorts-bookmark-btn");
