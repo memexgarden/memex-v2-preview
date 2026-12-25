@@ -3,9 +3,7 @@ import { MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH } from "@/features/in-page-ui/ui/phon
 import type { BrowserDeviceInfo } from "@/features/ui-environment/types";
 
 /** The layout of the reader on this device. */
-export function getViewerViewState(
-  deviceInfo: BrowserDeviceInfo | null | undefined,
-) {
+export function getViewerViewState(deviceInfo: BrowserDeviceInfo | undefined) {
   const viewportWidth =
     deviceInfo?.viewportWidth ??
     (typeof window === "undefined" ? 1024 : window.innerWidth);
