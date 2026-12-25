@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { DashboardBootLogic } from "./dashboard-boot-logic";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
 import { STORED_IMPORT, setupKindleImportApp } from "./test-kindle-import-app";
@@ -31,11 +33,10 @@ async function setup() {
 
 type App = Awaited<ReturnType<typeof setup>>;
 
-async function importFromOverlay({
-  storedImport,
-  uiContext,
-  uiCapabilities,
-}: App) {
+async function importFromOverlay(
+  { storedImport, uiContext, uiCapabilities }: App,
+  parsed = storedImport.parsed,
+) {
   const logic = new DashboardKindleClippingsImportOverlayLogic({
     initialInputs: {
       sourceText: "clippings",
@@ -45,7 +46,7 @@ async function importFromOverlay({
       onClose: () => {},
       tool: await uiCapabilities.kindleClippingsTool.load(),
       landingState: {
-        parsed: storedImport.parsed,
+        parsed,
         canExport: true,
         books: [],
       },
@@ -134,3 +135,41 @@ it.each(imports)(
   },
   30_000,
 );
+
+/**
+ * Real titles, the longest first: the recorded Open Library answer to
+ * `search.json?q=Have Space Suit Will Travel`. Its rules and source are in
+ * server/src/features/books/services/testing/TESTING_STRATEGY.md.
+ */
+const SKIPPED_TITLES = (
+  JSON.parse(
+    readFileSync(
+      "../server/src/features/books/services/testing/fixtures/openlibrary-query-have-space-suit-will-travel.json",
+      "utf8",
+    ),
+  ) as { docs: { title: string }[] }
+).docs
+  .map(({ title }) => title)
+  .toSorted((a, b) => b.length - a.length);
+
+it("counts all books that an import skipped and names the first ones", async () => {
+  const app = await setup();
+  const shown = await openErrorBox(app.globalLogic.events);
+  const { parsed } = app.storedImport;
+
+  await importFromOverlay(app, {
+    ...parsed,
+    books: SKIPPED_TITLES.map((title) => ({ clientBookKey: title, title })),
+    highlights: SKIPPED_TITLES.map((title) => ({
+      ...parsed.highlights[0]!,
+      id: title,
+      bookKey: title,
+      title,
+    })),
+  });
+
+  // The error box cuts a longer message, so this is all that a person reads.
+  expect(shown()).toEqual([
+    "8 Kindle books were skipped because no ISBN was found: Have Space Suit Will Travel & Waldo and…, The Magazine of Fantasy and Science Fic…, Have Space Suit _ Will Travel Digital G… and 5 more. Contact support for help.",
+  ]);
+}, 30_000);

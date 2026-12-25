@@ -8,7 +8,6 @@ import {
   updatePrimaryYoutubeVideoEntry,
 } from "@app/common/features/core/utils/social-media/youtube-media";
 import { normalizeLocalizedTranscriptMap } from "@app/common/features/core/utils/content/localized-metadata";
-import { readEffect } from "../../core/utils/read-effect";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   buildYoutubeNoSpeechTranscriptSegments,
@@ -43,38 +42,35 @@ export function readYoutubeCaptions(
     let transcriptError: unknown = null;
     let hasNoCaptions = false;
     const fetchedTranscript = shouldFetchTranscript
-      ? yield* readEffect(() =>
-          deps.services.youtubeTranscripts.fetchTranscript(
-            params.youtubeId,
-            normalizedLanguage,
-          ),
-        ).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              // The video has no captions: an expected state, which the
-              // user can resolve by generating a transcript from the audio.
-              if (deps.isMissingCaptionError(error)) {
-                hasNoCaptions = true;
+      ? yield* deps.services.youtubeTranscripts
+          .fetchTranscript(params.youtubeId, normalizedLanguage)
+          .pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                // The video has no captions: an expected state, which the
+                // user can resolve by generating a transcript from the audio.
+                if (deps.isMissingCaptionError(error)) {
+                  hasNoCaptions = true;
+                  return [];
+                }
+                deps.services.logger.error("Error fetching transcript", {
+                  error,
+                });
+                transcriptError = error;
+                reportYoutubeEnrichmentIssue({
+                  backendSentry: deps.services.backendSentry,
+                  error,
+                  stage: "fetch-transcript",
+                  youtubeId: params.youtubeId,
+                  userId: params.userId,
+                  extras: {
+                    language: normalizedLanguage,
+                  },
+                });
                 return [];
-              }
-              deps.services.logger.error("Error fetching transcript", {
-                error,
-              });
-              transcriptError = error;
-              reportYoutubeEnrichmentIssue({
-                backendSentry: deps.services.backendSentry,
-                error,
-                stage: "fetch-transcript",
-                youtubeId: params.youtubeId,
-                userId: params.userId,
-                extras: {
-                  language: normalizedLanguage,
-                },
-              });
-              return [];
-            }),
-          ),
-        )
+              }),
+            ),
+          )
       : [];
 
     const normalizedTranscript = toStoredTranscriptSegments(fetchedTranscript);

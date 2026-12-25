@@ -206,8 +206,8 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async stopProviderRuntimeChat(executionId: string): Promise<void> {
-    this.plugins.chatStart.stop(executionId);
+  async stopProviderRuntimeChat(executionId: string): Promise<boolean> {
+    return this.plugins.chatStart.stop(executionId);
   }
 
   private prepareReferences(

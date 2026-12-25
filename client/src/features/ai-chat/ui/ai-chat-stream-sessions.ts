@@ -1,6 +1,5 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
 import {
   getAgentChatState,
   type AgentChatState,
@@ -20,6 +19,11 @@ import { syncAgentActivityClock } from "./ai-chat-agent-activity";
 export type AIChatStreamSessionContext = Pick<
   AIChatOperationContext,
   "fields" | "getState" | "setState"
+>;
+
+type AIChatStopContext = Pick<
+  AIChatOperationContext,
+  "deps" | "fields" | "getSignal" | "getState" | "setState"
 >;
 
 export const USER_STOPPED_RESPONSE_MESSAGE = "Response stopped";
@@ -66,6 +70,7 @@ export function createStreamSession(
     isConversationRestart: params.isConversationRestart,
   });
   ctx.fields.activeStreamSession = session;
+  dismissStopError(ctx);
   return session;
 }
 
@@ -142,51 +147,114 @@ export function closeProviderIteratorForSession(
   });
 }
 
-/** The cancellation has no page signal: it finishes also after the page closes. */
-function runCancellation(
-  ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
-  cancel: () => Promise<void>,
-): Effect.Effect<void> {
+/**
+ * Gives none when the background or the server did not accept the request. It
+ * has no page signal: it finishes also after the page closes.
+ */
+function requestStop<A>(
+  ctx: Pick<AIChatOperationContext, "deps">,
+  request: () => Promise<A>,
+): Effect.Effect<Option.Option<A>> {
   return Effect.tryPromise({
-    try: cancel,
+    try: request,
     catch: (error) => error,
   }).pipe(
+    Effect.asSome,
     Effect.catch((error) =>
       Effect.sync(() => {
         reportChatError(ctx, error, {
           context: "AI chat execution cancellation failed",
           errorClass: "red",
         });
-        if (ctx.getSignal().aborted) return;
-        const message = error instanceof Error ? error.message : String(error);
-        emitErrorToContentScript({
-          logger: ctx.deps.services.logger,
-          events: ctx.getInputs().events,
-          message: `Failed to stop AI chat response: ${message}`,
-        });
+        return Option.none();
       }),
     ),
   );
 }
 
+/** Gives false when the server did not accept the cancellation. */
 const cancelExecutionDirect = (
-  ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
+  ctx: Pick<AIChatOperationContext, "deps">,
   executionId: string,
 ) =>
-  runCancellation(ctx, () =>
-    ctx.deps.bgModules.aiExecutions.cancelExecution(executionId),
+  Effect.map(
+    requestStop(ctx, () =>
+      ctx.deps.bgModules.aiExecutions.cancelExecution(executionId),
+    ),
+    Option.isSome,
+  );
+
+/** Gives true when the background had not started the run, and now does not. */
+const preventStart = (
+  ctx: Pick<AIChatOperationContext, "deps">,
+  executionId: string,
+) =>
+  requestStop(ctx, () =>
+    ctx.deps.bgModules.aiChat.stopProviderRuntimeChat(executionId),
   );
 
 export function cancelExecutionForSession(
-  ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
+  ctx: Pick<AIChatOperationContext, "deps">,
   session: ActiveChatStreamSession,
   executionId: string,
 ): Effect.Effect<void> {
   return Effect.suspend(() => {
     if (session.cancelledExecutionId === executionId) return Effect.void;
     session.cancelledExecutionId = executionId;
-    return cancelExecutionDirect(ctx, executionId);
+    return Effect.asVoid(cancelExecutionDirect(ctx, executionId));
   });
+}
+
+export function dismissStopError(
+  ctx: Pick<AIChatOperationContext, "setState">,
+): void {
+  ctx.setState({ hasStopFailed: false });
+}
+
+/**
+ * Stops a message that the background has. A message that it still prepares
+ * does not start. For a started run the reply stays open until the server
+ * accepts the stop, so a failed stop leaves the reply and its Stop button.
+ */
+function stopSubmittedReply(
+  ctx: AIChatStopContext,
+  session: ActiveChatStreamSession,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    session.isStopRequested = true;
+    dismissStopError(ctx);
+    let isAccepted = false;
+    const { submittedExecutionId } = session;
+    if (submittedExecutionId && !session.providerExecutionId) {
+      const answer = yield* preventStart(ctx, submittedExecutionId);
+      if (Option.isNone(answer)) return showStopResult(ctx, session, false);
+      isAccepted = answer.value;
+    }
+    if (!isAccepted) {
+      const started = yield* Effect.tryPromise(
+        async () => session.startedChat,
+      ).pipe(
+        // The reply shows that its start failed.
+        Effect.orElseSucceed(() => null),
+      );
+      const executionId = started?.execution.id;
+      if (!executionId || session.cancelledExecutionId === executionId) return;
+      session.cancelledExecutionId = executionId;
+      isAccepted = yield* cancelExecutionDirect(ctx, executionId);
+      if (!isAccepted) session.cancelledExecutionId = undefined;
+    }
+    showStopResult(ctx, session, isAccepted);
+  });
+}
+
+function showStopResult(
+  ctx: AIChatStopContext,
+  session: ActiveChatStreamSession,
+  isAccepted: boolean,
+): void {
+  if (!isActiveStreamSession(ctx, session)) return;
+  if (isAccepted) endStoppedStream(ctx);
+  else ctx.setState({ hasStopFailed: true });
 }
 
 /**
@@ -231,15 +299,32 @@ export function detachActiveStream(
 }
 
 export function stopStream(
-  ctx: Pick<
-    AIChatOperationContext,
-    "deps" | "fields" | "getInputs" | "getSignal" | "getState" | "setState"
-  >,
+  ctx: AIChatStopContext,
   options?: { preservePartialResponse?: boolean },
 ): Promise<void> {
   const session = ctx.fields.activeStreamSession;
   const shouldPreservePartialResponse =
     options?.preservePartialResponse === true && ctx.getState().isStreaming;
+  if (shouldPreservePartialResponse && session?.startedChat) {
+    return runBoundaryEffect(stopSubmittedReply(ctx, session));
+  }
+  return runBoundaryEffect(endStream(ctx, shouldPreservePartialResponse));
+}
+
+/**
+ * The server has stopped the reply, so no run is left to cancel: keeps what
+ * came, and says so.
+ */
+export function endStoppedStream(ctx: AIChatStopContext): void {
+  endStream(ctx, true);
+}
+
+/** Ends the reply in the view. Returns the cancellation of its run. */
+function endStream(
+  ctx: AIChatStopContext,
+  shouldPreservePartialResponse: boolean,
+): Effect.Effect<void> {
+  const session = ctx.fields.activeStreamSession;
 
   if (session == null && ctx.fields.stoppingStreamSession != null) {
     if (!shouldPreservePartialResponse) {
@@ -252,7 +337,7 @@ export function stopStream(
         streamingStage: null,
       });
     }
-    return Promise.resolve();
+    return Effect.void;
   }
 
   const activeRunId = ctx.getState().isStreaming
@@ -322,18 +407,12 @@ export function stopStream(
     closeProviderIteratorForSession(ctx, session);
   }
 
-  if (!activeProviderExecutionId) {
-    const submittedExecutionId = session?.submittedExecutionId;
-    if (!submittedExecutionId) return Promise.resolve();
-    return runBoundaryEffect(
-      runCancellation(ctx, () =>
-        ctx.deps.bgModules.aiChat.stopProviderRuntimeChat(submittedExecutionId),
-      ),
-    );
-  }
-  return runBoundaryEffect(
-    session
+  if (activeProviderExecutionId) {
+    return session
       ? cancelExecutionForSession(ctx, session, activeProviderExecutionId)
-      : cancelExecutionDirect(ctx, activeProviderExecutionId),
-  );
+      : Effect.asVoid(cancelExecutionDirect(ctx, activeProviderExecutionId));
+  }
+  return session?.submittedExecutionId
+    ? Effect.asVoid(preventStart(ctx, session.submittedExecutionId))
+    : Effect.void;
 }

@@ -87,3 +87,37 @@ it("starts nothing when the background closes during the preparation", async () 
   expect(requests).toEqual([]);
   expect(failures).toEqual([]);
 });
+
+it("prevents a start during the preparation, and says when it is too late", async () => {
+  const requests: AiExecutionStartRequest[] = [];
+  const answer = Promise.withResolvers<void>();
+  const starts = new ProviderRuntimeChatStartPlugin({
+    requireAccount: () => Effect.void,
+    startExecution: async (request) => {
+      requests.push(request);
+      await answer.promise;
+      return buildExecution(request, request.executionId);
+    },
+    onFailure: () => {},
+  });
+
+  const prepared = Promise.withResolvers<void>();
+  const prevented = Effect.runPromise(
+    starts.start({
+      ...message,
+      prepareReferences: Effect.promise(() => prepared.promise).pipe(
+        Effect.andThen(message.prepareReferences),
+      ),
+    }),
+  );
+  expect(starts.stop("execution")).toBe(true);
+  prepared.resolve();
+  expect(await prevented).toBeNull();
+  expect(requests).toEqual([]);
+
+  const started = Effect.runPromise(starts.start(message));
+  await expect.poll(() => requests).toHaveLength(1);
+  expect(starts.stop("execution")).toBe(false);
+  answer.resolve();
+  expect((await started)?.execution.id).toBe("execution");
+});

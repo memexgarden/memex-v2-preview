@@ -24,7 +24,6 @@ import type {
   RevenueCatCustomerState,
   RevenueCatServiceInterface,
 } from "../../entitlements/services/types";
-import type { ScraperServiceInterface } from "../../scrapers/types";
 import type {
   BookMetadataPatch,
   BooksServiceInterface,
@@ -101,7 +100,6 @@ export type TestBackendServiceOverrides = {
   instagram?: TestInstagramServiceOptions;
   tiktok?: TestTiktokServiceOptions;
   reddit?: TestRedditServiceOptions;
-  scrapers?: TestScraperServiceOptions;
   airtable?: TestAirtableServiceOptions;
   featurebase?: TestFeaturebaseServiceOptions;
   assemblyAI?: TestAssemblyAIServiceOptions;
@@ -147,11 +145,6 @@ export class TestBooksService implements BooksServiceInterface {
 export type TestRevenueCatServiceOptions = {
   customerStateByUserId?: Record<string, RevenueCatCustomerState>;
   getCustomerState?: (appUserId: string) => Promise<RevenueCatCustomerState>;
-};
-
-export type TestScraperServiceOptions = {
-  jsonByUrl?: Record<string, unknown>;
-  fetchJSON?: <T>(urlToScrape: string) => Promise<T>;
 };
 
 export type TestAirtableServiceOptions = {
@@ -206,32 +199,6 @@ function buildDefaultRevenueCatCustomerState(
     hasActiveMobileEntitlement: false,
     activeMobileProductIds: [],
   };
-}
-
-export class TestScraperService implements ScraperServiceInterface {
-  private jsonByUrl = new Map<string, unknown>();
-
-  constructor(private options: TestScraperServiceOptions = {}) {
-    for (const [url, value] of Object.entries(options.jsonByUrl ?? {})) {
-      this.jsonByUrl.set(url, value);
-    }
-  }
-
-  setJSON(params: { url: string; payload: unknown }) {
-    this.jsonByUrl.set(params.url, params.payload);
-  }
-
-  async fetchJSON<T>(urlToScrape: string): Promise<T> {
-    if (this.options.fetchJSON) {
-      return this.options.fetchJSON<T>(urlToScrape);
-    }
-
-    if (!this.jsonByUrl.has(urlToScrape)) {
-      throw new Error(`No test scraper payload configured for ${urlToScrape}`);
-    }
-
-    return this.jsonByUrl.get(urlToScrape) as T;
-  }
 }
 
 export class TestAirtableService implements AirtableServiceInterface {
@@ -338,7 +305,6 @@ export function createRemainingTestServices(
   overrides: TestBackendServiceOverrides = {},
 ) {
   return {
-    scrapers: new TestScraperService(overrides.scrapers),
     airtable: new TestAirtableService(overrides.airtable),
     featurebase: new TestFeaturebaseService(overrides.featurebase),
     assemblyAI: new TestAssemblyAIService(overrides.assemblyAI),
@@ -417,7 +383,6 @@ export function createTestBackendServices(options?: {
     reddit: highPriorityServices.reddit,
     stripe: highPriorityServices.stripe,
     revenueCat: highPriorityServices.revenueCat,
-    scrapers: remainingServices.scrapers,
     airtable: remainingServices.airtable,
     featurebase: remainingServices.featurebase,
     assemblyAI: remainingServices.assemblyAI,

@@ -163,5 +163,5 @@ export type AgentChatBackgroundRemoteInterface = Pick<
     input: ProviderRuntimeChatStart,
     options?: RpcCallOptions,
   ): Promise<ProviderRuntimeChatStarted | null>;
-  stopProviderRuntimeChat(executionId: string): Promise<void>;
+  stopProviderRuntimeChat(executionId: string): Promise<boolean>;
 };

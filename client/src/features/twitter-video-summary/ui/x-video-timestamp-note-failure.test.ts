@@ -18,7 +18,8 @@ import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
-import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { installFakeChromeRuntime } from "@/features/web-extension-rpc/utils/test-fixtures/chrome-ports";
+import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
 import {
   createRpcClient,
   createRpcServer,
@@ -53,8 +54,12 @@ function storeSession() {
   window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
 }
 
-/** The real page background, Storage and auth client behind the RPC. The auth server fails. */
+/** The real page background, Storage and auth client behind the browser ports. The auth server fails. */
 function connectPageInteractions() {
+  let isExtensionLost = false;
+  const failWhenLost = () => {
+    if (isExtensionLost) throw new Error("Extension context invalidated.");
+  };
   const fetch = async (input: RequestInfo | URL) =>
     new Request(input).url.includes("/auth/")
       ? Response.json({ message: SERVER_ERROR }, { status: 500 })
@@ -86,12 +91,19 @@ function connectPageInteractions() {
     }),
   );
   const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: API_URL });
-  const transport = new DirectRpcTransport();
+  const { getManifest } = webExtAPIs.runtime;
+  webExtAPIs.runtime.getManifest = () => {
+    failWhenLost();
+    return getManifest();
+  };
+  installFakeChromeRuntime({ onBeforeConnect: failWhenLost });
+  const server = new WebExtensionRpcTransport({});
+  const client = new WebExtensionRpcTransport({});
   const rpc = {
     contentScriptRpcClient:
-      createRpcClient<ContentScriptRemoteInterface>(transport),
+      createRpcClient<ContentScriptRemoteInterface>(server),
     optionsScriptRpcClient:
-      createRpcClient<OptionsScriptRemoteInterface>(transport),
+      createRpcClient<OptionsScriptRemoteInterface>(server),
   };
   const services = setupBackgroundTestServices({
     webExtAPIs,
@@ -111,24 +123,40 @@ function connectPageInteractions() {
     }),
     ...rpc,
   });
-  const unregister = createRpcServer(transport, {
+  const unregister = createRpcServer(server, {
     pageInteractions: background,
   });
   onTestFinished(async () => {
     unregister();
     await background.cleanup();
-    transport.destroy();
+    client.destroy();
+    server.destroy();
+    vi.unstubAllGlobals();
   });
-  return createRpcClient<{
-    pageInteractions: PageInteractionsBackgroundRemoteInterface;
-  }>(transport).pageInteractions;
+  return {
+    pageInteractions: createRpcClient<{
+      pageInteractions: PageInteractionsBackgroundRemoteInterface;
+    }>(client).pageInteractions,
+    webExtension: services.webExtension,
+    loseExtension: () => {
+      isExtensionLost = true;
+    },
+  };
 }
 
-async function addTimestampNote() {
+async function runVideoAction({
+  action,
+  isExtensionLost = false,
+}: {
+  action: "ask" | "timestamp";
+  /** The extension was updated or removed while the tab stayed open. */
+  isExtensionLost?: boolean;
+}) {
   const { deps, events, emitted, reported } = createTestDeps();
-  Object.assign(deps.bgModules, {
-    pageInteractions: connectPageInteractions(),
-  });
+  const { pageInteractions, webExtension, loseExtension } =
+    connectPageInteractions();
+  Object.assign(deps.bgModules, { pageInteractions });
+  Object.assign(deps.services, { webExtension });
   await setupLogicTest({}, () => {
     const logic = new XVideoSummaryContentScriptLogic(deps);
     logic.attachEvents(events, {
@@ -142,9 +170,10 @@ async function addTimestampNote() {
   post(11);
   await vi.waitFor(() => expect(buttons()).toHaveLength(1));
 
+  if (isExtensionLost) loseExtension();
   events.emit({
     type: "videoActionRequested",
-    action: "timestamp",
+    action,
     targetElement: buttons()[0],
     startTime: 0,
   } as unknown as ExtUIEvent);
@@ -157,12 +186,12 @@ async function addTimestampNote() {
 it("reports a video timestamp note that a server failure stops", async () => {
   storeSession();
 
-  const { shown, reported } = await addTimestampNote();
+  const { shown, reported } = await runVideoAction({ action: "timestamp" });
 
   expect(shown).toEqual({
     type: "showError",
     errorCategory: "red",
-    message: `Failed to add video timestamp: ${SERVER_ERROR}`,
+    message: "Could not add the video timestamp. Try again.",
   });
   expect(reported).toEqual([
     {
@@ -177,13 +206,46 @@ it("reports a video timestamp note that a server failure stops", async () => {
 });
 
 it("asks for a sign-in and reports nothing when the session has ended", async () => {
-  const { shown, reported } = await addTimestampNote();
+  const { shown, reported } = await runVideoAction({ action: "timestamp" });
 
   expect(shown).toEqual({
     type: "showError",
     errorCategory: "red",
-    message:
-      "Failed to add video timestamp: You need to be logged in to add notes",
+    message: "Sign in to Memex, then add the timestamp.",
   });
   expect(reported).toEqual([]);
 });
+
+it.each([
+  { action: "ask", context: "resolve-tweet-entity" },
+  { action: "timestamp", context: "add-timestamp-note" },
+] as const)(
+  "asks for a reload when $action fails in a tab without its extension",
+  async ({ action, context }) => {
+    storeSession();
+
+    const { shown, reported } = await runVideoAction({
+      action,
+      isExtensionLost: true,
+    });
+
+    expect(shown).toEqual({
+      type: "showError",
+      errorCategory: "red",
+      message: "Memex was updated or removed. Reload the page and try again.",
+    });
+    expect(reported).toEqual([
+      {
+        type: "captureError",
+        error: expect.objectContaining({
+          message:
+            "Failed to connect to RPC target: Extension context invalidated.",
+        }),
+        options: {
+          context: `twitter-video-summary:${context}`,
+          errorClass: "red",
+        },
+      },
+    ]);
+  },
+);

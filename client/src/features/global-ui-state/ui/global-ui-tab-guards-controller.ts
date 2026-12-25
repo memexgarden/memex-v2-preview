@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import { INVALIDATED_EXTENSION_MESSAGE } from "@/features/web-extension-api/utils/invalidated-extension-message";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 type GlobalUITabGuardsControllerDeps = Pick<
@@ -104,7 +105,7 @@ export class GlobalUITabGuardsController {
       this.deps.emitSharedEvent({
         type: "showError",
         errorCategory: "yellow",
-        message: "Extension context invalidated. Please reload the page.",
+        message: INVALIDATED_EXTENSION_MESSAGE,
       });
       return false;
     }

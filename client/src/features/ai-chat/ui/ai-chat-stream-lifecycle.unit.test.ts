@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
+import { AIChatComposerLogic } from "./ai-chat-composer-logic";
 import {
   STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
   steveJobsDConferenceLocalhostAssistantContent,
@@ -58,6 +60,21 @@ const pushCompleted = (
       text,
     }),
   );
+
+/** The Stop button of the composer that the chat shows during a reply. */
+function openStopButton(
+  logic: Awaited<ReturnType<typeof setupChatTest>>["logic"],
+): AIChatComposerLogic {
+  const composer = new AIChatComposerLogic({
+    initialInputs: {
+      composer: {
+        onStop: () => logic.stopStream({ preservePartialResponse: true }),
+      },
+    },
+  } as unknown as ConstructorParameters<typeof AIChatComposerLogic>[0]);
+  onTestFinished(() => composer.cleanup());
+  return composer;
+}
 
 describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
   it.each<{ label: string; streamShape: StreamResponseShape }>([
@@ -144,24 +161,29 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
       pendingStart.request.executionId,
     );
 
-    if (mode === "explicit-stop") {
-      await ctx.logic.stopStream({ preservePartialResponse: true });
-      await ctx.logic.stopStream({ preservePartialResponse: true });
-    } else {
-      await ctx.logic.cleanup();
-    }
+    const stops =
+      mode === "explicit-stop"
+        ? [
+            ctx.logic.stopStream({ preservePartialResponse: true }),
+            ctx.logic.stopStream({ preservePartialResponse: true }),
+          ]
+        : [ctx.logic.cleanup()];
     expect(ctx.cancelledExecutionIds).toEqual([]);
+    // The server can still start the reply, so nothing says that it stopped.
+    expect(ctx.logic.state.messages.some((m) => m.error)).toBe(false);
 
     pendingStart.resolve(
       buildExecution(pendingStart.request, pendingStart.actualExecutionId),
     );
+    await Promise.all(stops);
     await expect(sendPromise).resolves.toBeUndefined();
 
-    expect(ctx.streams.items).toHaveLength(0);
     expect(ctx.cancelledExecutionIds).toEqual(
       mode === "explicit-stop" ? [pendingStart.actualExecutionId] : [],
     );
-    if (mode === "explicit-stop") {
+    if (mode === "view-cleanup") {
+      expect(ctx.streams.items).toHaveLength(0);
+    } else {
       expect(ctx.logic.state.isStreaming).toBe(false);
       expect(
         ctx.logic.state.messages.some((m) => m.error === "Response stopped"),
@@ -260,7 +282,9 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     const sendPromise = ctx.sendSteveJobsPrompt(1);
     const preparation = await ctx.pendingPreparations.next();
 
+    // The stop does not wait for the preparation, which can take minutes.
     await ctx.logic.stopStream({ preservePartialResponse: true });
+    expect(ctx.logic.state.hasStopFailed).toBe(false);
     await ctx.logic.cleanup();
     preparation.resolve(ctx.defaultPreparationOutput);
     await expect(sendPromise).resolves.toBeUndefined();
@@ -355,51 +379,117 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     ]);
   });
 
-  it("captures cancelExecution and stream shutdown errors on explicit stopStream without unhandled rejections", async () => {
+  it("keeps the reply and its Stop button when the server refuses the stop", async () => {
     const cancelError = new Error("Provider cancel endpoint returned 503");
-    const shutdownError = new Error("Stream iterator shutdown failed");
+    let isServerDown = true;
     const ctx = await setupChatTest({
-      cancelExecutionError: cancelError,
-      streamReturnError: shutdownError,
+      cancelExecution: async () => {
+        if (isServerDown) throw cancelError;
+      },
     });
+    const shown = await openErrorBox(ctx.globalLogic.events);
+    const composer = openStopButton(ctx.logic);
 
     const sendPromise = ctx.sendSteveJobsPrompt(1);
-    const start = await ctx.pendingStarts.next();
     const stream = await ctx.streams.next();
     pushDelta(stream, 1, STEVE_JOBS_PARTIAL_BULLET);
     await ctx.waitForPartialMarkdown();
 
-    await expect(
-      ctx.logic.stopStream({ preservePartialResponse: true }),
-    ).resolves.toBeUndefined();
-    await expect(sendPromise).resolves.toBeUndefined();
-    await ctx.waitForCapturedErrors(2);
+    const stopping = composer.stop();
+    expect(composer.state.stopState).toBe("running");
+    await stopping;
+    expect(composer.state.stopState).toBe("success");
 
-    expect(ctx.cancelledExecutionIds).toEqual([start.actualExecutionId]);
-    expect(ctx.capturedErrors).toHaveLength(2);
-    expect(ctx.capturedErrors).toEqual(
-      expect.arrayContaining([
-        {
-          type: "captureError",
-          error: shutdownError,
-          options: {
-            context: "AI chat stream shutdown failed",
-            errorClass: "yellow",
-          },
+    // The chat shows it above the composer. The error box would cover Stop.
+    expect(ctx.logic.state.hasStopFailed).toBe(true);
+    expect(shown()).toEqual([]);
+    expect(ctx.capturedErrors).toEqual([
+      {
+        type: "captureError",
+        error: cancelError,
+        options: {
+          context: "AI chat execution cancellation failed",
+          errorClass: "red",
         },
-        {
-          type: "captureError",
-          error: cancelError,
-          options: {
-            context: "AI chat execution cancellation failed",
-            errorClass: "red",
-          },
+      },
+    ]);
+    // The reply still comes in, and nothing says that it stopped.
+    pushDelta(stream, 2, STEVE_JOBS_SECOND_BULLET);
+    await vi.waitFor(() =>
+      expect(ctx.logic.state.streamingMarkdown).toContain(
+        STEVE_JOBS_SECOND_BULLET,
+      ),
+    );
+    expect(ctx.logic.state.isStreaming).toBe(true);
+    expect(ctx.logic.state.messages.some((m) => m.error)).toBe(false);
+
+    isServerDown = false;
+    await composer.stop();
+    await sendPromise;
+    expect(ctx.cancelledExecutionIds).toEqual([
+      stream.executionId,
+      stream.executionId,
+    ]);
+    expect(ctx.logic.state.isStreaming).toBe(false);
+    expect(
+      ctx.logic.state.messages.some((m) => m.error === "Response stopped"),
+    ).toBe(true);
+    expect(ctx.logic.state.hasStopFailed).toBe(false);
+  });
+
+  it("shows a stopped reply when the server ends it before it answers the stop", async () => {
+    const answer = Promise.withResolvers<void>();
+    const ctx = await setupChatTest({ cancelExecution: () => answer.promise });
+    const sendPromise = ctx.sendSteveJobsPrompt(1);
+    const stream = await ctx.streams.next();
+    pushDelta(stream, 1, STEVE_JOBS_PARTIAL_BULLET);
+    await ctx.waitForPartialMarkdown();
+
+    const stopping = ctx.logic.stopStream({ preservePartialResponse: true });
+    stream.push(
+      makeExecutionEvent(stream.executionId, 2, {
+        type: "error",
+        error: {
+          code: "cancelled",
+          message: "Execution cancelled",
+          retryable: false,
         },
-      ]),
+      }),
     );
-    expect(ctx.uiErrors).toContain(
-      "Failed to stop AI chat response: Provider cancel endpoint returned 503",
-    );
+    await sendPromise;
+    expect(ctx.logic.state.isStreaming).toBe(false);
+    expect(
+      ctx.logic.state.messages.flatMap((m) => (m.error ? [m.error] : [])),
+    ).toEqual(["Response stopped"]);
+
+    // The reply is gone, so a late refusal is not for the user.
+    answer.reject(new Error("Provider cancel endpoint returned 409"));
+    await stopping;
+    expect(ctx.uiErrors).toEqual([]);
+  });
+
+  it("reports a failed shutdown of a stopped reply", async () => {
+    const shutdownError = new Error("Stream iterator shutdown failed");
+    const ctx = await setupChatTest({ streamReturnError: shutdownError });
+    const sendPromise = ctx.sendSteveJobsPrompt(1);
+    const stream = await ctx.streams.next();
+    pushDelta(stream, 1, STEVE_JOBS_PARTIAL_BULLET);
+    await ctx.waitForPartialMarkdown();
+
+    await ctx.logic.stopStream({ preservePartialResponse: true });
+    await sendPromise;
+    await ctx.waitForCapturedErrors(1);
+
+    expect(ctx.capturedErrors).toEqual([
+      {
+        type: "captureError",
+        error: shutdownError,
+        options: {
+          context: "AI chat stream shutdown failed",
+          errorClass: "yellow",
+        },
+      },
+    ]);
   });
 
   it("starts a sent message and keeps saveThread durable when the view closes during the preparation", async () => {

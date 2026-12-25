@@ -38,6 +38,8 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
     Deferred.Deferred<ProviderRuntimeChatStarted | null, unknown>
   >();
   private readonly stopped = new Set<string>();
+  /** The messages of `pending` whose run has started. */
+  private readonly started = new Set<string>();
 
   constructor(deps: ProviderRuntimeChatStartPluginDeps) {
     super({ deps, initialState: {} });
@@ -63,15 +65,23 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
         Effect.onExit((exit) => {
           this.pending.delete(executionId);
           this.stopped.delete(executionId);
+          this.started.delete(executionId);
           return Deferred.done(started, exit);
         }),
       );
     });
   }
 
-  /** Has no effect after the start. The view then cancels the run itself. */
-  stop(executionId: string): void {
-    if (this.pending.has(executionId)) this.stopped.add(executionId);
+  /**
+   * Gives true when the message will not start. After the start it gives false,
+   * and the view cancels the run itself.
+   */
+  stop(executionId: string): boolean {
+    if (!this.pending.has(executionId) || this.started.has(executionId)) {
+      return false;
+    }
+    this.stopped.add(executionId);
+    return true;
   }
 
   private prepareAndStart({
@@ -103,6 +113,7 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
       yield* this.deps.requireAccount(userId);
       if (signal.aborted) return yield* Effect.interrupt;
       if (this.stopped.has(executionId)) return null;
+      this.started.add(executionId);
       const accepted = yield* Effect.tryPromise({
         try: () =>
           this.deps.startExecution({

@@ -6,6 +6,7 @@ import type {
   AIChatStreamRequest,
   AIChatStreamEvent,
   AgentChatBackgroundEvent,
+  ProviderRuntimeChatStart,
 } from "../logic/types";
 import type { RpcEvent } from "@/features/web-extension-rpc/types";
 import { AI_CHAT_RESPONSE_VOICE_INSTRUCTIONS } from "@app/common/features/ai-chat/utils/constants";
@@ -44,10 +45,10 @@ import { resolveProviderRuntimeConnectionId } from "./ai-chat-provider-models";
 import { normalizeRuntimeReferenceId } from "./ai-chat-references";
 import {
   USER_STOPPED_RESPONSE_MESSAGE,
-  canStoppedSessionUpdateView,
   cancelExecutionForSession,
   clearActiveProviderExecutionIfMatches,
   closeProviderIteratorForSession,
+  endStoppedStream,
   ensureSessionActiveOrThrowStop,
   isActiveStreamSession,
   setActiveProviderExecution,
@@ -229,72 +230,71 @@ function runProviderRuntimeChat(
     session.submittedExecutionId = executionId;
     // The background saves the references and starts the run. Never attach the
     // view signal, because the message must also go out when the view closes.
+    const startChat = (input: ProviderRuntimeChatStart) =>
+      (session.startedChat = ctx.deps.bgModules.aiChat.startProviderRuntimeChat(
+        input,
+        { timeoutMs: 0 },
+      ));
     const started = yield* Effect.tryPromise({
       try: () =>
-        ctx.deps.bgModules.aiChat.startProviderRuntimeChat(
-          {
-            references: {
-              preparationId,
-              selectedContentIds,
-              selectedUnsavedReferenceIds: [
-                ...new Set([
-                  ...referenceContentIds.filter((id) =>
-                    unsavedReferenceIds.has(id),
-                  ),
-                  ...(request.unsavedReferences ?? [])
-                    .filter((reference) => reference.isCurrentPage)
-                    .map((reference) => reference.clientReferenceId),
-                ]),
-              ],
-              unsavedReferences: request.unsavedReferences ?? [],
-              sourceUrls: extractHttpUrls(
-                extractPlainTextFromEditorNode(request.editorContentJson),
-              ),
-            },
-            execution: {
-              version: 1,
-              sourceEffectsProtocolVersion:
-                AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-              executionId,
-              userId,
-              taskKind: "chat",
-              conversationRestart: request.conversationRestart,
-              input: { type: "text", text: getAgentPrompt(request) },
-              instructionProfile: {
-                id: "memex_ai_chat",
-                version: MEMEX_AI_CHAT_BEHAVIOR_PROFILE_VERSION,
-                instructions: [
-                  "Answer as the Memex AI assistant. Use the supplied sources and the available provider-native tools when useful.",
-                  AI_CHAT_RESPONSE_VOICE_INSTRUCTIONS,
-                  MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS,
-                  "For an uncertain or broad Memex library search, use the Memex read tool with the path library.multi_search for lightweight iterative discovery, then use library.inspect_contents only for the selected candidates whose source detail is needed.",
-                  "The Memex read and write tools are already available directly. Both take the path of an action and its input; read also lists the sections and the actions of a section. Do not inspect ALL_TOOLS or use exec to locate them. Supplied full-content Memex source chunks satisfy retrieval, including transcripts; answer directly from them when they contain the requested information. Use the gateway only when additional data or a product action is needed. When a link has no supplied full content, use the Memex gateway to retrieve it before answering. For an already-saved exact URL needing retrieval, prefer library.get_saved_content_by_url. If a Memex lookup is needed, wait for it to complete and ground the answer in the returned data. For missing transcripts, use Memex to retrieve the transcript, and do not use shell commands, browser tools, direct downloads, scraping tools, or third-party transcription as a substitute. If Memex cannot return the requested content, explain that limitation instead of attempting another retrieval method, unless the user explicitly asked for outside research; then follow the outside research rule.",
-                  ctx.aiChatSettings().config.masterPrompt?.trim(),
-                ]
-                  .filter(Boolean)
-                  .join("\n\n"),
-              },
-              workspace: { files: [] },
-              toolPolicy: { approval: "writes_and_external" },
-              mcpPolicy: { memexGatewayEnabled: true, servers: [] },
-              resultContract: { type: "text" },
-              metadata: {
-                memexThreadId: request.threadId,
-                source: "agent-chat",
-                model: createProviderRuntimeModelSelectionValue(
-                  provider,
-                  model,
+        startChat({
+          references: {
+            preparationId,
+            selectedContentIds,
+            selectedUnsavedReferenceIds: [
+              ...new Set([
+                ...referenceContentIds.filter((id) =>
+                  unsavedReferenceIds.has(id),
                 ),
-                ...(request.thinkingLevel
-                  ? { thinkingLevel: request.thinkingLevel }
-                  : {}),
-                speed: request.speed ?? "standard",
-                webSearch: request.includeWebResults !== false,
-              },
+                ...(request.unsavedReferences ?? [])
+                  .filter((reference) => reference.isCurrentPage)
+                  .map((reference) => reference.clientReferenceId),
+              ]),
+            ],
+            unsavedReferences: request.unsavedReferences ?? [],
+            sourceUrls: extractHttpUrls(
+              extractPlainTextFromEditorNode(request.editorContentJson),
+            ),
+          },
+          execution: {
+            version: 1,
+            sourceEffectsProtocolVersion:
+              AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
+            executionId,
+            userId,
+            taskKind: "chat",
+            conversationRestart: request.conversationRestart,
+            input: { type: "text", text: getAgentPrompt(request) },
+            instructionProfile: {
+              id: "memex_ai_chat",
+              version: MEMEX_AI_CHAT_BEHAVIOR_PROFILE_VERSION,
+              instructions: [
+                "Answer as the Memex AI assistant. Use the supplied sources and the available provider-native tools when useful.",
+                AI_CHAT_RESPONSE_VOICE_INSTRUCTIONS,
+                MEMEX_AI_CHAT_BEHAVIOR_INSTRUCTIONS,
+                "For an uncertain or broad Memex library search, use the Memex read tool with the path library.multi_search for lightweight iterative discovery, then use library.inspect_contents only for the selected candidates whose source detail is needed.",
+                "The Memex read and write tools are already available directly. Both take the path of an action and its input; read also lists the sections and the actions of a section. Do not inspect ALL_TOOLS or use exec to locate them. Supplied full-content Memex source chunks satisfy retrieval, including transcripts; answer directly from them when they contain the requested information. Use the gateway only when additional data or a product action is needed. When a link has no supplied full content, use the Memex gateway to retrieve it before answering. For an already-saved exact URL needing retrieval, prefer library.get_saved_content_by_url. If a Memex lookup is needed, wait for it to complete and ground the answer in the returned data. For missing transcripts, use Memex to retrieve the transcript, and do not use shell commands, browser tools, direct downloads, scraping tools, or third-party transcription as a substitute. If Memex cannot return the requested content, explain that limitation instead of attempting another retrieval method, unless the user explicitly asked for outside research; then follow the outside research rule.",
+                ctx.aiChatSettings().config.masterPrompt?.trim(),
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
+            },
+            workspace: { files: [] },
+            toolPolicy: { approval: "writes_and_external" },
+            mcpPolicy: { memexGatewayEnabled: true, servers: [] },
+            resultContract: { type: "text" },
+            metadata: {
+              memexThreadId: request.threadId,
+              source: "agent-chat",
+              model: createProviderRuntimeModelSelectionValue(provider, model),
+              ...(request.thinkingLevel
+                ? { thinkingLevel: request.thinkingLevel }
+                : {}),
+              speed: request.speed ?? "standard",
+              webSearch: request.includeWebResults !== false,
             },
           },
-          { timeoutMs: 0 },
-        ),
+        }),
       catch: (error) => error,
     }).pipe(
       Effect.ensuring(
@@ -316,14 +316,6 @@ function runProviderRuntimeChat(
     session.providerExecutionId = execution.id;
     if (readStreamTermination(session) === "explicit-stop") {
       yield* cancelExecutionForSession(ctx, session, execution.id);
-      if (
-        session.preservePartialResponse &&
-        canStoppedSessionUpdateView(ctx, session) &&
-        request.threadId === ctx.getState().threadId
-      ) {
-        applyAgentStreamMessage(ctx, { run: toAgentRun(execution) });
-        callbacks.onExecutionAccepted?.(execution);
-      }
       return yield* responseStopped;
     }
     if (!isCurrentRequest()) {
@@ -357,6 +349,16 @@ function runProviderRuntimeChat(
     let streamedText = "";
     const handleProviderEvent = (event: AiExecutionEvent): "stop" | void => {
       if (!ensureSessionActiveOrThrowStop(ctx, session)) {
+        return "stop";
+      }
+      if (
+        session.isStopRequested &&
+        event.type === "error" &&
+        event.error.code === "cancelled"
+      ) {
+        // The reply can end before the answer to the Stop arrives.
+        session.cancelledExecutionId = execution.id;
+        endStoppedStream(ctx);
         return "stop";
       }
       const agentRunEvent = toAgentRunEvent(execution, event);
