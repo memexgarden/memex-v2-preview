@@ -78,7 +78,8 @@ it("reports a refused read and does not call it a missing thread", async () => {
   ).rejects.toMatchObject({ code: expect.stringMatching(/^PGRST/) });
 });
 
-/** Passes each request on to the API. `beforeContentRow` runs before that read. */
+// Only a server between the caller and the real API can see that the caller
+// closes its request while the database still works on it.
 async function startGateway(params: {
   origin: string;
   beforeContentRow: () => Promise<void>;
