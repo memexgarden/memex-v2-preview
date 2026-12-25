@@ -6,8 +6,8 @@ import {
 } from "@app/common/features/users/types";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { connectionSummary } from "../ui/test-settings-global-plugin";
-import { mergeStoredSettingConfig } from "../utils/settings-stored-config-patches";
+import { connectionSummary } from "@/features/settings/ui/test-settings-global-plugin";
+import { mergeStoredSettingConfig } from "@/features/settings/utils/settings-stored-config-patches";
 
 const DATE_FORMAT = SETTINGS_CONFIG.searchResultDateFormat.id;
 const SAVED = { shortDatePattern: "d.M." };
