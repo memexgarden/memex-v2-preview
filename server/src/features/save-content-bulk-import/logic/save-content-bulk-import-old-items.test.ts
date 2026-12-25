@@ -5,6 +5,7 @@ import { PageInteractionsStorage } from "@app/common/features/page-interactions/
 import { createSaveContentBulkImportRunner } from "../../background-workers/workers/runners/save-content-bulk-import";
 import { createTestBackend } from "../../core/tests/api";
 import { hoursAgo, setUpOldRequests } from "../../core/tests/test-old-requests";
+import { OLD_ITEM_LIMIT } from "../../core/utils/end-old-items";
 import {
   SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
   SAVE_CONTENT_BULK_IMPORT_SOURCE,
@@ -206,4 +207,20 @@ test("an item that cannot be ended does not stop the others", async () => {
     "failed",
   ]);
   expect(reported).toEqual([expect.stringContaining("fetch failed")]);
+});
+
+test("a start ends a limited number of imports, those with an old item first", async () => {
+  const { addImport, addItem, read, start } = await setUp();
+  const others = await Promise.all(
+    Array.from({ length: OLD_ITEM_LIMIT }, () => addImport(26)),
+  );
+  const stopped = await addImport(25);
+  await addItem(stopped, 25);
+
+  await start();
+
+  expect(await read(stopped)).toMatchObject({ overall_status: "failed" });
+  const rows = await Promise.all(others.map(read));
+  const open = rows.filter((row) => row.overall_status === "running");
+  expect(open).toHaveLength(1);
 });

@@ -99,7 +99,10 @@ export class SaveContentBulkImportWorkerLogic extends Logic<
         .pipe(Effect.retry(DATABASE_RETRY))).filter((id) => !resumed.has(id));
       yield* endOldItems({
         kind: "save-content-bulk-import",
-        ids: [...new Set([...stoppedImports, ...oldImports])],
+        ids: [...new Set([...stoppedImports, ...oldImports])].slice(
+          0,
+          OLD_ITEM_LIMIT,
+        ),
         services: deps.services,
         end: (id) => this.endImport(id, stoppedImports.has(id)),
       });
