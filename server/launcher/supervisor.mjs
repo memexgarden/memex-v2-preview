@@ -11,6 +11,7 @@ import {
   readActivatorState,
 } from "./activator.mjs";
 import { assertRuntimeAccess } from "./service-access.mjs";
+import { STOP_WINDOW_MS } from "./stop-windows.mjs";
 import { privateWrite, readJson } from "./config.mjs";
 import {
   ALL_SOCKET_SLEEP_SERVICES,
@@ -174,7 +175,7 @@ export const startServices = Effect.fnUntraced(function* ({
             child.kill(service.stopSignal ?? "SIGTERM");
           }
         }
-        const deadline = Date.now() + 15_000;
+        const deadline = Date.now() + STOP_WINDOW_MS.supervisor;
         while (
           Date.now() < deadline &&
           children.some(({ child }) => isChildRunning(child))
@@ -211,7 +212,10 @@ export const startServices = Effect.fnUntraced(function* ({
         yield* service.beforeStart();
       }
       if (shuttingDown) break;
-      const childEnv = buildChildEnv(service.env);
+      const childEnv = {
+        ...buildChildEnv(service.env),
+        MEMEX_STOP_WINDOW_MS: String(STOP_WINDOW_MS.supervisor),
+      };
       assertRuntimeAccess(service.name, childEnv);
       const spawnCommand =
         socketActivationFds > 0 ? "/bin/sh" : service.command;

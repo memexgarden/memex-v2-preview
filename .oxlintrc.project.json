@@ -125,6 +125,7 @@
           "server/launcher/state-dirs.mjs",
           "server/launcher/supervisor.mjs",
           "server/launcher/watchdog.mjs",
+          "server/services/railway/storage-gateway/server.mjs",
           "server/src/features/media-transcription/workers/boundary-effect.mjs",
           // Command-line scripts and test support.
           "scripts/build-tools/build-self-hosted-runtime.mjs",
