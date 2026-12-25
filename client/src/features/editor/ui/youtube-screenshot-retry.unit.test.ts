@@ -25,10 +25,15 @@ async function setup() {
   const events = new EventEmitter<ExtUIEvent>();
   events.listen((event) => void shown.push(event));
   const image = new ImageReferencePillPlugin({});
+  const imageSupport = {
+    uploadImage: async (
+      params: Parameters<typeof background.logic.uploadImage>[0],
+    ): Promise<{ success: boolean }> => background.logic.uploadImage(params),
+  };
   const deps = {
     services: { video },
     bgModules: {
-      imageSupport: background.logic,
+      imageSupport,
       errorHandling: { events: errorEvents },
     },
     events,
@@ -72,6 +77,7 @@ async function setup() {
     captured,
     expectOneReport,
     image,
+    imageSupport,
     player,
     retry,
     shown,
@@ -139,6 +145,19 @@ describe("retryYoutubeScreenshotEffect", () => {
     await vi.waitFor(() => expect(captured).toHaveLength(1));
     expectOneReport(error);
     expect(files.size).toBe(0);
+  });
+
+  it("shows and reports an upload that was not accepted", async () => {
+    const { expectOneReport, image, imageSupport, retry } = await setup();
+    imageSupport.uploadImage = async () => ({ success: false });
+    await retry();
+
+    expectOneReport(new Error("The image was not saved."));
+    expect(image.state).toMatchObject({
+      imageLoadFailed: true,
+      isImageLoading: false,
+      retryScreenshotState: "error",
+    });
   });
 
   it("reports a player call that throws", async () => {
