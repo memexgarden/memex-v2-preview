@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/handlers/types";
 import type {
@@ -207,10 +208,18 @@ export function getPdfViewerSourceUrl(
   },
 ): Promise<{ sourceUrl: string | null }> {
   return ctx.withRpcReadSignal((signal) =>
-    ctx.deps.services.cloudFunctions.callFunction(
-      "get-pdf-viewer-source",
-      params,
-      { ...getPublicTokenReadCallOptions(params.publicToken), signal },
+    runRpcRead(
+      cacheRead((read) =>
+        ctx.deps.services.cloudFunctions.callFunction(
+          "get-pdf-viewer-source",
+          params,
+          {
+            ...getPublicTokenReadCallOptions(params.publicToken),
+            signal: read,
+          },
+        ),
+      ),
+      signal,
     ),
   );
 }
