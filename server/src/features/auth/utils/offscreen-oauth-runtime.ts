@@ -46,28 +46,17 @@ class OffscreenOAuthService {
       throw new Error("This sign-in was not started here.");
     }
 
-    const response = await this.runtimeWindow
-      .fetch(new URL("/api/v1/auth/user", this.authOrigin), {
+    const response = await this.runtimeWindow.fetch(
+      new URL("/api/v1/auth/user", this.authOrigin),
+      {
         headers: {
           "x-memex-key": this.publishableKey,
           authorization: `Bearer ${accessToken}`,
         },
         cache: "no-store",
         redirect: "error",
-        signal: AbortSignal.timeout(15_000),
-      })
-      .catch((error: unknown) => {
-        console.error("Sign-in check failed:", error);
-        return null;
-      });
-    if (
-      !response ||
-      response.status >= 500 ||
-      response.status === 408 ||
-      response.status === 429
-    ) {
-      throw new Error("The sign-in could not be checked. Try again.");
-    }
+      },
+    );
     if (!response.ok) throw new Error("The sign-in session is invalid");
 
     const expiresAt = Number(params.get("expires_at"));
