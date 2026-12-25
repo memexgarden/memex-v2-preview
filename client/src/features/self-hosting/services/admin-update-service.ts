@@ -47,7 +47,6 @@ import type {
   InstanceSetupState,
 } from "./types";
 
-/** Fails with the message of the server, or with the status that it sent. */
 function failWithAnswer(
   { status }: Response,
   body: unknown,
