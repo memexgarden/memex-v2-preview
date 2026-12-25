@@ -13,7 +13,7 @@ export function ResponsiveToastProvider({
   portalContainer,
   desktopPosition = "bottom-right",
   mobilePosition = "top-center",
-  bottomInset = "env(safe-area-inset-bottom, 0px)",
+  bottomInset = "var(--memex-native-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))",
   isAboveOverlays = false,
   children,
 }: {
