@@ -21,7 +21,6 @@ beforeAll(async () => {
   return () => backend.close();
 });
 
-/** An approved connector whose code waits for the exchange. */
 async function approvedConnector() {
   const user = await backend.createUser();
   const resource = `${backend.stack.baseUrl}/api/mcp`;
