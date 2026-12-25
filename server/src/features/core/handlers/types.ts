@@ -286,7 +286,6 @@ export type ContentProcessingTriggerWorkflow = {
   }) => Effect.Effect<void, unknown>;
 };
 
-// The function bundler finds each workflow by its property in this type.
 export type FunctionHandlerDeps = {
   aiChatWorkflow: AiChatWorkflow;
   contentProcessingTriggerWorkflow: ContentProcessingTriggerWorkflow;

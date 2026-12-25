@@ -1,3 +1,7 @@
+import { Effect, Semaphore } from "effect";
+import { attempt } from "./attempt";
+import { runBoundaryEffect } from "./boundary-effect";
+
 type SyncFactory<T> = () => T;
 type AsyncFactory<T> = () => Promise<T>;
 
@@ -12,20 +16,27 @@ export function memoizeSyncFactory<T>(factory: SyncFactory<T>): SyncFactory<T> {
   };
 }
 
-/** Keeps the first result. A failed factory runs again on the next call. */
+/**
+ * All functions of a process share these services, so a kept failure would
+ * break every later request. The service interfaces await a Promise.
+ */
 export function memoizeAsyncFactory<T>(
   factory: AsyncFactory<T>,
 ): AsyncFactory<T> {
-  let promise: Promise<T> | null = null;
+  const permit = Semaphore.makeUnsafe(1);
+  let created: { value: T } | undefined;
 
-  return async () => {
-    if (!promise) {
-      const pending = factory();
-      promise = pending;
-      pending.catch(() => {
-        if (promise === pending) promise = null;
-      });
-    }
-    return promise;
-  };
+  const create = Effect.suspend(() =>
+    created
+      ? Effect.succeed(created.value)
+      : attempt(factory).pipe(
+          Effect.tap((value) =>
+            Effect.sync(() => {
+              created = { value };
+            }),
+          ),
+        ),
+  ).pipe(permit.withPermit);
+
+  return async () => (created ? created.value : runBoundaryEffect(create));
 }

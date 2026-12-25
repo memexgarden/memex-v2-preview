@@ -5,7 +5,6 @@ import { runBoundaryEffect } from "../utils/boundary-effect";
 
 // Each factory loads its Logic on the first request that needs it, because the
 // functions process and the workers load the whole workflow catalog at start.
-// The function bundler follows each factory to find what the Logic uses.
 
 export function createAgentActionsRequestLogic(): FunctionHandlerDeps["agentActionsWorkflow"] {
   return {
