@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import { runCacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type {
   PageHelperScopeAccess,
   ResolvedMobileSidebarPageScope,
@@ -45,11 +45,13 @@ export function readPageAccount({
 }
 
 interface PageCall<Sent, Answer> {
-  /** Reads and checks the request. The returned function sends it. */
+  /** Reads and checks the request. The returned Effect sends it. */
   check(
     scope: ResolvedMobileSidebarPageScope,
     ...params: unknown[]
-  ): (account: Pick<PageAccount, "expectedUserId">) => Promise<Sent>;
+  ): (
+    account: Pick<PageAccount, "expectedUserId">,
+  ) => Effect.Effect<Sent, unknown>;
   /** Makes the answer for the page. */
   finish(scope: ResolvedMobileSidebarPageScope, sent: Sent): Answer;
 }
@@ -71,10 +73,7 @@ export function createPageCalls(
       const account = readPageAccount(deps);
       return runCacheRead(
         Effect.gen(function* () {
-          const scope = yield* Effect.tryPromise({
-            try: () => deps.scopeAccess.requireScope(),
-            catch: (error) => error,
-          });
+          const scope = yield* cacheRead(() => deps.scopeAccess.requireScope());
           const send = yield* Effect.try({
             try: () => {
               if (kind !== "any-account") account.require();
@@ -82,10 +81,7 @@ export function createPageCalls(
             },
             catch: (error) => error,
           });
-          const sent = yield* Effect.tryPromise({
-            try: () => send({ expectedUserId: account.expectedUserId }),
-            catch: (error) => error,
-          });
+          const sent = yield* send({ expectedUserId: account.expectedUserId });
           return yield* Effect.try({
             try: () => {
               if (kind === "account-read") account.require();

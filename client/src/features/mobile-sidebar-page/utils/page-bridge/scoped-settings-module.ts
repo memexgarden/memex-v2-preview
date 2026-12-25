@@ -69,7 +69,7 @@ export function createScopedSettingsModule(deps: {
         ) {
           reject("this local setting");
         }
-        return () => bgModules.settings.getLocalSetting(key);
+        return () => cacheRead(() => bgModules.settings.getLocalSetting(key));
       },
       finish: (scope, sent) => answer(scope, sent),
     }),
@@ -89,15 +89,17 @@ export function createScopedSettingsModule(deps: {
         ) {
           reject("this local setting");
         }
-        return () => bgModules.settings.setLocalSetting(key, value);
+        return () =>
+          cacheRead(() => bgModules.settings.setLocalSetting(key, value));
       },
       finish: (scope) => answer(scope, undefined),
     }),
     getSettingsForSettingsRoute: pageCall({
       check: (scope) =>
         getSaveButtonSetting(scope.pageUrl)
-          ? () => bgModules.settings.getSettingsForSettingsRoute()
-          : () => Promise.resolve(null),
+          ? () =>
+              cacheRead(() => bgModules.settings.getSettingsForSettingsRoute())
+          : () => Effect.succeed(null),
       finish: (scope, settings) => {
         // Only the save button settings of the site the page is on.
         const setting = getSaveButtonSetting(scope.pageUrl);

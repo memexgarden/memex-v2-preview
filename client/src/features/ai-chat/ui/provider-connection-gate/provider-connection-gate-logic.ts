@@ -340,17 +340,17 @@ export class ProviderConnectionGateLogic extends Logic<
   ): Effect.Effect<OpenRouterApiKeyStatus | null | undefined, unknown> {
     const { aiExecutions, settings } = this.deps.bgModules;
     const account = { expectedUserId: this.deps.globalLogic.state.user?.id };
+    if (provider === "openrouter") {
+      return Effect.tryPromise({
+        try: () => settings.saveOpenRouterApiKey(apiKey, account),
+        catch: (error) => error,
+      }).pipe(Effect.map(({ aiChat }) => aiChat.config.openRouterApiKeyStatus));
+    }
     return Effect.tryPromise({
       try: () =>
-        provider === "openrouter"
-          ? settings
-              .saveOpenRouterApiKey(apiKey, account)
-              .then(({ aiChat }) => aiChat.config.openRouterApiKeyStatus)
-          : aiExecutions
-              .createApiKeyConnection({ provider, apiKey }, account)
-              .then(() => undefined),
+        aiExecutions.createApiKeyConnection({ provider, apiKey }, account),
       catch: (error) => error,
-    });
+    }).pipe(Effect.as(undefined));
   }
 
   /** Reports an unexpected error, and gives the message for the user. */

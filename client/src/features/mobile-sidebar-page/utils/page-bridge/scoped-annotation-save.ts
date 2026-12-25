@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { extractMemexReferenceIdsFromJSONContent } from "@app/common/features/core/utils/content/reference-content-ids";
@@ -80,21 +81,26 @@ function trackNewSelectors(
   },
   selectors: Array<Record<string, unknown> & { id: string }>,
   targetContentId: string,
-): void {
+): Effect.Effect<void> {
   if (selectors.length === 0) {
-    return;
+    return Effect.void;
   }
-  void deps.onboarding
-    .trackAnnotationSave({
+  return cacheRead(() =>
+    deps.onboarding.trackAnnotationSave({
       newSelectors: selectors.map((selector) => ({
         id: selector.id,
         metadata: withoutFields(selector, SELECTOR_NON_METADATA_FIELDS),
         targetContentId,
       })),
-    })
-    .catch((error: unknown) =>
-      deps.reportError(error, "mobile-sidebar:track-annotation-save"),
-    );
+    }),
+  ).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        deps.reportError(error, "mobile-sidebar:track-annotation-save"),
+      ),
+    ),
+    Effect.asVoid,
+  );
 }
 
 type SaveDeps = {
@@ -118,10 +124,7 @@ type SaveDeps = {
  */
 export function saveScopedAnnotationEffect(deps: SaveDeps, params: unknown) {
   return Effect.gen(function* () {
-    const scope = yield* Effect.tryPromise({
-      try: () => deps.scopeAccess.requireScope(),
-      catch: (error) => error,
-    });
+    const scope = yield* cacheRead(() => deps.scopeAccess.requireScope());
     const note = yield* Effect.try({
       try: () => readAnnotationSave(deps, scope, params),
       catch: (error) => error,
@@ -134,20 +137,25 @@ export function saveScopedAnnotationEffect(deps: SaveDeps, params: unknown) {
         catch: (error) => error,
       });
     }
-    const send = yield* Effect.try({
+    const save = yield* Effect.try({
       try: () => prepareAnnotationSave(deps, scope, note),
       catch: (error) => error,
     });
-    const result = yield* Effect.tryPromise({
-      try: send,
-      catch: (error) => error,
-    });
+    const result = yield* save;
     const isReceipt = !!result && "processingRequestId" in result;
     if (isReceipt)
       yield* waitForStoredNote(
         deps.pageInteractions,
         result.processingRequestId,
       );
+    recordStoredAnnotation(scope, note);
+    // The progress is of the account that made the note.
+    if (deps.account.isCurrent()) {
+      yield* Effect.forkDetach(
+        trackNewSelectors(deps, note.newSelectors, scope.pageId),
+        { startImmediately: true },
+      );
+    }
     return yield* Effect.try({
       try: () =>
         finishAnnotationSave(
@@ -310,7 +318,7 @@ function readAnnotationSave(
   };
 }
 
-/** The last checks, directly before the returned function sends the save. */
+/** The last checks, directly before the returned Effect sends the save. */
 function prepareAnnotationSave(
   {
     account,
@@ -369,7 +377,7 @@ function prepareAnnotationSave(
   const publicToken = state.publicTokenByContentEntityId[scope.pageId];
   const existingAnnotation = state.contentEntities[annotationId] as
     AnnotationEntity | undefined;
-  return () =>
+  return cacheRead(() =>
     pageInteractions.saveAnnotationWithRelationships({
       expectedUserId: account.expectedUserId,
       annotationId,
@@ -380,16 +388,28 @@ function prepareAnnotationSave(
       tag_ids: isUpdate ? (existingAnnotation?.tag_ids ?? []) : [],
       isUpdate,
       ...(publicToken ? { publicToken } : {}),
-    });
+    }),
+  );
+}
+
+/** The server has stored the note, so it is the page's own from here. */
+function recordStoredAnnotation(
+  scope: ResolvedMobileSidebarPageScope,
+  { annotationId, newSelectorIds }: AnnotationSave,
+): void {
+  scope.pendingCreationIds.delete(annotationId);
+  scope.createdAnnotationIds.add(annotationId);
+  for (const selectorId of newSelectorIds) {
+    scope.createdSelectorIds.add(selectorId);
+  }
 }
 
 function finishAnnotationSave(
-  deps: SaveDeps,
+  { answer, scopeAccess }: SaveDeps,
   scope: ResolvedMobileSidebarPageScope,
   {
     annotationId,
     newSelectorIds,
-    newSelectors,
     pageEntity,
     pageExternalId,
     pageIds,
@@ -397,17 +417,6 @@ function finishAnnotationSave(
   }: AnnotationSave,
   result: SaveContentOutput | void,
 ) {
-  const { answer, scopeAccess } = deps;
-  // The server has stored the note, so it is the page's own from here.
-  scope.pendingCreationIds.delete(annotationId);
-  scope.createdAnnotationIds.add(annotationId);
-  for (const selectorId of newSelectorIds) {
-    scope.createdSelectorIds.add(selectorId);
-  }
-  // The progress is of the account that made the note.
-  if (deps.account.isCurrent()) {
-    trackNewSelectors(deps, newSelectors, scope.pageId);
-  }
   scopeAccess.onPageSaveSettled(scope);
   if (!result) return answer(scope, undefined);
   const isOwnItem = (entity: ContentEntity) =>
