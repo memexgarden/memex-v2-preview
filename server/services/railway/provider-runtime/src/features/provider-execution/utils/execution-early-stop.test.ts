@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Effect } from "effect";
 import {
   afterAll,
   afterEach,
@@ -6,9 +10,12 @@ import {
   beforeEach,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import { writeExecutionError } from "../handlers/execution-errors";
+import { handleExecutionRequest } from "../handlers/execution-routes";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import {
   chatCapture,
@@ -120,5 +127,49 @@ it("runs a start that comes after the Stop has expired", async () => {
   await scenario.create();
   await scenario.settle();
   expect(scenario.processes).toHaveLength(1);
+  expect((await scenario.storedExecution()).status).toBe("completed");
+});
+
+it("refuses the Stop of a run that has ended with its own code", async () => {
+  const scenario = await setup();
+  await scenario.create();
+  await scenario.settle();
+  expect((await scenario.storedExecution()).status).toBe("completed");
+
+  const server = createServer((request, response) => {
+    void runRuntimeEffect(
+      handleExecutionRequest(
+        { executionCoordinator: scenario.coordinator } as unknown as Parameters<
+          typeof handleExecutionRequest
+        >[0],
+        {
+          request,
+          response,
+          url: new URL(request.url!, "http://runtime.test"),
+          auth: { userId: scenario.userId },
+        } as Parameters<typeof handleExecutionRequest>[1],
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => writeExecutionError(response, error)),
+        ),
+      ),
+    );
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const { port } = server.address() as AddressInfo;
+  const answer = await fetch(
+    `http://127.0.0.1:${port}/executions/${scenario.request.executionId}/cancel`,
+    { method: "POST" },
+  );
+
+  expect(answer.status).toBe(400);
+  expect(await answer.json()).toEqual({
+    error: "Execution is already terminal",
+    code: "execution_already_terminal",
+  });
   expect((await scenario.storedExecution()).status).toBe("completed");
 });

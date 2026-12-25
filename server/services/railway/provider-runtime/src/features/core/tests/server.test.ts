@@ -517,23 +517,11 @@ it("controls an execution", async () => {
   });
 });
 
-it("answers a Stop by whether the run exists and still runs", async () => {
-  const stop = () => call("POST", "/executions/execution-1/cancel");
+it("marks its answer to a Stop as its own", async () => {
   tables = {};
-  const unknown = await stop();
-  expect(unknown).toMatchObject({ status: 202, body: { accepted: true } });
-  expect(unknown.headers).toHaveProperty("x-memex-provider-runtime");
-
-  tables = { ai_runtime_executions: [executionRow({ status: "completed" })] };
-  const ended = await stop();
-  expect(ended).toMatchObject({
-    status: 400,
-    body: {
-      error: "Execution is already terminal",
-      code: "execution_already_terminal",
-    },
-  });
-  expect(ended.headers).toHaveProperty("x-memex-provider-runtime");
+  const answer = await call("POST", "/executions/execution-1/cancel");
+  expect(answer).toMatchObject({ status: 202, body: { accepted: true } });
+  expect(answer.headers).toHaveProperty("x-memex-provider-runtime");
 });
 
 it("starts an execution, and refuses one above the capacity", async () => {
