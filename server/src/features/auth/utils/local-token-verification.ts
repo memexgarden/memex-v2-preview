@@ -106,7 +106,7 @@ function hasActiveSessionEffect(
 
 function verifyAccessTokenClaimsLocallyEffect(
   accessToken: string,
-): Effect.Effect<LocalAccessTokenClaimsResult> {
+): Effect.Effect<LocalAccessTokenClaimsResult, Error> {
   return Effect.gen(function* () {
     const token = accessToken.trim();
     if (
@@ -198,16 +198,16 @@ function verifyAccessTokenClaimsLocallyEffect(
             context: "auth:verify-access-token-claims",
           }),
         );
-        return {
-          userId: null,
-          claims: null,
-          error,
-        };
+        return yield* Effect.fail(error);
       }),
     ),
   );
 }
 
+/**
+ * `error` says why the token is refused. A check that could not finish, such
+ * as a failed session query, rejects.
+ */
 export function verifyAccessTokenClaimsLocally(
   accessToken: string,
 ): Promise<LocalAccessTokenClaimsResult> {
