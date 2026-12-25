@@ -281,7 +281,7 @@ export const SettingsComponent = forwardRef<
             size="icon-sm"
             onClick={onClose}
             aria-label="Close settings"
-            className="absolute top-2.5 right-4"
+            className="absolute top-4.5 right-4 md:top-2.5"
           >
             <XIcon className="shrink-0" />
           </Button>

@@ -1742,6 +1742,12 @@
             "testing/e2e/scenarios/settings/open-and-search-settings.e2e.ts"
           ]
         },
+        "settings-load-failure": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/settings-load-failure.e2e.ts"
+          ]
+        },
         "settings-categories-on-phone": {
           "status": "covered",
           "scenarios": [
