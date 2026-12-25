@@ -5,7 +5,6 @@ import type {
 } from "@app/common/features/page-interactions/handlers/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { hydrateContentEntityBodiesEffect } from "../../core/utils/hydrate-content-entity-bodies";
 import { isPublicSharedResourceAccessMode } from "../../core/utils/sharing-access";
 import { normalizeWebContentEntitiesForResponse } from "./normalize-web-content-entity";
@@ -368,11 +367,4 @@ export function getContentEntitiesEffect(
       }),
     );
   });
-}
-
-export function getContentEntities(
-  input: GetContentEntitiesInput,
-  deps: GetContentEntitiesContext,
-): Promise<GetContentEntitiesOutput> {
-  return runBoundaryEffect(getContentEntitiesEffect(input, deps));
 }
