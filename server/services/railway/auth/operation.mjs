@@ -11,7 +11,7 @@ export const attempt = (operation) =>
 export const check = (validate) =>
   Effect.try({ try: validate, catch: (error) => error });
 
-/** Creates a session and deletes it again unless `respond` gives it to its owner. */
+// Without an ok answer nobody holds the token, but the session would stay valid.
 export const issueSession = Effect.fnUntraced(function* ({
   auth,
   request,

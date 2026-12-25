@@ -13,7 +13,6 @@ const SERVICE_FOLDER = path.resolve(
 export const MEMEX_AUTH_ENTRY = path.join(SERVICE_FOLDER, "server.mjs");
 export const MEMEX_AUTH_ORIGIN = "http://127.0.0.1:9999";
 
-/** The settings of one Memex Auth that uses the database of the test stack. */
 export function createMemexAuthEnv(databaseUrl: string) {
   const adminKey = randomBytes(32).toString("base64url");
   const signingKey = generateKeyPairSync("ec", {
@@ -49,7 +48,6 @@ interface MemexAuthRuntime {
   close: () => Promise<void>;
 }
 
-/** Runs the real service inside the test, on its own port. */
 export async function startMemexAuth(databaseUrl: string) {
   const { adminKey, env } = createMemexAuthEnv(databaseUrl);
   const { createAuthRuntime } = (await import(

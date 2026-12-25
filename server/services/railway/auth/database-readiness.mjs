@@ -71,7 +71,7 @@ export const retryStartupDatabaseStep = Effect.fnUntraced(
   },
 );
 
-/** One `select 1` for all callers that ask while it runs. */
+// Callers share one query, so that health checks cannot use up the pool.
 export function createReadinessCheck(pool) {
   let probe;
 

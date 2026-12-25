@@ -27,19 +27,20 @@ import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.
 const SHUTDOWN_TIMEOUT_MS = 14_000;
 const MAX_BODY_BYTES = 65536;
 
-/** Reads the body, or returns null when it is too large. */
-const readBody = (incoming) =>
-  attempt(async () => {
-    const chunks = [];
-    let bytes = 0;
-    // The caller still has to answer on this connection.
-    for await (const chunk of incoming.iterator({ destroyOnReturn: false })) {
-      bytes += chunk.length;
-      if (bytes > MAX_BODY_BYTES) return null;
-      chunks.push(chunk);
+const readLimited = Effect.fnUntraced(function* (reads, maxBytes) {
+  const chunks = [];
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = yield* attempt(() => reads.next());
+    if (done) return Buffer.concat(chunks);
+    bytes += value.length;
+    if (bytes > maxBytes) {
+      yield* attempt(() => reads.return());
+      return null;
     }
-    return Buffer.concat(chunks);
-  });
+    chunks.push(value);
+  }
+});
 
 const createAuthRuntimeEffect = Effect.fnUntraced(function* (env) {
   const required = (name) => {
@@ -321,7 +322,11 @@ const createAuthRuntimeEffect = Effect.fnUntraced(function* (env) {
           );
           return yield* finish(new Response(null, { status: 204 }));
         }
-        const body = yield* readBody(incoming);
+        const body = yield* readLimited(
+          // The 413 answer still needs this connection.
+          incoming.iterator({ destroyOnReturn: false }),
+          MAX_BODY_BYTES,
+        );
         if (!body) {
           yield* finish(
             Response.json(
@@ -422,7 +427,6 @@ const createAuthRuntimeEffect = Effect.fnUntraced(function* (env) {
         Effect.runPromise(adminAccounts.resetLocalPassword(input)),
       handleRequest,
       createHttpServer,
-      /** Waits for the accepted requests, then closes the pool. */
       close: () => Effect.runPromise(close),
     };
   }).pipe(Effect.onError(() => Effect.ignore(attempt(() => pool.end()))));
@@ -449,20 +453,13 @@ const resetPassword = Effect.fnUntraced(function* (runtime) {
       ),
     );
   }
-  const input = yield* attempt(async () => {
-    let text = "";
-    process.stdin.setEncoding("utf8");
-    for await (const chunk of process.stdin) {
-      text += chunk;
-      if (Buffer.byteLength(text) > 4096)
-        throw new Error("Password input is too long");
-    }
-    return text;
-  });
+  const input = yield* readLimited(process.stdin.iterator(), 4096);
+  if (!input)
+    return yield* Effect.fail(new Error("Password input is too long"));
   yield* attempt(() =>
     runtime.resetLocalPassword({
       userId,
-      password: input.replace(/\r?\n$/, ""),
+      password: input.toString("utf8").replace(/\r?\n$/, ""),
     }),
   );
 });
