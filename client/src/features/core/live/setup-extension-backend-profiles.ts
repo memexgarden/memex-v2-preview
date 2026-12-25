@@ -1,14 +1,8 @@
-import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
-  type MemexCompatibilityErrorEnvelope,
-} from "@app/common/features/self-hosting/types";
+import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
 import type { MemexAuthClientServiceInterface } from "@/features/auth/services/types";
-import {
-  configureExtensionBackendProfiles,
-  setupBackendProfileRuntime,
-} from "@/features/self-hosting/utils/extension/backend-profiles";
+import { setupBackendProfileRuntime } from "@/features/self-hosting/utils/extension/backend-profiles";
 import {
   handleCompatibilityError,
   setupExtensionUpdateCoordinator,
@@ -19,22 +13,6 @@ import { ChromeExtensionPermissionsService } from "@/features/self-hosting/servi
 import { BackendProfilesBackgroundLogic } from "@/features/self-hosting/logic/backend-profiles-background-logic";
 import { BackendProfilesStorage } from "@/features/self-hosting/storage/backend-profiles-storage";
 import { ChromeExtensionUpdateService } from "@/features/self-hosting/services/chrome-extension-update-service";
-
-export function setupExtensionBackendProfileConfig(): void {
-  const bundledWebAppOrigin = import.meta.env.VITE_MEMEX_WEB_APP_ORIGIN;
-  const isLocalWebRuntime = Boolean(import.meta.env.VITE_IS_LOCAL_WEB_RUNTIME);
-  const hostedAppOrigin =
-    import.meta.env.VITE_MEMEX_PUBLIC_ORIGIN?.trim() ||
-    HOSTED_MEMEX_PUBLIC_ORIGIN;
-  const hostedWebAppOrigin =
-    (isLocalWebRuntime && bundledWebAppOrigin?.trim()) || hostedAppOrigin;
-  configureExtensionBackendProfiles({
-    hostedAppOrigin,
-    hostedWebAppOrigin,
-    bundledWebAppOrigin,
-    isLocalWebRuntime,
-  });
-}
 
 export function setupExtensionBackendProfileBackground({
   profileId,

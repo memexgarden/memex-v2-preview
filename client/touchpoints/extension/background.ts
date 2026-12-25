@@ -37,10 +37,8 @@ import {
   createMemexClientRequestHeaders,
 } from "@app/common/features/self-hosting/utils/contracts";
 import { initializeExtensionBackendProfile } from "@/features/self-hosting/utils/extension/backend-profiles";
-import {
-  setupExtensionBackendProfileBackground,
-  setupExtensionBackendProfileConfig,
-} from "@/features/core/live/setup-extension-backend-profiles";
+import { setupExtensionBackendProfileConfig } from "@/features/core/live/setup-extension-backend-profile-config";
+import { setupExtensionBackendProfileBackground } from "@/features/core/live/setup-extension-backend-profiles";
 import { holdBackendProfileWakeEvents } from "@/features/self-hosting/utils/extension/backend-profile-wake-events";
 import { isConfiguredExternalOriginSync } from "@/features/self-hosting/utils/extension/configured-external-origins";
 import { setupExtensionInstallAuthNavigation } from "@/features/onboarding/utils/extension-action-navigation";
