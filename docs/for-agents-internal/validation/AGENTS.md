@@ -31,7 +31,8 @@ pnpm run validate:touched client/src/changed-file.tsx common/changed-file.ts
   - `pnpm run check:backend:tests`
   - `pnpm run check:mobile:tests`
   - `pnpm run check:common:tests`
-- `pnpm run check:script-types` checks the scripts, agent hooks and lint plugins together with their tests.
+- `pnpm run check:script-types` checks the scripts, agent hooks and lint plugins together with their tests, and
+  `pnpm run check:provider-runtime` checks the provider runtime with its tests.
 - For linting without the validation wrapper, lint only the explicit files you changed:
 
 ```sh
