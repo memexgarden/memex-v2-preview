@@ -1,6 +1,9 @@
 export interface ChatIndexingServiceInterface {
   /** Starts the request without a wait. A final failure is logged. */
   start(params: { userId: string; threadId: string }): void;
-  /** Waits for the requests that were started. */
+  /**
+   * For the shutdown, after the last run. Waits for the requests that were
+   * sent, and ends the waits for another try.
+   */
   settled(): Promise<void>;
 }

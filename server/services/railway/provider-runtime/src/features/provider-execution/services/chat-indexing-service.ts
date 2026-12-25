@@ -1,5 +1,5 @@
-import { Effect, Schedule } from "effect";
-import { attempt } from "../../core/utils/attempt";
+import { Effect } from "effect";
+import { attempt, untilAborted } from "../../core/utils/attempt";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { ChatIndexingServiceInterface } from "./types";
 
@@ -9,6 +9,7 @@ const MAX_ATTEMPTS = 3;
 /** Asks the functions server to bring the search index of a chat up to date. */
 export class ChatIndexingService implements ChatIndexingServiceInterface {
   private readonly pending = new Set<Promise<void>>();
+  private readonly stopController = new AbortController();
 
   constructor(
     private readonly deps: {
@@ -20,29 +21,45 @@ export class ChatIndexingService implements ChatIndexingServiceInterface {
   ) {}
 
   start(params: { userId: string; threadId: string }): void {
-    const request = runRuntimeEffect(
-      this.request(params).pipe(
-        Effect.retry({
-          times: MAX_ATTEMPTS - 1,
-          schedule: Schedule.exponential(this.deps.retryDelayMs ?? 500),
-        }),
+    const request = runRuntimeEffect(this.requestWithRetries(params)).catch(
+      (error: unknown) => {
         // The answer is already saved, so the execution must not fail.
-        Effect.catch((error) =>
-          Effect.sync(() =>
-            console.error("Chat indexing request failed", {
-              threadId: params.threadId,
-              error: error instanceof Error ? error.message : String(error),
-            }),
-          ),
-        ),
-      ),
+        console.error("Chat indexing request failed", {
+          threadId: params.threadId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      },
     );
     this.pending.add(request);
     void request.finally(() => this.pending.delete(request));
   }
 
   async settled(): Promise<void> {
+    this.stopController.abort();
     await Promise.all(this.pending);
+  }
+
+  private requestWithRetries(params: {
+    userId: string;
+    threadId: string;
+  }): Effect.Effect<void, unknown> {
+    const { retryDelayMs = 500 } = this.deps;
+    const send = (tries: number): Effect.Effect<void, unknown> =>
+      this.request(params).pipe(
+        Effect.catch((error) =>
+          tries >= MAX_ATTEMPTS
+            ? Effect.fail(error)
+            : untilAborted(
+                this.stopController.signal,
+                Effect.sleep(retryDelayMs * 2 ** (tries - 1)),
+              ).pipe(
+                // A stop gives up, and the log names the failure of the request.
+                Effect.mapError(() => error),
+                Effect.andThen(send(tries + 1)),
+              ),
+        ),
+      );
+    return send(1);
   }
 
   private request(params: {
@@ -65,7 +82,9 @@ export class ChatIndexingService implements ChatIndexingServiceInterface {
           },
         ),
       );
-      yield* attempt(() => response.body?.cancel());
+      // The status already says whether the server accepted the request, so a
+      // body that breaks must not repeat it.
+      yield* attempt(() => response.body?.cancel()).pipe(Effect.ignore);
       if (!response.ok) {
         return yield* Effect.fail(
           new Error(`Chat indexing returned HTTP ${response.status}`),
