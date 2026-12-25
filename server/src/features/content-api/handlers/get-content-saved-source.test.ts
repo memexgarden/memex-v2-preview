@@ -43,34 +43,27 @@ async function setup() {
   const pdfIngestionRunner = new TestPdfIngestionRunnerService();
   services.pdfIngestionRunner = pdfIngestionRunner;
 
-  let refusesReads = false;
-  let isDatabaseAway = false;
-  const deps: FunctionHandlerDeps = {
-    ...setupDatabaseDeps({
-      services,
-      fetch: (input, init) =>
-        isDatabaseAway
-          ? Promise.resolve(
-              Response.json(
-                { message: "The database is away" },
-                { status: 500 },
-              ),
-            )
-          : fetch(input, init),
-    }),
+  const connect = (send: typeof fetch): FunctionHandlerDeps => ({
+    ...setupDatabaseDeps({ services, fetch: send }),
     request: new Request(backend.stack.apiUrl, { method: "POST" }),
     userId: user.id,
     getApiUrl: () => backend.stack.apiUrl,
-    invokeRegisteredFunction: (name, input) => {
-      isDatabaseAway = refusesReads && name === "get-agent-reference-context";
-      return invokeDirectFunction(name as "get-content", input as never, deps);
-    },
-  };
+    invokeRegisteredFunction: (name, input) =>
+      invokeDirectFunction(
+        name as "get-content",
+        input as never,
+        name === "get-agent-reference-context" ? readDeps : deps,
+      ),
+  });
+  const deps = connect((input, init) => fetch(input, init));
+  let readDeps = deps;
   return {
     backend,
     pdfIngestionRunner,
     refuseReadsAfterSave: () => {
-      refusesReads = true;
+      readDeps = connect(async () =>
+        Response.json({ message: "The database is away" }, { status: 500 }),
+      );
     },
     save: (url: string) =>
       invokeDirectFunction("get-content", { url, mode: "save" }, deps),
