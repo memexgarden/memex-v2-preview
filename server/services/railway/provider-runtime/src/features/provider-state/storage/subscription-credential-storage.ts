@@ -7,7 +7,10 @@ import {
   timestamp,
   type DatabaseRow,
 } from "../utils/ai-runtime-rows";
-import { codexAccountSubject } from "../../core/utils/native-home-bundle";
+import {
+  codexAccountSubject,
+  codexTokensRenewedAt,
+} from "../../core/utils/native-home-bundle";
 import type {
   ClaimSubscriptionRefreshParams,
   ConnectCodexSubscriptionParams,
@@ -118,6 +121,7 @@ export function connectCodexSubscription(
   return Effect.gen(function* () {
     const { db } = database;
     const subject = codexAccountSubject(params.credential);
+    const renewedAt = codexTokensRenewedAt(params.credential);
     const existing = (yield* listConnections(db, params.userId)).filter(
       (connection) =>
         connection.provider === "codex" &&
@@ -135,6 +139,16 @@ export function connectCodexSubscription(
         (connection.account.providerAccountId === subject ||
           codexAccountSubject(stored.credential) === subject)
       ) {
+        const storedAt = codexTokensRenewedAt(stored.credential);
+        // A repeated save must not store its credential over a newer one.
+        if (
+          connection.status === "connected" &&
+          renewedAt !== undefined &&
+          storedAt !== undefined &&
+          storedAt >= renewedAt
+        ) {
+          return connection;
+        }
         matching.push(connection);
       }
     }
