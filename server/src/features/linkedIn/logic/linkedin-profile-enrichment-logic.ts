@@ -8,7 +8,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   getLinkedInCompanyBannerAssetPath,
@@ -113,7 +113,7 @@ export class LinkedInProfileEnrichmentLogic extends Logic<
       if (yield* attempt(() => this.deps.hasStoredImageAssetPath(assetPath))) {
         return false;
       }
-      yield* attempt(async () =>
+      yield* attemptWrite(async () =>
         this.deps.uploadRemoteProfileImageAssetFromSources({
           sourceUrls: [sourceUrl],
           assetPath,

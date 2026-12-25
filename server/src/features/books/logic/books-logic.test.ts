@@ -355,3 +355,27 @@ test.each([
   });
   expect(patch.open_library?.match_confidence).toBe(confidence);
 });
+
+test("a stop ends the open search and starts no other", async () => {
+  const stop = new AbortController();
+  const signals: (AbortSignal | undefined)[] = [];
+  const logic = new BooksLogic({
+    books: {
+      searchOpenLibrary: async ({ signal }) => {
+        signals.push(signal);
+        stop.abort();
+        return [];
+      },
+      searchOpenLibraryAuthors: async () => rowlings,
+    },
+  });
+
+  await expect(
+    logic.enrichBook(
+      { title: "The Casual Vacancy", authors: ["J. K. Rowling"] },
+      { signal: stop.signal },
+    ),
+  ).rejects.toThrow("Request cancelled");
+
+  expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+});

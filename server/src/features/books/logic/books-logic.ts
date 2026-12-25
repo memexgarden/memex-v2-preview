@@ -4,6 +4,7 @@ import type { BookContentEntity } from "@app/common/features/page-interactions/t
 import { normalizeBookIsbns } from "@app/common/features/core/utils/content/book-identity";
 import { attempt } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { EnrichmentStopOptions } from "../../core/utils/deferred-enrichment";
 import type { BookMetadataProviderServiceInterface } from "../types";
 import type { BookMetadataPatch } from "../types";
 import {
@@ -41,8 +42,11 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
   }
 
   /** `BookEnrichmentWorkflow` gives a Promise to its callers. */
-  enrichBook(entity: Partial<BookContentEntity>): Promise<BookMetadataPatch> {
-    return runBoundaryEffect(this.enrichBookEffect(entity));
+  enrichBook(
+    entity: Partial<BookContentEntity>,
+    options?: EnrichmentStopOptions,
+  ): Promise<BookMetadataPatch> {
+    return runBoundaryEffect(this.enrichBookEffect(entity), options);
   }
 
   enrichBookEffect(
@@ -63,7 +67,9 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
       BookMetadataProviderServiceInterface["searchOpenLibrary"]
     >[0],
   ) {
-    return attempt(() => this.deps.books.searchOpenLibrary(params));
+    return attempt((signal) =>
+      this.deps.books.searchOpenLibrary({ ...params, signal }),
+    );
   }
 
   private lookupByIsbn(
@@ -210,8 +216,9 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
         return [];
       }
 
-      const docs = yield* attempt(() =>
+      const docs = yield* attempt((signal) =>
         this.deps.books.searchOpenLibraryAuthors({
+          signal,
           author: params.author,
           limit: 20,
         }),

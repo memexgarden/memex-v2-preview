@@ -52,15 +52,20 @@ export interface BookMetadataProviderServiceInterface {
   searchOpenLibrary(params: {
     query: OpenLibrarySearchQuery;
     limit: number;
+    signal?: AbortSignal;
   }): Promise<OpenLibraryDoc[]>;
   searchOpenLibraryAuthors(params: {
     author: string;
     limit: number;
+    signal?: AbortSignal;
   }): Promise<OpenLibraryAuthorDoc[]>;
 }
 
 export type BookCover = { bytes: Uint8Array; contentType: string };
 
 export interface BooksServiceInterface extends BookMetadataProviderServiceInterface {
-  fetchBookCover(sourceUrl: string): Promise<BookCover>;
+  fetchBookCover(
+    sourceUrl: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<BookCover>;
 }

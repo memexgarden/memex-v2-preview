@@ -464,8 +464,11 @@ export function createBackendServices(options?: {
         (await getBooks()).searchOpenLibrary(params),
       searchOpenLibraryAuthors: async (params) =>
         (await getBooks()).searchOpenLibraryAuthors(params),
-      fetchBookCover: async (sourceUrl) =>
-        runBoundaryEffect((await getBooks()).fetchBookCoverEffect(sourceUrl)),
+      fetchBookCover: async (sourceUrl, options) =>
+        runBoundaryEffect(
+          (await getBooks()).fetchBookCoverEffect(sourceUrl),
+          options,
+        ),
     } satisfies BooksServiceInterface,
   };
 }

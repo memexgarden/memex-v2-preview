@@ -3,12 +3,12 @@ import { GoogleBooksService } from "./google-books-service";
 
 type Fetch = (url: URL, init: RequestInit) => Promise<Response>;
 
-const search = (fetch: Fetch) =>
+const search = (fetch: Fetch, signal?: AbortSignal) =>
   new GoogleBooksService({
     fetch: fetch as typeof globalThis.fetch,
     outbound: {} as never,
     requestTimeoutMs: 1_000,
-  }).searchOpenLibrary({ query: { q: "isbn:1" }, limit: 10 });
+  }).searchOpenLibrary({ query: { q: "isbn:1" }, limit: 10, signal });
 
 it("gives the books of an answer and the status of a refusal", async () => {
   expect(
@@ -42,4 +42,18 @@ it("stops an answer that does not end", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("ends the request with the signal of its caller", async () => {
+  const stop = new AbortController();
+  let request: AbortSignal | null | undefined;
+  const result = search(async (_url, { signal }) => {
+    request = signal;
+    stop.abort();
+    return new Promise(() => {});
+  }, stop.signal);
+
+  await expect(result).rejects.toThrow("Request cancelled");
+
+  expect(request?.aborted).toBe(true);
 });
