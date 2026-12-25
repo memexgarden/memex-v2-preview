@@ -4,10 +4,7 @@ import type {
   ChatThread,
   ChatThreadQueryOptions,
 } from "@app/common/features/ai-chat/storage/types";
-import type {
-  ChatThreadEntity,
-  ContentEntity,
-} from "@app/common/features/page-interactions/types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type {
   AIChatModelSpeed,
   AIChatNonStreamingOptions,
@@ -100,7 +97,6 @@ interface AIChatBackgroundRemoteInterface extends BackgroundModuleRemoteInterfac
     thread: Omit<AIChatThreadSaveInput, "created_at" | "updated_at">,
     isUpdate: boolean,
   ): Promise<{ id: string }>;
-  getThreadEntity(threadId: string): Promise<ChatThreadEntity | null>;
   getThreadReferences(
     threadId: string,
     rpcOptions?: RpcCallOptions,
@@ -138,7 +134,6 @@ export type AgentChatBackgroundEvent = AIChatBackgroundEvent;
 export type AgentChatBackgroundRemoteInterface = Pick<
   AIChatBackgroundRemoteInterface,
   | "saveThread"
-  | "getThreadEntity"
   | "getThreadReferences"
   | "getThread"
   | "getThreads"
