@@ -391,7 +391,8 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
       Promise.all([
         import("@/features/kindle-import/utils/dashboard-import"),
         import("@/features/kindle-clippings/utils/kindle-clippings"),
-      ]).then(([module, clippings]) => ({
+        import("@/features/kindle-import/utils/skipped-kindle-books-message"),
+      ]).then(([module, clippings, message]) => ({
         prepareDashboardImport: (params) =>
           runBoundaryEffect(
             module.prepareKindleDashboardImport({
@@ -399,7 +400,8 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
               buildBookExport: clippings.buildKindleClippingsBookExport,
             }),
           ),
-        formatSkippedBooksMessage: module.formatSkippedKindleImportBooksMessage,
+        formatSkippedBooksMessage:
+          message.formatSkippedKindleImportBooksMessage,
         savePreparedDashboardImport: (params) =>
           runBoundaryEffect(module.savePreparedKindleDashboardImport(params)),
         updateDashboardImportContentEntitySaveState:
