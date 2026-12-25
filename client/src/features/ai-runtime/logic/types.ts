@@ -57,6 +57,7 @@ export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleR
   refreshConnectionModels(connectionId: string): Promise<AiRuntimeModel[]>;
   createApiKeyConnection(
     input: CreateAiRuntimeApiKeyConnectionInput,
+    options?: { expectedUserId?: string },
   ): Promise<AiRuntimeConnection>;
   startSubscription(
     input: StartAiRuntimeSubscriptionInput,

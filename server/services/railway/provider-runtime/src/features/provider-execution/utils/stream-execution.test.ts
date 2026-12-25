@@ -2,7 +2,10 @@ import { createServer } from "node:http";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { sendRequest } from "../../core/utils/request-test-helpers";
 import { RuntimeEncryption } from "../../core/utils/encryption";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import {
+  createRuntimeScope,
+  runRuntimeEffect,
+} from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
@@ -86,7 +89,10 @@ it.each([
           executionId,
           after: 0,
           executionRequests: storage,
-          eventPublisher: new DurableEventPublisher(storage),
+          eventPublisher: new DurableEventPublisher(
+            storage,
+            createRuntimeScope(),
+          ),
           storage,
         }),
       ).then(finished.resolve, finished.reject);
@@ -122,7 +128,7 @@ it("replays an event that the database saves while the replay is read", async ()
   const execution = await runRuntimeEffect(
     storage.getExecution(userId, executionId),
   );
-  publisher = new DurableEventPublisher(storage);
+  publisher = new DurableEventPublisher(storage, createRuntimeScope());
   publisher.appendLive({
     execution,
     payload: { type: "status", status: "running" },
@@ -155,7 +161,7 @@ it("ends the stream of a failed run when an earlier event was not saved", async 
   const execution = await runRuntimeEffect(
     storage.getExecution(userId, executionId),
   );
-  const publisher = new DurableEventPublisher(storage);
+  const publisher = new DurableEventPublisher(storage, createRuntimeScope());
   const runtime = createServer((request, response) => {
     void runRuntimeEffect(
       streamExecution({

@@ -35,6 +35,7 @@ async function setup() {
   const logic = new ProviderConnectionGateLogic({
     bgModules:
       bgModules as ProviderConnectionGateLogicIdentityDependencies["bgModules"],
+    globalLogic: { state: { user: null } },
     services: {} as ProviderConnectionGateLogicIdentityDependencies["services"],
     initialInputs: { onConnected },
   });

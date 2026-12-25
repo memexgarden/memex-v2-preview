@@ -55,21 +55,23 @@ export class GlobalUIImageUploadController {
     return this.deps.getSignal();
   }
 
-  uploadImage = (params: UploadImageParams): Promise<void> =>
+  /** Returns the account that has the image. */
+  uploadImage = (params: UploadImageParams): Promise<string | undefined> =>
     runBoundaryEffect(
       Effect.suspend(() =>
         this.deps.ensureValidContext()
           ? this.deps.withTabBlockingEffect(this.uploadCachedImage(params))
-          : Effect.void,
+          : Effect.succeed(undefined),
       ),
     );
 
   private uploadCachedImage(
     params: UploadImageParams,
-  ): Effect.Effect<void, unknown> {
+  ): Effect.Effect<string, unknown> {
     return Effect.gen({ self: this }, function* () {
       const isSameAccount = trackAccount(() => this.state);
-      yield* failOnThrow(
+      const userId = this.state.user?.id;
+      return yield* failOnThrow(
         Effect.gen({ self: this }, function* () {
           const { file } = params;
           let base64String =
@@ -97,7 +99,7 @@ export class GlobalUIImageUploadController {
 
           const removeFromCache = this.addImageToCache(params);
           const bytes = base64String;
-          yield* attempt(() =>
+          const upload = yield* attempt(() =>
             this.deps.bgModules.imageSupport.uploadImage({
               id: params.imageId,
               bytes,
@@ -109,6 +111,7 @@ export class GlobalUIImageUploadController {
               sourceUrl: params.sourceUrl,
               sourceTitle: params.sourceTitle,
               progressEventId: params.progressEventId,
+              ...(userId !== undefined && { expectedUserId: userId }),
             }),
           ).pipe(
             Effect.tapError(() =>
@@ -119,6 +122,7 @@ export class GlobalUIImageUploadController {
               }),
             ),
           );
+          return upload.userId;
         }),
       ).pipe(
         Effect.tapError((error) =>
