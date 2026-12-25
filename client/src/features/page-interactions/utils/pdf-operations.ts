@@ -198,7 +198,7 @@ export function getPdfDocumentData(
   );
 }
 
-export async function getPdfViewerSourceUrl(
+export function getPdfViewerSourceUrl(
   ctx: OperationContext,
   params: {
     contentId: string;
@@ -206,9 +206,11 @@ export async function getPdfViewerSourceUrl(
     sharedResourceId?: string;
   },
 ): Promise<{ sourceUrl: string | null }> {
-  return ctx.deps.services.cloudFunctions.callFunction(
-    "get-pdf-viewer-source",
-    params,
-    getPublicTokenReadCallOptions(params.publicToken),
+  return ctx.withRpcReadSignal((signal) =>
+    ctx.deps.services.cloudFunctions.callFunction(
+      "get-pdf-viewer-source",
+      params,
+      { ...getPublicTokenReadCallOptions(params.publicToken), signal },
+    ),
   );
 }
