@@ -221,7 +221,7 @@ describe("another account signs in while the dashboard is open", () => {
     await expect(library.card(firstPage.title)).toBeHidden();
   });
 
-  test("keeps the message about a note that this device stored", async ({
+  test("closes the message about a note that this device stored", async ({
     app,
     browser,
     screen,
@@ -252,7 +252,7 @@ describe("another account signs in while the dashboard is open", () => {
     await evidence.capture("message-after-account-change", undefined, {
       layout: true,
     });
-    await expect(message).toBeVisible();
+    await expect(message).toBeHidden();
     await expect(notes.note(NEXT_NOTE)).toBeHidden();
   });
 });
