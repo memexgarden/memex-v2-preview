@@ -147,6 +147,8 @@ export function pointBackendCodeAtNamespace(backend: TestBackend): void {
     MEMEX_API_URL: stack.apiUrl,
     MEMEX_PUBLIC_ORIGIN: stack.baseUrl,
     MEMEX_PUBLIC_API_URL: stack.baseUrl,
+    // Only the locks of a save read it. Search would switch to MEMEX_DIRECT_DATABASE_URL.
+    BACKGROUND_WORKER_DATABASE_URL: stack.databaseUrl,
     MEMEX_SERVICE_ROLE_KEY: stack.serviceRoleKey,
     MEMEX_STORAGE_KEY: stack.serviceRoleKey,
     QDRANT_URL: stack.qdrantUrl,
