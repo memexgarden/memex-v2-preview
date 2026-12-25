@@ -221,8 +221,8 @@ case "$command_name" in
         fi
         cp "$memex_home/state/migration-status.json" "$temporary/" 2>/dev/null || true
         cp "$memex_home/state/backup-cleanup-failure.json" "$temporary/" 2>/dev/null || true
-        cp "$memex_home/last-backup.json" "$temporary/" 2>/dev/null || true
-        cp "$memex_home/last-update.json" "$temporary/" 2>/dev/null || true
+        cp "$memex_home/state/last-backup.json" "$temporary/" 2>/dev/null || true
+        cp "$memex_home/state/last-update.json" "$temporary/" 2>/dev/null || true
         tar -czf "$destination" -C "$temporary" .
         printf 'Support bundle: %s\n' "$destination"
         ;;
