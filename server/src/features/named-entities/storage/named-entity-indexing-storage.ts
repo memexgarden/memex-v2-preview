@@ -9,7 +9,6 @@ import {
   READ_PAGE_SIZE,
   readAllRowsEffect,
 } from "../../core/storage/backend-read-query";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   ContentEntityRecord,
   SearchChunkRecord,
@@ -71,34 +70,34 @@ export class NamedEntityIndexingStorage {
     }
   }
 
-  loadSearchChunks(entityId: string): Promise<SearchChunkRecord[]> {
-    return runBoundaryEffect(
-      Effect.gen({ self: this }, function* () {
-        const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
-          this.deps.db
-            .from("content_search_chunks")
-            .select("id, chunk_type, ordinal, text:chunk_text, metadata")
-            .eq("content_entity_id", entityId)
-            .gt("id", afterId)
-            .order("id")
-            .limit(READ_PAGE_SIZE)
-            .abortSignal(signal),
-        );
-        return yield* Effect.try({
-          try: () =>
-            rows
-              .toSorted((left, right) => left.ordinal - right.ordinal)
-              .map((row) => ({
-                id: row.id,
-                chunkType: row.chunk_type,
-                ordinal: row.ordinal,
-                text: requireSearchChunkText(row),
-                metadata: row.metadata,
-              })),
-          catch: (error) => error,
-        });
-      }),
-    );
+  loadSearchChunks(
+    entityId: string,
+  ): Effect.Effect<SearchChunkRecord[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
+        this.deps.db
+          .from("content_search_chunks")
+          .select("id, chunk_type, ordinal, text:chunk_text, metadata")
+          .eq("content_entity_id", entityId)
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      return yield* Effect.try({
+        try: () =>
+          rows
+            .toSorted((left, right) => left.ordinal - right.ordinal)
+            .map((row) => ({
+              id: row.id,
+              chunkType: row.chunk_type,
+              ordinal: row.ordinal,
+              text: requireSearchChunkText(row),
+              metadata: row.metadata,
+            })),
+        catch: (error) => error,
+      });
+    });
   }
 
   async hasExtractionBatchJobs(parentJobId: string): Promise<boolean> {
@@ -331,23 +330,23 @@ export class NamedEntityIndexingStorage {
     }
   }
 
-  loadExtractionBatchUnits(parentJobId: string): Promise<unknown[]> {
-    return runBoundaryEffect(
-      Effect.gen({ self: this }, function* () {
-        const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
-          this.deps.db
-            .from("named_entity_extraction_batch_jobs")
-            .select("id, batch_index, units")
-            .eq("parent_job_id", parentJobId)
-            .gt("id", afterId)
-            .order("id")
-            .limit(READ_PAGE_SIZE)
-            .abortSignal(signal),
-        );
-        return rows
-          .toSorted((left, right) => left.batch_index - right.batch_index)
-          .map((row) => row.units);
-      }),
-    );
+  loadExtractionBatchUnits(
+    parentJobId: string,
+  ): Effect.Effect<unknown[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
+        this.deps.db
+          .from("named_entity_extraction_batch_jobs")
+          .select("id, batch_index, units")
+          .eq("parent_job_id", parentJobId)
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      return rows
+        .toSorted((left, right) => left.batch_index - right.batch_index)
+        .map((row) => row.units);
+    });
   }
 }

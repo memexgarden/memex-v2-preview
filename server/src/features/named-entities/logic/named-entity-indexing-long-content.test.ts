@@ -72,9 +72,9 @@ test("finds a name at the end of content with more than 1,000 chunks", async () 
     },
   });
 
-  const chunks = await new NamedEntityIndexingStorage({
-    db: deps.db,
-  }).loadSearchChunks(contentId);
+  const chunks = await runBoundaryEffect(
+    new NamedEntityIndexingStorage({ db: deps.db }).loadSearchChunks(contentId),
+  );
   expect(chunks.map(({ ordinal }) => ordinal)).toEqual(
     Array.from({ length: CHUNK_COUNT }, (_, ordinal) => ordinal),
   );
@@ -94,15 +94,25 @@ test("finds a name at the end of content with more than 1,000 chunks", async () 
   expect(stored.rows).toEqual([{ name: "Quest Nutrition" }]);
 }, 60_000);
 
-test("reads all batches of a job with more than 1,000 batches", async () => {
-  const { backend, contentId, jobId, userId } = await setup();
+async function addBatches({
+  backend,
+  jobId,
+  contentId,
+  userId,
+  status = "pending",
+}: Awaited<ReturnType<typeof setup>> & { status?: string }) {
   await backend.db.query(
     `insert into public.named_entity_extraction_batch_jobs
-       (parent_job_id, content_entity_id, user_id, batch_index, units)
-     select $1, $2, $3, part, jsonb_build_array(part)
-       from generate_series(0, $4::int - 1) part`,
-    [jobId, contentId, userId, CHUNK_COUNT],
+       (parent_job_id, content_entity_id, user_id, status, batch_index, units)
+     select $1, $2, $3, $4, part, jsonb_build_array(part)
+       from generate_series(0, $5::int - 1) part`,
+    [jobId, contentId, userId, status, CHUNK_COUNT],
   );
+}
+
+test("reads all batches of a job with more than 1,000 batches", async () => {
+  const { backend, contentId, jobId, userId } = await setup();
+  await addBatches({ backend, jobId, contentId, userId });
   const { db } = setupDatabaseDeps({ services: createTestBackendServices() });
   const storage = new NamedEntityIndexingStorage({ db });
   const inOrder = Array.from({ length: CHUNK_COUNT }, (_, index) => index);
@@ -111,7 +121,55 @@ test("reads all batches of a job with more than 1,000 batches", async () => {
     storage.loadUnfinishedExtractionBatches(jobId),
   );
   expect(unfinished.map(({ batchIndex }) => batchIndex)).toEqual(inOrder);
-  expect(await storage.loadExtractionBatchUnits(jobId)).toEqual(
-    inOrder.map((index) => [index]),
-  );
+  expect(
+    await runBoundaryEffect(storage.loadExtractionBatchUnits(jobId)),
+  ).toEqual(inOrder.map((index) => [index]));
 }, 60_000);
+
+test.each([
+  { read: "search chunks", table: "content_search_chunks", hasBatches: false },
+  {
+    read: "batch units",
+    table: "named_entity_extraction_batch_jobs",
+    hasBatches: true,
+  },
+])(
+  "a stopped job sends no further page of its $read",
+  async ({ table, hasBatches }) => {
+    const job = await setup();
+    if (hasBatches) await addBatches({ ...job, status: "completed" });
+    const stop = new AbortController();
+    const pages: string[] = [];
+    const deps = setupDatabaseDeps({
+      services: {
+        ...createTestBackendServices(),
+        logger: new MemoryLoggerService(),
+      },
+      fetch: async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input);
+        const isPage =
+          url.pathname.endsWith(`/${table}`) &&
+          url.searchParams.has("id") &&
+          !url.searchParams.has("status");
+        if (isPage) pages.push(url.search);
+        const response = await fetch(input, init);
+        // The first page has arrived, so only the stop can prevent the next.
+        if (isPage) stop.abort();
+        return response;
+      },
+    });
+
+    await expect(
+      runBoundaryEffect(
+        createNamedEntityIndexingWorkflow(deps, {
+          extractionRequestConcurrency: 1,
+        }).indexJob(job.jobId),
+        { signal: stop.signal },
+      ),
+    ).rejects.toThrow("Request cancelled");
+    // Time in which a read that outlives the stop asks for its next page.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(pages).toHaveLength(1);
+  },
+  60_000,
+);

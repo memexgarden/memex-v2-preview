@@ -293,9 +293,7 @@ export class NamedEntityIndexingLogic extends Logic<
       });
 
       const contentRow = buildContentRow(contentEntity);
-      const unitsById = yield* fromPromise(() =>
-        loadUnitsById({ storage, job }),
-      );
+      const unitsById = yield* loadUnitsById({ storage, job });
       const mentions = dedupeNamedEntityMentions(
         yield* fromPromise(() => loadStagedMentions({ storage, job })),
       );
@@ -350,9 +348,10 @@ export class NamedEntityIndexingLogic extends Logic<
         return;
       }
 
-      const chunks = yield* fromPromise(() =>
-        loadSearchChunks({ storage, entityId: job.entity_id }),
-      );
+      const chunks = yield* loadSearchChunks({
+        storage,
+        entityId: job.entity_id,
+      });
       const plan = buildNamedEntityExtractionPlan({
         batchLimits: this.deps.batchLimits,
         contentRow: buildContentRow(contentEntity),
