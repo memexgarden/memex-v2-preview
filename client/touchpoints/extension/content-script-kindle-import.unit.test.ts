@@ -9,7 +9,12 @@ async function setup() {
   document.body.textContent = "Your notebook";
   const requested = Promise.withResolvers<void>();
   const status = Promise.withResolvers<{
-    settings: { lastSyncAt: number; syncsPerDay: number };
+    settings: {
+      lastSyncAt: number | null;
+      syncsPerDay: number;
+      status?: string;
+      errorMessage?: string;
+    };
   }>();
   const { logic, services } = await setupContentScriptLogicTest({
     url: "https://read.amazon.com/notebook",
@@ -50,6 +55,28 @@ it("shows the sync button after an earlier sync", async () => {
       syncsPerDay: 2,
     }),
   );
+  await close();
+});
+
+it("shows the sync button with the notice after a first sync that saved only a part", async () => {
+  const { logic, status, close } = await setup();
+  const errorMessage = "1 Kindle highlight has no matching book";
+  status.resolve({
+    settings: {
+      lastSyncAt: null,
+      syncsPerDay: 2,
+      status: "success",
+      errorMessage,
+    },
+  });
+  await vi.waitFor(() =>
+    expect(logic.state.kindleImportNotebookSyncButton).toMatchObject({
+      lastSyncAt: null,
+      notice: errorMessage,
+      status: "success",
+    }),
+  );
+  expect(logic.state.kindleImportLoginCompleteOverlay).toBeFalsy();
   await close();
 });
 

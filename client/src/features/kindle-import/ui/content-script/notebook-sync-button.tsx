@@ -25,6 +25,8 @@ export interface KindleNotebookSyncButtonProps {
   bridgeService: KindleImportBridgeServiceInterface;
   lastSyncAt?: string | null;
   marketplaceDomain?: string;
+  /** The message of the last sync, when it saved only a part. */
+  notice?: string | null;
   status?: KindleImportStatus;
   syncsPerDay: number;
 }

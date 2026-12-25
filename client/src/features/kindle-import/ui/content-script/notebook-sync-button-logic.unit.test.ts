@@ -7,7 +7,7 @@ import { NotebookSyncButtonLogic } from "./notebook-sync-button-logic";
 
 const LAST_SYNC = "2026-12-20T08:00:00.000Z";
 
-it("shows the notice of a sync that kept the last sync time and clears the earlier error", async () => {
+it("keeps the saved notice, shows the notice of a sync that kept the last sync time and clears the earlier error", async () => {
   const listeners = new Set<(event: KindleImportBackgroundEvent) => void>();
   const settings: KindleImportSettings = {
     ...SETTINGS_CONFIG.kindleImport.config,
@@ -34,12 +34,16 @@ it("shows the notice of a sync that kept the last sync time and clears the earli
     initialInputs: {
       bridgeService: { canUseDirectExtensionRuntime: () => true },
       lastSyncAt: LAST_SYNC,
+      notice: "2 Kindle highlights have no matching book",
       status: "success",
       syncsPerDay: 4,
     },
   } as unknown as ConstructorParameters<typeof NotebookSyncButtonLogic>[0]);
   onTestFinished(() => logic.cleanup());
   await logic.initialize();
+  expect(logic.state.syncNotice).toBe(
+    "2 Kindle highlights have no matching book",
+  );
   logic.startSync();
   await vi.waitFor(() =>
     expect(logic.state.requestSyncError).toBe("No network"),

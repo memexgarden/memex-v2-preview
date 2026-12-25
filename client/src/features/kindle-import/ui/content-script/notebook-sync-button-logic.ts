@@ -64,7 +64,7 @@ export class NotebookSyncButtonLogic extends Logic<
         shadowRoot: null,
         lastSyncAt: props.lastSyncAt ?? null,
         syncStatus: props.status ?? "pristine",
-        syncNotice: null,
+        syncNotice: props.notice ?? null,
         requestSyncState: "pristine",
         requestSyncError: null,
       },
@@ -79,6 +79,7 @@ export class NotebookSyncButtonLogic extends Logic<
     this.setState({
       lastSyncAt: this.currentInputs.lastSyncAt ?? null,
       syncStatus: this.currentInputs.status ?? "pristine",
+      syncNotice: this.currentInputs.notice ?? null,
     });
     this.registerCleanup(
       this.deps.bgModules.kindleImport.events.listen((event) => {
@@ -128,11 +129,13 @@ export class NotebookSyncButtonLogic extends Logic<
   protected onInputsChange(previous: typeof this.currentInputs): void {
     if (
       previous.lastSyncAt !== this.currentInputs.lastSyncAt ||
-      previous.status !== this.currentInputs.status
+      previous.status !== this.currentInputs.status ||
+      previous.notice !== this.currentInputs.notice
     ) {
       this.setState({
         lastSyncAt: this.currentInputs.lastSyncAt ?? null,
         syncStatus: this.currentInputs.status ?? "pristine",
+        syncNotice: this.currentInputs.notice ?? null,
         ...(this.currentInputs.status === "success"
           ? { requestSyncError: null }
           : {}),
