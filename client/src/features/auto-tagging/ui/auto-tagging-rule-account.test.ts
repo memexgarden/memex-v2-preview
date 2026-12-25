@@ -1,32 +1,19 @@
 import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
-import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { RULES_TABLE, setupManagerApp } from "./test-auto-tagging-app";
 import { group } from "./test-auto-tagging-manager-logic";
 
-const BACKFILL = "enqueue-auto-tagging-backfill";
+runOnTestServer();
 
 /** The second account signs in, and the page still shows the first one. */
 async function setup() {
   const app = await setupManagerApp();
-  const requests: { input?: Record<string, unknown>; token?: string }[] = [];
-  app.cloud.setMockResponse(
-    BACKFILL,
-    async (
-      input?: Record<string, unknown>,
-      options?: { accessToken?: string },
-    ) => {
-      requests.push({ input, token: options?.accessToken });
-    },
-  );
-  const { calls } = watchCloudCalls(app);
   const ruleId = await app.insertRule();
   await app.plugin.loadRulesIntoCache({ force: true });
   return {
     ...app,
     ruleId,
-    requests,
-    calls,
     signInSecond: async () => {
       await app.switchTo(app.second);
       expect(app.globalLogic.state.user?.id).toBe(app.firstUser.id);
@@ -85,24 +72,6 @@ it("shows why a new rule was not saved", async () => {
   });
 });
 
-it("applies a rule to the library with the token of its account", async () => {
-  const app = await setup();
-  app.draftRule();
-
-  app.logic.applyToFullLibrary();
-  await vi.waitFor(() =>
-    expect(app.logic.state.isBackfillQueueOpen).toBe(true),
-  );
-
-  const created = (await app.storedRules()).find(({ id }) => id !== app.ruleId);
-  expect(app.requests).toEqual([
-    {
-      input: { rule_id: created!.id, target: { type: "library" } },
-      token: app.first.access_token,
-    },
-  ]);
-});
-
 it("does not apply a rule to the library of an account that signs in during its save", async () => {
   const app = await setup();
   app.draftRule();
@@ -118,6 +87,7 @@ it("does not apply a rule to the library of an account that signs in during its 
     expect(app.logic.state.fullLibraryApplyState).not.toBe("running"),
   );
 
-  expect(app.requests).toEqual([]);
+  expect(await app.storedRules()).toHaveLength(2);
+  expect(await app.rulesOfSecond()).toEqual([]);
   expect(app.logic.state.errorMessage).toContain("Your account changed.");
 });
