@@ -26,16 +26,17 @@ import type {
   KindleImportBrowserServiceInterface,
   KindleImportHttpServiceInterface,
 } from "../services/types";
-import type { KindleImportAlarmStorageInterface } from "../storage/types";
+import type {
+  KindleHeldHighlightsStorageInterface,
+  KindleImportAlarmStorageInterface,
+} from "../storage/types";
 import { normalizeMarketplaceDomain } from "../utils/kindle-marketplace-domain";
-import {
-  isKindleReauthError,
-  isKindleReauthMessage,
-} from "../utils/kindle-annotation-helpers";
+import { isKindleReauthMessage } from "../utils/kindle-annotation-helpers";
 import type { ExtractedKindlePayload } from "../utils/kindle-library-parsing";
+import { formatUnmatchedHighlightsMessage } from "../utils/kindle-held-highlights";
 import { fetchPayloadForNotebookDom } from "../utils/kindle-notebook-dom-payload";
 import { fetchKindlePayload } from "../utils/kindle-payload-fetch";
-import { saveKindlePayload } from "../utils/kindle-payload-save";
+import { saveSyncedPayload } from "../utils/kindle-synced-payload-save";
 import {
   createCommandBridgeMessageListener,
   createSyncPopupMessageListener,
@@ -50,14 +51,13 @@ import {
 
 export interface Deps extends BackgroundModuleDeps {
   alarmStorage: KindleImportAlarmStorageInterface;
+  heldHighlightsStorage: KindleHeldHighlightsStorageInterface;
   isCommandBridgeSender: (sender: chrome.runtime.MessageSender) => boolean;
   /** The current user from the profile cache; its settings hold the beta flag. */
   getCurrentUserProfile: () => Promise<UserDoc | null>;
   httpService: KindleImportHttpServiceInterface;
   browserService: KindleImportBrowserServiceInterface;
 }
-
-const MAX_SYNC_ATTEMPTS = 4;
 
 const request = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -79,6 +79,9 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     resume: this.resume,
     events: this.events,
   };
+
+  /** The user asked for the running sync, also while it ran. */
+  private isUserSync = false;
 
   constructor(deps: Deps) {
     super({
@@ -357,9 +360,10 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
         // The sync reports its own failure and keeps it in the status.
         yield* Effect.ignore(
           request(() =>
-            this.manualSync({
-              marketplaceDomain: settings.marketplaceDomain ?? undefined,
-            }),
+            this.syncFromKindle(
+              { marketplaceDomain: settings.marketplaceDomain ?? undefined },
+              { isAutomatic: true },
+            ),
           ),
         );
       }).pipe(this.reportScheduleFailure("kindle-import:alarm")),
@@ -417,14 +421,17 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
    */
   private async runSync(params: {
     input?: KindleImportSyncInput;
+    isAutomatic?: boolean;
     loadPayload: (params: {
       marketplaceDomain: string;
       since?: string | null;
     }) => Effect.Effect<ExtractedKindlePayload, unknown>;
   }): Promise<KindleImportBackgroundState> {
     if (this.state.isSyncing) {
+      this.isUserSync ||= !params.isAutomatic;
       return this.state as KindleImportBackgroundState;
     }
+    this.isUserSync = !params.isAutomatic;
 
     this.setState({ isSyncing: true, lastError: null, needsReauth: false });
     this.emitState();
@@ -459,16 +466,27 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
         syncMode === "delta"
           ? filterPayloadForDelta({ payload, since: deltaSince })
           : payload;
-      yield* this.savePayload(payloadToSave, userId);
+      const saved = yield* saveSyncedPayload(this.deps, {
+        payload: payloadToSave,
+        userId,
+        lastSyncAt: existingSettings.lastSyncAt ?? null,
+        isFullSyncRequested: params.input?.mode === "full",
+      });
+      const isComplete = saved.unmatchedCount === 0;
       yield* this.saveSettings(
         {
           marketplaceDomain,
-          lastSyncAt: new Date().toISOString(),
+          // Without a new time, the next sync reads the same highlights again.
+          ...(isComplete && { lastSyncAt: new Date().toISOString() }),
           status: "success",
-          errorMessage: null,
+          errorMessage:
+            !isComplete && (this.isUserSync || saved.isNewUnmatchedSet)
+              ? formatUnmatchedHighlightsMessage(saved.unmatchedCount)
+              : null,
         },
         userId,
       );
+      if (!isComplete) yield* saved.remember;
     });
 
     return runBoundaryEffect(
@@ -484,37 +502,6 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
         Effect.map(() => this.state as KindleImportBackgroundState),
       ),
     );
-  }
-
-  private savePayload(
-    payload: ExtractedKindlePayload,
-    userId: string,
-  ): Effect.Effect<void, unknown> {
-    const { auth, cloudFunctions, logger } = this.deps.services;
-    return Effect.gen(function* () {
-      for (let attempt = 1; ; attempt += 1) {
-        const saved = yield* Effect.result(
-          saveKindlePayload(
-            { auth, cloudFunctions, logger },
-            { payload, userId },
-          ),
-        );
-        if (Result.isSuccess(saved)) return;
-        const error = saved.failure;
-        if (
-          isKindleReauthError(error) ||
-          isAccountChangedError(error) ||
-          attempt >= MAX_SYNC_ATTEMPTS
-        ) {
-          return yield* Effect.fail(error);
-        }
-        logger.warn("Kindle import save attempt failed; retrying", {
-          attempt,
-          maxAttempts: MAX_SYNC_ATTEMPTS,
-          error,
-        });
-      }
-    });
   }
 
   private finishFailedSync(
@@ -572,8 +559,16 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
   async manualSync(
     input?: KindleImportSyncInput,
   ): Promise<KindleImportBackgroundState> {
+    return this.syncFromKindle(input);
+  }
+
+  private syncFromKindle(
+    input?: KindleImportSyncInput,
+    options?: { isAutomatic: boolean },
+  ): Promise<KindleImportBackgroundState> {
     return this.runSync({
       input,
+      ...options,
       loadPayload: ({ marketplaceDomain, since }) =>
         fetchKindlePayload(this.getPayloadFetchDeps(), {
           marketplaceDomain,

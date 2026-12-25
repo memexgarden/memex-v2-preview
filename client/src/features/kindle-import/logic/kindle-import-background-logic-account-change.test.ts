@@ -87,6 +87,10 @@ it("stores the books, then their highlights, and the result of a sync", async ()
   ]);
   expect(await app.savedTypes(second.user.id)).toEqual([]);
   expect(await app.storedSettings(first.user.id)).toMatchObject({
-    kindleImport: { status: "success", lastSyncAt: expect.any(String) },
+    kindleImport: {
+      status: "success",
+      lastSyncAt: null,
+      errorMessage: expect.stringContaining("no matching book"),
+    },
   });
 });

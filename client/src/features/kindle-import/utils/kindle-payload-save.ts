@@ -1,7 +1,10 @@
 import { Effect } from "effect";
 import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
-import type { KindleImportBook } from "@app/common/features/books/types";
+import type {
+  KindleImportAnnotation,
+  KindleImportBook,
+} from "@app/common/features/books/types";
 import type {
   SaveContentBatchInput,
   SaveContentBatchOutput,
@@ -17,6 +20,7 @@ import {
   getUniqueBookEnrichmentCandidates,
   mergeKindleBookMetadata,
 } from "./kindle-book-enrichment";
+import { normalizeKindleAnnotationText } from "./kindle-annotation-helpers";
 import {
   buildKindleAnnotationSaveInput,
   buildKindleBookSaveInput,
@@ -128,7 +132,8 @@ type SaveableBook = { book: KindleImportBook; originalBook: KindleImportBook };
 
 /**
  * Saves the books and then their highlights with the session of `userId`.
- * After an account change no later request is sent.
+ * After an account change no later request is sent. Returns the highlights that
+ * no saved book matches.
  */
 export function saveKindlePayload(
   deps: KindlePayloadSaveDeps,
@@ -136,7 +141,7 @@ export function saveKindlePayload(
     payload: ExtractedKindlePayload;
     userId: string;
   },
-): Effect.Effect<void, unknown> {
+): Effect.Effect<KindleImportAnnotation[], unknown> {
   const { payload, userId } = params;
   return Effect.gen(function* () {
     const extractedBooks = yield* trySync(() => mergeBooks(payload.books));
@@ -160,12 +165,13 @@ export function saveKindlePayload(
       };
     });
     const bookResults = yield* saveContentBatch(deps, bookItems, userId);
-    const annotationItems = yield* buildAnnotationItems(deps, {
+    const { items, unmatched } = yield* buildAnnotationItems(deps, {
       annotations: payload.annotations,
       saveableBooks,
       bookResults,
     });
-    yield* saveContentBatch(deps, annotationItems, userId);
+    yield* saveContentBatch(deps, items, userId);
+    return unmatched;
   });
 }
 
@@ -176,19 +182,28 @@ function buildAnnotationItems(
     saveableBooks: SaveableBook[];
     bookResults: SaveContentOutput[];
   },
-): Effect.Effect<SaveContentInput[], unknown> {
+): Effect.Effect<
+  { items: SaveContentInput[]; unmatched: KindleImportAnnotation[] },
+  unknown
+> {
   const { annotations, saveableBooks, bookResults } = params;
   return Effect.gen(function* () {
     const savedBooks = yield* trySync(() =>
       indexSavedBooks(saveableBooks, bookResults),
     );
+    const unmatched: KindleImportAnnotation[] = [];
     const matches = yield* trySync(() =>
       annotations.flatMap((annotation) => {
         const bookKey = getAnnotationBookKeys(annotation).find((key) =>
           savedBooks.has(key),
         );
         const savedBook = bookKey != null ? savedBooks.get(bookKey) : undefined;
-        return savedBook ? [{ annotation, ...savedBook }] : [];
+        if (savedBook) return [{ annotation, ...savedBook }];
+        // Without a text there is nothing to save, also with a book.
+        if (normalizeKindleAnnotationText(annotation.text)) {
+          unmatched.push(annotation);
+        }
+        return [];
       }),
     );
     const items = yield* Effect.forEach(
@@ -203,7 +218,10 @@ function buildAnnotationItems(
         { skippedAnnotations, totalAnnotations: annotations.length },
       );
     }
-    return items.filter((item): item is SaveContentInput => item != null);
+    return {
+      items: items.filter((item): item is SaveContentInput => item != null),
+      unmatched,
+    };
   });
 }
 

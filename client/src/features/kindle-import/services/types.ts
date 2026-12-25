@@ -55,7 +55,8 @@ export interface KindleImportBridgeServiceInterface {
     marketplaceDomain?: string;
     syncsPerDay: number;
   }): Effect.Effect<void, Error>;
+  /** Gives the message of a sync that saved only a part of the highlights. */
   sendForceSyncCommand(input?: {
     marketplaceDomain?: string;
-  }): Effect.Effect<void, Error>;
+  }): Effect.Effect<string | undefined, Error>;
 }

@@ -56,8 +56,11 @@ describe("KindleImportBackgroundLogic popup sync", () => {
 
     const success = kindleSettings({
       enabled: true,
-      lastSyncAt: NOW,
+      // One highlight has no book, so the next sync reads all of them again.
+      lastSyncAt: null,
       status: "success",
+      errorMessage:
+        "1 Kindle highlight has no matching book and was not saved. The next sync tries it again.",
     });
     expect(result).toEqual({
       isSyncing: false,

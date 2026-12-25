@@ -14,6 +14,7 @@ import type {
   KindleImportBrowserServiceInterface,
   RuntimeMessageListener,
 } from "../services/types";
+import { KindleHeldHighlightsStorage } from "../storage/kindle-held-highlights-storage";
 import { KindleImportAlarmStorage } from "../storage/kindle-import-alarm-storage";
 import { KindleImportHttpService } from "../services/kindle-import-http-service";
 import {
@@ -290,6 +291,14 @@ export function createKindleImportBackgroundLogic(
       storedSettings = structuredClone(settings);
     },
   );
+  const localStorageArea = {
+    get: async (key: string) => ({ [key]: alarmStorageItems.get(key) }),
+    set: async (values: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(values)) {
+        alarmStorageItems.set(key, value);
+      }
+    },
+  } as unknown as typeof chrome.storage.local;
   const deps = {
     services: {
       auth: {
@@ -310,15 +319,9 @@ export function createKindleImportBackgroundLogic(
         setUserSettings,
       },
     },
-    alarmStorage: new KindleImportAlarmStorage({
-      storage: {
-        get: async (key: string) => ({ [key]: alarmStorageItems.get(key) }),
-        set: async (values: Record<string, unknown>) => {
-          for (const [key, value] of Object.entries(values)) {
-            alarmStorageItems.set(key, value);
-          }
-        },
-      } as unknown as typeof chrome.storage.local,
+    alarmStorage: new KindleImportAlarmStorage({ storage: localStorageArea }),
+    heldHighlightsStorage: new KindleHeldHighlightsStorage({
+      storage: localStorageArea,
     }),
     isCommandBridgeSender:
       options.isCommandBridgeSender ??

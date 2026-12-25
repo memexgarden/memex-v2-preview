@@ -39,7 +39,8 @@ export const KindleNotebookSyncButton = (
       ...props,
     },
   });
-  const { shadowRoot, lastSyncAt, syncStatus, requestSyncError } = state;
+  const { shadowRoot, lastSyncAt, syncStatus, syncNotice, requestSyncError } =
+    state;
 
   if (!shadowRoot) {
     return null;
@@ -69,6 +70,7 @@ export const KindleNotebookSyncButton = (
             <span className={cn(undefined, "text-muted-foreground", "text-sm")}>
               {tooltipCopy.lastSync}
             </span>
+            {syncNotice ? <span className="text-sm">{syncNotice}</span> : null}
             {requestSyncError ? (
               <span className="text-destructive-foreground text-sm">
                 {requestSyncError}

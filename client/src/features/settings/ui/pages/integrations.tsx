@@ -146,8 +146,10 @@ export function IntegrationsPage({
   // their backend is unfinished.
   const isXFullSyncVisible = isXSyncEnabled;
   const xIntegrationSwitchId = useId();
+  // The first sync has no time yet while a highlight has no book.
   const hasKindleImportActivated =
-    settings.kindleImport.config.lastSyncAt != null;
+    settings.kindleImport.config.lastSyncAt != null ||
+    settings.kindleImport.config.status === "success";
   return (
     <>
       <CardFrame
@@ -447,7 +449,8 @@ export function IntegrationsPage({
                           fallbackError="Failed to sync Kindle highlights."
                           showSuccess={hasKindleImportActivated}
                         />
-                      }
+                      }{" "}
+                      {state.kindleManualSyncNotice}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

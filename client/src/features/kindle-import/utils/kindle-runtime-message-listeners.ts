@@ -4,11 +4,15 @@ import {
   KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE,
   KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE,
 } from "./messages";
-import type { KindleImportSyncInput } from "../logic/types";
+import type {
+  KindleImportBackgroundState,
+  KindleImportSyncInput,
+} from "../logic/types";
 import type {
   KindleImportBrowserServiceInterface,
   RuntimeMessageListener,
 } from "../services/types";
+import { getKindleSyncNotice } from "./kindle-held-highlights";
 import { DEFAULT_SYNCS_PER_DAY } from "./kindle-sync-schedule";
 
 const KINDLE_IMPORT_PERIOD_SELECTED_MESSAGE_TYPE =
@@ -21,7 +25,9 @@ type KindleRuntimeMessageDeps = {
   >;
   isCommandBridgeSender: (sender: chrome.runtime.MessageSender) => boolean;
   updateSettings: (input: UpdateKindleImportSettingsInput) => Promise<unknown>;
-  manualSync: (input: KindleImportSyncInput) => Promise<unknown>;
+  manualSync: (
+    input: KindleImportSyncInput,
+  ) => Promise<KindleImportBackgroundState>;
   startLoginFlow: (input: {
     marketplaceDomain?: string;
     syncsPerDay?: number;
@@ -99,7 +105,10 @@ export function createCommandBridgeMessageListener(
               ? message.marketplaceDomain
               : undefined,
         })
-        .then(() => sendResponse({ status: "success" }))
+        .then(({ settings }) => {
+          const message = getKindleSyncNotice(settings);
+          sendResponse({ status: "success", ...(message && { message }) });
+        })
         .catch((error) =>
           sendResponse({
             status: "error",
