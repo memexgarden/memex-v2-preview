@@ -35,6 +35,33 @@ export function stopWithin<A, E>(
   );
 }
 
+/**
+ * Runs accepted work that must finish, such as a paid call. A stop ends only
+ * the wait. The work goes on, and `onLateFailure` gets a failure that nobody
+ * waits for any more.
+ */
+export function finishAfterStop<A, E>(
+  work: Effect.Effect<A, E>,
+  options: { onLateFailure: (error: unknown) => void },
+): Effect.Effect<A, E> {
+  return Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkDetach(work, { startImmediately: true });
+      return yield* restore(Fiber.join(fiber)).pipe(
+        Effect.onInterrupt(() =>
+          Effect.forkDetach(
+            Effect.map(Fiber.await(fiber), (exit) => {
+              if (Exit.isFailure(exit)) {
+                options.onLateFailure(Cause.squash(exit.cause));
+              }
+            }),
+          ),
+        ),
+      );
+    }),
+  );
+}
+
 /** Runs the finalizer only for a stop, not for a failure or a defect. */
 export function onStop<A, E>(
   work: Effect.Effect<A, E>,

@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchPerformanceTrigger } from "@app/common/features/search-performance/types";
@@ -38,9 +39,7 @@ export interface SearchFilterUpdatesContext extends Pick<
 > {
   readonly runtime: Pick<
     SearchLogicRuntime,
-    | "hasUserChangedContentScope"
-    | "lastNonPageContentScope"
-    | "pendingTimeRangeSearchTimeout"
+    "hasUserChangedContentScope" | "lastNonPageContentScope"
   >;
   readonly clearSummarySelection: () => void;
   readonly loadContent: (options?: {
@@ -64,37 +63,20 @@ export interface SearchFilterUpdatesContext extends Pick<
 
 /** Applies filter changes to the state and runs the search for them, including the date range checks. */
 export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
-  /** The search that waits for the sidebar to paint. */
+  /** The search of the latest filter change, until its search starts. */
   const sidebarSearchRequest = new LatestRequest(ctx.getSignal);
 
-  const scheduleTimeRangeSearch = () => {
-    if (ctx.runtime.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingTimeRangeSearchTimeout);
-    }
-
-    ctx.runtime.pendingTimeRangeSearchTimeout = setTimeout(() => {
-      ctx.runtime.pendingTimeRangeSearchTimeout = null;
-      void runLatestFilterSidebarSearchAfterUiPaint(() =>
-        ctx.loadContent({ reuseSearchSession: true }),
-      );
-    }, TIME_RANGE_SEARCH_DEBOUNCE_MS);
-  };
-
+  /** A later filter change or a close cancels the wait before the search. */
   const runLatestFilterSidebarSearchAfterUiPaint = (
     search: () => Promise<void>,
+    { delayMs = 0 }: { delayMs?: number } = {},
   ): Promise<void> =>
     runSearch(
-      Effect.suspend(() => {
-        const signal = sidebarSearchRequest.start();
-        return Effect.promise(() => waitForNextPaint(signal)).pipe(
-          Effect.flatMap(() =>
-            signal.aborted
-              ? Effect.void
-              : Effect.tryPromise({ try: search, catch: (error) => error }),
-          ),
-        );
-      }),
-      ctx.getSignal(),
+      (delayMs > 0 ? Effect.sleep(delayMs) : Effect.void).pipe(
+        Effect.andThen(Effect.promise(waitForNextPaint)),
+        Effect.andThen(cacheRead(search)),
+      ),
+      sidebarSearchRequest.start(),
       undefined,
     );
 
@@ -160,13 +142,11 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
   const applySearchFilterUpdates = async (
     updates: SearchFilterCommitStateUpdates,
     options: {
-      beforeSearch?: () => Promise<void>;
       resetSelectionView?: boolean;
       runSearch?: () => Promise<void>;
       searchMode?: SearchFilterSearchMode;
     } = {},
   ): Promise<void> => {
-    const signal = ctx.getSignal();
     // Search-affecting filter controls should pass through this path so
     // the control state can paint before result-list work starts.
     applySearchFilterStateUpdates(updates, {
@@ -179,15 +159,11 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
     }
     ctx.searchPerformance.noteFilterChange();
 
-    if (options.beforeSearch != null) {
-      await options.beforeSearch();
-    }
-    if (signal.aborted) {
-      return;
-    }
-
     if (searchMode === "debounced") {
-      scheduleTimeRangeSearch();
+      void runLatestFilterSidebarSearchAfterUiPaint(
+        () => ctx.loadContent({ reuseSearchSession: true }),
+        { delayMs: TIME_RANGE_SEARCH_DEBOUNCE_MS },
+      );
       return;
     }
 
@@ -338,10 +314,6 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
   };
 
   const resetSearchFilters = async () => {
-    if (ctx.runtime.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingTimeRangeSearchTimeout);
-      ctx.runtime.pendingTimeRangeSearchTimeout = null;
-    }
     ctx.filterOptions().cancelFilterOptionReads();
 
     const sharedState = getInitialSharedSearchState({

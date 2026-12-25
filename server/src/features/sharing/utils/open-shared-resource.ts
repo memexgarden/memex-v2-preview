@@ -103,12 +103,10 @@ export function openSharedResource({
       const { sharedResource: searchResource } =
         yield* resolveSharedSearchAccess({ input, deps });
 
-      const tagEntities = yield* readEffect(() =>
-        sharing.getOwnerTagEntitiesByIds({
-          ownerUserId: searchResource.owner_user_id,
-          tagIds: searchResource.metadata.tag_ids ?? [],
-        }),
-      );
+      const tagEntities = yield* sharing.getOwnerTagEntitiesByIds({
+        ownerUserId: searchResource.owner_user_id,
+        tagIds: searchResource.metadata.tag_ids ?? [],
+      });
 
       return {
         resourceType: "search_scope" as const,

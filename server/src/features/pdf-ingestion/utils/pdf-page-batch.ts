@@ -142,10 +142,15 @@ export function processPdfPageBatch(
           let opened: PdfOpenedJobDocument | undefined;
           // The pages of a job share one document.
           const openDocument = yield* Effect.cached(
-            openPdfIngestionJobDocument(deps, {
-              jobRow: rows[0],
-              rendererSession,
-            }).pipe(
+            databaseStep(() => deps.storage.getIngestionJob(jobId)).pipe(
+              Effect.flatMap((jobRow) =>
+                jobRow
+                  ? openPdfIngestionJobDocument(deps, {
+                      jobRow,
+                      rendererSession,
+                    })
+                  : Effect.fail(new Error("PDF ingestion job not found")),
+              ),
               Effect.tap((document) =>
                 Effect.sync(() => {
                   opened = document;

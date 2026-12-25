@@ -87,16 +87,14 @@ export function listViews({
     const grants = yield* sharing.listActiveGrantsForResources(
       sharedResources.map((resource) => resource.id),
     );
-    const profiles = yield* readEffect(() =>
-      user.getPublicUserProfilesByIds(
-        grants.map((grant) => grant.grantee_user_id),
-      ),
+    const profiles = yield* user.getPublicUserProfilesByIds(
+      grants.map((grant) => grant.grantee_user_id),
     );
     const profilesByUserId = new Map(
       profiles.map((profile) => [profile.userId, profile]),
     );
-    const ownerProfiles = yield* readEffect(() =>
-      user.getPublicUserProfilesByIds(views.map((view) => view.userId)),
+    const ownerProfiles = yield* user.getPublicUserProfilesByIds(
+      views.map((view) => view.userId),
     );
     const ownerProfilesByUserId = new Map(
       ownerProfiles.map((profile) => [profile.userId, profile]),

@@ -161,13 +161,11 @@ export type PdfIngestionJobRow = Pick<
 >;
 export type PdfClaimedPageRow =
   Database["public"]["Functions"]["claim_pdf_ingestion_page_jobs"]["Returns"][number];
-export type PdfPageJobRow = PdfClaimedPageRow & { id: string; options?: Json };
-export type PdfJobDocumentRow =
-  | Pick<
-      PdfIngestionJobRow,
-      "id" | "user_id" | "source_storage_path" | "options"
-    >
-  | PdfPageJobRow;
+export type PdfPageJobRow = PdfClaimedPageRow & { id: string };
+export type PdfJobDocumentRow = Pick<
+  PdfIngestionJobRow,
+  "id" | "user_id" | "source_storage_path" | "options"
+>;
 export type PdfStoredContentEntity = Pick<
   Database["public"]["Tables"]["content_entities"]["Row"],
   | "id"

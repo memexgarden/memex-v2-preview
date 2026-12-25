@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 
 export type MediaTranscriptionProcessingRequest = {
   id: string;
@@ -42,18 +43,14 @@ export class MediaTranscriptionStorage implements MediaTranscriptionStorageInter
     source: string;
     requestIds: string[];
   }): Effect.Effect<MediaTranscriptionProcessingRequest[], unknown> {
-    return Effect.tryPromise({
-      try: async () => {
-        const { data, error } = await this.deps.db
-          .from("content_processing_requests")
-          .select(MEDIA_TRANSCRIPTION_SELECT)
-          .eq("source", params.source)
-          .in("id", params.requestIds);
-        if (error) throw error;
-        return data ?? [];
-      },
-      catch: (error) => error,
-    });
+    return readByIdsEffect(params.requestIds, (batch, signal) =>
+      this.deps.db
+        .from("content_processing_requests")
+        .select(MEDIA_TRANSCRIPTION_SELECT)
+        .eq("source", params.source)
+        .in("id", batch)
+        .abortSignal(signal),
+    );
   }
 
   listUnfinishedProcessingRequests(params: {

@@ -104,8 +104,8 @@ async function setupSharedBackground(options?: {
     string,
     (response: Response, request: Request) => Promise<Response>
   >();
+  const failing = new Set<string>();
   const paths: string[] = [];
-  const unreachable = new Set<string>();
   const db = createClient<CommonDatabase>(apiOrigin, key, {
     auth: {
       persistSession: false,
@@ -118,7 +118,7 @@ async function setupSharedBackground(options?: {
         const request = namesContentKey(new Request(input, init));
         const path = new URL(request.url).pathname.split("/").at(-1)!;
         paths.push(path);
-        if (unreachable.has(path)) throw new TypeError("Failed to fetch");
+        if (failing.has(path)) throw new TypeError("Failed to fetch");
         const hold = held.get(path);
         held.delete(path);
         const response = await (server ?? app).fetch(request);
@@ -141,9 +141,10 @@ async function setupSharedBackground(options?: {
       fail: release.reject,
     };
   };
-  /** The connection breaks: later requests to the path do not leave the client. */
-  const disconnect = (path: string) => {
-    unreachable.add(path);
+  /** Each request fails until the returned function runs. */
+  const failRequests = (path: string) => {
+    failing.add(path);
+    return () => failing.delete(path);
   };
   const signUp = async () => {
     const email = crypto.randomUUID() + "@example.com";
@@ -308,7 +309,7 @@ async function setupSharedBackground(options?: {
     secondUser,
     switchTo,
     holdNext,
-    disconnect,
+    failRequests,
     paths,
     modules,
     services,

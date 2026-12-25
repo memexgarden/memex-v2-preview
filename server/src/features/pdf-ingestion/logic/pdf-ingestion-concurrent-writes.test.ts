@@ -166,13 +166,14 @@ describe("two starts of one PDF", () => {
     let bothLooked = () => {};
     const looked = new Promise<void>((resolve) => (bothLooked = resolve));
     let looks = 0;
-    storage.findActiveIngestionJob = async (id) => {
-      const job = await find(id);
-      looks += 1;
-      if (looks === 2) bothLooked();
-      await looked;
-      return job;
-    };
+    storage.findActiveIngestionJob = (id) =>
+      find(id).pipe(
+        Effect.tap(() => {
+          looks += 1;
+          if (looks === 2) bothLooked();
+          return Effect.promise(() => looked);
+        }),
+      );
     const start = (processingRequestId: string) =>
       Effect.runPromise(
         logic.createPdfIngestionJobForInitialize({
@@ -181,6 +182,7 @@ describe("two starts of one PDF", () => {
           sourceStoragePath: `${contentEntityId}/${contentEntityId}.pdf`,
           sourceFileName: `${contentEntityId}.pdf`,
           processingRequestId,
+          upload: null,
         }),
       );
 

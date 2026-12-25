@@ -88,8 +88,8 @@ class InMemoryIndexingStorage implements StorageInterface {
     this.contentEntity!.metadata = params.metadata;
     this.statusHistory.push(`content:${params.metadata.named_entity_status}`);
   }
-  async loadSearchChunks() {
-    return this.chunks;
+  loadSearchChunks() {
+    return Effect.sync(() => this.chunks);
   }
   async hasExtractionBatchJobs(jobId: string) {
     return this.batches.some((batch) => batch.parentJobId === jobId);
@@ -160,10 +160,12 @@ class InMemoryIndexingStorage implements StorageInterface {
   async loadStagedMentions() {
     return this.stagedMentions;
   }
-  async loadExtractionBatchUnits(jobId: string) {
-    return this.batches
-      .filter((batch) => batch.parentJobId === jobId)
-      .map(({ units }) => units);
+  loadExtractionBatchUnits(jobId: string) {
+    return Effect.sync(() =>
+      this.batches
+        .filter((batch) => batch.parentJobId === jobId)
+        .map(({ units }) => units),
+    );
   }
 }
 

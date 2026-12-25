@@ -34,6 +34,7 @@ import type {
   CreateResult,
 } from "@app/common/features/core/database/types";
 import { readDatabaseRow } from "../../core/storage/database-row-read";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import { readDatabase } from "../../core/storage/storage-read";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { requireUserId } from "@app/common/features/core/database/database-helpers";
@@ -247,27 +248,6 @@ export class UsersStorage {
     ).pipe(Effect.map((data) => (data as UserPublicProfileRow | null) ?? null));
   }
 
-  private async getPublicProfileRowsByUserIds(
-    userIds: string[],
-  ): Promise<Map<string, UserPublicProfileRow>> {
-    if (userIds.length === 0) {
-      return new Map();
-    }
-
-    const { data, error } = await this.deps.storage
-      .from("user_public_profiles")
-      .select("*")
-      .in("user_id", userIds);
-
-    if (error) {
-      throw error;
-    }
-
-    return new Map(
-      ((data ?? []) as UserPublicProfileRow[]).map((row) => [row.user_id, row]),
-    );
-  }
-
   private getProfileWriteDeps(): UserProfileWriteDeps {
     return {
       storage: this.deps.storage,
@@ -417,9 +397,9 @@ export class UsersStorage {
     return this.profiles.read(userId);
   }
 
-  async getPublicUserProfilesByIds(
+  getPublicUserProfilesByIds(
     userIds: string[],
-  ): Promise<PublicUserProfile[]> {
+  ): Effect.Effect<PublicUserProfile[], unknown> {
     const normalizedUserIds = [
       ...new Set(
         userIds
@@ -427,18 +407,23 @@ export class UsersStorage {
           .filter((userId) => userId.length > 0),
       ),
     ];
-
-    if (normalizedUserIds.length === 0) {
-      return [];
-    }
-
-    const publicProfiles =
-      await this.getPublicProfileRowsByUserIds(normalizedUserIds);
-
-    return normalizedUserIds
-      .map((userId) => publicProfiles.get(userId))
-      .filter((row): row is UserPublicProfileRow => row != null)
-      .map(mapPublicProfileRowToPublicUserProfile);
+    return readByIdsEffect(normalizedUserIds, (batch, signal) =>
+      this.deps.storage
+        .from("user_public_profiles")
+        .select("*")
+        .in("user_id", batch)
+        .abortSignal(signal),
+    ).pipe(
+      Effect.map((rows) => {
+        const rowsByUserId = new Map(
+          (rows as UserPublicProfileRow[]).map((row) => [row.user_id, row]),
+        );
+        return normalizedUserIds
+          .map((userId) => rowsByUserId.get(userId))
+          .filter((row): row is UserPublicProfileRow => row != null)
+          .map(mapPublicProfileRowToPublicUserProfile);
+      }),
+    );
   }
 
   fetchProfile(

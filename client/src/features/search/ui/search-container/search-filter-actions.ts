@@ -1,5 +1,7 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { SearchLogicCore } from "./search-logic-core";
-import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchFilterUpdates } from "./search-filter-updates";
 import type { SearchPostInitialLoads } from "./search-post-initial-loads";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
@@ -22,7 +24,6 @@ export interface SearchFilterActionsContext extends Pick<
   SearchLogicCore,
   "deps" | "getInputs" | "getState" | "setState"
 > {
-  readonly runtime: Pick<SearchLogicRuntime, "pendingTimeRangeSearchTimeout">;
   readonly filterUpdates: () => Pick<
     SearchFilterUpdates,
     "applySearchFilterUpdates" | "notifyFiltersOpenChange"
@@ -33,18 +34,14 @@ export interface SearchFilterActionsContext extends Pick<
   >;
   readonly persist: () => Pick<
     SearchDashboardPersistence,
-    "persistDashboardFilterSidebarState"
+    | "persistDashboardFilterSidebarState"
+    | "reportDashboardPreferenceSaveFailure"
   >;
 }
 
 /** Clears and toggles filters and opens, closes and switches the filter sidebar. */
 export function createSearchFilterActions(ctx: SearchFilterActionsContext) {
   const clearFilterSelections = async () => {
-    if (ctx.runtime.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingTimeRangeSearchTimeout);
-      ctx.runtime.pendingTimeRangeSearchTimeout = null;
-    }
-
     const sharedState = getInitialSharedSearchState({
       ...ctx.deps,
       ...ctx.getInputs(),
@@ -76,11 +73,6 @@ export function createSearchFilterActions(ctx: SearchFilterActionsContext) {
 
   /** Resets the filters that the sidebar's Filters section shows; the selected view and the library source stay. */
   const clearFilterSectionSelections = async () => {
-    if (ctx.runtime.pendingTimeRangeSearchTimeout != null) {
-      clearTimeout(ctx.runtime.pendingTimeRangeSearchTimeout);
-      ctx.runtime.pendingTimeRangeSearchTimeout = null;
-    }
-
     const sharedState = getInitialSharedSearchState({
       ...ctx.deps,
       ...ctx.getInputs(),
@@ -118,10 +110,6 @@ export function createSearchFilterActions(ctx: SearchFilterActionsContext) {
 
     switch (section) {
       case "timeRange":
-        if (ctx.runtime.pendingTimeRangeSearchTimeout != null) {
-          clearTimeout(ctx.runtime.pendingTimeRangeSearchTimeout);
-          ctx.runtime.pendingTimeRangeSearchTimeout = null;
-        }
         await ctx.filterUpdates().applySearchFilterUpdates({
           selectedIndex: undefined,
           startDate: sharedState?.startDate,
@@ -273,26 +261,32 @@ export function createSearchFilterActions(ctx: SearchFilterActionsContext) {
     }
     const wasFiltersOpen = ctx.getState().isFiltersOpen;
     ctx.postInitial().releaseDeferredFilterSidebarData();
-    await ctx.filterUpdates().applySearchFilterUpdates(
-      {
-        selectedTagIds,
-        isFiltersOpen: true,
-      },
-      {
-        beforeSearch: async () => {
-          if (
-            !wasFiltersOpen &&
-            ctx.getInputs().displayContext !== "dashboard"
-          ) {
-            await ctx.deps.bgModules.settings.setLocalSetting(
-              "isSearchFiltersOpen",
-              true,
-            );
-          }
-        },
-      },
-    );
+    if (!wasFiltersOpen && ctx.getInputs().displayContext !== "dashboard") {
+      void saveFiltersOpen(true);
+    }
+    await ctx.filterUpdates().applySearchFilterUpdates({
+      selectedTagIds,
+      isFiltersOpen: true,
+    });
   };
+
+  /** The open sidebar and its search do not wait for this save. */
+  const saveFiltersOpen = (isOpen: boolean): Promise<void> =>
+    runBoundaryEffect(
+      cacheRead(() =>
+        ctx.deps.bgModules.settings.setLocalSetting(
+          "isSearchFiltersOpen",
+          isOpen,
+        ),
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            ctx.persist().reportDashboardPreferenceSaveFailure(error),
+          ),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
 
   const toggleFilters = () => {
     const nextIsOpen = !ctx.getState().isFiltersOpen;
@@ -306,10 +300,7 @@ export function createSearchFilterActions(ctx: SearchFilterActionsContext) {
     if (ctx.getInputs().displayContext === "dashboard") {
       ctx.persist().persistDashboardFilterSidebarState();
     } else {
-      ctx.deps.bgModules.settings.setLocalSetting(
-        "isSearchFiltersOpen",
-        nextIsOpen,
-      );
+      void saveFiltersOpen(nextIsOpen);
     }
   };
 
@@ -326,7 +317,7 @@ export function createSearchFilterActions(ctx: SearchFilterActionsContext) {
     if (ctx.getInputs().displayContext === "dashboard") {
       ctx.persist().persistDashboardFilterSidebarState();
     } else {
-      ctx.deps.bgModules.settings.setLocalSetting("isSearchFiltersOpen", true);
+      void saveFiltersOpen(true);
     }
   };
 

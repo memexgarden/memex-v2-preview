@@ -7,15 +7,14 @@ import {
 } from "./sharing-utils";
 import type { SharingAccessWorkflow } from "../types";
 
-/** The Promise contract of the access checks for the content and search operations. */
+/** The access checks for the content and search operations. */
 export function createSharingAccessWorkflow(): SharingAccessWorkflow {
   return {
     buildSharedSearchInput,
-    ensurePublicSharedGrantForToken: (params) =>
-      runBoundaryEffect(ensurePublicSharedGrantForToken(params)),
-    isContentIdWithinSharedLibraryEntryReadScope: (params) =>
-      runBoundaryEffect(isContentIdWithinSharedLibraryEntryReadScope(params)),
+    ensurePublicSharedGrantForToken,
+    isContentIdWithinSharedLibraryEntryReadScope,
     resolvePublicSharedAccessContext: (params) =>
       runBoundaryEffect(resolvePublicSharedAccessContext(params)),
+    resolvePublicSharedAccessContextEffect: resolvePublicSharedAccessContext,
   };
 }

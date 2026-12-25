@@ -209,7 +209,7 @@ it.each([
     await save.reached;
     await page.signInSecondAccount();
 
-    page.app.disconnect(SAVE);
+    page.app.failRequests(SAVE);
     save.fail(new TypeError("Failed to fetch"));
 
     await eventually(() =>

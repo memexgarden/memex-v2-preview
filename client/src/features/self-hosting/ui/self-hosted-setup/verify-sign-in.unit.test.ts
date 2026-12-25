@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { VerifySignInLogic } from "./verify-sign-in";
+import { VerifySignInLogic, providerCheck } from "./verify-sign-in";
 
 function createCheck({ accessToken = "token" as string | null } = {}) {
   const checks: PromiseWithResolvers<void>[] = [];
@@ -73,5 +73,50 @@ describe("VerifySignInLogic", () => {
 
     expect(captureError).not.toHaveBeenCalled();
     expect(logic.state).toEqual({ verifyState: "success", verifyError: null });
+  });
+});
+
+describe("providerCheck", () => {
+  /** Answers the user read, then the logout. */
+  function stubAuth(provider: string, logout: () => Promise<Response>) {
+    const request = vi.fn((url: string, _options: RequestInit) =>
+      url.includes("/logout")
+        ? logout()
+        : Promise.resolve(Response.json({ app_metadata: { provider } })),
+    );
+    vi.stubGlobal("fetch", request);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    return request;
+  }
+  const verify = (signal = new AbortController().signal) =>
+    providerCheck.verify("google", "token", signal);
+
+  it("names the wrong provider also when the logout fails", async () => {
+    stubAuth("github", async () => new Response(null, { status: 500 }));
+
+    await expect(verify()).rejects.toMatchObject({
+      message: "The sign-in completed with a different provider.",
+      cause: { message: "The verification session could not be closed." },
+    });
+  });
+
+  it("fails when the session of the right provider stays open", async () => {
+    stubAuth("google", async () => new Response(null, { status: 500 }));
+
+    await expect(verify()).rejects.toThrow(
+      "The verification session could not be closed.",
+    );
+  });
+
+  it("stops the running request when the page closes", async () => {
+    const request = stubAuth("google", () => new Promise(() => {}));
+    const page = new AbortController();
+    const check = verify(page.signal);
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+
+    page.abort(new Error("closed"));
+
+    await expect(check).rejects.toThrow("closed");
+    expect(request.mock.calls[1]?.[1].signal?.aborted).toBe(true);
   });
 });
