@@ -87,25 +87,35 @@ async function setupParallelSettings(writers: number) {
   return {
     userId,
     deps,
-    readSettings: async () =>
-      (await users.getUserSettingsForSettingsRoute(userId))!,
+    readStoredSettings: async () => {
+      const { rows } = await backend.db.query<{
+        feeds: string[];
+        blocklist: string[];
+      }>(
+        `select settings->'xIntegration'->'enabledSaveTypes' as feeds,
+                settings->'shortcutsBinding'->'blocklist' as blocklist
+           from public.user_profiles where id = $1`,
+        [userId],
+      );
+      return rows[0];
+    },
   };
 }
 
 it("keeps both X feeds that are turned on at the same time", async () => {
-  const { userId, deps, readSettings } = await setupParallelSettings(2);
+  const { userId, deps, readStoredSettings } = await setupParallelSettings(2);
 
   await Promise.all([
     Effect.runPromise(enableFeed(deps, userId, "like")),
     Effect.runPromise(enableFeed(deps, userId, "bookmark")),
   ]);
 
-  const { enabledSaveTypes } = (await readSettings()).xIntegration.config;
-  expect(enabledSaveTypes.toSorted()).toEqual(["bookmark", "like"]);
+  const { feeds } = await readStoredSettings();
+  expect(feeds.toSorted()).toEqual(["bookmark", "like"]);
 });
 
 it("keeps an X feed that is turned on while an agent changes another setting", async () => {
-  const { userId, deps, readSettings } = await setupParallelSettings(2);
+  const { userId, deps, readStoredSettings } = await setupParallelSettings(2);
 
   await Promise.all([
     Effect.runPromise(enableFeed(deps, userId, "like")),
@@ -119,7 +129,8 @@ it("keeps an X feed that is turned on while an agent changes another setting", a
     ),
   ]);
 
-  const settings = await readSettings();
-  expect(settings.xIntegration.config.enabledSaveTypes).toEqual(["like"]);
-  expect(JSON.stringify(settings.shortcuts)).toContain("example.com");
+  expect(await readStoredSettings()).toEqual({
+    feeds: ["like"],
+    blocklist: ["example.com"],
+  });
 });
