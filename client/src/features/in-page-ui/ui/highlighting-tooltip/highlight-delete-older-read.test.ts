@@ -92,6 +92,20 @@ it("keeps an undone highlight and its note away when an older read ends", async 
   expect(contentEntities).not.toHaveProperty(app.selectorId);
 }, 30_000);
 
+it("does not read an undone highlight again after the page opens anew", async () => {
+  const app = await setup();
+  const reopen = async () => {
+    await app.signInAgain();
+    await app.readNotes();
+    return Object.keys(app.globalLogic.state.contentEntities);
+  };
+  expect(await reopen()).toContain(app.selectorId);
+
+  await app.undoHighlight();
+
+  expect(await reopen()).not.toContain(app.selectorId);
+}, 30_000);
+
 it.each(["deleteHighlight", "undoHighlight"] as const)(
   "shows a highlight that is made again after %s in later reads",
   async (remove) => {
