@@ -41,6 +41,7 @@ let output: ReturnType<typeof vi.spyOn>;
 /** The network between the runtime and the database, for each save. */
 let onSave: (send: Send, attempt: number) => Promise<Response>;
 let saveTimes: number[];
+let connectionId: string;
 /** Calls of the database and the files, which run in real time. */
 let realWork = 0;
 
@@ -91,6 +92,9 @@ beforeAll(async () => {
         const request = new Request(input, init);
         const send = () => inRealTime(async () => app.fetch(request));
         if (!request.url.endsWith(SAVE_PATH)) return send();
+        // The refresh of a failed test can still run during the next test.
+        if (JSON.parse(String(init?.body)).p_connection_id !== connectionId)
+          return send();
         saveTimes.push(Date.now());
         return onSave(send, saveTimes.length);
       },
@@ -169,6 +173,7 @@ async function connectClaude() {
       capabilities: {} as CreateConnectionParams["capabilities"],
     }),
   );
+  connectionId = id;
   const readRow = async () => {
     const [row] = await query<{
       credential_ciphertext: string;
@@ -286,9 +291,13 @@ it("finishes the save when the runtime shuts down between two attempts", async (
 it("recovers the renewed token after the process stopped during the save", async () => {
   const { owner, readRow, endLease } = await connectClaude();
   const stopped = startRuntime();
-  onSave = () => new Promise(() => undefined);
-  void runRefresh(stopped.logic, owner).catch(() => undefined);
-  await vi.waitFor(() => expect(saveTimes).toHaveLength(1));
+  const saving = Promise.withResolvers<void>();
+  onSave = () => {
+    saving.resolve();
+    return new Promise(() => undefined);
+  };
+  void runRefresh(stopped.logic, owner).catch(saving.reject);
+  await settle(saving.promise);
   const [file] = await recoveryFiles();
   const content = await readFile(join(root, file), "utf8");
   for (const token of tokens) expect(content).not.toContain(token);
