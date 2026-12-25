@@ -1735,7 +1735,7 @@
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/settings/delete-account.e2e.ts"]
         },
-        "close-deletion-dialog-after-account-change": {
+        "drop-deletion-confirmation-after-account-change": {
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/settings/delete-account.e2e.ts"]
         },

@@ -123,7 +123,7 @@ describe("delete account", () => {
   });
 
   for (const isPhone of [false, true]) {
-    test(`closes the dialog when another account signs in on a ${isPhone ? "phone" : "desktop"} screen`, async ({
+    test(`keeps no confirmation for the next account on a ${isPhone ? "phone" : "desktop"} screen`, async ({
       app,
       browser,
       screen,
@@ -131,17 +131,17 @@ describe("delete account", () => {
       evidence,
     }) => {
       const first = await accounts.create();
-      const second = await accounts.create();
+      const second = await accounts.create({ name: "Second Tester" });
       await signIn(app, browser, first);
       const settings = new SettingsPageObject(app, screen);
       const secondTab = new SecondTabPageObject(app, browser, screen);
-      if (isPhone) {
-        await browser.setViewport({ width: 390, height: 844 });
-        await new AppShellPageObject(app, screen).goto();
-        await settings.openFromPhoneAccountSheet();
-      } else {
-        await settings.goto();
-      }
+      if (isPhone) await browser.setViewport({ width: 390, height: 844 });
+      await new AppShellPageObject(app, screen).goto();
+      const openSettings = () =>
+        isPhone
+          ? settings.openFromPhoneAccountSheet()
+          : settings.openFromAccountMenu();
+      await openSettings();
       await settings.startAccountDeletion();
       await settings.typeDeleteConfirmation("Delete");
       await expect(settings.confirmDeleteButton).toBeEnabled();
@@ -153,13 +153,14 @@ describe("delete account", () => {
       await secondTab.switchAccount(second);
       await settingsTab!.activate();
 
-      await evidence.capture("settings-after-account-change", undefined, {
+      await evidence.capture("page-after-account-change", undefined, {
         layout: true,
       });
       await expect(settings.deleteAccountDialog).toBeHidden();
-      await expect(settings.deleteAccountButton).toBeVisible();
-      // The next account starts with an empty confirmation.
-      await settings.deleteAccountButton.click();
+      // The settings close with their account, and the next one opens its own.
+      await expect(settings.dialog).toBeHidden();
+      await openSettings();
+      await settings.startAccountDeletion();
       await expect(settings.deleteConfirmationField).toHaveValue("");
       await expect(settings.confirmDeleteButton).toBeDisabled();
       await evidence.capture("deletion-dialog-of-next-account", undefined, {
