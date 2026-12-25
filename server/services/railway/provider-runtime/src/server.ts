@@ -10,6 +10,7 @@ import { handleExecutionRequest } from "./features/provider-execution/handlers/e
 import { handlePreferenceRequest } from "./features/provider-execution/handlers/preference-routes";
 import { answerWithActivity } from "./features/core/utils/request-activity";
 import { writeExecutionError } from "./features/provider-execution/handlers/execution-errors";
+import { PROVIDER_RUNTIME_ANSWER_HEADER } from "@app/common/features/core/utils/provider-runtime-protocol";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import {
   ReadOnlyDemoAccountError,
@@ -73,6 +74,7 @@ function handleRequest(
       resolveAllowedOrigin(request.headers.origin),
     );
     response.setHeader("Vary", "Origin");
+    response.setHeader(PROVIDER_RUNTIME_ANSWER_HEADER, "1");
     if (stopping) {
       writeJson(
         response,
@@ -266,6 +268,7 @@ async function shutdown(): Promise<void> {
         : Promise.resolve();
       modelCatalogRefresh.stop();
       subscriptionKeepAlive.stop();
+      autoTaggingRetry.stop();
       subscriptionAuth.shutdown();
       credentials.shutdown();
       yield* Effect.promise(() => processes.shutdown());

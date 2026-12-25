@@ -180,7 +180,6 @@ describe("content indexing work", () => {
           jobs,
           await storage.getPdfEmbeddingJob("job"),
           await storage.getPdfDocumentPages("pdf"),
-          await storage.countPdfDocumentPages("pdf"),
         ];
       },
     );
@@ -215,16 +214,12 @@ describe("content indexing work", () => {
         {
           "request": "GET pdf_document_pages?select=page_number,text&content_entity_id=eq.pdf&order=page_number.asc&offset=0&limit=1000",
         },
-        {
-          "request": "HEAD pdf_document_pages?select=id&content_entity_id=eq.pdf",
-        },
       ]
     `);
     expect(result).toEqual([
       [{ id: "job", ...job }],
       { id: "job", ...job },
       [{ page_number: 1, text: "One" }],
-      1,
     ]);
   });
 
@@ -329,7 +324,6 @@ describe("content entities for indexing", () => {
             storage.getContentEntityMetadataByIds(["page"]),
           ),
           await storage.getContentEntitiesForSourceContext(["page"]),
-          await storage.getContentEntitiesForAnnotation(["page"]),
           await storage.getSelectorRows(["page"]),
           await storage.getSelectorMetadataRows(["page"]),
         ];
@@ -346,7 +340,6 @@ describe("content entities for indexing", () => {
         expect(rows).toEqual(rows.map(() => entity));
         return [
           await storage.getContentEntityUserId("page"),
-          await storage.getExistingContentEntityIds(["page"]),
           await storage.getContentEntityId("page"),
           await storage.hasUserProfile("user-1"),
         ];
@@ -367,9 +360,6 @@ describe("content entities for indexing", () => {
         },
         {
           "request": "GET content_entities?select=id,type,metadata,external_id&id=in.(page)",
-        },
-        {
-          "request": "GET content_entities?select=id,type,metadata&id=in.(page)",
         },
         {
           "request": "GET content_entities?select=id,metadata&id=in.(page)&type=eq.selector",
@@ -393,9 +383,6 @@ describe("content entities for indexing", () => {
           "request": "GET content_entities?select=user_id&id=eq.page",
         },
         {
-          "request": "GET content_entities?select=id&id=in.(page)",
-        },
-        {
           "request": "GET content_entities?select=id&id=eq.page",
         },
         {
@@ -403,7 +390,7 @@ describe("content entities for indexing", () => {
         },
       ]
     `);
-    expect(result).toEqual(["user-1", ["page"], "page", true]);
+    expect(result).toEqual(["user-1", "page", true]);
   });
 
   test("answers null or false for content that is not there", async () => {
@@ -431,7 +418,6 @@ test("a failed database request rejects each kind of call", async () => {
     ["pdf_document_pages", (s) => s.getPdfDocumentPages("a")],
     ["chat_thread_messages", (s) => s.getChatThreadMessages("a")],
     ["user_library_versions", (s) => s.getUserLibraryChangeMarker("a")],
-    ["user_tags", (s) => s.getBrowseTags(["a"])],
     [
       "content_processing_requests",
       (s) => s.listRunningContentIndexingEntityIds(["a"]),

@@ -190,15 +190,13 @@ export function resumeSaveAutoTagging({
       // The PDF ingestion tags the content after it read the pages.
       if (!isRead) return;
     }
-    yield* attempt(() =>
-      autoTagSavedContent({
-        deps,
-        contentEntityId,
-        contentType,
-        processingRequestId: request.id,
-        authUserId: deps.userId ?? "",
-      }),
-    );
+    yield* autoTagSavedContent({
+      deps,
+      contentEntityId,
+      contentType,
+      processingRequestId: request.id,
+      authUserId: deps.userId ?? "",
+    });
   });
 }
 

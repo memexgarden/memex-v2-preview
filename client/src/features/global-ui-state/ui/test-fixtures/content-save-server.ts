@@ -39,7 +39,7 @@ export function accountOf(accessToken?: string): string {
  */
 export function serveContentSaves(
   { cloud, sql, services }: Pick<SharedReadApp, "cloud" | "sql" | "services">,
-  readSource?: () => { id?: string },
+  readSource?: () => { id?: string; type?: string },
 ) {
   const calls: string[] = [];
   const files = new Map<string, { bytes: string; mimeType: string }>();
@@ -59,7 +59,7 @@ export function serveContentSaves(
     const source = readSource?.();
     const id = item.data.id ?? source?.id ?? crypto.randomUUID();
     // A link that only has an address is a web page.
-    const data = { type: "web", ...item.data, id };
+    const data = { type: source?.type ?? "web", ...item.data, id };
     const isOwned = data.type === "annotation" || data.type === "selector";
     // The tests of a file share one database, so the content can exist.
     await sql.query(

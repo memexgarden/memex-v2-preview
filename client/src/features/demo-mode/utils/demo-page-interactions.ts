@@ -307,8 +307,6 @@ export function createDemoPageInteractionsModule(params: {
             tag_ids
               .map((id) => store.getState().tagEntities[id])
               .filter(Boolean),
-          getAllTagsSorted: async () =>
-            Object.values(store.getState().tagEntities),
           getReferencesForContentId: async ({ contentId, noteAuthorScope }) => {
             const {
               contentEntities,

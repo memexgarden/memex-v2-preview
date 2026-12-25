@@ -1,9 +1,6 @@
 import { Effect } from "effect";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type {
-  Json,
-  Database,
-} from "@app/common/features/core/database/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
 import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import type { McpActiveClient, McpActiveClientStorage } from "../types";
@@ -84,24 +81,6 @@ export class McpServerStorage
     if (error) {
       throw error;
     }
-  }
-
-  async getConsent(
-    params: Pick<OAuthConsentRow, "client_id" | "user_id" | "resource">,
-  ): Promise<OAuthConsentRow | null> {
-    const { data, error } = await this.deps.db
-      .from("mcp_oauth_consents")
-      .select("*")
-      .eq("client_id", params.client_id)
-      .eq("user_id", params.user_id)
-      .eq("resource", params.resource)
-      .maybeSingle();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
   }
 
   async createAuthorizationCode(
@@ -280,20 +259,6 @@ export class McpServerStorage
       .update({ revoked_at: new Date().toISOString() })
       .eq("token_hash", tokenHash)
       .is("revoked_at", null);
-
-    if (error) {
-      throw error;
-    }
-  }
-
-  async updateClientMetadata(clientId: string, metadata: Json): Promise<void> {
-    const { error } = await this.deps.db
-      .from("mcp_oauth_clients")
-      .update({
-        metadata,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("client_id", clientId);
 
     if (error) {
       throw error;

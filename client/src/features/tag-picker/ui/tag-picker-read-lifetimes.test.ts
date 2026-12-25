@@ -1,7 +1,10 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { ListViewsInput } from "@app/common/features/views/types";
 import type { RemoteClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  createServerStorage,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { TagPickerBackgroundRemoteInterface } from "../types";
 import { TagPickerLogic } from "./tag-picker-logic";
 import type { TagPickerLogicProps } from "./tag-picker-logic-types";
@@ -135,14 +138,15 @@ it("loads the views of the new account when the account changes during the load"
     title: "First account",
     scope: { version: 1, expression: { type: "library" } },
   });
+  // The switch starts the load, so the view must be there before it.
+  await createServerStorage().views.createView(secondUser.id, {
+    title: "Second account",
+    scope: { version: 1, expression: { type: "library" } },
+  });
   const gate = holdNext("list_library_resources");
   const start = logic.initialize();
   await gate.reached;
   await picker.useSecondAccount();
-  await storage.views.createView(secondUser.id, {
-    title: "Second account",
-    scope: { version: 1, expression: { type: "library" } },
-  });
   gate.release();
   await start;
   await expect.poll(() => logic.state.viewLoadState).toBe("success");

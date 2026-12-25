@@ -144,6 +144,18 @@ async function setup() {
     startSignIn,
     showUserCode,
     openWebApp,
+    failFirstSettingsRequests: (failures: number) => {
+      const requests = { count: 0 };
+      const send = app.cloud.call;
+      vi.spyOn(app.cloud, "call").mockImplementation(async (name, ...rest) => {
+        if (name === "get-current-user-settings") {
+          requests.count += 1;
+          if (requests.count <= failures) throw new Error("Network is down");
+        }
+        return send(name, ...rest);
+      });
+      return requests;
+    },
     holdSettingsAnswer: () =>
       holdCloudCalls(app.cloud, "get-current-user-settings").next(),
     /** Holds the next save after each of its requests, until the last one. */
@@ -261,6 +273,40 @@ it("Back cancels the settings read that waits for the plugin", async () => {
   t.logic.returnToDestinationSelection();
   await vi.waitFor(() => expect(read.rpcContext.signal.aborted).toBe(true));
   expect(t.logic.state.step).toBe("choose-destination");
+});
+
+it("keeps the tab and the wait when one settings read fails", async () => {
+  const t = await setup();
+  const requests = t.failFirstSettingsRequests(1);
+  const tab = await t.openWebApp();
+  await vi.waitFor(() => expect(requests.count).toBe(3), 4_000);
+
+  expect(t.logic.state.step).toBe("plugin-waiting");
+  expect(tab.closed).toBe(false);
+  expect(t.logic.state.connectionError).toBeNull();
+  expect(t.capturedErrors).toEqual([]);
+});
+
+it("closes the tab when the settings reads keep failing", async () => {
+  const t = await setup();
+  const requests = t.failFirstSettingsRequests(Infinity);
+  const tab = await t.openWebApp();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
+  for (let failed = 1; failed <= 5; failed += 1) {
+    await expect.poll(() => requests.count).toBe(failed);
+    await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0);
+    expect(tab.closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000 * 2 ** (failed - 1));
+  }
+  await expect.poll(() => tab.closed).toBe(true);
+
+  expect(requests.count).toBe(6);
+  expect(t.logic.state).toMatchObject({
+    step: "choose-destination",
+    connectionError: "Network is down",
+  });
+  expect(t.capturedErrors).toHaveLength(1);
 });
 
 it("copies the code and opens the sign-in page with one user activation", async () => {

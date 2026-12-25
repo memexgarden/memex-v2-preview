@@ -115,7 +115,8 @@ export const listViews = (
 export const shareView = (
   input: ShareViewInput,
   deps: FunctionHandlerDeps,
-): Promise<ShareViewOutput> => deps.viewsWorkflow.shareView(input, deps);
+): Promise<ShareViewOutput> =>
+  runHandlerEffect(deps.viewsWorkflow.shareView(input, deps), deps.request);
 
 export const deleteSharedViewLink = (
   input: DeleteSharedViewLinkInput,

@@ -6,7 +6,6 @@ import type {
   StoredQuotedEntity,
 } from "../types";
 import type {
-  PdfContentEntity,
   TweetContentEntity,
   LinkedInContentEntity,
 } from "@app/common/features/page-interactions/types";
@@ -114,9 +113,6 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     type?: ContentEntityRow["type"];
     externalId?: string;
   }): Promise<StoredContentEntityRow | null>;
-  loadPdfContentEntity(
-    contentEntityId: string,
-  ): Promise<StoredEntityWithStatus<PdfContentEntity> | null>;
   loadSharedTwitterContentEntity(
     externalId: string,
   ): Promise<StoredEntityWithStatus<TweetContentEntity> | null>;
@@ -157,14 +153,6 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   getLatestPdfIngestionSourcePath(
     contentEntityId: string,
   ): Effect.Effect<string | null>;
-  findActivePdfIngestionJobId(contentEntityId: string): Promise<string | null>;
-  createPdfIngestionJob(row: PdfIngestionJobInsert): Promise<string>;
-  getPdfIngestionIdentity(
-    jobId: string,
-  ): Promise<Pick<
-    PdfIngestionJobRow,
-    "content_entity_id" | "status" | "error_message" | "options"
-  > | null>;
   getFailureInboxContentEntity(
     contentEntityId: string,
   ): Effect.Effect<
@@ -220,12 +208,6 @@ export type MediaTranscriptionRequestStorageRow = Pick<
   | "fetch_attempts"
   | "created_at"
 >;
-
-export type PdfIngestionJobInsert =
-  Database["public"]["Tables"]["pdf_ingestion_jobs"]["Insert"];
-
-export type PdfIngestionJobRow =
-  Database["public"]["Tables"]["pdf_ingestion_jobs"]["Row"];
 
 export type FailedUrlInboxInsert =
   Database["public"]["Tables"]["user_failed_url_inbox"]["Insert"];

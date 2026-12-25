@@ -419,7 +419,6 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     options?: RpcCallOptions,
   ): Promise<SearchChunkContext | null>;
   getTagEntities(params: { tag_ids: string[] }): Promise<TagEntity[]>;
-  getAllTagsSorted(): Promise<TagEntity[]>;
   generateTagId(): Promise<string>;
   getAllTagEntities(): Promise<TagEntity[]>;
   openHelpPage(): Promise<void>;

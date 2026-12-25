@@ -14,26 +14,20 @@ export interface PageInteractionsServiceInterface {
     headers: Record<string, string>;
     timeoutMs: number;
     ignoreConfiguredPrivateHosts?: boolean;
-  }): Promise<{ response: Response; bytes: Uint8Array }>;
-  fetchFeedCandidateResponse(
+  }): Effect.Effect<
+    { response: Response; bytes: Uint8Array },
+    WebFetchFailedError
+  >;
+  /** The text of a feed. A response that is not ok has no text. */
+  fetchFeedCandidate(
     feedUrl: string,
     method: "HEAD" | "GET",
-  ): Promise<Response>;
-  fetchFirecrawlWebContent(
-    url: string,
-    options?: { waitForMs?: number; maxAgeMs?: number },
-  ): Promise<FetchedPublicUrlContent>;
-  fetchRedirectResponse(url: string): Promise<Response>;
-}
-
-export interface FetchPageInteractionsServiceInterface extends Omit<
-  PageInteractionsServiceInterface,
-  "fetchFirecrawlWebContent"
-> {
+  ): Effect.Effect<{ ok: boolean; status: number; text: string }, unknown>;
   fetchFirecrawlWebContentEffect(
     url: string,
     options?: { waitForMs?: number; maxAgeMs?: number },
   ): Effect.Effect<FetchedPublicUrlContent, WebFetchFailedError>;
+  fetchRedirectResponse(url: string): Effect.Effect<Response, unknown>;
 }
 
 export type SaveContentBulkImportRunnerTriggerInput = {

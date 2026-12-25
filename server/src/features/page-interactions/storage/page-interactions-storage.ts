@@ -22,7 +22,6 @@ import type {
   PageInteractionsStorageInterface,
   ContentEntityLookupRow,
   ContentEntityInsert,
-  PdfIngestionJobInsert,
   FailedUrlInboxInsert,
 } from "./types";
 
@@ -299,10 +298,6 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return storedEntities.getStoredContentEntity(this.deps.db, params);
   }
 
-  loadPdfContentEntity(contentEntityId: string) {
-    return storedEntities.loadPdfContentEntity(this.deps.db, contentEntityId);
-  }
-
   loadSharedTwitterContentEntity(externalId: string) {
     return storedEntities.loadSharedTwitterContentEntity(
       this.deps.db,
@@ -422,21 +417,6 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
       this.deps.db,
       contentEntityId,
     );
-  }
-
-  findActivePdfIngestionJobId(contentEntityId: string) {
-    return pdfIngestionJobs.findActivePdfIngestionJobId(
-      this.deps.db,
-      contentEntityId,
-    );
-  }
-
-  createPdfIngestionJob(row: PdfIngestionJobInsert) {
-    return pdfIngestionJobs.createPdfIngestionJob(this.deps.db, row);
-  }
-
-  getPdfIngestionIdentity(jobId: string) {
-    return pdfIngestionJobs.getPdfIngestionIdentity(this.deps.db, jobId);
   }
 
   getFailureInboxContentEntity(contentEntityId: string) {

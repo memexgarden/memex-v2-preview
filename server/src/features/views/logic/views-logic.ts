@@ -32,8 +32,12 @@ import {
   generateSecretToken,
   hashSecretToken,
 } from "@app/common/features/core/utils/secret-token";
-import type { TablesInsert } from "@app/common/features/core/database/database.types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
+import {
+  attempt,
+  attemptSync,
+  databaseStep,
+} from "~/features/core/utils/attempt";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readEffect } from "~/features/core/utils/read-effect";
 import type { ViewSearchContext } from "../types";
@@ -57,7 +61,7 @@ type ViewsLogicDeps = {
     FunctionHandlerDeps["storage"],
     "views" | "sharing" | "user" | "searchQdrant"
   >;
-  services: Pick<FunctionHandlerDeps["services"], "crypto">;
+  services: Pick<FunctionHandlerDeps["services"], "crypto" | "backendSentry">;
   resolveViewAccessById: (
     userId: string | null,
     viewId?: string,
@@ -373,7 +377,7 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     }).pipe(Effect.flatMap(listViews));
   }
 
-  async shareView(
+  shareView(
     input: ShareViewInput,
     actorId: string | null,
     sendInvites: (input: {
@@ -381,74 +385,103 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
       invitedByUserId: string;
       granteeEmails: string[];
     }) => Promise<void>,
-  ): Promise<ShareViewOutput> {
-    const userId = requireUserId(actorId);
-    const view = await runBoundaryEffect(this.getViewById(input.viewId));
-    if (!view || view.user_id !== userId) {
-      throw new Error("Only the view owner can share a view");
-    }
-
-    const normalizedInviteEmails =
-      this.deps.sharingRuntimeWorkflow.normalizeInviteEmails(
-        input.granteeEmails,
-      );
-    if (
-      input.accessMode === "granted" &&
-      !input.granteeUserIds?.length &&
-      normalizedInviteEmails.length === 0
-    ) {
-      throw new Error("Granted views require at least one grantee");
-    }
-
-    const publicToken = isPublicLinkAccessMode(input.accessMode)
-      ? generateSecretToken(this.deps.services.crypto)
-      : undefined;
-    const publicTokenHash = publicToken
-      ? await hashSecretToken(this.deps.services.crypto, publicToken)
-      : null;
-    const sharedResource = await this.deps.storage.sharing.createSharedResource(
-      {
-        owner_user_id: userId,
-        resource_type: "view",
-        access_mode: input.accessMode,
-        title: input.title?.trim() || null,
-        description: input.description?.trim() || null,
-        public_token: publicToken ?? null,
-        public_token_hash: publicTokenHash,
-        view_id: view.id,
-        metadata: {},
-      },
-    );
-
-    try {
-      if (input.accessMode === "granted" && input.granteeUserIds?.length) {
-        const grantRows: TablesInsert<"shared_resource_grants">[] = [
-          ...new Set(input.granteeUserIds),
-        ].map((granteeUserId) => ({
-          shared_resource_id: sharedResource.id,
-          grantee_user_id: granteeUserId,
-          role: "viewer",
-        }));
-        await this.deps.storage.sharing.createSharedResourceGrants(grantRows);
+  ): Effect.Effect<ShareViewOutput, unknown> {
+    const { sharing } = this.deps.storage;
+    const { crypto, backendSentry } = this.deps.services;
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* attemptSync(() => requireUserId(actorId));
+      const view = yield* this.getViewById(input.viewId);
+      if (!view || view.user_id !== userId) {
+        return yield* Effect.fail(
+          new Error("Only the view owner can share a view"),
+        );
       }
 
-      if (input.accessMode === "granted" && normalizedInviteEmails.length) {
-        await sendInvites({
-          sharedResourceId: sharedResource.id,
-          invitedByUserId: userId,
-          granteeEmails: normalizedInviteEmails,
+      const inviteEmails =
+        this.deps.sharingRuntimeWorkflow.normalizeInviteEmails(
+          input.granteeEmails,
+        );
+      if (
+        input.accessMode === "granted" &&
+        !input.granteeUserIds?.length &&
+        inviteEmails.length === 0
+      ) {
+        return yield* Effect.fail(
+          new Error("Granted views require at least one grantee"),
+        );
+      }
+
+      const publicToken = isPublicLinkAccessMode(input.accessMode)
+        ? yield* attemptSync(() => generateSecretToken(crypto))
+        : undefined;
+      const publicTokenHash = publicToken
+        ? yield* attempt(() => hashSecretToken(crypto, publicToken))
+        : null;
+
+      const shareWithGrantees = (sharedResourceId: string) =>
+        Effect.gen(function* () {
+          if (input.accessMode !== "granted") return;
+          const granteeUserIds = [...new Set(input.granteeUserIds)];
+          if (granteeUserIds.length > 0) {
+            yield* attempt(() =>
+              sharing.createSharedResourceGrants(
+                granteeUserIds.map((granteeUserId) => ({
+                  shared_resource_id: sharedResourceId,
+                  grantee_user_id: granteeUserId,
+                  role: "viewer",
+                })),
+              ),
+            );
+          }
+          if (inviteEmails.length > 0) {
+            yield* attempt(() =>
+              sendInvites({
+                sharedResourceId,
+                invitedByUserId: userId,
+                granteeEmails: inviteEmails,
+              }),
+            );
+          }
         });
-      }
-    } catch (error) {
-      await this.deps.storage.sharing.deleteSharedResource(sharedResource.id);
-      throw error;
-    }
+      const removeShare = (sharedResourceId: string) =>
+        databaseStep(() => sharing.deleteSharedResource(sharedResourceId)).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              backendSentry.captureException(error, {
+                context: "views.share-view.remove-share",
+                extras: { sharedResourceId },
+              });
+            }),
+          ),
+        );
 
-    return {
-      sharedResourceId: sharedResource.id,
-      accessMode: sharedResource.access_mode,
-      publicToken,
-    };
+      // A started share finishes, or removes what it stored.
+      const sharedResource = yield* Effect.gen(function* () {
+        const created = yield* attempt(() =>
+          sharing.createSharedResource({
+            owner_user_id: userId,
+            resource_type: "view",
+            access_mode: input.accessMode,
+            title: input.title?.trim() || null,
+            description: input.description?.trim() || null,
+            public_token: publicToken ?? null,
+            public_token_hash: publicTokenHash,
+            view_id: view.id,
+            metadata: {},
+          }),
+        );
+        yield* shareWithGrantees(created.id).pipe(
+          Effect.tapError(() => removeShare(created.id)),
+        );
+        return created;
+      }).pipe(Effect.uninterruptible);
+
+      return {
+        sharedResourceId: sharedResource.id,
+        accessMode: sharedResource.access_mode,
+        publicToken,
+      };
+    });
   }
 
   async deleteSharedViewLink(

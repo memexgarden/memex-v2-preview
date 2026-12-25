@@ -111,20 +111,6 @@ export async function getContentEntitiesForSourceContext(
   return data ?? [];
 }
 
-export async function getContentEntitiesForAnnotation(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-): Promise<Array<{ id: string; type: string; metadata: CommonJson | null }>> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id, type, metadata")
-    .in("id", contentEntityIds);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
-}
-
 export async function getSelectorRows(
   db: BackendDatabaseClient,
   selectorIds: string[],
@@ -153,20 +139,6 @@ export async function getSelectorMetadataRows(
     throw error;
   }
   return data ?? [];
-}
-
-export async function getExistingContentEntityIds(
-  db: BackendDatabaseClient,
-  contentEntityIds: string[],
-): Promise<string[]> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id")
-    .in("id", contentEntityIds);
-  if (error) {
-    throw error;
-  }
-  return (data ?? []).map((row) => row.id);
 }
 
 export async function getContentEntityId(

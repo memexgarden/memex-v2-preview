@@ -275,10 +275,7 @@ export class EditorVoiceInputPlugin
     const selectedText =
       action === "rewrite" ? this.selectedTextAtRecordingStart : undefined;
     return Effect.gen({ self: this }, function* () {
-      const audio = yield* Effect.tryPromise({
-        try: () => resources.stop(),
-        catch: (error) => error,
-      }).pipe(
+      const audio = yield* resources.stop().pipe(
         // The recording is complete, so another editor can use the microphone
         // while the server still works.
         Effect.ensuring(

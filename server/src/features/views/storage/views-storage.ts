@@ -265,27 +265,6 @@ export class ViewsStorage {
     });
   }
 
-  async getSharedResourceForView(params: {
-    viewId: string;
-    userId?: string;
-  }): Promise<SharedResourceRow | null> {
-    let query = this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("resource_type", "view")
-      .eq("view_id", params.viewId)
-      .limit(1);
-
-    if (params.userId) {
-      query = query.eq("owner_user_id", params.userId);
-    }
-
-    const { data, error } = await query.maybeSingle();
-
-    if (error) throw error;
-    return data;
-  }
-
   listSharedResourcesForViews(
     viewIds: string[],
   ): Effect.Effect<SharedResourceRow[], unknown> {
@@ -428,71 +407,6 @@ export class ViewsStorage {
     const { error } = await query;
 
     if (error) throw error;
-  }
-
-  async listUserLibraryContentEntityIds(userId: string): Promise<string[]> {
-    return this.listLibraryContentEntityIdsByUserIds([userId]);
-  }
-
-  async listLibraryContentEntityIdsByUserIds(
-    userIds: string[],
-  ): Promise<string[]> {
-    const normalizedUserIds = [
-      ...new Set(
-        userIds
-          .map((userId) => userId.trim())
-          .filter((userId) => userId.length > 0),
-      ),
-    ];
-    if (normalizedUserIds.length === 0) return [];
-
-    const { data, error } = await this.deps.db
-      .from("user_content_entities")
-      .select("content_id")
-      .in("user_id", normalizedUserIds);
-
-    if (error) throw error;
-    return [...new Set((data ?? []).map((row) => row.content_id))];
-  }
-
-  async listContentEntityIdsByTag(params: {
-    tagId: string;
-    userIds?: string[];
-  }): Promise<string[]> {
-    return this.listContentEntityIdsByTags({
-      tagIds: [params.tagId],
-      userIds: params.userIds,
-      matchStrategy: "OR",
-    });
-  }
-
-  async listContentEntityIdsByTags(params: {
-    tagIds: string[];
-    userIds?: string[];
-    matchStrategy?: "OR" | "AND";
-  }): Promise<string[]> {
-    const tagIds = [
-      ...new Set(
-        params.tagIds.map((id) => id.trim()).filter((id) => id.length > 0),
-      ),
-    ];
-    const userIds = [
-      ...new Set(
-        (params.userIds ?? [])
-          .map((id) => id.trim())
-          .filter((id) => id.length > 0),
-      ),
-    ];
-    if (tagIds.length === 0) return [];
-
-    const { data, error } = await this.deps.db.rpc("get_content_ids_by_tags", {
-      p_tag_ids: tagIds,
-      p_user_ids: userIds.length > 0 ? userIds : undefined,
-      p_match_strategy: params.matchStrategy ?? "OR",
-    });
-
-    if (error) throw error;
-    return [...new Set((data ?? []).map((row) => row.content_id))];
   }
 }
 
