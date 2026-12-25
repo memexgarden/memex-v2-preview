@@ -158,16 +158,24 @@ it("does not store a queued setting for the next account", async () => {
 
 it("does not show the next account the settings of a late key save", async () => {
   const page = await openSettings();
+  const shownPrompt = () =>
+    page.logic.state.settingsForSettingsRoute?.aiChat.config.masterPrompt;
+  await page.logic.setAIChatMasterPrompt("First account");
+  const settings = await page.firstSettings();
+  expect(settings?.aiChat.config.masterPrompt).toBe("First account");
+  const secondSettings = structuredClone(SETTINGS_CONFIG);
+  secondSettings.aiChat.config.masterPrompt = "Second account";
+  await page.storeSettings(secondSettings);
   const calls = page.holdCalls("manage-openrouter-key");
   const save = page.logic.setAIChatOpenRouterApiKey("sk-or-first");
   const { reply } = await calls.next();
 
   await page.signInSecond();
-  const shown = page.logic.state.settingsForSettingsRoute;
-  reply.resolve({ settings: await page.firstSettings() });
+  await expect.poll(shownPrompt).toBe("Second account");
+  reply.resolve({ settings });
   await save;
 
-  expect(page.logic.state.settingsForSettingsRoute).toBe(shown);
+  expect(shownPrompt()).toBe("Second account");
   expect(page.failures).toEqual([]);
 }, 30000);
 
