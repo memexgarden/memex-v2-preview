@@ -50,10 +50,14 @@ class InterleavedStorage extends ContentProcessingStorage {
   }
 }
 
-/** The save of this test has no page, so each pending page is another test's. */
-class OtherPagesLeftAloneStorage extends SearchStorage {
+/** Leaves the pending pages of the other tests in this database alone. */
+class OwnPagesSearchStorage extends SearchStorage {
+  /** The saves of these tests have no page yet. */
+  ownPageIds: string[] = [];
+
   override async listEntitiesWithPendingSearchChunkEmbeddings() {
-    return [];
+    const pending = await super.listEntitiesWithPendingSearchChunkEmbeddings();
+    return pending.filter(({ entityId }) => this.ownPageIds.includes(entityId));
   }
 }
 
@@ -120,7 +124,7 @@ async function setUp() {
         storage: {
           ...deps.storage,
           contentProcessing,
-          search: new OtherPagesLeftAloneStorage({
+          search: new OwnPagesSearchStorage({
             db,
             directQueries: deps.storage.search.directQueries,
           }),
