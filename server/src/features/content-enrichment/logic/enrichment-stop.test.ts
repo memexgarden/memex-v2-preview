@@ -1,14 +1,17 @@
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { ProviderRuntimeService } from "@app/common/features/ai-runtime/services/provider-runtime-service";
+import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import { createTestBackend } from "../../core/tests/api";
 import { ZERO_USAGE } from "../../core/tests/test-open-router-responses";
 import { TestOpenRouterService } from "../../core/tests/test-open-router-service";
 import { createTestBackendServices } from "../../core/tests/test-services";
-import type { OpenRouterChatOptions } from "../../open-router/types";
+import { attempt } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { identifyTranscriptSpeakerIds } from "../handlers/video-enrichment-operations";
 import { ContentSummaryLogic } from "./content-summary-logic";
-import { createEnrichment } from "./test-paid-enrichment";
+import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
+import { createEnrichment, type SavedContent } from "./test-paid-enrichment";
 import { savedContent } from "./test-saved-content";
 
 const userId = "user-1";
@@ -21,32 +24,113 @@ const waitForStop = (signal?: AbortSignal) =>
     signal?.addEventListener("abort", end);
   });
 
-const isImageRequest = ({ messages }: OpenRouterChatOptions) =>
-  typeof messages.at(-1)?.content !== "string";
+type PaidRequest = "image" | "transcript" | "speakers" | "summary";
+
+/** The paid providers. The first request of one kind stops the enrichment. */
+function createStoppedProviders(stoppedKind: PaidRequest) {
+  const stop = new AbortController();
+  const requests: { kind: PaidRequest; signal?: AbortSignal }[] = [];
+  const answer = async <A>(
+    kind: PaidRequest,
+    signal: AbortSignal | undefined,
+    value: A,
+  ): Promise<A> => {
+    requests.push({ kind, signal });
+    if (kind !== stoppedKind) return value;
+    stop.abort();
+    return waitForStop(signal);
+  };
+  const openRouter = new TestOpenRouterService();
+  openRouter.setMockResponse("chat", ({ messages, signal }) => {
+    const isImage = typeof messages.at(-1)?.content !== "string";
+    return answer(isImage ? "image" : "summary", signal, {
+      content: "An answer",
+      usage: ZERO_USAGE,
+    });
+  });
+  const { transcriptionResponse } = loadTweetVideoTranscriptFixture();
+  const transcribeMediaUrl = () =>
+    attempt((signal) => answer("transcript", signal, transcriptionResponse));
+  const defaults = createTestBackendServices();
+  const services: NonNullable<SavedContent["services"]> = {
+    openRouter,
+    mediaTranscription: Object.assign(defaults.mediaTranscription, {
+      transcribeMediaUrl,
+    }),
+    xaiSpeechToText: Object.assign(defaults.xaiSpeechToText, {
+      transcribeMediaUrl,
+    }),
+  };
+  if (stoppedKind === "speakers") {
+    services.providerRuntime = Object.assign(new ProviderRuntimeService({}), {
+      listConnectionsForUser: async () => [],
+      // A task that has started ends through its signal.
+      executeTaskForUser: async ({ signal }: { signal?: AbortSignal }) => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => answer("speakers", signal, undefined as never),
+        }),
+      }),
+    });
+  }
+  return { stop, requests, services };
+}
+
+/** An image that a reader uploaded, so it has no address of its source. */
+async function uploadedImage(): Promise<SavedContent> {
+  const { images } = createTestBackendServices();
+  return {
+    type: "image",
+    metadata: {},
+    services: {
+      images: Object.assign(images, {
+        tryFetchTransformedImageAsset: () =>
+          Effect.succeed({
+            ok: true as const,
+            bytesBase64: "",
+            mimeType: "image/jpeg",
+          }),
+      }),
+    },
+  };
+}
+
+const contents = { ...savedContent, uploadedImage };
 
 describe("a stop of the enrichment", () => {
   it.each([
-    ["the text of the thumbnail", true, 1],
-    ["the summary", false, 2],
-  ])(
-    "ends the model request for %s",
-    async (_result, stopsAtImage, requestCount) => {
+    ["image", "facebook"],
+    ["image", "image"],
+    ["image", "uploadedImage"],
+    ["image", "instagram"],
+    ["image", "instagramProfile"],
+    ["image", "reddit"],
+    ["image", "subreddit"],
+    ["image", "tiktok"],
+    ["image", "twitter"],
+    ["image", "youtube"],
+    ["transcript", "facebook"],
+    ["transcript", "reddit"],
+    ["transcript", "tiktok"],
+    ["transcript", "twitter"],
+    ["speakers", "facebook"],
+    ["speakers", "reddit"],
+    ["speakers", "twitter"],
+    ["summary", "facebook"],
+    ["summary", "reddit"],
+    ["summary", "tiktok"],
+    ["summary", "twitter"],
+    ["summary", "youtube"],
+  ] as const)(
+    "ends the open %s request of %s",
+    async (kind, content) => {
       const backend = await createTestBackend();
       onTestFinished(() => backend.close());
-      const stop = new AbortController();
-      const requests: OpenRouterChatOptions[] = [];
-      const openRouter = new TestOpenRouterService();
-      openRouter.setMockResponse("chat", (request) => {
-        requests.push(request);
-        if (isImageRequest(request) !== stopsAtImage) {
-          return { content: "A thumbnail", usage: ZERO_USAGE };
-        }
-        stop.abort();
-        return waitForStop(request.signal);
-      });
+      pointBackendCodeAtNamespace(backend);
+      const { stop, requests, services } = createStoppedProviders(kind);
+      const saved = await contents[content]();
       const item = await createEnrichment({
         backend,
-        saved: { ...(await savedContent.youtube()), services: { openRouter } },
+        saved: { ...saved, services: { ...saved.services, ...services } },
         faults: {},
       });
 
@@ -55,8 +139,10 @@ describe("a stop of the enrichment", () => {
         reason: { name: "RequestCancelledError" },
       });
 
-      expect(requests).toHaveLength(requestCount);
-      expect(requests.at(-1)?.signal?.aborted).toBe(true);
+      const open = requests.filter((request) => request.kind === kind);
+      expect(open.length).toBeGreaterThan(0);
+      expect(open.every(({ signal }) => signal?.aborted)).toBe(true);
+      if (kind !== "image") expect(requests.at(-1)?.kind).toBe(kind);
       expect(item.reports()).toEqual([]);
     },
     60_000,
