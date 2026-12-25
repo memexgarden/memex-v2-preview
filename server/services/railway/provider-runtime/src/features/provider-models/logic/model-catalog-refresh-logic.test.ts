@@ -30,29 +30,31 @@ it("lists an account's models without the shared catalogs, and prices them after
     storage: {
       aiRuntime: { getConnection: () => Effect.succeed(connection) },
       providerModelCatalog: {
-        listPriceRows: async () =>
-          isFilled
-            ? [
-                {
-                  id: openRouterModel.id,
-                  input_price_per_million:
-                    Number(openRouterModel.pricing.prompt) * 1_000_000,
-                  output_price_per_million:
-                    Number(openRouterModel.pricing.completion) * 1_000_000,
-                  context_window_tokens: openRouterModel.context_length,
-                  release_date_unix_seconds: openRouterModel.created,
-                  input_modalities:
-                    openRouterModel.architecture.input_modalities,
-                  output_modalities:
-                    openRouterModel.architecture.output_modalities,
-                  is_available: true,
-                  reasoning: openRouterModel.reasoning,
-                  supported_parameters: openRouterModel.supported_parameters,
-                  expiration_date: openRouterModel.expiration_date,
-                },
-              ]
-            : [],
-        readCapabilities: async () => (isFilled ? aiIqCatalog : null),
+        listPriceRows: () =>
+          Effect.succeed(
+            isFilled
+              ? [
+                  {
+                    id: openRouterModel.id,
+                    input_price_per_million:
+                      Number(openRouterModel.pricing.prompt) * 1_000_000,
+                    output_price_per_million:
+                      Number(openRouterModel.pricing.completion) * 1_000_000,
+                    context_window_tokens: openRouterModel.context_length,
+                    release_date_unix_seconds: openRouterModel.created,
+                    input_modalities:
+                      openRouterModel.architecture.input_modalities,
+                    output_modalities:
+                      openRouterModel.architecture.output_modalities,
+                    is_available: true,
+                    reasoning: openRouterModel.reasoning,
+                    supported_parameters: openRouterModel.supported_parameters,
+                    expiration_date: openRouterModel.expiration_date,
+                  },
+                ]
+              : [],
+          ),
+        readCapabilities: () => Effect.succeed(isFilled ? aiIqCatalog : null),
       },
     } as unknown as ConstructorParameters<
       typeof ModelCatalogRefreshLogic

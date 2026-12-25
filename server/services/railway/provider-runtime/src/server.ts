@@ -157,14 +157,8 @@ function handleRequest(
       ) {
         return;
       }
-      if (
-        yield* Effect.tryPromise({
-          try: () => handlePreferenceRequest(preferenceRoutes, authenticated),
-          catch: (error) => error,
-        })
-      ) {
+      if (yield* handlePreferenceRequest(preferenceRoutes, authenticated))
         return;
-      }
       if (yield* handleExecutionRequest(executionRoutes, authenticated)) return;
 
       writeJson(response, 404, { error: "Not found" }, corsHeaders());

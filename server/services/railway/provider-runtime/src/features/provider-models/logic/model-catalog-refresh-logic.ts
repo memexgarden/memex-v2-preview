@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { ProviderRuntimeLogicProps } from "../../core/types";
+import { attempt } from "../../core/utils/attempt";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type {
   AiIqCatalog,
@@ -20,11 +21,18 @@ import type { ModelPrice } from "../storage/provider-model-catalog-storage";
 
 import { ModelCatalogPendingError } from "../utils/model-catalog-pending-error";
 type Account = { userId: string; connectionId: string };
+type ListedAccount = Account & {
+  connection?: AiRuntimeConnection;
+  /** OpenRouter models are looked up by ID, never listed in full. */
+  modelIds?: string[];
+};
 type CatalogSnapshot = {
   checkedAt: string;
   models: ModelPrice[];
   capabilities: AiIqCatalog | null;
 };
+
+const SNAPSHOT_TIMEOUT_MS = 20_000;
 
 interface ModelCatalogRefreshDeps extends ProviderRuntimeLogicProps<
   "aiRuntime" | "providerModelCatalog"
@@ -54,8 +62,8 @@ export class ModelCatalogRefreshLogic extends Logic<
   private snapshot?: {
     checkedOn: string;
     promise: Promise<CatalogSnapshot>;
-    retryAfter?: number;
   };
+  private snapshotRetryAfter?: number;
   private lastSnapshot?: CatalogSnapshot;
 
   constructor(deps: ModelCatalogRefreshDeps) {
@@ -77,51 +85,60 @@ export class ModelCatalogRefreshLogic extends Logic<
     return this.pending.size > 0;
   }
 
-  async list(
-    account: Account & {
-      connection?: AiRuntimeConnection;
-      /** OpenRouter models are looked up by ID, never listed in full. */
-      modelIds?: string[];
-    },
-  ): Promise<AiRuntimeModel[]> {
-    const connection =
-      account.connection ??
-      (await runRuntimeEffect(
-        this.deps.storage.aiRuntime.getConnection(
-          account.userId,
-          account.connectionId,
-        ),
-      ));
-    if (
-      connection.status !== "connected" ||
-      connection.userId !== account.userId ||
-      connection.id !== account.connectionId
-    )
-      throw new Error("Runtime connection is not connected");
-    if (connection.provider === "openrouter") {
-      if (!account.modelIds?.length) return [];
-      return describeOpenRouterChatModels(
-        await this.deps.storage.providerModelCatalog.listOpenRouterModelRows({
-          modelIds: account.modelIds,
-          isAvailable: true,
-          // Codex always sends tools.
-          supportsTools: true,
-        }),
-      );
-    }
-    const models = cachedModels(connection);
-    if (models) return this.enrich(models);
-    const lastError = cachedModelCatalog(connection).lastError;
-    if (typeof lastError === "string" && lastError)
-      throw new ModelCatalogPendingError(lastError);
-    this.schedule(account).catch((error) => {
-      if (!this.abort.signal.aborted)
-        console.error("Account model discovery failed", {
-          connectionId: account.connectionId,
-          error,
-        });
+  list(account: ListedAccount): Promise<AiRuntimeModel[]> {
+    return runRuntimeEffect(this.listModels(account));
+  }
+
+  private getConnection(
+    account: Account,
+  ): Effect.Effect<AiRuntimeConnection, unknown> {
+    return this.deps.storage.aiRuntime.getConnection(
+      account.userId,
+      account.connectionId,
+    );
+  }
+
+  private listModels(
+    account: ListedAccount,
+  ): Effect.Effect<AiRuntimeModel[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const connection =
+        account.connection ?? (yield* this.getConnection(account));
+      if (
+        connection.status !== "connected" ||
+        connection.userId !== account.userId ||
+        connection.id !== account.connectionId
+      )
+        return yield* Effect.fail(
+          new Error("Runtime connection is not connected"),
+        );
+      if (connection.provider === "openrouter") {
+        if (!account.modelIds?.length) return [];
+        const rows =
+          yield* this.deps.storage.providerModelCatalog.listOpenRouterModelRows(
+            {
+              modelIds: account.modelIds,
+              isAvailable: true,
+              // Codex always sends tools.
+              supportsTools: true,
+            },
+          );
+        return yield* attempt(() => describeOpenRouterChatModels(rows));
+      }
+      const models = cachedModels(connection);
+      if (models) return yield* this.enrich(models);
+      const lastError = cachedModelCatalog(connection).lastError;
+      if (typeof lastError === "string" && lastError)
+        return yield* Effect.fail(new ModelCatalogPendingError(lastError));
+      this.schedule(account).catch((error) => {
+        if (!this.abort.signal.aborted)
+          console.error("Account model discovery failed", {
+            connectionId: account.connectionId,
+            error,
+          });
+      });
+      return yield* Effect.fail(new ModelCatalogPendingError());
     });
-    throw new ModelCatalogPendingError();
   }
 
   /**
@@ -131,49 +148,56 @@ export class ModelCatalogRefreshLogic extends Logic<
   async listCached(connection: AiRuntimeConnection): Promise<AiRuntimeModel[]> {
     if (connection.provider === "openrouter") return [];
     const models = cachedModels(connection);
-    return models ? this.enrich(models) : [];
+    return models ? runRuntimeEffect(this.enrich(models)) : [];
   }
 
-  async initializeConnection(account: Account): Promise<void> {
-    const connection = await runRuntimeEffect(
-      this.deps.storage.aiRuntime.getConnection(
-        account.userId,
-        account.connectionId,
-      ),
+  initializeConnection(account: Account): Promise<void> {
+    return runRuntimeEffect(
+      Effect.gen({ self: this }, function* () {
+        const connection = yield* this.getConnection(account);
+        if (connection.provider === "openrouter" || cachedModels(connection))
+          return;
+        yield* attempt(() => this.schedule(account));
+      }),
     );
-    if (connection.provider === "openrouter" || cachedModels(connection))
-      return;
-    await this.schedule(account);
   }
 
   /** Discovers the connection's models now and returns the stored list. */
-  async refresh(account: Account): Promise<AiRuntimeModel[]> {
-    const connection = await runRuntimeEffect(
-      this.deps.storage.aiRuntime.getConnection(
-        account.userId,
-        account.connectionId,
-      ),
+  refresh(account: Account): Promise<AiRuntimeModel[]> {
+    return runRuntimeEffect(
+      Effect.gen({ self: this }, function* () {
+        const connection = yield* this.getConnection(account);
+        if (connection.status !== "connected")
+          return yield* Effect.fail(
+            new Error("Runtime connection is not connected"),
+          );
+        if (connection.provider === "openrouter")
+          return yield* Effect.fail(
+            new Error(
+              "OpenRouter models come from the shared OpenRouter catalog",
+            ),
+          );
+        yield* attempt(() => this.schedule(account, true));
+        return yield* this.listModels(account);
+      }),
     );
-    if (connection.status !== "connected")
-      throw new Error("Runtime connection is not connected");
-    if (connection.provider === "openrouter")
-      throw new Error(
-        "OpenRouter models come from the shared OpenRouter catalog",
-      );
-    await this.schedule(account, true);
-    return this.list(account);
   }
 
-  private async enrich(models: AiRuntimeModel[]): Promise<AiRuntimeModel[]> {
-    const snapshot = await this.getSnapshot();
-    const priced = priceAccountModels(
-      models,
-      snapshot.models,
-      snapshot.checkedAt,
+  private enrich(
+    models: AiRuntimeModel[],
+  ): Effect.Effect<AiRuntimeModel[], unknown> {
+    return attempt(() => this.getSnapshot()).pipe(
+      Effect.map((snapshot) => {
+        const priced = priceAccountModels(
+          models,
+          snapshot.models,
+          snapshot.checkedAt,
+        );
+        return snapshot.capabilities
+          ? enrichModelCapabilities(priced, snapshot.capabilities)
+          : priced;
+      }),
     );
-    return snapshot.capabilities
-      ? enrichModelCapabilities(priced, snapshot.capabilities)
-      : priced;
   }
 
   /**
@@ -185,40 +209,58 @@ export class ModelCatalogRefreshLogic extends Logic<
     const checkedOn = checkedAt.slice(0, 10);
     if (
       this.snapshot?.checkedOn !== checkedOn ||
-      (this.snapshot.retryAfter != null &&
-        this.snapshot.retryAfter <= Date.now())
+      (this.snapshotRetryAfter != null && this.snapshotRetryAfter <= Date.now())
     ) {
-      const entry: NonNullable<ModelCatalogRefreshLogic["snapshot"]> = {
+      this.snapshotRetryAfter = undefined;
+      this.snapshot = {
         checkedOn,
-        promise: Promise.all([
-          this.deps.storage.providerModelCatalog
-            .listPriceRows(
-              combineSignals(this.abort.signal, AbortSignal.timeout(20_000)),
-            )
-            .then(parseModelPrices),
-          this.deps.storage.providerModelCatalog.readCapabilities(
-            combineSignals(this.abort.signal, AbortSignal.timeout(20_000)),
+        promise: runRuntimeEffect(
+          this.readSnapshot(checkedAt).pipe(
+            Effect.tap((snapshot) =>
+              Effect.sync(() => {
+                this.lastSnapshot = snapshot;
+                if (!snapshot.models.length || !snapshot.capabilities)
+                  this.snapshotRetryAfter = Date.now();
+              }),
+            ),
+            Effect.catch((error) => {
+              this.snapshotRetryAfter = Date.now() + 5 * 60_000;
+              if (!this.abort.signal.aborted)
+                console.error("Shared model catalog read failed", error);
+              return this.lastSnapshot
+                ? Effect.succeed(this.lastSnapshot)
+                : Effect.fail(
+                    new ModelCatalogPendingError(
+                      error instanceof Error ? error.message : String(error),
+                    ),
+                  );
+            }),
           ),
-        ])
-          .then(([models, capabilities]) => {
-            const snapshot = { checkedAt, models, capabilities };
-            this.lastSnapshot = snapshot;
-            if (!models.length || !capabilities) entry.retryAfter = Date.now();
-            return snapshot;
-          })
-          .catch((error) => {
-            entry.retryAfter = Date.now() + 5 * 60_000;
-            if (!this.abort.signal.aborted)
-              console.error("Shared model catalog read failed", error);
-            if (this.lastSnapshot) return this.lastSnapshot;
-            throw new ModelCatalogPendingError(
-              error instanceof Error ? error.message : String(error),
-            );
-          }),
+        ),
       };
-      this.snapshot = entry;
     }
     return this.snapshot.promise;
+  }
+
+  private readSnapshot(
+    checkedAt: string,
+  ): Effect.Effect<CatalogSnapshot, unknown> {
+    const { providerModelCatalog } = this.deps.storage;
+    const signal = combineSignals(
+      this.abort.signal,
+      AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS),
+    );
+    return Effect.gen(function* () {
+      const [rows, capabilities] = yield* Effect.all(
+        [
+          providerModelCatalog.listPriceRows(signal),
+          providerModelCatalog.readCapabilities(signal),
+        ],
+        { concurrency: "unbounded" },
+      );
+      const models = yield* attempt(() => parseModelPrices(rows));
+      return { checkedAt, models, capabilities };
+    });
   }
 
   /**
