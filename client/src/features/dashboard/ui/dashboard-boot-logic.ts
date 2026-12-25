@@ -287,13 +287,21 @@ export class DashboardBootLogic extends Logic<
       const storedImport = yield* request(() =>
         importStateStorage.getLastImportState(),
       ).pipe(reportFailure("Failed to read the stored Kindle import"));
-      if (!storedImport || signal.aborted || !isSameAccount()) return;
+      if (!storedImport || !userId || signal.aborted || !isSameAccount())
+        return;
       const dashboardImport = yield* request(() =>
         kindleImport.loadDashboardImport(),
       ).pipe(reportFailure("Failed to load the Kindle import"));
       if (signal.aborted || !isSameAccount()) return;
-      const preparedImport = yield* request(() =>
-        dashboardImport.prepareDashboardImport(storedImport),
+      const preparedImport = yield* request(async () =>
+        dashboardImport.prepareDashboardImport({
+          state: {
+            ...storedImport,
+            previousManualImportStartedAt:
+              await importStateStorage.getLastManualImportStartedAt(userId),
+          },
+          contentLookup: bgModules.pageInteractions,
+        }),
       ).pipe(reportFailure("Failed to prepare the Kindle import"));
       if (signal.aborted || !isSameAccount()) return;
 
@@ -338,19 +346,19 @@ export class DashboardBootLogic extends Logic<
                     expectedUserId: userId,
                   }),
               },
-              contentLookup: {
-                getContentEntities: ({ contentIds }) =>
-                  bgModules.pageInteractions.getContentEntities({ contentIds }),
-              },
             }),
           ),
         );
         yield* attempt(() => markImportEntities());
-        yield* request(() =>
-          importStateStorage.saveLastManualImportStartedAt(
-            storedImport.manualImportStartedAt ?? storedImport.savedAt,
-          ),
-        );
+        // Without a new time, the next import tries the skipped books again.
+        if (preparedImport.skippedBooks.length === 0)
+          yield* request(() =>
+            importStateStorage.saveLastManualImportStartedAt({
+              userId,
+              startedAt:
+                storedImport.manualImportStartedAt ?? storedImport.savedAt,
+            }),
+          );
       }).pipe(
         reportFailure("Failed to save the Kindle import"),
         Effect.tapError((error) =>

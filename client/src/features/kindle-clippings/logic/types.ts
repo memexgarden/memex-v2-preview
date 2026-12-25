@@ -11,6 +11,9 @@ export interface KindleClippingsToolBackgroundRemoteInterface extends Background
     state: Omit<StoredKindleClippingsImportState, "id">,
   ): Promise<void>;
   deleteLastImportState(): Promise<void>;
-  getLastManualImportStartedAt(): Promise<number | null>;
-  saveLastManualImportStartedAt(startedAt: number): Promise<void>;
+  getLastManualImportStartedAt(userId: string): Promise<number | null>;
+  saveLastManualImportStartedAt(params: {
+    userId: string;
+    startedAt: number;
+  }): Promise<void>;
 }

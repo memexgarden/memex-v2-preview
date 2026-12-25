@@ -3,39 +3,32 @@ import type {
   KindleImportAnnotation,
   KindleImportSettings,
 } from "@app/common/features/books/types";
-import type {
-  KindleHeldHighlights,
-  KindleSavedVersions,
-} from "../storage/types";
-import { buildAnnotationDeterministicIdInput } from "./kindle-annotation-helpers";
+import type { KindleHeldHighlights } from "../storage/types";
+import { readExistingNoteIds } from "./existing-content";
+import type { KindleHighlightSave } from "./kindle-payload-save";
 
-type FingerprintedHighlight = {
-  annotation: KindleImportAnnotation;
-  /** The same for each version of a highlight. */
-  identity: string;
-  /** Another one when the highlight changed on Amazon. */
-  fingerprint: string;
-};
+/** The fingerprint of each highlight. */
+type KindleFingerprints = Map<KindleImportAnnotation, string>;
 
+/**
+ * A highlight that changed on Amazon gets another fingerprint. The book data
+ * and the dates do not count, because they differ between two reads.
+ */
 export function fingerprintKindleHighlights(
   annotations: KindleImportAnnotation[],
-): Effect.Effect<FingerprintedHighlight[], unknown> {
+): Effect.Effect<KindleFingerprints, unknown> {
   return Effect.forEach(
     annotations,
     (annotation) =>
       Effect.gen(function* () {
-        return {
+        const { text, note, color, location, page } = annotation;
+        return [
           annotation,
-          identity: yield* digest([
-            annotation.marketplaceDomain,
-            annotation.bookTitle,
-            buildAnnotationDeterministicIdInput({ annotation }),
-          ]),
-          fingerprint: yield* digest(annotation),
-        };
+          yield* digest([text, note, color, location, page]),
+        ] as const;
       }),
     { concurrency: "unbounded" },
-  );
+  ).pipe(Effect.map((entries) => new Map(entries)));
 }
 
 function digest(value: unknown): Effect.Effect<string, unknown> {
@@ -51,46 +44,53 @@ function digest(value: unknown): Effect.Effect<string, unknown> {
   );
 }
 
-/** What was saved before counts only while the sync time stays at `lastSyncAt`. */
-function getSavedVersions(
-  held: KindleHeldHighlights | null,
-  lastSyncAt: string | null,
-): KindleSavedVersions {
-  return held?.lastSyncAt === lastSyncAt ? held.savedVersions : {};
-}
-
-/** Leaves out each highlight whose latest saved version is the same. */
-export function selectUnsavedAnnotations(params: {
-  highlights: FingerprintedHighlight[];
+/**
+ * Chooses the highlights that Memex does not have, and the ones that changed on
+ * Amazon since this browser saved them.
+ */
+export function selectChangedHighlights(params: {
+  highlights: KindleHighlightSave[];
+  fingerprints: KindleFingerprints;
   held: KindleHeldHighlights | null;
-  lastSyncAt: string | null;
-}): KindleImportAnnotation[] {
-  const saved = getSavedVersions(params.held, params.lastSyncAt);
-  return params.highlights
-    .filter(
-      ({ identity, fingerprint }) => !saved[identity]?.includes(fingerprint),
-    )
-    .map(({ annotation }) => annotation);
+  readContent: Parameters<typeof readExistingNoteIds>[1];
+}): Effect.Effect<KindleHighlightSave[], unknown> {
+  const { highlights, fingerprints, held, readContent } = params;
+  const saved = held?.savedHighlights ?? {};
+  return readExistingNoteIds(
+    highlights.filter(({ noteId }) => !saved[noteId]),
+    readContent,
+  ).pipe(
+    Effect.map((existing) =>
+      highlights.filter(({ noteId, annotation }) =>
+        saved[noteId]
+          ? saved[noteId] !== fingerprints.get(annotation)
+          : !existing.has(noteId),
+      ),
+    ),
+  );
 }
 
-/** A saved version of a highlight replaces the earlier one, as it does in Memex. */
+/** A later version of a highlight replaces the earlier one, as it does in Memex. */
 export function getNextHeldHighlights(params: {
-  highlights: FingerprintedHighlight[];
-  unmatched: Set<KindleImportAnnotation>;
+  matched: KindleHighlightSave[];
+  unmatched: KindleImportAnnotation[];
+  fingerprints: KindleFingerprints;
   held: KindleHeldHighlights | null;
-  lastSyncAt: string | null;
 }): KindleHeldHighlights {
-  const { highlights, unmatched, held, lastSyncAt } = params;
-  const latest: KindleSavedVersions = {};
-  const unmatchedHighlights: string[] = [];
-  for (const { annotation, identity, fingerprint } of highlights) {
-    if (unmatched.has(annotation)) unmatchedHighlights.push(fingerprint);
-    else (latest[identity] ??= []).push(fingerprint);
-  }
+  const { matched, unmatched, fingerprints, held } = params;
+  const getFingerprint = (annotation: KindleImportAnnotation) =>
+    fingerprints.get(annotation) ?? "";
   return {
-    lastSyncAt,
-    savedVersions: { ...getSavedVersions(held, lastSyncAt), ...latest },
-    unmatchedHighlights,
+    savedHighlights: {
+      ...held?.savedHighlights,
+      ...Object.fromEntries(
+        matched.map(({ noteId, annotation }) => [
+          noteId,
+          getFingerprint(annotation),
+        ]),
+      ),
+    },
+    unmatchedHighlights: unmatched.map(getFingerprint),
   };
 }
 

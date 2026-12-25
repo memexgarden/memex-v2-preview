@@ -80,7 +80,6 @@ export interface KindleClippingsToolLandingLogicDependencies {
     | "getLastImportState"
     | "saveLastImportState"
     | "deleteLastImportState"
-    | "getLastManualImportStartedAt"
   > | null;
   persistImportState?: boolean;
   now?: () => Date;

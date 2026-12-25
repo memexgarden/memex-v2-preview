@@ -97,7 +97,10 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
   const result = await check(async () => {
     const { client, logger } = connect();
     await client.kindle.saveLastImportState(state);
-    await client.kindle.saveLastManualImportStartedAt(7);
+    await client.kindle.saveLastManualImportStartedAt({
+      userId: "a",
+      startedAt: 7,
+    });
     const before = await rows();
     const transaction = IDBDatabase.prototype.transaction;
     const aborted: string[] = [];
@@ -115,7 +118,7 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
       };
       rejected.push(
         await client({ signal: viewer.signal })
-          .kindle[method]()
+          .kindle[method]("a")
           .then(
             () => false,
             (error: unknown) => error === viewer.signal.reason,
@@ -129,14 +132,14 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
       errors: logger.entries.length,
       ids: before.map(({ id }) => id),
       intact: JSON.stringify(await rows()) === JSON.stringify(before),
-      startedAt: await client.kindle.getLastManualImportStartedAt(),
+      startedAt: await client.kindle.getLastManualImportStartedAt("a"),
     };
   });
   expect(result).toEqual({
     aborted: ["readonly", "readonly"],
     rejected: [true, true],
     errors: 0,
-    ids: ["last-import", "last-manual-import-started-at"],
+    ids: ["last-import", "last-manual-import-started-at:a"],
     intact: true,
     startedAt: 7,
   });
@@ -145,8 +148,11 @@ test("a viewer that leaves aborts its import read and keeps the stored rows", as
 test("a closed background stops a read and finishes an accepted save", async () => {
   const result = await check(async () => {
     const { client, background } = connect();
-    await client.kindle.saveLastManualImportStartedAt(7);
-    const read = client.kindle.getLastManualImportStartedAt().then(
+    await client.kindle.saveLastManualImportStartedAt({
+      userId: "a",
+      startedAt: 7,
+    });
+    const read = client.kindle.getLastManualImportStartedAt("a").then(
       () => "read",
       () => "stopped",
     );
@@ -199,7 +205,7 @@ test("a failed read gives null and only a real failure is logged", async () => {
     const broken = connect();
     const values = [
       await broken.client.kindle.getLastImportState(),
-      await broken.client.kindle.getLastManualImportStartedAt(),
+      await broken.client.kindle.getLastManualImportStartedAt("a"),
     ];
     return {
       none,
@@ -212,14 +218,17 @@ test("a failed read gives null and only a real failure is logged", async () => {
     none: null,
     silent: true,
     values: [null, null],
-    failedIds: ["last-import", "last-manual-import-started-at"],
+    failedIds: ["last-import", "last-manual-import-started-at:a"],
   });
 });
 
 test("an aborted write ends the save of the import start and is logged once", async () => {
   const result = await check(async () => {
     const { client, logger } = connect();
-    await client.kindle.saveLastManualImportStartedAt(7);
+    await client.kindle.saveLastManualImportStartedAt({
+      userId: "a",
+      startedAt: 7,
+    });
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (...args) {
       const request = put.apply(this, args);
@@ -227,14 +236,16 @@ test("an aborted write ends the save of the import start and is logged once", as
       return request;
     };
     const ended = await Promise.race([
-      client.kindle.saveLastManualImportStartedAt(8).then(() => true),
+      client.kindle
+        .saveLastManualImportStartedAt({ userId: "a", startedAt: 8 })
+        .then(() => true),
       new Promise((resolve) => setTimeout(resolve, 3_000, false)),
     ]);
     IDBObjectStore.prototype.put = put;
     return {
       ended,
       logged: logger.entries.map(({ message }) => message),
-      startedAt: await client.kindle.getLastManualImportStartedAt(),
+      startedAt: await client.kindle.getLastManualImportStartedAt("a"),
     };
   });
   expect(result).toEqual({

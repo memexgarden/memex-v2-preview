@@ -23,7 +23,6 @@ export interface StoredKindleClippingsImportState {
   dateFilterToTimestamp?: number;
   lastSuccessfulParseAt: number | null;
   manualImportStartedAt?: number;
-  previousManualImportStartedAt?: number | null;
   parsed: KindleClippingsParseResult;
   bookMetadata: KindleClippingBookMetadata[];
   bookMetadataEnrichmentStatus?: "not-requested" | "complete";

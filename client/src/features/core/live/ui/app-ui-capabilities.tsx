@@ -392,10 +392,10 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
         import("@/features/kindle-import/utils/dashboard-import"),
         import("@/features/kindle-clippings/utils/kindle-clippings"),
       ]).then(([module, clippings]) => ({
-        prepareDashboardImport: (state) =>
+        prepareDashboardImport: (params) =>
           runBoundaryEffect(
             module.prepareKindleDashboardImport({
-              state,
+              ...params,
               buildBookExport: clippings.buildKindleClippingsBookExport,
             }),
           ),

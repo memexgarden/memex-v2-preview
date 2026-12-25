@@ -71,18 +71,18 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  getLastManualImportStartedAt() {
+  getLastManualImportStartedAt(userId: string) {
     return this.withRpcReadSignal((signal) =>
       runRpcRead(
-        this.deps.kindleClippingsStorage.getLastManualImportStartedAt(),
+        this.deps.kindleClippingsStorage.getLastManualImportStartedAt(userId),
         signal,
       ),
     );
   }
 
-  saveLastManualImportStartedAt(startedAt: number) {
+  saveLastManualImportStartedAt(params: { userId: string; startedAt: number }) {
     return runBoundaryEffect(
-      this.deps.kindleClippingsStorage.saveLastManualImportStartedAt(startedAt),
+      this.deps.kindleClippingsStorage.saveLastManualImportStartedAt(params),
     );
   }
 }

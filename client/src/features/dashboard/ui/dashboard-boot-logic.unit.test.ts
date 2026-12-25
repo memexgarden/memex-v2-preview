@@ -63,7 +63,12 @@ async function setup() {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-const SAVED_ROWS = [{ id: "last-manual-import-started-at", startedAt: 1_500 }];
+const savedRows = ({ first }: Awaited<ReturnType<typeof setup>>) => [
+  {
+    id: `last-manual-import-started-at:${first.user.id}`,
+    startedAt: 1_500,
+  },
+];
 const entitiesIn = (saveState: string | undefined) => [
   { type: "book", saveState },
   { type: "selector", saveState },
@@ -77,7 +82,7 @@ it("saves the stored Kindle import and clears it", async () => {
   await page.accept(1);
 
   await vi.waitFor(async () =>
-    expect(await page.storedRows()).toEqual(SAVED_ROWS),
+    expect(await page.storedRows()).toEqual(savedRows(page)),
   );
   expect(page.importedEntities()).toEqual(entitiesIn(undefined));
   expect(page.reports()).toEqual([]);
@@ -93,7 +98,7 @@ it("records a submitted import after the dashboard closes", async () => {
   await page.accept(1);
 
   await vi.waitFor(async () =>
-    expect(await page.storedRows()).toEqual(SAVED_ROWS),
+    expect(await page.storedRows()).toEqual(savedRows(page)),
   );
   expect(page.importedEntities()).toEqual(entitiesIn(undefined));
   await settle();
@@ -147,7 +152,7 @@ it("shows nothing of a submitted import to the next account", async () => {
   await page.accept(1);
 
   await vi.waitFor(async () =>
-    expect(await page.storedRows()).toEqual(SAVED_ROWS),
+    expect(await page.storedRows()).toEqual(savedRows(page)),
   );
   expect(page.globalLogic.state.contentEntities).toEqual(cached);
   expect(page.messages).toEqual([]);

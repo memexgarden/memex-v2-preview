@@ -233,7 +233,7 @@ export function createKindleImportBackgroundLogic(
     /** Runs the sync with the real accounts, server double and database. */
     app?: {
       services: Pick<Deps["services"], "auth" | "cloudFunctions">;
-      storage: Pick<Deps["storage"], "user">;
+      storage: Pick<Deps["storage"], "user" | "aiChat">;
     };
   } = {},
 ) {
@@ -324,6 +324,9 @@ export function createKindleImportBackgroundLogic(
       user: {
         getUserSettings: vi.fn(async () => structuredClone(storedSettings)),
         updateUserSettings,
+      },
+      aiChat: {
+        getContentEntitiesByAnyIds: () => Effect.succeed([]),
       },
     },
     kindleImportStorage: new KindleImportStorage({

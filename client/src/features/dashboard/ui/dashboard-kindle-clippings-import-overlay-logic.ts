@@ -96,13 +96,16 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
         );
         const preparedImport = yield* request(() =>
           dashboardImport.prepareDashboardImport({
-            savedAt: inputs.manualImportStartedAt,
-            manualImportStartedAt: inputs.manualImportStartedAt,
-            previousManualImportStartedAt: inputs.previousManualImportStartedAt,
-            parsed,
-            bookMetadata: inputs.tool.getBookMetadataForStorage(
-              landingState.books,
-            ),
+            state: {
+              savedAt: inputs.manualImportStartedAt,
+              previousManualImportStartedAt:
+                inputs.previousManualImportStartedAt,
+              parsed,
+              bookMetadata: inputs.tool.getBookMetadataForStorage(
+                landingState.books,
+              ),
+            },
+            contentLookup: inputs.uiContext.bgModules.pageInteractions,
           }),
         );
 
@@ -131,12 +134,6 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
                     { ...input, expectedUserId: userId },
                   ),
               },
-              contentLookup: {
-                getContentEntities: ({ contentIds }) =>
-                  inputs.uiContext.bgModules.pageInteractions.getContentEntities(
-                    { contentIds },
-                  ),
-              },
             }),
           ),
         );
@@ -149,11 +146,13 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             }),
           );
         });
-        yield* request(() =>
-          inputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImportStartedAt(
-            inputs.manualImportStartedAt,
-          ),
-        );
+        // Without a new time, the next import tries the skipped books again.
+        if (userId && preparedImport.skippedBooks.length === 0)
+          yield* request(() =>
+            inputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImportStartedAt(
+              { userId, startedAt: inputs.manualImportStartedAt },
+            ),
+          );
         if (signal.aborted) return;
         if (isSameAccount())
           this.emitMessage("green", "Imported Kindle clippings into Memex.");

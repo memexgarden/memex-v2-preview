@@ -28,6 +28,7 @@ async function dropClippings() {
     initialInputs: {
       events: globalLogic.events,
       kindleClippingsTool: bgModules.kindleClippingsTool,
+      getUserId: () => globalLogic.state.user?.id,
       getIsFileDragActive: () => false,
       setFileDragActive: () => {},
       uploadDroppedFiles: async () => {},

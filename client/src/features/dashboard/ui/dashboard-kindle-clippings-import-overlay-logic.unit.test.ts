@@ -20,6 +20,7 @@ function setup(readSavedBooks: () => unknown[] = () => []) {
   const uiContext = {
     events: { emitDetached },
     bgModules: {
+      pageInteractions: {},
       errorHandling: { events: { emitDetached: vi.fn() } },
       kindleClippingsTool: { saveLastManualImportStartedAt },
     },
@@ -100,7 +101,10 @@ describe("DashboardKindleClippingsImportOverlayLogic", () => {
     overlay.finishSave();
     await imported;
 
-    expect(overlay.saveLastManualImportStartedAt).toHaveBeenCalledWith(2_000);
+    expect(overlay.saveLastManualImportStartedAt).toHaveBeenCalledWith({
+      userId: "user-a",
+      startedAt: 2_000,
+    });
     expect(overlay.onClose).not.toHaveBeenCalled();
     expect(overlay.emitDetached).not.toHaveBeenCalled();
   });
@@ -161,7 +165,10 @@ it("finishes an import after an account change and shows nothing to the next acc
   await imported;
 
   expect(overlay.logic.state.saveState).toBe("success");
-  expect(overlay.saveLastManualImportStartedAt).toHaveBeenCalledWith(2_000);
+  expect(overlay.saveLastManualImportStartedAt).toHaveBeenCalledWith({
+    userId: "user-a",
+    startedAt: 2_000,
+  });
   expect(overlay.cacheWrites).not.toHaveBeenCalled();
   expect(overlay.emitDetached).not.toHaveBeenCalled();
 });

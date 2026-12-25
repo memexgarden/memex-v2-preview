@@ -22,7 +22,6 @@ import {
 export type StoreLastImportStateOverrides =
   Partial<KindleClippingsToolLandingLogicState> & {
     manualImportStartedAt?: number;
-    previousManualImportStartedAt?: number | null;
   };
 
 /** What the operations of the tool landing Logic get from it. */
@@ -166,7 +165,6 @@ export function buildStoredKindleClippingsImportState(input: {
     dateFilterToTimestamp: state.dateFilterToTimestamp,
     lastSuccessfulParseAt: state.lastSuccessfulParseAt,
     manualImportStartedAt: state.manualImportStartedAt,
-    previousManualImportStartedAt: state.previousManualImportStartedAt,
     parsed: input.parsed,
     bookMetadata: input.bookMetadata,
     bookMetadataEnrichmentStatus: state.bookMetadataEnrichmentStatus,
