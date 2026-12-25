@@ -24,6 +24,7 @@ import type {
   SharedAccessDeps,
   PublicSharedAccessContext,
 } from "../types";
+import { SharedInviteError } from "./shared-invite-error";
 
 type PublicSharedInviteOutput = Extract<
   ResolveSharedInviteOutput,
@@ -276,6 +277,23 @@ export function resolvePublicSharedInvite({
       contentType: contentEntity.content_type,
     };
   });
+}
+
+/** Opens a public link for the account of the request. */
+export function claimPublicSharedInvite(params: {
+  publicToken: string;
+  deps: FunctionHandlerDeps;
+}): Effect.Effect<PublicSharedInviteOutput, unknown> {
+  return resolvePublicSharedInvite({
+    ...params,
+    createGrantForRequester: true,
+  }).pipe(
+    Effect.flatMap((invite) =>
+      invite
+        ? Effect.succeed(invite)
+        : Effect.fail(new SharedInviteError("SHARED_INVITE_NOT_FOUND")),
+    ),
+  );
 }
 
 export function resolvePublicSharedAccessContext(params: {
