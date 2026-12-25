@@ -129,9 +129,7 @@ export class FetchSocialContentLogic extends Logic<
         return this.fetchYoutube(userId, type, url, externalId);
       case "tiktok":
         return this.only(
-          this.fromPromise(() =>
-            this.deps.providers.getTiktokVideoCoreData(externalId),
-          ),
+          this.deps.providers.getTiktokVideoCoreData(externalId),
         );
       case "instagram":
         return this.fetchInstagram(url, externalId);
@@ -342,16 +340,14 @@ export class FetchSocialContentLogic extends Logic<
 
   private fetchReddit(url: string): Effect.Effect<Fetched, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const post = yield* this.fromPromise(() =>
-        this.deps.providers.fetchRedditPostByUrl(url),
-      );
+      const post = yield* this.deps.providers.fetchRedditPostByUrl(url);
       const relatedEntities: Related = [];
       const subredditName = post.entity.subreddit_name?.trim();
       if (subredditName) {
         yield* this.related(relatedEntities, "subreddit", () =>
-          this.fromPromise(() =>
-            this.deps.providers.fetchRedditSubredditByName(subredditName),
-          ).pipe(Effect.map((subreddit) => subreddit.entity)),
+          this.deps.providers
+            .fetchRedditSubredditByName(subredditName)
+            .pipe(Effect.map((subreddit) => subreddit.entity)),
         );
       }
       return { entity: post.entity, relatedEntities };
@@ -360,16 +356,14 @@ export class FetchSocialContentLogic extends Logic<
 
   private fetchRumble(url: string): Effect.Effect<Fetched, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const video = yield* this.fromPromise(() =>
-        this.deps.providers.getRumbleVideoSaveData(url),
-      );
+      const video = yield* this.deps.providers.getRumbleVideoSaveData(url);
       const relatedEntities: Related = [];
       const channelUrl = video.author_url?.trim();
       if (channelUrl) {
         yield* this.related(relatedEntities, "channel", () =>
-          this.fromPromise(() =>
-            this.deps.providers.fetchRumbleChannel(channelUrl),
-          ).pipe(Effect.map(toRumbleChannelEntity)),
+          this.deps.providers
+            .fetchRumbleChannel(channelUrl)
+            .pipe(Effect.map(toRumbleChannelEntity)),
         );
       }
       return { entity: video, relatedEntities };

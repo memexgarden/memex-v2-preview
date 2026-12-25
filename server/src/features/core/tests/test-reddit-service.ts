@@ -1,5 +1,6 @@
+import { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import type {
-  RedditFetchResponse,
   FetchRedditPostByUrlResult,
   FetchSubredditByNameResult,
   Reddit3PostResponse,
@@ -25,11 +26,9 @@ const DEFAULT_REDDIT_RATE_LIMIT_HEADERS = {
 
 export type TestRedditServiceOptions = {
   postsByUrl?: Record<string, FetchRedditPostByUrlResult>;
-  postsByPermalink?: Record<string, RedditFetchResponse>;
   subredditsByName?: Record<string, FetchSubredditByNameResult>;
   shareUrlRedirects?: Record<string, string>;
   fetchPostByUrl?: (url: string) => Promise<FetchRedditPostByUrlResult>;
-  fetchRedditPost?: (permalink: string) => Promise<RedditFetchResponse>;
   fetchSubredditByName?: (name: string) => Promise<FetchSubredditByNameResult>;
   resolveShareUrl?: (url: string) => Promise<string>;
 };
@@ -77,25 +76,6 @@ function buildRedditResult(url: string): FetchRedditPostByUrlResult {
   };
 }
 
-function buildRedditFetchResponse(permalink: string): RedditFetchResponse {
-  const url = `https://www.reddit.com${permalink}`;
-  const entity = buildRedditResult(url).entity;
-  const now = Date.now();
-  return {
-    data: {
-      children: [
-        {
-          data: {
-            ...entity,
-            created_at: now,
-            updated_at: now,
-          },
-        },
-      ],
-    },
-  };
-}
-
 function buildDefaultSubredditAboutBody(
   subredditName: string,
 ): Reddit60SubredditAboutResponse {
@@ -130,18 +110,12 @@ function buildSubredditResult(name: string): FetchSubredditByNameResult {
 
 export class TestRedditService implements RedditServiceInterface {
   private postsByUrl = new Map<string, FetchRedditPostByUrlResult>();
-  private postsByPermalink = new Map<string, RedditFetchResponse>();
   private subredditsByName = new Map<string, FetchSubredditByNameResult>();
   private shareUrlRedirects = new Map<string, string>();
 
   constructor(private options: TestRedditServiceOptions = {}) {
     for (const [url, result] of Object.entries(options.postsByUrl ?? {})) {
       this.postsByUrl.set(url, result);
-    }
-    for (const [permalink, result] of Object.entries(
-      options.postsByPermalink ?? {},
-    )) {
-      this.postsByPermalink.set(permalink, result);
     }
     for (const [name, result] of Object.entries(
       options.subredditsByName ?? {},
@@ -167,13 +141,6 @@ export class TestRedditService implements RedditServiceInterface {
     this.postsByUrl.set(params.url, params.result);
   }
 
-  setPostByPermalink(params: {
-    permalink: string;
-    result: RedditFetchResponse;
-  }) {
-    this.postsByPermalink.set(params.permalink, params.result);
-  }
-
   setSubredditByName(params: {
     name: string;
     result: FetchSubredditByNameResult;
@@ -185,18 +152,15 @@ export class TestRedditService implements RedditServiceInterface {
     this.shareUrlRedirects.set(params.sourceUrl, params.resolvedUrl);
   }
 
-  async fetchRedditPost(permalink: string): Promise<RedditFetchResponse> {
-    if (this.options.fetchRedditPost) {
-      return this.options.fetchRedditPost(permalink);
-    }
-
-    return (
-      this.postsByPermalink.get(permalink) ??
-      buildRedditFetchResponse(permalink)
-    );
+  fetchPostByUrl(
+    url: string,
+  ): Effect.Effect<FetchRedditPostByUrlResult, unknown> {
+    return attempt(() => this.readFetchPostByUrl(url));
   }
 
-  async fetchPostByUrl(url: string): Promise<FetchRedditPostByUrlResult> {
+  private async readFetchPostByUrl(
+    url: string,
+  ): Promise<FetchRedditPostByUrlResult> {
     if (this.options.fetchPostByUrl) {
       return this.options.fetchPostByUrl(url);
     }
@@ -204,22 +168,24 @@ export class TestRedditService implements RedditServiceInterface {
     return this.postsByUrl.get(url) ?? buildRedditResult(url);
   }
 
-  async fetchRemoteAsset(
-    _sourceUrl: string,
-  ): Promise<Awaited<ReturnType<RedditServiceInterface["fetchRemoteAsset"]>>> {
-    return {
+  fetchRemoteAsset(): ReturnType<RedditServiceInterface["fetchRemoteAsset"]> {
+    return Effect.succeed({
       bytes: ONE_PIXEL_PNG_BYTES,
       contentType: "image/png",
-    };
+    });
   }
 
-  async resolveVideoAudioFileUrl(
+  resolveVideoAudioFileUrl(
     videoUrl: string | undefined,
-  ): Promise<string | undefined> {
-    return videoUrl;
+  ): Effect.Effect<string | undefined> {
+    return Effect.succeed(videoUrl);
   }
 
-  async resolveShareUrl(url: string): Promise<string> {
+  resolveShareUrl(url: string): Effect.Effect<string, unknown> {
+    return attempt(() => this.readResolveShareUrl(url));
+  }
+
+  private async readResolveShareUrl(url: string): Promise<string> {
     if (this.options.resolveShareUrl) {
       return this.options.resolveShareUrl(url);
     }
@@ -227,7 +193,13 @@ export class TestRedditService implements RedditServiceInterface {
     return this.shareUrlRedirects.get(url) ?? url;
   }
 
-  async fetchSubredditByName(
+  fetchSubredditByName(
+    name: string,
+  ): Effect.Effect<FetchSubredditByNameResult, unknown> {
+    return attempt(() => this.readFetchSubredditByName(name));
+  }
+
+  private async readFetchSubredditByName(
     name: string,
   ): Promise<FetchSubredditByNameResult> {
     if (this.options.fetchSubredditByName) {

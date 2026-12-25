@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SocialPostMediaEntry,
@@ -9,6 +10,7 @@ import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
 } from "@app/common/features/core/utils/social-media/tiktok-media";
+import { attempt } from "../../core/utils/attempt";
 import type { TiktokSaveWorkflow, TiktokServiceInterface } from "../types";
 
 type TiktokApiObject = Record<string, unknown>;
@@ -178,11 +180,24 @@ export class TiktokSaveLogic
     super({ deps, initialState: {} });
   }
 
-  async getTiktokVideoCoreData(
+  getTiktokVideoCoreData(
     videoId: string,
     options: GetTiktokVideoCoreDataOptions = {},
+  ): Effect.Effect<TiktokContentEntity, unknown> {
+    return this.deps.tiktok
+      .fetchPostDetail(videoId)
+      .pipe(
+        Effect.flatMap((payload) =>
+          attempt(() => this.toTiktokVideo(payload, videoId, options)),
+        ),
+      );
+  }
+
+  private async toTiktokVideo(
+    payload: unknown,
+    videoId: string,
+    options: GetTiktokVideoCoreDataOptions,
   ): Promise<TiktokContentEntity> {
-    const payload = await this.deps.tiktok.fetchPostDetail(videoId);
     const itemInfo = asObject(payload);
     const itemStruct = asObject(asObject(itemInfo?.itemInfo)?.itemStruct);
     if (!itemStruct) {

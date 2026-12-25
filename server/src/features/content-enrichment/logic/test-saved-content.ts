@@ -207,15 +207,15 @@ export const savedContent = {
       },
       services: {
         rumble: {
-          fetchChannel: async () => ({
-            channelPath,
-            url,
-            title: "Channel",
-            avatarUrl: original_url,
-          }),
-          fetchVideo: async () => {
-            throw new Error("The video is stored already");
-          },
+          fetchChannel: () =>
+            Effect.succeed({
+              channelPath,
+              url,
+              title: "Channel",
+              avatarUrl: original_url,
+            }),
+          fetchVideo: () =>
+            Effect.fail(new Error("The video is stored already")),
         },
       },
     };

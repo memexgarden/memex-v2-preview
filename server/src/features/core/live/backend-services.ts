@@ -173,10 +173,7 @@ export function createBackendServices(options?: {
     config: socialContentProviderConfig,
     responseTape: providerResponseTape,
   });
-  const acquireSocialContent = socialContentProvider.acquire.bind(
-    socialContentProvider,
-  );
-  const acquireSocialContentEffect = socialContentProvider.acquireEffect.bind(
+  const acquireSocialContent = socialContentProvider.acquireEffect.bind(
     socialContentProvider,
   );
   const twitterBotRequestTimeoutMs = getPositiveIntegerEnvValue(
@@ -353,7 +350,7 @@ export function createBackendServices(options?: {
       serviceRoleKey: getEnv("MEMEX_SERVICE_ROLE_KEY"),
     }),
     linkedIn: wrapLinkedInService({
-      acquire: acquireSocialContentEffect,
+      acquire: acquireSocialContent,
       config: socialContentProviderConfig,
       currentProviderMode: providerResponseTape.currentProviderMode,
       direct: new LinkedInService({ outbound: safeOutboundRequests }),
@@ -403,8 +400,8 @@ export function createBackendServices(options?: {
     youtube: new YoutubeService({ fetch: globalThis.fetch.bind(globalThis) }),
     xOwnKeys: createXOwnKeysRequests(),
     twitter: createTwitterService(socialContentProvider),
-    facebook: createFacebookService(acquireSocialContentEffect),
-    instagram: createInstagramService(acquireSocialContentEffect),
+    facebook: createFacebookService(acquireSocialContent),
+    instagram: createInstagramService(acquireSocialContent),
     tiktok: createTiktokService(acquireSocialContent),
     rumble: {
       fetchVideo: socialContentProvider.fetchVideo,

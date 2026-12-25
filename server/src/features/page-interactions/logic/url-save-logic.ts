@@ -91,8 +91,9 @@ export class UrlSaveLogic extends Logic<
         return yield* Effect.fail(new Error("URL is required"));
       }
 
-      const resolvedPayload = yield* attempt(() =>
-        resolveSaveContentUrlInputRedirects(payload, this.deps),
+      const resolvedPayload = yield* resolveSaveContentUrlInputRedirects(
+        payload,
+        this.deps,
       );
       const resolvedUrl =
         getAbsoluteLinkedInPostUrlFromRelativeUrl(resolvedPayload.data.url) ??
