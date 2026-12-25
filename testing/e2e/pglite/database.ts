@@ -61,6 +61,7 @@ export async function createDatabaseTemplate() {
   }
 }
 
-export function openTestDatabase(snapshot: Blob) {
+/** Without a snapshot the database is empty. */
+export function openTestDatabase(snapshot?: Blob) {
   return connect(snapshot);
 }

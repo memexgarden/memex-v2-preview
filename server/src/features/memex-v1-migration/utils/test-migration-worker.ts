@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { vi } from "vitest";
+import { openTestDatabase } from "../../../../../testing/e2e/pglite/database";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
 import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { TestMigrationBackend } from "./test-migration-backend";
@@ -308,21 +309,30 @@ export async function waitForQuietBackend(
   }
 }
 
-/** One process with one session, so the in-memory database grants each lock. */
+/** The locks of the saves are on a session of a real, empty database. */
 function createWorkOwnership(): PostgresWorkOwnershipService {
   return new PostgresWorkOwnershipService({
-    createClient: async () => ({
-      on: () => undefined,
-      connect: async () => undefined,
-      query: async () => ({ rows: [{ acquired: true }] }),
-      end: async () => undefined,
-    }),
+    createClient: async () => {
+      const connection = await openTestDatabase();
+      const end = () => {
+        endLockSession = undefined;
+        return connection.close();
+      };
+      endLockSession = end;
+      return {
+        on: () => undefined,
+        connect: async () => undefined,
+        query: (sql, values = []) => connection.driver.query(sql, values),
+        end,
+      };
+    },
     onError: (error) => {
       throw error;
     },
   });
 }
 
+let endLockSession: (() => Promise<void>) | undefined;
 let activeBackend: TestMigrationBackend | undefined;
 
 /**
@@ -332,6 +342,7 @@ let activeBackend: TestMigrationBackend | undefined;
 export async function stopTestMigrationWorker(): Promise<void> {
   if (activeBackend) await waitForQuietBackend(activeBackend);
   activeBackend = undefined;
+  await endLockSession?.();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 }
