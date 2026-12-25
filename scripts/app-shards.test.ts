@@ -205,16 +205,18 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
   const localCmds = withoutInstall(local);
   const localClient = localCmds[0]!;
   const localServerUnit = localCmds[1]!;
-  const localMobile = localCmds[2]!;
-  const localProvider = localCmds[3]!;
-  const localBackend = localCmds[5]!;
+  const localCommon = localCmds[2]!;
+  const localMobile = localCmds[3]!;
+  const localProvider = localCmds[4]!;
+  const localBackend = localCmds[6]!;
   assert.deepEqual(localClient, [
     "run",
     "test:ext",
     "--fileParallelism",
     "--maxWorkers=4",
   ]);
-  assert.deepEqual(localCmds[4], ["backend"]);
+  assert.deepEqual(localCommon, ["run", "test:common"]);
+  assert.deepEqual(localCmds[5], ["backend"]);
 
   // Six client shards: client only, no service deps, no backend.
   for (let n = 1; n <= 6; n++) {
@@ -237,9 +239,9 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
     localServerUnit,
   ]);
 
-  // Mobile + provider-runtime shard: no service deps, no backend.
+  // Common + mobile + provider-runtime shard: no service deps, no backend.
   const mobileProvider = runApp("--shard=mobile-provider");
-  assert.deepEqual(mobileProvider, [localMobile, localProvider]);
+  assert.deepEqual(mobileProvider, [localCommon, localMobile, localProvider]);
 
   // Four backend shards: each installs service deps, starts one backend, and
   // partitions --project=backend; shard 4 also runs --project=backend-serial.

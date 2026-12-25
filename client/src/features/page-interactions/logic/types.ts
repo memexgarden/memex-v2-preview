@@ -179,12 +179,18 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   createNewTag(params: {
     id?: string;
     tagName: string;
+    expectedUserId?: string;
   }): Promise<{ tagId: string }>;
-  renameTag(params: { tagId: string; name: string }): Promise<void>;
-  deleteTag(params: { tagId: string }): Promise<void>;
+  renameTag(params: {
+    tagId: string;
+    name: string;
+    expectedUserId?: string;
+  }): Promise<void>;
+  deleteTag(params: { tagId: string; expectedUserId?: string }): Promise<void>;
   updateTag(params: {
     tagId: string;
     data: Partial<Omit<TagEntity, "id" | "created_at">>;
+    expectedUserId?: string;
   }): Promise<void>;
   getAutoTaggingRules(): Promise<AutoTaggingRuleEntity[]>;
   getAutoTaggingRulesForTagIds(params: {
@@ -236,10 +242,12 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     savedId?: string;
     contentType?: ContentType;
     startSaveIfMissing?: boolean;
+    expectedUserId?: string;
   }): Promise<{ tagId: string } | void>;
   removeTagFromContentEntity(params: {
     contentId: string;
     tagId: string;
+    expectedUserId?: string;
   }): Promise<void>;
   saveContentEntityToUserLibrary(params: {
     contentId: string;

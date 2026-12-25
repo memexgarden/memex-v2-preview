@@ -1,4 +1,6 @@
+import type { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { buildCanonicalChunkSpecsForIndexing } from "./canonical-chunks";
 
 export const CONTENT_ID = "11111111-1111-4111-8111-111111111111";
@@ -8,13 +10,13 @@ export const SOURCE_ID = "33333333-3333-4333-8333-333333333333";
 type SearchReads = Partial<{
   getPdfDocumentPages: (
     id: string,
-  ) => Promise<Array<{ page_number: number; text: string | null }>>;
+  ) => Effect.Effect<Array<{ page_number: number; text: string | null }>>;
   getRelationshipsInvolvingContentEntity: (
     id: string,
-  ) => Promise<Array<{ source_id: string; target_id: string }>>;
+  ) => Effect.Effect<Array<{ source_id: string; target_id: string }>>;
   getContentEntitiesForSourceContext: (
     ids: string[],
-  ) => Promise<
+  ) => Effect.Effect<
     Array<{ id: string; type: string; metadata: unknown; external_id?: string }>
   >;
 }>;
@@ -24,13 +26,15 @@ export function buildChunks(
   row: Record<string, unknown>,
   search: SearchReads = {},
 ) {
-  return buildCanonicalChunkSpecsForIndexing({
-    deps: { storage: { search } } as unknown as FunctionHandlerDeps,
-    contentEntityId: CONTENT_ID,
-    contentType,
-    row,
-    userId: "user",
-  });
+  return runBoundaryEffect(
+    buildCanonicalChunkSpecsForIndexing({
+      deps: { storage: { search } } as unknown as FunctionHandlerDeps,
+      contentEntityId: CONTENT_ID,
+      contentType,
+      row,
+      userId: "user",
+    }),
+  );
 }
 
 /** One line for each chunk: its role, its place in the content and its text. */

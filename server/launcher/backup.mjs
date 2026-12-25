@@ -1,8 +1,7 @@
 import { Effect } from "effect";
-import { io, guarded } from "./io.mjs";
+import { io, guarded, writeSharedFile } from "./io.mjs";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -103,10 +102,10 @@ export function renderPgBackRestConfig(config) {
 const writePgBackRestConfig = Effect.fnUntraced(function* (config) {
   const configPath = resolvePgBackRestConfigPath(config);
   const content = renderPgBackRestConfig(config);
-  yield* io(() =>
-    mkdir(path.dirname(configPath), { recursive: true, mode: 0o750 }),
-  );
-  yield* io(() => writeFile(configPath, content, { mode: 0o640 }));
+  yield* writeSharedFile(configPath, content, {
+    mode: 0o640,
+    directoryMode: 0o750,
+  });
   return configPath;
 });
 
