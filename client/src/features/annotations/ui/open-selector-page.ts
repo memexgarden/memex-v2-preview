@@ -59,33 +59,34 @@ export class HighlightPageError extends Error {}
  * the selector there. Without the extension, a text fragment link shows the
  * quote.
  */
-export async function openSelectorPage(
+export function openSelectorPage(
   request: OpenSelectorPageRequest,
-): Promise<void> {
-  const { deps, selector, signal } = request;
-  if (deps.buildFlags.isWebApp && deps.webExtension.isCommandBridgeReady()) {
-    // The answer of the extension can take long, and no caller needs it.
-    void Effect.runPromiseExit(openPageWithExtension(request), { signal });
-    return;
-  }
-  const opening = deps.buildFlags.isWebApp
-    ? openTextFragment(request)
-    : Effect.tryPromise({
-        try: () =>
-          deps.pageInteractions.openPageAndScrollToSelector({
-            contentId: selector.target_id,
-            selectorId: selector.id,
-          }),
-        catch: (error) => error,
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const { deps, selector, signal } = request;
+    if (deps.buildFlags.isWebApp && deps.webExtension.isCommandBridgeReady()) {
+      // The answer of the extension can take long, and no caller needs it. A
+      // newer jump must not stop it, but the end of the plugin does.
+      return Effect.sync(() => {
+        void Effect.runPromiseExit(openPageWithExtension(request), { signal });
       });
-  await Effect.runPromiseExit(
-    opening.pipe(
+    }
+    const opening = deps.buildFlags.isWebApp
+      ? openTextFragment(request)
+      : Effect.tryPromise({
+          try: () =>
+            deps.pageInteractions.openPageAndScrollToSelector({
+              contentId: selector.target_id,
+              selectorId: selector.id,
+            }),
+          catch: (error) => error,
+        });
+    return opening.pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => reportOpenFailure(request, Cause.squash(cause))),
       ),
-    ),
-    { signal },
-  );
+    );
+  });
 }
 
 function reportOpenFailure(

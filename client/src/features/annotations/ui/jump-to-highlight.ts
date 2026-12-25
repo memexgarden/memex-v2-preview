@@ -56,14 +56,12 @@ export function jumpToHighlight(
       })
     ) {
       if (deps.isExtensionContextInvalid()) return;
-      return yield* Effect.promise(() =>
-        openSelectorPage({
-          deps,
-          getContentEntities: () => deps.getGlobalState().contentEntities,
-          selector,
-          signal: jump.signal,
-        }),
-      );
+      return yield* openSelectorPage({
+        deps,
+        getContentEntities: () => deps.getGlobalState().contentEntities,
+        selector,
+        signal: jump.signal,
+      });
     }
 
     const canReport =

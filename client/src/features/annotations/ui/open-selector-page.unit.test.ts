@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { MEMEX_EXTENSION_COMMAND_READY_ELEMENT_ID } from "@app/common/features/web-extension-api/utils/command-bridge-protocol";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
@@ -24,27 +25,29 @@ async function setup(options: {
   const pageId = crypto.randomUUID();
   app.capturedErrors.length = 0;
   const open = () =>
-    openSelectorPage({
-      deps: {
-        browser: { openInNewTab: (url) => void openedUrls.push(url) },
-        buildFlags: { isWebApp: options.isWebApp },
-        errorHandling: bgModules.errorHandling,
-        events: globalLogic.events,
-        pageInteractions: bgModules.pageInteractions,
-        runtimeConfig: createAppRuntimeConfig(),
-        services: { logger: uiServices.logger },
-        webExtension: new WebExtensionService({
-          runtime: app.webExtAPIs.runtime,
-          windowObject: window,
+    Effect.runPromise(
+      openSelectorPage({
+        deps: {
+          browser: { openInNewTab: (url) => void openedUrls.push(url) },
+          buildFlags: { isWebApp: options.isWebApp },
+          errorHandling: bgModules.errorHandling,
+          events: globalLogic.events,
+          pageInteractions: bgModules.pageInteractions,
+          runtimeConfig: createAppRuntimeConfig(),
+          services: { logger: uiServices.logger },
+          webExtension: new WebExtensionService({
+            runtime: app.webExtAPIs.runtime,
+            windowObject: window,
+          }),
+        },
+        getContentEntities: () => globalLogic.state.contentEntities,
+        selector: createTestSelector(crypto.randomUUID(), {
+          target_id: pageId,
+          ...options.selector,
         }),
-      },
-      getContentEntities: () => globalLogic.state.contentEntities,
-      selector: createTestSelector(crypto.randomUUID(), {
-        target_id: pageId,
-        ...options.selector,
+        signal: new AbortController().signal,
       }),
-      signal: new AbortController().signal,
-    });
+    );
   return {
     ...app,
     open,
