@@ -381,7 +381,6 @@ function seekTranscriptEffect({
   });
 }
 
-/** Moves the video of a transcript reference to its time. */
 export function seekTranscriptReference(seek: TranscriptSeek): Promise<void> {
   return runBoundaryEffect(
     seekStep(() =>

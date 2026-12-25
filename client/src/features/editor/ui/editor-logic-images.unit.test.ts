@@ -316,6 +316,22 @@ describe("MemexEditorLogic images", () => {
     expect(imageAttrs(editor)).toMatchObject({ contentId: IMAGE_ID });
   });
 
+  it("marks the image when the upload fails", async () => {
+    const { logic, mount } = setupImages({
+      upload: async () => {
+        throw new Error("Upload refused");
+      },
+    });
+    const editor = await mount();
+
+    await logic.insertAndUploadImage({ file: imageFile() });
+    expect(imageAttrs(editor)).toMatchObject({
+      contentId: IMAGE_ID,
+      imageUrl: null,
+      comment: "Upload failed",
+    });
+  });
+
   it("reports and shows that the image got no ID", async () => {
     const { errors, logic, mount, seenEvents, uploads } = setupImages({
       generateId: async () => {
