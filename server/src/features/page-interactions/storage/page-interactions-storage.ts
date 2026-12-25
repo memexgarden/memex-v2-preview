@@ -23,7 +23,6 @@ import type {
   CommonPageLookups,
   CommonPageOperations,
   PageInteractionsStorageInterface,
-  ContentEntityLookupRow,
   ContentEntityInsert,
   FailedUrlInboxInsert,
 } from "./types";
@@ -285,15 +284,10 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return Boolean(data?.id);
   }
 
-  listContentEntityLookupRows(
-    contentEntityIds: string[],
-  ): Effect.Effect<ContentEntityLookupRow[], unknown> {
-    return readByIdsEffect(contentEntityIds, (batch, signal) =>
-      this.deps.db
-        .from("content_entities")
-        .select("id, type, user_id, external_id")
-        .in("id", batch)
-        .abortSignal(signal),
+  listContentEntityLookupRows(contentEntityIds: string[]) {
+    return storedEntities.listContentEntityLookupRows(
+      this.deps.db,
+      contentEntityIds,
     );
   }
 
