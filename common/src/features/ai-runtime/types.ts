@@ -335,6 +335,8 @@ export interface ProviderRuntimeServiceInterface {
     taskKind: AiRuntimeTaskKind;
     connectionId?: string;
     modelId?: string;
+    /** False gives an error at once while the OpenRouter list still loads. */
+    waitForFirstFill?: boolean;
   }): Promise<AiRuntimeTaskSelection>;
   listConnectionsForUser(params: {
     userId: string;

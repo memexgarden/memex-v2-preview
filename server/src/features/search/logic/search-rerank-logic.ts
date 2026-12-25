@@ -123,7 +123,12 @@ const resolveProviderRerankModel = Effect.fnUntraced(function* (
   }
 
   const { connection } = yield* readEffect(() =>
-    providerRuntime.resolveTaskSelectionForUser({ userId, taskKind: "chat" }),
+    providerRuntime.resolveTaskSelectionForUser({
+      userId,
+      taskKind: "chat",
+      // Search results do not wait for a model list that is still loading.
+      waitForFirstFill: false,
+    }),
   );
   const models = yield* readEffect(() =>
     providerRuntime.listConnectionModelsForUser!({

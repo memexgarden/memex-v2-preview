@@ -346,6 +346,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     taskKind: AiRuntimeTaskKind;
     connectionId?: string;
     modelId?: string;
+    waitForFirstFill?: boolean;
   }): Promise<AiRuntimeTaskSelection> {
     const url = new URL(
       `${this.getServiceUrl()}/preferences/${encodeURIComponent(params.taskKind)}/selection`,
@@ -353,6 +354,8 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     if (params.connectionId)
       url.searchParams.set("connectionId", params.connectionId);
     if (params.modelId) url.searchParams.set("modelId", params.modelId);
+    if (params.waitForFirstFill === false)
+      url.searchParams.set("waitForFirstFill", "false");
     const response = await (this.deps.fetch ?? fetch)(url.toString(), {
       method: "GET",
       headers: this.getHeaders(params),

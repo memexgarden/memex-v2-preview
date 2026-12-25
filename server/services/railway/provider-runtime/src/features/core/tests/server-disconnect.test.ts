@@ -281,6 +281,26 @@ it("starts the first chat when the shared model list is filled a moment later", 
   ).toEqual([{ model: AGENT_CHAT_DEFAULT_MODEL_ID }]);
 });
 
+it("waits for the shared model list when a chat asks for its model first", async () => {
+  const { userId, connectionId } = await connectOpenRouter();
+  const path = `/preferences/chat/selection?connectionId=${connectionId}`;
+  const { answer } = call(userId, "GET", path);
+  await eventually(modelReads).toBeGreaterThan(2);
+  await fillSharedCatalogs(AGENT_CHAT_DEFAULT_MODEL_ID);
+
+  expect(await answer).toMatchObject({
+    status: 200,
+    body: { selection: { modelId: AGENT_CHAT_DEFAULT_MODEL_ID } },
+  });
+});
+
+it("does not wait for the shared model list when a search asks for the model", async () => {
+  const { userId, connectionId } = await connectOpenRouter();
+  const path = `/preferences/chat/selection?connectionId=${connectionId}&waitForFirstFill=false`;
+  expect((await call(userId, "GET", path).answer).status).toBe(400);
+  expect(modelReads()).toBe(1);
+});
+
 it("asks to try again when the shared model list stays empty", async () => {
   const { startChat, storedExecution } = await connectOpenRouter();
   const startedAt = performance.now();
