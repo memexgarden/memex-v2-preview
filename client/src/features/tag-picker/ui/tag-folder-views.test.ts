@@ -136,11 +136,7 @@ it("shows a failed deletion after the picker closes", async () => {
   await picker.cleanup();
   load.release();
   await deleting;
-  expect(app.messages).toEqual([
-    expect.stringMatching(
-      `^Error deleting tag/folder: .*${FOLDER_WRITE_REFUSED}`,
-    ),
-  ]);
+  expect(app.messages).toEqual(["Could not delete the folder. Try again."]);
   expect(await app.folder(app.ids.to)).toBeDefined();
 });
 
@@ -224,4 +220,45 @@ it("adds a tag at the end of the open folder above the row that it is dropped on
     members.toSorted((a, b) => a.position - b.position).map(({ id }) => id),
   ).toEqual([child, tag]);
   expect(await app.placesOf(tag)).toEqual([from]);
+});
+
+it.each([
+  { name: "works", failing: ["user_tags"], messages: [] },
+  {
+    name: "fails too",
+    failing: ["user_tags", "list_library_resources"],
+    messages: ["Could not load views and tags: Connection failed. Try again."],
+  },
+])(
+  "shows a tag again after a failed deletion when the new load $name",
+  async ({ failing, messages }) => {
+    const app = await setup();
+    const { from, tag } = app.ids;
+    failing.map(app.failRequests);
+    app.picker.requestDeleteItem({ id: tag, name: "Alpha", type: "tag" });
+    await app.picker.confirmPendingDeleteItem();
+
+    expect(app.picker.state.deletePendingItemError).toBe(
+      "Could not delete the tag. Connection failed. Try again.",
+    );
+    expect(app.messages).toEqual(messages);
+    expect(app.shownTags().map((row) => row.parent_id)).toEqual([from]);
+    expect(app.tags.state.tagEntities[tag]).toMatchObject({ name: "Alpha" });
+    expect(await app.placesOf(tag)).toEqual([from]);
+  },
+);
+
+it("keeps a later change when it takes a failed deletion back", async () => {
+  const app = await setup();
+  const { from, to, tag } = app.ids;
+  app.failRequests("user_tags");
+  app.failRequests("list_library_resources");
+  await Promise.all([
+    expect(
+      app.tags.deleteTagOrFolder({ id: tag, type: "tag" }),
+    ).rejects.toThrow("Failed to fetch"),
+    app.tags.renameTagOrFolder({ id: to, name: "Later", type: "folder" }),
+  ]);
+  expect(app.tags.state.tagFolders[to].name).toBe("Later");
+  expect(app.shownTags().map((row) => row.parent_id)).toEqual([from]);
 });

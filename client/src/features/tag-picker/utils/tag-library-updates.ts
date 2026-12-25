@@ -334,3 +334,38 @@ export function removeFromTagFolder(
     },
   };
 }
+
+function undoEntries<Entry>(
+  current: Record<string, Entry>,
+  { before, shown }: Record<"before" | "shown", Record<string, Entry>>,
+): Record<string, Entry> {
+  const entries = { ...current };
+  for (const id of Object.keys({ ...before, ...shown })) {
+    if (before[id] === shown[id] || current[id] !== shown[id]) continue;
+    if (id in before) entries[id] = before[id];
+    else delete entries[id];
+  }
+  return entries;
+}
+
+/** Takes a shown change back. Entries that changed after it stay as they are. */
+export function undoInTagLibrary(
+  current: TagLibrary,
+  { before, shown }: { before: TagLibrary; shown: Partial<TagLibrary> },
+): TagLibrary {
+  const { tagFolders, tagEntities } = shown;
+  return {
+    tagFolders: tagFolders
+      ? undoEntries(current.tagFolders, {
+          before: before.tagFolders,
+          shown: tagFolders,
+        })
+      : current.tagFolders,
+    tagEntities: tagEntities
+      ? undoEntries(current.tagEntities, {
+          before: before.tagEntities,
+          shown: tagEntities,
+        })
+      : current.tagEntities,
+  };
+}

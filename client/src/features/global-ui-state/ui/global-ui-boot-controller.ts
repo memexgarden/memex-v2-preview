@@ -14,6 +14,7 @@ import type {
   TagFolder,
 } from "@/features/tag-picker/types";
 import type { LibraryResourceSnapshot } from "@app/common/features/library-resources/types";
+import { isFetchTransportError } from "@/features/core/utils/is-fetch-transport-error";
 import type { GlobalUIPartDeps } from "./global-ui-host";
 
 function emptyLibrary(): LibraryResourceSnapshot {
@@ -466,8 +467,11 @@ export class GlobalUIBootController {
       Effect.tapError((error) =>
         Effect.sync(() => {
           if (!current()) return;
-          const message =
-            error instanceof Error ? error.message : String(error);
+          const message = isFetchTransportError(error)
+            ? "Connection failed. Try again."
+            : error instanceof Error
+              ? error.message
+              : String(error);
           this.applyLibraryResourceSnapshot(
             { ...existing, tagsIncluded: full },
             "error",

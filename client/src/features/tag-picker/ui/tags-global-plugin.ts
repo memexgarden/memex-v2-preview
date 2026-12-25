@@ -131,6 +131,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
     return saveLibraryChange(
       {
         getUserId: () => this.deps.getGlobalState().user?.id,
+        getState: () => this.state,
         show: (shown) => this.setState(shown),
         reload: () => this.loadAllTagsIntoCache({ force: true }),
         showError: (message, error) => this.showWriteError(message, error),

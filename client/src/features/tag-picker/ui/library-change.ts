@@ -2,6 +2,7 @@ import { Effect, Result } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
+import { undoInTagLibrary } from "@/features/tag-picker/utils/tag-library-updates";
 
 export interface LibraryChange<A> {
   /** Gives nothing when there is nothing to change. */
@@ -19,9 +20,9 @@ export interface LibraryChange<A> {
 }
 
 /**
- * Shows a change of the user's library and saves it. A failed save loads the
- * library again. An account that signs in during the save sees no result and no
- * failure of it.
+ * Shows a change of the user's library and saves it. A failed save takes the
+ * change back and loads the library again. An account that signs in during the
+ * save sees no result and no failure of it.
  *
  * Rule W: the save and its failure message run to the end after cleanup, so
  * there is no signal.
@@ -29,6 +30,7 @@ export interface LibraryChange<A> {
 export function saveLibraryChange<A>(
   library: {
     getUserId(): string | undefined;
+    getState(): TagsGlobalLogicPluginState;
     show(change: Partial<TagsGlobalLogicPluginState>): void;
     reload(): Promise<unknown>;
     showError(message: string, error: unknown): void;
@@ -39,6 +41,7 @@ export function saveLibraryChange<A>(
     Effect.uninterruptible(
       Effect.gen(function* () {
         const userId = library.getUserId();
+        const before = library.getState();
         const write = yield* Effect.try({
           try: change.prepare,
           catch: (error) => error,
@@ -48,6 +51,14 @@ export function saveLibraryChange<A>(
         const saved = yield* Effect.result(write.save);
         if (library.getUserId() !== userId) return undefined;
         if (Result.isSuccess(saved)) return saved.success;
+        // The new load can fail too, for example without a connection.
+        if (write.shown)
+          library.show(
+            undoInTagLibrary(library.getState(), {
+              before,
+              shown: write.shown,
+            }),
+          );
         // The load reports its own failure.
         yield* Effect.ignore(cacheRead(() => library.reload()));
         if (library.getUserId() !== userId) return undefined;
