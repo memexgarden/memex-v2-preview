@@ -9,7 +9,6 @@ import {
 import { createTestBackend } from "../tests/api";
 import { getDirectPgPool, type DirectPgClient } from "./direct-pg-pool";
 
-/** An address of the test database whose open connections a test can cut. */
 async function openCuttableDatabase(databaseUrl: string) {
   const target = new URL(databaseUrl);
   const sockets = new Set<Socket>();
