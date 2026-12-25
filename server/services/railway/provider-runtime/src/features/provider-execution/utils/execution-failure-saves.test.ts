@@ -320,6 +320,18 @@ describe("A run that restores an earlier state", () => {
   });
 });
 
+it("gives a readable text to a failure without a message", async () => {
+  const scenario = await setup({
+    onProcessStart: () => Promise.reject(new Error("")),
+  });
+  await scenario.create();
+  await scenario.settle();
+  expect(await scenario.storedExecution()).toMatchObject({
+    status: "failed",
+    error: { message: "The request failed. Try again." },
+  });
+});
+
 describe("Stop from another replica", () => {
   it("ends the run where it works", async () => {
     const owner = await setup({});
