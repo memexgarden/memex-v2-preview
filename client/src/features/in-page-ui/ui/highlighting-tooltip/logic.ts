@@ -399,7 +399,10 @@ export class HighlightingTooltipLogic extends Logic<
 
   selectColor = (colorId: number) =>
     selectHighlightColor(
-      { ...this.core, createHighlight: this.createHighlight },
+      {
+        ...this.core,
+        createHighlightEffect: (props) => this.createHighlightEffect(props),
+      },
       colorId,
     );
 

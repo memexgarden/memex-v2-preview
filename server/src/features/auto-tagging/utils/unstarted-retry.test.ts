@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { openIsolatedDatabase } from "../../core/tests/isolated-database";
 import { AutoTaggingBackfillQueueLogic } from "../logic/auto-tagging-backfill-queue-logic";
@@ -76,16 +77,17 @@ async function createUser() {
     const services = {
       workOwnership,
       autoTaggingBackfillRunner: {
-        trigger: async ({ batchId }: { batchId: string }) => {
-          const [{ rule }] = await query<{ rule: string }>(
-            `select original_payload->>'rule_id' as rule
+        trigger: ({ batchId }: { batchId: string }) =>
+          attempt(async () => {
+            const [{ rule }] = await query<{ rule: string }>(
+              `select original_payload->>'rule_id' as rule
                from public.content_processing_requests
               where original_payload->>'batch_id' = $1`,
-            [batchId],
-          );
-          if (!acceptsRule(rule)) throw new Error("Workers are away");
-          started.push(rule);
-        },
+              [batchId],
+            );
+            if (!acceptsRule(rule)) throw new Error("Workers are away");
+            started.push(rule);
+          }),
       },
       backendSentry: { captureException: vi.fn() },
     };

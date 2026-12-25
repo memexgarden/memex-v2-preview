@@ -130,6 +130,10 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     contentEntityId: string;
   }): Promise<{ id: string; content_id: string } | null>;
+  /** The library entry with this ID, of any account. */
+  getLibraryEntryById(
+    libraryEntryId: string,
+  ): Effect.Effect<{ user_id: string; content_id: string } | null, unknown>;
   listCanonicalSearchChunks(
     contentEntityId: string,
   ): Promise<Array<{ chunk_type: string; text: string }>>;
@@ -154,6 +158,9 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   getLatestPdfIngestionSourcePath(
     contentEntityId: string,
   ): Effect.Effect<string | null>;
+  hasUnfinishedPdfIngestionJob(
+    contentEntityId: string,
+  ): Effect.Effect<boolean, unknown>;
   getFailureInboxContentEntity(
     contentEntityId: string,
   ): Effect.Effect<

@@ -1,8 +1,8 @@
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Fiber } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 import { getPublishableKey } from "@/features/core/utils/api-url";
-import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
@@ -18,14 +18,8 @@ interface ProviderCheck {
   verify(
     provider: SignUpProvider,
     accessToken: string,
-    signal: AbortSignal,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
 }
-
-export const providerCheck: ProviderCheck = {
-  verify: (provider, accessToken, signal) =>
-    runCacheRead(verifyProvider(provider, accessToken), signal),
-};
 
 /** Reads who signed in, then closes that session also for a wrong provider. */
 const verifyProvider = Effect.fnUntraced(function* (
@@ -74,6 +68,8 @@ const verifyProvider = Effect.fnUntraced(function* (
   yield* logout;
 });
 
+export const providerCheck: ProviderCheck = { verify: verifyProvider };
+
 type CheckDependencies = {
   accessToken: string | null;
   provider: SignUpProvider;
@@ -96,22 +92,35 @@ export class VerifySignInLogic extends Logic<
     return this.executeTask("verify", () => this.verifyEffect());
   }
 
+  /**
+   * The check closes the session of the token. So it runs once and to its end:
+   * a closed page does not stop it, and a page that shows again waits for it.
+   */
+  private check: Fiber.Fiber<void, Error> | null = null;
+
   private verifyEffect(): Effect.Effect<void, Error> {
-    const { accessToken, provider, service, errorHandling } = this.deps;
-    if (!accessToken) {
-      return Effect.fail(
-        new Error(
-          "Sign-up did not complete. Check the client credentials and callback URL in your provider settings.",
-        ),
-      );
-    }
-    return Effect.tryPromise({
-      try: (signal) => service.verify(provider, accessToken, signal),
-      catch: (error) =>
+    return Effect.gen({ self: this }, function* () {
+      const { accessToken } = this.deps;
+      if (!accessToken) {
+        return yield* Effect.fail(
+          new Error(
+            "Sign-up did not complete. Check the client credentials and callback URL in your provider settings.",
+          ),
+        );
+      }
+      this.check ??= yield* Effect.forkDetach(this.checkOnce(accessToken));
+      yield* Fiber.join(this.check);
+    });
+  }
+
+  private checkOnce(accessToken: string): Effect.Effect<void, Error> {
+    const { provider, service, errorHandling } = this.deps;
+    return service.verify(provider, accessToken).pipe(
+      Effect.mapError((error) =>
         error instanceof Error
           ? error
           : new Error("The sign-in check failed.", { cause: error }),
-    }).pipe(
+      ),
       Effect.tapError((error) =>
         Effect.sync(() => {
           errorHandling.captureError(error, {
@@ -120,6 +129,7 @@ export class VerifySignInLogic extends Logic<
           });
         }),
       ),
+      Effect.uninterruptible,
     );
   }
 }

@@ -106,6 +106,11 @@ export function forgetSettingsOfEarlierAccount(
     xSyncStatus: null,
     xSyncEstimate: null,
     xSyncError: null,
+    // The next account did not ask for the deletion.
+    showDeleteAccountConfirmation: false,
+    deleteAccountConfirmationText: "",
+    deleteAccountState: "pristine",
+    deleteAccountError: null,
   });
   return true;
 }

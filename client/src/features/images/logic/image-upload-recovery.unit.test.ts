@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ONE_PIXEL_PNG } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { createOutbox } from "@/features/page-interactions/logic/test-save-outbox";
 import { createTestImageSupportBackground } from "./test-image-support-background";
 import type { ImageSupportEvent } from "./types";
 
 const image = {
   id: "5d3f2f0e-6f0b-4c5b-9a43-0d6a6f6f1c11",
-  bytes: "aW1hZ2U=",
-  mimeType: "image/png",
+  ...ONE_PIXEL_PNG,
   isReference: true,
   skipContentEntitySave: true,
   recoverable: true,
@@ -37,13 +37,13 @@ describe("upload of a reference image", () => {
 
     await expect(logic.uploadImage(image)).resolves.toEqual({ staged: true });
     expect(await outbox.rows()).toHaveLength(1);
-    expect(files.size).toBe(0);
+    expect(await files()).toEqual([]);
 
     await logic.cleanup();
     upload.release();
     await vi.waitFor(async () => expect(await outbox.rows()).toEqual([]));
-    expect([...files]).toEqual([
-      [pathOf(image.id), { bytes: image.bytes, mimeType: image.mimeType }],
+    expect(await files()).toEqual([
+      { name: pathOf(image.id), ...ONE_PIXEL_PNG },
     ]);
     expect(await savedTypes()).toEqual([]);
   });
@@ -69,7 +69,7 @@ describe("upload of a reference image", () => {
       },
     ]);
     expect(await outbox.rows()).toHaveLength(1);
-    expect(files.size).toBe(0);
+    expect(await files()).toEqual([]);
   });
 
   it("drops a refused image from the queue", async () => {

@@ -21,6 +21,7 @@ import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
 } from "@/features/core/live/background-worker/common";
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type { AuthExtensionSessionLinkStorage } from "../storage/auth-extension-session-link-storage";
 import type { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
 import type { AuthExtensionBrowserServiceInterface } from "../services/types";
@@ -106,10 +107,12 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
     }
   >;
   signOut(): Promise<void>;
-  deleteAccount(): Promise<void>;
+  /** Fails without a change when `userId` is not the signed-in account. */
+  deleteAccount(params: { userId: string }): Promise<void>;
   requestOAuth(
     provider: OAuthProviderId,
     options?: OAuthRequestOptions,
+    rpcOptions?: RpcCallOptions,
   ): Promise<{
     isNewUser?: boolean;
     url?: string;
@@ -117,10 +120,10 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
   linkOAuthIdentity(
     provider: OAuthProviderId,
     options?: OAuthRequestOptions,
+    rpcOptions?: RpcCallOptions,
   ): Promise<{
     url?: string;
   } | void>;
-  updateAnonymousEmail(email: string): Promise<void>;
   initializeUserFn(options?: {
     accessToken?: string;
     userId?: string;
@@ -143,10 +146,13 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
   ): Promise<{
     isNewUser?: boolean;
   }>;
+  /** Does nothing when another account than `userId` is the current one. */
   setCurrentUserEntitlements(
+    userId: string,
     entitlements: UsageEntitlement | null,
   ): Promise<void>;
   setCurrentUserEntitlementsInMemory(
+    userId: string,
     entitlements: UsageEntitlement | null,
   ): Promise<void>;
   confirmAuth(): Promise<void>;
@@ -197,11 +203,13 @@ export interface AuthBackgroundState {
 export type OffscreenAuthResponseMessage =
   | {
       type: "MEMEX_OFFSCREEN_AUTH_RESULT";
+      requestId: string;
       provider: OAuthProviderId;
       credential: AuthSessionPayload;
     }
   | {
       type: "MEMEX_OFFSCREEN_AUTH_ERROR";
+      requestId: string;
       provider: OAuthProviderId;
       error: {
         code?: string | null;

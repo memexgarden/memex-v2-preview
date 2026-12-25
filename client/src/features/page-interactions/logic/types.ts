@@ -241,6 +241,8 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   uploadPdfSourceForIngestion(params: {
     sourceFileName?: string;
     bytes: Uint8Array;
+    /** The upload is refused for another account. */
+    expectedUserId?: string;
   }): Promise<PdfSourceStorageReference>;
   patchContentEntityMetadata(params: {
     contentEntityId: string;

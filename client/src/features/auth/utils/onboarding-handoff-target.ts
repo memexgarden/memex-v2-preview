@@ -33,7 +33,7 @@ export function resolveOnboardingHandoff(
   const { authSession, userStorage } = context;
   return Effect.gen(function* () {
     const requireAccountOf = watchSignIn(authSession);
-    const user = yield* call(() => refreshCurrentUser(context));
+    const user = yield* refreshCurrentUser(context);
     const onboardingPath = user?.onboardingPath;
     if (!user || !onboardingPath) {
       return {

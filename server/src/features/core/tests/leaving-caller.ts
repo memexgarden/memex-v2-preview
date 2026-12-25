@@ -35,7 +35,7 @@ export function createCaller({
   const release = Promise.withResolvers<void>();
   onTestFinished(() => release.resolve());
   const gateway = withMemexApiRequests(fetch, [baseUrl]);
-  let holdNext = false;
+  let isHeld: ((path: string) => boolean) | null = null;
   const db = createClient<BackendDatabase>(baseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
@@ -43,9 +43,10 @@ export function createCaller({
         const request = new Request(input, init);
         // As in fetch, a query with an aborted signal is not sent.
         request.signal.throwIfAborted();
-        queries.push(`${request.method} ${new URL(request.url).pathname}`);
-        if (!holdNext) return gateway(input, init);
-        holdNext = false;
+        const { pathname } = new URL(request.url);
+        queries.push(`${request.method} ${pathname}`);
+        if (!isHeld?.(pathname)) return gateway(input, init);
+        isHeld = null;
         // The answer still arrives when the transport ignores the abort.
         const response = await gateway(input, { ...init, signal: null });
         held.resolve(request);
@@ -73,9 +74,12 @@ export function createCaller({
     options: FunctionHandlerOptions,
   ) => runFunctionHandler({ handler, input, deps, options });
 
-  /** Runs `operation` and leaves before the first database answer arrives. */
-  const leaveDuringFirstAnswer = async (operation: () => Promise<unknown>) => {
-    holdNext = true;
+  /** Runs `operation` and leaves before the first database answer, or the one of `table`, arrives. */
+  const leaveDuringFirstAnswer = async (
+    operation: () => Promise<unknown>,
+    table?: string,
+  ) => {
+    isHeld = (path) => !table || path === `/rest/v1/${table}`;
     const outcome = operation().then(
       () => "answered",
       (error: unknown) => error,

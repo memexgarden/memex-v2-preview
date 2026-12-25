@@ -161,15 +161,13 @@ export function prepareSaveContentData(params: {
     }
     let initializedPdfSave: InitializedPdfSave | undefined;
     if (contentType === "pdf" && data.type === "pdf") {
-      initializedPdfSave = yield* attempt(() =>
-        initializePdfSave({
-          pdfData: data,
-          payload,
-          deps,
-          authUserId,
-          processingRequestId,
-        }),
-      );
+      initializedPdfSave = yield* initializePdfSave({
+        pdfData: data,
+        payload,
+        deps,
+        authUserId,
+        processingRequestId,
+      });
       entityData = initializedPdfSave.entity;
       externalId = initializedPdfSave.fingerprint;
     }

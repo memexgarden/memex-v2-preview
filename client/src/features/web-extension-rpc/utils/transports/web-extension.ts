@@ -4,6 +4,7 @@ import type {
   RpcTransport,
   RpcRequest,
   RpcEvent,
+  RpcRuntimeEvents,
   RegisteredModule,
 } from "../../types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -46,6 +47,8 @@ export function isFatalRpcRuntimeChannelError(error: unknown): boolean {
 export interface WebExtensionRpcTransportOptions {
   defaultTimeoutMs?: number;
   enableFatalRuntimeChannelCircuitBreaker?: boolean;
+  /** The service worker holds these events from its first turn on. */
+  runtimeEvents?: RpcRuntimeEvents;
   onError?: (
     error: unknown,
     context: {
@@ -72,6 +75,10 @@ export class WebExtensionRpcTransport implements RpcTransport {
   >();
 
   constructor(private readonly options: WebExtensionRpcTransportOptions) {}
+
+  private get runtimeEvents() {
+    return this.options.runtimeEvents ?? chrome.runtime;
+  }
 
   private trace(
     _phase: string,
@@ -104,11 +111,11 @@ export class WebExtensionRpcTransport implements RpcTransport {
     for (const abort of this.activeCalls) abort();
     for (const close of this.activeServers) close();
     if (this.onConnectListener) {
-      chrome.runtime.onConnect.removeListener(this.onConnectListener);
+      this.runtimeEvents.onConnect.removeListener(this.onConnectListener);
       this.onConnectListener = undefined;
     }
     for (const listener of this.onMessageListeners) {
-      chrome.runtime.onMessage.removeListener(listener);
+      this.runtimeEvents.onMessage.removeListener(listener);
     }
     this.onMessageListeners.clear();
     this.isListening = false;
@@ -307,11 +314,11 @@ export class WebExtensionRpcTransport implements RpcTransport {
       return undefined;
     };
 
-    chrome.runtime.onMessage.addListener(listener);
+    this.runtimeEvents.onMessage.addListener(listener);
     this.onMessageListeners.add(listener);
 
     return () => {
-      chrome.runtime.onMessage.removeListener(listener);
+      this.runtimeEvents.onMessage.removeListener(listener);
       this.onMessageListeners.delete(listener);
     };
   };
@@ -359,6 +366,6 @@ export class WebExtensionRpcTransport implements RpcTransport {
       trace: (phase, data) => this.trace(phase, data),
       onError: this.options.onError,
     });
-    chrome.runtime.onConnect.addListener(this.onConnectListener);
+    this.runtimeEvents.onConnect.addListener(this.onConnectListener);
   }
 }

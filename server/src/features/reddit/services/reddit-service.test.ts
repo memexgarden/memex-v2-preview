@@ -318,6 +318,33 @@ it("reads the redirect header when the followed share link stays a share link", 
   expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
 });
 
+it("closes the pages of a share link, also when a close hangs or fails", async () => {
+  const closed: string[] = [];
+  const closes: Record<string, () => Promise<void>> = {
+    follow: () => new Promise(() => undefined),
+    manual: () => Promise.reject(new Error("The connection was reset")),
+  };
+  const openPage = (name: string, url: string, headers?: HeadersInit) => {
+    const response = new Response(
+      new ReadableStream({
+        cancel: () => {
+          closed.push(name);
+          return closes[name]();
+        },
+      }),
+      { headers },
+    );
+    Object.defineProperty(response, "url", { value: url });
+    return response;
+  };
+  responses[`follow ${shareUrl}`] = () => openPage("follow", shareUrl);
+  responses[`manual ${shareUrl}`] = () =>
+    openPage("manual", shareUrl, { location: postUrl });
+
+  expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
+  expect(closed).toEqual(["follow", "manual"]);
+});
+
 it("reports a share link that does not lead to a post", async () => {
   responses[shareUrl] = () => redirected("https://www.reddit.com/login", 200);
 

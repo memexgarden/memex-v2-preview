@@ -25,6 +25,7 @@ import {
 } from "./activator-common.mjs";
 import { createNativeServiceController } from "./native-controller.mjs";
 import { createProxiedServiceController } from "./proxied-controller.mjs";
+import { serviceStopWindowMs } from "./stop-windows.mjs";
 export { checkProxiedBackendReady } from "./activator-common.mjs";
 
 export {
@@ -67,6 +68,7 @@ export function buildActivatorServiceSpec(
     return {
       ...baseSpec,
       kind: "native",
+      stopWindowMs: serviceStopWindowMs(service),
       env: { ...(service.env ?? {}) },
     };
   }

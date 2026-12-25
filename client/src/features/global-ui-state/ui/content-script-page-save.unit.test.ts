@@ -1,18 +1,23 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { serveContentSaves } from "./test-fixtures/content-save-server";
-import { setupSharedContentScriptApp } from "./test-fixtures/shared-read-app";
+import { watchCloudCalls } from "./test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  setupSharedContentScriptApp,
+  runOnTestServer,
+} from "./test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const PAGE_URL = "https://example.com/articles/save";
 const PAGE_HTML = "<html><body><p>Page body for the save</p></body></html>";
+const PDF_FIXTURE =
+  "../server/src/features/page-interactions/testing/pdf-fixtures/2406.00693v2";
 // The arXiv paper of the shared PDF fixture, with the content that the server read.
 const PDF_URL = "https://arxiv.org/pdf/2406.00693v2.pdf";
 const [{ type, metadata }] = JSON.parse(
-  readFileSync(
-    "../server/src/features/page-interactions/testing/pdf-fixtures/2406.00693v2/recording.json",
-    "utf8",
-  ),
+  readFileSync(`${PDF_FIXTURE}/recording.json`, "utf8"),
 ).expected.contentEntities;
 const PDF = { type, title: metadata.title };
 
@@ -54,7 +59,12 @@ describe("ContentScriptGlobalUILogic page save", () => {
   it("shows the content that the server stored for a PDF", async () => {
     const app = await setupUnsavedPage({}, PDF_URL);
     const { logic, pageId } = app;
-    const server = serveContentSaves(app, () => PDF);
+    const server = watchCloudCalls(app);
+    await answerOutside({
+      address: PDF_URL,
+      body: readFileSync(`${PDF_FIXTURE}/source.pdf`),
+      contentType: "application/pdf",
+    });
 
     await logic.saveCurrentPage();
 

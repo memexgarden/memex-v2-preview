@@ -11,7 +11,7 @@ import {
   readActivatorState,
 } from "./activator.mjs";
 import { assertRuntimeAccess } from "./service-access.mjs";
-import { STOP_WINDOW_MS } from "./stop-windows.mjs";
+import { activatorStopWindowMs, serviceStopWindowMs } from "./stop-windows.mjs";
 import { privateWrite, readJson } from "./config.mjs";
 import {
   ALL_SOCKET_SLEEP_SERVICES,
@@ -175,16 +175,17 @@ export const startServices = Effect.fnUntraced(function* ({
             child.kill(service.stopSignal ?? "SIGTERM");
           }
         }
-        const deadline = Date.now() + STOP_WINDOW_MS.supervisor;
-        while (
-          Date.now() < deadline &&
-          children.some(({ child }) => isChildRunning(child))
-        ) {
-          yield* Effect.sleep(150);
-        }
-        for (const { child } of children) {
-          if (isChildRunning(child)) child.kill("SIGKILL");
-        }
+        yield* Effect.forEach(
+          children,
+          Effect.fnUntraced(function* ({ service, child }) {
+            const deadline = Date.now() + serviceStopWindowMs(service);
+            while (Date.now() < deadline && isChildRunning(child)) {
+              yield* Effect.sleep(150);
+            }
+            if (isChildRunning(child)) child.kill("SIGKILL");
+          }),
+          { concurrency: "unbounded", discard: true },
+        );
       }),
     );
     return shutdownPromise;
@@ -214,7 +215,7 @@ export const startServices = Effect.fnUntraced(function* ({
       if (shuttingDown) break;
       const childEnv = {
         ...buildChildEnv(service.env),
-        MEMEX_STOP_WINDOW_MS: String(STOP_WINDOW_MS.supervisor),
+        MEMEX_STOP_WINDOW_MS: String(serviceStopWindowMs(service)),
       };
       assertRuntimeAccess(service.name, childEnv);
       const spawnCommand =
@@ -373,7 +374,15 @@ export const stopServices = Effect.fnUntraced(function* ({
       log(
         `Stopping ${ACTIVATOR_SERVICE_NAME} (PID ${activatorState.pid}${managedNames.length > 0 ? `, managing: ${managedNames.join(", ")}` : ""})...`,
       );
-      yield* stopProcessTree(activatorState.pid, "SIGTERM", 20_000);
+      yield* stopProcessTree(
+        activatorState.pid,
+        "SIGTERM",
+        activatorStopWindowMs(
+          [...registry.values()].filter(({ name }) =>
+            managedNames.includes(name),
+          ),
+        ),
+      );
       yield* Effect.ignore(
         io(() => rm(activatorPidFilePath(config), { force: true })),
       );
@@ -399,7 +408,11 @@ export const stopServices = Effect.fnUntraced(function* ({
           log(
             `Stopping ${ACTIVATOR_SERVICE_NAME} (PID ${activatorState.pid}) after removing [${[...removeNames].join(", ")}]...`,
           );
-          yield* stopProcessTree(activatorState.pid, "SIGTERM", 20_000);
+          yield* stopProcessTree(
+            activatorState.pid,
+            "SIGTERM",
+            activatorStopWindowMs(managedToStop),
+          );
           yield* Effect.ignore(
             io(() =>
               rm(activatorPidFilePath(config), {
@@ -423,7 +436,7 @@ export const stopServices = Effect.fnUntraced(function* ({
           } catch {
             // Activator exited concurrently; handled below.
           }
-          const deadline = Date.now() + 20_000;
+          const deadline = Date.now() + activatorStopWindowMs(managedToStop);
           let confirmed = false;
           while (Date.now() < deadline) {
             const state = yield* readActivatorState(config);
@@ -469,11 +482,19 @@ export const stopServices = Effect.fnUntraced(function* ({
       );
       yield* stopProcessTree(record.supervisorPid, "SIGTERM");
       if (isPidAlive(record.pid)) {
-        yield* stopProcessTree(record.pid, service.stopSignal ?? "SIGTERM");
+        yield* stopProcessTree(
+          record.pid,
+          service.stopSignal ?? "SIGTERM",
+          serviceStopWindowMs(service),
+        );
       }
     } else {
       log(`Stopping ${service.name} (PID ${record.pid})...`);
-      yield* stopProcessTree(record.pid, service.stopSignal ?? "SIGTERM");
+      yield* stopProcessTree(
+        record.pid,
+        service.stopSignal ?? "SIGTERM",
+        serviceStopWindowMs(service),
+      );
     }
     yield* Effect.ignore(
       io(() => rm(pidFilePath(config, service.name), { force: true })),

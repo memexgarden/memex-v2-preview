@@ -47,17 +47,12 @@ export const preloadDashboardNotesRouteSurface = (): Promise<void> =>
   DashboardNotesRouteSurface.preload();
 /**
  * Starts again for the next account, so that no search, note, chat or draft of
- * the earlier one stays open. The sidebar follows the load of its page.
+ * the earlier one stays open.
  */
 export const Dashboard = (props: Props) => {
   const { globalLogic } = useUIContext();
   const { accountChangeCount } = useLogicState(globalLogic);
-  return (
-    <AccountDashboard
-      key={props.context === "sidebar" ? undefined : accountChangeCount}
-      {...props}
-    />
-  );
+  return <AccountDashboard key={accountChangeCount} {...props} />;
 };
 const AccountDashboard = (props: Props) => {
   const uiContext = useUIContext();

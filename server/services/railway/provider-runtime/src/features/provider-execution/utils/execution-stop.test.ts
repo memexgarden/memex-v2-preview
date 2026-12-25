@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   afterAll,
   afterEach,
@@ -88,50 +89,93 @@ afterEach(() => {
 });
 
 describe("Stop of a provider run", () => {
-  it("reaches a provider that starts while the Stop reads the execution", async () => {
+  it("ends a run that waits for its provider while the database cannot be read", async () => {
     const processStart = Promise.withResolvers<void>();
-    const statusRead = Promise.withResolvers<void>();
+    let isReadable = true;
     const scenario = await setup({
       onProcessStart: () => processStart.promise,
       send: async (request) => {
-        const answer = await database.answer(request);
-        const { pathname, searchParams } = new URL(request.url);
-        if (
-          request.method === "GET" &&
-          pathname.endsWith("_executions") &&
-          !searchParams.has("session_id")
-        )
-          await statusRead.promise;
-        return answer;
+        if (request.method === "GET" && !isReadable)
+          throw new TypeError("fetch failed");
+        return database.answer(request);
       },
     });
     const { userId, executionId } = scenario.request;
     await scenario.create();
     await expect.poll(() => scenario.log).toContain("process.start");
 
-    const stopped = runRuntimeEffect(
-      scenario.coordinator.cancel(userId, executionId),
-    );
-    await expect.poll(() => scenario.log).toContain("storage.getExecution");
+    isReadable = false;
+    await runRuntimeEffect(scenario.coordinator.cancel(userId, executionId));
+    isReadable = true;
     processStart.resolve();
-    await expect.poll(() => scenario.processes.length).toBe(1);
-    const [process] = scenario.processes;
-    process.events({
-      type: "message_delta",
-      messageId: "answer",
-      text: "Started. ",
-    });
-    await expect
-      .poll(() => scenario.live.some((e) => e.type === "message_delta"))
-      .toBe(true);
-    expect(process.written).toEqual([]);
-
-    statusRead.resolve();
-    await stopped;
-    expect(process.written).toEqual([{ cancel: true }]);
-    process.end(1);
     await scenario.settle();
+    expect(scenario.live.map(({ type }) => type)).not.toContain(
+      "message_delta",
+    );
     expect((await scenario.storedExecution()).status).toBe("cancelled");
+    await expect(
+      runRuntimeEffect(scenario.coordinator.cancel(userId, executionId)),
+    ).rejects.toThrow("Execution is already terminal");
+  });
+
+  it("ends a run that reads the earlier messages, and frees the chat", async () => {
+    const reading = Promise.withResolvers<void>();
+    let isHeld = true;
+    const scenario = await setup({
+      send: async (request) => {
+        if (
+          isHeld &&
+          request.method === "GET" &&
+          request.url.includes("/chat_thread_messages")
+        ) {
+          isHeld = false;
+          reading.resolve();
+          await new Promise(() => undefined);
+        }
+        return database.answer(request);
+      },
+    });
+    const { userId, executionId } = scenario.request;
+    await scenario.create();
+    await reading.promise;
+
+    await runRuntimeEffect(scenario.coordinator.cancel(userId, executionId));
+    await scenario.settle();
+    expect(scenario.processes).toEqual([]);
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
+
+    const next = setupCoordinator({
+      request: { ...scenario.request, executionId: randomUUID() },
+      realStorage: scenario.storage,
+      turns: [(process) => process.answer(validAnswer)],
+    });
+    await next.run();
+    expect(
+      (await scenario.storedExecution(next.request.executionId)).status,
+    ).toBe("completed");
+  });
+
+  it("refuses a Stop that comes after the end, while the run cleans up", async () => {
+    const cleanUp = Promise.withResolvers<void>();
+    const scenario = await setup({
+      turns: [(process) => process.answer(validAnswer)],
+      send: async (request) => {
+        if (request.method === "PATCH" && request.url.includes("mcp_tokens"))
+          await cleanUp.promise;
+        return database.answer(request);
+      },
+    });
+    const { userId, executionId } = scenario.request;
+    await scenario.create();
+    await expect
+      .poll(async () => (await scenario.storedExecution()).status)
+      .toBe("completed");
+    await expect.poll(() => scenario.log).toContain("workspace.dispose");
+    await expect(
+      runRuntimeEffect(scenario.coordinator.cancel(userId, executionId)),
+    ).rejects.toThrow("Execution is already terminal");
+    cleanUp.resolve();
+    await scenario.settle();
   });
 
   it("ends the wait after a rate limit without another provider start", async () => {

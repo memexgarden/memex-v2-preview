@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import type {
   AuthPageLogicDependencies,
@@ -8,6 +9,7 @@ import type {
 
 type SetState = (updates: Partial<AuthPageLogicState>) => void;
 type AuthService = AuthPageLogicDependencies["authService"];
+type ErrorLogger = Pick<LoggerServiceInterface, "error">;
 
 const call = <A>(work: () => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (error) => error });
@@ -35,10 +37,12 @@ function submit(
 export function requestPasswordReset({
   authService,
   email,
+  logger,
   setState,
 }: {
   authService: Pick<AuthService, "sendPasswordResetEmail">;
   email: string;
+  logger: ErrorLogger;
   setState: SetState;
 }): Effect.Effect<void, Error> {
   return submit(
@@ -46,18 +50,26 @@ export function requestPasswordReset({
     Effect.gen(function* () {
       yield* call(() => authService.sendPasswordResetEmail(email));
       setState({ passwordResetSent: true });
-    }),
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          logger.error("Failed to send the password reset email", { error }),
+        ),
+      ),
+    ),
   );
 }
 
 export function saveNewPassword({
   authService,
   password,
+  logger,
   setState,
   onSaved,
 }: {
   authService: Pick<AuthService, "updatePassword">;
   password: string;
+  logger: ErrorLogger;
   setState: SetState;
   onSaved: () => void;
 }): Effect.Effect<void, Error> {
@@ -66,7 +78,13 @@ export function saveNewPassword({
     Effect.gen(function* () {
       yield* call(() => authService.updatePassword(password));
       onSaved();
-    }),
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          logger.error("Failed to save the new password", { error }),
+        ),
+      ),
+    ),
   );
 }
 

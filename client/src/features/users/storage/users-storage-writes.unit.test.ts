@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
@@ -272,10 +273,13 @@ describe("UsersStorage settings writes", () => {
     return settings;
   };
   const save = async (
-    write: (users: UsersStorage) => Promise<void>,
+    write: (users: UsersStorage) => Effect.Effect<boolean, unknown>,
   ): Promise<Record<string, Record<string, unknown>>> => {
-    const { users, calls } = inOrder({ data: { settings: stored } });
-    await write(users);
+    const { users, calls } = inOrder(
+      { data: { settings: stored, updated_at: "2026-12-01T10:00:00Z" } },
+      { data: [{ id: USER_ID }] },
+    );
+    expect(await Effect.runPromise(write(users))).toBe(true);
     expect(calls.map(operationOf)).toEqual([
       "select user_profiles",
       "update user_profiles",
@@ -321,7 +325,7 @@ describe("UsersStorage settings writes", () => {
     });
 
     const written = await save((users) =>
-      users.updateUserSettings(USER_ID, { hideScrollbars }),
+      users.updateUserSettings(USER_ID, () => ({ hideScrollbars })),
     );
 
     expect(written.hideScrollbars).toEqual({ enabled: true });

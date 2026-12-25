@@ -416,8 +416,9 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
     );
 
   private setupUpdateManagement() {
-    const { webExtAPIs } = this.deps;
-    const backgroundEvent1 = webExtAPIs.runtime.onUpdateAvailable;
+    const { webExtAPIs, wakeEvents } = this.deps;
+    const backgroundEvent1 =
+      wakeEvents?.updateAvailable ?? webExtAPIs.runtime.onUpdateAvailable;
     const backgroundListener1: Parameters<
       NonNullable<typeof backgroundEvent1>["addListener"]
     >[0] = (details) => {
@@ -440,7 +441,7 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
       backgroundEvent2.removeListener(backgroundListener2),
     );
 
-    const backgroundEvent3 = webExtAPIs.tabs.onUpdated;
+    const backgroundEvent3 = wakeEvents?.tabLoaded ?? webExtAPIs.tabs.onUpdated;
     const backgroundListener3: Parameters<
       NonNullable<typeof backgroundEvent3>["addListener"]
     >[0] = async (tabId, changeInfo) => {
@@ -537,34 +538,38 @@ export class OnboardingBackgroundLogic extends LogicWithRPC<
   onAutoUpdatePermissionGranted = () =>
     this.simulateUpdate({ reason: "update" });
 
-  async setupEasyExtReload() {
-    if (this.hasReloadCommandListener || this.signal.aborted) return;
+  setupEasyExtReload(): Promise<void> {
+    return Effect.runPromise(this.setupEasyExtReloadEffect());
+  }
 
-    const { webExtAPIs } = this.deps;
-    const onCommand = (command: string) => {
-      if (command === "reload") {
-        this.deps.onboardingStorage.setReloadTabFlag(() => {
-          webExtAPIs.runtime.reload();
-        });
-      }
-    };
-    webExtAPIs.commands.onCommand.addListener(onCommand);
-    this.hasReloadCommandListener = true;
-    this.registerCleanup(() => {
-      webExtAPIs.commands.onCommand.removeListener(onCommand);
-      this.hasReloadCommandListener = false;
-    });
+  private setupEasyExtReloadEffect(): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
+      if (this.hasReloadCommandListener || signal.aborted) return;
 
-    const shouldReloadTab = await Effect.runPromise(
-      this.deps.onboardingStorage.takeReloadTabFlag(),
-    );
-    if (!this.signal.aborted && shouldReloadTab) {
+      const { webExtAPIs, onboardingStorage } = this.deps;
+      const onCommand = (command: string) => {
+        if (command === "reload") {
+          onboardingStorage.setReloadTabFlag(() => {
+            webExtAPIs.runtime.reload();
+          });
+        }
+      };
+      webExtAPIs.commands.onCommand.addListener(onCommand);
+      this.hasReloadCommandListener = true;
+      this.registerCleanup(() => {
+        webExtAPIs.commands.onCommand.removeListener(onCommand);
+        this.hasReloadCommandListener = false;
+      });
+
+      const shouldReloadTab = yield* onboardingStorage.takeReloadTabFlag();
+      if (signal.aborted || !shouldReloadTab) return;
       webExtAPIs.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         if (tabs[0]?.id) {
           webExtAPIs.tabs.reload(tabs[0].id);
         }
       });
-    }
+    });
   }
 
   protected async onInitialize(): Promise<void> {

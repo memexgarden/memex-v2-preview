@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { ComponentType } from "@/features/core/logic/react-types";
 import type {
   LogicPluginLifecycle,
@@ -65,10 +66,10 @@ export interface AutoTaggingGlobalPluginInterface
         | "condition_expression"
       >
     >,
-  ): Promise<string>;
+  ): Effect.Effect<string, unknown>;
   updateRule(
     ruleId: string,
     data: Parameters<AutoTaggingGlobalPluginInterface["createRule"]>[0],
-  ): Promise<void>;
-  deleteRule(ruleId: string): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  deleteRule(ruleId: string): Effect.Effect<void, unknown>;
 }

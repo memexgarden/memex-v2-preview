@@ -1,14 +1,16 @@
-import { afterAll, beforeAll, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, inject, onTestFinished, vi } from "vitest";
 import { App } from "@supabase/lite";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { Window } from "happy-dom";
 import {
-  createDatabaseTemplate,
   openTestDatabase,
+  readDatabaseTemplate,
 } from "../../../../../../testing/e2e/pglite/database";
-import type { TestServer } from "../../../../../../testing/e2e/pglite/test-server";
+import {
+  takeTestServer,
+  type TestServerAccess,
+} from "../../../../../../testing/e2e/pglite/test-server";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
-import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
@@ -37,18 +39,38 @@ import {
 
 const origin = "http://127.0.0.1:54321";
 const key = "sb_publishable_memex_pglite_e2e";
-const secretKey = "sb_secret_" + crypto.randomUUID().replaceAll("-", "");
+const localSecretKey = "sb_secret_" + crypto.randomUUID().replaceAll("-", "");
 let connection: Awaited<ReturnType<typeof openTestDatabase>>;
 let app: App;
+let server: TestServerAccess | undefined;
+let usesTestServer = false;
+
+/**
+ * Lets the tests of this file save through the server of the browser tests, on
+ * its own database. Call it at the top level of the test file. The tests of a
+ * file share that database, so each test needs its own accounts and content.
+ */
+export function runOnTestServer(): void {
+  usesTestServer = true;
+}
+
 beforeAll(async () => {
-  connection = await openTestDatabase(await createDatabaseTemplate());
+  if (usesTestServer) {
+    server = await takeTestServer(inject("testServerPool"));
+    return;
+  }
+  const template = await fetch(`${inject("testServerPool")}/template`);
+  if (!template.ok) throw new Error(await template.text());
+  connection = await openTestDatabase(
+    await readDatabaseTemplate(await template.json()),
+  );
   app = new App({
     connection,
     auth: {
       enabled: true,
       jwt_secret: crypto.randomUUID() + crypto.randomUUID(),
       publishable_key: key,
-      secret_key: secretKey,
+      secret_key: localSecretKey,
       site_url: origin,
       email: { enable_confirmations: false },
     },
@@ -57,8 +79,17 @@ beforeAll(async () => {
   await app.init();
 }, 60000);
 afterAll(async () => {
+  await server?.giveBack();
   await connection?.close();
 });
+
+/** Sets what the real server gets from an address outside Memex. */
+export function answerOutside(
+  answer: Parameters<TestServerAccess["answerOutside"]>[0],
+): Promise<void> {
+  if (!server) throw new Error("The test file does not call runOnTestServer");
+  return server.answerOutside(answer);
+}
 
 /**
  * PostgREST takes only a table with both keys in its primary key as a junction.
@@ -86,12 +117,9 @@ async function setupSharedBackground(options?: {
   composerService?: ComposerServiceInterface;
   /** Storage of a real browser, for a test of data that must persist. */
   localArea?: BrowserStorageArea;
-  /** Uses the database and the save function of this server. */
-  server?: TestServer;
 }) {
-  const { server } = options ?? {};
   const apiOrigin = server?.origin ?? origin;
-  const sql: TestServer["sql"] = server?.sql ?? connection.driver;
+  const sql: TestServerAccess["sql"] = server?.sql ?? connection.driver;
   // Keep the Node test environment for PGlite's migration files.
   const page = new Window({ url: apiOrigin });
   vi.stubGlobal("window", page);
@@ -149,6 +177,9 @@ async function setupSharedBackground(options?: {
     failing.add(path);
     return () => failing.delete(path);
   };
+  // The real server saves only for an account with credits.
+  const storedEntitlements =
+    options?.entitlements ?? (server && buildTestEntitlements());
   const signUp = async () => {
     const email = crypto.randomUUID() + "@example.com";
     const { data, error } = await db.auth.signUp({
@@ -166,7 +197,7 @@ async function setupSharedBackground(options?: {
       [
         id,
         email,
-        options?.entitlements ? JSON.stringify(options.entitlements) : null,
+        storedEntitlements ? JSON.stringify(storedEntitlements) : null,
       ],
     );
     await sql.query(
@@ -252,24 +283,31 @@ async function setupSharedBackground(options?: {
     settings: await storage.user.getCurrentUserSettings(session.user.id),
   }));
   if (server) {
+    const { origin } = server;
     const serverFunctions = new CloudFunctionsService({
       ...deps,
       getServices: () => services,
-      getFunctionsUrl: () => server.origin,
+      getFunctionsUrl: () => origin,
       getAuthClient: () => ({
         getSession: async () => session as never,
         refreshSession: async () => session as never,
       }),
     } as never);
-    cloud.setMockResponse("save-content-entity", ((
-      input: SaveContentInput,
-      callOptions?: { accessToken?: string },
-    ) =>
-      serverFunctions.callFunction(
-        "save-content-entity",
-        input,
-        callOptions,
-      )) as never);
+    for (const name of [
+      "save-content-entity",
+      "upload-image",
+      "prepare-pdf-source-upload",
+      "delete-content-entity",
+    ] as const)
+      cloud.setMockResponse(name, ((
+        input: never,
+        callOptions?: { accessToken?: string; signal?: AbortSignal },
+      ) =>
+        serverFunctions.callFunction(
+          name as never,
+          input,
+          callOptions,
+        )) as never);
   }
   const modules = setupCoreBackgroundModules({
     ...rpc,
@@ -326,31 +364,30 @@ async function setupSharedBackground(options?: {
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 
-/** The Storage with the database rights of the server, for server doubles. */
-export function createServerStorage() {
-  const db = createClient<CommonDatabase>(origin, secretKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      storageKey: crypto.randomUUID(),
+/** A client with the database rights of the server. */
+export function createServerClient() {
+  const target = server ?? app;
+  return createClient<CommonDatabase>(
+    server?.origin ?? origin,
+    server?.secretKey ?? localSecretKey,
+    {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        storageKey: crypto.randomUUID(),
+      },
+      global: {
+        fetch: async (input, init) => target.fetch(new Request(input, init)),
+      },
     },
-    global: {
-      fetch: async (input, init) => app.fetch(new Request(input, init)),
-    },
-  });
-  return setupStorage({ database: createDatabaseService(db) });
+  );
 }
 
-/** The answer of the cloud function that saves a PDF. It stores nothing. */
-export function savedPdfAnswer(data: { url: string }) {
-  const entity = {
-    type: "pdf",
-    created_at: 1,
-    updated_at: 1,
-    ...data,
-    id: crypto.randomUUID() as string,
-  };
-  return { entity, entities: [entity], isNew: true };
+/** The Storage with the database rights of the server, for server doubles. */
+export function createServerStorage() {
+  return setupStorage({
+    database: createDatabaseService(createServerClient()),
+  });
 }
 
 /** Adds a saved page with one own note of the first user to the database. */
@@ -447,5 +484,5 @@ export async function setupSharedContentScriptApp(
     modules: bg.modules,
     user: bg.firstUser,
   });
-  return { ...cs, ...bg };
+  return { ...cs, ...bg, uiServices: cs.services };
 }

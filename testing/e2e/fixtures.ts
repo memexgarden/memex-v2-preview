@@ -914,42 +914,6 @@ export const test = base.extend<{ accounts: Accounts; backend: BackendProbe }>(
   prerequisiteFixtures,
 );
 
-/** Providers whose real API key a namespace can hold for live AI scenarios. */
-export type LiveAiProvider = "openrouter";
-
-/**
- * The real API key of an AI provider for live AI scenarios: the
- * `E2E_OPENROUTER_API_KEY` environment variable, or the same line in
- * `provider-keys.env` beside the namespace's env file (a refresh of the
- * namespace keeps that file; copy the key there from the repo's local env
- * files; never commit or print it). Scenarios type it into the app's own
- * connect form, so connecting stays a UI action. Throws when the key is
- * missing, so a live AI scenario fails instead of passing without a provider.
- */
-export function providerApiKey(provider: LiveAiProvider): string {
-  const { backend } = credentials();
-  const name = `E2E_${provider.toUpperCase()}_API_KEY`;
-  const fromEnv = process.env[name]?.trim();
-  if (fromEnv) return fromEnv;
-  const keysFile = join(dirname(backend.envFile), "provider-keys.env");
-  let text = "";
-  try {
-    text = readFileSync(keysFile, "utf8");
-  } catch {
-    // Reported below.
-  }
-  for (const line of text.split("\n")) {
-    const match = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-    if (match?.[1] === name) {
-      const value = match[2]!.replace(/^(['"])(.*)\1$/, "$2").trim();
-      if (value) return value;
-    }
-  }
-  throw new Error(
-    `${name} is not set and not in ${keysFile}. Put a working OpenRouter key there as ${name}=<key>.`,
-  );
-}
-
 /**
  * Saves several real public pages for the account in parallel (see
  * `savePage`), in the given order of the list. Returns them in that order.

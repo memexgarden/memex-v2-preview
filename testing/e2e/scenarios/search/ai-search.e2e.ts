@@ -3,9 +3,8 @@ import { expect } from "e2e";
 import { savePages, serviceRows, signIn, test } from "../../fixtures.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 
-// Real public pages; titles come from the live save. Live embeddings through
-// the namespace's OpenRouter key. Relevance is not deterministic, so the
-// scenario asserts only that the target page appears for a paraphrase.
+// Real public pages; titles come from the live save. The fake OpenRouter
+// answers, so this shows that AI search works, not how good its results are.
 // These URLs are used by no other scenario: content is shared per URL, and a
 // page whose first indexing failed is not indexed again.
 const TARGET = "https://en.wikipedia.org/wiki/Coral_reef";

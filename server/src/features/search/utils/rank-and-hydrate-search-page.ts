@@ -19,7 +19,11 @@ import {
   preloadChunkMatchContextsForResultIds,
 } from "./search-chunk-context-preload";
 import type { selectSearchPageCandidates } from "./select-search-page-candidates";
-import { putGoodMatchesFirst } from "./rank-by-match-evidence";
+import {
+  limitLooseResults,
+  type MatchCounts,
+  putGoodMatchesFirst,
+} from "./rank-by-match-evidence";
 import type { SearchExecutionResult } from "./types";
 
 /**
@@ -37,6 +41,8 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   candidates,
   goodMatchResultIds,
   followsLooseResults,
+  earlierMatches,
+  shouldLimitLooseResults,
   pageOffsetInBlock,
 }: {
   context: Pick<
@@ -60,6 +66,9 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   goodMatchResultIds?: ReadonlySet<string>;
   /** The list already left the good matches, so none can follow. */
   followsLooseResults: boolean;
+  /** The counts of the earlier blocks, when the judge grouped them all. */
+  earlierMatches: MatchCounts | undefined;
+  shouldLimitLooseResults: boolean;
   pageOffsetInBlock: number;
 }) {
   const {
@@ -201,9 +210,24 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
       : reranked.judgedGoodMatchIds
         ? new Set(reranked.judgedGoodMatchIds)
         : goodMatchResultIds;
+  const orderedResults = putGoodMatchesFirst(
+    reranked.results,
+    pageGoodMatchIds,
+  );
+  // A block after a loose result is not judged, because it is loose as a whole.
+  const isJudged =
+    earlierMatches != null &&
+    (followsLooseResults || reranked.judgedGoodMatchIds != null);
   const rerankedPage = {
     ...reranked,
-    results: putGoodMatchesFirst(reranked.results, pageGoodMatchIds),
+    isJudged,
+    ...(shouldLimitLooseResults && isJudged && pageGoodMatchIds
+      ? limitLooseResults({
+          results: orderedResults,
+          goodMatchResultIds: pageGoodMatchIds,
+          earlier: earlierMatches,
+        })
+      : { results: orderedResults, endsList: false }),
   };
   const rerankDurationMs = Date.now() - rerankStartedAt;
   const rerankMs =

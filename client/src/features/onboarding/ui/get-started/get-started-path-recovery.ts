@@ -45,7 +45,9 @@ export function recoverOnboardingPath({
       extensionInstalled,
     });
     yield* tryStep(() =>
-      bgModules.onboarding.saveCurrentOnboardingPath(recoveredPath),
+      bgModules.onboarding.saveCurrentOnboardingPath(recoveredPath, {
+        expectedUserId: currentUser.id,
+      }),
     );
     applyUser({ ...currentUser, onboardingPath: recoveredPath });
   }).pipe(

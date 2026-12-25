@@ -1,17 +1,20 @@
 import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { DashboardBootLogic } from "./dashboard-boot-logic";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
 import { STORED_IMPORT, setupKindleImportApp } from "./test-kindle-import-app";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const SAVE = "save-content-entity";
 
 /** One book with one highlight. The real import and background save them. */
 async function setup() {
   const app = await setupKindleImportApp();
-  const server = serveContentSaves(app);
+  const server = watchCloudCalls(app);
   const { bgModules, globalLogic, uiCapabilities } = app;
   return {
     ...app,
@@ -31,8 +34,8 @@ async function setup() {
 type App = Awaited<ReturnType<typeof setup>>;
 
 async function importFromOverlay(
-  { uiContext, uiCapabilities }: App,
-  parsed = STORED_IMPORT.parsed,
+  { storedImport, uiContext, uiCapabilities }: App,
+  parsed = storedImport.parsed,
 ) {
   const logic = new DashboardKindleClippingsImportOverlayLogic({
     initialInputs: {
@@ -125,6 +128,7 @@ it.each(imports)(
     expect(await app.savedTypes(app.first.user.id)).toEqual([
       "annotation",
       "book",
+      "selector",
     ]);
     expect(app.calls.filter((name) => name === SAVE)).toHaveLength(2);
     expect(app.captured()).toEqual([]);
@@ -151,13 +155,13 @@ const SKIPPED_TITLES = (
 it("counts all books that an import skipped and names the first ones", async () => {
   const app = await setup();
   const shown = await openErrorBox(app.globalLogic.events);
-  const { highlights } = STORED_IMPORT.parsed;
+  const { parsed } = app.storedImport;
 
   await importFromOverlay(app, {
-    ...STORED_IMPORT.parsed,
+    ...parsed,
     books: SKIPPED_TITLES.map((title) => ({ clientBookKey: title, title })),
     highlights: SKIPPED_TITLES.map((title) => ({
-      ...highlights[0]!,
+      ...parsed.highlights[0]!,
       id: title,
       bookKey: title,
       title,

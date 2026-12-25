@@ -26,9 +26,9 @@ export class NamedEntitiesLogic
     super({ deps, initialState: {} });
   }
 
-  async resolveMentions(
+  resolveMentions(
     params: ResolveNamedEntityMentionsParams,
-  ): Promise<ResolvedMentionsResult> {
+  ): Effect.Effect<ResolvedMentionsResult, unknown> {
     return resolveNamedEntityMentions({
       ...params,
       namedEntitiesStorage: this.deps.storage.namedEntities,

@@ -116,4 +116,21 @@ describe("hosted popup page that shows again", () => {
     expect(signInStarts()).toBe(1);
     expect(replace).not.toHaveBeenCalled();
   });
+
+  it("reports a sign-in that fails after the page closed", async () => {
+    const replace = stubLocationReplace();
+    const { logic, outside, captureError, signInStarts, endUserRead } =
+      await openPopupPage({ holdUserRead: true });
+    const endSignIn = outside.hold("auth.signInWithOAuth");
+    outside.failures.set("auth.signInWithOAuth", new Error("Denied"));
+    endUserRead();
+    await vi.waitFor(() => expect(signInStarts()).toBe(1));
+
+    void logic.cleanup();
+    endSignIn();
+
+    await vi.waitFor(() => expect(captureError).toHaveBeenCalledOnce());
+    await settle();
+    expect(replace).not.toHaveBeenCalled();
+  });
 });
