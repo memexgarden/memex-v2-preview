@@ -22,7 +22,7 @@ export const indexSelectorContent: IndexingHandler = (context) =>
       }),
     );
 
-    // The old chunk is removed before the new one is stored, in both stores.
+    // The new chunk is stored before the old one is removed.
     const manualSearchChunk = yield* Effect.gen(function* () {
       const { deps, row } = context;
       if (row.user_id == null) return null;

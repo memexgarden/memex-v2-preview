@@ -295,9 +295,11 @@ async function resolveManualSelectorParentContentEntityId(params: {
   return resolveExistingContentEntityId(fallbackParentId);
 }
 
+/** Deletes the chunks of a highlight, except the one that replaces them. */
 export async function deleteManualSelectorSearchChunks(params: {
   deps: FunctionHandlerDeps;
   selectorId: string;
+  keepSearchChunkId?: string;
 }): Promise<void> {
   const searchChunkIds = [
     ...new Set(
@@ -326,7 +328,7 @@ export async function deleteManualSelectorSearchChunks(params: {
         return metadata.manual_selector_content_id === params.selectorId;
       })
       .map((row) => row.id)
-      .filter((id): id is string => typeof id === "string");
+      .filter((id) => id !== params.keepSearchChunkId);
 
     for (const deleteBatchIds of chunkArray(
       manualSearchChunkIds,
@@ -368,11 +370,8 @@ export async function persistManualSelectorSearchChunk(params: {
     ordinal,
   });
 
-  await deleteManualSelectorSearchChunks({
-    deps: params.deps,
-    selectorId: params.selectorId,
-  });
-
+  // The old chunk goes last. A run that fails in between leaves the highlight
+  // in the search, and the next run deletes the old chunk.
   await params.deps.storage.search.upsertManualSelectorSearchChunk({
     searchChunk: {
       id: searchChunkId,
@@ -396,6 +395,11 @@ export async function persistManualSelectorSearchChunk(params: {
       role: "primary",
       ordinal: 0,
     },
+  });
+  await deleteManualSelectorSearchChunks({
+    deps: params.deps,
+    selectorId: params.selectorId,
+    keepSearchChunkId: searchChunkId,
   });
 
   return {
