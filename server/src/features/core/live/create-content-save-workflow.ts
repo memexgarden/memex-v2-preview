@@ -11,6 +11,7 @@ import { SavedContentMediaLogic } from "~/features/page-interactions/logic/saved
 import { MEMEX_V1_FIREBASE_PROJECT_ID } from "~/features/memex-v1-migration/types";
 import { holdContentProcessingEffect } from "~/features/core/utils/content-processing-ownership";
 import { fetchPublicUrlContent } from "~/features/page-interactions/utils/fetch-public-url-content";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import type { BackendLogicProps, FunctionHandlerDeps } from "../handlers/types";
 import type { PageInteractionsRuntimeWorkflow } from "../handlers/page-interactions-workflow-types";
 import type { SaveBatchProcessingOperations } from "../../page-interactions/logic/types";
@@ -230,11 +231,13 @@ export function createContentSaveWorkflow({
         (item) => save(item, deps),
       ),
     saveContentEntityReceipt: (payload, deps, save) =>
-      saveBatch.saveContentEntityReceipt(payload, {
-        createRequest: processingOperations(deps).createRequest,
-        backgroundTaskTracker: deps.backgroundTaskTracker,
-        save: (input) => save({ ...input, deps }),
-      }),
+      runBoundaryEffect(
+        saveBatch.saveContentEntityReceipt(payload, {
+          createRequest: processingOperations(deps).createRequest,
+          backgroundTaskTracker: deps.backgroundTaskTracker,
+          save: (input) => save({ ...input, deps }),
+        }),
+      ),
     scheduleDirectIndexContentInvocation: ({ deps, ...params }) =>
       saveEnrichment.scheduleDirectIndexContentInvocation({
         ...params,

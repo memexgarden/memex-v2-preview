@@ -5,7 +5,8 @@ import {
   PostgresWorkOwnershipService,
   type WorkOwnershipClient,
 } from "../../core/services/postgres-work-ownership-service";
-import { runInSaveTurn } from "./run-in-save-turn";
+import { requireSaveTurns, runInSaveTurn } from "./run-in-save-turn";
+import type { SaveContentItemInput } from "./save-content-entity-shared";
 
 const CHAT = { type: "chatgpt", external_id: "chat-1" } as const;
 
@@ -22,21 +23,19 @@ function createServer(query: WorkOwnershipClient["query"]) {
     onError: () => undefined,
     idleCloseMs: 0,
   });
+  const services = {
+    workOwnership,
+    backendSentry: {
+      captureException: (error: unknown) => void reports.push(error),
+    } as never,
+  };
   const save = (work: Effect.Effect<string, unknown>) =>
     runBoundaryEffect(
-      runInSaveTurn({
-        entityData: CHAT,
-        userId: "user",
-        services: {
-          workOwnership,
-          backendSentry: {
-            captureException: (error: unknown) => void reports.push(error),
-          } as never,
-        },
-        work,
-      }),
+      runInSaveTurn({ entityData: CHAT, userId: "user", services, work }),
     );
-  return { reports, save };
+  const check = (payload: SaveContentItemInput) =>
+    runBoundaryEffect(requireSaveTurns(payload, services));
+  return { reports, save, check };
 }
 
 const freeLock = async () => ({ rows: [{ acquired: true }] });
@@ -118,4 +117,45 @@ it("refuses a save after a limited wait when another save keeps the turn", async
 
   expect(saved).toEqual([]);
   expect(reports).toEqual([expect.objectContaining(UNAVAILABLE)]);
+});
+
+const PAGE = { url: "https://example.com/bread" };
+
+it.each<[string, SaveContentItemInput]>([
+  ["an image", { data: { type: "image", description: "Bread" } }],
+  ["a link to an image", { data: { url: `${PAGE.url}.PNG?utm_source=a` } }],
+  ["a PDF", { data: { type: "pdf", external_id: "fingerprint" } }],
+  ["a link to a PDF", { data: { url: `${PAGE.url}.pdf` } }],
+  ["a selector", { data: { type: "selector" } }],
+  ["a note", { data: { type: "annotation" } }],
+])("accepts %s without a lock", async (_name, payload) => {
+  const query = vi.fn(freeLock);
+  const { check } = createServer(query);
+
+  await check(payload);
+
+  expect(query).not.toHaveBeenCalled();
+});
+
+it.each<[string, SaveContentItemInput]>([
+  ["a page", { data: PAGE }],
+  [
+    "an image with a new page",
+    {
+      data: { type: "image" },
+      unsavedReferences: [
+        { clientReferenceId: "page", entity: { type: "web", ...PAGE } },
+      ],
+    },
+  ],
+])("does not accept %s while the lock is down", async (_name, payload) => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const { check } = createServer(async () => {
+    throw new Error("The database refused the lock session");
+  });
+
+  const refused = expect(check(payload)).rejects.toMatchObject(UNAVAILABLE);
+  await vi.advanceTimersByTimeAsync(5_000);
+  await refused;
 });
