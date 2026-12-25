@@ -1,7 +1,6 @@
 import { Cause, Effect } from "effect";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import type { HighlightElement } from "../utils/highlighter";
-import { isSelectorOnCurrentPage } from "../utils/selector-context";
 import type { HighlightAnchoringGlobalLogicPluginDependencies } from "./highlight-anchoring-types";
 import { HighlightPageError, openSelectorPage } from "./open-selector-page";
 
@@ -19,6 +18,7 @@ interface HighlightJump {
   deps: HighlightAnchoringGlobalLogicPluginDependencies;
   contentId: string;
   signal: AbortSignal;
+  isOnCurrentPage: (selector: SelectorEntity) => boolean;
   findPlaced: () => HighlightElement[] | undefined;
   /** True while the page still gets the highlights that it did not show yet. */
   isPlacingHighlights: () => boolean;
@@ -37,7 +37,7 @@ export function jumpToHighlight(
 ): Effect.Effect<void, unknown> {
   const { deps, contentId, findPlaced } = jump;
   return Effect.gen(function* () {
-    const { contentEntities, currentContentEntity } = deps.getGlobalState();
+    const { contentEntities } = deps.getGlobalState();
     const entity = contentEntities[contentId];
     if (entity?.type !== "selector") {
       deps.services.logger.error("Selector not found", { contentId });
@@ -48,13 +48,7 @@ export function jumpToHighlight(
     }
 
     const selector = entity as SelectorEntity;
-    if (
-      !isSelectorOnCurrentPage({
-        cache: contentEntities,
-        currentContentEntityId: currentContentEntity,
-        selector,
-      })
-    ) {
+    if (!jump.isOnCurrentPage(selector)) {
       if (deps.isExtensionContextInvalid()) return;
       return yield* openSelectorPage({
         deps,

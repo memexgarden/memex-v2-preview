@@ -100,6 +100,17 @@ export function scrollEmbedPdfToSelector(params: {
   return true;
 }
 
+function showScrollError(
+  context: Pick<PdfRendererContext, "events">,
+  message: string,
+): void {
+  context.events.emitDetached({
+    type: "showError",
+    errorCategory: "red",
+    message,
+  });
+}
+
 /**
  * Opens a chat citation (a text chunk): finds its passage in the PDF, shows
  * it as a highlight in the citation's colour and scrolls to it. A chunk has
@@ -135,11 +146,7 @@ function scrollEmbedPdfToTextChunk(params: {
       pageEnd: typeof pages.pageEnd === "number" ? pages.pageEnd : undefined,
     });
     if (!regions) {
-      context.events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "Could not find this passage in the PDF",
-      });
+      showScrollError(context, "Could not find this passage in the PDF.");
       return;
     }
     const passage: TextSelectorEntity = {
@@ -183,11 +190,7 @@ function scrollEmbedPdfToTextChunk(params: {
             errorClass: "yellow",
           },
         });
-        context.events.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message: "Could not open this passage in the PDF",
-        });
+        showScrollError(context, "Could not open this passage in the PDF.");
       }),
     ),
   );
@@ -238,7 +241,18 @@ function anchorAndScroll(
 
     const selector =
       context.globalLogic.state.contentEntities[params.contentId];
-    if (selector?.type !== "selector") {
+    if (!selector) {
+      showScrollError(
+        context,
+        "Could not scroll to this highlight. The highlight is not available.",
+      );
+      return;
+    }
+    // The highlight plugin gets the same event and opens the other page.
+    if (
+      selector.type !== "selector" ||
+      !context.globalLogic.plugins.highlightAnchoring.isOnCurrentPage(selector)
+    ) {
       return;
     }
 
@@ -277,10 +291,16 @@ function anchorAndScroll(
       );
     }
 
-    scrollEmbedPdfToSelector({
+    const isScrolled = scrollEmbedPdfToSelector({
       selector,
       annotation: annotationScope,
       scroll: scroll.forDocument(documentId),
     });
+    if (!isScrolled) {
+      showScrollError(
+        context,
+        "Could not scroll to this highlight. It has no position in the PDF.",
+      );
+    }
   });
 }

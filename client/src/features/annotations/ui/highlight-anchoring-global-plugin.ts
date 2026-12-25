@@ -2,7 +2,10 @@ import { Cause, Effect } from "effect";
 import { LatestRequest } from "@/features/core/logic/latest-request";
 import { getAnnotationMentionUsersForSelector } from "../utils/highlight-mention-users";
 import { PageHighlights } from "./page-highlights";
-import { findAnnotationsBySelectorId } from "../utils/selector-context";
+import {
+  findAnnotationsBySelectorId,
+  isSelectorOnCurrentPage,
+} from "../utils/selector-context";
 import type {
   HighlightAnchoringGlobalLogicPluginDependencies,
   HighlightAnchoringGlobalState,
@@ -479,6 +482,7 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
         deps,
         contentId,
         signal,
+        isOnCurrentPage: (selector) => this.isOnCurrentPage(selector),
         findPlaced: () => this.findPlacedHighlights(contentId),
         isPlacingHighlights: () => this.stopUnanchoredHighlightRetries !== null,
         isHiddenByFilter: (selector) =>
@@ -500,6 +504,15 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
       ),
       { signal: this.jumps.start() },
     );
+  }
+
+  isOnCurrentPage(selector: SelectorEntity): boolean {
+    const { contentEntities, currentContentEntity } = this.globalState;
+    return isSelectorOnCurrentPage({
+      cache: contentEntities,
+      currentContentEntityId: currentContentEntity,
+      selector,
+    });
   }
 
   private findPlacedHighlights(
