@@ -79,24 +79,20 @@ const passwordHash = Effect.fnUntraced(function* (auth, value) {
   return yield* attempt(() => ctx.password.hash(value));
 });
 
-const lockUser = Effect.fnUntraced(function* (transaction, userId) {
-  const user = yield* transaction.lockUser(userId);
-  if (!user) return yield* Effect.fail(missingUser());
-  if (user.read_only) return yield* Effect.fail(protectedUser());
+async function lockUser(transaction, userId) {
+  const user = await transaction.lockUser(userId);
+  if (!user) throw missingUser();
+  if (user.read_only) throw protectedUser();
   return user;
-});
+}
 
-const replacePassword = Effect.fnUntraced(
-  function* (transaction, userId, hash) {
-    const rowCount = yield* transaction.replacePassword({ userId, hash });
-    if (!rowCount)
-      return yield* Effect.fail(
-        badRequest("This account uses a different sign-in method"),
-      );
-    yield* transaction.deleteSessions(userId);
-    yield* transaction.deleteVerifications(userId);
-  },
-);
+async function replacePassword(transaction, userId, hash) {
+  const rowCount = await transaction.replacePassword({ userId, hash });
+  if (!rowCount)
+    throw badRequest("This account uses a different sign-in method");
+  await transaction.deleteSessions(userId);
+  await transaction.deleteVerifications(userId);
+}
 
 function metadata(input, key) {
   if (!(key in input)) return {};
@@ -175,24 +171,22 @@ export class AdminAccountLogic {
       input.password === undefined
         ? null
         : yield* passwordHash(this.auth, input.password);
-    return yield* this.accountStorage.writeAdmin((transaction) =>
-      Effect.gen(function* () {
-        const id = yield* transaction.insertUser({
-          id: input.id || null,
-          email,
-          verified: input.email_confirm === true,
-          name:
-            typeof meta.user.full_name === "string"
-              ? meta.user.full_name
-              : email.split("@")[0],
-        });
-        yield* transaction.insertPasswordAccount({ id, hash });
-        yield* transaction.mergeMetadata(id, meta);
-        // Read the answer before the commit: when it fails, no account stays
-        // that would refuse the repeated request.
-        return yield* transaction.getWireUser(id);
-      }),
-    );
+    return yield* this.accountStorage.writeAdmin(async (transaction) => {
+      const id = await transaction.insertUser({
+        id: input.id || null,
+        email,
+        verified: input.email_confirm === true,
+        name:
+          typeof meta.user.full_name === "string"
+            ? meta.user.full_name
+            : email.split("@")[0],
+      });
+      await transaction.insertPasswordAccount({ id, hash });
+      await transaction.mergeMetadata(id, meta);
+      // Read the answer before the commit: when it fails, no account stays
+      // that would refuse the repeated request.
+      return await transaction.getWireUser(id);
+    });
   });
 
   updateUser = Effect.fnUntraced({ self: this }, function* (id, input) {
@@ -207,42 +201,40 @@ export class AdminAccountLogic {
       input.password === undefined
         ? null
         : yield* passwordHash(this.auth, input.password);
-    yield* this.accountStorage.writeAdmin((transaction) =>
-      Effect.gen(function* () {
-        const current = yield* lockUser(transaction, id);
-        if (
-          email &&
-          email !== current.email &&
-          reservedEmail(email) &&
-          email !==
-            `${current.isAnonymous ? "anonymous" : "agent"}-${id}@memex.garden`
-        ) {
-          return yield* Effect.fail(badRequest("Invalid account email"));
-        }
-        if (
-          email ||
-          input.email_confirm !== undefined ||
-          typeof meta.user.full_name === "string"
-        ) {
-          const verified =
-            input.email_confirm ??
-            ((!email || email === current.email) && current.emailVerified);
-          yield* transaction.updateUser({
-            id,
-            email,
-            verified,
-            name:
-              typeof meta.user.full_name === "string"
-                ? meta.user.full_name
-                : null,
-          });
-          if (email && email !== current.email)
-            yield* transaction.deleteSessions(id);
-        }
-        if (hash) yield* replacePassword(transaction, id, hash);
-        yield* transaction.mergeMetadata(id, meta);
-      }),
-    );
+    yield* this.accountStorage.writeAdmin(async (transaction) => {
+      const current = await lockUser(transaction, id);
+      if (
+        email &&
+        email !== current.email &&
+        reservedEmail(email) &&
+        email !==
+          `${current.isAnonymous ? "anonymous" : "agent"}-${id}@memex.garden`
+      ) {
+        throw badRequest("Invalid account email");
+      }
+      if (
+        email ||
+        input.email_confirm !== undefined ||
+        typeof meta.user.full_name === "string"
+      ) {
+        const verified =
+          input.email_confirm ??
+          ((!email || email === current.email) && current.emailVerified);
+        await transaction.updateUser({
+          id,
+          email,
+          verified,
+          name:
+            typeof meta.user.full_name === "string"
+              ? meta.user.full_name
+              : null,
+        });
+        if (email && email !== current.email)
+          await transaction.deleteSessions(id);
+      }
+      if (hash) await replacePassword(transaction, id, hash);
+      await transaction.mergeMetadata(id, meta);
+    });
     return yield* this.accountStorage.getWireUser(id);
   });
 
@@ -250,11 +242,10 @@ export class AdminAccountLogic {
     if (input.should_soft_delete)
       return yield* Effect.fail(badRequest("Soft deletion is not supported"));
     const user = yield* this.accountStorage.getWireUser(id);
-    yield* this.accountStorage.writeAdmin((transaction) =>
-      lockUser(transaction, id).pipe(
-        Effect.andThen(() => transaction.deleteUser(id)),
-      ),
-    );
+    yield* this.accountStorage.writeAdmin(async (transaction) => {
+      await lockUser(transaction, id);
+      await transaction.deleteUser(id);
+    });
     return user;
   });
 
@@ -270,11 +261,10 @@ export class AdminAccountLogic {
       if (!isUuid(userId))
         return yield* Effect.fail(badRequest("Provide the Memex user UUID"));
       const hash = yield* passwordHash(this.auth, password);
-      yield* this.accountStorage.writeAdmin((transaction) =>
-        lockUser(transaction, userId).pipe(
-          Effect.andThen(() => replacePassword(transaction, userId, hash)),
-        ),
-      );
+      yield* this.accountStorage.writeAdmin(async (transaction) => {
+        await lockUser(transaction, userId);
+        await replacePassword(transaction, userId, hash);
+      });
     },
   );
 }

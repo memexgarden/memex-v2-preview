@@ -19,7 +19,6 @@ import {
   isUuid,
   nativeError,
   readOnlyDemoError,
-  userReader,
 } from "./session-wire.mjs";
 
 const audience = "authenticated";
@@ -42,7 +41,8 @@ export function createSessionTransport({
   // TEMPORARY: also accept tokens issued before the API moved to /api/v1.
   // They expire within accessTokenLifetime; remove after the switch.
   const acceptedIssuers = [issuer, new URL("/auth/v1", publicOrigin).href];
-  const { getWireUser, listWireUsers } = userReader(pool);
+  const getWireUser = (userId, provider) =>
+    accountStorage.getWireUser(userId, provider);
 
   // Explicitly supply credentials to each Better Auth request. Ambient
   // cookies, public API keys and earlier Memex sessions have no authority
@@ -404,8 +404,6 @@ export function createSessionTransport({
     handle,
     sessionResponse,
     accessSession,
-    getWireUser,
-    listWireUsers,
     challengeResponse: factors.challengeResponse,
   };
 }

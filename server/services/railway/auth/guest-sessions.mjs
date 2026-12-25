@@ -22,27 +22,26 @@ export const exchangeGuestProof = Effect.fnUntraced(function* ({
   const digest = createHmac("sha256", pepper(ctx.secret))
     .update(proof)
     .digest();
-  return yield* accountStorage.runGuestHandoffTransaction((transaction) =>
-    Effect.gen(function* () {
-      const handoff = yield* transaction.findHandoff(digest);
+  return yield* accountStorage.runGuestHandoffTransaction(
+    async (transaction) => {
+      const handoff = await transaction.findHandoff(digest);
       if (!handoff) return invalidSession();
       const token = randomBytes(32).toString("base64url");
-      const session = yield* transaction.createGuestSession({
+      const session = await transaction.createGuestSession({
         token,
         handoff,
         expiresIn: ctx.sessionConfig.expiresIn,
       });
-      yield* transaction.consumeProof({
+      await transaction.consumeProof({
         sourceSessionId: handoff.source_session_id,
         sessionId: session.id,
       });
-      const user = yield* transaction.getWireUser(handoff.user_id, "anonymous");
-      const bearer =
-        token + "." + (yield* attempt(() => makeSignature(token, ctx.secret)));
+      const user = await transaction.getWireUser(handoff.user_id, "anonymous");
+      const bearer = token + "." + (await makeSignature(token, ctx.secret));
       // Only a complete response commits and burns the sole proof.
       return user?.is_anonymous
         ? encodeSession(user, session, bearer, false)
         : invalidSession();
-    }),
+    },
   );
 });

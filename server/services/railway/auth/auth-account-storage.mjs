@@ -1,13 +1,19 @@
-import { Effect, Exit } from "effect";
+import { Effect } from "effect";
 import { attempt } from "./operation.mjs";
 import { userReader } from "./session-wire.mjs";
 
 export class AuthAccountStorage {
   constructor(pool) {
     this.pool = pool;
-    const { getWireUser, listWireUsers } = userReader(pool);
-    this.getWireUser = getWireUser;
-    this.listWireUsers = listWireUsers;
+    this.reader = userReader(pool);
+  }
+
+  getWireUser(userId, provider) {
+    return attempt(() => this.reader.getWireUser(userId, provider));
+  }
+
+  listWireUsers(userIds) {
+    return attempt(() => this.reader.listWireUsers(userIds));
   }
 
   saveTimeZone({ id, zone }) {
@@ -88,38 +94,48 @@ export class AuthAccountStorage {
     return this.#runTransaction(({ query, getWireUser }) =>
       action({
         getWireUser,
-        lockUser: (userId) =>
-          query(
+        lockUser: async (userId) => {
+          const {
+            rows: [user],
+          } = await query(
             `select m.email, m."emailVerified", m."isAnonymous", m."twoFactorEnabled",
                                 memex_auth.is_demo_readonly(m.id) as read_only
                            from memex_auth."user" m where m.id=$1 for update of m`,
             [userId],
-          ).pipe(Effect.map(({ rows: [user] }) => user)),
-        replacePassword: ({ userId, hash }) =>
-          query(
+          );
+          return user;
+        },
+        replacePassword: async ({ userId, hash }) => {
+          const { rowCount } = await query(
             `update memex_auth.account set password=$2, "updatedAt"=now()
                           where "userId"=$1 and "providerId"='credential' and "accountId"=$1::uuid::text and password is not null`,
             [userId, hash],
-          ).pipe(Effect.map(({ rowCount }) => rowCount)),
+          );
+          return rowCount;
+        },
         deleteSessions: (userId) =>
           query('delete from memex_auth.session where "userId"=$1', [userId]),
         deleteVerifications: (userId) =>
           query("delete from memex_auth.verification where value=$1", [userId]),
-        mergeMetadata: (id, { app, user }) =>
-          !Object.keys(app).length && !Object.keys(user).length
-            ? Effect.void
-            : query(
-                `
+        mergeMetadata: async (id, { app, user }) => {
+          if (!Object.keys(app).length && !Object.keys(user).length) return;
+          await query(
+            `
                         update memex_auth."user" set app_metadata=app_metadata || $2, user_metadata=user_metadata || $3, "updatedAt"=now()
                          where id=$1`,
-                [id, app, user],
-              ),
-        insertUser: ({ id, email, verified, name }) =>
-          query(
+            [id, app, user],
+          );
+        },
+        insertUser: async ({ id, email, verified, name }) => {
+          const {
+            rows: [user],
+          } = await query(
             `insert into memex_auth."user" (id,email,"emailVerified",name,"isAnonymous","twoFactorEnabled","createdAt","updatedAt")
                          values (coalesce($1,gen_random_uuid()),$2,$3,$4,false,false,now(),now()) returning id`,
             [id, email, verified, name],
-          ).pipe(Effect.map(({ rows: [user] }) => user.id)),
+          );
+          return user.id;
+        },
         insertPasswordAccount: ({ id, hash }) =>
           query(
             `insert into memex_auth.account ("providerId","accountId","userId",password,"createdAt","updatedAt")
@@ -138,36 +154,30 @@ export class AuthAccountStorage {
     );
   }
 
-  /**
-   * Commits when `action` succeeds with a result that `commits` accepts, and
-   * otherwise rolls back. The first failure is the one that the caller gets.
-   */
+  // The caller gets the first failure, because its database code decides the
+  // answer. A failed rollback must not replace it.
   #runTransaction(action, commits = () => true) {
-    return Effect.acquireUseRelease(
-      attempt(() => this.pool.connect()),
-      (client) =>
-        Effect.gen(function* () {
-          const query = (text, values) =>
-            attempt(() => client.query(text, values));
-          yield* query("begin");
-          const result = yield* action({
-            query,
-            getWireUser: userReader(client).getWireUser,
-          });
-          yield* query(commits(result) ? "commit" : "rollback");
-          return result;
-        }),
-      (client, exit) =>
-        Exit.isSuccess(exit)
-          ? Effect.sync(() => client.release())
-          : attempt(() => client.query("rollback")).pipe(
-              Effect.match({
-                onSuccess: () => client.release(),
-                // The transaction may still be open, so nobody can reuse it.
-                onFailure: () => client.release(true),
-              }),
-            ),
-    );
+    return attempt(async () => {
+      const client = await this.pool.connect();
+      let isBroken = false;
+      try {
+        await client.query("begin");
+        const result = await action({
+          query: (text, values) => client.query(text, values),
+          getWireUser: userReader(client).getWireUser,
+        });
+        await client.query(commits(result) ? "commit" : "rollback");
+        return result;
+      } catch (error) {
+        await client.query("rollback").catch(() => {
+          // The transaction may still be open, so nobody can reuse it.
+          isBroken = true;
+        });
+        throw error;
+      } finally {
+        client.release(isBroken);
+      }
+    });
   }
 
   runGuestHandoffTransaction(action) {
@@ -175,8 +185,10 @@ export class AuthAccountStorage {
       ({ query, getWireUser }) =>
         action({
           getWireUser,
-          findHandoff: (digest) =>
-            query(
+          findHandoff: async (digest) => {
+            const {
+              rows: [handoff],
+            } = await query(
               `
                     select h.source_session_id,h.user_id,h.hard_stop,h.inactivity_seconds
                       from memex_auth.guest_session_handoff h
@@ -187,9 +199,13 @@ export class AuthAccountStorage {
                        and not exists(select from memex_auth.account a where a."userId"=m.id)
                      for update of h,m`,
               [digest],
-            ).pipe(Effect.map(({ rows: [handoff] }) => handoff)),
-          createGuestSession: ({ token, handoff, expiresIn }) =>
-            query(
+            );
+            return handoff;
+          },
+          createGuestSession: async ({ token, handoff, expiresIn }) => {
+            const {
+              rows: [session],
+            } = await query(
               `
                     insert into memex_auth.session
                         (token,"userId","expiresAt","createdAt","updatedAt","memexProvider","memexMfaVerified")
@@ -203,7 +219,9 @@ export class AuthAccountStorage {
                 expiresIn,
                 handoff.inactivity_seconds,
               ],
-            ).pipe(Effect.map(({ rows: [session] }) => session)),
+            );
+            return session;
+          },
           consumeProof: ({ sourceSessionId, sessionId }) =>
             query(
               `

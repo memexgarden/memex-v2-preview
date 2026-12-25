@@ -57,11 +57,10 @@ export function isUuid(value) {
 export function userReader(pool) {
   // Better Auth records only whether an email is verified, so the
   // confirmation time reported is the user row's last change.
-  const listWireUsers = Effect.fnUntraced(function* (userIds, provider) {
+  async function listWireUsers(userIds, provider) {
     if (!userIds.length) return [];
-    const { rows } = yield* attempt(() =>
-      pool.query(
-        `SELECT u.id, u.email,
+    const { rows } = await pool.query(
+      `SELECT u.id, u.email,
                     CASE WHEN u."emailVerified" THEN u."updatedAt" END AS email_confirmed_at,
                     NULL::text AS phone, NULL::timestamptz AS phone_confirmed_at,
                     CASE WHEN u."emailVerified" THEN u."updatedAt" END AS confirmed_at,
@@ -82,8 +81,7 @@ export function userReader(pool) {
                FROM unnest($1::uuid[]) WITH ORDINALITY AS requested(id, ordinal)
                JOIN memex_auth."user" u ON u.id = requested.id
               ORDER BY requested.ordinal`,
-        [userIds],
-      ),
+      [userIds],
     );
     const users = [];
     for (const user of rows) {
@@ -116,12 +114,12 @@ export function userReader(pool) {
       });
     }
     return users;
-  });
-  const getWireUser = Effect.fnUntraced(function* (userId, provider) {
+  }
+  async function getWireUser(userId, provider) {
     if (!isUuid(userId)) return null;
-    const users = yield* listWireUsers([userId], provider);
+    const users = await listWireUsers([userId], provider);
     return users[0] ?? null;
-  });
+  }
   return { getWireUser, listWireUsers };
 }
 
