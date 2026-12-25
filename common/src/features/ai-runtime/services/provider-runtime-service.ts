@@ -340,31 +340,37 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     return body.execution;
   }
 
-  async resolveTaskSelectionForUser(params: {
+  resolveTaskSelectionForUser(params: {
     userId: string;
     userJwt?: string;
     taskKind: AiRuntimeTaskKind;
     connectionId?: string;
     modelId?: string;
     waitForFirstFill?: boolean;
-  }): Promise<AiRuntimeTaskSelection> {
-    const url = new URL(
-      `${this.getServiceUrl()}/preferences/${encodeURIComponent(params.taskKind)}/selection`,
-    );
-    if (params.connectionId)
-      url.searchParams.set("connectionId", params.connectionId);
-    if (params.modelId) url.searchParams.set("modelId", params.modelId);
-    if (params.waitForFirstFill === false)
-      url.searchParams.set("waitForFirstFill", "false");
-    const response = await (this.deps.fetch ?? fetch)(url.toString(), {
-      method: "GET",
-      headers: this.getHeaders(params),
+  }): Effect.Effect<AiRuntimeTaskSelection, unknown> {
+    return Effect.tryPromise({
+      try: async (signal) => {
+        const url = new URL(
+          `${this.getServiceUrl()}/preferences/${encodeURIComponent(params.taskKind)}/selection`,
+        );
+        if (params.connectionId)
+          url.searchParams.set("connectionId", params.connectionId);
+        if (params.modelId) url.searchParams.set("modelId", params.modelId);
+        if (params.waitForFirstFill === false)
+          url.searchParams.set("waitForFirstFill", "false");
+        const response = await (this.deps.fetch ?? fetch)(url.toString(), {
+          method: "GET",
+          headers: this.getHeaders(params),
+          signal,
+        });
+        await assertOk(response);
+        const body = (await response.json()) as {
+          selection: AiRuntimeTaskSelection;
+        };
+        return body.selection;
+      },
+      catch: (error) => error,
     });
-    await assertOk(response);
-    const body = (await response.json()) as {
-      selection: AiRuntimeTaskSelection;
-    };
-    return body.selection;
   }
 
   async getTaskPreferenceForUser(params: {

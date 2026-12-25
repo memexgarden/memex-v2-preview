@@ -6,8 +6,9 @@ const READ_AGAIN_AFTER = "500 millis";
 
 /**
  * Repeats a read of the shared model list for a short time while the list has
- * never been filled. The backend fills it in the background when someone saves
- * the first OpenRouter key. A filled list gives its answer at once.
+ * no available model that supports tools. The backend fills the list in the
+ * background when someone saves the first OpenRouter key. A list with such a
+ * model gives its answer at once.
  */
 export function readAfterFirstFill<Value>(params: {
   read: Effect.Effect<Value | undefined, unknown>;

@@ -37,7 +37,7 @@ interface TaskSelectionParams {
   requestedThinkingLevel?: string;
   requestedSpeed?: AiRuntimeExecutionSpeed;
   persistPreference?: boolean;
-  /** Wait a short time for the first fill of the shared OpenRouter list. */
+  /** Wait a short time for a usable model in the shared OpenRouter list. */
   waitForFirstFill?: boolean;
 }
 
@@ -65,7 +65,7 @@ interface TaskSelectionLogicDeps {
   listCachedConnectionModels: (
     connection: AiRuntimeConnection,
   ) => Effect.Effect<AiRuntimeModel[], unknown>;
-  /** Repeats a read while the shared OpenRouter list has never been filled. */
+  /** Repeats a read while the shared OpenRouter list has no usable model. */
   readAfterFirstFill: (
     read: Effect.Effect<string | undefined, unknown>,
   ) => Effect.Effect<string | undefined, unknown>;

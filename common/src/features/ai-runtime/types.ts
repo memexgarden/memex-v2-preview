@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AiExecution,
   AiExecutionEvent,
@@ -337,7 +338,7 @@ export interface ProviderRuntimeServiceInterface {
     modelId?: string;
     /** False gives an error at once while the OpenRouter list still loads. */
     waitForFirstFill?: boolean;
-  }): Promise<AiRuntimeTaskSelection>;
+  }): Effect.Effect<AiRuntimeTaskSelection, unknown>;
   listConnectionsForUser(params: {
     userId: string;
     userJwt?: string;
