@@ -1,4 +1,3 @@
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type {
@@ -131,34 +130,32 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async *streamSubscription(
+  streamSubscription(
     ceremonyId: string,
   ): AsyncIterableIterator<AiRuntimeSubscriptionCeremony> {
-    const rpcContextSignal = this.rpcContext?.signal;
-    const lifetime = rpcContextSignal ? new AbortController() : undefined;
-    const signal =
-      rpcContextSignal && lifetime
-        ? combineSignals(this.signal, rpcContextSignal, lifetime.signal)
-        : this.signal;
+    return this.withRpcReadStream((signal) =>
+      this.readSubscription(ceremonyId, signal),
+    );
+  }
 
-    try {
-      const stream = await runRpcRead(
-        this.runtimeService.streamSubscriptionEffect(ceremonyId, { signal }),
-        signal,
-      );
-      for await (const ceremony of stream) {
-        signal.throwIfAborted();
-        this.events.emitDetached({ type: "subscriptionChanged", ceremony });
-        if (ceremony.connection) {
-          this.events.emitDetached({
-            type: "connectionChanged",
-            connection: ceremony.connection,
-          });
-        }
-        yield ceremony;
+  private async *readSubscription(
+    ceremonyId: string,
+    signal: AbortSignal,
+  ): AsyncIterableIterator<AiRuntimeSubscriptionCeremony> {
+    const stream = await runRpcRead(
+      this.runtimeService.streamSubscriptionEffect(ceremonyId, { signal }),
+      signal,
+    );
+    for await (const ceremony of stream) {
+      signal.throwIfAborted();
+      this.events.emitDetached({ type: "subscriptionChanged", ceremony });
+      if (ceremony.connection) {
+        this.events.emitDetached({
+          type: "connectionChanged",
+          connection: ceremony.connection,
+        });
       }
-    } finally {
-      lifetime?.abort();
+      yield ceremony;
     }
   }
 
@@ -230,29 +227,27 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async *streamExecution(
+  streamExecution(
     executionId: string,
     options: { after?: number } = {},
   ): AsyncIterableIterator<AiExecutionEvent> {
-    const rpcContextSignal = this.rpcContext?.signal;
-    const lifetime = rpcContextSignal ? new AbortController() : undefined;
-    const signal =
-      rpcContextSignal && lifetime
-        ? combineSignals(this.signal, rpcContextSignal, lifetime.signal)
-        : this.signal;
+    return this.withRpcReadStream((signal) =>
+      this.readExecution(executionId, { ...options, signal }),
+    );
+  }
 
-    try {
-      const stream = await this.runtimeService.streamExecution(executionId, {
-        ...options,
-        signal,
-      });
-      for await (const event of stream) {
-        signal.throwIfAborted();
-        this.broadcastExecutionEvent(event);
-        yield event;
-      }
-    } finally {
-      lifetime?.abort();
+  private async *readExecution(
+    executionId: string,
+    options: { after?: number; signal: AbortSignal },
+  ): AsyncIterableIterator<AiExecutionEvent> {
+    const stream = await this.runtimeService.streamExecution(
+      executionId,
+      options,
+    );
+    for await (const event of stream) {
+      options.signal.throwIfAborted();
+      this.broadcastExecutionEvent(event);
+      yield event;
     }
   }
 
