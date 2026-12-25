@@ -19,7 +19,7 @@ it("saves each page again that it counts as retryable", async () => {
     succeeded: 0,
     failed: 2,
   });
-  expect(await library.storedUrls()).toEqual([]);
+  expect(await Effect.runPromise(library.storedUrls())).toEqual([]);
 
   library.allowDownloads();
   expect(await Effect.runPromise(library.retryFailedPages())).toMatchObject({
@@ -29,5 +29,5 @@ it("saves each page again that it counts as retryable", async () => {
     verifiedLibraryRows: 2,
     remainingFailureMessages: {},
   });
-  expect(await library.storedUrls()).toEqual(library.urls);
+  expect(await Effect.runPromise(library.storedUrls())).toEqual(library.urls);
 }, 60_000);
