@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import type { PGlite } from "@electric-sql/pglite";
+import { watchProcess } from "./watched-process";
 
 declare module "vitest" {
   interface ProvidedContext {
@@ -24,20 +25,17 @@ async function findFreePort(): Promise<number> {
   return port;
 }
 
-/** Sends a request of the data client to the path that the server has for it. */
-async function sendToServer(input: RequestInfo | URL, init?: RequestInit) {
+/** Gives a request of the data client the path that the server has for it. */
+async function toServerRequest(input: RequestInfo | URL, init?: RequestInit) {
   const request = new Request(input, init);
   const url = new URL(request.url);
   url.pathname = url.pathname.replace(
     /^\/(auth|rest|storage|functions)\/v1(?=\/|$)/,
     "/api/v1/$1",
   );
-  return fetch(url, {
-    method: request.method,
-    headers: request.headers,
-    body: request.body ? await request.arrayBuffer() : undefined,
-    signal: request.signal,
-  });
+  const body = request.body ? await request.arrayBuffer() : undefined;
+  const { method, headers, signal } = request;
+  return [url, { method, headers, body, signal }] as const;
 }
 
 /**
@@ -49,7 +47,6 @@ export async function startTestServer() {
   const port = await findFreePort();
   const origin = `http://127.0.0.1:${port}`;
   const secretKey = `sb_secret_${randomUUID().replaceAll("-", "")}`;
-  const output: string[] = [];
   const child = spawn(
     `${REPO_ROOT}node_modules/.bin/tsx`,
     [
@@ -72,19 +69,14 @@ export async function startTestServer() {
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
-  for (const stream of [child.stdout, child.stderr])
-    stream.on("data", (chunk: Buffer) => output.push(chunk.toString()));
-  const exited = once(child, "exit");
-  const stop = async () => {
-    child.kill("SIGTERM");
-    await exited;
-  };
+  const { stop, readOutput, ...server } = watchProcess(child);
 
   const deadline = Date.now() + START_TIMEOUT_MS;
   for (;;) {
-    if (child.exitCode !== null || Date.now() > deadline) {
-      if (child.exitCode === null) await stop();
-      throw new Error(`The test server did not start.\n${output.join("")}`);
+    server.failOnEarlyEnd();
+    if (Date.now() > deadline) {
+      await stop();
+      throw new Error(`The test server did not start.\n${readOutput()}`);
     }
     const isUp = await fetch(origin).then(
       () => true,
@@ -114,7 +106,7 @@ export function connectTestServer({
   secretKey: string;
 }) {
   const runSql = async (sql: string, params?: unknown[]) => {
-    const response = await fetch(`${origin}/__e2e/query`, {
+    const response = await server.fetch(`${origin}/__e2e/query`, {
       method: "POST",
       body: JSON.stringify({ sql, params }),
     });
@@ -125,7 +117,8 @@ export function connectTestServer({
     origin,
     /** The key with all rights on the database, for the setup of a test. */
     secretKey,
-    fetch: sendToServer,
+    fetch: async (input: RequestInfo | URL, init?: RequestInit) =>
+      server.fetch(...(await toServerRequest(input, init))),
     /** Reads and writes the database of the server without Storage code. */
     sql: {
       query: (sql: string, params: unknown[] = []) => runSql(sql, params),
@@ -143,7 +136,7 @@ export function connectTestServer({
       contentType?: string;
       status?: number;
     }) => {
-      const response = await fetch(`${origin}/__e2e/outside`, {
+      const response = await server.fetch(`${origin}/__e2e/outside`, {
         method: "POST",
         body: JSON.stringify({
           address,
