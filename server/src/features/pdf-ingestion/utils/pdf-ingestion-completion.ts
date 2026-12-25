@@ -1,5 +1,5 @@
 import { Effect, Result, Schedule } from "effect";
-import { databaseStep } from "../../core/utils/attempt";
+import { DATABASE_RETRY, databaseStep } from "../../core/utils/attempt";
 import type { PdfIngestionJobRow } from "../types";
 import { getErrorMessage } from "./pdf-ingestion-errors";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
@@ -71,11 +71,13 @@ export function completePdfIngestionJob(
             processingRequestId: request.id,
             error,
           });
-          return databaseStep(() =>
-            deps.saveContentEntityDeps.contentProcessingTriggerWorkflow.recordFailure(
-              { requestId: request.id, stage: "auto_tagging", error },
-            ),
-          );
+          return deps.saveContentEntityDeps.contentProcessingTriggerWorkflow
+            .recordFailure({
+              requestId: request.id,
+              stage: "auto_tagging",
+              error,
+            })
+            .pipe(Effect.retry(DATABASE_RETRY), Effect.uninterruptible);
         }),
       );
 

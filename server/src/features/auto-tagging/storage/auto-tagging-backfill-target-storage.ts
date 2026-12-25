@@ -134,40 +134,39 @@ export function listViewExpressionContentEntityIds(
 }
 
 /** Connected AI runtime accounts, without credentials. */
-export async function listConnectedAiRuntimeConnections(
+export function listConnectedAiRuntimeConnections(
   db: BackendDatabaseClient,
   params: {
     userId?: string;
   },
-): Promise<AutoTaggingConnectedAccountRow[]> {
-  let query = db
-    .from("ai_runtime_connections")
-    .select("user_id, validated_at, updated_at")
-    .eq("status", "connected")
-    .order("id");
-  if (params.userId) {
-    query = query.eq("user_id", params.userId);
-  }
-  const connections: AutoTaggingConnectedAccountRow[] = [];
-  let offset = 0;
-  while (true) {
-    const { data, error } = await query.range(
-      offset,
-      offset + BACKFILL_PAGE_SIZE - 1,
-    );
-    if (error) {
-      throw error;
+): Effect.Effect<AutoTaggingConnectedAccountRow[], unknown> {
+  return Effect.gen(function* () {
+    let query = db
+      .from("ai_runtime_connections")
+      .select("user_id, validated_at, updated_at")
+      .eq("status", "connected")
+      .order("id");
+    if (params.userId) {
+      query = query.eq("user_id", params.userId);
     }
-    const rows = data ?? [];
-    connections.push(
-      ...rows.map((row) => ({
-        userId: row.user_id,
-        connectedAt: row.validated_at ?? row.updated_at,
-      })),
-    );
-    if (rows.length < BACKFILL_PAGE_SIZE) {
-      return connections;
+    const connections: AutoTaggingConnectedAccountRow[] = [];
+    let offset = 0;
+    while (true) {
+      const rows = yield* readPostgrestEffect((signal) =>
+        query
+          .range(offset, offset + BACKFILL_PAGE_SIZE - 1)
+          .abortSignal(signal),
+      );
+      connections.push(
+        ...rows.map((row) => ({
+          userId: row.user_id,
+          connectedAt: row.validated_at ?? row.updated_at,
+        })),
+      );
+      if (rows.length < BACKFILL_PAGE_SIZE) {
+        return connections;
+      }
+      offset += BACKFILL_PAGE_SIZE;
     }
-    offset += BACKFILL_PAGE_SIZE;
-  }
+  });
 }

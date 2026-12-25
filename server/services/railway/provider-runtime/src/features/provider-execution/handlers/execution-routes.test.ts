@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import { callRoute } from "../../core/utils/request-test-helpers";
 import { handleExecutionRequest } from "./execution-routes";
@@ -28,7 +29,7 @@ it("accepts a new execution and returns it before it ends", async () => {
 });
 
 it("selects the account and the model that the request names", async () => {
-  const resolve = vi.fn(async () => ({ modelId: "codex::gpt" }));
+  const resolve = vi.fn(() => Effect.succeed({ modelId: "codex::gpt" }));
   const deps = { taskSelection: { resolve } } as unknown as PreferenceDeps;
   const select = (query: string) =>
     callRoute(

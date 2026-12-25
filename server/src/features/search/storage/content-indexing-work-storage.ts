@@ -149,20 +149,6 @@ export async function getPdfDocumentPages(
   return pages;
 }
 
-export async function countPdfDocumentPages(
-  db: BackendDatabaseClient,
-  contentEntityId: string,
-): Promise<number> {
-  const { count, error } = await db
-    .from("pdf_document_pages")
-    .select("id", { count: "exact", head: true })
-    .eq("content_entity_id", contentEntityId);
-  if (error) {
-    throw error;
-  }
-  return count ?? 0;
-}
-
 export async function enqueueNamedEntityIndexingJob(
   db: BackendDatabaseClient,
   params: {

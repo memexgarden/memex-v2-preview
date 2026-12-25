@@ -12,40 +12,23 @@ import {
 } from "@app/common/features/ai-runtime/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { BackendServicesModules } from "../../core/types";
-import {
-  drainAiExecutionStream,
-  type DrainedAiExecution,
-} from "@app/common/features/ai-runtime/utils/drain-ai-execution-stream";
+import { drainAiExecutionStream } from "@app/common/features/ai-runtime/utils/drain-ai-execution-stream";
 import type {
   ProviderRuntimeTaskInput,
   ProviderRuntimeTaskResult,
 } from "../types";
 
-/**
- * Drains one execution. Interruption releases the caller at once, but reaches
- * the execution only after its start has an answer. A dropped start can still
- * be accepted, and then nobody knows the paid run that must be cancelled.
- */
-function drainExecution(
-  start: (signal: AbortSignal) => Promise<AsyncIterable<AiExecutionEvent>>,
-): Effect.Effect<DrainedAiExecution, unknown> {
-  return Effect.suspend(() => {
-    const execution = new AbortController();
-    const started = start(execution.signal);
-    const cancel = () => execution.abort();
-    return Effect.tryPromise({
-      try: () => started.then(drainAiExecutionStream),
-      catch: (error) => error,
-    }).pipe(
-      Effect.onInterrupt(() =>
-        Effect.sync(() => void started.then(cancel, cancel)),
-      ),
-    );
-  });
-}
-
 interface ProviderRuntimeTaskLogicDeps {
   services: Pick<BackendServicesModules, "providerRuntime">;
+}
+
+/** Leaves the events of a run, which cancels a run that has not ended. */
+function leaveEvents(
+  events: AsyncIterable<AiExecutionEvent>,
+): Effect.Effect<void> {
+  return Effect.tryPromise(async () => {
+    await events[Symbol.asyncIterator]().return?.();
+  }).pipe(Effect.ignore);
 }
 
 export class ProviderRuntimeTaskLogic extends Logic<
@@ -88,32 +71,47 @@ export class ProviderRuntimeTaskLogic extends Logic<
       }
 
       const executionId = generateUUID();
-      const result = yield* drainExecution((signal) =>
-        providerRuntime.executeTaskForUser({
-          userId: params.userId,
-          userJwt: params.userJwt,
-          signal,
-          request: {
-            version: 1,
-            sourceEffectsProtocolVersion:
-              AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-            executionId,
+      const start = Effect.tryPromise({
+        try: (signal) =>
+          providerRuntime.executeTaskForUser({
             userId: params.userId,
-            ...(!params.requiredProvider && connectionId
-              ? { connectionId }
-              : {}),
-            taskKind: params.taskKind,
-            input: { type: "text", text: params.input },
-            instructionProfile: params.instructionProfile,
-            sourcePackets: params.sourcePackets ?? [],
-            workspace: { files: [] },
-            toolPolicy:
-              params.toolPolicy ??
-              ({ approval: "never", deniedToolNames: ["*"] } as const),
-            mcpPolicy: { memexGatewayEnabled: false, servers: [] },
-            resultContract: params.resultContract ?? { type: "text" },
-            metadata,
-          },
+            userJwt: params.userJwt,
+            signal,
+            request: {
+              version: 1,
+              sourceEffectsProtocolVersion:
+                AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
+              executionId,
+              userId: params.userId,
+              ...(!params.requiredProvider && connectionId
+                ? { connectionId }
+                : {}),
+              taskKind: params.taskKind,
+              input: { type: "text", text: params.input },
+              instructionProfile: params.instructionProfile,
+              sourcePackets: params.sourcePackets ?? [],
+              workspace: { files: [] },
+              toolPolicy:
+                params.toolPolicy ??
+                ({ approval: "never", deniedToolNames: ["*"] } as const),
+              mcpPolicy: { memexGatewayEnabled: false, servers: [] },
+              resultContract: params.resultContract ?? { type: "text" },
+              metadata,
+            },
+          }),
+        catch: (error) => error,
+      });
+      // The signal of the start ends with the start. A stop after that, also one
+      // before the first read, leaves the events.
+      const result = yield* Effect.uninterruptibleMask((restore) =>
+        Effect.gen(function* () {
+          const events = yield* restore(start);
+          return yield* restore(
+            Effect.tryPromise({
+              try: () => drainAiExecutionStream(events),
+              catch: (error) => error,
+            }),
+          ).pipe(Effect.onInterrupt(() => leaveEvents(events)));
         }),
       );
       if (result.error) {

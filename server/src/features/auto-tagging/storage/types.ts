@@ -102,18 +102,10 @@ export interface AutoTaggingStorageInterface {
     userId: string;
     ruleIds: string[];
   }): Effect.Effect<AutoTagRuleRow[], unknown>;
-  getTagIdsByUserLibraryIds(
-    userLibraryIds: string[],
-  ): Promise<Map<string, Set<string>>>;
   getTagIdsByContentEntityIds(params: {
     userId: string;
     contentEntityIds: string[];
   }): Effect.Effect<Map<string, Set<string>>, unknown>;
-  getTagClassificationRevisionsByContentEntityIds(params: {
-    userId: string;
-    contentEntityIds: string[];
-    tagIds: string[];
-  }): Promise<Map<string, Map<string, number | null>>>;
   getRelevanceClassificationsByContentEntityIds(params: {
     ruleId: string;
     contentEntityIds: string[];
@@ -144,7 +136,7 @@ export interface AutoTaggingStorageInterface {
     target: AutoTaggingBackfillTarget;
     batchId: string;
     candidates: AutoTaggingBackfillCandidate[];
-  }): Promise<AutoTaggingBackfillQueueUpsertResult>;
+  }): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown>;
   listBackfillQueue(params: {
     userId: string;
     limit: number;
@@ -202,7 +194,7 @@ export interface AutoTaggingStorageInterface {
   ): Effect.Effect<string[], unknown>;
   listFailedAutoTaggingRows(params: {
     userId: string;
-  }): Promise<AutoTaggingFailedStageRow[]>;
+  }): Effect.Effect<AutoTaggingFailedStageRow[], unknown>;
   listAutoTaggingOutcomeRows(params: {
     userId: string;
     contentEntityIds: string[];
@@ -210,7 +202,7 @@ export interface AutoTaggingStorageInterface {
   /** Connected AI runtime accounts, without credentials. */
   listConnectedAiRuntimeConnections(params: {
     userId?: string;
-  }): Promise<AutoTaggingConnectedAccountRow[]>;
+  }): Effect.Effect<AutoTaggingConnectedAccountRow[], unknown>;
   getContentTagIds(params: {
     userId: string;
     contentEntityId: string;
@@ -232,7 +224,6 @@ export interface AutoTaggingStorageInterface {
     sourceIds: string[],
   ): Effect.Effect<string[], unknown>;
   listPdfPageTexts(contentEntityId: string): Effect.Effect<string[], unknown>;
-  getSavedUserIdsForContentEntity(contentEntityId: string): Promise<string[]>;
   addTagsToContentEntity(params: {
     userId: string;
     contentEntityId: string;
@@ -240,5 +231,5 @@ export interface AutoTaggingStorageInterface {
     tagConfidences?: Record<string, number>;
     tagReasons?: Record<string, string>;
     tagClassificationRevisions?: Record<string, number>;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }

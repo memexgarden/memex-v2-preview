@@ -280,10 +280,12 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
       this.setState({ refreshPathState: "pristine" });
   }
 
-  private async refreshPath(): Promise<void> {
+  private async refreshPath({ isPoll = false } = {}): Promise<void> {
     const owner = this.signal;
     const signal = this.refresh.start();
     if (signal.aborted) return;
+    // Polls run every few seconds, so only the first failure is reported.
+    const isReported = isPoll && this.state.refreshPathState === "error";
     const userId = this.deps.getCurrentUserId();
     this.setState({ refreshPathState: "running", refreshPathError: null });
     let path: OnboardingPathDoc | null = null;
@@ -313,15 +315,20 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
       this.setState({ refreshPathState: "success" });
       this.applyPath(path);
     } else {
-      this.deps.logger.error("Failed to sync onboarding state", {
-        error: outcome.error,
-      });
-      this.deps.captureError(outcome.error, "Failed to sync onboarding state");
+      if (!isReported) {
+        this.deps.logger.error("Failed to sync onboarding state", {
+          error: outcome.error,
+        });
+        this.deps.captureError(
+          outcome.error,
+          "Failed to sync onboarding state",
+        );
+      }
+      // The last path stays, so the tutorial and its polls go on.
       this.setState({
         refreshPathState: "error",
         refreshPathError: outcome.message,
       });
-      this.applyPath(null);
     }
   }
 
@@ -390,7 +397,7 @@ export class OnboardingGlobalPlugin extends LogicPlugin<
           if (this.pollIntervalId == null) {
             this.pollIntervalId = setInterval(() => {
               if (this.state.refreshPathState !== "running")
-                void this.refreshPath();
+                void this.refreshPath({ isPoll: true });
             }, 3000);
           }
         }),

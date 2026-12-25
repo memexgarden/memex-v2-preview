@@ -484,7 +484,6 @@ export function setupCoreBackgroundModules(
       },
       {
         saveThread: "call",
-        getThreadEntity: "call",
         getThreadReferences: "call",
         getThread: "call",
         getThreads: "call",

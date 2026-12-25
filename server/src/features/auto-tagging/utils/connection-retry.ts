@@ -122,9 +122,9 @@ export function retryConnectionFailedAutoTagging(
       skippedAlreadyTaggedCount: 0,
     };
 
-    const connections = yield* readEffect(() =>
-      storage.listConnectedAiRuntimeConnections({ userId }),
-    );
+    const connections = yield* storage.listConnectedAiRuntimeConnections({
+      userId,
+    });
     const connectedAt = connections
       .map((connection) => connection.connectedAt)
       .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
@@ -133,9 +133,7 @@ export function retryConnectionFailedAutoTagging(
     }
     result.connectedAt = connectedAt;
 
-    const failedRows = yield* readEffect(() =>
-      storage.listFailedAutoTaggingRows({ userId }),
-    );
+    const failedRows = yield* storage.listFailedAutoTaggingRows({ userId });
     const failedContentEntityIds = [
       ...new Set(
         failedRows

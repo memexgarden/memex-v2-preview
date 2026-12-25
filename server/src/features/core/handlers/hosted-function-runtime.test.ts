@@ -165,6 +165,29 @@ describe("hosted Railway functions runtime (server.mjs) + wrapper Effect boundar
       provider: "memex",
     });
 
+    for (const [httpStatus, text] of [
+      [503, "Service Unavailable"],
+      [500, "Internal server error"],
+    ] as const) {
+      const failingHandler = createFunctionHandler(
+        { demoAccess: "read", skipAuthResolution: true },
+        () =>
+          Effect.fail(
+            Object.assign(new Error("connect ECONNREFUSED 10.0.0.7:5432"), {
+              httpStatus,
+            }),
+          ),
+        { createServices },
+      );
+      const failedRes = await failingHandler(
+        new Request("http://127.0.0.1/fail", { method: "POST" }),
+      );
+      expect(failedRes.status).toBe(httpStatus);
+      expect(await failedRes.json()).toEqual({ error: text, message: text });
+    }
+    expect(consoleError).toHaveBeenCalledTimes(2);
+    consoleError.mockClear();
+
     const controller = new AbortController();
     const started = Promise.withResolvers<void>();
     const interrupted = Promise.withResolvers<void>();

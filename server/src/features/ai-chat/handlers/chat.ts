@@ -4,6 +4,7 @@ import type {
   NonStreamingChatRequest,
 } from "../../core/handlers/types";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
+import { runHandlerEffect } from "../../core/handlers/handler-effect";
 import { parseAIModelSelection } from "@app/common/features/core/utils/billing/ai-billing";
 
 export const llmRequestNonStreamingOptions: FunctionHandlerOptions = {
@@ -24,9 +25,13 @@ export async function llmRequestNonStreaming(
   if (!modelSelection) {
     throw new Error("A valid AI model selection is required");
   }
-  return deps.aiChatWorkflow.requestNonStreaming({
-    input,
-    userId,
-    modelSelection,
-  });
+  return runHandlerEffect(
+    deps.aiChatWorkflow.requestNonStreaming({
+      input,
+      userId,
+      modelSelection,
+      signal: deps.request.signal,
+    }),
+    deps.request,
+  );
 }

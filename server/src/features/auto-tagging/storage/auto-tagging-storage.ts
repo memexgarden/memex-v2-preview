@@ -22,9 +22,7 @@ import {
   getRulesByIdsForUser,
 } from "./auto-tagging-rule-storage";
 import {
-  getTagIdsByUserLibraryIds,
   getTagIdsByContentEntityIds,
-  getTagClassificationRevisionsByContentEntityIds,
   getRelevanceClassificationsByContentEntityIds,
   upsertRelevanceClassifications,
   removeTagsFromContentEntity,
@@ -56,7 +54,6 @@ import {
   listSelectorIds,
   listRelationshipTargetIds,
   listPdfPageTexts,
-  getSavedUserIdsForContentEntity,
 } from "./auto-tagging-content-storage";
 import {
   listBackfillFolderRows,
@@ -91,28 +88,11 @@ export class AutoTaggingStorage {
     return getRulesByIdsForUser(this.deps.db, { ...params, enabledOnly: true });
   }
 
-  getTagIdsByUserLibraryIds(
-    userLibraryIds: string[],
-  ): Promise<Map<string, Set<string>>> {
-    return getTagIdsByUserLibraryIds(this.deps.db, userLibraryIds);
-  }
-
   getTagIdsByContentEntityIds(params: {
     userId: string;
     contentEntityIds: string[];
   }): Effect.Effect<Map<string, Set<string>>, unknown> {
     return getTagIdsByContentEntityIds(this.deps.db, params);
-  }
-
-  getTagClassificationRevisionsByContentEntityIds(params: {
-    userId: string;
-    contentEntityIds: string[];
-    tagIds: string[];
-  }): Promise<Map<string, Map<string, number | null>>> {
-    return getTagClassificationRevisionsByContentEntityIds(
-      this.deps.db,
-      params,
-    );
   }
 
   getRelevanceClassificationsByContentEntityIds(params: {
@@ -154,7 +134,7 @@ export class AutoTaggingStorage {
     target: AutoTaggingBackfillTarget;
     batchId: string;
     candidates: AutoTaggingBackfillCandidate[];
-  }): Promise<AutoTaggingBackfillQueueUpsertResult> {
+  }): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown> {
     return upsertBackfillQueueRows(this.deps.db, params);
   }
 
@@ -257,7 +237,7 @@ export class AutoTaggingStorage {
 
   listFailedAutoTaggingRows(params: {
     userId: string;
-  }): Promise<AutoTaggingFailedStageRow[]> {
+  }): Effect.Effect<AutoTaggingFailedStageRow[], unknown> {
     return listFailedAutoTaggingRows(this.deps.db, params);
   }
 
@@ -271,7 +251,7 @@ export class AutoTaggingStorage {
   /** Connected AI runtime accounts, without credentials. */
   listConnectedAiRuntimeConnections(params: {
     userId?: string;
-  }): Promise<AutoTaggingConnectedAccountRow[]> {
+  }): Effect.Effect<AutoTaggingConnectedAccountRow[], unknown> {
     return listConnectedAiRuntimeConnections(this.deps.db, params);
   }
 
@@ -322,10 +302,6 @@ export class AutoTaggingStorage {
     return listPdfPageTexts(this.deps.db, contentEntityId);
   }
 
-  getSavedUserIdsForContentEntity(contentEntityId: string): Promise<string[]> {
-    return getSavedUserIdsForContentEntity(this.deps.db, contentEntityId);
-  }
-
   addTagsToContentEntity(params: {
     userId: string;
     contentEntityId: string;
@@ -333,7 +309,7 @@ export class AutoTaggingStorage {
     tagConfidences?: Record<string, number>;
     tagReasons?: Record<string, string>;
     tagClassificationRevisions?: Record<string, number>;
-  }): Promise<void> {
+  }): Effect.Effect<void, unknown> {
     return addTagsToContentEntity(this.deps.db, params);
   }
 }

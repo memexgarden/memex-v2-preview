@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { once } from "node:events";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { Effect } from "effect";
+import { attempt } from "../../../src/features/core/utils/attempt.ts";
+import { runBoundaryEffect } from "../../../src/features/core/utils/boundary-effect.ts";
 import {
   RequestBodyTooLargeError,
   toWebRequest,
@@ -21,6 +23,7 @@ import { setSafeOutboundTransport } from "../../../src/features/core/services/sa
 import { nodePinnedOutboundTransport } from "../../../src/features/core/utils/safe-outbound-node-transport.ts";
 import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.mjs";
 import { readProjectJwtConfig, verifyProjectRequest } from "./project-jwt.mjs";
+import { createServerClose } from "./server-close.mjs";
 
 const FETCH_ROUTED_SYMBOL = Symbol.for("memex.functions.fetchRouted");
 const DIRECT_FETCH_SYMBOL = Symbol.for("memex.functions.directFetch");
@@ -499,6 +502,7 @@ if (isEntrypoint) {
     manifest,
     runtime.createTierHandler(manifest),
   );
+  const closeServer = createServerClose(server);
 
   const PROCESS_ERROR_HANDLERS_INSTALLED = Symbol.for(
     "memex.functions.processErrorHandlersInstalled",
@@ -527,17 +531,18 @@ if (isEntrypoint) {
     overlapTimer = setTimeout(resumeSaves, RESUME_AFTER_OVERLAP_MS);
   });
 
-  let stopping = false;
-  async function shutdown() {
-    if (stopping) return;
-    stopping = true;
+  const stop = Effect.gen(function* () {
     clearTimeout(overlapTimer);
     lifetime.abort();
-    const closed = once(server, "close");
-    server.close();
-    await closed;
-    await runtime.waitForBackgroundTasks();
+    yield* closeServer;
+    yield* attempt(() => runtime.waitForBackgroundTasks());
     process.exit(0);
+  });
+  let stopping = false;
+  function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    void runBoundaryEffect(stop);
   }
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);

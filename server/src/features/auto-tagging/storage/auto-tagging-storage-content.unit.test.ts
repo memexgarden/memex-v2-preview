@@ -147,7 +147,6 @@ describe("AutoTaggingStorage content", () => {
       "page",
       "",
     ]);
-    expect(await storage.getSavedUserIdsForContentEntity("c1")).toEqual(["u1"]);
     expect(
       await Effect.runPromise(storage.listUserLibraryContentEntityIds("u1")),
     ).toEqual(["c1"]);
@@ -161,7 +160,6 @@ describe("AutoTaggingStorage content", () => {
         "content_entities | select(id) | eq(type, selector) | in(id, ["c1"]) | abortSignal({})",
         "content_entities_relationships | select(target_id) | in(source_id, ["c1"]) | abortSignal({})",
         "pdf_document_pages | select(text, page_number) | eq(content_entity_id, c1) | order(page_number, {"ascending":true}) | abortSignal({})",
-        "user_content_entities | select(user_id) | eq(content_id, c1)",
         "user_content_entities | select(content_id) | eq(user_id, u1) | order(id) | range(0, 999) | abortSignal({})",
       ]
     `);

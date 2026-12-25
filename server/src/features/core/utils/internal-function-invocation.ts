@@ -105,13 +105,11 @@ function recordInvocationFailure(
         entityId: text(payload.content_entity_id),
         userId,
       });
-      yield* attempt(() =>
-        contentProcessingTriggerWorkflow.recordFailure({
-          requestId,
-          stage: "auto_tagging",
-          error,
-        }),
-      );
+      yield* contentProcessingTriggerWorkflow.recordFailure({
+        requestId,
+        stage: "auto_tagging",
+        error,
+      });
     }
     const entityId = text(payload.entity_id);
     if (functionName === "index-content" && entityId !== undefined) {
@@ -124,13 +122,11 @@ function recordInvocationFailure(
         userId,
       });
       if (requestId !== undefined) {
-        yield* attempt(() =>
-          contentProcessingTriggerWorkflow.recordFailure({
-            requestId,
-            stage: "indexing",
-            error,
-          }),
-        );
+        yield* contentProcessingTriggerWorkflow.recordFailure({
+          requestId,
+          stage: "indexing",
+          error,
+        });
       }
       yield* attempt(() => getErrorMessage(error)).pipe(
         Effect.flatMap((failureMessage) =>

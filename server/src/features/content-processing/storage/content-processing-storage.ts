@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import type {
   ContentProcessingRequestUpdate,
   ContentProcessingLockedUpdate,
@@ -259,21 +260,43 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     return data;
   }
 
-  async loadStageAttempts(
+  loadStageAttempts(
     requestId: string,
     column: ContentProcessingStageAttemptsColumn,
-  ): Promise<number> {
-    const { data, error } = await this.deps.db
-      .from("content_processing_requests")
-      .select(column)
-      .eq("id", requestId)
-      .maybeSingle();
+  ): Effect.Effect<number | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* attempt((signal) =>
+        this.deps.db
+          .from("content_processing_requests")
+          .select(column)
+          .eq("id", requestId)
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
+      if (error) return yield* Effect.fail(error);
+      return data && (data as Record<typeof column, number>)[column];
+    });
+  }
 
-    if (error) {
-      throw error;
-    }
-
-    return Number((data as Record<string, unknown> | null)?.[column]) || 0;
+  updateRequestIfAttemptsUnchanged(params: {
+    requestId: string;
+    column: ContentProcessingStageAttemptsColumn;
+    attempts: number;
+    patch: ContentProcessingRequestUpdate;
+  }): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* attemptWrite(() =>
+        this.deps.db
+          .from("content_processing_requests")
+          .update(params.patch)
+          .eq("id", params.requestId)
+          .eq(params.column, params.attempts)
+          .select("id")
+          .maybeSingle(),
+      );
+      if (error) return yield* Effect.fail(error);
+      return Boolean(data);
+    });
   }
 
   async loadWaitStatus(
