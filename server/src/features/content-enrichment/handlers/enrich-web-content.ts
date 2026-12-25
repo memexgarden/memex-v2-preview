@@ -217,8 +217,8 @@ function generateWebSummary(params: {
   processingRequestId?: string;
 }): Effect.Effect<string | undefined, unknown> {
   return Effect.gen(function* () {
-    const sourceText = yield* attempt(() =>
-      getPageSummaryText(params.metadata as Record<string, unknown>),
+    const sourceText = yield* getPageSummaryText(
+      params.metadata as Record<string, unknown>,
     );
     if (!sourceText) {
       return undefined;

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import { extractHtmlText } from "../../core/utils/extract-html-text";
 
 export function asText(value: unknown): string | undefined {
@@ -39,19 +41,21 @@ const PAGE_SUMMARY_SOURCE_LIMIT = 200_000;
  * A page can have a body without text, for example an app that needs a script.
  * Its title and description are then all that a summary can use.
  */
-export async function getPageSummaryText(
+export function getPageSummaryText(
   metadata: Record<string, unknown>,
-): Promise<string | undefined> {
-  const metadataText = getMetadataSummaryText(metadata);
-  const html = asText(metadata.html);
-  const bodyText =
-    html && !asText(metadata.full_text)
-      ? await extractHtmlText(html)
-      : undefined;
-  return asText(
-    [metadataText, bodyText]
-      .filter(Boolean)
-      .join("\n\n")
-      .slice(0, PAGE_SUMMARY_SOURCE_LIMIT),
-  );
+): Effect.Effect<string | undefined, unknown> {
+  return Effect.gen(function* () {
+    const metadataText = getMetadataSummaryText(metadata);
+    const html = asText(metadata.html);
+    const bodyText =
+      html && !asText(metadata.full_text)
+        ? yield* attempt(() => extractHtmlText(html))
+        : undefined;
+    return asText(
+      [metadataText, bodyText]
+        .filter(Boolean)
+        .join("\n\n")
+        .slice(0, PAGE_SUMMARY_SOURCE_LIMIT),
+    );
+  });
 }

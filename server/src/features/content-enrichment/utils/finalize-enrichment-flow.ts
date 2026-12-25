@@ -221,7 +221,7 @@ function indexEnrichedContent(
   return Effect.gen(function* () {
     if (flow.deferIndexing) return;
     if (flow.waitForIndexing) {
-      yield* attempt(() => invokeIndexContentFunction(target));
+      yield* invokeIndexContentFunction(target);
       return;
     }
     const indexing = scheduleIndexContentInvocation(target);

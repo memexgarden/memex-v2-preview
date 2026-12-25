@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import {
   invokeIndexContentAndEnsureSuccess,
   triggerAutoTagContentBestEffort,
@@ -84,13 +86,13 @@ export function scheduleAutoTagContentInvocation(params: {
   void invocationPromise;
 }
 
-export async function invokeIndexContentFunction(params: {
+export function invokeIndexContentFunction(params: {
   deps: FunctionHandlerDeps;
   entityId: string;
   contentType: EnrichableContentType;
   processingRequestId?: string;
   hasSummaryInEnrichment?: boolean;
-}): Promise<void> {
+}): Effect.Effect<void, unknown> {
   const payload = {
     entity_id: params.entityId,
     type: params.contentType,
@@ -100,7 +102,9 @@ export async function invokeIndexContentFunction(params: {
     summary_in_enrichment: params.hasSummaryInEnrichment,
   };
 
-  await invokeIndexContentAndEnsureSuccess(params.deps, payload);
+  return attempt(() =>
+    invokeIndexContentAndEnsureSuccess(params.deps, payload),
+  ).pipe(Effect.asVoid);
 }
 
 export function scheduleEnrichmentPromise(params: {
