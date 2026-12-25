@@ -7,6 +7,7 @@ import videoFixture from "@/features/testing/fixtures/content-types/youtube-vide
 import webPageFixture from "@/features/testing/fixtures/content-types/web.json";
 import { NamedEntityAssociationsPanelLogic } from "@/features/notes-list/ui/named-entity-associations-panel-logic";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import type { SearchResultEntity } from "../../types";
 import { setupSearchApp, startWithResults } from "./test-search-app";
 import { fixtureResults, ids } from "./test-search-logic";
 
@@ -149,6 +150,57 @@ it("reports a delete that fails after the search closes one time", async () => {
   expect(shownErrors).toHaveLength(1);
 }, 30_000);
 
+it("shows why another person's note could not be saved to the library", async () => {
+  const { logic, cloud, shownErrors } = await startWithResults();
+  const saves = holdCloudCalls(cloud, "save-user-library-entry");
+
+  const finished = logic.saveAnnotationToLibrary(ids[0]);
+  const { reply } = await saves.next();
+  reply.reject(failure());
+
+  await expect(finished).resolves.toBeUndefined();
+  expect(shownErrors).toEqual([
+    {
+      type: "showError",
+      errorCategory: "red",
+      message: "Could not save content: Server unavailable",
+    },
+  ]);
+}, 30_000);
+
+it("adds an unsaved note of another person to the library", async () => {
+  const { logic, cloud, firstUser, secondUser, sql, shownErrors } =
+    await startWithResults();
+  const { note } = await seedOwnNote({ sql, firstUser: secondUser });
+  // The server function writes with the rights of the server.
+  cloud.setMockResponse(
+    "save-user-library-entry",
+    async (input: { contentEntityId: string }) => {
+      const { rows } = await sql.query<{ libraryId: string }>(
+        `insert into public.user_content_entities (user_id, content_id)
+         values ($1, $2) returning id as "libraryId"`,
+        [firstUser.id, input.contentEntityId],
+      );
+      return rows[0];
+    },
+  );
+
+  const saved = await logic.saveUnsavedResult({
+    ...fixtureResults[0],
+    id: note,
+    type: "annotation",
+    user_id: secondUser.id,
+    unsaved: true,
+  } as SearchResultEntity);
+
+  expect(saved).toMatchObject({
+    id: note,
+    user_id: secondUser.id,
+    unsaved: false,
+  });
+  expect(shownErrors).toEqual([]);
+}, 30_000);
+
 it("does not give a result saved to the library to the next account", async () => {
   const app = await startWithResults();
   const { logic, globalLogic, sql, storage, firstUser } = app;
@@ -206,6 +258,29 @@ it("reports a selection and a column limit that could not be saved", async () =>
   app.logic.setGridMaxColumnCount(2);
   await expect.poll(reports).toEqual(["search:save-grid-column-count-failed"]);
 }, 30_000);
+
+it.each(["the results", "the search field"])(
+  "Enter in %s selects the summary of a result in the summary mode",
+  async (place) => {
+    const onSelect = vi.fn();
+    const { logic } = await startWithResults({ onSelect });
+    const press = (key: string) => ({
+      key,
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    });
+    logic.setSelectedReferenceMode("summary");
+    logic.handleKeyboardEvent(press("ArrowDown"));
+
+    await (place === "the results"
+      ? logic.handleKeyboardEvent(press("Enter"))
+      : logic.submitDraftQuery());
+
+    await expect.poll(() => onSelect.mock.calls.length).toBe(1);
+    expect(logic.state.selectSummaryState).toBe("success");
+  },
+  30_000,
+);
 
 /** Sends feedback from the entity panel and holds the write. */
 async function startFeedback() {

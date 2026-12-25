@@ -32,11 +32,6 @@ export function createSearchDashboardPersistence(
         errorClass: "yellow",
       },
     });
-    ctx.deps.globalLogic.events.emitDetached({
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not save your search preferences.",
-    });
   };
 
   /** Rule W: the save and the report of its failure finish also after the page closes. */
@@ -86,11 +81,6 @@ export function createSearchDashboardPersistence(
         context: "search-results:preload-result-cards",
         errorClass: "yellow",
       },
-    });
-    ctx.getInputs().events.emitDetached({
-      type: "showError",
-      errorCategory: "yellow",
-      message: "Could not load the search result cards.",
     });
   };
 

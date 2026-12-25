@@ -18,8 +18,6 @@ export interface SearchViewSettingsContext extends Pick<
   "deps" | "events" | "getInputs" | "getState" | "setState"
 > {
   readonly clearSummarySelection: () => void;
-  readonly handleSelectSummary: (entity: SearchResultEntity) => Promise<void>;
-  readonly handleSelect: (entity: SearchResultEntity) => void;
   readonly applySearchFilterUpdates: (
     updates: SearchFilterCommitStateUpdates,
     options?: {
@@ -54,16 +52,6 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
           ? "original-content"
           : "chunks",
     });
-  };
-
-  const selectResultEntity = async (entity: SearchResultEntity) => {
-    if (ctx.getState().selectedReferenceMode === "summary") {
-      await ctx.handleSelectSummary(entity);
-      return;
-    }
-
-    ctx.clearSummarySelection();
-    ctx.handleSelect(entity);
   };
 
   const setSortBy = async (sortBy?: "date-asc" | "date-desc") => {
@@ -160,7 +148,6 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
   return {
     setSelectedReferenceMode,
     toggleResultPreviewMode,
-    selectResultEntity,
     setSortBy,
     setViewMode,
     setGridMaxColumnCount,

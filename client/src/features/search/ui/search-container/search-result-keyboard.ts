@@ -173,6 +173,17 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     });
   };
 
+  /** Selects a result in the reference mode of the user. */
+  const selectResultEntity = async (
+    entity: SearchResultEntity,
+  ): Promise<void> => {
+    if (ctx.getState().selectedReferenceMode === "summary") {
+      await selectSummary(entity, "inline");
+      return;
+    }
+    handleSelect(entity);
+  };
+
   const handleYoutubeSegmentSelect = (entityId: string, offset: number) => {
     const url = `https://www.youtube.com/watch?v=${entityId}&t=${Math.floor(
       offset,
@@ -237,7 +248,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     if (key === "Enter") {
       const selectedEntity = ctx.nav().getSelectedNavigableResult();
       if (selectedEntity) {
-        handleSelect(selectedEntity);
+        void selectResultEntity(selectedEntity);
         return true;
       }
 
@@ -289,8 +300,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     handleSelect,
     handleSelectSummary: (entity: SearchResultEntity) =>
       selectSummary(entity, "throw"),
-    selectSummaryFromCard: (entity: SearchResultEntity) =>
-      selectSummary(entity, "inline"),
+    selectResultEntity,
     handleYoutubeSegmentSelect,
     handleKeyboardEvent,
     handleComposerInputKeyboardEvent,

@@ -154,20 +154,20 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
       undefined,
     );
 
-  /** The save finishes after a close; the background reports its failure. */
+  /** The save finishes after a close; the background reports its failure, and the app shows it. */
   const saveToLibrary = (
     contentId: string,
-  ): Effect.Effect<ContentEntity, unknown> =>
-    Effect.gen(function* () {
-      const { globalLogic, bgModules } = ctx.deps;
-      const userId = globalLogic.state.user?.id;
+  ): Effect.Effect<ContentEntity | undefined> => {
+    const { globalLogic, bgModules } = ctx.deps;
+    const userId = globalLogic.state.user?.id;
+    return Effect.gen(function* () {
       const savedEntity = yield* Effect.tryPromise({
         try: () =>
           bgModules.pageInteractions.saveContentEntityToUserLibrary({
             contentId,
           }),
         catch: (error) => error,
-      });
+      }).pipe(Effect.map((entity) => ({ ...entity, unsaved: false })));
       if (globalLogic.state.user?.id === userId) {
         globalLogic.addContentEntitiesToCache([savedEntity]);
         ctx.setState({
@@ -177,7 +177,21 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
         });
       }
       return savedEntity;
-    }).pipe(Effect.uninterruptible);
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (globalLogic.state.user?.id !== userId) return undefined;
+          globalLogic.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: `Could not save content: ${normalizeErrorMessage(error, "Unknown error")}`,
+          });
+          return undefined;
+        }),
+      ),
+      Effect.uninterruptible,
+    );
+  };
 
   const saveAnnotationToLibrary = (
     entityId: string,
@@ -200,7 +214,16 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
       return undefined;
     }
 
-    return ctx.deps.globalLogic.saveUnsavedContentEntity(entity);
+    const { globalLogic } = ctx.deps;
+    // Only its owner can write a note. Others add it to their library.
+    if (
+      entity.type === "annotation" &&
+      entity.user_id != null &&
+      entity.user_id !== globalLogic.state.user?.id
+    ) {
+      return saveAnnotationToLibrary(entity.id);
+    }
+    return globalLogic.saveUnsavedContentEntity(entity);
   };
 
   const removeTag = (entityId: string, tagId: string): Promise<void> => {
