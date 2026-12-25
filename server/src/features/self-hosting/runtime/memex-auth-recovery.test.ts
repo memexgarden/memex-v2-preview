@@ -307,6 +307,26 @@ function stopProviderAnswers() {
   return asked;
 }
 
+it("refuses a malformed session token", async () => {
+  const { url } = await startMemexAuth(databaseUrl);
+  const { access_token: token } = await signUpGuest(url);
+  const [header, payload, signature] = token.split(".");
+  const noJson = Buffer.from("no JSON").toString("base64url");
+  const readUser = (accessToken: string) =>
+    fetch(`${url}/user`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+
+  expect((await readUser(token)).status).toBe(200);
+  for (const malformed of [
+    `${header}.${payload}.AAAA`,
+    `${noJson}.${payload}.${signature}`,
+    `${header}.${noJson}.${signature}`,
+  ]) {
+    expect((await readUser(malformed)).status).toBe(401);
+  }
+});
+
 it("refuses a Google ID token when Google does not send its certificates", async () => {
   const { url } = await startMemexAuth(databaseUrl);
   const asked = stopProviderAnswers();

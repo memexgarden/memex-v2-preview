@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { InstanceAuthError } from "../../auth/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
   InMemoryMcpOAuthStorage,
@@ -45,7 +46,10 @@ function createAuth() {
                 user: { id: USER_ID, email: "user@example.com" },
                 error: null,
               }
-            : { user: null, error: new Error("Invalid session") },
+            : {
+                user: null,
+                error: new InstanceAuthError("Session expired", 401),
+              },
         verifyAccessTokenClaims: async (token: string) =>
           token === SESSION_JWT
             ? {
@@ -79,7 +83,8 @@ function createAuth() {
       ...params,
     });
   };
-  return { deps, logError, resolve, storage, user };
+  const { authAdmin } = deps.services;
+  return { authAdmin, logError, resolve, storage, user };
 }
 
 const mcpContext = () => buildMcpAuthContext(new Request(`${ORIGIN}/api/mcp`));
@@ -312,24 +317,66 @@ describe("request authentication", () => {
     ).toEqual(refused);
   });
 
-  it("logs a failed lookup and refuses the request", async () => {
+  it("logs a failed lookup and reports an outage, not a refusal", async () => {
     const { logError, resolve, storage, user } = createAuth();
     const error = new Error("Database unavailable");
+    const outage = { httpStatus: 503, cause: error };
     await addAccessToken(storage);
     vi.spyOn(storage, "getClientByClientId").mockRejectedValueOnce(error);
-    expect(await resolve(bearer("access-token"))).toEqual(refused);
+    await expect(resolve(bearer("access-token"))).rejects.toMatchObject(outage);
     vi.spyOn(storage, "getAccessTokenByHash").mockRejectedValue(error);
+    await expect(resolve(bearer("access-token"))).rejects.toMatchObject(outage);
     vi.spyOn(storage, "getRuntimeMcpTokenByHash").mockRejectedValue(error);
-    expect(await resolve(bearer(RUNTIME_TOKEN))).toEqual(refused);
+    await expect(resolve(bearer(RUNTIME_TOKEN))).rejects.toMatchObject(outage);
     vi.spyOn(user, "findUserIdByApiKey").mockRejectedValue(error);
-    expect(await resolve({ "x-api-key": API_KEY })).toEqual(refused);
+    await expect(resolve({ "x-api-key": API_KEY })).rejects.toMatchObject(
+      outage,
+    );
 
     expect(logError.mock.calls).toEqual([
       ["OAuth client lookup failed", { error }],
-      ["Runtime MCP token lookup failed", { error }],
       ["OAuth token lookup failed", { error }],
+      ["Runtime MCP token lookup failed", { error }],
       ["API key authentication failed", { error }],
     ]);
+  });
+
+  it("reports an outage when the session check does not finish", async () => {
+    const { authAdmin, logError, resolve } = createAuth();
+    const error = new Error("Connection reset");
+    const account = { requireServerVerifiedAuth: true };
+    vi.spyOn(authAdmin, "verifyAccessTokenClaims").mockRejectedValue(error);
+    await expect(resolve(bearer(SESSION_JWT))).rejects.toMatchObject({
+      httpStatus: 503,
+      cause: error,
+    });
+
+    const answers = vi.spyOn(authAdmin, "getUserForAccessToken");
+    for (const status of [undefined, 408, 429, 500, 503]) {
+      const failure = new InstanceAuthError("No answer", status);
+      answers.mockResolvedValueOnce({ user: null, error: failure });
+      await expect(resolve(bearer(SESSION_JWT), account)).rejects.toMatchObject(
+        { httpStatus: 503, cause: failure },
+      );
+    }
+    expect(logError).toHaveBeenCalledTimes(6);
+
+    answers.mockResolvedValueOnce({
+      user: null,
+      error: new InstanceAuthError("Session expired", 401),
+    });
+    expect(await resolve(bearer(SESSION_JWT), account)).toEqual(refused);
+  });
+
+  it("refuses a user ID that the database cannot read", async () => {
+    const { logError, resolve, user } = createAuth();
+    vi.spyOn(user, "getUserSettingsForSettingsRoute").mockRejectedValue(
+      new Error('invalid input syntax for type uuid: "someone"'),
+    );
+    expect(
+      await resolve({ "x-api-key": API_KEY, "x-user-id": "someone" }),
+    ).toEqual(refused);
+    expect(logError).not.toHaveBeenCalled();
   });
 
   it("answers a refusal with the matching status and RFC 6750 challenge", async () => {

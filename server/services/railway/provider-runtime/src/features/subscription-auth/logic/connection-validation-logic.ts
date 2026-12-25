@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AiRuntimeConnection, AiRuntimeProvider } from "../../core/types";
 import type {
@@ -19,7 +20,7 @@ interface ConnectionValidationLogicDeps {
   validateApiKey: (
     provider: AiRuntimeProvider,
     credential: string,
-  ) => Promise<string>;
+  ) => Effect.Effect<string, unknown>;
   /** Runs when a connection that was not connected becomes connected. */
   onConnected: (connection: AiRuntimeConnection) => void;
 }
@@ -89,7 +90,9 @@ export class ConnectionValidationLogic extends Logic<
 
     try {
       if (authMode === "api_key")
-        await this.deps.validateApiKey(provider, stored.credential);
+        await runRuntimeEffect(
+          this.deps.validateApiKey(provider, stored.credential),
+        );
       else
         await this.deps.subscriptions.validate({
           provider,
