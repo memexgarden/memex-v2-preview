@@ -2,6 +2,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/types";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 
 const STATUS_READ = "get_content_processing_wait_status";
@@ -25,17 +26,33 @@ async function setup() {
     created_at: 1,
     updated_at: 1,
   } as unknown as ContentEntity;
-  app.cloud.setMockResponse("save-content-entity", async () => ({
-    entity: post,
-    entities: [post],
-    isNew: true,
-    jobId,
-  }));
-  app.cloud.setMockResponse("get-agent-reference-context", async () => ({
-    sources: [],
-    annotations: [],
-    contentEntities: [post],
-  }));
+  await app.sql.query(
+    "delete from public.content_entities where external_id = $1",
+    [post.external_id],
+  );
+  const server = serveContentSaves(app);
+  const { callFunction } = app.cloud;
+  // The answer of the save names the job that transcribes the video.
+  app.cloud.callFunction = (async (
+    name: never,
+    input: never,
+    options?: never,
+  ) => {
+    const answer = await callFunction.call(app.cloud, name, input, options);
+    return String(name) === "save-content-entity"
+      ? { ...(answer as object), jobId }
+      : answer;
+  }) as typeof callFunction;
+  app.cloud.setMockResponse(
+    "get-agent-reference-context",
+    async ({ contentIds }: { contentIds: string[] }) => ({
+      sources: [],
+      annotations: [],
+      contentEntities: (await server.saved(userId))
+        .filter(({ id }) => contentIds.includes(id))
+        .map(({ metadata }) => metadata),
+    }),
+  );
   const subscriptions = new Map<string, { onChange: () => void }>();
   app.services.contentProcessingRealtime = {
     subscribe: ({ subscriptionId, onReady, onChange }) => {
@@ -51,6 +68,7 @@ async function setup() {
     app.paths.filter((path) => path === STATUS_READ).length;
   return {
     ...app,
+    savedIds: async () => (await server.saved(userId)).map(({ id }) => id),
     jobId,
     post,
     statusReads,
@@ -79,9 +97,11 @@ it("prepares a post after its video is transcribed", async () => {
 
   expect(await prepared).toMatchObject({
     contentEntityIds: [app.post.id],
+    contentEntities: [{ id: app.post.id, url: app.post.url }],
     contentProcessingRequestIds: [app.jobId],
     hydratedReferenceIdMap: { post: app.post.id },
   });
+  expect(await app.savedIds()).toEqual([app.post.id]);
   expect(app.subscriptions.size).toBe(0);
 });
 

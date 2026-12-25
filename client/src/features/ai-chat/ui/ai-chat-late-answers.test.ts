@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { MemexEditorRef } from "@/features/editor/types";
+import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
 import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { setupChatAccounts } from "./test-fixtures/ai-chat-accounts-app";
 
@@ -39,13 +40,10 @@ describe("AIChatLogic late answers", { timeout: 30_000 }, () => {
   });
 
   it("keeps the note of the open thread when a note of an earlier thread fails", async () => {
-    const { globalLogic, logic, nextThreadId, reply } = await setup();
-    const saves: PromiseWithResolvers<undefined>[] = [];
-    vi.spyOn(globalLogic, "saveNoteToPage").mockImplementation(() => {
-      const save = Promise.withResolvers<undefined>();
-      saves.push(save);
-      return save.promise;
-    });
+    const app = await setup();
+    const { capturedErrors, logic, nextThreadId, reply } = app;
+    const server = serveContentSaves(app);
+    const save = server.holdRequest("save-content-entity");
     const unhandled: unknown[] = [];
     const record = (error: unknown) => unhandled.push(error);
     process.on("unhandledRejection", record);
@@ -54,11 +52,30 @@ describe("AIChatLogic late answers", { timeout: 30_000 }, () => {
     });
 
     logic.openOrCreateResponseNote(reply.id, false);
+    await save.reached;
     await logic.loadThread(nextThreadId);
     logic.openOrCreateResponseNote(reply.id, false);
     const note = logic.state.responseNotesByMessageId[reply.id];
-    saves[0].reject(new Error("Notes are offline"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Neither the server nor the full browser storage takes the first note.
+    vi.spyOn(app.webExtAPIs.storage.local, "set").mockRejectedValue(
+      new Error("The browser storage is full"),
+    );
+    save.fail(new Error("The server is offline"));
+    await vi.waitFor(() =>
+      expect(capturedErrors).toContainEqual(
+        expect.objectContaining({
+          options: expect.objectContaining({
+            context: "global-ui-state:note-save",
+          }),
+        }),
+      ),
+    );
+    await vi.waitFor(async () =>
+      expect(
+        (await server.saved(app.first.user.id)).map(({ id }) => id),
+      ).toContain(note?.noteId),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(note?.targetContentId).toBe(nextThreadId);
     expect(logic.state.responseNotesByMessageId).toEqual({ [reply.id]: note });

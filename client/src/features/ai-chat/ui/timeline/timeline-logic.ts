@@ -6,6 +6,7 @@ import type {
 } from "@legendapp/list/react";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { JSONContent } from "@tiptap/react";
@@ -392,24 +393,38 @@ export class TimelineLogic extends Logic<TimelineDependencies, TimelineState> {
   };
 
   clearQuote = (): void => this.setState({ quote: null });
-  async citeSelection(): Promise<void> {
-    const quote = this.state.quote;
-    if (!quote || this.state.quotePending) return;
-    const signal = this.signal;
-    this.setState({ quotePending: true, error: null });
-    try {
-      await this.currentInputs.onQuote(quote.messageId, quote.text);
-      if (signal.aborted) return;
-      if (this.state.quote === quote) this.setState({ quote: null });
-    } catch (error) {
-      this.captureFailure({
-        error,
-        context: "Quote assistant message",
-        signal,
-      });
-    } finally {
-      if (!signal.aborted) this.setState({ quotePending: false });
-    }
+  citeSelection(): Promise<void> {
+    return runBoundaryEffect(this.citeSelectionEffect(this.signal));
+  }
+
+  private citeSelectionEffect(signal: AbortSignal): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const { quote, quotePending } = this.state;
+      if (!quote || quotePending) return Effect.void;
+      this.setState({ quotePending: true, error: null });
+      return Effect.tryPromise({
+        try: () => this.currentInputs.onQuote(quote.messageId, quote.text),
+        catch: (error) => error,
+      }).pipe(
+        Effect.match({
+          onSuccess: () => {
+            if (signal.aborted) return;
+            if (this.state.quote === quote) this.setState({ quote: null });
+          },
+          onFailure: (error) =>
+            this.captureFailure({
+              error,
+              context: "Quote assistant message",
+              signal,
+            }),
+        }),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!signal.aborted) this.setState({ quotePending: false });
+          }),
+        ),
+      );
+    });
   }
 
   private captureFailure({
