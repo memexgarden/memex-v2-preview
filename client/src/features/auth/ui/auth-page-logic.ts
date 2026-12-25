@@ -6,6 +6,7 @@ import type {
   AuthUser,
   OAuthProviderId,
 } from "@app/common/features/auth/services/types";
+import { readTokenUserId } from "./email-form-operations";
 import {
   type AuthPageRuntimeConfig,
   getAuthPageRuntimeConfig,
@@ -39,7 +40,6 @@ import {
   handleMobileOAuthResult,
   requestMobileOAuth,
 } from "./mobile-oauth-operations";
-import { accessTokenUserId } from "@/features/auth/utils/access-token-claims";
 import { toError } from "@/features/auth/utils/to-error";
 import type {
   AuthPageLogicDependencies,
@@ -268,11 +268,7 @@ export class AuthPageLogic extends Logic<
       getSubscriptionLoginUrl: (providerId) =>
         this.getSubscriptionLoginUrl(providerId, runtimeConfig),
       getCurrentUser: () => this.deps.bgModules.auth.getCurrentAuthUser(),
-      // `getCurrentAuthUser` gives null after a failed first session read.
-      readSessionUserId: async () => {
-        const session = await this.deps.bgModules.auth.refreshIdToken();
-        return accessTokenUserId(session.accessToken);
-      },
+      readSessionUserId: () => readTokenUserId(this.deps.bgModules.auth),
     };
   }
   /** Rule W: a submitted sign-in and its failure report finish also when the page closes. */

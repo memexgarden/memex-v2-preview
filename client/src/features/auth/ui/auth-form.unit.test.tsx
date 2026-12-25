@@ -38,7 +38,7 @@ async function renderPage(overrides: Partial<AuthPageProps> = {}) {
     }),
     sendPasswordResetEmail: vi.fn(async () => {}),
     updatePassword: vi.fn(async () => {}),
-    readSessionUserId: async () => "account",
+    readSessionUserId: () => Effect.succeed("account"),
     fetchSignInMethodsForEmail: async () => [],
     signInWithOAuth: vi.fn(async () => undefined),
   };

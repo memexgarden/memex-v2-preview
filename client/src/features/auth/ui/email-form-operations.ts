@@ -1,5 +1,6 @@
 import { Effect, type Exit } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
+import { accessTokenUserId } from "@/features/auth/utils/access-token-claims";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import type {
   AuthPageLogicDependencies,
@@ -60,13 +61,23 @@ export function requestPasswordReset({
   );
 }
 
+/** `getCurrentAuthUser` gives null after a failed first session read. */
+export function readTokenUserId(auth: {
+  refreshIdToken(): Promise<{ accessToken: string }>;
+}): Effect.Effect<string | undefined, unknown> {
+  return call(async () => {
+    const session = await auth.refreshIdToken();
+    return accessTokenUserId(session.accessToken);
+  });
+}
+
 /** The account that was signed in when the form opened, or why it is unknown. */
 export type FormUserId = Exit.Exit<string | undefined, unknown>;
 
 export function readFormUserId(
   authService: Pick<AuthService, "readSessionUserId">,
 ): Effect.Effect<FormUserId> {
-  return Effect.exit(call(() => authService.readSessionUserId()));
+  return Effect.exit(authService.readSessionUserId());
 }
 
 export function saveNewPassword({

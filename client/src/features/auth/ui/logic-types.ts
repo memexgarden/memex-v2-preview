@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type {
   OAuthProviderId,
@@ -99,7 +100,7 @@ export interface AuthPageLogicDependencies {
     ): Promise<AuthSuccessPayload | void>;
     getCurrentUser?(): Promise<AuthUser | null>;
     /** Fails when nobody is signed in, or with the failure of the session read. */
-    readSessionUserId(): Promise<string | undefined>;
+    readSessionUserId(): Effect.Effect<string | undefined, unknown>;
     /** Authorize URL for a ChatGPT, Claude or Grok login, run in a frame; null when another flow handles it. */
     getSubscriptionLoginUrl?(
       providerId: OAuthProviderId,

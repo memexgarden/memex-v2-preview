@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthPageLogicDependencies } from "./logic-types";
@@ -18,7 +19,8 @@ afterEach(() => {
 
 /** The form for a new password, opened with the given account signed in. */
 async function openRecoveryForm(
-  readSessionUserId: () => Promise<string | undefined> = async () => "account",
+  readSessionUserId: AuthPageLogicDependencies["authService"]["readSessionUserId"] = () =>
+    Effect.succeed("account"),
 ) {
   window.history.replaceState(null, "", "/?mode=recovery");
   const form = createAuthFormLogic();
@@ -299,12 +301,12 @@ describe("auth form email sign-in", () => {
   });
 
   it("sets no password when nobody was signed in as the form opened", async () => {
-    const form = await openRecoveryForm(async () => {
-      throw new Error("No user logged in");
-    });
+    const form = await openRecoveryForm(() =>
+      Effect.fail(new Error("No user logged in")),
+    );
     // Another account signs in later, in another tab.
     Object.assign(form.authService, {
-      readSessionUserId: async () => "next",
+      readSessionUserId: () => Effect.succeed("next"),
     });
     fillIn(form);
 
@@ -317,9 +319,7 @@ describe("auth form email sign-in", () => {
 
   it("shows and reports why the account of the form is unknown", async () => {
     const error = new Error("Auth session lookup timed out");
-    const form = await openRecoveryForm(async () => {
-      throw error;
-    });
+    const form = await openRecoveryForm(() => Effect.fail(error));
     fillIn(form);
 
     await form.logic.updatePassword();
