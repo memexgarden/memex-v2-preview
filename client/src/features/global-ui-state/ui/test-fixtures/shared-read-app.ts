@@ -306,10 +306,10 @@ async function setupSharedBackground(options?: {
   cloud.setMockResponse("get-current-user-settings", async () => ({
     settings: await storage.user.getCurrentUserSettings(session.user.id),
   }));
-  const answerOnServer = (name: string) => {
+  const createServerFunctions = () => {
     if (!server) throw new Error("The test file does not call runOnTestServer");
     const { origin } = server;
-    const serverFunctions = new CloudFunctionsService({
+    return new CloudFunctionsService({
       ...deps,
       getServices: () => services,
       getFunctionsUrl: () => origin,
@@ -318,6 +318,9 @@ async function setupSharedBackground(options?: {
         refreshSession: async () => session as never,
       }),
     } as never);
+  };
+  const answerOnServer = (name: string) => {
+    const serverFunctions = createServerFunctions();
     cloud.setMockResponse(name, ((
       input: never,
       callOptions?: { accessToken?: string; signal?: AbortSignal },
@@ -344,7 +347,7 @@ async function setupSharedBackground(options?: {
     ])
       answerOnServer(name);
     cloud.setMockResponse("stream-search", (input: Record<string, unknown>) =>
-      serverFunctions.streamJsonCall("stream-search", input),
+      createServerFunctions().streamJsonCall("stream-search", input),
     );
   }
   const modules = setupCoreBackgroundModules({
