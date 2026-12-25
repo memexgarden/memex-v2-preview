@@ -65,6 +65,12 @@ describe("where a saved web page opens", () => {
     expect(linkPath(webPage)).toMatch(/\/read\/page-1$/);
   });
 
+  it("opens in the reader from the notes sidebar, which gives no view type", () => {
+    expect(linkPath(highlight, { dashboardViewType: undefined })).toMatch(
+      /\/read\/note-1$/,
+    );
+  });
+
   it("opens in the reader in a narrow window and from a note on the page", () => {
     expect(linkPath(webPage, { dashboardViewType: "mobileTablet" })).toMatch(
       /\/read\/page-1$/,
@@ -115,7 +121,7 @@ describe("where a saved web page opens", () => {
   );
 
   it("opens the site from a shared page and outside the dashboard", () => {
-    expect(linkPath(webPage, { dashboardViewType: undefined })).toBe(SITE_URL);
+    expect(linkPath(webPage, { isSharedPage: true })).toBe(SITE_URL);
     expect(linkPath(webPage, { displayContext: undefined })).toBe(SITE_URL);
   });
 

@@ -160,7 +160,7 @@ export class ReferencePopoutPlugin extends LogicPlugin<
     openSearchResult: OpenSearchResult;
     surface: Pick<
       OpenSearchResultContext,
-      "displayContext" | "dashboardViewType"
+      "displayContext" | "dashboardViewType" | "isSharedPage"
     >;
   }): void => {
     params.event?.stopPropagation();

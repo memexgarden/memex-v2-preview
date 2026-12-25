@@ -83,8 +83,8 @@ const getViewerUrl = (
 
 /**
  * Only the extension shows notes and highlights on the page itself, so a
- * computer without it opens saved web pages in the reader. Shared pages set no
- * dashboard view type and keep opening the site.
+ * computer without it opens saved web pages in the reader. Shared pages keep
+ * opening the site.
  */
 const shouldOpenWebPageInReader = (
   sourceEntity: ContentEntity,
@@ -92,7 +92,7 @@ const shouldOpenWebPageInReader = (
 ): boolean =>
   (sourceEntity.type === "web" || sourceEntity.type === "substack") &&
   sourceEntity.unsaved !== true &&
-  context.dashboardViewType != null &&
+  context.isSharedPage !== true &&
   !isNativeAppShell() &&
   getBrowserPlatform() === "desktop";
 
