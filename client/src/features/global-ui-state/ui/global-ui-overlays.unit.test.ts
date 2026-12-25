@@ -73,6 +73,33 @@ describe("global UI overlays", () => {
     expect(globalLogic.shouldHandleEscape()).toBe(true);
   });
 
+  it.each([
+    { change: "another account signs in", next: { id: "second" } },
+    { change: "the account signs out", next: null },
+  ])("closes a dialog when $change", async ({ next }) => {
+    const { globalLogic } = await setupGlobalUILogicTest();
+    globalLogic.acceptAuthenticatedUser({ id: "first" } as never);
+    globalLogic.showCurrentWindowTabImportOverlay();
+
+    // The profile of the same account loads again.
+    globalLogic.acceptAuthenticatedUser({ id: "first" } as never);
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).not.toBeNull();
+
+    globalLogic.acceptAuthenticatedUser(next as never);
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBeNull();
+  });
+
+  it("keeps the video player open when the account changes", async () => {
+    const { globalLogic } = await setupGlobalUILogicTest();
+    globalLogic.acceptAuthenticatedUser({ id: "first" } as never);
+    await globalLogic.openVideoMiniPlayer("dQw4w9WgXcQ");
+    const player = globalLogic.fullScreenOverlayStore.getSnapshot();
+    expect(player?.type).toBe("video-mini-player");
+
+    globalLogic.acceptAuthenticatedUser({ id: "second" } as never);
+    expect(globalLogic.fullScreenOverlayStore.getSnapshot()).toBe(player);
+  });
+
   it("clears the full-screen overlay on cleanup", async () => {
     const { globalLogic } = await setupGlobalUILogicTest();
 

@@ -137,7 +137,9 @@ export const SearchResultsPaneSlot = ({
       errorMessage={state.errorMessage}
       searchQualityWarning={state.searchQualityWarning}
       searchPaginationWarning={state.searchPaginationWarning}
-      onSetUpAiSearch={aiSearchSetup.open}
+      onSetUpAiSearch={
+        props.hasAuthSession === true ? aiSearchSetup.open : undefined
+      }
       query={resultsQuery}
       filteredResultsCount={state.filteredResults.length}
       canLoadMore={state.canLoadMore}

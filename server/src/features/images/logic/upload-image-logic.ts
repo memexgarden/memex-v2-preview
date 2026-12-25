@@ -205,7 +205,9 @@ export class UploadImageLogic extends Logic<
     ) => ReturnType<
       FunctionHandlerDeps["sharingRuntimeWorkflow"]["saveContentEntity"]
     >;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
   }): Effect.Effect<UploadImageOutput, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { input, userId } = params;
@@ -355,10 +357,7 @@ export class UploadImageLogic extends Logic<
             mime_type: contentType,
           },
         });
-        yield* Effect.tryPromise({
-          try: () => params.syncSearchContentUserIds(input.id),
-          catch: (error) => error,
-        }).pipe(
+        yield* params.syncSearchContentUserIds(input.id).pipe(
           Effect.tapError((error) =>
             Effect.sync(() =>
               services.backendSentry.captureException(error, {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://www.facebook.com/reel/123"}
 import { afterEach, expect, it, vi } from "vitest";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { FacebookContentScriptLogic } from "./facebook-content-script-logic";
 
 afterEach(() => {
@@ -28,6 +29,7 @@ function setup() {
   const logic = new FacebookContentScriptLogic({
     window,
     document,
+    readSaveAccount: createPageStateAccountReader(() => ({ id: "user-1" })),
     bgModules: {
       settings: { getSettingsForSettingsRoute },
       errorHandling: { events: { emitDetached: vi.fn() } },

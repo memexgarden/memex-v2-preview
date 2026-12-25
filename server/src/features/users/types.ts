@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { DeleteUserAccountLogic } from "./logic/delete-user-account-logic";
 import type { GetUserProfilesByIdsLogic } from "./logic/get-user-profiles-by-ids-logic";
 import type { UnlinkXProfileLogic } from "./logic/unlink-x-profile-logic";
@@ -13,6 +14,7 @@ export type UsersAccountLogic = Pick<
   | "getUserEffect"
   | "getUserByEmail"
   | "updateUser"
+  | "changeOnboardingPath"
   | "getEntitlement"
   | "getEntitlementResolution"
   | "consumeUsageBalanceAtomically"
@@ -35,8 +37,12 @@ type UserSearchIndexTargets = {
 };
 
 export type UserDeletionSearchIndex = {
-  collectTargets(userId: string): Promise<UserSearchIndexTargets>;
-  syncAfterDeletion(targets: UserSearchIndexTargets): Promise<void>;
+  collectTargets(
+    userId: string,
+  ): Effect.Effect<UserSearchIndexTargets, unknown>;
+  syncAfterDeletion(
+    targets: UserSearchIndexTargets,
+  ): Effect.Effect<void, unknown>;
 };
 
 export type LinkedXIdentityProfile = {

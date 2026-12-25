@@ -18,8 +18,8 @@ export interface RemoteCall<T> extends Promise<T>, AsyncIterable<T> {}
  * default. An explicit undefined clears it. Direct calls still observe the
  * transport's default context. Only reads should use a caller signal.
  *
- * Legacy trailing options accept timeoutMs, tabId or extraRetries, or a real
- * signal after at least one business argument. A lone { signal } is ambiguous.
+ * Legacy trailing options accept timeoutMs, tabId, extraRetries or repeatable, or
+ * a real signal after at least one business argument. A lone { signal } is ambiguous.
  * Use the client form for that case. Ordinary signal fields (including
  * undefined) stay in the data. An AbortSignal in data rejects the call.
  */
@@ -29,6 +29,11 @@ export interface RpcCallOptions {
   tabId?: number;
   /** Retries after non-delivery. Zero sends once. The extension defaults to three. */
   extraRetries?: number;
+  /**
+   * Only for a call that is safe to run twice, such as a read. The extension
+   * then sends it again when its connection breaks before the answer.
+   */
+  repeatable?: boolean;
   /** Local-only cancellation signal; never sent across message boundaries. */
   signal?: AbortSignal;
 }

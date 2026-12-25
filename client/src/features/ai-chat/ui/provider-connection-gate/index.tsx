@@ -115,6 +115,7 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
     deps: {
       services: props.services,
       bgModules: props.bgModules,
+      globalLogic: props.globalLogic,
     },
     inputs: { ...props },
   });

@@ -39,22 +39,17 @@ export function queryDenseGroupsEffect(
 ): Effect.Effect<QdrantDenseSearchGroup[][], unknown> {
   if (!queries.length) return Effect.succeed([]);
   return Effect.gen(function* () {
-    const discovered = yield* Effect.tryPromise({
-      try: (signal) =>
-        qdrant.queryGroupsBatch(
-          queries.map((query) => ({
-            ...query,
-            groupSize: 1,
-            hnswEf: Math.min(
-              query.limit * query.groupSize,
-              Math.max(query.limit, MAX_DENSE_GROUP_HNSW_EF),
-            ),
-            quantizationRescore: false,
-          })),
-          { signal },
+    const discovered = yield* qdrant.queryGroupsBatch(
+      queries.map((query) => ({
+        ...query,
+        groupSize: 1,
+        hnswEf: Math.min(
+          query.limit * query.groupSize,
+          Math.max(query.limit, MAX_DENSE_GROUP_HNSW_EF),
         ),
-      catch: (error) => error,
-    });
+        quantizationRescore: false,
+      })),
+    );
     const chunkSearches = discovered.flatMap((groups, index) => {
       const query = queries[index];
       const extraFilter = stripRedundantDocumentConditions(query.filter);

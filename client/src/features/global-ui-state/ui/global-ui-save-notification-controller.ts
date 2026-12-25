@@ -45,6 +45,7 @@ type SaveNotificationParams = Exclude<
 
 interface FeedSaveRequestContext {
   /** The account that saved the post. Only this account gets its tags. */
+  userId: string | undefined;
   isSameAccount: () => boolean;
   request: FeedSaveNotificationRequest;
   status: "saving" | "success" | "error";
@@ -146,6 +147,7 @@ export class GlobalUISaveNotificationController {
     if (saveRequest && params.type !== "highlightTooltip") {
       if (params.status === "saving") {
         this.feedSaveRequests.set(saveRequest.id, {
+          userId: this.state.user?.id,
           isSameAccount: trackAccount(() => this.state),
           request: saveRequest,
           status: "saving",
@@ -536,11 +538,13 @@ export class GlobalUISaveNotificationController {
             tagId: tag.id,
             name: tag.name,
             startSaveIfMissing: false,
+            expectedUserId: context.userId,
           });
         } else {
           await pageInteractions.removeTagFromContentEntity({
             contentId: entity.id,
             tagId: tag.id,
+            expectedUserId: context.userId,
           });
         }
       },

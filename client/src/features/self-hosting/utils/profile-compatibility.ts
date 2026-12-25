@@ -2,47 +2,24 @@ import { Effect } from "effect";
 import { MEMEX_MIN_SERVER_VERSION } from "@app/common/features/self-hosting/utils/min-server-version";
 import { compareMemexVersions } from "@app/common/features/self-hosting/utils/version";
 import {
-  MEMEX_COMPATIBILITY_STORAGE_KEY,
   memexStoredCompatibilitySchema,
   type MemexStoredCompatibility,
 } from "./profiles";
+import type { BackendProfilesBackgroundLogic } from "../logic/backend-profiles-background-logic";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
-import {
-  readExtensionStorage,
-  withStorageLock,
-  writeExtensionStorage,
-} from "./extension-storage";
 import { loadBackendProfileStore } from "./extension/backend-profile-store";
-
-export type CompatibilityStore = Record<string, MemexStoredCompatibility>;
-
-/** Keeps the answer beside the answers of the other servers. */
-export function storeCompatibility(
-  compatibility: MemexStoredCompatibility,
-): Effect.Effect<void, unknown> {
-  return withStorageLock(
-    MEMEX_COMPATIBILITY_STORAGE_KEY,
-    Effect.gen(function* () {
-      const existing = yield* readExtensionStorage<CompatibilityStore>(
-        MEMEX_COMPATIBILITY_STORAGE_KEY,
-      );
-      yield* writeExtensionStorage(MEMEX_COMPATIBILITY_STORAGE_KEY, {
-        ...existing,
-        [compatibility.profileId]: compatibility,
-      });
-    }),
-  );
-}
 
 /** Asks the server of a profile, by default the active one, and keeps its answer. */
 export function checkProfileCompatibility({
   backendProfileHttp,
+  backendProfiles,
   profileId,
 }: {
   backendProfileHttp: Pick<
     BackendProfileHttpServiceInterface,
     "getCompatibility"
   >;
+  backendProfiles: Pick<BackendProfilesBackgroundLogic, "storeCompatibility">;
   profileId?: string;
 }): Effect.Effect<MemexStoredCompatibility, unknown> {
   return Effect.gen(function* () {
@@ -75,7 +52,7 @@ export function checkProfileCompatibility({
       try: () => readCompatibility(profile.id, extensionVersion, answer),
       catch: (error) => error,
     });
-    yield* storeCompatibility(compatibility);
+    yield* backendProfiles.storeCompatibility(compatibility);
     return compatibility;
   });
 }

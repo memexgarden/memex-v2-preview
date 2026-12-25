@@ -1,6 +1,6 @@
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
 import { PdfIngestionRunnerService } from "./pdf-ingestion-runner-service";
@@ -92,11 +92,18 @@ describe("PdfIngestionRunnerService", () => {
   });
 
   it("ends a request that the worker does not answer", async () => {
-    const { requests, service } = await setUp(() => {}, 100);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const arrived = Promise.withResolvers<void>();
+    const { requests, service } = await setUp(() => arrived.resolve(), 100);
 
-    await expect(service.initializePdfSource(input)).rejects.toThrow(
+    const failure = expect(service.initializePdfSource(input)).rejects.toThrow(
       "PDF ingestion worker did not answer in time",
     );
+    // The limit ends only after the request arrived, on a slow machine also.
+    await arrived.promise;
+    await vi.advanceTimersByTimeAsync(100);
+    await failure;
     expect(requests).toHaveLength(1);
   });
 

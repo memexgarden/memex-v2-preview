@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TwitterBotBackgroundTaskServiceInterface } from "../services/types";
 import { backgroundWorkerServiceAuth } from "../../core/utils/background-worker-service-auth";
+import { attemptSync } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { call, catchFailure } from "../utils/bot-effects";
 import type {
@@ -228,17 +229,14 @@ function resolveV2MentionAuthor(params: {
     return Effect.succeed({ twitterHandle, twitterName });
   }
 
-  return call(async () => {
-    const parsedTweet = deps.parseTweetPayload(
-      await deps.services.twitter.fetchTweet(tweetId),
-      tweetId,
-    );
-
-    return {
+  return deps.services.twitter.fetchTweet(tweetId).pipe(
+    Effect.flatMap((tweet) =>
+      attemptSync(() => deps.parseTweetPayload(tweet, tweetId)),
+    ),
+    Effect.map((parsedTweet) => ({
       twitterHandle: normalizeString(parsedTweet.author_handle),
       twitterName: twitterName ?? normalizeString(parsedTweet.author_name),
-    };
-  }).pipe(
+    })),
     Effect.catch((error) =>
       Effect.sync(() => {
         deps.services.backendSentry.captureException(error, {

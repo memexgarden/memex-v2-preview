@@ -21,4 +21,6 @@ export const MOBILE_SIDEBAR_SHELL_ICON_KEYS = [
   "xLogo",
   // The Reddit save button of the mobile page helper.
   "memexLogoBlack",
+  // The Memex button on X videos and the video overlay.
+  "memexLogoSolid",
 ] as const satisfies readonly IconKeys[];

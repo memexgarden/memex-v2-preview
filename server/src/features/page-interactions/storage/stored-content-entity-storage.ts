@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import type {
   LinkedInContentEntity,
   TweetContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import type {
   ContentEntityRow,
   StoredEntityWithStatus,
@@ -110,4 +112,33 @@ export async function loadStoredQuotedTweet(
     external_id: data.external_id,
     type: "twitter",
   };
+}
+
+export function listOwnedContentRows(
+  db: BackendDatabaseClient,
+  params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  },
+): Effect.Effect<{ id: string; isInLibrary: boolean }[], unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("content_entities")
+      .select("id, user_content_entities(user_id)")
+      .eq("type", params.type)
+      .eq("external_id", params.externalId)
+      .eq("user_id", params.userId)
+      .eq("user_content_entities.user_id", params.userId)
+      .order("created_at")
+      .order("id")
+      .abortSignal(signal),
+  ).pipe(
+    Effect.map((rows) =>
+      rows.map((row) => ({
+        id: row.id,
+        isInLibrary: row.user_content_entities.length > 0,
+      })),
+    ),
+  );
 }

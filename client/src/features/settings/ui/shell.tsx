@@ -125,15 +125,16 @@ export function SettingsShell({
                 isSearching && "max-md:hidden md:invisible",
               )}
             >
-              <Button
-                aria-label="Scroll settings categories left"
-                variant="outline"
-                size="icon-sm"
-                className="invisible absolute top-1/2 left-0 z-10 -translate-y-1/2 group-data-overflow-x-start:visible md:hidden"
-                onClick={() => viewLogic.scrollCategories(-1)}
-              >
-                <ChevronLeftIcon />
-              </Button>
+              <div className="invisible absolute top-1/2 left-0 z-10 -translate-y-1/2 rounded-lg bg-popover group-data-overflow-x-start:visible md:hidden">
+                <Button
+                  aria-label="Scroll settings categories left"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => viewLogic.scrollCategories(-1)}
+                >
+                  <ChevronLeftIcon />
+                </Button>
+              </div>
               <ScrollAreaPrimitive.Viewport
                 ref={categoryViewportRef}
                 data-slot="scroll-area-viewport"
@@ -184,15 +185,16 @@ export function SettingsShell({
                   </div>
                 </ScrollAreaPrimitive.Content>
               </ScrollAreaPrimitive.Viewport>
-              <Button
-                aria-label="Scroll settings categories right"
-                variant="outline"
-                size="icon-sm"
-                className="invisible absolute top-1/2 right-0 z-10 -translate-y-1/2 group-data-overflow-x-end:visible md:hidden"
-                onClick={() => viewLogic.scrollCategories(1)}
-              >
-                <ChevronRightIcon />
-              </Button>
+              <div className="invisible absolute top-1/2 right-0 z-10 -translate-y-1/2 rounded-lg bg-popover group-data-overflow-x-end:visible md:hidden">
+                <Button
+                  aria-label="Scroll settings categories right"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => viewLogic.scrollCategories(1)}
+                >
+                  <ChevronRightIcon />
+                </Button>
+              </div>
               <ScrollBar className="max-md:hidden" />
               <ScrollBar orientation="horizontal" className="max-md:hidden" />
               <ScrollAreaPrimitive.Corner

@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { attempt } from "../utils/attempt";
 import type { InstanceStorageSettings } from "@app/common/features/self-hosting/utils/storage-settings";
 import type { MemexPerformanceStatusResponse } from "@app/common/features/self-hosting/utils/performance";
 import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/types";
@@ -39,21 +41,14 @@ describe("StorageCardLogic Effect cancellation and stale status suppression", ()
   it("cancels the previous instance read on profile change and ignores late results", async () => {
     const readA = Promise.withResolvers<InstanceStorageSettings>();
     let signalA: AbortSignal | undefined;
-    const getStorage = vi.fn(
-      ({
-        publicOrigin,
-        signal,
-      }: {
-        publicOrigin: string;
-        signal: AbortSignal;
-      }) => {
+    const getStorage = ({ publicOrigin }: { publicOrigin: string }) =>
+      attempt((signal) => {
         if (publicOrigin === ORIGIN_A) {
           signalA = signal;
           return readA.promise;
         }
         return Promise.resolve(STORAGE_B);
-      },
-    );
+      });
     const auth = { refreshIdToken: async () => ({ accessToken: "token-1" }) };
     const logic = new StorageCardLogic({
       adminUpdate: { getStorage, saveStorage: vi.fn() },
@@ -96,7 +91,7 @@ describe("PerformanceCardLogic polling teardown", () => {
       lastResult: null,
     } as unknown as MemexPerformanceStatusResponse;
 
-    const getPerformance = vi.fn(async () => pendingResponse);
+    const getPerformance = vi.fn(() => Effect.succeed(pendingResponse));
     const logic = new PerformanceCardLogic({
       bgModules: { errorHandling: { events: { emitDetached: vi.fn() } } },
       adminUpdate: {
@@ -194,7 +189,7 @@ describe("malformed answers of an older server", () => {
     const captureError = vi.fn();
     const logic = new PerformanceCardLogic({
       bgModules: { errorHandling: { events: { emitDetached: captureError } } },
-      adminUpdate: { getPerformance: async () => ({}) },
+      adminUpdate: { getPerformance: () => Effect.succeed({}) },
       initialInputs: {
         auth: { refreshIdToken: async () => ({ accessToken: "token-1" }) },
       },

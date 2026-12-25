@@ -23,6 +23,7 @@ import {
   createRpcClient,
   createRpcServer,
 } from "@/features/web-extension-rpc/utils/web-extension-rpc";
+import type { RpcTransport } from "@/features/web-extension-rpc/types";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
@@ -64,6 +65,8 @@ type GlobalUIHarnessInputs = ConstructorParameters<
 
 type GlobalUIHarnessOptions = {
   modules?: CoreBackgroundModules;
+  /** Carries the calls to the modules, for example as an extension does. */
+  rpcTransport?: RpcTransport;
   remote?: GlobalUIHarnessRemote;
   remoteEvents?: Record<string, EventEmitter<unknown>>;
   initialUser?: UserDoc;
@@ -92,7 +95,7 @@ export async function setupGlobalUILogicTest(options?: GlobalUIHarnessOptions) {
     ...Object.keys(remote),
     ...Object.keys(remoteEvents),
   ]);
-  const rpcTransport = new DirectRpcTransport();
+  const rpcTransport = options?.rpcTransport ?? new DirectRpcTransport();
   const disposeRpcServer = createRpcServer(
     rpcTransport,
     options?.modules ??

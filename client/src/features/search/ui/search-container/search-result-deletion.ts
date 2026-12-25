@@ -214,7 +214,10 @@ export function createSearchResultDeletion(ctx: SearchResultDeletionContext) {
               Effect.result(
                 Effect.tryPromise({
                   try: () =>
-                    ctx.deps.bgModules.pageInteractions.deletePage({ pageId }),
+                    ctx.deps.bgModules.pageInteractions.deletePage({
+                      pageId,
+                      expectedUserId: userId,
+                    }),
                   catch: (error) => error,
                 }),
               ),

@@ -11,6 +11,7 @@ import {
 import { Button } from "@/features/core/ui/coss/button";
 import {
   Dialog,
+  DialogHeader,
   DialogPopup,
   DialogTitle,
   DialogDescription,
@@ -37,8 +38,10 @@ export interface ConfirmationDialogViewProps extends ConfirmationDialogSurfacePr
   pending?: boolean;
   pendingLabel?: ReactNode;
   confirmDisabled?: boolean;
-  /** Extra content below the description, such as a typed confirmation field. */
+  /** Extra content below the description, such as an error. */
   children?: ReactNode;
+  /** The children hold a field: the text lines up with it on the left. */
+  hasField?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -58,6 +61,7 @@ export function ConfirmationDialogView({
   pendingLabel,
   confirmDisabled = false,
   children,
+  hasField = false,
   onConfirm,
   onCancel,
   documentSurface,
@@ -88,13 +92,18 @@ export function ConfirmationDialogView({
   const Description = overlay.modal
     ? AlertDialogDescription
     : DialogDescription;
+  const Header = hasField ? DialogHeader : AlertDialogHeader;
   const content = (
     <>
-      <AlertDialogHeader>
+      <Header>
         <Title id={titleId}>{title}</Title>
         {description != null && <Description>{description}</Description>}
-        {children}
-      </AlertDialogHeader>
+        {hasField ? (
+          <div className="flex flex-col gap-4 pt-2">{children}</div>
+        ) : (
+          children
+        )}
+      </Header>
       <AlertDialogFooter>
         <Button variant="outline" onClick={onCancel} disabled={pending}>
           {cancelLabel}

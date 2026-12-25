@@ -1,18 +1,18 @@
-import type { FetchRasterImage } from "../../images/services/types";
-import type { FacebookServiceInterface } from "../types";
+import type { Effect } from "effect";
+import type {
+  FetchRasterImageEffect,
+  ImagesFetchedAsset,
+} from "../../images/services/types";
+import type { DirectFacebookServiceInterface } from "../types";
 
-export class FacebookService implements FacebookServiceInterface {
-  constructor(private readonly deps: { fetchRasterImage: FetchRasterImage }) {}
+export class FacebookService implements DirectFacebookServiceInterface {
+  constructor(
+    private readonly deps: { fetchRasterImage: FetchRasterImageEffect },
+  ) {}
 
-  async fetchPost(_postUrl: string): Promise<unknown> {
-    throw new Error(
-      "Facebook social acquisition must be supplied by the configured social-provider adapter",
-    );
-  }
-
-  async fetchRemoteAsset(
+  fetchRemoteAsset(
     sourceUrl: string,
-  ): Promise<{ bytes: Uint8Array; contentType: string }> {
+  ): Effect.Effect<ImagesFetchedAsset, unknown> {
     return this.deps.fetchRasterImage(sourceUrl, {
       failureMessage: "Failed to fetch remote asset",
       headers: {

@@ -106,7 +106,7 @@ async function setupCapturedLibrary() {
 
   onTestFinished(async () => {
     for (const contentId of Object.values(entityIds)) {
-      await qdrant.deleteContentPoints(contentId);
+      await runBoundaryEffect(qdrant.deleteContentPoints(contentId));
     }
     if (createdNamedEntityIds.length > 0) {
       await backend.db.query(
@@ -153,12 +153,14 @@ async function setupCapturedLibrary() {
     for (const chunk of persisted.chunks) {
       chunkIdsByText.set(chunk.text, chunk.searchChunkId);
     }
-    await deps.searchWorkflow.syncSearchContentChunks({
-      entityId: id,
-      chunks: await deps.storage.search.getSearchChunks({
-        contentEntityId: id,
+    await runBoundaryEffect(
+      deps.searchWorkflow.syncSearchContentChunks({
+        entityId: id,
+        chunks: await deps.storage.search.getSearchChunks({
+          contentEntityId: id,
+        }),
       }),
-    });
+    );
     const missing = await Effect.runPromise(
       qdrant.updateDenseVectors(
         persisted.chunks.map((chunk) => ({

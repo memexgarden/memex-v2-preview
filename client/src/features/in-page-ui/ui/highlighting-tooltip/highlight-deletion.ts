@@ -1,4 +1,8 @@
 import { Cause, Effect } from "effect";
+import type { SelectorEntity } from "@app/common/features/page-interactions/types";
+import { submitSelectorWrite } from "@/features/core/utils/selector-write-order";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import {
   annotationOnlyReferencesSelector,
   findAnnotationsForSelector,
@@ -23,20 +27,36 @@ function deleteHighlightContent(
   ctx: Pick<HighlightingTooltipCore, "deps" | "getInputs">,
   { selectorId, noteId }: DeletedHighlight,
 ): Effect.Effect<void, unknown> {
+  const { globalLogic } = ctx.deps;
+  const selector = globalLogic.state.contentEntities?.[selectorId];
+  const userId = globalLogic.state.user?.id;
+  const isSameAccount = trackAccount(() => globalLogic.state);
   return Effect.uninterruptible(
     Effect.gen(function* () {
-      yield* Effect.tryPromise({
-        try: () =>
-          ctx.deps.bgModules.pageInteractions.deleteSelector({
-            selectorContentId: selectorId,
+      yield* submitSelectorWrite<unknown, SelectorEntity>({
+        globalLogic,
+        selectorId,
+        userId,
+        stored: selector?.type === "selector" ? selector : undefined,
+        // The server deletes by ID, so no value of a failed change is sent.
+        runsAfterFailure: true,
+        write: () =>
+          Effect.tryPromise({
+            try: () =>
+              ctx.deps.bgModules.pageInteractions.deleteSelector({
+                selectorContentId: selectorId,
+                expectedUserId: userId,
+              }),
+            catch: (error) => error,
           }),
-        catch: (error) => error,
       });
       if (noteId) {
+        if (!isSameAccount()) yield* Effect.fail(new AccountChangedError());
         yield* Effect.tryPromise({
           try: () =>
             ctx.deps.bgModules.pageInteractions.deleteAnnotation({
               annotationContentId: noteId,
+              expectedUserId: userId,
             }),
           catch: (error) => error,
         });
@@ -49,6 +69,7 @@ function deleteHighlightContent(
             error,
             context: "highlighting-tooltip:delete-highlight",
             message: "Error deleting highlight: " + (error as Error).message,
+            isSameAccount,
           });
         }),
       ),
@@ -62,14 +83,13 @@ function removeDeletedHighlight(
 ): void {
   const { globalLogic } = ctx.deps;
   globalLogic.plugins.highlightAnchoring.removeHighlight(selectorId);
+  const deletedIds = new Set([selectorId, ...(noteId ? [noteId] : [])]);
   const { contentEntities, referencesByContentEntityId } =
-    getCacheWithoutEntities({
-      state: globalLogic.state,
-      deletedIds: new Set([selectorId, ...(noteId ? [noteId] : [])]),
-    });
+    getCacheWithoutEntities({ state: globalLogic.state, deletedIds });
   globalLogic.replaceContentEntityCache(
     contentEntities,
     referencesByContentEntityId,
+    deletedIds,
   );
 }
 

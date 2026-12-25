@@ -42,8 +42,8 @@ function getSharedResourceIdForNotesLoad(
 }
 
 /**
- * The shared source to select first: the source of the source context, or
- * once for a public token, the source with the newest grant of the user.
+ * The shared source to select first for a public token: once, the source with
+ * the newest grant of the user.
  */
 function getInitialSharedSourceSelection(
   core: Pick<
@@ -55,9 +55,8 @@ function getInitialSharedSourceSelection(
   const sharedResourceId = core
     .getInputs()
     .sourceContext?.sharedResourceId?.trim();
-  if (sharedResourceId) {
-    return sharedResourceId;
-  }
+  // The start of the list selects this source, and then the reader can change it.
+  if (sharedResourceId) return undefined;
 
   const publicToken = core.getInputs().sourceContext?.publicToken?.trim();
   if (!publicToken) {

@@ -18,7 +18,11 @@ import type { AIThinkingLevel } from "@app/common/features/prompt-templates/stor
 import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
 import type { SaveContentUnsavedReference } from "@app/common/features/page-interactions/handlers/types";
-import type { AiExecutionRequest } from "@app/common/features/ai-runtime/services/types";
+import type {
+  AiExecution,
+  AiExecutionRequest,
+  AiExecutionStartRequest,
+} from "@app/common/features/ai-runtime/services/types";
 
 type AIChatBackgroundEvent =
   | {
@@ -54,6 +58,20 @@ export interface AIChatStreamRequest {
   unsavedReferences?: SaveContentUnsavedReference[];
   conversationRestart?: AiExecutionRequest["conversationRestart"];
   restartFromConversationMessageIndex?: number;
+}
+
+export interface ProviderRuntimeChatStart {
+  references: ProviderOwnedChatSourcePreparationInput;
+  /** The start request without the sources, which the preparation gives. */
+  execution: Omit<AiExecutionStartRequest, "sourcePackets">;
+}
+
+export interface ProviderRuntimeChatStarted extends Pick<
+  ProviderOwnedChatSourcePreparationOutput,
+  "contentEntities" | "contentEntityIds" | "hydratedReferenceIdMap"
+> {
+  execution: AiExecution;
+  referencePreparationMs: number;
 }
 
 export type AIChatStreamEvent =
@@ -141,8 +159,9 @@ export type AgentChatBackgroundRemoteInterface = Pick<
   | "isDebugAskAIEnabled"
   | "events"
 > & {
-  prepareProviderRuntimeReferences(
-    input: ProviderOwnedChatSourcePreparationInput,
+  startProviderRuntimeChat(
+    input: ProviderRuntimeChatStart,
     options?: RpcCallOptions,
-  ): Promise<ProviderOwnedChatSourcePreparationOutput>;
+  ): Promise<ProviderRuntimeChatStarted | null>;
+  stopProviderRuntimeChat(executionId: string): Promise<boolean>;
 };

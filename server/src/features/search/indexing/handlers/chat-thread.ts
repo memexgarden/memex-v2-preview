@@ -102,7 +102,7 @@ export const indexChatThreadContent: IndexingHandler = (context) =>
           }),
         );
         if (searchQdrant) {
-          yield* attempt(() => searchQdrant.deletePoints(staleChunkIds));
+          yield* searchQdrant.deletePoints(staleChunkIds);
         }
       }).pipe(Effect.uninterruptible);
     }

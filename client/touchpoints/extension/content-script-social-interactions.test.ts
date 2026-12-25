@@ -154,7 +154,7 @@ it.each([
 
     await vi.waitFor(() =>
       expect(page.getReports()).toEqual([
-        "save-tweet-via-interaction: Your account changed.",
+        "save-tweet-via-interaction: Your account changed. Check which account is signed in, then try again.",
       ]),
     );
     expect(page.savedUrls).toEqual([]);

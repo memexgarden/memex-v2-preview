@@ -28,6 +28,7 @@ import {
 } from "../types";
 import {
   detectSubstackPost,
+  isSharedContentType,
   normalizeUrl,
 } from "../utils/save-content-entity-shared";
 import { discoverPublicWebFeedUrl } from "../utils/discover-public-web-feed-url";
@@ -106,6 +107,30 @@ export class SaveContentPreparationLogic extends Logic<
       );
       return true;
     });
+  }
+
+  /**
+   * An earlier error could store one item two times for one person. Gives the
+   * row that a save then uses: the one in the library, else the oldest. Gives
+   * null for an item that is stored one time or not at all.
+   */
+  findRowOfItemStoredTwice(params: {
+    type: ContentEntity["type"];
+    externalId: string;
+    userId: string;
+  }): Effect.Effect<string | null, unknown> {
+    // The ID of these types tells which row to use, or all users share the row.
+    if (
+      ["pdf", "selector", "substack", "web"].includes(params.type) ||
+      isSharedContentType(params.type)
+    )
+      return Effect.succeed(null);
+    return this.deps.storage.pageInteractions.listOwnedContentRows(params).pipe(
+      Effect.map((rows) => {
+        if (rows.length < 2) return null;
+        return (rows.find((row) => row.isInLibrary) ?? rows[0]).id;
+      }),
+    );
   }
 
   applyPublicWebDetectionForTypedSave(
@@ -422,9 +447,7 @@ export class SaveContentPreparationLogic extends Logic<
           typeof content.html === "string"
             ? content.html
             : isContentBodyRef(htmlRef)
-              ? yield* attempt(() =>
-                  this.deps.storage.contentBodies.readBody(htmlRef),
-                )
+              ? yield* this.deps.storage.contentBodies.readBodyEffect(htmlRef)
               : undefined;
         const htmlText = html
           ? yield* attempt(() => extractHtmlText(html))

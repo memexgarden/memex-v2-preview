@@ -103,9 +103,10 @@ function createPage(chunks: Chunk[], { away = [] }: { away?: string[] } = {}) {
           services,
           searchWorkflow: {
             ...workflows.searchWorkflow,
-            syncSearchContentChunks: async (input: { chunks: Chunk[] }) => {
-              synced.push(input.chunks.map(({ id }) => id).toSorted());
-            },
+            syncSearchContentChunks: (input: { chunks: Chunk[] }) =>
+              Effect.sync(() => {
+                synced.push(input.chunks.map(({ id }) => id).toSorted());
+              }),
           } as unknown as FunctionHandlerDeps["searchWorkflow"],
           imageAnalysisWorkflow: {
             downloadTransformedStorageImage: async ({

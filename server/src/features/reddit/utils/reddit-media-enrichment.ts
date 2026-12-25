@@ -273,9 +273,7 @@ export function enrichRedditTranscripts(
         const audioFileUrl =
           item.audio_url?.trim() ||
           item.audio_file?.original_url?.trim() ||
-          (yield* attempt(async () =>
-            deps.services.reddit.resolveVideoAudioFileUrl(originalUrl),
-          ));
+          (yield* deps.services.reddit.resolveVideoAudioFileUrl(originalUrl));
         const hasNewAudio =
           audioFileUrl &&
           (audioFileUrl !== item.audio_url ||

@@ -11,6 +11,7 @@ import {
 } from "@app/common/features/social-media/utils/tiktok-url";
 import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { reportFeedSaveFailureEffect } from "@/features/social-media/utils/report-feed-save-failure";
 import { isTikTokHost } from "../utils/content-script-host";
@@ -160,6 +161,7 @@ export class TikTokContentScriptLogic extends Logic<
     let saveRequest: { id: string; url: string } | undefined;
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
+        const account = yield* this.deps.readSaveAccount();
         const storedSettings = yield* Effect.tryPromise({
           try: () => this.deps.bgModules.settings.getSettingsForSettingsRoute(),
           catch: (error) => error,
@@ -173,6 +175,7 @@ export class TikTokContentScriptLogic extends Logic<
         ) {
           return;
         }
+        yield* account.requireSame();
 
         if (!videoUrl) {
           return yield* Effect.fail(
@@ -193,6 +196,7 @@ export class TikTokContentScriptLogic extends Logic<
             this.deps.bgModules.pageInteractions.saveTikTokFromFeed({
               url: videoUrl,
               saveType,
+              expectedUserId: account.userId,
             }),
           catch: (error) => error,
         });
@@ -209,12 +213,15 @@ export class TikTokContentScriptLogic extends Logic<
         yield* Effect.forkDetach(this.trackOnboardingSaveEffect(videoUrl));
       }).pipe(
         Effect.catch((error) => {
-          this.uiEvents?.emitDetached({
-            type: "showSaveNotification",
-            notificationType: "tiktok",
-            status: "error",
-            saveRequest,
-          });
+          // The next account does not see a failure of this one.
+          if (saveRequest || !isAccountChangedError(error)) {
+            this.uiEvents?.emitDetached({
+              type: "showSaveNotification",
+              notificationType: "tiktok",
+              status: "error",
+              saveRequest,
+            });
+          }
           return this.reportSaveFailureEffect(error, "tiktok-feed-save");
         }),
       ),
@@ -355,6 +362,7 @@ export class TikTokContentScriptLogic extends Logic<
       Effect.gen({ self: this }, function* () {
         this.dismissContextMenu(menuItem);
         this.setMenuItemState(menuItem, "running");
+        const { userId } = yield* this.deps.readSaveAccount();
         if (!this.uiEvents) {
           return yield* Effect.fail(
             new Error("TikTok save events are not attached"),
@@ -372,6 +380,7 @@ export class TikTokContentScriptLogic extends Logic<
             this.deps.bgModules.pageInteractions.saveContentEntity({
               data: { url: videoUrl },
               responseMode: "receipt",
+              expectedUserId: userId,
             }),
           catch: (error) => error,
         });

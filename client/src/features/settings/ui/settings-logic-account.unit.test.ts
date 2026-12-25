@@ -266,6 +266,15 @@ describe("SettingsLogic account actions", () => {
         bridgeService: services.kindleImportBridge,
       }),
     );
+    uiCapabilities.kindleImport.forceSync.mockResolvedValueOnce(
+      "1 Kindle highlight has no matching book",
+    );
+    await logic.manualSyncKindleImport();
+    expect(logic.state.kindleManualSyncNotice).toBe(
+      "1 Kindle highlight has no matching book",
+    );
+    await logic.manualSyncKindleImport();
+    expect(logic.state.kindleManualSyncNotice).toBeNull();
     logic.syncOrSetUpKindleImport(false);
     await vi.waitFor(() =>
       expect(uiCapabilities.kindleImport.startLoginFlow).toHaveBeenCalledWith({

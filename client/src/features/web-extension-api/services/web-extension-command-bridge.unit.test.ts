@@ -195,13 +195,18 @@ it("gives the Kindle import the reply of the extension", async () => {
   await settle();
   reply(pickedUp[0].id);
   await expect(accepted).resolves.toBeUndefined();
+
+  const partial = forceKindleImportSync({ bgModules, bridgeService });
+  await settle();
+  reply(pickedUp[1].id, { status: "success", message: "1 has no book" });
+  await expect(partial).resolves.toBe("1 has no book");
   expect(reports).not.toHaveBeenCalled();
 
   const refused = expect(
     forceKindleImportSync({ bgModules, bridgeService }),
   ).rejects.toThrow("No tab");
   await settle();
-  reply(pickedUp[1].id, { status: "error", message: "No tab" });
+  reply(pickedUp[2].id, { status: "error", message: "No tab" });
   await refused;
   expect(reports).toHaveBeenCalledOnce();
   expect(listeners.size).toBe(0);

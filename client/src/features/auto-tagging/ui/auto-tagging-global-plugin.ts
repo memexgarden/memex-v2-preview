@@ -19,6 +19,7 @@ type AutoTaggingPageInteractions = Pick<
 
 interface AutoTaggingGlobalLogicPluginDependencies {
   pageInteractions: AutoTaggingPageInteractions;
+  getUserId(): string | undefined;
 }
 
 export class AutoTaggingGlobalPlugin extends LogicPlugin<
@@ -143,12 +144,15 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
    * Rule W: rule writes finish even after plugin cleanup. A refresh that
    * cleanup stops cannot undo the rule that the server accepted.
    */
-  private writeRule<A>(write: () => Promise<A>): Effect.Effect<A, unknown> {
+  private writeRule<A>(
+    write: (expectedUserId: string | undefined) => Promise<A>,
+  ): Effect.Effect<A, unknown> {
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
         const owner = this.signal;
+        const userId = this.deps.getUserId();
         const result = yield* Effect.tryPromise({
-          try: write,
+          try: () => write(userId),
           catch: (error) => error,
         });
         if (!owner.aborted) {
@@ -172,8 +176,11 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
     content_types?: AutoTaggingRuleEntity["content_types"];
     condition_expression?: AutoTaggingRuleEntity["condition_expression"];
   }): Effect.Effect<string, unknown> =>
-    this.writeRule(() =>
-      this.deps.pageInteractions.createAutoTaggingRule({ data }),
+    this.writeRule((expectedUserId) =>
+      this.deps.pageInteractions.createAutoTaggingRule({
+        data,
+        expectedUserId,
+      }),
     ).pipe(Effect.map(({ ruleId }) => ruleId));
 
   updateRule = (
@@ -191,14 +198,21 @@ export class AutoTaggingGlobalPlugin extends LogicPlugin<
       >
     >,
   ): Effect.Effect<void, unknown> => {
-    return this.writeRule(() =>
-      this.deps.pageInteractions.updateAutoTaggingRule({ ruleId, data }),
+    return this.writeRule((expectedUserId) =>
+      this.deps.pageInteractions.updateAutoTaggingRule({
+        ruleId,
+        data,
+        expectedUserId,
+      }),
     );
   };
 
   deleteRule = (ruleId: string): Effect.Effect<void, unknown> => {
-    return this.writeRule(() =>
-      this.deps.pageInteractions.deleteAutoTaggingRule({ ruleId }),
+    return this.writeRule((expectedUserId) =>
+      this.deps.pageInteractions.deleteAutoTaggingRule({
+        ruleId,
+        expectedUserId,
+      }),
     );
   };
 }

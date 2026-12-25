@@ -10,7 +10,7 @@ import { connect, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { onTestFinished } from "vitest";
 import { createStorageGatewayServer } from "../../../../services/railway/storage-gateway/server.mjs";
-import { getFreePort } from "../../core/tests/test-free-port";
+import { getFreePort } from "../../../../../testing/e2e/pglite/free-port";
 
 const entryPoint = fileURLToPath(
   new URL(

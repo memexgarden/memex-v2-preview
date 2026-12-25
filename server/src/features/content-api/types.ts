@@ -44,14 +44,20 @@ export type FetchSocialContentDependencies = {
     unknown
   >;
   providers: {
-    getTweetSaveData: (params: { tweetId: string; userId: string }) => Promise<{
-      entity: Entity & { author_handle?: string | null };
-      quotedTweetExternalId?: string | null;
-    }>;
+    getTweetSaveData: (params: {
+      tweetId: string;
+      userId: string;
+    }) => Effect.Effect<
+      {
+        entity: Entity & { author_handle?: string | null };
+        quotedTweetExternalId?: string | null;
+      },
+      unknown
+    >;
     getTwitterProfileData: (params: {
       username: string;
       userId: string;
-    }) => Promise<Entity>;
+    }) => Effect.Effect<Entity, unknown>;
     getYoutubeMetadata: (params: {
       userId: string;
       youtubeId: string;
@@ -66,35 +72,44 @@ export type FetchSocialContentDependencies = {
       userId: string;
       youtubeId: string;
     }) => Effect.Effect<Entity, unknown>;
-    getTiktokVideoCoreData: (externalId: string) => Promise<Entity>;
+    getTiktokVideoCoreData: (
+      externalId: string,
+    ) => Effect.Effect<Entity, unknown>;
     getInstagramPostData: (params: {
       sourceUrl: string;
       shortcode: string;
-    }) => Promise<Entity & { author_handle?: string | null }>;
+    }) => Effect.Effect<Entity & { author_handle?: string | null }, unknown>;
     getInstagramProfileData: (params: {
       sourceUrl?: string;
       handle: string;
-    }) => Promise<Entity>;
+    }) => Effect.Effect<Entity, unknown>;
     getFacebookPostData: (params: {
       sourceUrl: string;
       sourceExternalId?: string;
-    }) => Promise<Entity>;
-    getLinkedInPostSaveData: (url: string) => Promise<{
-      entity: Entity;
-      quotedPostUrl?: string | null;
-    }>;
+    }) => Effect.Effect<Entity, unknown>;
+    getLinkedInPostSaveData: (
+      url: string,
+    ) => Effect.Effect<
+      { entity: Entity; quotedPostUrl?: string | null },
+      unknown
+    >;
     getLinkedInProfileSaveData: (url: string) => Effect.Effect<Entity, unknown>;
-    getLinkedInCompanySaveData: (url: string) => Promise<Entity>;
-    fetchRedditPostByUrl: (url: string) => Promise<{
-      entity: Entity & { subreddit_name?: string | null };
-    }>;
+    getLinkedInCompanySaveData: (url: string) => Effect.Effect<Entity, unknown>;
+    fetchRedditPostByUrl: (
+      url: string,
+    ) => Effect.Effect<
+      { entity: Entity & { subreddit_name?: string | null } },
+      unknown
+    >;
     fetchRedditSubredditByName: (
       subredditName: string,
-    ) => Promise<{ entity: Entity }>;
+    ) => Effect.Effect<{ entity: Entity }, unknown>;
     getRumbleVideoSaveData: (
       url: string,
-    ) => Promise<Entity & { author_url?: string | null }>;
-    fetchRumbleChannel: (channelUrl: string) => Promise<RumbleChannelData>;
+    ) => Effect.Effect<Entity & { author_url?: string | null }, unknown>;
+    fetchRumbleChannel: (
+      channelUrl: string,
+    ) => Effect.Effect<RumbleChannelData, unknown>;
   };
 };
 

@@ -23,7 +23,7 @@ type PdfIdentityResolutionDeps = Pick<
   "storage" | "logger" | "sourceStorageBucket" | "saveContentEntityDeps"
 >;
 
-export async function linkUserToFinalPdfEntity(
+export function linkUserToFinalPdfEntity(
   deps: PdfIdentityResolutionDeps,
   {
     userId,
@@ -32,32 +32,44 @@ export async function linkUserToFinalPdfEntity(
     userId: string;
     finalContentEntityId: string;
   },
-) {
+): Effect.Effect<void, unknown> {
   const { saveContentEntityDeps } = deps;
   const userLibraryId = mapUserLibraryIdDeterministicForWorker({
     userId,
     contentId: finalContentEntityId,
   });
-  await deps.storage.linkUserContent({
-    id: userLibraryId,
-    user_id: userId,
-    content_id: finalContentEntityId,
-  });
-  try {
-    await saveContentEntityDeps.searchWorkflow.syncSearchContentUserIds({
-      deps: saveContentEntityDeps,
-      contentId: finalContentEntityId,
-    });
-  } catch (error) {
-    saveContentEntityDeps.services.backendSentry.captureException(error, {
-      context: "pdf-ingestion:link-user-to-final-pdf:qdrant-sync",
-      extras: {
-        userId,
-        contentId: finalContentEntityId,
-      },
-    });
-    throw error;
-  }
+  return attempt(() =>
+    deps.storage.linkUserContent({
+      id: userLibraryId,
+      user_id: userId,
+      content_id: finalContentEntityId,
+    }),
+  ).pipe(
+    Effect.andThen(
+      saveContentEntityDeps.searchWorkflow
+        .syncSearchContentUserIds({
+          deps: saveContentEntityDeps,
+          contentId: finalContentEntityId,
+        })
+        .pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              saveContentEntityDeps.services.backendSentry.captureException(
+                error,
+                {
+                  context: "pdf-ingestion:link-user-to-final-pdf:qdrant-sync",
+                  extras: {
+                    userId,
+                    contentId: finalContentEntityId,
+                  },
+                },
+              ),
+            ),
+          ),
+        ),
+    ),
+    Effect.uninterruptible,
+  );
 }
 
 type PdfIdentity = {
@@ -182,12 +194,10 @@ export function resolvePdfContentIdentity(
     });
     const { user_id: userId } = jobRow;
     if (userId) {
-      yield* attemptWrite(() =>
-        linkUserToFinalPdfEntity(deps, {
-          userId,
-          finalContentEntityId: finalExisting.id,
-        }),
-      );
+      yield* linkUserToFinalPdfEntity(deps, {
+        userId,
+        finalContentEntityId: finalExisting.id,
+      });
     }
 
     yield* storage.updateIngestionJob(
@@ -209,24 +219,28 @@ export function resolvePdfContentIdentity(
     yield* attemptWrite(() =>
       storage.deleteContentEntity(provisionalContentEntityId),
     );
-    yield* attemptWrite(() =>
-      saveContentEntityDeps.searchWorkflow.deleteSearchContentPoints({
+    yield* saveContentEntityDeps.searchWorkflow
+      .deleteSearchContentPoints({
         deps: saveContentEntityDeps,
         contentId: provisionalContentEntityId,
-      }),
-    ).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() =>
-          saveContentEntityDeps.services.backendSentry.captureException(error, {
-            context: "pdf-ingestion:delete-provisional-pdf:qdrant-sync",
-            extras: {
-              jobId: jobRow.id,
-              contentId: provisionalContentEntityId,
-            },
-          }),
+      })
+      .pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            saveContentEntityDeps.services.backendSentry.captureException(
+              error,
+              {
+                context: "pdf-ingestion:delete-provisional-pdf:qdrant-sync",
+                extras: {
+                  jobId: jobRow.id,
+                  contentId: provisionalContentEntityId,
+                },
+              },
+            ),
+          ),
         ),
-      ),
-    );
+        Effect.uninterruptible,
+      );
 
     return {
       contentEntityId: finalExisting.id,
