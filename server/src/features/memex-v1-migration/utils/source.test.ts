@@ -1,6 +1,9 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
-import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";
+import {
+  MEMEX_V1_FIREBASE_PROJECT_ID,
+  MEMEX_V1_SOURCE_COLLECTIONS,
+} from "./contracts";
 import {
   createServiceAccountAccessToken,
   MemexV1FirestoreSource,
@@ -50,6 +53,22 @@ it("refuses a page that arrives incomplete, instead of an import without it", as
   await expect(cutOff.readSnapshot("legacy")).rejects.toThrow(
     "the answer is not complete",
   );
+});
+
+it("keeps the documents of a page that follows an empty one", async () => {
+  const source = createSource(async (url) => {
+    const { pathname, searchParams } = new URL(String(url));
+    return Response.json(
+      searchParams.get("pageToken") === "next"
+        ? { documents: [{ name: `${pathname}/last` }] }
+        : { nextPageToken: "next" },
+    );
+  });
+  const { documentsByCollection } = await source.readSnapshot("legacy");
+  const ids = Object.values(documentsByCollection).map((documents) =>
+    documents.map(({ id }) => id),
+  );
+  expect(ids).toEqual(MEMEX_V1_SOURCE_COLLECTIONS.map(() => ["last"]));
 });
 
 it("ends a page request that takes too long", async () => {
