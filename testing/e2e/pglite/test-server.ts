@@ -4,6 +4,14 @@ import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import type { PGlite } from "@electric-sql/pglite";
+import type {} from "vitest";
+
+declare module "vitest" {
+  interface ProvidedContext {
+    /** The address where a test file takes a server and gives it back. */
+    testServerPool: string;
+  }
+}
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const START_TIMEOUT_MS = 50_000;
@@ -87,6 +95,25 @@ export async function startTestServer() {
     await new Promise((next) => setTimeout(next, 100));
   }
 
+  return {
+    ...connectTestServer({ origin, secretKey }),
+    /** Gives the server an empty database and no outside answers. */
+    reset: async () => {
+      const response = await fetch(`${origin}/__e2e/reset`, { method: "POST" });
+      if (!response.ok) throw new Error("The test server has no new database");
+    },
+    stop,
+  };
+}
+
+/** The access of a test to a server that runs. */
+export function connectTestServer({
+  origin,
+  secretKey,
+}: {
+  origin: string;
+  secretKey: string;
+}) {
   const runSql = async (sql: string, params?: unknown[]) => {
     const response = await fetch(`${origin}/__e2e/query`, {
       method: "POST",
@@ -128,8 +155,8 @@ export async function startTestServer() {
       });
       if (!response.ok) throw new Error(`No answer is set for ${address}`);
     },
-    stop,
   };
 }
 
 export type TestServer = Awaited<ReturnType<typeof startTestServer>>;
+export type TestServerAccess = ReturnType<typeof connectTestServer>;

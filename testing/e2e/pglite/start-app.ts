@@ -360,6 +360,7 @@ const server = createServer((request, response) => {
     if (request.method === "POST" && url.pathname === "/__e2e/reset") {
       const reset = resetQueue.then(async () => {
         await Promise.allSettled(activeRequests);
+        outsideAnswers.clear();
         const next = await createApplication();
         const previous = application;
         application = next;

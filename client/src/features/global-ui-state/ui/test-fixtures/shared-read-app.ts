@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, inject, onTestFinished, vi } from "vitest";
 import { App } from "@supabase/lite";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { Window } from "happy-dom";
@@ -7,8 +7,8 @@ import {
   openTestDatabase,
 } from "../../../../../../testing/e2e/pglite/database";
 import {
-  startTestServer,
-  type TestServer,
+  connectTestServer,
+  type TestServerAccess,
 } from "../../../../../../testing/e2e/pglite/test-server";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -42,8 +42,16 @@ const key = "sb_publishable_memex_pglite_e2e";
 const localSecretKey = "sb_secret_" + crypto.randomUUID().replaceAll("-", "");
 let connection: Awaited<ReturnType<typeof openTestDatabase>>;
 let app: App;
-let server: TestServer | undefined;
+let server: TestServerAccess | undefined;
 let usesTestServer = false;
+
+/** Takes a server from the pool of the run, or gives this one back to it. */
+async function askServerPool(origin?: string) {
+  const query = origin ? `?origin=${encodeURIComponent(origin)}` : "";
+  const response = await fetch(`${inject("testServerPool")}/${query}`);
+  if (!response.ok) throw new Error(await response.text());
+  return response.json();
+}
 
 /**
  * Lets the tests of this file save through the server of the browser tests, on
@@ -56,7 +64,7 @@ export function runOnTestServer(): void {
 
 beforeAll(async () => {
   if (usesTestServer) {
-    server = await startTestServer();
+    server = connectTestServer(await askServerPool());
     return;
   }
   connection = await openTestDatabase(await createDatabaseTemplate());
@@ -75,13 +83,13 @@ beforeAll(async () => {
   await app.init();
 }, 60000);
 afterAll(async () => {
-  await server?.stop();
+  if (server) await askServerPool(server.origin);
   await connection?.close();
 });
 
 /** Sets what the real server gets from an address outside Memex. */
 export function answerOutside(
-  answer: Parameters<TestServer["answerOutside"]>[0],
+  answer: Parameters<TestServerAccess["answerOutside"]>[0],
 ): Promise<void> {
   if (!server) throw new Error("The test file does not call runOnTestServer");
   return server.answerOutside(answer);
@@ -115,7 +123,7 @@ async function setupSharedBackground(options?: {
   localArea?: BrowserStorageArea;
 }) {
   const apiOrigin = server?.origin ?? origin;
-  const sql: TestServer["sql"] = server?.sql ?? connection.driver;
+  const sql: TestServerAccess["sql"] = server?.sql ?? connection.driver;
   // Keep the Node test environment for PGlite's migration files.
   const page = new Window({ url: apiOrigin });
   vi.stubGlobal("window", page);
