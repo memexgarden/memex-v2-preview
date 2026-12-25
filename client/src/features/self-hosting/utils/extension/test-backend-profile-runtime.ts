@@ -9,6 +9,7 @@ import {
   configureExtensionBackendProfiles,
   setupBackendProfileRuntime,
 } from "./backend-profiles";
+import { holdBackendProfileWakeEvents } from "./backend-profile-wake-events";
 import {
   EXTENSION_ID,
   installExtensionBrowser,
@@ -149,6 +150,7 @@ export function createBackendProfileRuntime() {
     },
     startBackground(): void {
       setupBackendProfileRuntime({
+        wakeEvents: holdBackendProfileWakeEvents(chrome),
         logger: { error: logError } as Partial<
           Runtime["logger"]
         > as Runtime["logger"],
