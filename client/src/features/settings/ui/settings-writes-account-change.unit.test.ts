@@ -402,3 +402,24 @@ it("does not show the next account the MCP key of the previous one", async () =>
     page.logic.state.settingsForSettingsRoute?.mcpServer.config.apiKey,
   ).not.toBe(revealedMcpApiKey);
 }, 30000);
+
+it("shows and reports a failed removal of the OpenRouter key one time", async () => {
+  const page = await openSettings();
+  const calls = page.holdCalls("manage-openrouter-key");
+  const removal = page.logic.removeAIChatOpenRouterApiKey();
+  const { reply } = await calls.next();
+
+  reply.reject(new Error("The key could not be removed"));
+  await removal;
+
+  expect(page.logic.state.aiRuntimeError).toContain(
+    "The key could not be removed",
+  );
+  expect(page.failures).toEqual(["settings-openrouter-key-removal-failed"]);
+
+  const retry = page.logic.removeAIChatOpenRouterApiKey();
+  const next = await calls.next(1);
+  next.reply.resolve({ settings: await page.firstSettings() });
+  await retry;
+  expect(page.logic.state.aiRuntimeError).toBeNull();
+}, 30000);

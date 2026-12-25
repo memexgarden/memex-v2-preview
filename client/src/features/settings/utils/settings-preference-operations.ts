@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   getErrorMessage,
+  reportActionFailure,
   request,
   showToSameAccount,
   type SettingsOperationContext,
@@ -131,20 +132,42 @@ export function setAIChatOpenRouterApiKey(
   );
 }
 
+/** The model choices show and the error system gets a failed removal. */
 export function removeAIChatOpenRouterApiKey(
   ctx: Pick<
     SettingsOperationContext,
     "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
   >,
 ): Promise<void> {
-  return ctx.runSettingsWrite("updateOpenRouterKey", () => {
-    ctx.setState({ openRouterKeyError: null });
-    const { globalLogic, bgModules } = ctx.deps;
-    const account = { expectedUserId: globalLogic.state.user?.id };
-    return storeOpenRouterApiKey(ctx, () =>
-      bgModules.settings.removeOpenRouterApiKey(account),
-    );
-  });
+  const { globalLogic, bgModules } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  return ctx
+    .runSettingsWrite("updateOpenRouterKey", () =>
+      Effect.suspend(() => {
+        ctx.setState({ openRouterKeyError: null, aiRuntimeError: null });
+        return request(() =>
+          bgModules.settings.removeOpenRouterApiKey({ expectedUserId: userId }),
+        );
+      }).pipe(
+        Effect.map((settings) => {
+          if (globalLogic.state.user?.id !== userId) return;
+          ctx.setState({ settingsForSettingsRoute: settings });
+          showSavedMessage(ctx);
+        }),
+        reportActionFailure(ctx, {
+          context: "settings-openrouter-key-removal-failed",
+          userId,
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
+          ),
+        ),
+      ),
+    )
+    .catch(() => {
+      // The write shows and reports its own failure.
+    });
 }
 
 function storeOpenRouterApiKey(

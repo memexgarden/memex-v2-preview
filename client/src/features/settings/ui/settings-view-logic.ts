@@ -330,10 +330,6 @@ export class SettingsViewLogic extends Logic<
     this.setState({
       longDatePattern,
     });
-  setOpenRouterApiKey = (openRouterApiKey: string): void =>
-    this.setState({
-      openRouterApiKey,
-    });
   setXDeveloperCredentials = (
     xDeveloperCredentials: XDeveloperCredentialInput,
   ): void =>
@@ -505,17 +501,16 @@ export class SettingsViewLogic extends Logic<
       longDatePattern,
     });
   };
-  removeOpenRouterApiKey = async (): Promise<void> => {
-    this.setOpenRouterApiKey("");
-    await this.currentInputs.settingsLogic.removeAIChatOpenRouterApiKey();
-  };
-  /** OpenRouter is removed as an API key; other providers as runtime connections. */
+  /**
+   * OpenRouter is removed as an API key; other providers as runtime connections.
+   * The key field follows the connection, so a failed removal keeps the key.
+   */
   removeAiProviderConnection = (connection: {
     provider: string;
     id: string;
   }): void => {
     if (connection.provider === "openrouter") {
-      void this.removeOpenRouterApiKey();
+      void this.currentInputs.settingsLogic.removeAIChatOpenRouterApiKey();
     } else {
       void this.currentInputs.settingsLogic.removeAiRuntimeConnection(
         connection.id,

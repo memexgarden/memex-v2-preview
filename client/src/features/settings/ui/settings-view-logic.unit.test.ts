@@ -285,3 +285,26 @@ describe("SettingsViewLogic preferences", () => {
     expect(context.reported).toEqual(["save-hide-scrollbars"]);
   });
 });
+
+describe("SettingsViewLogic OpenRouter key", () => {
+  it("shows the saved key until its removal reaches the connection", async () => {
+    const context = setupSettingsViewLogic({ openRouterMaskedKey: "sk-...ab" });
+    await context.logic.initialize();
+
+    context.logic.removeAiProviderConnection({
+      provider: "openrouter",
+      id: "openrouter-key",
+    });
+    await settled();
+    expect(
+      context.settingsLogic.removeAIChatOpenRouterApiKey,
+    ).toHaveBeenCalledOnce();
+    expect(context.logic.state.openRouterApiKey).toBe("sk-...ab");
+
+    context.logic.receiveInputs({
+      ...context.inputs,
+      openRouterMaskedKey: undefined,
+    });
+    expect(context.logic.state.openRouterApiKey).toBe("");
+  });
+});

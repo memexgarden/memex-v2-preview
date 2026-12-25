@@ -301,14 +301,15 @@ export class ProviderConnectionGateLogic extends Logic<
       Effect.gen({ self: this }, function* () {
         const openRouterKeyStatus = yield* this.saveApiKey(provider, apiKey);
         if (signal.aborted || attemptId !== this.connectionAttemptId) return;
-        if (this.state.apiKeyDrafts[provider].trim() === apiKey) {
-          this.setApiKeyDraft(provider, "");
-        }
         yield* Effect.tryPromise({
           try: () => this.currentInputs.onConnected(openRouterKeyStatus),
           catch: (error) => error,
         });
         if (signal.aborted || attemptId !== this.connectionAttemptId) return;
+        // Until here a failure asks the user to try again with this key.
+        if (this.state.apiKeyDrafts[provider].trim() === apiKey) {
+          this.setApiKeyDraft(provider, "");
+        }
         this.setState({ connectionState: "success" });
       }).pipe(
         Effect.catch((error) =>

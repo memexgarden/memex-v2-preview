@@ -6,6 +6,7 @@ import {
   LOCAL_PROVIDER_RUNTIME_URL,
   makeJsonResponse,
   sampleCeremony,
+  sampleConnection,
   setupLazyRpcHarness,
 } from "@/features/ai-runtime/logic/test-provider-runtime-rpc-harness";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
@@ -125,6 +126,39 @@ describe("ProviderConnectionGateLogic requests when the gate closes", () => {
     expect(reportedContexts).toEqual([
       "provider-connection-gate:connect-api-key",
     ]);
+  });
+
+  it("keeps the key for a retry until the settings show the new connection", async () => {
+    const { logic, onConnected, reportedContexts, waitForRequests } =
+      await setup();
+    const keysUrl = `${LOCAL_PROVIDER_RUNTIME_URL}/connections/api-key`;
+    const connect = async (attempt: number) => {
+      const connecting = logic.connectApiKey("claude");
+      const saves = await waitForRequests("POST", keysUrl, attempt);
+      saves[attempt - 1].resolve(
+        makeJsonResponse({ connection: sampleConnection() }),
+      );
+      await connecting;
+    };
+    onConnected.mockRejectedValueOnce(new Error("offline"));
+    logic.setApiKeyDraft("claude", "key-1");
+    await connect(1);
+
+    expect(logic.state).toMatchObject({
+      connectionState: "error",
+      apiKeyDrafts: { claude: "key-1" },
+    });
+    expect(logic.state.error).not.toBeNull();
+    expect(reportedContexts).toEqual([
+      "provider-connection-gate:connect-api-key",
+    ]);
+
+    await connect(2);
+    expect(logic.state).toMatchObject({
+      connectionState: "success",
+      apiKeyDrafts: { claude: "" },
+      error: null,
+    });
   });
 
   it("reports a failed sign-in start once after the gate closed", async () => {
