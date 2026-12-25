@@ -18,11 +18,10 @@ import {
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { AIChatLogic } from "../ai-chat-logic";
+import { createProviderRun, type ProviderRun } from "./ai-chat-provider-run";
 import {
-  buildExecution,
   buildPersistedSteveJobsThread,
   buildProviderRuntimeSettings,
-  makeExecutionEvent,
   PROVIDER_CONNECTION,
   PROVIDER_MODEL,
   PROVIDER_MODEL_ID,
@@ -59,17 +58,11 @@ function buildThread(userId: string, replyText: string) {
 const toCommonJson = (value: unknown): CommonJson =>
   JSON.parse(JSON.stringify(value));
 
-/** A run on the provider runtime server. The test writes its answer. */
-interface ProviderRun {
-  request: AiExecutionStartRequest;
-  answer: ReadableStream<string>;
-  write: (text: string) => Promise<void>;
-}
-
 /** The provider runtime server. A test can hold its next answer to a path. */
 function createProviderServer() {
   const requests: string[] = [];
   const gates = new Map<string, { reach: () => void; open: Promise<void> }>();
+  const refused = new Set<string>();
   const answers: Record<string, unknown> = {
     connections: { connections: [PROVIDER_CONNECTION] },
     models: { models: [PROVIDER_MODEL, OTHER_MODEL] },
@@ -82,46 +75,38 @@ function createProviderServer() {
     },
   };
   const runs: ProviderRun[] = [];
-  const startRun = (request: AiExecutionStartRequest) => {
-    const execution = buildExecution(request, crypto.randomUUID());
-    const answer = new TransformStream<string, string>();
-    const writer = answer.writable.getWriter();
-    let sequence = 0;
-    runs.push({
-      request,
-      answer: answer.readable,
-      write: async (text) => {
-        sequence += 1;
-        await writer.write(
-          JSON.stringify(
-            makeExecutionEvent(execution.id, sequence, {
-              type: "message_delta",
-              messageId: `${execution.id}:reply`,
-              text,
-            }),
-          ) + "\n",
-        );
-      },
-    });
-    return { execution };
+  const startRun = async (request: AiExecutionStartRequest) => {
+    const run = createProviderRun(request);
+    runs.push(run);
+    await run.save();
+    return run;
   };
   const service = new AiRuntimeClientService({
     baseUrl: "http://127.0.0.1:18084",
     getAccessToken: async () => "test-access-token",
     fetch: async (input, init) => {
       const request = new Request(input, init);
-      const path = new URL(request.url).pathname.split("/").at(-1)!;
+      const [path, parent] = new URL(request.url).pathname
+        .split("/")
+        .toReversed();
       requests.push(path);
       const gate = gates.get(path);
       gates.delete(path);
       gate?.reach();
       await gate?.open;
-      if (path === "executions")
-        return Response.json(startRun(await request.json()));
-      if (path === "stream")
-        return new Response(
-          runs.at(-1)!.answer.pipeThrough(new TextEncoderStream()),
-        );
+      if (refused.delete(path)) return new Response(null, { status: 503 });
+      if (path === "executions") {
+        const { execution } = await startRun(await request.json());
+        return Response.json({ execution });
+      }
+      const isRun = (id: string) => (run: ProviderRun) =>
+        run.execution.id === id;
+      const shown = runs.find(isRun(path));
+      if (shown) return Response.json({ execution: shown.execution });
+      const run = runs.find(isRun(parent));
+      if (run && path === "stream") return run.connect(init?.signal);
+      if (run && path === "cancel") await run.cancel();
+      if (run && path === "steer") run.steer((await request.json()).text);
       return Response.json(answers[path] ?? {});
     },
   });
@@ -132,7 +117,9 @@ function createProviderServer() {
     onTestFinished(() => open.resolve());
     return { reached: reached.promise, release: open.resolve };
   };
-  return { service, answers, requests, runs, holdNext };
+  /** The server fails the next request to a path. */
+  const refuseNext = (path: string) => refused.add(path);
+  return { service, answers, requests, runs, holdNext, refuseNext };
 }
 
 type ChatApp = Awaited<ReturnType<typeof setupSharedReadApp>>;

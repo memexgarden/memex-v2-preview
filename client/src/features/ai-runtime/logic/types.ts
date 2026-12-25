@@ -81,7 +81,10 @@ export interface AiExecutionsBackgroundRemoteInterface extends BackgroundModuleR
     input: UpdateAiRuntimeTaskPreferenceInput,
   ): Promise<AiRuntimeTaskPreference>;
   startExecution(request: AiExecutionStartRequest): Promise<AiExecution>;
-  getExecution(executionId: string): Promise<AiExecution>;
+  getExecution(
+    executionId: string,
+    rpcOptions?: RpcCallOptions,
+  ): Promise<AiExecution>;
   streamExecution(
     executionId: string,
     options?: { after?: number },

@@ -20,7 +20,7 @@ export interface ActiveChatStreamSession {
   submittedExecutionId?: string;
   providerExecutionId?: string;
   /** Its answer. Null when a Stop prevented the start of the run. */
-  startedChat?: Promise<ProviderRuntimeChatStarted | null>;
+  startedChat?: Promise<Pick<ProviderRuntimeChatStarted, "execution"> | null>;
   cancelledExecutionId?: string;
   /** The user pressed Stop, and the server may still have to answer. */
   isStopRequested: boolean;

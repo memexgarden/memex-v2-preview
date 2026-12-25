@@ -41,7 +41,7 @@ import {
   syncAgentActivityClock,
 } from "./ai-chat-agent-activity";
 import { refreshProviderConnectionsAfterAuthFailure } from "./ai-chat-provider-access";
-import { runAgentChatEffect } from "./ai-chat-provider-runtime-chat";
+import type { AIChatReplyCallbacks } from "./ai-chat-provider-run-reply";
 import {
   cacheContentEntities,
   ensureReferenceCounterForRenderedContentId,
@@ -56,7 +56,7 @@ import {
   isActiveStreamSession,
 } from "./ai-chat-stream-sessions";
 import { trackSummarizeStarts } from "./ai-chat-summarize-progress";
-import { buildAssistantContentFromMarkdown } from "./ai-chat-thread-loading";
+import { buildAssistantContentFromMarkdown } from "./ai-chat-assistant-content";
 
 export type AIChatStreamResponseContext = Pick<
   AIChatOperationContext,
@@ -87,11 +87,22 @@ export type AIChatStreamResponseContext = Pick<
   | "waitForInitialization"
 >;
 
+/** `runReply` starts a run or connects to one, and gives its events. */
 export function performStreamWithSessionEffect(
   ctx: AIChatStreamResponseContext,
   session: ActiveChatStreamSession,
-  request: AIChatStreamRequest,
-  pendingMessages?: ChatMessageEntity[],
+  {
+    request,
+    runReply,
+    pendingMessages,
+  }: {
+    request: Pick<
+      AIChatStreamRequest,
+      "editorContentJson" | "messageId" | "threadId"
+    >;
+    runReply: (callbacks: AIChatReplyCallbacks) => Effect.Effect<void, unknown>;
+    pendingMessages?: ChatMessageEntity[];
+  },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     const isCurrentRequest = () => isActiveStreamSession(ctx, session);
@@ -295,7 +306,7 @@ export function performStreamWithSessionEffect(
       };
 
       session.streamStarted = true;
-      yield* runAgentChatEffect(ctx, session, request, {
+      yield* runReply({
         onExecutionAccepted: handleExecutionAccepted,
         onEvent: handleStreamEvent,
       });
