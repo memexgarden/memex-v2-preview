@@ -222,9 +222,10 @@ export class DeleteContentEntityLogic extends Logic<
 
       if (entity?.type === "chatThread" && entity.user_id === userId) {
         const storage = this.deps.storage.pageInteractions;
-        const summarySelectorIds = yield* Effect.promise(() =>
-          storage.getThreadSummarySelectorIds({ userId, threadId: contentId }),
-        );
+        const summarySelectorIds = yield* storage.getThreadSummarySelectorIds({
+          userId,
+          threadId: contentId,
+        });
         const deleteRows = Effect.gen(function* () {
           for (const content of [
             { contentIds: summarySelectorIds, type: "selector" as const },

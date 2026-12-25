@@ -184,7 +184,7 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   getThreadSummarySelectorIds(params: {
     userId: string;
     threadId: string;
-  }): Promise<string[]>;
+  }): Effect.Effect<string[], unknown>;
 }
 
 export type ContentEntityLookupRow = Pick<
