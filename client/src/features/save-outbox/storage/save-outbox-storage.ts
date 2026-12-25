@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { isStoppedByOutage } from "../utils/is-stopped-by-outage";
 import type {
   EnqueueSaveRequestParams,
   QueuedSaveRequest,
@@ -190,7 +191,7 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
               (entry) =>
                 (entry.publicOrigin == null ||
                   entry.publicOrigin === params.publicOrigin) &&
-                entry.nextRetryAt <= params.now,
+                (entry.nextRetryAt <= params.now || isStoppedByOutage(entry)),
             )
             .sort((a, b) => a.createdAt - b.createdAt)
             .slice(0, params.limit);
@@ -220,7 +221,9 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
         }
         store.put({
           ...existing,
-          attemptCount: existing.attemptCount + 1,
+          ...(params.counter && {
+            [params.counter]: (existing[params.counter] ?? 0) + 1,
+          }),
           updatedAt: params.now,
           nextRetryAt: params.nextRetryAt,
           lastErrorMessage: params.errorMessage,

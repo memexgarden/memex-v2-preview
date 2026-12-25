@@ -24,7 +24,11 @@ export type QueuedSaveRequest = SaveOutboxOperation & {
   userId: string;
   createdAt: number;
   updatedAt: number;
+  /** Failed replays, without those of an outage. */
   attemptCount: number;
+  /** Replays that did not reach a working server. */
+  outageCount?: number;
+  /** `Number.MAX_SAFE_INTEGER` when no replay follows. */
   nextRetryAt: number;
   lastErrorMessage?: string;
   source?: SaveOutboxSource;
@@ -57,6 +61,8 @@ export interface SaveOutboxStorageInterface {
   }): Promise<QueuedSaveRequest[]>;
   markSaveRequestFailed(params: {
     id: string;
+    /** The count that the failure adds to. */
+    counter?: "attemptCount" | "outageCount";
     errorMessage: string;
     throwOnError?: boolean;
     now: number;

@@ -1,6 +1,7 @@
 import { Cause, Effect, Result } from "effect";
 import type { PageInteractionsEvent } from "../logic/types";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
+import { isCloudOutage } from "@/features/core/utils/is-cloud-outage";
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
 import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
@@ -28,6 +29,7 @@ const SAVE_OUTBOX_REPLAY_BATCH_LIMIT = 25;
 const SAVE_CONTENT_FETCH_MAX_ATTEMPTS = 3;
 const SAVE_OUTBOX_MAX_REPLAY_FAILURES = SAVE_CONTENT_FETCH_MAX_ATTEMPTS - 1;
 const SAVE_OUTBOX_STOPPED_RETRYING_AT = Number.MAX_SAFE_INTEGER;
+const SAVE_OUTBOX_MAX_PAUSE_INTERVALS = 12;
 
 export function getSaveErrorCode(error: unknown): string | undefined {
   const errorCode =
@@ -221,6 +223,39 @@ function readSaveReply(
   }
 }
 
+/** An outage gets longer pauses without an end. Other failures stop soon. */
+function planRetry(
+  request: QueuedSaveRequest,
+  { isDown, failedAt }: { isDown: boolean; failedAt: number },
+) {
+  const { attemptCount, outageCount = 0 } = request;
+  const after = (intervals: number) =>
+    failedAt +
+    SAVE_OUTBOX_RETRY_INTERVAL_MS *
+      Math.min(SAVE_OUTBOX_MAX_PAUSE_INTERVALS, intervals);
+  if (request.functionName === "upload-image") {
+    // Asset bytes exist only on this device, so an upload never stops.
+    return {
+      counter: "attemptCount",
+      nextRetryAt: after(2 ** attemptCount),
+    } as const;
+  }
+  if (isDown) {
+    // The timer already waits one interval before the first repeat.
+    return {
+      counter: "outageCount",
+      nextRetryAt: after(2 ** outageCount - 1),
+    } as const;
+  }
+  return {
+    counter: "attemptCount",
+    nextRetryAt:
+      attemptCount + 1 >= SAVE_OUTBOX_MAX_REPLAY_FAILURES
+        ? SAVE_OUTBOX_STOPPED_RETRYING_AT
+        : failedAt,
+  } as const;
+}
+
 export function withAnnotationWrite<A>(
   deps: PageInteractionsBackgroundDeps,
   key: { userId: string; annotationId: string },
@@ -339,22 +374,15 @@ function replayQueuedSaveRequests({
           if (failure) {
             const { error, remainingBatch } = failure;
             const failedAt = Date.now();
-            // Asset bytes exist only on this device. Back off to hourly
-            // retries so a prolonged outage cannot exhaust the save budget.
-            const nextRetryAt =
-              request.functionName === "upload-image"
-                ? failedAt +
-                  SAVE_OUTBOX_RETRY_INTERVAL_MS *
-                    Math.min(12, 2 ** request.attemptCount)
-                : request.attemptCount + 1 >= SAVE_OUTBOX_MAX_REPLAY_FAILURES
-                  ? SAVE_OUTBOX_STOPPED_RETRYING_AT
-                  : failedAt;
             yield* storage.saveOutbox.markSaveRequestFailed({
+              ...planRetry(request, {
+                isDown: Result.isFailure(reply) && isCloudOutage(error),
+                failedAt,
+              }),
               id: request.id,
               errorMessage: normalizeFailureMessage(error),
               payload: remainingBatch,
               now: failedAt,
-              nextRetryAt,
             });
             reportFailure(ctx.deps, REPLAY_CONTEXT, error);
           } else {
