@@ -59,6 +59,7 @@ export { configureExtensionBackendProfiles } from "./backend-profile-store";
 import { holdSession } from "./hold-session";
 import {
   checkProfileCompatibility,
+  saveServersWithTheirCompatibility,
   type CompatibilityStore,
 } from "../profile-compatibility";
 
@@ -277,7 +278,11 @@ function removeBackendProfile(profileId: string): Effect.Effect<void, unknown> {
         chrome.storage.local.remove(target.authStorageKey),
       ).pipe(
         Effect.andThen(
-          saveBackendProfileStore({ ...store, profiles, activeProfileId }),
+          saveServersWithTheirCompatibility({
+            ...store,
+            profiles,
+            activeProfileId,
+          }),
         ),
         Effect.tapError(() => Effect.sync(releaseSession)),
       );

@@ -4,6 +4,7 @@ import { compareMemexVersions } from "@app/common/features/self-hosting/utils/ve
 import {
   MEMEX_COMPATIBILITY_STORAGE_KEY,
   memexStoredCompatibilitySchema,
+  type MemexBackendProfileStore,
   type MemexStoredCompatibility,
 } from "./profiles";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
@@ -12,17 +13,47 @@ import {
   withStorageLock,
   writeExtensionStorage,
 } from "./extension-storage";
-import { loadBackendProfileStore } from "./extension/backend-profile-store";
+import {
+  loadBackendProfileStore,
+  saveBackendProfileStore,
+} from "./extension/backend-profile-store";
 
 export type CompatibilityStore = Record<string, MemexStoredCompatibility>;
 
-/** Keeps the answer beside the answers of the other servers. */
+/** Saves the servers and drops the answers of those that are not in the list. */
+export function saveServersWithTheirCompatibility(
+  store: MemexBackendProfileStore,
+): Effect.Effect<void, unknown> {
+  return withStorageLock(
+    MEMEX_COMPATIBILITY_STORAGE_KEY,
+    Effect.gen(function* () {
+      const existing =
+        (yield* readExtensionStorage<CompatibilityStore>(
+          MEMEX_COMPATIBILITY_STORAGE_KEY,
+        )) ?? {};
+      yield* saveBackendProfileStore(store, {
+        [MEMEX_COMPATIBILITY_STORAGE_KEY]: Object.fromEntries(
+          store.profiles.flatMap(({ id }) =>
+            existing[id] ? [[id, existing[id]]] : [],
+          ),
+        ),
+      });
+    }),
+  );
+}
+
+/**
+ * Keeps the answer beside the answers of the other servers. A server can
+ * answer after its removal, and that answer is dropped.
+ */
 export function storeCompatibility(
   compatibility: MemexStoredCompatibility,
 ): Effect.Effect<void, unknown> {
   return withStorageLock(
     MEMEX_COMPATIBILITY_STORAGE_KEY,
     Effect.gen(function* () {
+      const { profiles } = yield* loadBackendProfileStore();
+      if (!profiles.some(({ id }) => id === compatibility.profileId)) return;
       const existing = yield* readExtensionStorage<CompatibilityStore>(
         MEMEX_COMPATIBILITY_STORAGE_KEY,
       );

@@ -13,11 +13,7 @@ import { getPublishableKey } from "@/features/core/utils/api-url";
 import { discoverMemexInstance } from "@app/common/features/self-hosting/utils/discover-instance";
 import { cacheConfiguredOrigins } from "./configured-external-origins";
 import { attempt } from "../attempt";
-import {
-  readExtensionStorage,
-  withStorageLock,
-  writeExtensionStorage,
-} from "../extension-storage";
+import { readExtensionStorage, withStorageLock } from "../extension-storage";
 import { createHostedDiscovery } from "../hosted-discovery";
 
 type BackendProfileConfig = {
@@ -125,15 +121,22 @@ export function readBackendProfileStore(
 export const loadBackendProfileStore = () =>
   readBackendProfileStore().pipe(Effect.map(({ store }) => store));
 
+/** Writes the other items in the same step, so that all of them change or none. */
 export function saveBackendProfileStore(
   store: MemexBackendProfileStore,
+  otherItems: Record<string, unknown> = {},
 ): Effect.Effect<void, unknown> {
   return Effect.try({
     try: () => memexBackendProfileStoreSchema.parse(store),
     catch: (error) => error,
   }).pipe(
     Effect.flatMap((value) =>
-      writeExtensionStorage(MEMEX_BACKEND_PROFILE_STORAGE_KEY, value),
+      attempt(() =>
+        chrome.storage.local.set({
+          ...otherItems,
+          [MEMEX_BACKEND_PROFILE_STORAGE_KEY]: value,
+        }),
+      ),
     ),
   );
 }
