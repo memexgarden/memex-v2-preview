@@ -1,7 +1,8 @@
 import { hasSlowReference } from "@app/common/features/page-interactions/handlers/types";
 import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
-import { Effect, Result } from "effect";
+import { waitForStoredNote } from "@/features/core/utils/stored-note-wait";
+import { Deferred, Effect, Result } from "effect";
 import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type {
   SaveContentBatchInput,
@@ -31,10 +32,10 @@ import type {
 } from "../logic/types";
 import type { SupportedCurrentWindowTabImportPreview } from "../services/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
+import { getContentProcessingJobStatus } from "./content-processing-operations";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
-import { waitForStoredNote } from "./stored-note-wait";
 import {
   clearSavedRequest,
   enqueueFailedSaveRequest,
@@ -42,6 +43,7 @@ import {
   holdSaveRequest,
   publishSaveEvents,
   releaseSaveRequest,
+  reportFailure,
   stageSaveRequest,
   withAnnotationWrite,
 } from "./save-outbox";
@@ -389,9 +391,10 @@ export async function saveSelectors(
 }
 
 /**
- * Answers when the server has stored the note, also when the server first
- * gives a receipt. Until then the copies of the text stay on this device, and
- * the next save of the note waits.
+ * Answers when the server has stored the note, or with a receipt when that can
+ * take minutes. After a receipt the save goes on here: the copies of the text
+ * stay on this device, and the next save of the note waits, until the server
+ * has stored it.
  */
 export function saveAnnotationWithRelationships(
   ctx: OperationContext,
@@ -430,7 +433,8 @@ export function saveAnnotationWithRelationships(
     ? { ...basePayload, responseMode: "receipt" as const }
     : basePayload;
   const { deps } = ctx;
-  return Effect.runPromise(
+  type Answer = SaveContentOutput | SaveContentReceiptOutput;
+  const save = (answer: Deferred.Deferred<Answer, unknown>) =>
     Effect.gen(function* () {
       const userId = yield* Effect.tryPromise({
         try: () => requireCurrentUserId(deps, params.expectedUserId),
@@ -461,7 +465,17 @@ export function saveAnnotationWithRelationships(
             requiresQueue: rows.length > 0,
             confirm: (saved) =>
               "processingRequestId" in saved
-                ? waitForStoredNote(deps, saved.processingRequestId)
+                ? Deferred.succeed(answer, saved).pipe(
+                    Effect.andThen(
+                      waitForStoredNote(
+                        {
+                          getContentProcessingJobStatus: (job) =>
+                            getContentProcessingJobStatus(ctx, job),
+                        },
+                        saved.processingRequestId,
+                      ),
+                    ),
+                  )
                 : Effect.void,
           });
           if (draftSavedAt !== undefined) {
@@ -485,6 +499,23 @@ export function saveAnnotationWithRelationships(
           return result;
         }),
       );
+    });
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const answer = yield* Deferred.make<Answer, unknown>();
+      // The save outlives its caller, which can have the receipt already.
+      yield* save(answer).pipe(
+        // The caller reports a failure that comes instead of an answer.
+        Effect.tapError((error) =>
+          Effect.map(Deferred.isDone(answer), (isAnswered) => {
+            if (isAnswered)
+              reportFailure(deps, "page-interactions:slow-note-save", error);
+          }),
+        ),
+        Effect.onExit((exit) => Deferred.done(answer, exit)),
+        Effect.forkDetach({ startImmediately: true, uninterruptible: true }),
+      );
+      return yield* Deferred.await(answer);
     }),
   );
 }

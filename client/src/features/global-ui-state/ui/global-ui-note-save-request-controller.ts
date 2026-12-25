@@ -7,6 +7,7 @@ import type {
 } from "./annotation-save-types";
 import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { applySavedNoteSource } from "./annotation-save-source";
+import { waitForStoredNote } from "@/features/core/utils/stored-note-wait";
 import { hasSlowReference } from "@app/common/features/page-interactions/handlers/types";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
@@ -223,7 +224,7 @@ export class GlobalUINoteSaveRequestController {
               (yield* this.deps.keepDraftOfSlowSave(entry))
             ) {
               releaseTab();
-              request.onDraftKept(noteId);
+              yield* request.onDraftKept(noteId);
             }
             const saveResult = yield* attempt(() =>
               // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this note, so the save must finish after cleanup.
@@ -245,6 +246,11 @@ export class GlobalUINoteSaveRequestController {
                 },
               ),
             );
+            if (saveResult && "processingRequestId" in saveResult)
+              yield* waitForStoredNote(
+                this.deps.bgModules.pageInteractions,
+                saveResult.processingRequestId,
+              );
             const cleared = yield* Effect.result(
               this.deps.removeUnsavedAnnotationSaveEntries(entry),
             );

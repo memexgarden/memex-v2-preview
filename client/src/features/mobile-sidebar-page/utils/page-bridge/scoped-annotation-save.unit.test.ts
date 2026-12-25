@@ -72,6 +72,7 @@ async function openPage(
     isUnsaved?: boolean;
     credits?: number;
     save?: (request: Record<string, unknown>) => Promise<unknown>;
+    readJob?: (request: { jobId: string }) => Promise<unknown>;
     trackingError?: Error;
   } = {},
 ) {
@@ -118,6 +119,8 @@ async function openPage(
             ? options.save(request)
             : { processingRequestId: "job-1" };
         },
+        getContentProcessingJobStatus: async (request: { jobId: string }) =>
+          options.readJob?.(request) ?? { fetchStatus: "completed" },
       },
     },
   });
@@ -184,7 +187,7 @@ describe("the note save of a page", () => {
         isUpdate: false,
       },
     ]);
-    expect(result).toEqual({ processingRequestId: "job-1" });
+    expect(result).toBeUndefined();
     await settle();
     expect(page.tracked).toEqual([
       {
@@ -267,13 +270,30 @@ describe("the note save of a page", () => {
 
   it("keeps the save when the onboarding progress fails", async () => {
     const page = await openPage({ trackingError: new Error("Offline") });
-    await expect(page.saveReference(await newHighlight())).resolves.toEqual({
-      processingRequestId: "job-1",
-    });
+    await expect(
+      page.saveReference(await newHighlight()),
+    ).resolves.toBeUndefined();
     await settle();
     expect(page.reports()).toContain(
       "mobile-sidebar:track-annotation-save: Offline",
     );
+  });
+
+  it("answers when the server has stored the note of a receipt", async () => {
+    const stored = createDeferred<unknown>();
+    const page = await openPage({ readJob: () => stored.promise });
+    const annotationId = await page.newId();
+    const answer = vi.fn();
+    const save = page.save({ annotationId }).catch(answer);
+    await settle();
+    expect(page.saves).toHaveLength(1);
+
+    stored.resolve({ fetchStatus: "failed", error: "disk full" });
+    await save;
+    expect(answer).toHaveBeenCalledWith(new Error("disk full"));
+    // The page can send the note again under the same ID.
+    await expect(page.save({ annotationId })).rejects.toThrow("disk full");
+    expect(page.saves).toHaveLength(2);
   });
 
   it("looks the page up again after a save that adds it", async () => {

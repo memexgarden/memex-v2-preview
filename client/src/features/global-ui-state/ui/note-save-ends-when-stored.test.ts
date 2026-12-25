@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { UnsavedAnnotationSavesStorage } from "./annotation-save-types";
+import { installFakeChromeRuntime } from "@/features/web-extension-rpc/utils/test-fixtures/chrome-ports";
+import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
 import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import { watchCloudCalls } from "./test-fixtures/cloud-call-watch";
 import {
@@ -24,8 +26,13 @@ const buildNote = (text: string, highlightId?: string) => ({
   ],
 });
 
-async function setup() {
-  const app = await setupSharedReadApp();
+async function setup(
+  options?: Pick<
+    NonNullable<Parameters<typeof setupSharedReadApp>[0]>,
+    "rpcTransport"
+  >,
+) {
+  const app = await setupSharedReadApp(options);
   const { globalLogic, sql, firstUser, uiServices } = app;
   const server = watchCloudCalls(app);
   const { page, externalId } = await seedOwnNote(app);
@@ -66,6 +73,7 @@ async function setup() {
     "removeBeforeUnloadListener",
   );
   return {
+    storage: app.storage,
     server,
     messages,
     highlight,
@@ -141,4 +149,52 @@ it("frees the editor and the tab during a slow save and stores the last edit", a
     .toContain("Second text");
   await expect.poll(app.drafts).toEqual([]);
   expect(app.messages).toEqual([]);
+}, 40_000);
+
+it("waits for a slow save longer than one request of the extension may take", async () => {
+  const requestLimit = 1_000;
+  const { connections } = installFakeChromeRuntime();
+  const app = await setup({
+    rpcTransport: new WebExtensionRpcTransport({
+      defaultTimeoutMs: requestLimit,
+    }),
+  });
+  // The job runs until the test ends it. The background stops at first.
+  let isRunning = true;
+  let stops = 0;
+  const { pageInteractions } = app.storage;
+  const readStatus =
+    pageInteractions.getContentProcessingWaitStatus.bind(pageInteractions);
+  vi.spyOn(
+    pageInteractions,
+    "getContentProcessingWaitStatus",
+  ).mockImplementation(async (params) => {
+    const status = await readStatus(params);
+    const open = connections.find(
+      ({ requests, isClosed }) =>
+        !isClosed() &&
+        (requests[0] as { methodName: string }).methodName ===
+          "getContentProcessingJobStatus",
+    );
+    if (open && stops++ === 0)
+      open.closeFromServer("The message port closed before a response");
+    return status && isRunning
+      ? { ...status, fetch_status: "running", overall_status: "running" }
+      : status;
+  });
+
+  await app.save("Slow text", app.newPage.id);
+  await new Promise((resolve) => setTimeout(resolve, 3 * requestLimit));
+
+  expect(stops).toBeGreaterThan(0);
+  expect(app.messages).toEqual([]);
+  expect(await app.drafts()).toEqual([expect.stringContaining("Slow text")]);
+
+  isRunning = false;
+  await expect.poll(app.drafts, { timeout: 15_000 }).toEqual([]);
+  expect(app.messages).toEqual([]);
+  expect(await app.storedNote()).toContain("Slow text");
+  expect(app.globalLogic.state.contentEntities[app.noteId]).not.toHaveProperty(
+    "localSaveFailed",
+  );
 }, 40_000);

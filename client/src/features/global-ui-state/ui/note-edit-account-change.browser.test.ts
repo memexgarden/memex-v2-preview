@@ -47,7 +47,18 @@ async function setup() {
   } as unknown as CoreBackgroundModules;
   const openView = async (initialUser: typeof owner) =>
     (await setupGlobalUILogicTest({ initialUser, modules })).globalLogic;
-  const globalLogic = await openView(owner);
+  const { globalLogic, services } = await setupGlobalUILogicTest({
+    initialUser: owner,
+    modules,
+  });
+  const holdsTab = vi.spyOn(
+    services.globalUIBrowser,
+    "addBeforeUnloadListener",
+  );
+  const freesTab = vi.spyOn(
+    services.globalUIBrowser,
+    "removeBeforeUnloadListener",
+  );
   globalLogic.addContentEntitiesToCache([PAGE as never]);
   const drafts = async () => {
     const stored = await background.outbox.localEntry(DRAFTS_ENTRY);
@@ -76,6 +87,7 @@ async function setup() {
     drafts,
     editTwice,
     globalLogic,
+    isTabHeld: () => holdsTab.mock.calls.length > freesTab.mock.calls.length,
     openView,
     reports,
   };
@@ -150,6 +162,35 @@ it("keeps the later text when the first save sends a PDF that took long to uploa
   await replay;
   expect(await background.outbox.rows()).toEqual([]);
   expect(await drafts()).toEqual(laterText);
+});
+
+it("ends an edit that waited before the first save became slow", async () => {
+  const { answers, drafts, globalLogic, isTabHeld } = await setup();
+  const pdf = { ...PAGE, id: "pdf-1", type: "pdf" };
+  globalLogic.addContentEntitiesToCache([pdf as never]);
+  globalLogic.setCurrentContentEntity("pdf-1");
+  const upload = Promise.withResolvers<void>();
+  globalLogic.setCurrentPdfUnsavedReference(
+    Effect.promise(() => upload.promise).pipe(
+      Effect.as({ clientReferenceId: "pdf-1", entity: pdf as never }),
+    ),
+  );
+  const save = (text: string, isUpdate: boolean) =>
+    globalLogic.saveNoteToPage(buildNote(text), "pdf-1", "note-1", isUpdate);
+  const first = save("First text", false);
+  const second = save("Second text", true);
+  upload.resolve();
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+  // The server has not answered the first save.
+  expect(await Promise.all([first, second])).toEqual(["note-1", "note-1"]);
+  expect(isTabHeld()).toBe(false);
+  expect(await drafts()).toEqual([{ ...SECOND_EDIT, pages: ["pdf-1"] }]);
+
+  answers[0]!.resolve({ entities: [] });
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  answers[1]!.resolve({ entities: [] });
+  await vi.waitFor(async () => expect(await drafts()).toEqual([]));
 });
 
 it("keeps a waiting edit when the first save succeeds after an account change", async () => {
