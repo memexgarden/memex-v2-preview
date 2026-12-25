@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { AuthPageProps as CommonAuthPageProps } from "@/features/auth/ui";
 import type {
   AuthMethod,
@@ -50,6 +51,8 @@ export type {
   AuthPageLogicState,
 } from "./auth-page-logic-types";
 
+const request = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
 export class AuthPageLogic extends Logic<
   AuthPageRuntimeDependencies,
   AuthPageLogicState
@@ -289,10 +292,7 @@ export class AuthPageLogic extends Logic<
             : auth.authWithEmailAndPassword(email, password, method),
         catch: (error) => error,
       });
-      yield* Effect.tryPromise({
-        try: () => this.syncMobileAuthSession(runtimeConfig),
-        catch: (error) => error,
-      });
+      yield* this.syncMobileAuthSession(runtimeConfig);
       return { isNewUser: user.isNewUser, user };
     }).pipe(
       Effect.tapError((error) =>
@@ -301,77 +301,95 @@ export class AuthPageLogic extends Logic<
       Effect.uninterruptible,
     );
   }
+  /** A page that closed during the user read starts no sign-in. */
+  private readUserForSignIn() {
+    const { signal } = this;
+    const { auth } = this.deps.bgModules;
+    return Effect.gen(function* () {
+      const user = yield* request(() => auth.getCurrentAuthUser());
+      return signal.aborted
+        ? yield* Effect.fail(new Error("Sign-in was cancelled"))
+        : user;
+    });
+  }
+  private startOAuth({
+    providerId,
+    isAnonymous,
+    skipBrowserRedirect,
+  }: {
+    providerId: OAuthProviderId;
+    isAnonymous: boolean | undefined;
+    skipBrowserRedirect?: true;
+  }) {
+    const { auth } = this.deps.bgModules;
+    return request(async () => {
+      const options = {
+        ...getOAuthOptions({
+          providerId,
+          authUrl: this.endpoints.authUrl,
+          requestedRedirect: this.currentInputs.oauthRedirectTo,
+          isWebApp: this.deps.services.authPageBuildConfig.isWebApp,
+        }),
+        ...(skipBrowserRedirect && { skipBrowserRedirect }),
+      };
+      return isAnonymous
+        ? auth.linkOAuthIdentity(providerId, options)
+        : auth.requestOAuth(providerId, options);
+    });
+  }
   /**
    * The authorize URL for a ChatGPT, Claude or Grok login, so the page can
    * run its redirects in a frame instead of navigating. Null where the
    * hosted popup handles the login.
    */
-  private getSubscriptionLoginUrl = async (
+  private getSubscriptionLoginUrl(
     providerId: OAuthProviderId,
     runtimeConfig: AuthPageRuntimeConfig,
-  ): Promise<string | null> => {
-    const { signal } = this;
-    // The frame can only read the hash when the login returns to this origin.
-    if (
-      runtimeConfig.shouldUseHostedPopup ||
-      !this.deps.services.authPageBuildConfig.isWebApp
-    ) {
-      return null;
-    }
-    const currentAuthUser = await this.deps.bgModules.auth.getCurrentAuthUser();
-    if (signal.aborted) throw new Error("Sign-in was cancelled");
-    const oauthOptions = {
-      ...getOAuthOptions({
-        providerId,
-        authUrl: this.endpoints.authUrl,
-        requestedRedirect: this.currentInputs.oauthRedirectTo,
-        isWebApp: this.deps.services.authPageBuildConfig.isWebApp,
-      }),
-      skipBrowserRedirect: true,
-    };
-    const result = currentAuthUser?.isAnonymous
-      ? await this.deps.bgModules.auth.linkOAuthIdentity(
-          providerId,
-          oauthOptions,
-        )
-      : await this.deps.bgModules.auth.requestOAuth(providerId, oauthOptions);
-    if (!result?.url) {
-      throw new Error("Could not start the sign-in. Please try again.");
-    }
-    return result.url;
-  };
-  private signInWithOAuth = async (
-    providerId: OAuthProviderId,
-    runtimeConfig: AuthPageRuntimeConfig,
-  ): Promise<AuthSuccessPayload | undefined> => {
-    const { signal } = this;
-    const currentAuthUser = await this.deps.bgModules.auth.getCurrentAuthUser();
-    if (signal.aborted) throw new Error("Sign-in was cancelled");
-    const oauthOptions = getOAuthOptions({
-      providerId,
-      authUrl: this.endpoints.authUrl,
-      requestedRedirect: this.currentInputs.oauthRedirectTo,
-      isWebApp: this.deps.services.authPageBuildConfig.isWebApp,
-    });
-    const result = runtimeConfig.shouldUseHostedPopup
-      ? await requestHostedPopupOAuth({
-          providerId,
-          endpoints: this.endpoints,
-          auth: this.deps.bgModules.auth,
-          pendingPopup: this.pendingHostedOAuthPopup,
-        })
-      : currentAuthUser?.isAnonymous
-        ? await this.deps.bgModules.auth.linkOAuthIdentity(
-            providerId,
-            oauthOptions,
-          )
-        : await this.deps.bgModules.auth.requestOAuth(providerId, oauthOptions);
-    return result && "isNewUser" in result
-      ? {
-          isNewUser: result.isNewUser,
+  ): Promise<string | null> {
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        // The frame can only read the hash when the login returns to this origin.
+        if (
+          runtimeConfig.shouldUseHostedPopup ||
+          !this.deps.services.authPageBuildConfig.isWebApp
+        ) {
+          return null;
         }
-      : undefined;
-  };
+        const user = yield* this.readUserForSignIn();
+        const result = yield* this.startOAuth({
+          providerId,
+          isAnonymous: user?.isAnonymous,
+          skipBrowserRedirect: true,
+        });
+        return (
+          result?.url ??
+          (yield* Effect.fail(
+            new Error("Could not start the sign-in. Please try again."),
+          ))
+        );
+      }),
+    );
+  }
+  private signInWithOAuth = (
+    providerId: OAuthProviderId,
+    runtimeConfig: AuthPageRuntimeConfig,
+  ): Promise<AuthSuccessPayload | undefined> =>
+    runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const user = yield* this.readUserForSignIn();
+        const result = yield* runtimeConfig.shouldUseHostedPopup
+          ? requestHostedPopupOAuth({
+              providerId,
+              endpoints: this.endpoints,
+              auth: this.deps.bgModules.auth,
+              pendingPopup: this.pendingHostedOAuthPopup,
+            })
+          : this.startOAuth({ providerId, isAnonymous: user?.isAnonymous });
+        return result && "isNewUser" in result
+          ? { isNewUser: result.isNewUser }
+          : undefined;
+      }),
+    );
   private setupMobileOAuthResultListener(): void {
     this.teardownMobileOAuthResultListener();
     if (
@@ -436,20 +454,28 @@ export class AuthPageLogic extends Logic<
     );
     window.location.replace(url.href);
   };
-  private syncMobileAuthSession = async (
+  /** Rule W: the native app must get the session of a finished sign-in also when the page has closed. */
+  private syncMobileAuthSession(
     runtimeConfig: AuthPageRuntimeConfig,
-  ): Promise<void> => {
-    if (runtimeConfig.oauthMode !== "mobile-bridge") {
-      return;
-    }
-    const session = await this.deps.bgModules.auth.refreshIdToken();
-    const payload = JSON.stringify({
-      type: MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE,
-      session,
-    });
-    // oxlint-disable-next-line architecture/logic-signal, unicorn/require-post-message-target-origin -- Rule W: the native app must get the session of a finished sign-in also when the page has closed. NativeAuthBridgeService.postMessage wraps ReactNativeWebView and takes no targetOrigin
-    await this.deps.services.nativeAuthBridge.postMessage(payload);
-  };
+  ): Effect.Effect<void, unknown> {
+    if (runtimeConfig.oauthMode !== "mobile-bridge") return Effect.void;
+    const { bgModules, services } = this.deps;
+    return request(() => bgModules.auth.refreshIdToken()).pipe(
+      Effect.flatMap((session) =>
+        request(() =>
+          // oxlint-disable-next-line unicorn/require-post-message-target-origin -- NativeAuthBridgeService.postMessage wraps ReactNativeWebView and takes no targetOrigin
+          services.nativeAuthBridge.postMessage(
+            JSON.stringify({
+              type: MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE,
+              session,
+            }),
+          ),
+        ),
+      ),
+      Effect.asVoid,
+      Effect.uninterruptible,
+    );
+  }
   private openSupportChat = async (anchor: Element): Promise<void> => {
     let failure:
       | {
