@@ -16,7 +16,6 @@ import { indexContent } from "../handlers/index-content";
 const { title, authors, abstract } =
   paperRecording.expected.contentEntities[0]!.metadata;
 
-/** A PDF with two stored pages. The AI provider answers with its abstract. */
 async function storePaper() {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
