@@ -20,6 +20,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import {
   Dialog,
   DialogBackdrop,
+  DialogHeader,
   DialogPopup,
   DialogPortal,
   DialogTitle,
@@ -106,9 +107,10 @@ export function ConfirmationDialogView({
   const Description = overlay.modal
     ? AlertDialogDescription
     : DialogDescription;
+  const Header = hasField ? DialogHeader : AlertDialogHeader;
   const content = (
     <>
-      <AlertDialogHeader className={hasField ? "text-left" : undefined}>
+      <Header>
         <Title id={titleId}>{title}</Title>
         {description != null && <Description>{description}</Description>}
         {hasField ? (
@@ -116,7 +118,7 @@ export function ConfirmationDialogView({
         ) : (
           children
         )}
-      </AlertDialogHeader>
+      </Header>
       <AlertDialogFooter>
         <Button variant="outline" onClick={onCancel} disabled={pending}>
           {cancelLabel}
