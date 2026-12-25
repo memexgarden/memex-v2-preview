@@ -92,26 +92,6 @@
         "minisearch": {}
       }
     },
-    "client/touchpoints/web/app/index.tsx": {
-      "files": {
-        "client/touchpoints/web/app/index.tsx": {}
-      }
-    },
-    "client/touchpoints/web/app/web-app-logic.ts": {
-      "files": {
-        "client/touchpoints/web/app/web-app-logic.ts": {}
-      }
-    },
-    "client/touchpoints/web/web-app-wrapper-logic.ts": {
-      "files": {
-        "client/touchpoints/web/web-app-wrapper-logic.ts": {}
-      }
-    },
-    "client/touchpoints/web/web-app-wrapper.tsx": {
-      "files": {
-        "client/touchpoints/web/web-app-wrapper.tsx": {}
-      }
-    },
     "common/src/features/core/utils/change-envelope.ts": {
       "files": {
         "common/src/features/core/utils/change-envelope.ts": {}
