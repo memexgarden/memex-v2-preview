@@ -3,6 +3,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { ProviderConnectionGateLogic } from "./provider-connection-gate/provider-connection-gate-logic";
 import { getModelListErrorFor } from "../utils/ai-chat-model-access";
+import { createProviderRuntimeModelSelectionValue } from "@app/common/features/ai-runtime/types";
 import { getSelectedModelSourceFor } from "../utils/ai-chat-model-source";
 import { setupChatAccounts } from "./test-fixtures/ai-chat-accounts-app";
 import { PROVIDER_CONNECTION } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
@@ -134,6 +135,44 @@ it.each(SAVES)(
       connectionId: OPENROUTER_CONNECTION.id,
     });
     expect(ask.modelListError()).toBeNull();
+  },
+  30_000,
+);
+
+it.each([
+  [
+    "the OpenRouter connection expired",
+    [{ ...OPENROUTER_CONNECTION, status: "reauthentication_required" }],
+    null,
+    "Connect an AI provider or OpenRouter before sending a message.",
+  ],
+  [
+    "the chosen Claude account is not connected",
+    [OPENROUTER_CONNECTION],
+    createProviderRuntimeModelSelectionValue("claude", "claude-opus-5"),
+    "The account for the selected model is no longer connected. Reconnect it or choose another model.",
+  ],
+])(
+  "does not blame the connection of a saved key when %s",
+  async (_, connections, selectedModelId, message) => {
+    const ask = await openAskWithoutConnection();
+    ask.logic.modelSelection.setOpenRouterKeyDraft(KEY);
+    await ask.logic.modelSelection.saveOpenRouterKeyAndLoadModels();
+    const { settings } = ask.globalLogic.plugins.settings.state;
+    await ask.bgModules.settings.updateSettings({
+      ...settings!,
+      aiChat: {
+        ...settings!.aiChat,
+        config: { ...settings!.aiChat.config, selectedModelId },
+      },
+    });
+    ask.server.answers.connections = { connections };
+    await ask.globalLogic.plugins.settings.loadSettings();
+
+    await ask.logic.modelSelection.setModelPickerOpen(true);
+
+    expect(ask.modelSource()).toBeNull();
+    expect(ask.modelListError()).toBe(message);
   },
   30_000,
 );

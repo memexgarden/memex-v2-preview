@@ -91,7 +91,7 @@ export const AIChatInputModelSelector = ({
   );
 
   return (
-    <div className={"flex items-center"}>
+    <div className={"flex min-w-0 items-center"}>
       <Button
         aria-pressed={undefined}
         data-testid={"model-selector-trigger"}
@@ -106,7 +106,7 @@ export const AIChatInputModelSelector = ({
         variant="ghost"
         type={"button"}
         size="sm"
-        className="min-w-0 max-w-48"
+        className="min-w-0 max-w-48 shrink"
       >
         {modelSelectorContent}
         <ChevronDownIcon className="size-3" />

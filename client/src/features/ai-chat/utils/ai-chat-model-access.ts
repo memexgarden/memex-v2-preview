@@ -1,5 +1,6 @@
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/types";
 import type { AIModelSelection } from "@app/common/features/entitlements/types";
+import { isOpenRouterKeyStatusConnection } from "@app/common/features/core/utils/settings/open-router-key-status";
 import { hasActiveAiChatSubscription } from "@app/common/features/core/utils/billing/ai-chat-access";
 import type { AIChatViewSourceSnapshot } from "../ui/ai-chat-logic-types";
 import {
@@ -47,7 +48,15 @@ export function getModelListErrorFor(
     return providerRuntimeModelsLoadError;
   if (availableModelsLoadError || getSelectedModelSourceFor(src))
     return availableModelsLoadError;
-  return providerRuntimeModelsLoadError && KEY_WITHOUT_CONNECTION_MESSAGE;
+  const hasOpenRouterConnection =
+    src.aiChatSettings.config.aiProviderConnections.some(
+      (connection) =>
+        connection.provider === "openrouter" &&
+        !isOpenRouterKeyStatusConnection(connection),
+    );
+  return providerRuntimeModelsLoadError && !hasOpenRouterConnection
+    ? KEY_WITHOUT_CONNECTION_MESSAGE
+    : providerRuntimeModelsLoadError;
 }
 
 function getHasActiveAiChatSubscriptionFor(
