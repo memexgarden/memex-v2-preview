@@ -85,14 +85,6 @@ function getWebFetchFailureReasonForStatus(
   return "http_error";
 }
 
-/** A metadata write found no row for its content, for example after a delete. */
-export class ContentEntityMissingError extends Error {
-  constructor(readonly contentEntityId: string) {
-    super(`Content entity not found for id ${contentEntityId}`);
-    this.name = "ContentEntityMissingError";
-  }
-}
-
 export class WebFetchFailedError extends Error {
   readonly code = "WEB_FETCH_FAILED";
   readonly reasonCode: WebFetchFailureReason;

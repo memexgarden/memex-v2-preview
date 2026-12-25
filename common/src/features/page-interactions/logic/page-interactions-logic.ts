@@ -25,6 +25,7 @@ import type {
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cleanObject } from "@app/common/features/core/utils/clean-object";
+import { ContentEntityMissingError } from "@app/common/features/core/utils/content/content-entity-missing-error";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 import {
@@ -450,9 +451,7 @@ export class PageInteractionsLogic extends Logic<
       params.contentEntityId,
     );
     if (!entity) {
-      throw new Error(
-        `Content entity not found for id ${params.contentEntityId}`,
-      );
+      throw new ContentEntityMissingError(params.contentEntityId);
     }
 
     const currentMetadata =
