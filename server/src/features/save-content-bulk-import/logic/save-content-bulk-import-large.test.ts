@@ -5,6 +5,7 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 const SAVED_COUNT = 1_050;
 
@@ -39,8 +40,11 @@ it("does not end an import of more than 1,000 items while one waits", async () =
     request: new Request("https://memex.test/bulk-import"),
   } as FunctionHandlerDeps;
   const refresh = async () => {
-    await deps.pageInteractionsRuntimeWorkflow.refreshSaveContentBulkImportParent(
-      { deps, parentRequestId },
+    await runBoundaryEffect(
+      deps.pageInteractionsRuntimeWorkflow.refreshSaveContentBulkImportParent({
+        deps,
+        parentRequestId,
+      }),
     );
     const { rows } = await backend.db.query(
       `select overall_status as status, result_payload as result
