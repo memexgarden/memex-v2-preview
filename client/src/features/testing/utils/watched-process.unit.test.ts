@@ -1,0 +1,44 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { expect, it } from "vitest";
+import { watchProcess } from "../../../../../testing/e2e/pglite/watched-process";
+
+/** A server that prints a line and then does `onRequest` for each request. */
+async function startServer(onRequest: string) {
+  const child = spawn(
+    process.execPath,
+    [
+      "-e",
+      `require("node:http").createServer((request, response) => { ${onRequest} })
+        .listen(0, "127.0.0.1", function () { console.log(this.address().port) })`,
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const server = watchProcess(child);
+  const [port] = await once(child.stdout, "data");
+  return { ...server, address: `http://127.0.0.1:${String(port).trim()}` };
+}
+
+it("fails a request with the exit code and the last output of the server", async () => {
+  const server = await startServer('throw new Error("The pool is broken")');
+
+  const early = /ended before its stop with exit code 1[^]*The pool is broken/;
+  await expect(server.fetch(server.address)).rejects.toThrow(early);
+  await expect(server.fetch(server.address)).rejects.toThrow(early);
+  await expect(server.stop()).rejects.toThrow(early);
+});
+
+it("fails a request with the signal that ended the server", async () => {
+  const server = await startServer('process.kill(process.pid, "SIGKILL")');
+
+  await expect(server.fetch(server.address)).rejects.toThrow(
+    "ended before its stop with signal SIGKILL",
+  );
+});
+
+it("keeps the error of a request to a server that runs", async () => {
+  const server = await startServer("request.socket.destroy()");
+
+  await expect(server.fetch(server.address)).rejects.toThrow("fetch failed");
+  await server.stop();
+});
