@@ -36,6 +36,11 @@ export class MobileWebViewsPageObject extends ViewerPageObject {
       }),
     );
   }
+  get connectAiMessage() {
+    return this.sidebar.getByText("Connect your AI to ask questions", {
+      exact: true,
+    });
+  }
   get publisher() {
     return this.article.getByText("Internet Engineering Task Force (IETF)", {
       exact: true,

@@ -120,6 +120,9 @@ export function formatSummary({ passed, summary, results, rows, problems }) {
   const bad = results.filter(
     ({ status }) => !["passed", "skipped", "flaky"].includes(status),
   );
+  const expected = results.filter(
+    ({ status, expectedFailure }) => status === "passed" && expectedFailure,
+  );
   return [
     `### ${passed ? "Passed" : "Failed"}: ${summary.passed} passed, ${summary.failed + summary.interrupted} failed, ${summary.flaky} flaky, ${summary.skipped} skipped`,
     "",
@@ -154,6 +157,17 @@ export function formatSummary({ passed, summary, results, rows, problems }) {
           "",
           ...bad.map(
             ({ file, titlePath }) => `- \`${file}\`: ${titlePath.join(" › ")}`,
+          ),
+          "",
+        ]
+      : []),
+    ...(expected.length
+      ? [
+          "**Known failures**, counted as passed because they still fail",
+          "",
+          ...expected.map(
+            ({ file, titlePath, expectedFailure }) =>
+              `- \`${file}\`: ${titlePath.join(" › ")} (${expectedFailure.reason})`,
           ),
           "",
         ]

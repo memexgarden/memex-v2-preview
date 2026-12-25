@@ -146,7 +146,7 @@ test("a second account highlighting the same passage still gets the default colo
 }) => {
   // A page no other signed-in scenario highlights (auto-highlighter uses
   // 409), so this account has no selector on it yet.
-  const pageUrl = `${STATUS_PAGES}/410`;
+  const pageUrl = `${STATUS_PAGES}/511`;
   const params = [signedInExtension.id, pageUrl];
   expect(await extensionDb.query(PAGE_SELECTORS_SQL, params)).toHaveLength(0);
 

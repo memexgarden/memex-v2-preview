@@ -125,6 +125,26 @@ test("the joined report passes only when everything ran and passed", () => {
   assert.equal(failed.passed, false);
   assert.equal(failed.summary.selected, 2);
   assert.match(formatSummary(failed), /`c\.e2e\.ts`: answers/);
+
+  const known = join([
+    {
+      ...passedGroup,
+      runs: [
+        {
+          summary: counts({ selected: 1, executed: 1, passed: 1 }),
+          results: [
+            {
+              file: "a.e2e.ts",
+              titlePath: ["saves"],
+              status: "passed",
+              expectedFailure: { reason: "needs a key" },
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  assert.match(formatSummary(known), /`a\.e2e\.ts`: saves \(needs a key\)/);
 });
 
 test("extension reports name their files from the repository root", (t) => {
