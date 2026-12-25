@@ -91,15 +91,13 @@ export const migrateFromCompose = Effect.fnUntraced(function* ({
   // 2. Read-only pg_dump (custom format -Fc) from Compose Postgres.
   if (sourceDbUrl) {
     log(`Dumping source Postgres (custom format, read-only) to ${dumpFile}...`);
-    yield* io(() =>
-      runCommand(pgDumpBin, [
-        "--format=custom",
-        "--no-owner",
-        "--file",
-        dumpFile,
-        sourceDbUrl,
-      ]),
-    );
+    yield* runCommand(pgDumpBin, [
+      "--format=custom",
+      "--no-owner",
+      "--file",
+      dumpFile,
+      sourceDbUrl,
+    ]);
   } else if (resolvedComposeDir) {
     const composeFile = path.join(resolvedComposeDir, "docker-compose.yml");
     if (!existsSync(composeFile)) {
@@ -159,20 +157,18 @@ export const migrateFromCompose = Effect.fnUntraced(function* ({
         log(
           `Initializing target Postgres 17 cluster at ${config.pgDataDir}...`,
         );
-        yield* io(() =>
-          runCommand(initdbBin, [
-            "-D",
-            config.pgDataDir,
-            "-U",
-            targetPgUser,
-            "--auth-host=scram-sha-256",
-            "--auth-local=trust",
-            "--encoding=UTF8",
-            "--locale=C",
-            "--pwfile",
-            pwFile,
-          ]),
-        );
+        yield* runCommand(initdbBin, [
+          "-D",
+          config.pgDataDir,
+          "-U",
+          targetPgUser,
+          "--auth-host=scram-sha-256",
+          "--auth-local=trust",
+          "--encoding=UTF8",
+          "--locale=C",
+          "--pwfile",
+          pwFile,
+        ]);
       }),
       io(() => rm(pwFile, { force: true }).catch(() => {})),
     );
@@ -296,51 +292,45 @@ export const migrateFromCompose = Effect.fnUntraced(function* ({
         log(
           "Running server/scripts/database/migrate.mjs against restored database...",
         );
-        yield* io(() =>
-          runCommand(
-            config.nodeBin,
-            [
-              path.join(config.repoRoot, "server/scripts/database/migrate.mjs"),
-              "--database-url",
-              targetDbUrl,
-            ],
-            {
-              cwd: config.repoRoot,
-              env: {
-                JWT_SECRET: envMap.JWT_SECRET,
-                MEMEX_AUTH_DATABASE_PASSWORD:
-                  envMap.MEMEX_AUTH_DATABASE_PASSWORD ?? "",
-                MEMEX_REST_DATABASE_PASSWORD:
-                  envMap.MEMEX_REST_DATABASE_PASSWORD ?? "",
-                MEMEX_STATE_ROOT: config.stateDir,
-                MEMEX_MIGRATIONS_DIR: path.join(
-                  config.repoRoot,
-                  "server/database/migrations",
-                ),
-                MEMEX_AUTH_PROVISION_SQL: path.join(
-                  config.repoRoot,
-                  "server/services/railway/auth/provision-role.sql",
-                ),
-              },
-              inherit: true,
+        yield* runCommand(
+          config.nodeBin,
+          [
+            path.join(config.repoRoot, "server/scripts/database/migrate.mjs"),
+            "--database-url",
+            targetDbUrl,
+          ],
+          {
+            cwd: config.repoRoot,
+            env: {
+              JWT_SECRET: envMap.JWT_SECRET,
+              MEMEX_AUTH_DATABASE_PASSWORD:
+                envMap.MEMEX_AUTH_DATABASE_PASSWORD ?? "",
+              MEMEX_REST_DATABASE_PASSWORD:
+                envMap.MEMEX_REST_DATABASE_PASSWORD ?? "",
+              MEMEX_STATE_ROOT: config.stateDir,
+              MEMEX_MIGRATIONS_DIR: path.join(
+                config.repoRoot,
+                "server/database/migrations",
+              ),
+              MEMEX_AUTH_PROVISION_SQL: path.join(
+                config.repoRoot,
+                "server/services/railway/auth/provision-role.sql",
+              ),
             },
-          ),
+            inherit: true,
+          },
         );
 
-        const { stdout: tableCountOut } = yield* io(() =>
-          runCommand(psqlBin, [
-            targetDbUrl,
-            "-Atc",
-            "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'",
-          ]),
-        );
-        const { stdout: migCountOut } = yield* io(() =>
-          runCommand(psqlBin, [
-            targetDbUrl,
-            "-Atc",
-            "SELECT count(*) FROM memex_migrations.ledger",
-          ]).catch(() => ({ stdout: "0" })),
-        );
+        const { stdout: tableCountOut } = yield* runCommand(psqlBin, [
+          targetDbUrl,
+          "-Atc",
+          "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'",
+        ]);
+        const { stdout: migCountOut } = yield* runCommand(psqlBin, [
+          targetDbUrl,
+          "-Atc",
+          "SELECT count(*) FROM memex_migrations.ledger",
+        ]).pipe(Effect.orElseSucceed(() => ({ stdout: "0" })));
 
         return {
           publicTables: Number(tableCountOut.trim() || 0),
@@ -438,20 +428,16 @@ export const migrateFromCompose = Effect.fnUntraced(function* ({
       log(
         "Stopping Docker Compose stack with `docker compose down` (WITHOUT -v; volumes preserved for rollback)...",
       );
-      yield* io(() =>
-        runCommand(
-          "docker",
-          [
-            "compose",
-            "-f",
-            composeFile,
-            ...(existsSync(composeEnvPath)
-              ? ["--env-file", composeEnvPath]
-              : []),
-            "down",
-          ],
-          { inherit: true },
-        ),
+      yield* runCommand(
+        "docker",
+        [
+          "compose",
+          "-f",
+          composeFile,
+          ...(existsSync(composeEnvPath) ? ["--env-file", composeEnvPath] : []),
+          "down",
+        ],
+        { inherit: true },
       );
       composeStopped = true;
     }

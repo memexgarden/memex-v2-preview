@@ -10,7 +10,7 @@ export function runCommand(
   args,
   { cwd, env = {}, inherit = false, encoding = "utf8" } = {},
 ) {
-  return new Promise((resolve, reject) => {
+  return Effect.callback((resume) => {
     const child = spawn(command, args, {
       cwd,
       env: { ...process.env, ...env },
@@ -26,35 +26,39 @@ export function runCommand(
         stderr += chunk.toString("utf8");
       });
     }
-    child.once("error", reject);
+    child.once("error", (error) => resume(Effect.fail(error)));
     child.once("close", (code) => {
-      if (code === 0) {
-        const output = Buffer.concat(stdout);
-        resolve({
-          stdout: encoding === "buffer" ? output : output.toString(encoding),
-          stderr,
-        });
-      } else {
-        reject(
-          new Error(
-            `${command} ${args.join(" ")} exited with ${code}${stderr ? `:\n${stderr.slice(-2000)}` : ""}`,
+      if (code !== 0) {
+        resume(
+          Effect.fail(
+            new Error(
+              `${command} ${args.join(" ")} exited with ${code}${stderr ? `:\n${stderr.slice(-2000)}` : ""}`,
+            ),
           ),
         );
+        return;
       }
+      const output = Buffer.concat(stdout);
+      resume(
+        Effect.succeed({
+          stdout: encoding === "buffer" ? output : output.toString(encoding),
+          stderr,
+        }),
+      );
     });
   });
 }
 
-/** Writes the output of a command to a file when the command succeeds. */
 export const runToFile = Effect.fnUntraced(function* (
   command,
   args,
   outputPath,
   options = {},
 ) {
-  const { stdout } = yield* io(() =>
-    runCommand(command, args, { ...options, encoding: "buffer" }),
-  );
+  const { stdout } = yield* runCommand(command, args, {
+    ...options,
+    encoding: "buffer",
+  });
   yield* io(() => writeFile(outputPath, stdout, { mode: 0o600 }));
 });
 
@@ -90,18 +94,16 @@ export const waitForPg = Effect.fnUntraced(function* (
   while (isAlive() && Date.now() < deadline) {
     try {
       yield* guarded(
-        io(() =>
-          runCommand(pgIsReadyBin, [
-            "-h",
-            config.pgSocketDir,
-            "-p",
-            String(config.ports.postgres),
-            "-U",
-            config.pgUser,
-            "-d",
-            config.pgDatabase,
-          ]),
-        ),
+        runCommand(pgIsReadyBin, [
+          "-h",
+          config.pgSocketDir,
+          "-p",
+          String(config.ports.postgres),
+          "-U",
+          config.pgUser,
+          "-d",
+          config.pgDatabase,
+        ]),
       );
       return true;
     } catch {
@@ -188,8 +190,12 @@ BEGIN
 END
 $$;
 `;
-    yield* io(() =>
-      runCommand(psqlBin, [targetDbUrl, "-v", "ON_ERROR_STOP=1", "-c", sql]),
-    );
+    yield* runCommand(psqlBin, [
+      targetDbUrl,
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      sql,
+    ]);
   },
 );
