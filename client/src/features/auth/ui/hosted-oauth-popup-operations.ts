@@ -86,7 +86,6 @@ export function startHostedPopupOAuth({
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
-          if (getSignal().aborted) return;
           reportError(error, "Start hosted popup sign-in");
           // A page that opened again keeps the sign-in that it shows now.
           if (signal.aborted) return;

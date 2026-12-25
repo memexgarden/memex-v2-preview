@@ -12,7 +12,7 @@ type ColorSelectionContext = Pick<
   HighlightingTooltipCore,
   "deps" | "getState" | "setState" | "getConnectionSignal" | "getInputs"
 > & {
-  createHighlight(props: { color: number }): Promise<void>;
+  createHighlightEffect(props: { color: number }): Effect.Effect<void, unknown>;
 };
 
 /**
@@ -145,10 +145,7 @@ function selectHighlightColorEffect(
       if (clickedSelectorId) {
         yield* updateHighlightColorEffect(ctx, clickedSelectorId, colorId);
       } else {
-        yield* Effect.tryPromise({
-          try: () => ctx.createHighlight({ color: colorId }),
-          catch: (error) => error,
-        });
+        yield* ctx.createHighlightEffect({ color: colorId });
         yield* saveDefaultColorEffect(ctx, colorId);
       }
     }).pipe(

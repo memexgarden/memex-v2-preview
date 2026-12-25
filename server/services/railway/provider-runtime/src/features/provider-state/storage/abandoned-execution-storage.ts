@@ -80,14 +80,19 @@ export function claimAbandonedExecution(
       if (error) throw new Error(error.message);
       return data;
     });
-    if (!session) return undefined;
+    if (!session || (target.stopped && !session.lease_execution_id)) {
+      return undefined;
+    }
     const row = yield* attempt(async (signal) => {
       const { data, error } = await db
         .from("ai_runtime_executions")
         .select("*, ai_runtime_connections(capabilities)")
-        .eq("session_id", session.id)
-        .eq("user_id", target.userId)
-        .in("status", BLOCKING_STATUSES)
+        .match({
+          session_id: session.id,
+          user_id: target.userId,
+          ...(target.stopped && { id: session.lease_execution_id }),
+        })
+        .in("status", target.stopped ? ["cancelled"] : BLOCKING_STATUSES)
         .abortSignal(signal)
         .maybeSingle<DatabaseRow>();
       if (error) throw new Error(error.message);
@@ -108,7 +113,9 @@ export function claimAbandonedExecution(
         .from("ai_runtime_sessions")
         .update({
           lease_token: leaseToken,
-          lease_execution_id: null,
+          // The database refuses a renewal of a stopped run. Its ID lets another
+          // caller repeat an end that did not finish.
+          lease_execution_id: target.stopped ? row.id : null,
           lease_expires_at: new Date(
             Date.now() + RENEWED_LEASE_SECONDS * 1_000,
           ).toISOString(),

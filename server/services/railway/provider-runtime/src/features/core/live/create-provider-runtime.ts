@@ -121,6 +121,7 @@ export function createProviderRuntime(
     ),
   ]);
   const eventPublisher = new DurableEventPublisher(storage);
+  const stateTransfers = new AbortController();
   const executionCapacity = new ExecutionCapacity({
     maxConcurrentSummariesPerUser: env.maxConcurrentSummariesPerUser,
     maxConcurrentExecutionsPerUser: env.maxConcurrentExecutionsPerUser,
@@ -139,6 +140,7 @@ export function createProviderRuntime(
             serviceKey: env.storageKey,
           }),
         encryption,
+        stateTransfers.signal,
       ),
     ),
     new ExecutionWorkspaceManager(env.workspaceRoot),
@@ -298,6 +300,8 @@ export function createProviderRuntime(
     subscriptionAuth,
     subscriptionKeepAlive,
     modelCatalogRefresh,
+    /** Its abort ends the transfers of the saved states. */
+    stateTransfers,
     connections,
     credentials,
     processes,

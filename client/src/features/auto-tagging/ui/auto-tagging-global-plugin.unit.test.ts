@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { RULES_TABLE, setupAutoTaggingApp } from "./test-auto-tagging-app";
 
@@ -22,7 +23,7 @@ describe("AutoTaggingGlobalPlugin", () => {
     const { plugin, holdNext, birds, storedRules } =
       await setupAutoTaggingApp();
     const write = holdNext(RULES_TABLE);
-    const creating = plugin.createRule({ tag_id: birds });
+    const creating = Effect.runPromise(plugin.createRule({ tag_id: birds }));
     await write.reached;
     const refresh = holdNext(RULES_TABLE);
     write.release();
@@ -37,7 +38,9 @@ describe("AutoTaggingGlobalPlugin", () => {
       await setupAutoTaggingApp();
     const ruleId = await insertRule();
     const write = holdNext(RULES_TABLE);
-    const updating = plugin.updateRule(ruleId, { enabled: false });
+    const updating = Effect.runPromise(
+      plugin.updateRule(ruleId, { enabled: false }),
+    );
     await write.reached;
     await plugin.cleanup();
     write.release();

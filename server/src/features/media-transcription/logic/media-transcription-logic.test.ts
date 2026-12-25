@@ -126,6 +126,7 @@ function setUp(
           }),
         ),
       listUnfinishedProcessingRequests: () => Effect.succeed([]),
+      listOldProcessingRequests: () => Effect.succeed([]),
     },
     createFunctionDeps: () => functionDeps,
   });

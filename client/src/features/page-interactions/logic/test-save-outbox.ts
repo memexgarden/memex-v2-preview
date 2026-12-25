@@ -121,14 +121,33 @@ export function createOutbox() {
           params,
         );
       }),
-    async listDueSaveRequests(params) {
-      const { store } = await open();
-      reads.push(params.userId);
-      return store.evaluate(
-        (db, input) => db.listDueSaveRequests(input),
-        params,
-      );
-    },
+    claimSaveRequests: ({ isDue, ...params }) =>
+      attempt(async () => {
+        const { page, store } = await open();
+        reads.push(params.userId);
+        // A function cannot enter the page, so it gets the IDs of the due rows.
+        const dueIds = (await page.evaluate(readRows))
+          .filter(isDue)
+          .map(({ id }) => id);
+        return store.evaluate(
+          (db, input) =>
+            outbox.Effect.runPromise(
+              db.claimSaveRequests({
+                ...input.params,
+                isDue: ({ id }) => input.dueIds.includes(id),
+              }),
+            ),
+          { params, dueIds },
+        );
+      }),
+    getSaveRequest: (id) =>
+      attempt(async () => {
+        const { store } = await open();
+        return store.evaluate<QueuedSaveRequest | undefined, string>(
+          (db, input) => outbox.Effect.runPromise(db.getSaveRequest(input)),
+          id,
+        );
+      }),
     markSaveRequestFailed: (params) =>
       attempt(async () => {
         const { store } = await open();
@@ -216,6 +235,19 @@ export function createOutbox() {
     fillLocalStorage: async () =>
       (await open()).page.evaluate(fillLocalStorage),
     rows: async () => (await open()).page.evaluate(readRows),
+    /** The browser then cannot open the database for this version of the app. */
+    upgradeDatabase: async () =>
+      (await open()).page.evaluate(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            const request = indexedDB.open("save-outbox", 1000);
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+              request.result.close();
+              resolve();
+            };
+          }),
+      ),
     /** The browser then refuses each delete, so the real Storage fails. */
     refuseDeletes: async () =>
       (await open()).page.evaluate(() => {

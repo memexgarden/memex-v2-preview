@@ -2,6 +2,10 @@ import { Client } from "pg";
 import { expect, it, onTestFinished } from "vitest";
 import type { AutoTaggingBackfillTarget } from "@app/common/features/auto-tagging/types";
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
+import {
+  createContentBillingLogic,
+  createContentBillingWorkflow,
+} from "../../core/live/create-content-billing-workflow";
 import { createPageInteractionsStorage } from "../../core/live/create-page-interactions-storage";
 import {
   createAutoTaggingRequestLogic,
@@ -61,7 +65,6 @@ async function createLibrary() {
             throw new Error("The test pages have no stored body");
           },
         });
-        const users = new UsersStorage({ storage: db });
         return {
           storage: {
             autoTagging: new AutoTaggingStorage({ db }),
@@ -85,12 +88,13 @@ async function createLibrary() {
               idleCloseMs: 0,
             }),
           },
-          contentBillingWorkflow: {
-            getTotalRemainingUsageBalanceMicros: async () => {
-              await users.getEntitlement(user.id);
-              return 0;
-            },
-          },
+          contentBillingWorkflow: createContentBillingWorkflow(
+            createContentBillingLogic({
+              storage: {} as never,
+              users: new UsersStorage({ storage: db }),
+              selfHosted: false,
+            }),
+          ),
           autoTaggingWorkflow: createAutoTaggingRequestLogic(),
           autoTaggingRulesWorkflow: createAutoTaggingRulesRequestLogic(),
         };
@@ -165,6 +169,30 @@ it.each([
     expect(leaving.queries).toHaveLength(queriesOfLeavingCaller);
   },
 );
+
+it.each([
+  {
+    name: "usage balance of an estimate",
+    read: estimate,
+    table: "user_profiles",
+  },
+  {
+    name: "view rules of the rule list",
+    read: listRules,
+    table: "view_ai_filter_artifacts",
+  },
+])("ends the query for the $name with its caller", async ({ read, table }) => {
+  const library = await createLibrary();
+  const caller = library.open();
+
+  const left = await caller.leaveDuringFirstAnswer(
+    () => read(caller, library),
+    table,
+  );
+
+  expect(await left.outcome).toBeInstanceOf(RequestCancelledError);
+  expect(left.querySignal.aborted).toBe(true);
+});
 
 it("queues each page one time when the caller leaves during the submit", async () => {
   const library = await createLibrary();
