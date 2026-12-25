@@ -19,6 +19,8 @@ export interface ProviderTurn {
   nativeSessionId?: string;
   stderrTail: string;
   providerErrorMessage: string;
+  /** Set from the error code. Words such as "401" in the text must not decide. */
+  toolsUnreachable: boolean;
   unresolvedToolCalls: Set<string>;
   toolNamesById: Map<string, string>;
 }
@@ -28,6 +30,7 @@ export function createProviderTurn(nativeSessionId?: string): ProviderTurn {
     nativeSessionId,
     stderrTail: "",
     providerErrorMessage: "",
+    toolsUnreachable: false,
     unresolvedToolCalls: new Set(),
     toolNamesById: new Map(),
   };
@@ -69,8 +72,12 @@ function getToolTransportFailure(
     `Provider tool ${payload.result.toolCallId} ended with status ${payload.result.status}`;
   const toolName =
     context.turn.toolNamesById.get(payload.result.toolCallId) ?? "";
+  // Codex gives the kind of the tool in a field. The others only name the tool.
+  const isMcpTool =
+    payload.result.error?.code === "mcp_failed" ||
+    /mcp/i.test(`${toolName} ${failureMessage}`);
   return new ProviderToolExecutionError(
-    /mcp/i.test(`${toolName} ${failureMessage}`) ? "mcp_failed" : "tool_failed",
+    isMcpTool ? "mcp_failed" : "tool_failed",
     `${failureMessage} (${transportFailure})`,
   );
 }
@@ -142,6 +149,7 @@ function applyProviderEvent(
   const { turn, answer, events, sources } = context;
   if (payload.type === "error") {
     turn.providerErrorMessage = payload.error.message;
+    turn.toolsUnreachable = payload.error.code === "mcp_failed";
     // Publish the error after credential capture and failure
     // classification so clients receive the durable outcome.
     return undefined;

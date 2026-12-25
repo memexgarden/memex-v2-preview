@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -15,7 +15,8 @@ import {
 import type { AiExecutionRequest } from "../../core/types";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
-import type { CodexProcess } from "./test-codex-process";
+import { recordedCodexAnswer } from "../../provider-adapters/utils/test-codex-capture";
+import type { CodexProcess, Frame } from "./test-codex-process";
 import {
   serveMemexTools,
   setupCoordinator,
@@ -188,6 +189,59 @@ describe("ExecutionCoordinator run order", () => {
         revoked: true,
       },
     ]);
+  });
+});
+
+describe("ExecutionCoordinator without its Memex tools", () => {
+  const lost = JSON.parse(
+    readFileSync(
+      new URL(
+        "./__fixtures__/codex-memex-connection-lost-capture.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as { toolCall: [Frame, Frame]; startup: [Frame] };
+  const request = { mcpPolicy: chatCapture.request.mcpPolicy };
+
+  it("reports a connection that Codex loses during a tool call", async () => {
+    const [started, completed] = lost.toolCall;
+    const scenario = await setupCoordinator(database, {
+      request,
+      turns: [
+        async (process) => {
+          process.frame(started);
+          // Nothing listens at the address of the Memex tools.
+          await process.requestMemex({ method: "tools/x" });
+          process.frame(completed);
+        },
+      ],
+    });
+    await scenario.run();
+    expect(await scenario.storedExecution()).toMatchObject({
+      status: "failed",
+      error: {
+        code: "mcp_failed",
+        message: expect.stringContaining("Transport closed"),
+        retryable: false,
+      },
+    });
+  });
+
+  it("reports a connection that Codex cannot open", async () => {
+    const scenario = await setupCoordinator(database, {
+      request,
+      replay: [recordedCodexAnswer("initialize"), ...lost.startup],
+    });
+    await scenario.run();
+    expect(await scenario.storedExecution()).toMatchObject({
+      status: "failed",
+      error: {
+        code: "mcp_failed",
+        message: expect.stringContaining("memex: handshaking"),
+        retryable: false,
+      },
+    });
   });
 });
 
