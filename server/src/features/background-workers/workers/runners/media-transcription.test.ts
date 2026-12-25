@@ -10,6 +10,7 @@ function setUp(unfinished: Array<{ id: string; content_entity_id: string }>) {
     consoleLike: { log() {}, warn() {}, error() {} },
     createLogic: () => ({
       listUnfinishedRequests: () => Effect.succeed(unfinished),
+      endOldRequests: () => Effect.void,
       processRequests: (calls) =>
         Effect.promise(
           () =>
