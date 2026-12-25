@@ -237,7 +237,10 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
         ) : (
           <div
             data-feature-part={"HeaderRuleIdentity"}
-            className="flex min-w-0 flex-1 items-center gap-3"
+            className={cn(
+              "flex min-w-0 flex-1 items-center",
+              hasShortHeader ? "gap-2" : "gap-3",
+            )}
           >
             <Button
               aria-label="Back to rules"
@@ -257,7 +260,8 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
           data-feature-part={"HeaderActions"}
           className={cn(
             "flex items-center",
-            hasShortHeader ? "gap-1" : "gap-2",
+            // The touch areas are 6 px wider than the icons on each side.
+            hasShortHeader ? "gap-1.5" : "gap-2",
           )}
         >
           {state.mode === "list" ? (
