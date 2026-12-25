@@ -110,9 +110,6 @@ describe("SearchGridPaginationBatchLogic", () => {
       activeBatch: null as SearchResultsGridPaginationBatch | null,
       shouldHoldActiveBatch: true,
       resultVirtualListItemKeys: ["a", "b", "c", "d"],
-      isGrid: true,
-      layoutKey: "1",
-      warmUpcomingGridHeights: () => {},
     };
     const logic = new SearchGridPaginationBatchLogic({
       pane,
