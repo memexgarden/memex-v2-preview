@@ -41,12 +41,6 @@ const PUBLIC_PROFILE = {
   },
 };
 
-/** What the link window sends for the account of the settings page. */
-const LINKED_SESSION = {
-  accessToken: `header.${btoa(JSON.stringify({ sub: "user-1" }))}.signature`,
-  providerToken: "linked-token",
-};
-
 /** Stubs `window` with a popup and listeners that are removed by exact handler. */
 function installLinkWindow() {
   const listeners = new Map<string, Set<(event: unknown) => void>>();
@@ -418,10 +412,12 @@ describe("SettingsLogic X profile", () => {
     expect(link.listenerCount("message")).toBe(1);
     link.sendMessage({
       type: "MEMEX_AUTH_TOKEN",
-      session: LINKED_SESSION,
+      session: { providerToken: "linked-token" },
     });
     await fetch;
-    expect(bgModules.auth.loginWithToken).toHaveBeenCalledWith(LINKED_SESSION);
+    expect(bgModules.auth.loginWithToken).toHaveBeenCalledWith({
+      providerToken: "linked-token",
+    });
     expect(bgModules.userProfile.syncXProfile).toHaveBeenLastCalledWith({
       expectedUserId: "user-1",
       providerToken: "linked-token",

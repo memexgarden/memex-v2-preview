@@ -48,16 +48,11 @@ export type TwitterClaimDashboardNotice =
       authenticatedTwitterHandle: string | null;
     };
 
-export { accessTokenUserId } from "./utils/access-token-claims";
-
 /**
  * A dashboard URL with this parameter starts an X link from that page, so the
  * web auth client stores the sign-in and later takes its callback.
  */
 export const X_LINK_START_QUERY_PARAM = "startXLink";
-
-/** The account that asked for the X link. The page links X to no other one. */
-export const X_LINK_ACCOUNT_QUERY_PARAM = "xLinkAccount";
 
 /** The dashboard page that relays the linked session to the opener. */
 export function buildXLinkAuthRelayUrl(

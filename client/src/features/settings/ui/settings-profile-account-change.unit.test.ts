@@ -184,48 +184,6 @@ it("does not unlink X from an account that another tab signed in", async () => {
   expect(page.logic.state.profileEditError).toBe("Your account changed.");
 }, 30000);
 
-it("keeps its account when the X link window has another one", async () => {
-  const page = await openProfile();
-  let syncs = 0;
-  page.cloud.setMockResponse("sync-x-profile", async () => {
-    syncs += 1;
-    throw new Error("Missing linked X profile metadata");
-  });
-  page.services.auth.loginWithCustomToken = async () => {
-    await page.switchTo(page.second);
-    return (await page.services.auth.getCurrentUser())!;
-  };
-  const opened = Promise.withResolvers<URL>();
-  window.open = (url) => {
-    opened.resolve(new URL(String(url)));
-    return { closed: false, close: () => {}, location: {} } as Window;
-  };
-  const fetched = page.logic.fetchProfileFromX();
-  const start = await opened.promise;
-  expect(start.searchParams.get("xLinkAccount")).toBe(page.firstUser.id);
-  window.dispatchEvent(
-    Object.assign(new window.Event("message"), {
-      origin: start.origin,
-      data: {
-        type: "MEMEX_AUTH_TOKEN",
-        requestId: start.searchParams.get("startXLink"),
-        session: {
-          accessToken: page.second.access_token,
-          refreshToken: page.second.refresh_token,
-          providerToken: "x-token",
-        },
-      },
-    }),
-  );
-  await fetched;
-
-  expect(page.logic.state.profileEditError).toBe("Your account changed.");
-  await expect(page.bgModules.auth.getCurrentAuthUser()).resolves.toMatchObject(
-    { uid: page.firstUser.id },
-  );
-  expect(syncs).toBe(1);
-}, 30000);
-
 it("does not start a queued X sync or picture upload for the next account", async () => {
   const page = await openProfile();
   const syncs = page.hold("sync-x-profile");
