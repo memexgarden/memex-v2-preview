@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { AIProviderConnectionRequiredError } from "@app/common/features/core/utils/ai-connection-errors";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
@@ -45,67 +45,84 @@ export class AiChatLogic extends Logic<AiChatLogicDeps, Record<string, never>> {
     });
   }
 
-  async requestNonStreaming(params: {
+  requestNonStreaming(params: {
     input: NonStreamingChatRequest;
     userId: string;
     modelSelection: AIModelSelection;
-  }): Promise<string> {
-    const { input, userId, modelSelection } = params;
-    const { messages, mode = "fast", purpose = "chat" } = input;
-    const [credentialStatus, entitlementResolution] = await Promise.all([
-      this.deps.storage.openRouterCredentials.getCredentialStatus(userId),
-      this.deps.storage.user.getEntitlementResolution(userId),
-    ]);
-    const hasMemexSubscription =
-      entitlementResolution.status === "ok" &&
-      hasActiveAiChatSubscription(entitlementResolution.entitlement);
-    const hasManagedAutoCredits =
-      entitlementResolution.status === "ok" &&
-      hasSufficientAiChatUsageBalance(entitlementResolution.entitlement);
-    if (modelSelection.kind === "custom" && !credentialStatus.valid) {
-      throw new AIProviderConnectionRequiredError(
-        CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
+    signal: AbortSignal;
+  }): Effect.Effect<string, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { input, userId, modelSelection, signal } = params;
+      const { messages, mode = "fast", purpose = "chat" } = input;
+      const [credentialStatus, entitlementResolution] = yield* Effect.all(
+        [
+          readEffect(() =>
+            this.deps.storage.openRouterCredentials.getCredentialStatus(userId),
+          ),
+          readEffect(() =>
+            this.deps.storage.user.getEntitlementResolution(userId),
+          ),
+        ],
+        { concurrency: "unbounded" },
       );
-    }
-    if (
-      !credentialStatus.valid &&
-      !hasMemexSubscription &&
-      !hasManagedAutoCredits
-    ) {
-      throw new AIChatInsufficientCreditsError(
-        "Insufficient Usage balance. Please top up.",
-      );
-    }
-    const isBYOK = credentialStatus.valid;
-    const targetModel =
-      modelSelection.kind === "custom"
-        ? modelSelection.modelId
-        : resolveAIChatTargetModel({ mode, purpose });
-    const thinkingConfig = resolveAIThinkingConfig({
-      thinkingLevel: input.thinkingLevel,
-      mode,
-    });
-    try {
-      const result = await this.deps.services.openRouter.chat({
-        model: createOpenRouterChatModelConfig(targetModel),
-        messages: [...messages],
-        reasoning: thinkingConfig.reasoning,
-        reasoningEffort: thinkingConfig.reasoningEffort,
-        disableFallback: true,
-        maxTokens: 16_384,
-        billingContext: {
-          billingScope: "user_action",
-          userId,
-          modelSelection,
-        },
+      const hasMemexSubscription =
+        entitlementResolution.status === "ok" &&
+        hasActiveAiChatSubscription(entitlementResolution.entitlement);
+      const hasManagedAutoCredits =
+        entitlementResolution.status === "ok" &&
+        hasSufficientAiChatUsageBalance(entitlementResolution.entitlement);
+      if (modelSelection.kind === "custom" && !credentialStatus.valid) {
+        return yield* Effect.fail(
+          new AIProviderConnectionRequiredError(
+            CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
+          ),
+        );
+      }
+      if (
+        !credentialStatus.valid &&
+        !hasMemexSubscription &&
+        !hasManagedAutoCredits
+      ) {
+        return yield* Effect.fail(
+          new AIChatInsufficientCreditsError(
+            "Insufficient Usage balance. Please top up.",
+          ),
+        );
+      }
+      const isBYOK = credentialStatus.valid;
+      const targetModel =
+        modelSelection.kind === "custom"
+          ? modelSelection.modelId
+          : resolveAIChatTargetModel({ mode, purpose });
+      const thinkingConfig = resolveAIThinkingConfig({
+        thinkingLevel: input.thinkingLevel,
+        mode,
       });
+      // The signal ends the paid request. This still waits for the end of the call,
+      // because it can be saving that OpenRouter rejected the key of the user.
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.services.openRouter.chat({
+            model: createOpenRouterChatModelConfig(targetModel),
+            messages: [...messages],
+            reasoning: thinkingConfig.reasoning,
+            reasoningEffort: thinkingConfig.reasoningEffort,
+            disableFallback: true,
+            maxTokens: 16_384,
+            billingContext: {
+              billingScope: "user_action",
+              userId,
+              modelSelection,
+            },
+            signal,
+          }),
+        catch: (error) =>
+          normalizeAIChatOpenRouterError(error, {
+            isBYOK,
+            isOpenRouterApiError: this.deps.isOpenRouterApiError,
+          }),
+      }).pipe(Effect.uninterruptible);
       return result.content;
-    } catch (error) {
-      const normalizedError = normalizeAIChatOpenRouterError(error, {
-        isBYOK,
-        isOpenRouterApiError: this.deps.isOpenRouterApiError,
-      });
-      throw normalizedError;
-    }
+    });
   }
 }
