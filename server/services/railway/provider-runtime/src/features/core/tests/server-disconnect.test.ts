@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
-import { CODEX_CAPABILITIES } from "../../provider-execution/utils/test-execution-coordinator-scenario";
+import { codexCapabilities } from "../../provider-adapters/adapters/codex-capabilities";
 import { createStoredRequest } from "../../provider-execution/utils/test-stored-execution";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { runRuntimeEffect } from "../utils/runtime-scope";
@@ -222,7 +222,7 @@ it("ends the read of the shared model catalog when the client leaves", async () 
     storage.saveOpenRouterCredential({
       userId,
       credential: "test-key",
-      capabilities: CODEX_CAPABILITIES,
+      capabilities: codexCapabilities,
       billing: { ciphertext: "text", iv: "iv", keyHint: "-key" },
     }),
   );

@@ -148,8 +148,8 @@ export async function createStoredRequest(
       return row;
     },
     storedEvents: (executionId = request.executionId) =>
-      database.query<{ sequence: number; type: string }>(
-        "select sequence::int, event_type as type from public.ai_runtime_events where execution_id = $1 and user_id = $2 order by sequence",
+      database.query<{ sequence: number; type: string; payload: unknown }>(
+        "select sequence::int, event_type as type, payload from public.ai_runtime_events where execution_id = $1 and user_id = $2 order by sequence",
         [executionId, userId],
       ),
     /** The question and the answer, without the progress signals. */

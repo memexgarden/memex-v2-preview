@@ -7,7 +7,7 @@ import type {
   RuntimeProcessHandle,
 } from "../types";
 
-type Frame = Record<string, unknown> & {
+export type Frame = Record<string, unknown> & {
   id?: string | number;
   method?: string;
   params?: Record<string, unknown>;
@@ -22,7 +22,8 @@ type McpToolCall = {
 
 /**
  * The command of a provider. Codex begins each turn with recorded answers. The
- * test sends the rest of its output.
+ * test sends the rest of its output. A replay is the recorded output of a
+ * whole run instead, which can also come from another provider.
  */
 export class CodexProcess implements RuntimeProcessHandle {
   /** What the runtime sent, in its order. */
@@ -38,7 +39,10 @@ export class CodexProcess implements RuntimeProcessHandle {
   constructor(
     private readonly log: string[],
     private readonly onFirstTurn: (process: CodexProcess) => void,
-  ) {}
+    private readonly replay?: Frame[],
+  ) {
+    for (const frame of replay ?? []) this.frame(frame);
+  }
 
   readonly output: AsyncIterable<RuntimeOutputLine> = {
     [Symbol.asyncIterator]: () => ({
@@ -110,6 +114,27 @@ export class CodexProcess implements RuntimeProcessHandle {
     });
   }
 
+  /** Sends a request to the Memex tools, as Codex does for a tool call. */
+  async requestMemex(request: { method: string; params?: object }) {
+    const { params } = this.received.find(
+      ({ method }) => method === "thread/start",
+    )!;
+    const { memex } = (
+      params!.config as {
+        mcp_servers: Record<
+          string,
+          { url: string; http_headers: Record<string, string> }
+        >;
+      }
+    ).mcp_servers;
+    const response = await fetch(memex.url, {
+      method: "POST",
+      headers: { ...memex.http_headers, "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, ...request }),
+    });
+    await response.text();
+  }
+
   completeTurn(): void {
     this.frame({
       method: "turn/completed",
@@ -136,6 +161,7 @@ export class CodexProcess implements RuntimeProcessHandle {
     if (this.exit) throw new Error("Runtime stdin is closed");
     const frame = message as Frame;
     this.received.push(frame);
+    if (this.replay) return;
     switch (frame.method) {
       case "initialize":
         return this.frame(recordedCodexAnswer("initialize"));
@@ -157,7 +183,7 @@ export class CodexProcess implements RuntimeProcessHandle {
   private textsOf(method: string): string[] {
     return this.received
       .filter((frame) => frame.method === method)
-      .map(({ params }) => (params?.input as { text: string }[])[0].text);
+      .map(({ params }) => (params!.input as { text: string }[])[0].text);
   }
 
   get turnInputs(): string[] {
@@ -207,26 +233,29 @@ export class CodexProcessExecutor implements ProcessExecutor {
     private readonly options: {
       log: string[];
       turns?: (CodexTurn | undefined)[];
+      replay?: Frame[];
       /** Runs while the system starts the command. */
       onStart?: () => Promise<void>;
     },
   ) {}
 
   async start(spec: ProcessLaunchSpec): Promise<RuntimeProcessHandle> {
-    const { log, turns, onStart } = this.options;
+    const { log, turns, replay, onStart } = this.options;
     const { signal } = spec;
     signal?.throwIfAborted();
     const turn = turns?.[this.launches.length];
     this.launches.push(spec);
     log.push("process.start");
-    const process = new CodexProcess(log, () => {
+    const startTurn = () => {
       this.processes.push(process);
       void turn?.(process);
-    });
+    };
+    const process = new CodexProcess(log, startTurn, replay);
     signal?.addEventListener("abort", () => process.cancel());
     await onStart?.();
     signal?.throwIfAborted();
     for (const message of spec.initialMessages ?? []) process.write(message);
+    if (replay) startTurn();
     return process;
   }
 }

@@ -1,5 +1,8 @@
 import { chmodSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Scope } from "effect";
@@ -8,6 +11,7 @@ import type { AiExecutionEvent, AiExecutionRequest } from "../../core/types";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { ProviderAdapterRegistry } from "../../provider-adapters/adapters/adapter-registry";
 import { CodexAppServerAdapter } from "../../provider-adapters/adapters/codex-app-server-adapter";
+import type { ProviderProcessAdapter } from "../../provider-adapters/types";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
 import { DurableEventPublisher } from "../../provider-state/utils/append-only-event-publisher";
@@ -18,7 +22,11 @@ import { ChatIndexingService } from "../services/chat-indexing-service";
 import type { ExecutionCapacity } from "./execution-capacity";
 import { ExecutionCoordinator } from "./execution-coordinator";
 import { RailwayProviderProcessRunner } from "./provider-process-runner";
-import { CodexProcessExecutor, type CodexTurn } from "./test-codex-process";
+import {
+  CodexProcessExecutor,
+  type CodexTurn,
+  type Frame,
+} from "./test-codex-process";
 import { openHomes } from "./test-native-homes";
 import {
   createStoredRequest,
@@ -81,9 +89,30 @@ function createObjectStorage(
   };
 }
 
+/** The server of the Memex tools. It gives each request the same answer. */
+export async function serveMemexTools(status: number, body: object) {
+  const authorizations: (string | undefined)[] = [];
+  const server = createServer((request, response) => {
+    authorizations.push(request.headers.authorization);
+    request.resume();
+    response.writeHead(status, { "content-type": "application/json" });
+    response.end(JSON.stringify(body));
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const { port } = server.address() as AddressInfo;
+  return { memexMcpUrl: `http://127.0.0.1:${port}/mcp-server`, authorizations };
+}
+
 export interface CoordinatorOptions extends StoredRequestOptions {
   /** One script for each Codex process, from the start of its turn. */
   turns?: (CodexTurn | undefined)[];
+  /** The recorded output of a run, for the adapter of its provider. */
+  replay?: Frame[];
+  adapter?: ProviderProcessAdapter;
   onProcessStart?: () => Promise<void>;
   capacity?: ExecutionCapacity;
   processScope?: Scope.Scope;
@@ -123,6 +152,7 @@ export async function setupCoordinator(
   const executor = new CodexProcessExecutor({
     log,
     turns: options.turns,
+    replay: options.replay,
     onStart: options.onProcessStart,
   });
   const savedStates = new Map<string, string>();
@@ -136,7 +166,8 @@ export async function setupCoordinator(
   const coordinator = new ExecutionCoordinator(
     storage,
     new ProviderAdapterRegistry([
-      new CodexAppServerAdapter("codex", new CodexSessionStateStorage()),
+      options.adapter ??
+        new CodexAppServerAdapter("codex", new CodexSessionStateStorage()),
     ]),
     new RailwayProviderProcessRunner(executor),
     openHomes(options.objectStorage ?? createObjectStorage(savedStates, log)),
@@ -153,7 +184,10 @@ export async function setupCoordinator(
     }),
     new ChatIndexingService({
       fetch: async (_url, init) => {
-        indexedChats.push(JSON.parse(String(init?.body)));
+        indexedChats.push({
+          userId: new Headers(init?.headers).get("x-memex-user-id"),
+          ...JSON.parse(String(init?.body)),
+        });
         return Response.json({});
       },
       apiUrl: "http://functions.test",
