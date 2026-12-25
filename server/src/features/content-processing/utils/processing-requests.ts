@@ -433,7 +433,7 @@ type StageFailure = {
   resultPatch?: Record<string, unknown>;
 };
 
-function createStageFailurePatch(
+export function createStageFailurePatch(
   stage: ContentProcessingStage,
   message: string,
 ): ContentProcessingRequestUpdate {

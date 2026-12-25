@@ -42,18 +42,16 @@ export function recordPdfIngestionProgress(
     );
     const completedPages = summary?.completed_count ?? 0;
     const totalPages = Math.max(jobRow.total_pages, summary?.total_count ?? 0);
-    yield* databaseStep(() =>
-      storage.updateIngestionJob(
-        jobRow.id,
-        {
-          status: "running",
-          finished_at: null,
-          error_message: null,
-          total_pages: totalPages,
-          processed_pages: completedPages,
-        },
-        "Failed to store the progress of a PDF ingestion job",
-      ),
+    yield* storage.updateIngestionJob(
+      jobRow.id,
+      {
+        status: "running",
+        finished_at: null,
+        error_message: null,
+        total_pages: totalPages,
+        processed_pages: completedPages,
+      },
+      "Failed to store the progress of a PDF ingestion job",
     );
 
     if (summary && summary.failed_count > 0) {
@@ -74,12 +72,10 @@ export function recordPdfIngestionProgress(
         jobId,
       });
     if (extracted) {
-      yield* databaseStep(() =>
-        storage.updateIngestionJob(
-          jobRow.id,
-          { usage: addPdfUsage(jobRow.usage, usage) },
-          "Failed to store the usage of a PDF metadata extraction",
-        ),
+      yield* storage.updateIngestionJob(
+        jobRow.id,
+        { usage: addPdfUsage(jobRow.usage, usage) },
+        "Failed to store the usage of a PDF metadata extraction",
       );
     }
 
