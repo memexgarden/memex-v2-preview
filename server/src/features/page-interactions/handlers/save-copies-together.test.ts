@@ -290,8 +290,8 @@ it.each([
     );
     const { rows } = await backend.db.query(
       `select id, metadata->>'title' as title from public.content_entities
-        where external_id = $1`,
-      [chat.external_id],
+        where external_id = $1 and type = $2`,
+      [chat.external_id, chat.type],
     );
     const other = expected === "older" ? "newer" : "older";
     expect(rows).toHaveLength(2);
