@@ -266,6 +266,19 @@ async function readAuthAdminUser(
     : Response.json({ message: "User not found" }, { status: 404 });
 }
 
+const uploadSigning = /^\/storage\/v1(?=\/object\/upload\/sign\/)/;
+/** Lite answers `signedUrl` where the storage client reads `url`. */
+async function nameUploadUrl(response: Response): Promise<Response> {
+  if (!response.ok) return response;
+  const { signedUrl, ...answer } = (await response.json()) as {
+    signedUrl: string;
+  };
+  return Response.json({
+    ...answer,
+    url: signedUrl.replace(uploadSigning, ""),
+  });
+}
+
 async function dispatchDataRequest(
   request: Request,
   { app, connection }: Awaited<ReturnType<typeof createApplication>>,
@@ -278,8 +291,11 @@ async function dispatchDataRequest(
     if (request.method === "GET" && userId)
       return readAuthAdminUser(request, connection, userId);
     const response = await app.fetch(liteRequest);
-    return new URL(liteRequest.url).pathname.startsWith("/auth/")
-      ? issueSession(response, connection)
+    const { pathname } = new URL(liteRequest.url);
+    if (pathname.startsWith("/auth/"))
+      return issueSession(response, connection);
+    return request.method === "POST" && uploadSigning.test(pathname)
+      ? nameUploadUrl(response)
       : response;
   });
 }
