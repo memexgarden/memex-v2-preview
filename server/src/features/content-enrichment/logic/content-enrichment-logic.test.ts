@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { ContentEntityMissingError } from "../../page-interactions/types";
 import {
   createContentEnrichment as setUp,
   stored,
@@ -267,6 +268,23 @@ describe("the end of an enrichment", () => {
       failing("Content entity not found: entity"),
     ).resolves.toMatchObject({ success: true });
     await expect(failing("connection lost")).rejects.toThrow("connection lost");
+  });
+
+  test("fails when other content than its own is missing", async () => {
+    const enrich = (contentEntityId: string) =>
+      setUp({
+        enrich: () => {
+          throw new ContentEntityMissingError(contentEntityId);
+        },
+      }).logic.enrichContent({ entity_id: "entity", type: "reddit" });
+
+    await expect(enrich("entity")).resolves.toMatchObject({
+      success: true,
+      updated: false,
+    });
+    await expect(enrich("profile")).rejects.toThrow(
+      "Content entity not found for id profile",
+    );
   });
 
   test("indexes a failed enrichment without a status or tags", async () => {

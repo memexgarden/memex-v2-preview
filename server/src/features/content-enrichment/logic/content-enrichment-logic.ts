@@ -9,6 +9,7 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { attempt } from "../../core/utils/attempt";
+import { ContentEntityMissingError } from "../../page-interactions/types";
 import type {
   DeferredEnrichContentResult,
   EnrichContentResult,
@@ -57,6 +58,23 @@ function normalizeEnrichContentResult(result: EnrichContentResult): {
       result.backgroundResult !== result.requiredResult,
   };
 }
+
+/**
+ * An enricher reads its content before it stores a result, so a missing row at
+ * the write means that the content was deleted in between.
+ */
+function isDeletedDuringEnrichment(error: unknown, entityId: string): boolean {
+  return (
+    error instanceof ContentEntityMissingError &&
+    error.contentEntityId === entityId
+  );
+}
+
+const DELETED_CONTENT_OUTPUT: EnrichContentOutput = {
+  success: true,
+  updated: false,
+  message: "No-op: the content was deleted during its enrichment",
+};
 
 async function loadSelectorEnricher(): Promise<EnricherHandler> {
   const module = await import("../handlers/enrich-selector-content.js");
@@ -133,6 +151,11 @@ export class ContentEnrichmentLogic extends Logic<
           },
           signal,
         ).pipe(
+          Effect.catch((error) =>
+            isDeletedDuringEnrichment(error, entityId)
+              ? Effect.succeed(DELETED_CONTENT_OUTPUT)
+              : Effect.fail(error),
+          ),
           Effect.map((result) => {
             const parts = normalizeEnrichContentResult(result);
             // After a stop nobody waits for these parts.
@@ -150,11 +173,19 @@ export class ContentEnrichmentLogic extends Logic<
         waitForIndexing: payload.waitForIndexing,
         deferIndexing: payload.deferIndexing,
         skipMediaTranscription: payload.skipMediaTranscription,
-        resultPromise: requiredResult,
+        resultPromise: requiredResult.catch((error) => {
+          if (isDeletedDuringEnrichment(error, entityId)) {
+            return DELETED_CONTENT_OUTPUT;
+          }
+          throw error;
+        }),
         backgroundCompletionPromise: hasBackgroundWork
           ? backgroundResult.catch((error) => {
               if (signal.aborted) {
                 return { success: false, updated: false, message: "Stopped" };
+              }
+              if (isDeletedDuringEnrichment(error, entityId)) {
+                return DELETED_CONTENT_OUTPUT;
               }
               reportAsyncEnrichmentIssue({
                 backendSentry: deps.services.backendSentry,
