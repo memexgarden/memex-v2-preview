@@ -282,7 +282,7 @@ export type ContentProcessingTriggerWorkflow = {
     requestId: string;
     stage: "auto_tagging" | "indexing";
     error: unknown;
-  }) => Promise<void>;
+  }) => Effect.Effect<void, unknown>;
 };
 
 // The function bundler finds each workflow by its property in this type.

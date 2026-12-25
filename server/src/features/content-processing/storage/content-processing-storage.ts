@@ -343,7 +343,7 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
   async loadStageAttempts(
     requestId: string,
     column: ContentProcessingStageAttemptsColumn,
-  ): Promise<number> {
+  ): Promise<number | null> {
     const { data, error } = await this.deps.db
       .from("content_processing_requests")
       .select(column)
@@ -354,7 +354,25 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
       throw error;
     }
 
-    return Number((data as Record<string, unknown> | null)?.[column]) || 0;
+    return data && (data as Record<typeof column, number>)[column];
+  }
+
+  async updateRequestIfAttemptsUnchanged(params: {
+    requestId: string;
+    column: ContentProcessingStageAttemptsColumn;
+    attempts: number;
+    patch: ContentProcessingRequestUpdate;
+  }): Promise<boolean> {
+    const { data, error } = await this.deps.db
+      .from("content_processing_requests")
+      .update(params.patch)
+      .eq("id", params.requestId)
+      .eq(params.column, params.attempts)
+      .select("id")
+      .maybeSingle();
+
+    if (error) throw error;
+    return Boolean(data);
   }
 
   async loadWaitStatus(
