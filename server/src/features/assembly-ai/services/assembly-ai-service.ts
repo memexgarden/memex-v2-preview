@@ -1,80 +1,85 @@
-import { AssemblyAI } from "assemblyai";
+import type { Transcript, TranscriptParams, UploadedFile } from "assemblyai";
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   AssemblyAIServiceInterface,
   AssemblyAITranscriptionLimit,
 } from "../types";
 
-export class AssemblyAIService implements AssemblyAIServiceInterface {
-  private client: AssemblyAI;
+type AssemblyAITranscription = Awaited<
+  ReturnType<AssemblyAIServiceInterface["transcribeAudioFile"]>
+>;
 
-  constructor(private readonly deps: { apiKey: string }) {
-    this.client = new AssemblyAI({
-      apiKey: deps.apiKey,
-    });
+const ASSEMBLY_AI_URL = "https://api.assemblyai.com/v2";
+const POLLING_INTERVAL_MS = 3_000;
+/** The limit of the media transcription service, which also uploads audio. */
+const DEFAULT_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
+
+function getErrorMessage(response: Response, body: string): string {
+  try {
+    const { error } = JSON.parse(body) as { error?: string };
+    if (error) return error;
+  } catch {
+    // The body is not JSON.
   }
+  return body || `HTTP Error: ${response.status} ${response.statusText}`;
+}
+
+export class AssemblyAIService implements AssemblyAIServiceInterface {
+  constructor(
+    private readonly deps: { apiKey: string; requestTimeoutMs?: number },
+  ) {}
 
   /**
    * Transcribe audio from a URL using AssemblyAI's batch transcription API
    */
-  async transcribeAudioFile(
+  transcribeAudioFile(
     audioUrl: string,
     options: AssemblyAITranscriptionLimit,
-  ): Promise<{
-    transcript: Array<{
-      offset: string;
-      text: string;
-      duration: number;
-    }>;
-    transcriptText: string;
-  }> {
-    return this.transcribe({ audio: audioUrl }, options);
+  ): Promise<AssemblyAITranscription> {
+    return runBoundaryEffect(this.transcribe(audioUrl, options));
   }
 
   /**
    * Transcribe audio from a Buffer using AssemblyAI's batch transcription API
    */
-  async transcribeAudioBuffer(
+  transcribeAudioBuffer(
     audioBuffer: Buffer,
     options: AssemblyAITranscriptionLimit,
-  ): Promise<{
-    transcript: Array<{
-      offset: string;
-      text: string;
-      duration: number;
-    }>;
-    transcriptText: string;
-  }> {
-    return this.transcribe({ audio: audioBuffer }, options);
+  ): Promise<AssemblyAITranscription> {
+    return runBoundaryEffect(this.transcribe(audioBuffer, options));
   }
 
-  private async transcribe(
-    params: { audio: string | Buffer },
+  private transcribe(
+    audio: string | Buffer,
     options: AssemblyAITranscriptionLimit,
-  ): Promise<{
-    transcript: Array<{
-      offset: string;
-      text: string;
-      duration: number;
-    }>;
-    transcriptText: string;
-  }> {
-    // A non-finite limit is serialised as null, which sets no limit at all.
-    const audioEndAtMs = Math.ceil(options.maxDurationSeconds * 1000);
-    if (!Number.isSafeInteger(audioEndAtMs) || audioEndAtMs <= 0) {
-      throw new Error("Transcription limit must be a positive duration");
-    }
-    try {
-      const transcript = await this.client.transcripts.transcribe({
-        ...params,
-        audio_end_at: audioEndAtMs,
-        punctuate: true,
-        format_text: true,
-        speaker_labels: false,
-      });
-
-      if (transcript.status === "error") {
-        throw new Error(`Transcription failed: ${transcript.error}`);
+  ): Effect.Effect<AssemblyAITranscription, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // A non-finite limit is serialised as null, which sets no limit at all.
+      const audioEndAtMs = Math.ceil(options.maxDurationSeconds * 1000);
+      if (!Number.isSafeInteger(audioEndAtMs) || audioEndAtMs <= 0) {
+        return yield* Effect.fail(
+          new Error("Transcription limit must be a positive duration"),
+        );
       }
+      const transcript = yield* Effect.gen({ self: this }, function* () {
+        const audioUrl =
+          typeof audio === "string" ? audio : yield* this.upload(audio);
+        return yield* this.runTranscription({
+          audio_url: audioUrl,
+          audio_end_at: audioEndAtMs,
+          punctuate: true,
+          format_text: true,
+          speaker_labels: false,
+        });
+      }).pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() =>
+            console.error("AssemblyAI transcription error:", error),
+          ),
+        ),
+      );
 
       // Convert AssemblyAI format to our internal format
       const segments =
@@ -84,16 +89,71 @@ export class AssemblyAIService implements AssemblyAIServiceInterface {
           duration: (word.end - word.start) / 1000,
         })) || [];
 
-      const transcriptText = segments.map((s) => s.text).join(" ");
-
       return {
         transcript: segments,
-        transcriptText,
+        transcriptText: segments.map((s) => s.text).join(" "),
       };
-    } catch (error) {
-      console.error("AssemblyAI transcription error:", error);
-      throw error;
-    }
+    });
+  }
+
+  /**
+   * The total wait has no limit: the user paid before the start, and a long
+   * recording can take long. Only an unanswered request ends it.
+   */
+  private runTranscription(
+    params: TranscriptParams,
+  ): Effect.Effect<Transcript, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { id } = yield* this.request<Transcript>("transcript", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+      });
+      for (;;) {
+        const transcript = yield* this.request<Transcript>(`transcript/${id}`);
+        if (transcript.status === "completed") {
+          return transcript;
+        }
+        if (transcript.status === "error") {
+          return yield* Effect.fail(
+            new Error(`Transcription failed: ${transcript.error}`),
+          );
+        }
+        yield* Effect.sleep(POLLING_INTERVAL_MS);
+      }
+    });
+  }
+
+  private upload(audio: Buffer): Effect.Effect<string, unknown> {
+    return Effect.map(
+      this.request<UploadedFile>("upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: new Uint8Array(audio),
+      }),
+      ({ upload_url }) => upload_url,
+    );
+  }
+
+  /** One request. Its limit covers the headers and the body of the answer. */
+  private request<A>(
+    path: string,
+    init: RequestInit = {},
+  ): Effect.Effect<A, unknown> {
+    return attempt(async (signal) => {
+      const timeoutMs =
+        this.deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+      const response = await fetch(`${ASSEMBLY_AI_URL}/${path}`, {
+        ...init,
+        headers: { ...init.headers, Authorization: this.deps.apiKey },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+      });
+      const body = await response.text();
+      if (!response.ok) {
+        throw new Error(getErrorMessage(response, body));
+      }
+      return JSON.parse(body) as A;
+    });
   }
 
   /**
@@ -114,7 +174,9 @@ export class AssemblyAIService implements AssemblyAIServiceInterface {
   /**
    * Get transcription status by ID
    */
-  async getTranscriptStatus(transcriptId: string) {
-    return this.client.transcripts.get(transcriptId);
+  getTranscriptStatus(transcriptId: string): Promise<Transcript> {
+    return runBoundaryEffect(
+      this.request<Transcript>(`transcript/${transcriptId}`),
+    );
   }
 }
