@@ -55,10 +55,10 @@ export interface ImageAnalysisWorkflow {
     params: { sourceUrl: string },
     options?: { signal?: AbortSignal },
   ): Promise<string | undefined>;
-  analyzeTransformedStorageImage(params: {
-    path: string;
-    profile?: ImageRenderProfileId;
-  }): Promise<string | undefined>;
+  analyzeTransformedStorageImage(
+    params: { path: string; profile?: ImageRenderProfileId },
+    options?: { signal?: AbortSignal },
+  ): Promise<string | undefined>;
   downloadTransformedStorageImage(params: {
     path: string;
     profile?: ImageRenderProfileId;

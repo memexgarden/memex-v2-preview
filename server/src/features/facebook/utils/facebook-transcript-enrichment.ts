@@ -94,9 +94,10 @@ export function enrichFacebookTranscript(params: {
   );
 
   return Effect.gen(function* () {
-    const transcription = yield* attempt(async () =>
+    const transcription = yield* attempt(async (signal) =>
       contentEnrichment.transcribeMediaUrlCandidatesWithBilling({
         deps,
+        signal,
         transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
         urls: getFacebookTranscriptSourceCandidates(target),
         speakerId: true,
@@ -135,9 +136,10 @@ export function enrichFacebookTranscript(params: {
     }
 
     const speakerIds = yield* attempt(
-      async () =>
+      async (signal) =>
         contentEnrichment.identifyTranscriptSpeakerIds({
           deps,
+          signal,
           context: {
             contentType: "facebook",
             text: params.metadata.text,

@@ -2,7 +2,10 @@ import type { Effect } from "effect";
 import type { TiktokContentEntity } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
 import type { MediaTranscriptionResponse } from "../media-transcription/types";
-import type { EnrichContentResult } from "../core/utils/deferred-enrichment";
+import type {
+  EnrichContentResult,
+  EnrichmentStopOptions,
+} from "../core/utils/deferred-enrichment";
 
 export interface TiktokServiceInterface {
   fetchPostDetail(videoId: string): Promise<unknown>;
@@ -32,6 +35,7 @@ export interface TiktokEnrichmentWorkflow {
   enrichTiktokContent(
     payload: EnrichTiktokContentInput,
     userId: string | null,
+    options?: EnrichmentStopOptions,
   ): Promise<EnrichContentResult>;
 }
 
@@ -54,4 +58,5 @@ export interface GetTiktokVideoCoreDataOptions {
   fetchTranscript?: boolean;
   // Who pays for transcribing the video; nobody when unset.
   billingUserId?: string | null;
+  signal?: AbortSignal;
 }

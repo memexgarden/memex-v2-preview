@@ -179,8 +179,11 @@ export function analyzeRedditMedia(
       if (!sourceUrl?.trim() || image.description?.trim().length) {
         return Effect.succeed(undefined);
       }
-      return attempt(async () =>
-        deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing({ sourceUrl }),
+      return attempt(async (signal) =>
+        deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing(
+          { sourceUrl },
+          { signal },
+        ),
       ).pipe(
         Effect.map((description) => {
           if (description) updated = true;
@@ -369,9 +372,10 @@ function transcribeRedditVideo({
       params.media.slice(0, index).filter((entry) => entry.type === "video")
         .length,
     );
-    const result = yield* attempt(async () =>
+    const result = yield* attempt(async (signal) =>
       contentEnrichment.transcribeMediaUrlCandidatesWithBilling({
         deps,
+        signal,
         transcriptionWorkflow: deps.mediaEnrichmentWorkflow,
         urls: [getRedditTranscriptSourceUrl(video) ?? originalUrl, originalUrl],
         speakerId: true,
@@ -428,9 +432,10 @@ function transcribeRedditVideo({
     }
 
     const speakerIds = yield* attempt(
-      async () =>
+      async (signal) =>
         contentEnrichment.identifyTranscriptSpeakerIds({
           deps,
+          signal,
           context: {
             contentType: "reddit",
             title: params.metadata.title,
