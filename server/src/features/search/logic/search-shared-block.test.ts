@@ -3,6 +3,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { getSharedSearchSessionStore } from "../../core/live/search-process-state";
 import { createTestBackend } from "../../core/tests/api";
 import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
+import type { SharedWork } from "../utils/shared-work";
 import {
   createRecordedSearch,
   parseEvents,
@@ -85,7 +86,37 @@ function createReranker() {
   };
 }
 
+/** Counts the readers that wait for the blocks of the real session store. */
+function countBlockReaders() {
+  const store = getSharedSearchSessionStore();
+  const put = store.put.bind(store);
+  const readers: SharedWork<unknown>[] = [];
+  const watch = (work: SharedWork<unknown>) => {
+    const { enter } = work;
+    work.enter = () => {
+      enter();
+      readers.push(work);
+    };
+  };
+  store.put = (userId, key, state, id) => {
+    if (state.status === "building" && state.work) watch(state.work);
+    const session = put(userId, key, state, id);
+    const { blockBuilds } = session;
+    const set = blockBuilds.set.bind(blockBuilds);
+    blockBuilds.set = (start, work) => {
+      watch(work);
+      return set(start, work);
+    };
+    return session;
+  };
+  onTestFinished(() => {
+    store.put = put;
+  });
+  return readers;
+}
+
 async function setup() {
+  const readers = countBlockReaders();
   const reranker = createReranker();
   const world = await createRecordedSearch(
     await createTestBackend(),
@@ -109,8 +140,12 @@ async function setup() {
     const before = reranker.signals.length;
     const first = await world.stream({ ...blocksOfTwo, ...pages[0] });
     await vi.waitFor(() => expect(reranker.signals).toHaveLength(before + 1));
+    const block = readers.at(-1);
     const second = await world.stream({ ...blocksOfTwo, ...pages[1] });
-    await settled();
+    // Without the second reader, the block stops when the first one leaves.
+    await vi.waitFor(() =>
+      expect(readers.filter((work) => work === block)).toHaveLength(2),
+    );
     expect(reranker.signals).toHaveLength(before + 1);
     return { answer, first, second, call: reranker.signals[before] };
   };
