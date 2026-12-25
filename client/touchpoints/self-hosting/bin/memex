@@ -220,6 +220,7 @@ case "$command_name" in
             curl -fsS "$public_origin/readyz" >"$temporary/readiness.json" 2>/dev/null || true
         fi
         cp "$memex_home/state/migration-status.json" "$temporary/" 2>/dev/null || true
+        cp "$memex_home/state/backup-cleanup-failure.json" "$temporary/" 2>/dev/null || true
         cp "$memex_home/last-backup.json" "$temporary/" 2>/dev/null || true
         cp "$memex_home/last-update.json" "$temporary/" 2>/dev/null || true
         tar -czf "$destination" -C "$temporary" .
