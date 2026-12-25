@@ -22,6 +22,10 @@ export const TIKTOK_FEED = `
     <a data-e2e="video-author-avatar" href="/@chrisdoesgtm">chrisdoesgtm</a>
     <button data-e2e="like-icon">Like</button>
   </article>`;
+export const TIKTOK_MENU = `
+  <div class="TUXPopover-content context-menu TUXMenu">
+    <a class="link-a11y-focus" href="${TIKTOK_VIDEO}">Video</a>
+  </div>`;
 const REDDIT_POST =
   "https://www.reddit.com/r/Supplements/comments/1n7e3n9/largest_summary_of_supplements_for_depression/";
 /** The recorded answer of Reddit for the post. */

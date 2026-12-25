@@ -53,6 +53,7 @@ function resolveReaderRouteContentId(params: {
       kind: "content";
     }
   >;
+  reportFailure: (error: unknown) => void;
 }): Effect.Effect<
   { contentId: string; sharedResourceId?: string } | null,
   unknown
@@ -78,29 +79,45 @@ function resolveReaderRouteContentId(params: {
         return { contentId: ownedEntity.id };
       }
     }
-    // This read records a visit on the server, so a started request gets no signal.
-    const resource = yield* cacheRead(() =>
-      params.search.getSharedResource(
-        params.target.inviteToken
-          ? { token: params.target.inviteToken }
-          : params.target.sharedResourceId
-            ? { sharedResourceId: params.target.sharedResourceId }
-            : { libraryEntryId: routeId },
-      ),
-    ).pipe(Effect.orElseSucceed(() => null));
-    if (
-      resource?.resourceType !== "library_entry" ||
-      resource.contentType === "chatThread" ||
-      (routeId !== resource.libraryEntryId &&
+    const readSharedRoute = Effect.gen(function* () {
+      // This read records a visit on the server, so a started request gets no signal.
+      const resource = yield* cacheRead(() =>
+        params.search.getSharedResource(
+          params.target.inviteToken
+            ? { token: params.target.inviteToken }
+            : params.target.sharedResourceId
+              ? { sharedResourceId: params.target.sharedResourceId }
+              : { libraryEntryId: routeId },
+        ),
+      );
+      if (
+        resource.resourceType !== "library_entry" ||
+        resource.contentType === "chatThread"
+      ) {
+        return yield* Effect.fail(
+          new Error("Reader route does not reference shared content"),
+        );
+      }
+      if (
+        routeId !== resource.libraryEntryId &&
         routeId !== resource.ownerLibraryEntryId &&
-        routeId !== resource.contentId)
-    ) {
-      return null;
-    }
-    return {
-      contentId: resource.contentId,
-      sharedResourceId: resource.sharedResourceId,
-    };
+        routeId !== resource.contentId
+      ) {
+        return yield* Effect.fail(
+          new Error("Reader route does not match the shared library entry"),
+        );
+      }
+      return {
+        contentId: resource.contentId,
+        sharedResourceId: resource.sharedResourceId,
+      };
+    });
+    return yield* readSharedRoute.pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => params.reportFailure(error)),
+      ),
+      Effect.orElseSucceed(() => null),
+    );
   });
 }
 /**
@@ -116,6 +133,8 @@ export function resolveReadRouteTarget(params: {
       kind: "content" | "externalUrl";
     }
   >;
+  /** For a shared link that cannot be read. The plain reader still opens. */
+  reportFailure: (error: unknown) => void;
 }): Effect.Effect<ReadRouteResolution, unknown> {
   return Effect.gen(function* () {
     if (params.target.kind === "externalUrl") {
@@ -130,6 +149,7 @@ export function resolveReadRouteTarget(params: {
       pageInteractions: params.pageInteractions,
       search: params.search,
       target: params.target,
+      reportFailure: params.reportFailure,
     });
     if (!resolvedRoute) {
       // The reader loads the content itself and shows why it cannot open it.

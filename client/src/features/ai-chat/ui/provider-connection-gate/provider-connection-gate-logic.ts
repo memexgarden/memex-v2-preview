@@ -23,6 +23,9 @@ interface ProviderConnectionGateLogicDependencies extends Pick<
   AIChatDependencies,
   "bgModules" | "services"
 > {
+  globalLogic: {
+    state: Pick<AIChatDependencies["globalLogic"]["state"], "user">;
+  };
   defaultProvider?: AiRuntimeProvider;
   onConnected: (
     openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
@@ -47,7 +50,7 @@ export interface ProviderConnectionGateLogicState {
 
 export type ProviderConnectionGateLogicIdentityDependencies = Pick<
   ProviderConnectionGateLogicDependencies,
-  "services" | "bgModules"
+  "services" | "bgModules" | "globalLogic"
 >;
 export type ProviderConnectionGateLogicProps = Omit<
   ProviderConnectionGateLogicDependencies,
@@ -336,17 +339,18 @@ export class ProviderConnectionGateLogic extends Logic<
     apiKey: string,
   ): Effect.Effect<OpenRouterApiKeyStatus | null | undefined, unknown> {
     const { aiExecutions, settings } = this.deps.bgModules;
+    const account = { expectedUserId: this.deps.globalLogic.state.user?.id };
+    if (provider === "openrouter") {
+      return Effect.tryPromise({
+        try: () => settings.saveOpenRouterApiKey(apiKey, account),
+        catch: (error) => error,
+      }).pipe(Effect.map(({ aiChat }) => aiChat.config.openRouterApiKeyStatus));
+    }
     return Effect.tryPromise({
       try: () =>
-        provider === "openrouter"
-          ? settings
-              .saveOpenRouterApiKey(apiKey)
-              .then(({ aiChat }) => aiChat.config.openRouterApiKeyStatus)
-          : aiExecutions
-              .createApiKeyConnection({ provider, apiKey })
-              .then(() => undefined),
+        aiExecutions.createApiKeyConnection({ provider, apiKey }, account),
       catch: (error) => error,
-    });
+    }).pipe(Effect.as(undefined));
   }
 
   /** Reports an unexpected error, and gives the message for the user. */

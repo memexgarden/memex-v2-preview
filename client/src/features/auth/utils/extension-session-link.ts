@@ -181,17 +181,37 @@ function signInThroughLink(
 
 function linkSession(
   context: ExtensionSessionLinkContext,
+  newSession: { sessionId: string; signOutSignal: AbortSignal },
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    // A second link would delete the first one while the extension reads it.
+    const isLinked = yield* context.extensionSessionLinkStorage.runInOneTab(
+      recordLink(context, newSession),
+    );
+    if (!isLinked) return;
+    if (getExtensionSessionLinkSide(context) === "extension") {
+      yield* handoffOnboardingTabsAfterSignIn(context);
+    } else {
+      // The extension asks for the link only when a page changes its address.
+      window.history.replaceState(window.history.state, "");
+    }
+  });
+}
+
+/** Resolves to whether this call recorded a link. */
+function recordLink(
+  context: ExtensionSessionLinkContext,
   {
     sessionId,
     signOutSignal,
   }: { sessionId: string; signOutSignal: AbortSignal },
-): Effect.Effect<void, unknown> {
+): Effect.Effect<boolean, unknown> {
   const { auth, extensionSessionLinkStorage } = context;
   return Effect.gen(function* () {
     const linkedSessionId = yield* call(() =>
       extensionSessionLinkStorage.getLinkedSessionId(),
     );
-    if (sessionId === linkedSessionId) return;
+    if (sessionId === linkedSessionId) return false;
     const authUser = yield* call(() => auth.getCurrentUser());
     const isLinkable = authUser != null && isLinkableAuthUser(authUser);
     if (isLinkable) {
@@ -200,15 +220,13 @@ function linkSession(
         // The sign-out removed the link before this one was there. The link
         // must not sign the browser in again.
         yield* call(() => auth.unlinkExtensionSession());
-        return;
+        return false;
       }
     }
     yield* call(() =>
       extensionSessionLinkStorage.setLinkedSessionId(sessionId),
     );
-    if (isLinkable && getExtensionSessionLinkSide(context) === "extension") {
-      yield* handoffOnboardingTabsAfterSignIn(context);
-    }
+    return isLinkable;
   });
 }
 

@@ -181,6 +181,8 @@ export class ReadRouteLogic extends Logic<
           pageInteractions: inputs.pageInteractions,
           search: inputs.search,
           target,
+          reportFailure: (error) =>
+            this.captureFailure(error, "Resolve reader link"),
         }).pipe(
           Effect.map((resolution) => {
             if (signal.aborted) return;

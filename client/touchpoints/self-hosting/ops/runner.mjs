@@ -1,13 +1,11 @@
-/* global process, fetch, AbortSignal, URL, setTimeout, setInterval, clearInterval */
+/* global process, fetch, AbortSignal, URL, setTimeout, setInterval */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   access,
   chmod,
-  copyFile,
   cp,
   mkdir,
-  open,
   readdir,
   readFile,
   rename,
@@ -26,6 +24,7 @@ import {
   readBackupSettings,
 } from "./backup-location.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
+import { acquireOperationsLock } from "./operations-lock.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
 const installRoot = path.resolve(
@@ -47,8 +46,6 @@ const envPath = path.resolve(
 let operationsEnv = process.env;
 const pollIntervalMs = 10_000;
 const scheduledBackupIntervalHours = 24;
-const operationsLockHeartbeatMs = 5_000;
-const operationsLockStaleMs = 30_000;
 let running = false;
 
 const WRITER_SERVICES = [
@@ -116,77 +113,6 @@ async function atomicJson(filePath, value) {
     flag: "wx",
   });
   await rename(temporary, filePath);
-}
-
-async function acquireOperationsLock() {
-  const lockPath = path.join(stateRoot, "operations.lock");
-  const owner = `${process.env.RAILWAY_DEPLOYMENT_ID ?? "local"}:${randomUUID()}`;
-  let handle = null;
-  const writeLease = async () => {
-    const value = `${JSON.stringify({
-      owner,
-      updatedAt: new Date().toISOString(),
-    })}\n`;
-    // The timestamp has a fixed length. Keep the lease readable during heartbeats.
-    await handle.write(value, 0, "utf8");
-  };
-
-  try {
-    handle = await open(lockPath, "wx", 0o600);
-    await writeLease();
-  } catch (error) {
-    if (handle) {
-      await handle.close().catch(() => undefined);
-      await rm(lockPath, { force: true });
-      throw error;
-    }
-    if (
-      !error ||
-      typeof error !== "object" ||
-      !("code" in error) ||
-      error.code !== "EEXIST"
-    ) {
-      throw error;
-    }
-    let modifiedAt;
-    try {
-      modifiedAt = (await stat(lockPath)).mtimeMs;
-    } catch (statError) {
-      if (statError?.code === "ENOENT") return null;
-      throw statError;
-    }
-    if (modifiedAt + operationsLockStaleMs >= Date.now()) {
-      return null;
-    }
-    await rm(lockPath, { force: true });
-    return acquireOperationsLock();
-  }
-
-  const heartbeat = setInterval(
-    () =>
-      void writeLease().catch((error) =>
-        log(
-          `Operations lease heartbeat failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        ),
-      ),
-    operationsLockHeartbeatMs,
-  );
-  return async () => {
-    clearInterval(heartbeat);
-    await handle.close().catch(() => undefined);
-    try {
-      const existing = JSON.parse(await readFile(lockPath, "utf8"));
-      if (existing.owner === owner) await rm(lockPath, { force: true });
-    } catch {
-      /* ignore */
-    }
-  };
-}
-
-function timestamp() {
-  return new Date().toISOString().replace(/[:.]/g, "-").replace("T", "_");
 }
 
 function sleep(milliseconds) {
@@ -377,124 +303,37 @@ async function waitForPublicReadiness(timeoutMs = 120_000, explicitUrl = null) {
   throw new Error(`Instance ${readinessError}`);
 }
 
-async function readBackupMetadata(backupId) {
-  try {
-    return JSON.parse(
-      await readFile(
-        path.join(backupsDirectory, backupId, "metadata.json"),
-        "utf8",
-      ),
-    );
-  } catch (error) {
-    if (error?.code === "ENOENT") return null;
-    throw error;
-  }
-}
-
-async function createBackup(reason = "scheduled") {
-  const backupId = timestamp();
-  const destination = path.join(backupsDirectory, backupId);
-  const staging = path.join(destination, "staging");
-  await mkdir(staging, { recursive: true });
-  const startedAt = new Date().toISOString();
-  log(`Creating ${reason} backup ${backupId}`);
-  const location = createBackupLocation(
-    await readBackupSettings(stateRoot),
-    installRoot,
-  );
-  let metadata;
-
-  try {
-    await run(
-      await resolvePostgresTool("pg_dump"),
-      [
-        ...postgresConnectionArguments(
-          operationsEnv.POSTGRES_DB || "postgres",
-          "postgres",
-        ),
-        "--format=custom",
-        "--file",
-        path.join(staging, "database.dump"),
-      ],
-      { env: postgresEnvironment() },
-    );
-
-    const configurationIncluded = await pathExists(envPath);
-    if (configurationIncluded) {
-      await copyFile(envPath, path.join(staging, "instance.env"));
-    }
-    for (const filename of [
-      "migration-status.json",
-      "update-preferences.json",
-      "backup-recovery-key",
-    ]) {
-      const source = path.join(stateRoot, filename);
-      if (await pathExists(source)) {
-        await copyFile(source, path.join(staging, filename));
-      }
-    }
-    const storageRoot = storageBackupRoot();
-    const localStorageIncluded =
-      operationsEnv.MEMEX_STORAGE_MODE !== "s3" &&
-      (await pathExists(storageRoot));
-    if (localStorageIncluded) {
-      await cp(storageRoot, path.join(staging, "storage"), {
-        recursive: true,
-      });
-    }
-
-    const archivePath = path.join(destination, "backup.tar.gz");
-    await run("tar", ["-czf", archivePath, "-C", staging, "."]);
-    const passphrase = backupPassphrase();
-    const encryptedPath = `${archivePath}.enc`;
-    await run(
-      "openssl",
-      [
-        "enc",
-        "-aes-256-cbc",
-        "-salt",
-        "-pbkdf2",
-        "-iter",
-        "250000",
-        "-in",
-        archivePath,
-        "-out",
-        encryptedPath,
-        "-pass",
-        passphrase.argument,
-      ],
-      { env: passphrase.env },
-    );
-    await rm(staging, { recursive: true, force: true });
-    await rm(archivePath, { force: true });
-    if (location) {
-      await location.upload(backupId, encryptedPath);
-      await rm(encryptedPath, { force: true });
-    }
-    metadata = {
-      backupId,
+async function createBackup(reason, { waitForTurn = false } = {}) {
+  // Loaded here, so that a restore also starts while the packages are missing.
+  const [{ Effect }, backup] = await Promise.all([
+    import("effect"),
+    import("./backup.mjs"),
+  ]);
+  const create = waitForTurn ? backup.createBackupInTurn : backup.createBackup;
+  return await Effect.runPromise(
+    create({
       reason,
-      // Null: the archive stays in the state folder.
-      location: location?.id ?? null,
-      startedAt,
-      completedAt: new Date().toISOString(),
-      encrypted: true,
-      compression: "gzip",
-      configurationIncluded,
-      localStorageIncluded,
-      externalStorageBackupRequired: operationsEnv.MEMEX_STORAGE_MODE === "s3",
-      serverVersion: operationsEnv.MEMEX_SERVER_VERSION ?? null,
-      instanceId: operationsEnv.MEMEX_INSTANCE_ID ?? null,
-    };
-    await atomicJson(path.join(destination, "metadata.json"), metadata);
-    await atomicJson(path.join(stateRoot, "last-backup.json"), metadata);
-  } catch (error) {
-    await rm(destination, { recursive: true, force: true });
-    throw error;
-  }
-  log(`Backup ${backupId} completed`);
-  await enforceRetention(location);
-  return metadata;
+      stateRoot,
+      installRoot,
+      envPath,
+      storageRoot: storageBackupRoot(),
+      retention: positiveInteger(
+        operationsEnv.MEMEX_BACKUP_RETENTION_COUNT,
+        7,
+        2,
+        7,
+      ),
+      operationsEnv,
+      log,
+      run,
+      atomicJson,
+      pathExists,
+      resolvePostgresTool,
+      postgresConnectionArguments,
+      postgresEnvironment,
+      backupPassphrase,
+    }),
+  );
 }
 
 async function createBackupBeforeMigration() {
@@ -539,40 +378,6 @@ async function createBackupBeforeMigration() {
       lastError instanceof Error ? lastError.message : String(lastError)
     }`,
   );
-}
-
-// Counts the backups at the current location; those at an earlier one stay.
-async function enforceRetention(location) {
-  const retention = positiveInteger(
-    operationsEnv.MEMEX_BACKUP_RETENTION_COUNT,
-    7,
-    2,
-    7,
-  );
-  const entries = [];
-  for (const entry of await readdir(backupsDirectory, {
-    withFileTypes: true,
-  })) {
-    if (!entry.isDirectory()) continue;
-    const metadata = await readBackupMetadata(entry.name);
-    // No metadata: the process ended before that backup was complete.
-    if (!metadata) {
-      await rm(path.join(backupsDirectory, entry.name), {
-        recursive: true,
-        force: true,
-      });
-    } else if ((metadata.location ?? null) === (location?.id ?? null)) {
-      entries.push(entry.name);
-    }
-  }
-  entries.sort().toReversed();
-  for (const expired of entries.slice(retention)) {
-    await location?.remove(expired);
-    await rm(path.join(backupsDirectory, expired), {
-      recursive: true,
-      force: true,
-    });
-  }
 }
 
 async function readUpdateStatus(statusPath) {
@@ -641,7 +446,6 @@ async function applyUpdate(request) {
             hasSystemdTarget,
             launcherCliPath,
             replaceEnvironmentValue,
-            timestamp,
           });
     previousVersion ??= updateResult.previousVersion ?? null;
     await waitForPublicReadiness();
@@ -1149,7 +953,7 @@ async function processRequests({ backupsOnly = false } = {}) {
   let releaseOperationsLock = null;
   try {
     await mkdir(stateRoot, { recursive: true });
-    releaseOperationsLock = await acquireOperationsLock();
+    releaseOperationsLock = await acquireOperationsLock({ stateRoot, log });
     if (!releaseOperationsLock) return;
     await mkdir(operationsDirectory, { recursive: true });
     await mkdir(backupsDirectory, { recursive: true });
@@ -1252,7 +1056,7 @@ async function main() {
   const opsEnabled = isSelfHostedOpsEnabled(operationsEnv);
 
   if (command === "backup") {
-    await createBackup("cli");
+    await createBackup("cli", { waitForTurn: true });
   } else if (command === "process-backup-requests") {
     await processRequests({ backupsOnly: true });
   } else if (command === "test-backup-location") {

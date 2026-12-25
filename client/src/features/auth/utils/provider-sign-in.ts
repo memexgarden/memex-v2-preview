@@ -6,6 +6,7 @@ import type {
 } from "@app/common/features/auth/services/types";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
+import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import { isRecentlyCreatedAuthUser } from "./auth-user-checks";
 import { commitCurrentUserEffect } from "./commit-current-user";
 import {
@@ -166,8 +167,14 @@ export function claimTwitterBotAccount(
   return Effect.gen(function* () {
     const authUser = yield* call(() => auth.getCurrentUser());
     const signal = authUser && authSession.profileSignal(authUser.uid);
+    const accessToken =
+      authUser && (yield* readAccountAccessToken(auth, authUser.uid));
     const result = yield* call(() =>
-      cloudFunctions.callFunction("claim-twitter-bot-account", params),
+      cloudFunctions.callFunction(
+        "claim-twitter-bot-account",
+        params,
+        accessToken ? { accessToken } : undefined,
+      ),
     );
     // The claim is done. Another account loads its own profile.
     if (!authUser || !signal || signal.aborted) {

@@ -19,7 +19,10 @@ import {
 import { getPublicTokenReadCallOptions } from "./public-token-read-call-options";
 import { RemoteMediaHttpError } from "./remote-media-http-error";
 import { SignedObjectUploadError } from "./signed-object-upload-error";
-import { requireCurrentUserId } from "./require-current-user-id";
+import {
+  requireCurrentUserId,
+  requireWriteAccount,
+} from "./require-current-user-id";
 
 const tryAsync = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -61,16 +64,15 @@ export function uploadPdfSourceForIngestion(
 ): Promise<PdfSourceStorageReference> {
   return runBoundaryEffect(
     Effect.gen(function* () {
-      const { expectedUserId } = params;
-      if (expectedUserId !== undefined) {
-        yield* tryAsync(() => requireCurrentUserId(ctx.deps, expectedUserId));
-      }
+      const { accessToken } = yield* requireWriteAccount(
+        ctx.deps,
+        params.expectedUserId,
+      );
       const upload = yield* tryAsync(() =>
         ctx.deps.services.cloudFunctions.callFunction(
           "prepare-pdf-source-upload",
-          {
-            sourceFileName: params.sourceFileName,
-          },
+          { sourceFileName: params.sourceFileName },
+          { accessToken },
         ),
       );
       const bytes =

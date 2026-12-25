@@ -9,6 +9,7 @@ import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/ty
 import type { MemexReleaseRecord } from "@app/common/features/self-hosting/utils/releases";
 import { AdminUpdateRequestError } from "../../utils/admin-update-error";
 import type { AdminUpdateServiceInterface } from "../../services/types";
+import { submitInstanceWrite } from "../submit-instance-write";
 export interface SelfHostingUpdateOverlayLogicDependencies {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
   runtime?: MemexWebRuntimeConfig;
@@ -92,7 +93,6 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
       const prompt = yield* this.deps.adminUpdate.check({
         publicOrigin,
         accessToken,
-        signal,
       });
       if (signal.aborted) return;
       yield* Effect.try({
@@ -190,26 +190,23 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
             new Error("Self-hosted runtime configuration is missing"),
           );
         }
-        const accessToken = yield* this.accessTokenEffect();
-        yield* Effect.tryPromise({
-          try: () =>
-            this.deps.adminUpdate.saveChoice({
-              publicOrigin,
-              accessToken,
-              choice: {
-                autoUpdates,
-                dismissedVersion: null,
-              },
-            }),
-          catch: (error) => error,
-        });
-        yield* Effect.tryPromise({
-          try: () =>
-            this.deps.adminUpdate.requestUpdate({
-              publicOrigin,
-              accessToken,
-            }),
-          catch: (error) => error,
+        yield* submitInstanceWrite({
+          signIn: this.accessTokenEffect(),
+          write: (accessToken) =>
+            Effect.andThen(
+              this.deps.adminUpdate.saveChoice({
+                publicOrigin,
+                accessToken,
+                choice: {
+                  autoUpdates,
+                  dismissedVersion: null,
+                },
+              }),
+              this.deps.adminUpdate.requestUpdate({
+                publicOrigin,
+                accessToken,
+              }),
+            ),
         });
         this.hidePrompt(publicOrigin);
       }),
@@ -247,9 +244,9 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
             new Error("Self-hosted runtime configuration is missing"),
           );
         }
-        const accessToken = yield* this.accessTokenEffect();
-        yield* Effect.tryPromise({
-          try: () =>
+        yield* submitInstanceWrite({
+          signIn: this.accessTokenEffect(),
+          write: (accessToken) =>
             this.deps.adminUpdate.saveChoice({
               publicOrigin,
               accessToken,
@@ -258,7 +255,6 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
                 dismissedVersion,
               },
             }),
-          catch: (error) => error,
         });
         this.hidePrompt(publicOrigin);
       }),

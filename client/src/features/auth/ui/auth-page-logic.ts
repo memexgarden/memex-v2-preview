@@ -181,6 +181,7 @@ export class AuthPageLogic extends Logic<
       onSuccess: this.handleSuccess,
       instanceAdminSetup: this.instanceAdminSetup,
       oauthMode: runtimeConfig.oauthMode,
+      providerLeavesGuest: runtimeConfig.shouldUseHostedPopup,
       mobileOAuthBridge:
         runtimeConfig.oauthMode === "mobile-bridge"
           ? {
@@ -206,6 +207,10 @@ export class AuthPageLogic extends Logic<
               }
               await this.deps.bgModules.auth.waitForSync();
             },
+            // The web app checks its session when it starts.
+            checkStoredSession: this.deps.services.authPageBuildConfig.isWebApp
+              ? undefined
+              : () => this.deps.bgModules.auth.checkStoredSession(),
             subscribeMigrationState: (cb) =>
               this.deps.bgModules.auth.events.listen((event) => {
                 if (event.type === "migrationStateChanged") {
@@ -384,6 +389,8 @@ export class AuthPageLogic extends Logic<
               providerId,
               endpoints: this.endpoints,
               auth: this.deps.bgModules.auth,
+              userId: user?.uid,
+              isExtensionPage: runtimeConfig.isExtensionPage,
               pendingPopup: this.pendingHostedOAuthPopup,
             })
           : this.startOAuth({ providerId, isAnonymous: user?.isAnonymous });

@@ -193,17 +193,13 @@ export class InstanceSetupLogic extends Logic<
     service: AdminUpdateServiceInterface,
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const setup = yield* attempt((signal) =>
-        service.setupState({ publicOrigin: this.setupOrigin, signal }),
-      );
+      const setup = yield* service.setupState(this.setupOrigin);
       if (!setup.instanceSetupPending) {
         this.setState({ phase: "personal" });
         return;
       }
       const credentials = yield* this.credentials();
-      const status = yield* attempt((signal) =>
-        service.status({ ...credentials, signal }),
-      );
+      const status = yield* service.status(credentials);
       this.setState(
         status
           ? { phase: "setup", publicOrigin: setup.publicOrigin, values: {} }
@@ -454,9 +450,7 @@ export class InstanceSetupLogic extends Logic<
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
         const credentials = yield* this.credentials();
-        yield* attempt(() =>
-          service.saveSetupFeatures({ ...credentials, features }),
-        );
+        yield* service.saveSetupFeatures({ ...credentials, features });
         this.isRestarting = true;
         // A closed page starts the wait when it shows again.
         if (!this.signal.aborted) void this.waitForInstance();
@@ -498,9 +492,7 @@ export class InstanceSetupLogic extends Logic<
       const deadline = Date.now() + RESTART_TIMEOUT_MS;
       let lastError: unknown = null;
       while (Date.now() < deadline) {
-        const setup = yield* attempt((signal) =>
-          service.setupState({ publicOrigin: this.setupOrigin, signal }),
-        ).pipe(
+        const setup = yield* service.setupState(this.setupOrigin).pipe(
           Effect.catch((error) =>
             Effect.sync(() => {
               lastError = error;

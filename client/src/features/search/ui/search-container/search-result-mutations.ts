@@ -165,6 +165,7 @@ export function createSearchResultMutations(ctx: SearchResultMutationsContext) {
         try: () =>
           bgModules.pageInteractions.saveContentEntityToUserLibrary({
             contentId,
+            expectedUserId: userId,
           }),
         catch: (error) => error,
       });

@@ -19,6 +19,11 @@ export interface AiRuntimeClientOptions {
   signal?: AbortSignal;
 }
 
+export interface AiRuntimeWriteOptions extends AiRuntimeClientOptions {
+  /** Pins the request to its account, also when another one signs in. */
+  accessToken?: string;
+}
+
 export interface CreateAiRuntimeApiKeyConnectionInput {
   provider: AiRuntimeProvider;
   apiKey: string;
@@ -89,7 +94,7 @@ export interface AiRuntimeServiceInterface {
   ): Promise<AiRuntimeModel[]>;
   createApiKeyConnection(
     input: CreateAiRuntimeApiKeyConnectionInput,
-    options?: AiRuntimeClientOptions,
+    options?: AiRuntimeWriteOptions,
   ): Promise<AiRuntimeConnection>;
   startSubscription(
     input: StartAiRuntimeSubscriptionInput,

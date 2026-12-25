@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
-import { runCacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type {
   PageHelperScopeAccess,
   ResolvedMobileSidebarPageScope,
@@ -9,6 +9,8 @@ import { reject } from "./scoped-module-sanitizers";
 
 /** The account of the page when its request came in. */
 export interface PageAccount {
+  /** Each write names it, because the session changes before the app does. */
+  expectedUserId?: string;
   /** False after another account signed in. */
   isCurrent(): boolean;
   /** Throws after another account signed in. */
@@ -34,6 +36,7 @@ export function readPageAccount({
   const pageUserId = getPageUserId();
   const isCurrent = () => (globalLogic.state.user?.id ?? null) === pageUserId;
   return {
+    expectedUserId: pageUserId ?? undefined,
     isCurrent,
     require: () => {
       if (!isCurrent()) reject("the account changed");
@@ -42,11 +45,13 @@ export function readPageAccount({
 }
 
 interface PageCall<Sent, Answer> {
-  /** Reads and checks the request. The returned function sends it. */
+  /** Reads and checks the request. The returned Effect sends it. */
   check(
     scope: ResolvedMobileSidebarPageScope,
     ...params: unknown[]
-  ): () => Promise<Sent>;
+  ): (
+    account: Pick<PageAccount, "expectedUserId">,
+  ) => Effect.Effect<Sent, unknown>;
   /** Makes the answer for the page. */
   finish(scope: ResolvedMobileSidebarPageScope, sent: Sent): Answer;
 }
@@ -68,10 +73,7 @@ export function createPageCalls(
       const account = readPageAccount(deps);
       return runCacheRead(
         Effect.gen(function* () {
-          const scope = yield* Effect.tryPromise({
-            try: () => deps.scopeAccess.requireScope(),
-            catch: (error) => error,
-          });
+          const scope = yield* cacheRead(() => deps.scopeAccess.requireScope());
           const send = yield* Effect.try({
             try: () => {
               if (kind !== "any-account") account.require();
@@ -79,10 +81,7 @@ export function createPageCalls(
             },
             catch: (error) => error,
           });
-          const sent = yield* Effect.tryPromise({
-            try: send,
-            catch: (error) => error,
-          });
+          const sent = yield* send({ expectedUserId: account.expectedUserId });
           return yield* Effect.try({
             try: () => {
               if (kind === "account-read") account.require();

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://arxiv.org/abs/2401.00001"}
 import { afterEach, expect, it, vi } from "vitest";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { ArxivContentScriptLogic } from "./arxiv-content-script-logic";
 
 const DOWNLOAD_LIST = `
@@ -16,6 +17,7 @@ function setup() {
   const saveContentEntity = vi.fn().mockResolvedValue({ id: "row-1" });
   const logic = new ArxivContentScriptLogic({
     document,
+    readSaveAccount: createPageStateAccountReader(() => ({ id: "user-1" })),
     bgModules: { pageInteractions: { saveContentEntity } },
   } as unknown as ConstructorParameters<typeof ArxivContentScriptLogic>[0]);
   return { logic, saveContentEntity };
@@ -38,7 +40,12 @@ it("adds its buttons at the start, one time also after a restart", async () => {
 
   document.querySelector<HTMLElement>(".memex-arxiv-save-button")!.click();
   expect(saveContentEntity.mock.calls).toEqual([
-    [{ data: { url: "https://arxiv.org/pdf/2401.00001" } }],
+    [
+      {
+        data: { url: "https://arxiv.org/pdf/2401.00001" },
+        expectedUserId: "user-1",
+      },
+    ],
   ]);
   await logic.cleanup();
 });
