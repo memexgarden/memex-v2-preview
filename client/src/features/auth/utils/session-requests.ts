@@ -74,6 +74,9 @@ export function requestRefresh(
       });
 }
 
+const readAccount = (result: unknown) =>
+  Effect.try({ try: () => readUser(result), catch: (error) => error });
+
 export function requestUser(
   request: InstanceAuthRequest,
   accessToken: string,
@@ -83,11 +86,21 @@ export function requestUser(
     path: "user",
     options: { accessToken, legacyClientHeaders: true },
     description: "Auth user lookup",
-  }).pipe(
-    Effect.flatMap((result) =>
-      Effect.try({ try: () => readUser(result), catch: (error) => error }),
-    ),
-  );
+  }).pipe(Effect.flatMap(readAccount));
+}
+
+/**
+ * Has no time limit: a second factor, a sign-in link or a browser sign-in is
+ * already used up, and only this browser holds the tokens it gave.
+ */
+export function requestUserOfNewSession(
+  request: InstanceAuthRequest,
+  accessToken: string,
+): Effect.Effect<MemexAuthUser, unknown> {
+  return Effect.tryPromise({
+    try: () => request("user", { accessToken, legacyClientHeaders: true }),
+    catch: (error) => error,
+  }).pipe(Effect.flatMap(readAccount));
 }
 
 export function requestSignOut(

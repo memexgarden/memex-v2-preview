@@ -95,11 +95,6 @@ it.each([
     start: ({ client }: Tab) => client.signOut(),
   },
   {
-    name: "account read of a new session",
-    session: {},
-    start: ({ client }: Tab) => client.restoreSession(authSession()),
-  },
-  {
     name: "password sign-in",
     session: {},
     start: ({ service }: Tab) =>
@@ -156,6 +151,19 @@ it("keeps the session of a cut refresh and refreshes it with the same token", as
   expect(
     fetchRequest.mock.calls.map(([, init]) => JSON.parse(String(init?.body))),
   ).toEqual([{ refresh_token: SIGNED_TOKEN }, { refresh_token: SIGNED_TOKEN }]);
+});
+
+it("keeps the tokens of a finished sign-in while the account read is slow", async () => {
+  const next = authSession();
+  const answer = Promise.withResolvers<Response>();
+  const { client, requested } = openTab(() => answer.promise);
+  const session = client.restoreSession(next);
+  await requested;
+  await vi.advanceTimersByTimeAsync(LIMIT_MS * 6);
+
+  answer.resolve(Response.json(next.user));
+  expect((await session).refresh_token).toBe(SIGNED_TOKEN);
+  expect(stored().access_token).toBe(next.access_token);
 });
 
 it("waits for the only answer to the proof of an old guest session", async () => {

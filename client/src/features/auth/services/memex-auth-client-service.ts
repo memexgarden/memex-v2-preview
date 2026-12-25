@@ -26,6 +26,7 @@ import {
   requestRefresh,
   requestSignOut,
   requestUser,
+  requestUserOfNewSession,
 } from "../utils/session-requests";
 import { requestAuthSessionLock } from "@/features/core/utils/auth-session-lock";
 import {
@@ -387,7 +388,10 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
         token_type: "bearer",
         expires_at: expiresAt,
         expires_in: expiresIn,
-        user: yield* requestUser(this.deps.request, tokens.access_token),
+        user: yield* requestUserOfNewSession(
+          this.deps.request,
+          tokens.access_token,
+        ),
       };
       yield* this.publish(session);
       return session;
