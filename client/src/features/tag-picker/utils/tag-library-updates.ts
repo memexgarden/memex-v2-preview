@@ -12,7 +12,7 @@ import {
 
 type TagFolders = TagsGlobalLogicPluginState["tagFolders"];
 type TagEntities = TagsGlobalLogicPluginState["tagEntities"];
-type TagLibrary = Pick<
+export type TagLibrary = Pick<
   TagsGlobalLogicPluginState,
   "tagFolders" | "tagEntities"
 >;
@@ -335,7 +335,7 @@ export function removeFromTagFolder(
   };
 }
 
-interface ShownChange<Value> {
+export interface ShownChange<Value> {
   before: Value;
   shown: Value;
 }
@@ -395,23 +395,18 @@ function undoEntries<Entry>(
 /** Takes a shown change back. Later changes stay. */
 export function undoInTagLibrary(
   current: TagLibrary,
-  { before, shown }: { before: TagLibrary; shown: Partial<TagLibrary> },
+  { before, shown }: ShownChange<TagLibrary>,
 ): TagLibrary {
-  const { tagFolders, tagEntities } = shown;
   return {
-    tagFolders: tagFolders
-      ? undoEntries(
-          current.tagFolders,
-          { before: before.tagFolders, shown: tagFolders },
-          undoFolder,
-        )
-      : current.tagFolders,
-    tagEntities: tagEntities
-      ? undoEntries(
-          current.tagEntities,
-          { before: before.tagEntities, shown: tagEntities },
-          undoFields,
-        )
-      : current.tagEntities,
+    tagFolders: undoEntries(
+      current.tagFolders,
+      { before: before.tagFolders, shown: shown.tagFolders },
+      undoFolder,
+    ),
+    tagEntities: undoEntries(
+      current.tagEntities,
+      { before: before.tagEntities, shown: shown.tagEntities },
+      undoFields,
+    ),
   };
 }

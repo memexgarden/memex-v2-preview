@@ -356,27 +356,87 @@ it("takes a failed move inside a folder back when the folder changed after it", 
     name: "Later",
     members: before,
   });
+  expect((await app.folder(from))?.members).toEqual(before);
 });
 
-it("shows the stored name after two failed renames", async () => {
+async function setupRenames() {
   const app = await setup();
+  return {
+    ...app,
+    storedName: async (id: string) =>
+      (
+        await app.sql.query<{ name: string }>(
+          "select name from public.user_tags where id = $1",
+          [id],
+        )
+      ).rows[0].name,
+    shownName: (id: string) => app.tags.state.tagEntities[id].name,
+    /** Returns the function that loses the connection before the write. */
+    startRename: async (id: string, name: string) => {
+      // A rename reads the tag first.
+      const request = app.holdNext("user_tags");
+      const renaming = app.tags.renameTagOrFolder({ id, name, type: "tag" });
+      await request.reached;
+      return () => {
+        request.fail(new TypeError("Failed to fetch"));
+        return renaming;
+      };
+    },
+  };
+}
+
+it("shows the stored name after two failed renames", async () => {
+  const app = await setupRenames();
   const { tag } = app.ids;
   app.failRequests("list_library_resources");
-  const rename = async (name: string) => {
-    const request = app.holdNext("user_tags");
-    const renaming = app.tags.renameTagOrFolder({ id: tag, name, type: "tag" });
-    await request.reached;
-    return () => {
-      request.fail(new TypeError("Failed to fetch"));
-      return renaming;
-    };
-  };
-  const failFirst = await rename("Beta");
-  const failSecond = await rename("Gamma");
+  const failFirst = await app.startRename(tag, "Beta");
+  const failSecond = await app.startRename(tag, "Gamma");
   await failFirst();
-  expect(app.tags.state.tagEntities[tag].name).toBe("Gamma");
+  expect(app.shownName(tag)).toBe("Gamma");
   await failSecond();
-  expect(app.tags.state.tagEntities[tag].name).toBe("Alpha");
+  expect(app.shownName(tag)).toBe("Alpha");
+  expect(await app.storedName(tag)).toBe("Alpha");
+});
+
+it("keeps a saved name when an earlier change of another tag fails", async () => {
+  const app = await setupRenames();
+  const { tag } = app.ids;
+  const other = crypto.randomUUID();
+  await app.sql.query(
+    "insert into public.user_tags (id, user_id, name) values ($1, $2, 'Other')",
+    [other, app.first.user.id],
+  );
+  await app.tags.loadAllTagsIntoCache({ force: true });
+  app.failRequests("list_library_resources");
+  const failFirst = await app.startRename(tag, "Beta");
+  const failOther = await app.startRename(other, "Changed");
+  await failFirst();
+  await app.tags.renameTagOrFolder({ id: tag, name: "Beta", type: "tag" });
+  await failOther();
+  expect(app.shownName(tag)).toBe("Beta");
+  expect(await app.storedName(tag)).toBe("Beta");
+  expect(app.shownName(other)).toBe("Other");
+  expect(await app.storedName(other)).toBe("Other");
+});
+
+it("shows the stored name when only the answer of a rename is lost", async () => {
+  const app = await setupRenames();
+  const { tag } = app.ids;
+  let request = app.holdNext("user_tags");
+  const renaming = app.tags.renameTagOrFolder({
+    id: tag,
+    name: "Beta",
+    type: "tag",
+  });
+  while ((await request.reached).method !== "PATCH") {
+    const next = app.holdNext("user_tags");
+    request.release();
+    request = next;
+  }
+  request.fail(new TypeError("Failed to fetch"));
+  await renaming;
+  expect(await app.storedName(tag)).toBe("Beta");
+  expect(app.shownName(tag)).toBe("Beta");
 });
 
 it("shows a plain message when a change has no connection", async () => {

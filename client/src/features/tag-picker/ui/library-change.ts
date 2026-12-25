@@ -2,12 +2,14 @@ import { Effect, Result } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
-import { undoInTagLibrary } from "@/features/tag-picker/utils/tag-library-updates";
+import {
+  undoInTagLibrary,
+  type ShownChange,
+  type TagLibrary,
+} from "@/features/tag-picker/utils/tag-library-updates";
 
 /** A shown change whose save has not ended. */
-export interface PendingLibraryChange {
-  before: Pick<TagsGlobalLogicPluginState, "tagFolders" | "tagEntities">;
-}
+export type PendingLibraryChange = ShownChange<TagLibrary>;
 
 export interface LibraryChange<A> {
   /** Gives nothing when there is nothing to change. */
@@ -48,12 +50,16 @@ export function saveLibraryChange<A>(
     Effect.uninterruptible(
       Effect.gen(function* () {
         const userId = library.getUserId();
-        const pending: PendingLibraryChange = { before: library.getState() };
+        const before = library.getState();
         const write = yield* Effect.try({
           try: change.prepare,
           catch: (error) => error,
         });
         if (!write) return undefined;
+        const pending: PendingLibraryChange = {
+          before,
+          shown: { ...before, ...write.shown },
+        };
         library.pendingChanges.add(pending);
         if (write.shown) library.show(write.shown);
         const saved = yield* Effect.result(write.save);
@@ -63,11 +69,13 @@ export function saveLibraryChange<A>(
         if (Result.isSuccess(saved)) return saved.success;
         // The new load can fail too, for example without a connection.
         if (write.shown) {
-          const undone = { before: pending.before, shown: write.shown };
-          library.show(undoInTagLibrary(library.getState(), undone));
-          // A later change that fails too must not bring this one back.
-          for (const later of changes.slice(changes.indexOf(pending) + 1))
-            later.before = undoInTagLibrary(later.before, undone);
+          library.show(undoInTagLibrary(library.getState(), pending));
+          // A later change that fails too undoes only its own part. So this
+          // change leaves both of its sides.
+          for (const later of changes.slice(changes.indexOf(pending) + 1)) {
+            later.before = undoInTagLibrary(later.before, pending);
+            later.shown = undoInTagLibrary(later.shown, pending);
+          }
         }
         // The load reports its own failure.
         yield* Effect.ignore(cacheRead(() => library.reload()));
