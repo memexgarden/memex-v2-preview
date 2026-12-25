@@ -3,7 +3,7 @@ import type { LoggerServiceInterface } from "@app/common/features/core/services/
 import { AssemblyAIService } from "../../assembly-ai/services/assembly-ai-service";
 import type { MediaTranscriptionServiceInterface } from "../../media-transcription/types";
 import type { AssemblyAIServiceInterface } from "../services/types";
-import { attempt } from "../utils/attempt";
+import { attempt, attemptSync } from "../utils/attempt";
 import { getEnv } from "../utils/env";
 import { memoizeAsyncFactory, memoizeSyncFactory } from "../utils/lazy";
 import {
@@ -20,12 +20,18 @@ export function createAssemblyAIService(): AssemblyAIServiceInterface {
       }),
   );
   return {
-    transcribeAudioFile: async (audioUrl, options) =>
-      getAssemblyAI().transcribeAudioFile(audioUrl, options),
-    transcribeAudioBuffer: async (audioBuffer, options) =>
-      getAssemblyAI().transcribeAudioBuffer(audioBuffer, options),
-    getTranscriptStatus: async (transcriptId) =>
-      getAssemblyAI().getTranscriptStatus(transcriptId),
+    transcribeAudioFile: (audioUrl, options) =>
+      Effect.flatMap(attemptSync(getAssemblyAI), (service) =>
+        service.transcribeAudioFile(audioUrl, options),
+      ),
+    transcribeAudioBuffer: (audioBuffer, options) =>
+      Effect.flatMap(attemptSync(getAssemblyAI), (service) =>
+        service.transcribeAudioBuffer(audioBuffer, options),
+      ),
+    getTranscriptStatus: (transcriptId) =>
+      Effect.flatMap(attemptSync(getAssemblyAI), (service) =>
+        service.getTranscriptStatus(transcriptId),
+      ),
   };
 }
 

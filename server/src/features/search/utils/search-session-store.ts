@@ -1,7 +1,10 @@
-import { Effect } from "effect";
+import type { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
-import { readEffect } from "../../core/utils/read-effect";
+import {
+  startSharedWork,
+  waitForSharedWork,
+  type SharedWork,
+} from "./shared-work";
 import type {
   SharedSearchExecution,
   SearchSessionSnapshotPayloadV2,
@@ -54,18 +57,14 @@ function payloadBytes(payload: SearchSessionSnapshotPayloadV2): number {
   return bytes;
 }
 
-type SharedRequest = {
-  promise: Promise<SharedSearchExecution>;
-  controller: AbortController;
-  waiters: number;
-  settled: boolean;
-};
-
 export class SearchSessionStore {
   private readonly byId = new Map<string, MemorySearchSession>();
   private readonly latestByUserKey = new Map<string, string>();
   private readonly byUser = new Map<string, Set<string>>();
-  private readonly requests = new Map<string, SharedRequest>();
+  private readonly requests = new Map<
+    string,
+    SharedWork<SharedSearchExecution>
+  >();
   private readonly observedMarkers = new Map<string, string>();
 
   // Active searches hold a token so a notification during retrieval fences
@@ -153,20 +152,8 @@ export class SearchSessionStore {
     ) => Effect.Effect<SharedSearchExecution, unknown>,
   ): Effect.Effect<SharedSearchExecution, unknown> {
     const key = userId + ":" + hash;
-    return Effect.acquireUseRelease(
-      Effect.sync(() => {
-        const flight =
-          this.requests.get(key) ?? this.startRequest(key, execute);
-        flight.waiters++;
-        return flight;
-      }),
-      (flight) => readEffect(() => flight.promise),
-      (flight) =>
-        Effect.sync(() => {
-          if (--flight.waiters > 0 || flight.settled) return;
-          if (this.requests.get(key) === flight) this.requests.delete(key);
-          flight.controller.abort();
-        }),
+    return waitForSharedWork(
+      () => this.requests.get(key) ?? this.startRequest(key, execute),
     );
   }
 
@@ -175,22 +162,13 @@ export class SearchSessionStore {
     execute: (
       signal: AbortSignal,
     ) => Effect.Effect<SharedSearchExecution, unknown>,
-  ): SharedRequest {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const flight: SharedRequest = {
-      controller,
-      promise: Promise.resolve().then(() =>
-        runBoundaryEffect(execute(signal), { signal }),
-      ),
-      waiters: 0,
-      settled: false,
-    };
-    const finish = () => {
-      flight.settled = true;
-      if (this.requests.get(key) === flight) this.requests.delete(key);
-    };
-    void flight.promise.then(finish, finish);
+  ): SharedWork<SharedSearchExecution> {
+    const flight = startSharedWork({
+      execute,
+      onEnd: () => {
+        if (this.requests.get(key) === flight) this.requests.delete(key);
+      },
+    });
     this.requests.set(key, flight);
     return flight;
   }

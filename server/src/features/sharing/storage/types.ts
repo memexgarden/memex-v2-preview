@@ -213,7 +213,7 @@ export interface SharingStorageInterface {
   getOwnerTagEntitiesByIds(params: {
     ownerUserId: string;
     tagIds: string[];
-  }): Promise<TagEntity[]>;
+  }): Effect.Effect<TagEntity[], unknown>;
 }
 
 export type GrantedSharedResource = {

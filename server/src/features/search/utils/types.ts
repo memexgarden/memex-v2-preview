@@ -30,6 +30,7 @@ import type {
   PreparedSearchRequest,
 } from "@app/common/features/search/utils/stream-search";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import type { SharedWork } from "./shared-work";
 
 export interface LibraryInvalidationListenerInterface {
   readonly configured: boolean;
@@ -171,7 +172,7 @@ export type MemorySearchSession = {
   state: SearchSessionState;
   pages: Map<string, HydratedPageEntry | Promise<HydratedPageEntry>>;
   filteredViews: Map<string, SearchSessionFilteredView>;
-  blockBuilds: Map<number, Deferred.Deferred<void, unknown>>;
+  blockBuilds: Map<number, SharedWork<unknown>>;
   userQueryEventId?: string;
 };
 
@@ -179,6 +180,8 @@ export type SearchSessionState =
   | {
       status: "building";
       result: Deferred.Deferred<SearchSessionSnapshotPayloadV2, unknown>;
+      /** Set when only the waiting requests keep the build alive. */
+      work?: SharedWork<unknown>;
     }
   | { status: "ready"; payload: SearchSessionSnapshotPayloadV2 };
 

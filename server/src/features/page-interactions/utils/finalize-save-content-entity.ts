@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import { attempt } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
@@ -111,24 +111,21 @@ function finalizePdfSave(
         },
       }),
     );
-    yield* syncLibraryUsersToSearchIndex(params);
-    yield* attempt(() =>
-      contentProcessing.markContentProcessingStageSkipped({
-        deps,
-        requestId: processingRequestId,
-        stage: "indexing",
+    yield* finishWithoutIndexing(
+      params,
+      Effect.gen(function* () {
+        if (!skippedAutoTagging && isPdfReadyForAutoTagging(responseEntity)) {
+          scheduleAutoTagContentInvocation({
+            deps,
+            contentEntityId: responseEntity.contentEntityId,
+            contentType,
+            userId: authUserId,
+            processingRequestId,
+          });
+        }
+        yield* mediaTranscription.trigger();
       }),
     );
-    if (!skippedAutoTagging && isPdfReadyForAutoTagging(responseEntity)) {
-      scheduleAutoTagContentInvocation({
-        deps,
-        contentEntityId: responseEntity.contentEntityId,
-        contentType,
-        userId: authUserId,
-        processingRequestId,
-      });
-    }
-    yield* mediaTranscription.trigger();
   });
 }
 
@@ -337,6 +334,14 @@ function finalizeSaveWithoutEnrichment(
         },
       }),
     );
+    const lastSteps = Effect.gen(function* () {
+      if (activeProcessingRequest && autoTagging.mustWaitForMedia) {
+        autoTagAfterActiveRequest(params, activeProcessingRequest.id);
+      } else if (!autoTagging.handledAfterFetch) {
+        yield* autoTagSavedContent(params);
+      }
+      yield* mediaTranscription.trigger();
+    });
     if (shouldRetryUnindexedExistingEntity) {
       deps.pageInteractionsRuntimeWorkflow.scheduleDirectIndexContentInvocation(
         {
@@ -356,22 +361,43 @@ function finalizeSaveWithoutEnrichment(
           }),
         );
       }
+      yield* lastSteps;
     } else {
-      yield* syncLibraryUsersToSearchIndex(params);
-      yield* attempt(() =>
-        contentProcessing.markContentProcessingStageSkipped({
-          deps,
-          requestId: processingRequestId,
-          stage: "indexing",
-        }),
-      );
+      yield* finishWithoutIndexing(params, lastSteps);
     }
-    if (activeProcessingRequest && autoTagging.mustWaitForMedia) {
-      autoTagAfterActiveRequest(params, activeProcessingRequest.id);
-    } else if (!autoTagging.handledAfterFetch) {
-      yield* autoTagSavedContent(params);
-    }
-    yield* mediaTranscription.trigger();
+  });
+}
+
+/**
+ * The last steps do not need the search update, so they also run when it
+ * fails. The save then still fails: the clients repeat a rejected save, and
+ * nothing else repeats the update.
+ */
+function finishWithoutIndexing(
+  params: FinalizeSaveContentParams,
+  lastSteps: Effect.Effect<void, unknown>,
+): Effect.Effect<void, unknown> {
+  const { deps, processingRequestId: requestId } = params;
+  const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
+  const stage = "indexing";
+  return Effect.gen(function* () {
+    const update = yield* Effect.result(syncLibraryUsersToSearchIndex(params));
+    yield* attempt(() =>
+      Result.isSuccess(update)
+        ? contentProcessing.markContentProcessingStageSkipped({
+            deps,
+            requestId,
+            stage,
+          })
+        : contentProcessing.markContentProcessingStageFailed({
+            deps,
+            requestId,
+            stage,
+            error: update.failure,
+          }),
+    );
+    yield* lastSteps;
+    if (Result.isFailure(update)) return yield* Effect.fail(update.failure);
   });
 }
 

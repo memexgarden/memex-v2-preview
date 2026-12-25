@@ -3,6 +3,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { TwitterSaveType } from "@app/common/features/content-tags/types";
 import type { OnboardingSubstepId } from "@app/common/features/onboarding/types";
@@ -20,6 +21,7 @@ const ONBOARDING_SUBSTEP_BY_SAVE_TYPE: Partial<
 
 export interface TwitterInteractionLogicDependencies {
   isOnboardingTwitterUrl(url: string): boolean;
+  readUser: () => { id: string } | null | undefined;
   bgModules: Pick<
     BackgroundModuleRemoteInterfaces,
     "auth" | "errorHandling" | "pageInteractions"
@@ -82,7 +84,8 @@ export class TwitterInteractionLogic extends Logic<
       return Effect.void;
     }
 
-    const { bgModules } = this.deps;
+    const { bgModules, readUser } = this.deps;
+    const isSameAccount = trackAccount(() => ({ user: readUser() }));
     const saveRequest = { id: generateUUID(), url: params.url };
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
@@ -164,6 +167,7 @@ export class TwitterInteractionLogic extends Logic<
               status: "error",
               saveRequest,
             });
+            if (!isSameAccount()) return;
             this.notificationEvents?.emitDetached({
               type: "showError",
               errorCategory: "red",

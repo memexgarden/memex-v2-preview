@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SharingStorage } from "./sharing-storage";
@@ -490,14 +491,18 @@ describe("shared content", () => {
     };
     expect(
       await run([[{ ...tag, id: "tag-1" }]], async (storage) => [
-        await storage.getOwnerTagEntitiesByIds({
-          ownerUserId: "owner",
-          tagIds: ["tag-1"],
-        }),
-        await storage.getOwnerTagEntitiesByIds({
-          ownerUserId: "owner",
-          tagIds: [],
-        }),
+        await Effect.runPromise(
+          storage.getOwnerTagEntitiesByIds({
+            ownerUserId: "owner",
+            tagIds: ["tag-1"],
+          }),
+        ),
+        await Effect.runPromise(
+          storage.getOwnerTagEntitiesByIds({
+            ownerUserId: "owner",
+            tagIds: [],
+          }),
+        ),
       ]),
     ).toMatchInlineSnapshot(`
       {

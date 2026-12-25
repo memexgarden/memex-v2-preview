@@ -43,7 +43,7 @@ describe("SettingsLogic keys and credentials", () => {
     );
     expect(logic.state.openRouterKeyError).toBe("invalid key");
     expect(logic.state.updateOpenRouterKeyState).toBe("error");
-    await logic.removeAIChatOpenRouterApiKey();
+    await logic.removeAIChatOpenRouterApiKey("openrouter");
     expect(bgModules.settings.removeOpenRouterApiKey).toHaveBeenCalledTimes(2);
     expect(logic.state.openRouterKeyError).toBeNull();
   });

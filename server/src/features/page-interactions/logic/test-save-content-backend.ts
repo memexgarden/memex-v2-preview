@@ -63,6 +63,7 @@ const defaultResponses: Record<string, Responder> = {
     async () => null,
   "workflow.contentProcessing.loadContentProcessingRequest": async () => null,
   "workflow.contentProcessing.markContentProcessingStageCompleted": nothing,
+  "workflow.contentProcessing.markContentProcessingStageFailed": nothing,
   "workflow.contentProcessing.markContentProcessingStageRunning": nothing,
   "workflow.contentProcessing.markContentProcessingStageSkipped": nothing,
   "workflow.contentProcessing.patchContentProcessingResult": nothing,

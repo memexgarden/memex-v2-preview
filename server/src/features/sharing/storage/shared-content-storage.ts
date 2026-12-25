@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/types";
 
@@ -166,60 +167,45 @@ export function listPrivateAnnotationIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
 ): Effect.Effect<string[], unknown> {
-  return Effect.gen(function* () {
-    if (!contentEntityIds.length) {
-      return [];
-    }
-
-    const data = yield* readPostgrestEffect((signal) =>
-      db
-        .from("content_entities")
-        .select("id")
-        .in("id", contentEntityIds)
-        .eq("type", "annotation")
-        .eq("metadata->>private", "true")
-        .abortSignal(signal),
-    );
-
-    return (data ?? []).map((row) => row.id);
-  });
+  return readByIdsEffect(contentEntityIds, (batch, signal) =>
+    db
+      .from("content_entities")
+      .select("id")
+      .in("id", batch)
+      .eq("type", "annotation")
+      .eq("metadata->>private", "true")
+      .abortSignal(signal),
+  ).pipe(Effect.map((rows) => rows.map((row) => row.id)));
 }
 
-export async function getOwnerTagEntitiesByIds(
+export function getOwnerTagEntitiesByIds(
   db: BackendDatabaseClient,
   params: {
     ownerUserId: string;
     tagIds: string[];
   },
-): Promise<TagEntity[]> {
-  if (params.tagIds.length === 0) {
-    return [];
-  }
-
-  const { data, error } = await db
-    .from("user_tags")
-    .select("*")
-    .eq("user_id", params.ownerUserId)
-    .in("id", params.tagIds);
-
-  if (error) {
-    throw error;
-  }
-
-  return data.map((row) => {
-    const specialType = getSpecialTagTypeFromTag({
-      id: row.id,
-      name: row.name,
-      special_type: row.special_type,
-    });
-
-    return {
-      id: row.id,
-      name: row.name,
-      created_at: new Date(row.created_at).getTime(),
-      updated_at: new Date(row.updated_at).getTime(),
-      special_type: specialType,
-      hidden: row.hidden,
-    };
-  });
+): Effect.Effect<TagEntity[], unknown> {
+  return readByIdsEffect(params.tagIds, (batch, signal) =>
+    db
+      .from("user_tags")
+      .select("*")
+      .eq("user_id", params.ownerUserId)
+      .in("id", batch)
+      .abortSignal(signal),
+  ).pipe(
+    Effect.map((rows) =>
+      rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        created_at: new Date(row.created_at).getTime(),
+        updated_at: new Date(row.updated_at).getTime(),
+        special_type: getSpecialTagTypeFromTag({
+          id: row.id,
+          name: row.name,
+          special_type: row.special_type,
+        }),
+        hidden: row.hidden,
+      })),
+    ),
+  );
 }

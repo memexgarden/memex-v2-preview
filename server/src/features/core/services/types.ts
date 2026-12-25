@@ -104,28 +104,4 @@ export interface SafeOutboundRequestServiceInterface {
   ): Promise<SafeOutboundBytesResponse>;
 }
 
-export interface AssemblyAIServiceInterface {
-  transcribeAudioFile(
-    audioUrl: string,
-    options: { maxDurationSeconds: number },
-  ): Promise<{
-    transcript: Array<{
-      offset: string;
-      text: string;
-      duration: number;
-    }>;
-    transcriptText: string;
-  }>;
-  transcribeAudioBuffer(
-    audioBuffer: Buffer,
-    options: { maxDurationSeconds: number },
-  ): Promise<{
-    transcript: Array<{
-      offset: string;
-      text: string;
-      duration: number;
-    }>;
-    transcriptText: string;
-  }>;
-  getTranscriptStatus(transcriptId: string): Promise<unknown>;
-}
+export type { AssemblyAIServiceInterface } from "../../assembly-ai/types";
