@@ -223,14 +223,18 @@ export function indexContentEffect(
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
     yield* failWhenStopped;
-    const defaultSummary = yield* attempt((stop) =>
-      deps.contentSummaryWorkflow.enrichDefaultContentSummary({
-        signal: stop,
-        row,
-        userId: processingUserId,
-        processingRequestId: normalizedRequest.processingRequestId,
-      }),
-    );
+    // The import of a PDF includes no AI request for a summary.
+    const defaultSummary =
+      effectiveType === "pdf"
+        ? undefined
+        : yield* attempt((stop) =>
+            deps.contentSummaryWorkflow.enrichDefaultContentSummary({
+              signal: stop,
+              row,
+              userId: processingUserId,
+              processingRequestId: normalizedRequest.processingRequestId,
+            }),
+          );
     if (defaultSummary) {
       row = {
         ...row,
