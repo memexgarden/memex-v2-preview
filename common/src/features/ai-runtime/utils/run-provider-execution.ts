@@ -8,6 +8,8 @@ import type {
 import {
   assertOk,
   createRuntimeError,
+  isProxyFailure,
+  readErrorCode,
   readNdjsonStream,
 } from "./provider-runtime-response";
 
@@ -50,14 +52,6 @@ function untilAborted<Result, Failure>(
   return Effect.raceFirst(aborted, work);
 }
 
-function isCapacityFull(body: string): boolean {
-  try {
-    return JSON.parse(body)?.code === "execution_capacity_full";
-  } catch {
-    return false;
-  }
-}
-
 function sendStart(
   params: ProviderExecutionParams,
 ): Effect.Effect<StartAnswer> {
@@ -67,9 +61,12 @@ function sendStart(
       const body = yield* attempt(() => response.text()).pipe(
         Effect.orElseSucceed(() => ""),
       );
+      if (isProxyFailure(response)) {
+        return yield* Effect.fail(createRuntimeError(response.status, body));
+      }
       return params.request.taskKind === "content_summary" &&
         response.status === 429 &&
-        isCapacityFull(body)
+        readErrorCode(body) === "execution_capacity_full"
         ? ({
             type: "capacity_full",
             retryAfter: response.headers.get("Retry-After"),
@@ -98,8 +95,9 @@ function sendStart(
 
 /**
  * Cancels the run of a start whose caller has left. The runtime knows a run
- * only after it has saved it, and an earlier cancel command does not stop it. So
- * this waits for the answer to the start, up to the time limit of a summary.
+ * for certain only after it has saved it. So this waits for the answer to the
+ * start, up to the time limit of a summary. It remembers an earlier cancel
+ * command only in one process and for a limited time.
  */
 function cancelAbandonedStart(
   params: ProviderExecutionParams,

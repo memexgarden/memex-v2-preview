@@ -278,6 +278,33 @@ it("cancels by the known ID when the connection of a start breaks", async () => 
   await runtime.expectCalls(["start execution-1", "cancel execution-1"]);
 });
 
+it.each([502, 503, 504])(
+  "cancels by the known ID when a proxy answers a start with %i",
+  async (status) => {
+    const runtime = await startRuntime({
+      start: (response) => {
+        response.writeHead(status).end('{"error":"Upstream failed"}');
+      },
+    });
+    await expect(soon(runtime.execute({}))).rejects.toThrow(
+      `Provider runtime returned ${status}: {"error":"Upstream failed"}`,
+    );
+    await runtime.expectCalls(["start execution-1", "cancel execution-1"]);
+  },
+);
+
+it("cancels nothing when the runtime itself answers a start with 503", async () => {
+  const runtime = await startRuntime({
+    start: (response) => {
+      response
+        .writeHead(503, { "x-memex-provider-runtime": "1" })
+        .end('{"error":"Provider runtime is shutting down"}');
+    },
+  });
+  await expect(soon(runtime.execute({}))).rejects.toThrow("shutting down");
+  await runtime.expectCalls(["start execution-1"]);
+});
+
 describe("a caller that leaves the events", () => {
   it("does not wait for a cancel command without an answer", async () => {
     const endLimit = controlLimit(CANCEL_LIMIT_MS);
@@ -329,6 +356,30 @@ describe("a caller that leaves the events", () => {
         },
       },
     ]);
+  });
+
+  it("does not report a run that ended before its cancel command", async () => {
+    const answered = Promise.withResolvers<void>();
+    const runtime = await startRuntime({
+      cancel: (response) => {
+        response
+          .writeHead(400)
+          .end(
+            '{"error":"Execution is already terminal","code":"execution_already_terminal"}',
+          );
+        answered.resolve();
+      },
+    });
+    const events = iterate(await runtime.execute({}));
+    await events.next();
+    await events.return!();
+    await answered.promise;
+    await runtime.expectCalls([
+      "start execution-1",
+      "stream execution-1",
+      "cancel execution-1",
+    ]);
+    expect(runtime.reports).toEqual([]);
   });
 
   it("ends a pending read and cancels the run once", async () => {

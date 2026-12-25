@@ -1,4 +1,24 @@
 import { AiConnectionUnavailableError } from "@app/common/features/core/utils/ai-connection-errors";
+import {
+  EXECUTION_ALREADY_TERMINAL_CODE,
+  PROVIDER_RUNTIME_ANSWER_HEADER,
+} from "@app/common/features/core/utils/provider-runtime-protocol";
+
+/** The runtime refused to cancel a run that has already ended. */
+export class ExecutionAlreadyTerminalError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ExecutionAlreadyTerminalError";
+  }
+}
+
+/** Whether something between the client and the runtime wrote this answer. */
+export function isProxyFailure(response: Response): boolean {
+  return (
+    [502, 503, 504].includes(response.status) &&
+    !response.headers.has(PROVIDER_RUNTIME_ANSWER_HEADER)
+  );
+}
 
 export async function assertOk(response: Response): Promise<void> {
   if (response.ok) return;
@@ -12,7 +32,11 @@ export function createRuntimeError(status: number, body: string): Error {
   const message = `Provider runtime returned ${status}${
     body.trim() ? `: ${body.trim()}` : ""
   }`;
-  const parsed = parseConnectionUnavailableBody(body);
+  const value = parseJson(body);
+  if (readCode(value) === EXECUTION_ALREADY_TERMINAL_CODE) {
+    return new ExecutionAlreadyTerminalError(message);
+  }
+  const parsed = parseConnectionUnavailableBody(value);
   return parsed
     ? new AiConnectionUnavailableError(
         parsed.error ?? message,
@@ -22,21 +46,32 @@ export function createRuntimeError(status: number, body: string): Error {
     : new Error(message);
 }
 
-function parseConnectionUnavailableBody(
-  body: string,
-): { error?: string; provider: string; connectionId?: string } | null {
-  let value: unknown;
+function parseJson(body: string): unknown {
   try {
-    value = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
     // Not JSON: a plain error body, handled by the caller.
     return null;
   }
+}
+
+function readCode(value: unknown): unknown {
+  return value && typeof value === "object" && "code" in value
+    ? value.code
+    : undefined;
+}
+
+export function readErrorCode(body: string): unknown {
+  return readCode(parseJson(body));
+}
+
+function parseConnectionUnavailableBody(
+  value: unknown,
+): { error?: string; provider: string; connectionId?: string } | null {
   if (
     !value ||
     typeof value !== "object" ||
-    !("code" in value) ||
-    value.code !== "connection_unavailable" ||
+    readCode(value) !== "connection_unavailable" ||
     !("provider" in value) ||
     typeof value.provider !== "string"
   ) {

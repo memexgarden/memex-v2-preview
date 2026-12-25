@@ -163,6 +163,7 @@ it("answers preflight and health requests without a login", async () => {
         "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
         "access-control-allow-origin": "http://other.test",
         "vary": "Origin",
+        "x-memex-provider-runtime": "1",
       },
       "status": 204,
     }
@@ -514,6 +515,25 @@ it("controls an execution", async () => {
     status: 400,
     body: { error: "Active execution not found" },
   });
+});
+
+it("answers a Stop by whether the run exists and still runs", async () => {
+  const stop = () => call("POST", "/executions/execution-1/cancel");
+  tables = {};
+  const unknown = await stop();
+  expect(unknown).toMatchObject({ status: 202, body: { accepted: true } });
+  expect(unknown.headers).toHaveProperty("x-memex-provider-runtime");
+
+  tables = { ai_runtime_executions: [executionRow({ status: "completed" })] };
+  const ended = await stop();
+  expect(ended).toMatchObject({
+    status: 400,
+    body: {
+      error: "Execution is already terminal",
+      code: "execution_already_terminal",
+    },
+  });
+  expect(ended.headers).toHaveProperty("x-memex-provider-runtime");
 });
 
 it("starts an execution, and refuses one above the capacity", async () => {

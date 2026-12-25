@@ -15,7 +15,11 @@ import type {
   AiRuntimeTaskPreference,
   AiRuntimeTaskSelection,
 } from "./types";
-import { assertOk, readNdjsonStream } from "../utils/provider-runtime-response";
+import {
+  assertOk,
+  ExecutionAlreadyTerminalError,
+  readNdjsonStream,
+} from "../utils/provider-runtime-response";
 import { runProviderExecution } from "../utils/run-provider-execution";
 
 // The same limit as for the wake-up of a sleeping backend service.
@@ -177,12 +181,14 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
         cancel: (executionId) =>
           this.cancelExecution({ ...params, executionId }).pipe(
             Effect.catch((error) =>
-              Effect.sync(() =>
+              Effect.sync(() => {
+                // The run ended before its Stop arrived.
+                if (error instanceof ExecutionAlreadyTerminalError) return;
                 this.reportCancelFailure(error, {
                   userId: params.userId,
                   executionId,
-                }),
-              ),
+                });
+              }),
             ),
           ),
       }),
