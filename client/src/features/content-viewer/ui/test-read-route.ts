@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { onTestFinished } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
@@ -102,14 +101,8 @@ export async function setupReaderRoute(
   /** The second account shares an item with the first one, or by link. */
   const shareItem = async (id: string, token?: string) => {
     const { rows } = await app.sql.query<{ id: string }>(
-      "insert into public.shared_resources(owner_user_id,resource_type,resource_id,access_mode,public_token,public_token_hash) values ($1,'library_entry',$2,$3::public.shared_resource_access_mode,$4,$5) returning id",
-      [
-        app.secondUser.id,
-        id,
-        token ? "public_link" : "granted",
-        token ?? null,
-        token ? createHash("sha256").update(token).digest("hex") : null,
-      ],
+      "insert into public.shared_resources(owner_user_id,resource_type,resource_id,access_mode,public_token,public_token_hash) values ($1,'library_entry',$2,$3::public.shared_resource_access_mode,$4::text,encode(sha256(convert_to($4::text,'UTF8')),'hex')) returning id",
+      [app.secondUser.id, id, token ? "public_link" : "granted", token ?? null],
     );
     if (!token) {
       await app.sql.query(
