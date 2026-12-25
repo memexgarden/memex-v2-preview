@@ -328,6 +328,34 @@ function selectMissingItems(
   );
 }
 
+/** Sends the given passages of the content to the search index. */
+export function prepareSearchChunks(params: {
+  deps: Pick<InsertPendingEmbeddingsParams["deps"], "searchWorkflow"> & {
+    storage: {
+      search: Pick<FunctionHandlerDeps["storage"]["search"], "getSearchChunks">;
+    };
+  };
+  entityId: string;
+  searchChunkIds: string[];
+}): Effect.Effect<void, unknown> {
+  const { deps, entityId } = params;
+  return Effect.gen(function* () {
+    const chunks = yield* attempt(() =>
+      fetchWithInFilter({
+        ids: params.searchChunkIds,
+        fetchByIds: (searchChunkIds) =>
+          deps.storage.search.getSearchChunks({
+            contentEntityId: entityId,
+            searchChunkIds,
+          }),
+      }),
+    );
+    yield* attemptWrite(() =>
+      deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks }),
+    );
+  });
+}
+
 /**
  * Embeds the chunks that have no embedding yet. An embedding costs credits, so
  * a batch is stored before its place is free, and a stop waits for it. The
@@ -350,15 +378,7 @@ export function insertPendingEmbeddings(
       item.searchChunkId ? [item.searchChunkId] : [],
     );
     if (!params.skipPrepare && searchChunkIds.length > 0) {
-      const chunks = yield* attempt(() =>
-        deps.storage.search.getSearchChunks({
-          contentEntityId: entityId,
-          searchChunkIds,
-        }),
-      );
-      yield* attemptWrite(() =>
-        deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks }),
-      );
+      yield* prepareSearchChunks({ deps, entityId, searchChunkIds });
     }
 
     const items = yield* selectMissingItems(params);
