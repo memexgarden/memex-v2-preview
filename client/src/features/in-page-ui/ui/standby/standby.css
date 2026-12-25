@@ -15,7 +15,8 @@
 }
 :host(.dark) {
   --background: color-mix(in srgb, oklch(14.5% 0 0) 95%, #fff);
-  --popover: color-mix(in srgb, var(--background) 98%, #fff);
+  /* Not the mix of the theme file: in a shadow root its fallback applies. */
+  --popover: var(--background);
   --foreground: oklch(97% 0 0);
   --border: rgb(255 255 255 / 6%);
   --input: rgb(255 255 255 / 8%);

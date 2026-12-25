@@ -51,7 +51,7 @@ export interface InPageStandbyDeps {
   setRpcErrorHandler(handler: InPageRpcErrorHandler): void;
   keyboardShortcuts: KeyboardShortcutsServiceInterface;
   shortcutBindings: StandbyShortcutBindings;
-  trigger: StandbyTriggerHandoff & { isHovered(): boolean };
+  trigger: StandbyTriggerHandoff & { isPointerThere(): boolean };
   /** False after the browser replaced this version of the extension. */
   isExtensionConnected(): boolean;
   /** Resolves when the in-page UI started, or when somebody stopped it. */
@@ -141,7 +141,7 @@ export class InPageStandbyLogic extends Logic<
   /** The person pressed the corner button, or rests the pointer on it. */
   openActions = ({ byPointer = false } = {}): void => {
     this.useMemex("trigger", (events) => {
-      if (byPointer && !this.deps.trigger.isHovered()) return;
+      if (byPointer && !this.deps.trigger.isPointerThere()) return;
       events.emitDetached({ type: "sidebarOpen", mode: "ribbon" });
     });
   };

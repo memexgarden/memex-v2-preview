@@ -93,7 +93,7 @@ export async function setupStandby({
   const remove = vi.fn();
   const trigger = {
     isRevealed: () => true,
-    isHovered: vi.fn(() => true),
+    isPointerThere: vi.fn(() => true),
     release: vi.fn(),
   };
   let isConnected = true;

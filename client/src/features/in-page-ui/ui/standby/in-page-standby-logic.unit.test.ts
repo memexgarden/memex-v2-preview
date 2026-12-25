@@ -137,7 +137,7 @@ it("opens the ribbon for a click, but not when the pointer only passed", async (
   const { logic, received, showUi, trigger } = await setupStandby();
   await isUnsavedShown(logic);
   logic.openActions({ byPointer: true });
-  trigger.isHovered.mockReturnValue(false);
+  trigger.isPointerThere.mockReturnValue(false);
   logic.openActions();
   showUi();
   expect(received).toEqual([{ type: "sidebarOpen", mode: "ribbon" }]);
