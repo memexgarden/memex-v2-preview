@@ -37,6 +37,7 @@ export function setupContentScriptServicesWithLazySiteLogic(
       ]);
       services.xVideoSummary ??= new XVideoSummaryContentScriptLogic({
         ...siteDeps,
+        services: { webExtension: services.webExtension },
         assetService: new TwitterVideoSummaryAssetService({
           fetch: globalThis.fetch.bind(globalThis),
         }),
