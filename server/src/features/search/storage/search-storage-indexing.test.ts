@@ -325,7 +325,9 @@ describe("content entities for indexing", () => {
           metadata: { title: "New" },
         });
         const lists = [
-          await storage.getContentEntityMetadataByIds(["page"]),
+          await Effect.runPromise(
+            storage.getContentEntityMetadataByIds(["page"]),
+          ),
           await storage.getContentEntitiesForSourceContext(["page"]),
           await storage.getContentEntitiesForAnnotation(["page"]),
           await storage.getSelectorRows(["page"]),

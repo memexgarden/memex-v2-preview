@@ -121,45 +121,33 @@ function getImageSelectorId(item: ContentEmbeddingItem): string | null {
   );
 }
 
-async function loadSelectorMetadataBySearchChunkId(params: {
+function loadSelectorMetadataBySearchChunkId(params: {
   deps: ContentEmbeddingLogicDeps;
   searchChunkIds: string[];
-}): Promise<Map<string, Json | null>> {
-  if (params.searchChunkIds.length === 0) {
-    return new Map();
-  }
-
-  const anchorRows =
-    await params.deps.storage.search.getPrimarySearchChunkAnchors(
+}): Effect.Effect<Map<string, Json | null>, unknown> {
+  const { search } = params.deps.storage;
+  return Effect.gen(function* () {
+    const anchorRows = yield* search.getPrimarySearchChunkAnchors(
       params.searchChunkIds,
     );
+    const selectorIds = anchorRows
+      .map((row) => row.selector_content_entity_id)
+      .filter((id) => id.trim().length > 0);
+    const selectorRows =
+      yield* search.getContentEntityMetadataByIds(selectorIds);
 
-  const selectorIds = [
-    ...new Set(
-      (anchorRows ?? [])
-        .map((row) => row.selector_content_entity_id)
-        .filter(
-          (id): id is string => typeof id === "string" && id.trim().length > 0,
-        ),
-    ),
-  ];
-  if (selectorIds.length === 0) {
-    return new Map();
-  }
-
-  const selectorRows =
-    await params.deps.storage.search.getContentEntityMetadataByIds(selectorIds);
-
-  const metadataBySelectorId = new Map(
-    (selectorRows ?? []).map((row) => [row.id, row.metadata]),
-  );
-
-  return new Map(
-    (anchorRows ?? []).flatMap((row) => {
-      const metadata = metadataBySelectorId.get(row.selector_content_entity_id);
-      return metadata === undefined ? [] : [[row.search_chunk_id, metadata]];
-    }),
-  );
+    const metadataBySelectorId = new Map(
+      selectorRows.map((row) => [row.id, row.metadata]),
+    );
+    return new Map(
+      anchorRows.flatMap((row) => {
+        const metadata = metadataBySelectorId.get(
+          row.selector_content_entity_id,
+        );
+        return metadata === undefined ? [] : [[row.search_chunk_id, metadata]];
+      }),
+    );
+  });
 }
 
 async function fetchContentEntityImageContext(params: {
@@ -394,12 +382,11 @@ function syncAndEmbedEffect(
       const imageSearchChunkIds = pendingChunks
         .filter((chunk) => chunk.chunk_type === "image_description")
         .map((chunk) => chunk.id);
-      const selectorMetadataBySearchChunkId = yield* attempt(() =>
-        loadSelectorMetadataBySearchChunkId({
+      const selectorMetadataBySearchChunkId =
+        yield* loadSelectorMetadataBySearchChunkId({
           deps,
           searchChunkIds: imageSearchChunkIds,
-        }),
-      );
+        });
 
       const candidateItems = pendingChunks
         .map((chunk) => ({
