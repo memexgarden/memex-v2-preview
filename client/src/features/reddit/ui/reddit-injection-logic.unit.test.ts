@@ -70,7 +70,6 @@ const twoFrames = () =>
 
 let openLogic: RedditInjectionLogic | null = null;
 
-/** Opens a page with these elements and waits for the first scan. */
 async function openPage(...elements: Element[]) {
   document.body.append(...elements);
   const { logic, connection } = createLogic();

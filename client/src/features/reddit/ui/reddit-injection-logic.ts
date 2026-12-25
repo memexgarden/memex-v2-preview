@@ -252,7 +252,6 @@ export class RedditInjectionLogic extends Logic<
     if (isChanged) this.setState({ posts: [...buttons.values()] });
   }
 
-  /** Returns whether it added a button for this row to `buttons`. */
   private placeButton(
     row: Element,
     buttons: Map<Element, RedditPostButton>,
