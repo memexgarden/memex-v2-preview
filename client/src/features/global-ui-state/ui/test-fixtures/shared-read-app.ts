@@ -306,7 +306,6 @@ async function setupSharedBackground(options?: {
   cloud.setMockResponse("get-current-user-settings", async () => ({
     settings: await storage.user.getCurrentUserSettings(session.user.id),
   }));
-  /** Sends the calls of a cloud function to the real server. */
   const answerOnServer = (name: string) => {
     if (!server) throw new Error("The test file does not call runOnTestServer");
     const { origin } = server;

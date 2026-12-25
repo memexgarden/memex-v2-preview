@@ -2,7 +2,7 @@ import { getDashboardViewState } from "@/features/core/utils/dashboard-view-stat
 import { MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH } from "@/features/in-page-ui/ui/phone-shell/types";
 import type { BrowserDeviceInfo } from "@/features/ui-environment/types";
 
-/** The layout of the reader on this device. */
+/** The failure message uses it too, so "Back" takes the same way as in the reader. */
 export function getViewerViewState(deviceInfo: BrowserDeviceInfo | undefined) {
   const viewportWidth =
     deviceInfo?.viewportWidth ??
