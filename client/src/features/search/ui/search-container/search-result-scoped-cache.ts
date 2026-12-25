@@ -131,7 +131,6 @@ export const getEffectiveSearchResultEntity = ({
     tag_ids: resolveSearchResultTagIds(hydratedEntity.tag_ids, entity.tag_ids),
   } as SearchResultEntity;
 };
-/** The tag ids of the effective entity of a result. */
 export const getEffectiveSearchResultTagIds = (
   entity: SearchResultEntity,
   contentEntitiesById: Record<string, ContentEntity>,

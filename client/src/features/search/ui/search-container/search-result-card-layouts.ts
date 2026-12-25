@@ -217,7 +217,6 @@ type MeasuredHeights = {
 
 /** The keys and heights of the list items for one set of sources. */
 type SearchResultCardLayoutReader = {
-  /** The virtualizer's key of a list item. */
   keyOf: (listItem: SearchResultsVirtualItem) => string;
   /** The height of a list item. A measured height wins over an estimate. */
   heightOf: (

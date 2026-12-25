@@ -77,7 +77,6 @@ export type SearchResultsVirtualLayoutParams = {
   errorHandling?: ExtDependencies["bgModules"]["errorHandling"];
   /** The results in the order of the list, without skeletons. */
   resultVirtualListItems: SearchResultsVirtualResultItem[];
-  /** The key of each of these results. */
   resultVirtualListItemKeys: string[];
   resultsViewMode: SearchLogicState["viewMode"];
   lanes: number;
