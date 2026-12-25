@@ -1,7 +1,8 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
 import type { Tables } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 
 export async function deletePdfEmbeddingJobs(
   db: BackendDatabaseClient,
@@ -121,32 +122,36 @@ export function listPdfProcessingRequestIds(
   });
 }
 
-export async function getPdfDocumentPages(
+export function getPdfDocumentPages(
   db: BackendDatabaseClient,
   contentEntityId: string,
-): Promise<
+): Effect.Effect<
   Array<{
     page_number: number;
     text: string | null;
-  }>
+  }>,
+  unknown
 > {
-  const pageSize = 1000;
-  const pages: Array<
-    Pick<Tables<"pdf_document_pages">, "page_number" | "text">
-  > = [];
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await db
-      .from("pdf_document_pages")
-      .select("page_number, text")
-      .eq("content_entity_id", contentEntityId)
-      .order("page_number", { ascending: true })
-      .range(from, from + pageSize - 1);
-    if (error) throw error;
-    const rows = data ?? [];
-    pages.push(...rows);
-    if (rows.length < pageSize) break;
-  }
-  return pages;
+  return Effect.gen(function* () {
+    const pageSize = 1000;
+    const pages: Array<
+      Pick<Tables<"pdf_document_pages">, "page_number" | "text">
+    > = [];
+    for (let from = 0; ; from += pageSize) {
+      const rows = yield* readPostgrestEffect((signal) =>
+        db
+          .from("pdf_document_pages")
+          .select("page_number, text")
+          .eq("content_entity_id", contentEntityId)
+          .order("page_number", { ascending: true })
+          .range(from, from + pageSize - 1)
+          .abortSignal(signal),
+      );
+      pages.push(...rows);
+      if (rows.length < pageSize) break;
+    }
+    return pages;
+  });
 }
 
 export async function enqueueNamedEntityIndexingJob(

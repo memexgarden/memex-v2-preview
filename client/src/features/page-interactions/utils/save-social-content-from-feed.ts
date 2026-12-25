@@ -18,7 +18,6 @@ import {
   saveContentEntityEffect,
   saveContentReceiptEffect,
 } from "./save-content-operations";
-import { reportFailure } from "./save-outbox";
 
 const tryAsync = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -64,22 +63,9 @@ function saveReceiptFromFeed(
         userId,
       );
       // The receipt does not wait for the tag usage.
-      yield* Effect.forkDetach(
-        ctx
-          .recordTagUsage(tagId)
-          .pipe(
-            Effect.catch((error) =>
-              Effect.sync(() =>
-                reportFailure(
-                  ctx.deps,
-                  "page-interactions:receipt-save-tag-usage",
-                  error,
-                ),
-              ),
-            ),
-          ),
-        { startImmediately: true },
-      );
+      yield* Effect.forkDetach(ctx.recordTagUsage(tagId), {
+        startImmediately: true,
+      });
       return receipt;
     }),
   );

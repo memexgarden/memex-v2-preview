@@ -322,6 +322,8 @@ async function setupSharedBackground(options?: {
       "upload-image",
       "prepare-pdf-source-upload",
       "delete-content-entity",
+      "save-user-library-entry",
+      "set-annotation-private",
       "upload-user-avatar",
       "upload-user-banner",
       "sync-x-profile",

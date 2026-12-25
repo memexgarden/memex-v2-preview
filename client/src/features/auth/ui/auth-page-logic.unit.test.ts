@@ -130,14 +130,14 @@ describe("auth page provider sign-in", () => {
       { timeoutMs: 0 },
     );
 
-    auth.getCurrentAuthUser.mockResolvedValue({ isAnonymous: true });
+    auth.getCurrentAuthUser.mockResolvedValue({ uid: "1", isAnonymous: true });
     auth.linkOAuthIdentity.mockResolvedValue({ isNewUser: true, uid: "1" });
     expect(await authService.signInWithOAuth("github")).toEqual({
       isNewUser: true,
     });
     expect(auth.linkOAuthIdentity).toHaveBeenCalledExactlyOnceWith(
       "github",
-      options,
+      { ...options, userId: "1" },
       { timeoutMs: 0 },
     );
   });

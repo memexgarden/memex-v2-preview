@@ -9,9 +9,10 @@
 //   node scripts/ci/run-tests.mjs live-start
 //
 // Hosted jobs split client files across client-1/6..client-6/6, run server unit
-// tests in server-unit, mobile + provider-runtime in mobile-provider, and split
-// backend stack tests across backend-1/4..backend-4/4 (with serial stack files
-// on backend-4/4). Local runs without --shard and the two-way split still work.
+// tests in server-unit, common + mobile + provider-runtime in mobile-provider,
+// and split backend stack tests across backend-1/4..backend-4/4 (with serial
+// stack files on backend-4/4). Local runs without --shard and the two-way split
+// still work.
 //
 // browser-scenarios.mjs lists the browser scenarios that run here, and why.
 // left-out-tests.mjs lists the tests that do not run here, and why.
@@ -156,6 +157,7 @@ async function runServerUnitTests() {
 }
 
 async function runMobileAndProviderTests() {
+  await run("pnpm", ["run", "test:common"]);
   await run("pnpm", ["run", "test:mobile"]);
   await run("pnpm", ["--filter", "memex-provider-runtime", "run", "test"]);
 }
@@ -251,6 +253,7 @@ const BROWSER_SCENARIO_WEIGHTS = {
   "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 80,
   "testing/e2e/scenarios/annotations/page-notes.e2e.ts": 65,
   "testing/e2e/scenarios/content-viewer/save-local-pdf.e2e.ts": 60,
+  "testing/e2e/scenarios/sharing/keyless-view-access.e2e.ts": 46,
   "testing/e2e/scenarios/settings/appearance.e2e.ts": 30,
   "testing/e2e/scenarios/help/account-menu.e2e.ts": 24,
   "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts": 22,

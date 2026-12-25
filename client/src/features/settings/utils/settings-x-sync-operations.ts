@@ -137,7 +137,7 @@ export function connectXSync(
   return ctx
     .runSettingsEffect("xSync", () =>
       Effect.gen(function* () {
-        if (!isSameAccount()) return;
+        if (!userId || !isSameAccount()) return;
         const connectId = yield* request(() => auth.startXSyncConnect());
         if (!isSameAccount()) return;
         const link = yield* Effect.tryPromise({
@@ -146,6 +146,7 @@ export function connectXSync(
             redirectUrl.searchParams.set("xSyncConnect", "1");
             redirectUrl.searchParams.set("xSyncConnectId", connectId);
             return auth.linkOAuthIdentity("twitter", {
+              userId,
               scopes: X_SYNC_OAUTH_SCOPES,
               redirectTo: redirectUrl.toString(),
               skipBrowserRedirect: true,

@@ -378,8 +378,11 @@ export class AutoTaggingManagerLogic extends Logic<
     this.setState({ rulesExpression });
   };
 
-  setRulesTextError = (rulesTextError: string | null) =>
+  setRulesTextError = (rulesTextError: string | null) => {
+    // The text that cannot be read is an edit too, but gives no expression.
+    if (rulesTextError != null) this.invalidateDraft();
     this.setState({ rulesTextError });
+  };
 
   /** Blocks AI prompts when provider connections load successfully and none is connected. */
   canUseRuleKind = (kind: RuleConditionKind): boolean => {

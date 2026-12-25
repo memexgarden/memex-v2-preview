@@ -27,6 +27,10 @@ export class ViewShareDialogPageObject {
     return this.#screen.getByText(text);
   }
 
+  get openDialog(): Locator {
+    return this.#screen.getByRole("dialog");
+  }
+
   get viewsTreeItem(): Locator {
     return this.#screen.getByRole("treeitem", {
       name: "Views",

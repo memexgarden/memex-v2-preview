@@ -377,4 +377,43 @@ describe("MobileSidebarPageLogic page scope", () => {
     });
     expect(noteLoads).toContain("saved-page");
   });
+
+  it.each([
+    ["the page that sent it", PAGE_URL, ["sidebarOpen"]],
+    ["no later page of the site", `${PAGE_URL}/2`, []],
+  ])("opens the notes for %s", async (_, nextUrl, expected) => {
+    const sidebar = await openMobileSidebar();
+    const { app, events } = sidebar;
+    const pageId = await openResolvedPage(sidebar);
+    await sidebar.mountSidebar();
+    events.length = 0;
+    // The check of many highlights holds the messages that come after it.
+    app.emitFromPage("viewer-content-bridge-sync", "frameStateUpdate", {
+      contentEntities: Object.fromEntries(
+        Array.from({ length: 4_000 }, (_unused, index) => [
+          `highlight-${index}`,
+          {
+            id: `highlight-${index}`,
+            type: "selector",
+            selector_type: "text_selector",
+            target_id: pageId,
+            quote: `Quote ${index}`,
+          },
+        ]),
+      ),
+    });
+    app.emitFromPage("content-script", "event", {
+      type: "sidebarOpen",
+      route: "notes",
+    });
+    app.emitFromPage("content-script", "event", {
+      type: "autoHighlightModeChanged",
+      isActive: true,
+    });
+
+    app.openPage({ url: nextUrl, documentKey: "document-1" });
+    await expect
+      .poll(() => events.map(({ type }) => type))
+      .toEqual([...expected, "autoHighlightModeChanged"]);
+  });
 });

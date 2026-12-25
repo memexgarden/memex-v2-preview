@@ -1,8 +1,11 @@
 import { Cause, Effect, Exit, Fiber } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
 import { getSelectorEntitiesFromContentEntities } from "@app/common/features/core/utils/content/content-entity-utils";
 import { trackAccount } from "@/features/core/utils/track-account";
+import {
+  findAnnotationsForSelector,
+  getCacheWithoutEntities,
+} from "../../utils/highlight-ownership";
 import type { HighlightHistoryItem } from "./floating-style-types";
 import type { HighlightingTooltipCore } from "./tooltip-core";
 import { reportHighlightError } from "./tooltip-error-report";
@@ -48,38 +51,38 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     highlightHistory.push(item);
   };
 
-  const deleteNoteEffect = (noteId: string): Effect.Effect<void, unknown> =>
+  const deleteNoteEffect = (
+    noteId: string,
+    userId: string | undefined,
+  ): Effect.Effect<void, unknown> =>
     Effect.tryPromise({
       try: () =>
         ctx.deps.bgModules.pageInteractions.deleteAnnotation({
           annotationContentId: noteId,
+          expectedUserId: userId,
         }),
       catch: (error) => error,
     }).pipe(Effect.asVoid);
 
-  const removeNoteFromCache = (noteId: string): void => {
-    const contentEntities = {
-      ...(ctx.deps.globalLogic.state.contentEntities ?? {}),
-    };
-    delete contentEntities[noteId];
-
-    const referencesByContentEntityId = {
-      ...ctx.deps.globalLogic.state.referencesByContentEntityId,
-    };
-    for (const contentId of Object.keys(referencesByContentEntityId)) {
-      const refs = referencesByContentEntityId[contentId];
-      referencesByContentEntityId[contentId] = {
-        contentEntityIds: filterContentEntityReferences(
-          refs.contentEntityIds,
-          (reference) => reference.id !== noteId,
-        ),
-        tagIds: refs.tagIds,
-      };
-    }
-
-    ctx.deps.globalLogic.replaceContentEntityCache(
+  /** The page draws each highlight of the cache, so an unused one goes too. */
+  const removeFromCache = ({
+    noteId,
+    selectorId,
+  }: HighlightHistoryItem): void => {
+    const { globalLogic } = ctx.deps;
+    const { state } = globalLogic;
+    const isUsedElsewhere = findAnnotationsForSelector(state, selectorId).some(
+      ({ id }) => id !== noteId,
+    );
+    const deletedIds = new Set(
+      isUsedElsewhere ? [noteId] : [noteId, selectorId],
+    );
+    const { contentEntities, referencesByContentEntityId } =
+      getCacheWithoutEntities({ state, deletedIds });
+    globalLogic.replaceContentEntityCache(
       contentEntities,
       referencesByContentEntityId,
+      deletedIds,
     );
   };
 
@@ -106,13 +109,14 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
   ): Effect.Effect<void, unknown> =>
     Effect.uninterruptible(
       Effect.gen(function* () {
+        const userId = ctx.deps.globalLogic.state.user?.id;
         const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
         const failures: unknown[] = [];
         for (let item = items.shift(); item; item = items.shift()) {
-          const { noteId } = item;
+          const undone = item;
           const exit = yield* Effect.exit(
-            deleteNoteEffect(noteId).pipe(
-              Effect.andThen(Effect.sync(() => removeNoteFromCache(noteId))),
+            deleteNoteEffect(undone.noteId, userId).pipe(
+              Effect.andThen(Effect.sync(() => removeFromCache(undone))),
             ),
           );
           if (Exit.isFailure(exit)) {

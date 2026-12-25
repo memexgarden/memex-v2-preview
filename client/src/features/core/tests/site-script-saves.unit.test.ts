@@ -13,6 +13,7 @@ import {
   FACEBOOK_REEL,
   REEL_PAGE,
   TIKTOK_FEED,
+  TIKTOK_MENU,
   TIKTOK_VIDEO,
 } from "./test-site-pages";
 
@@ -20,11 +21,6 @@ import {
 const ARXIV_PDF = "https://arxiv.org/pdf/2401.00001";
 const INSTAGRAM_POST = "https://www.instagram.com/p/DaOJhJIklSi";
 const X_POST = "https://x.com/BecomingCritter/status/2042103586167955910";
-
-const TIKTOK_MENU = `
-  <div class="TUXPopover-content context-menu TUXMenu">
-    <a class="link-a11y-focus" href="${TIKTOK_VIDEO}">Video</a>
-  </div>`;
 
 const arxivPage = {
   url: "https://arxiv.org/abs/2401.00001",

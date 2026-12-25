@@ -295,17 +295,18 @@ const getAgentReferenceContext = Effect.fnUntraced(function* (
           },
         );
         rootContentEntity = enrichedEntity;
-        const preparedChunks = yield* step(() =>
-          deps.pageInteractionsRuntimeWorkflow.materializeCanonicalChunks({
-            deps,
-            userId,
-            parentContentEntityId: enrichedEntity.id,
-            parentLibraryId: enrichedEntity.id,
-            parentContentType: enrichedEntity.type,
-            externalId: enrichedEntity.external_id,
-            row: { ...enrichedEntity },
-          }),
-        );
+        const preparedChunks =
+          yield* deps.pageInteractionsRuntimeWorkflow.materializeCanonicalChunks(
+            {
+              deps,
+              userId,
+              parentContentEntityId: enrichedEntity.id,
+              parentLibraryId: enrichedEntity.id,
+              parentContentType: enrichedEntity.type,
+              externalId: enrichedEntity.external_id,
+              row: { ...enrichedEntity },
+            },
+          );
         canonicalChunks = preparedChunks;
         blockEntities = preparedChunks.map((chunk) =>
           deps.pageInteractionsRuntimeWorkflow.buildCanonicalChunkReferenceEntity(
