@@ -138,7 +138,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async claimTwitterBotAccount(
-    params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
+    params: Parameters<typeof claimTwitterBotAccount>[1],
   ) {
     return Effect.runPromise(
       claimTwitterBotAccount(this.operationContext(), params),

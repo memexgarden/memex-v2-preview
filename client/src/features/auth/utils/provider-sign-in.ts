@@ -6,7 +6,10 @@ import type {
 } from "@app/common/features/auth/services/types";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
 import type { UserDoc } from "@app/common/features/users/types";
-import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
+import {
+  AccountChangedError,
+  readAccountAccessToken,
+} from "@/features/core/utils/require-current-account";
 import { isRecentlyCreatedAuthUser } from "./auth-user-checks";
 import { commitCurrentUserEffect } from "./commit-current-user";
 import {
@@ -132,7 +135,9 @@ export function finishProviderSignIn(
     if (providerId === "twitter") {
       yield* syncLinkedXProfile(context, providerToken, accessToken);
       yield* requireSameAccount;
-      yield* claimTwitterBotAccount(context, {});
+      yield* claimTwitterBotAccount(context, {
+        expectedUserId: authUser.uid,
+      });
       yield* requireSameAccount;
     }
     const user = yield* call(() => hydrateCurrentUser(context, authUser));
@@ -157,15 +162,22 @@ type TwitterClaimContext = Pick<
   | "currentUser"
   | "events"
 >;
-type TwitterClaimInput = CloudFunctionMap["claim-twitter-bot-account"]["input"];
+type TwitterClaimInput =
+  CloudFunctionMap["claim-twitter-bot-account"]["input"] & {
+    /** The claim is refused for another account. */
+    expectedUserId?: string;
+  };
 
 export function claimTwitterBotAccount(
   context: TwitterClaimContext,
-  params: TwitterClaimInput,
+  { expectedUserId, ...params }: TwitterClaimInput,
 ) {
   const { auth, authSession, cloudFunctions } = context;
   return Effect.gen(function* () {
     const authUser = yield* call(() => auth.getCurrentUser());
+    if (expectedUserId !== undefined && authUser?.uid !== expectedUserId) {
+      return yield* Effect.fail(new AccountChangedError());
+    }
     const signal = authUser && authSession.profileSignal(authUser.uid);
     const accessToken =
       authUser && (yield* readAccountAccessToken(auth, authUser.uid));

@@ -163,7 +163,9 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
     tid: string;
   }): Promise<ResolveTwitterBotDashboardViewerOutput>;
   claimTwitterBotAccount(
-    params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
+    params: CloudFunctionMap["claim-twitter-bot-account"]["input"] & {
+      expectedUserId?: string;
+    },
   ): Promise<CloudFunctionMap["claim-twitter-bot-account"]["output"]>;
   storeTwitterClaimDashboardNotice(
     notice: TwitterClaimDashboardNotice,

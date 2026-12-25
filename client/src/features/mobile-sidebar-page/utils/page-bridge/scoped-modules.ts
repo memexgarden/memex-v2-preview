@@ -220,9 +220,10 @@ export function createPageHelperScopedModules(deps: {
         ) {
           reject("a change of the image of this highlight");
         }
-        return () =>
+        return ({ expectedUserId }) =>
           cacheRead(() =>
             pageInteractions.updateSelector({
+              expectedUserId,
               selector: withoutFields(selector, [
                 "user_id",
                 "tag_ids",
@@ -241,9 +242,12 @@ export function createPageHelperScopedModules(deps: {
         if (!getAuthorizedSelectorIds(scope).has(selectorContentId)) {
           reject("this highlight");
         }
-        return () =>
+        return ({ expectedUserId }) =>
           cacheRead(() =>
-            pageInteractions.deleteSelector({ selectorContentId }),
+            pageInteractions.deleteSelector({
+              selectorContentId,
+              expectedUserId,
+            }),
           ).pipe(Effect.as(selectorContentId));
       },
       finish: (scope, selectorContentId) => {
@@ -277,9 +281,12 @@ export function createPageHelperScopedModules(deps: {
         ) {
           reject("a note that refers to other items");
         }
-        return () =>
+        return ({ expectedUserId }) =>
           cacheRead(() =>
-            pageInteractions.deleteAnnotation({ annotationContentId }),
+            pageInteractions.deleteAnnotation({
+              annotationContentId,
+              expectedUserId,
+            }),
           ).pipe(Effect.as(annotationContentId));
       },
       finish: (scope, annotationContentId) => {
