@@ -47,8 +47,13 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
   protected async onInitialize(): Promise<void> {}
 
   persistStateCachePatch(patch: DashboardStateCachePatch): Promise<void> {
+    const { dashboardStorage, services } = this.deps;
     return runBoundaryEffect(
-      this.deps.dashboardStorage.writeStateCachePatch(patch),
+      call(() => services.auth.getCurrentUser()).pipe(
+        Effect.flatMap((user) =>
+          dashboardStorage.writeStateCachePatch(patch, user?.uid),
+        ),
+      ),
     );
   }
 
