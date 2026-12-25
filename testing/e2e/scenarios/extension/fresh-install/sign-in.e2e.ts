@@ -51,16 +51,7 @@ test("a person who signs in on the web app is signed in to the extension too, al
   screen,
   extension,
 }) => {
-  // The onboarding tab would tell the extension about the sign-in too.
-  const onboarding = `${extension.namespace.serverOrigin}/auth?extensionOnboarding=1`;
-  await expect
-    .poll(async () => (await extension.openTabUrls()).includes(onboarding), {
-      timeout: 20_000,
-    })
-    .toBe(true);
-  for (const tab of browser.tabs()) {
-    if ((await tab.url()) === onboarding) await tab.close();
-  }
+  await extension.closeOnboardingTab();
   await delaySignInLink(browser, 1_500);
   // The page stays open after the sign-in of a new account.
   const account = await createExtensionTestAccount(extension.namespace);

@@ -4,6 +4,7 @@ import type { Browser } from "@e2e-dev/web";
 import {
   CdpConnection,
   cdpSend,
+  closeTarget,
   listTargets,
   readDevToolsEndpoint,
   waitFor,
@@ -424,6 +425,22 @@ export class ExtensionHarness {
     return (await listTargets(port))
       .filter((target) => target.type === "page")
       .map((target) => target.url);
+  }
+
+  /**
+   * Closes the sign-in tab that the extension opens on install. It would tell
+   * the extension about each sign-in on the web too. It can be closed already:
+   * the browser starts with one blank tab only.
+   */
+  async closeOnboardingTab(): Promise<void> {
+    const port = await this.devToolsPort();
+    const url = `${this.namespace.serverOrigin}/auth?extensionOnboarding=1`;
+    const tab = await waitFor(
+      "the onboarding tab",
+      async () => (await listTargets(port)).find((page) => page.url === url),
+      5_000,
+    ).catch(() => null);
+    if (tab) await closeTarget(port, tab.id);
   }
 
   /** Opens the extension's options page on one of its routes. */
