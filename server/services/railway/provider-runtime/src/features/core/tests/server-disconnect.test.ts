@@ -170,7 +170,7 @@ afterEach(async () => {
   held?.released.resolve();
   held = undefined;
   sent = [];
-  await database.query("delete from public.openrouter_models");
+  await database.query("delete from public.openrouter_models", []);
 });
 
 afterAll(async () => {
