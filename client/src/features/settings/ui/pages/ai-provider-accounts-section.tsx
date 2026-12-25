@@ -28,9 +28,11 @@ export function AiProviderAccountsSection({
   viewLogic,
   aiProviderConnections,
   emptyMessage,
+  hasLoadFailed,
 }: Pick<SettingsPageProps, "logic" | "state" | "viewLogic"> & {
   aiProviderConnections: AiProviderConnectionSummary[];
   emptyMessage: string | null;
+  hasLoadFailed: boolean;
 }) {
   return (
     <CardFrame
@@ -163,6 +165,16 @@ export function AiProviderAccountsSection({
                 <div className="min-w-0 flex-1">
                   <h3 className="text-sm font-medium">{emptyMessage}</h3>
                 </div>
+                {hasLoadFailed && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label="Try to load the linked accounts again"
+                    onClick={logic.retryLoad}
+                  >
+                    Try again
+                  </Button>
+                )}
               </div>
             </Field>
           )}

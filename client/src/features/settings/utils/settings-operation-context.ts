@@ -142,6 +142,15 @@ export function reportActionFailure<Output>(
   );
 }
 
+/** The page shows `message` for a failure. Its cause keeps the details. */
+export function explainFailure(
+  message: string,
+): <Output>(
+  action: Effect.Effect<Output, unknown>,
+) => Effect.Effect<Output, Error> {
+  return Effect.mapError((cause) => new Error(message, { cause }));
+}
+
 /** The row of the linked account shows the error; `null` removes it. */
 export function showConnectionError(
   ctx: Pick<SettingsOperationContext, "getState" | "setState">,

@@ -33,6 +33,7 @@ it("shows a failed removal in the row of its account", () => {
           connections as unknown as AiProviderConnectionSummary[]
         }
         emptyMessage={null}
+        hasLoadFailed={false}
       />
     </ThemeProvider>,
   );

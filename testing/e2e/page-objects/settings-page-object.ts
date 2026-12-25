@@ -128,6 +128,11 @@ export class SettingsPageObject {
     return this.dialog.getByRole("alert");
   }
 
+  /** A failure message inside one titled section. */
+  alertIn(section: string): Locator {
+    return this.section(section).getByRole("alert");
+  }
+
   /** A switch on the page on screen, by its accessible name. */
   switchNamed(name: string): Locator {
     return this.dialog.getByRole("switch", { name, exact: true });

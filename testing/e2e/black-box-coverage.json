@@ -1786,6 +1786,12 @@
           "issue": "testing/e2e/coverage-plan/",
           "note": "AI runtime area; real subscription accounts"
         },
+        "ai-model-choices-load-failure": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/model-choices-load-failure.e2e.ts"
+          ]
+        },
         "connect-x-failure": {
           "status": "covered",
           "scenarios": [

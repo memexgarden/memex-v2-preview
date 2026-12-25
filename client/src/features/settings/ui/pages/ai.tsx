@@ -61,6 +61,7 @@ export function AiPage({
         viewLogic={viewLogic}
         aiProviderConnections={aiProviderConnections}
         emptyMessage={emptyMessage}
+        hasLoadFailed={loadState === "error"}
       />
 
       <AiModelChoicesSection

@@ -143,7 +143,7 @@ it("shows and reports a failed removal of a connection one time", async () => {
   view.removeAiProviderConnection({ provider: "codex", id: "c1" });
   await expect
     .poll(() => logic.state.aiConnectionErrors)
-    .toEqual({ c1: "The connection is in use" });
+    .toEqual({ c1: "Could not remove this account. Try again." });
   await settled();
   expect(
     app.capturedErrors.filter(
@@ -171,10 +171,13 @@ describe("SettingsLogic model refresh", () => {
   it("shows and reports a failed read one time while the page is open", async () => {
     const { logic, runtime, refresh, reports } = await startRefresh();
     runtime.models.reject(new Error("read failed"));
-    expect(await refresh).toMatchObject({ message: "read failed" });
+    expect(await refresh).toMatchObject({
+      message: "The models could not be loaded.",
+      cause: { message: "read failed" },
+    });
     expect(logic.state).toMatchObject({
       aiRuntimeState: "error",
-      aiRuntimeError: "read failed",
+      aiRuntimeError: "The models could not be loaded.",
     });
     await settled();
     expect(reports()).toHaveLength(1);
@@ -189,8 +192,8 @@ describe("SettingsLogic model refresh", () => {
       },
     };
     runtime.models.resolve([broken, broken]);
-    expect(await refresh).toMatchObject({ message: "bad name" });
-    expect(logic.state.aiRuntimeError).toBe("bad name");
+    expect(await refresh).toMatchObject({ cause: { message: "bad name" } });
+    expect(logic.state.aiRuntimeError).toBe("The models could not be loaded.");
     await settled();
     expect(reports()).toHaveLength(1);
   });
@@ -233,7 +236,7 @@ describe("SettingsLogic model refresh", () => {
     runtime.models.resolve([model]);
     (await saving).fail(new Error("save failed"));
     expect(await refresh).not.toBe("done");
-    expect(logic.state.aiRuntimeError).toContain("save failed");
+    expect(logic.state.aiRuntimeError).toBe("The models could not be loaded.");
     await settled();
     expect(reports()).toHaveLength(1);
   });
