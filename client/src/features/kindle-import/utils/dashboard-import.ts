@@ -517,18 +517,17 @@ export function formatSkippedKindleImportBooksMessage(
   }
 
   const noun = skippedBooks.length === 1 ? "book was" : "books were";
+  const titles = skippedBooks
+    .slice(0, MAX_NAMED_SKIPPED_BOOKS)
+    .map(({ title }) =>
+      title.length > MAX_SKIPPED_TITLE_LENGTH
+        ? `${title.slice(0, MAX_SKIPPED_TITLE_LENGTH - 1).trimEnd()}…`
+        : title,
+    )
+    .join(", ");
   const hiddenCount = skippedBooks.length - MAX_NAMED_SKIPPED_BOOKS;
-  return [
-    `${skippedBooks.length} Kindle ${noun} skipped because no ISBN was found:`,
-    ...skippedBooks
-      .slice(0, MAX_NAMED_SKIPPED_BOOKS)
-      .map(({ title }) =>
-        title.length > MAX_SKIPPED_TITLE_LENGTH
-          ? `- ${title.slice(0, MAX_SKIPPED_TITLE_LENGTH - 1).trimEnd()}…`
-          : `- ${title}`,
-      ),
-    ...(hiddenCount > 0 ? [`and ${hiddenCount} more`] : []),
-  ].join("\n");
+  const more = hiddenCount > 0 ? ` and ${hiddenCount} more` : "";
+  return `${skippedBooks.length} Kindle ${noun} skipped because no ISBN was found: ${titles}${more}`;
 }
 
 /** Saves the books first, because the highlights refer to them. An accepted import finishes. */

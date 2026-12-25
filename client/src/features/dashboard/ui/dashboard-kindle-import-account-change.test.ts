@@ -156,12 +156,6 @@ it("counts all books that an import skipped and names the first ones", async () 
 
   // The error box cuts a longer message, so this is all that a person reads.
   expect(shown()).toEqual([
-    [
-      "43 Kindle books were skipped because no ISBN was found:",
-      "- The Life and Strange Surprizing Adventures of Rob…",
-      "- Walden",
-      "- The Adventures of Tom Sawyer",
-      "and 40 more",
-    ].join("\n"),
+    "43 Kindle books were skipped because no ISBN was found: The Life and Strange Surprizing Adventures of Rob…, Walden, The Adventures of Tom Sawyer and 40 more",
   ]);
 }, 30_000);
