@@ -193,10 +193,11 @@ export function enqueueAutoTaggingBackfillForContentEntities(params: {
         batchId,
         candidates: selection.eligibleCandidates,
       });
-      result.queuedCount += queuedCount;
-      result.updatedCount += updatedCount;
-      if (queuedCount + updatedCount > 0) {
-        yield* startAutoTaggingBackfill({ deps, batchId });
+      if (queuedCount + updatedCount === 0) continue;
+      // A backfill that did not start has closed its items as failed.
+      if (yield* startAutoTaggingBackfill({ deps, batchId })) {
+        result.queuedCount += queuedCount;
+        result.updatedCount += updatedCount;
       }
     }
 
