@@ -166,6 +166,29 @@ describe("a caller that leaves", () => {
   });
 });
 
+describe("a session that closes", () => {
+  it("ends its transcription", async () => {
+    const { stallingHost, temp, url, worker } = await start();
+    stubProviders(stallingHost.reply);
+    const sessionId = await startSession(worker, { url });
+    const answer = worker.post(
+      "/transcribe-session",
+      { sessionId },
+      { "x-groq-api-key": "session-key" },
+    );
+    await vi.waitFor(() => expect(stallingHost.openCount()).toBe(1), 20_000);
+
+    await worker.post("/close-session", { sessionId });
+
+    expect((await answer).status).toBe(500);
+    expect(String(worker.failures[0].error)).toContain(
+      "Audio session is closed",
+    );
+    await vi.waitFor(() => expect(stallingHost.openCount()).toBe(0));
+    expect(temp.list()).toEqual([]);
+  });
+});
+
 describe("a stop of the server", () => {
   it("lets a transcription finish and refuses a new one", async () => {
     const { temp, url, worker } = await start();

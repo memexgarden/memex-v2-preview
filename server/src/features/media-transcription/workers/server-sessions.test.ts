@@ -6,7 +6,9 @@ import {
   readRecordedSpeech,
   SERVICE_TOKEN,
   SHORT_FIXTURE_ID,
+  stallFfmpeg,
   startMediaHost,
+  startStallingHost,
   startWorker,
   stubProviders,
   stubWorkerEnvironment,
@@ -75,6 +77,52 @@ describe("transcription sessions", () => {
     const gone = await worker.post("/next-chunk", { sessionId });
     expect(gone.status).toBe(404);
     expect(await gone.json()).toEqual({ error: "Unknown session" });
+  });
+
+  it("gives a chunk again when its first caller left", async () => {
+    const ffmpeg = stallFfmpeg("fragmented.m4a", { onlyFirst: true });
+    const { url, worker } = await start();
+    stops.push(ffmpeg.stop);
+    const sessionId = await startSession(worker, { url });
+    const caller = new AbortController();
+    const left = worker.post("/next-chunk", { sessionId }, {}, caller.signal);
+    await vi.waitFor(() => expect(ffmpeg.runningCount()).toBe(1), 20_000);
+    caller.abort();
+    await expect(left).rejects.toThrow("aborted");
+    await vi.waitFor(() => expect(ffmpeg.runningCount()).toBe(0));
+
+    const chunk = await worker.post("/next-chunk", { sessionId });
+    expect(chunk.status).toBe(200);
+    expect(chunk.headers.get("x-chunk-index")).toBe("0");
+    expect((await chunk.arrayBuffer()).byteLength).toBeGreaterThan(1000);
+    expect((await worker.post("/next-chunk", { sessionId })).status).toBe(204);
+    await worker.post("/close-session", { sessionId });
+  });
+
+  it("ends the other uploads when one chunk fails", async () => {
+    const stallingHost = await startStallingHost("first byte");
+    stops.push(stallingHost.stop);
+    const calls = stubProviders((call, index) =>
+      index === 0
+        ? stallingHost.reply(call)
+        : new Response("bad request", { status: 400 }),
+    );
+    const { url, worker } = await start();
+    const sessionId = await startSession(worker, {
+      url,
+      chunkStrategy: { maxChunkDurationMs: 100_000 },
+    });
+
+    const response = await worker.post(
+      "/transcribe-session",
+      { sessionId },
+      { "x-groq-api-key": "session-key" },
+    );
+    expect(response.status).toBe(500);
+    expect(String(worker.failures[0].error)).toContain("bad request");
+    expect(calls).toHaveLength(2);
+    await vi.waitFor(() => expect(stallingHost.openCount()).toBe(0));
+    await worker.post("/close-session", { sessionId });
   });
 
   it.each(["m4a", "mp3"] as const)(

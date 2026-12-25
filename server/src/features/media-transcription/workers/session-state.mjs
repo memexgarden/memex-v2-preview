@@ -1,4 +1,4 @@
-import { runBoundaryEffect } from "./boundary-effect.mjs";
+import { Effect, Exit, Fiber, Scope } from "effect";
 import { getSessionMediaUrlHost } from "./server-helpers.mjs";
 import { getReadySegmentCount } from "./session-segments.mjs";
 import {
@@ -6,13 +6,26 @@ import {
   serializeErrorDetails,
 } from "./worker-errors.mjs";
 import { logStage } from "./stage-log.mjs";
-import { removeDirectory } from "./worker-effects.mjs";
 
 export const sessions = new Map();
 
-/** Runs a step of a session, which ends when the session closes. */
-export function runSessionStep(session, work) {
-  return runBoundaryEffect(work, { signal: session.lifetime.signal });
+/** Waits for work of a session. The close of the session ends the work. */
+export function waitForSessionWork(fiber) {
+  return Effect.gen(function* () {
+    const exit = yield* Fiber.await(fiber);
+    return Exit.hasInterrupts(exit)
+      ? yield* Effect.fail(new Error("Audio session is closed"))
+      : yield* exit;
+  });
+}
+
+/** Runs work that ends with its caller and also when the session closes. */
+export function runInSession(session, work) {
+  return Effect.acquireUseRelease(
+    Effect.forkIn(work, session.scope),
+    waitForSessionWork,
+    Fiber.interrupt,
+  );
 }
 
 export function buildZeroOutputSessionDiagnostics({
@@ -93,6 +106,15 @@ export function maybeMarkSessionFinished(session) {
   }
 }
 
+/** Puts a chunk back that was taken but not built. */
+export function returnChunk(session, chunk) {
+  if (session.isClosed || chunk.isBuilt) {
+    return;
+  }
+  session.chunkQueue.unshift(chunk);
+  session.isFinished = false;
+}
+
 export function handleSessionError(session, error) {
   if (session.error || session.isClosed) {
     return;
@@ -115,39 +137,23 @@ export function getSession(sessionId) {
   return sessions.get(sessionId) ?? null;
 }
 
-export function closeSession(session, reason) {
-  session.closed ??= releaseSession(session, reason);
-  return session.closed;
-}
+/**
+ * Ends the work of a session, then its ffmpeg process, then removes its files.
+ * Each caller waits for the same end.
+ */
+export const closeSession = (session) => Effect.uninterruptible(session.close);
 
-async function releaseSession(session, reason) {
-  logStage(session.requestId, "Closing audio session", {
-    sessionId: session.sessionId,
-    reason,
-  });
-  session.isClosed = true;
-  session.isFinished = true;
-  sessions.delete(session.sessionId);
-
-  session.lifetime.abort();
-  session.producer?.kill("SIGKILL");
-  if (session.producerWatchdogInterval) {
-    clearInterval(session.producerWatchdogInterval);
-    session.producerWatchdogInterval = null;
-  }
-
-  flushSessionWaiters(session);
-
-  try {
-    // The process can still write its files, so it must end before the folder.
-    await session.producerEnded;
-    await runBoundaryEffect(removeDirectory(session.tempDir));
-  } catch {
-    // Best-effort cleanup only.
-  }
-
-  logStage(session.requestId, "Closed audio session", {
-    sessionId: session.sessionId,
-    reason,
-  });
+export function makeSessionClose(session) {
+  return Effect.cached(
+    Effect.suspend(() => {
+      logStage(session.requestId, "Closing audio session", {
+        sessionId: session.sessionId,
+      });
+      session.isClosed = true;
+      session.isFinished = true;
+      sessions.delete(session.sessionId);
+      flushSessionWaiters(session);
+      return Scope.close(session.scope, Exit.void);
+    }),
+  );
 }

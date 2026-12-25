@@ -30,7 +30,7 @@ import {
   transcribeSessionWithDeepInfra,
   transcribeSessionWithGroq,
 } from "./session-transcription.mjs";
-import { closeSession } from "./session-state.mjs";
+import { closeSession, waitForSessionWork } from "./session-state.mjs";
 import { isLikelyHlsUrl } from "./hls-media-playlist.mjs";
 import {
   createStageError,
@@ -60,12 +60,9 @@ const DIRECT_MEDIA_DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 /** Closes the session when `use` ends, also when a stop ends it. */
 function withAudioSession(options, use) {
   return Effect.acquireUseRelease(
-    attempt(() => createAudioSession(options)),
+    createAudioSession(options),
     use,
-    (session, exit) =>
-      attempt(() =>
-        closeSession(session, Exit.isSuccess(exit) ? "completed" : "failed"),
-      ),
+    closeSession,
   );
 }
 
@@ -103,15 +100,13 @@ function transcribeMediaUrlWithDeepInfra({
           sourceType,
         },
         (session) =>
-          attempt(() =>
-            transcribeSessionWithDeepInfra({
-              deepinfraApiKey,
-              maxAttempts,
-              maxConcurrency,
-              requestId,
-              session,
-            }),
-          ),
+          transcribeSessionWithDeepInfra({
+            deepinfraApiKey,
+            maxAttempts,
+            maxConcurrency,
+            requestId,
+            session,
+          }),
       ),
   });
 }
@@ -381,18 +376,16 @@ function transcribeMediaUrlWithGroq({
                   requestId,
                   session,
                 })
-              : attempt(() =>
-                  transcribeSessionWithGroq({
-                    groqApiKey,
-                    maxConcurrency,
-                    minConcurrency,
-                    maxAttempts,
-                    onChunkPlan,
-                    onChunkTranscription,
-                    requestId,
-                    session,
-                  }),
-                ),
+              : transcribeSessionWithGroq({
+                  groqApiKey,
+                  maxConcurrency,
+                  minConcurrency,
+                  maxAttempts,
+                  onChunkPlan,
+                  onChunkTranscription,
+                  requestId,
+                  session,
+                }),
         );
       }),
   });
@@ -435,11 +428,12 @@ export function transcribeUploadedMediaBytesWithGroq({
           inputFormatHint,
         },
         (session) =>
-          attempt(async () => {
-            startSessionProducer(session, Readable.from(bytes), {
+          Effect.gen(function* () {
+            yield* startSessionProducer(session, {
               inputFormatHint,
+              inputStream: Readable.from(bytes),
             });
-            const transcription = await transcribeSessionWithGroq({
+            const transcription = yield* transcribeSessionWithGroq({
               groqApiKey,
               maxConcurrency,
               minConcurrency,
@@ -447,7 +441,7 @@ export function transcribeUploadedMediaBytesWithGroq({
               requestId,
               session,
             });
-            await session.sourceUploadPromise;
+            yield* waitForSessionWork(session.sourceUpload);
             return transcription;
           }),
       ),

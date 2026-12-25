@@ -211,10 +211,9 @@ describe("limits of a session", () => {
 
   it("ends the wait for segments that ffmpeg does not write", async () => {
     // Progress without a segment, as from a process that hangs on its files.
-    const ffmpeg = stallFfmpeg(
-      "silencedetect",
-      'echo "out_time=02:00:00.000000" >&3',
-    );
+    const ffmpeg = stallFfmpeg("silencedetect", {
+      script: 'echo "out_time=02:00:00.000000" >&3',
+    });
     stops.push(ffmpeg.stop);
     const { url, worker } = await start();
     const sessionId = await startSession(worker, url);
@@ -230,10 +229,9 @@ describe("limits of a session", () => {
   });
 
   it("keeps no timer when ffmpeg ends without the segments", async () => {
-    const ffmpeg = stallFfmpeg(
-      "silencedetect",
-      'printf "out_time=02:00:00.000000\\nprogress=end\\n" >&3; exit 0',
-    );
+    const ffmpeg = stallFfmpeg("silencedetect", {
+      script: 'printf "out_time=02:00:00.000000\\nprogress=end\\n" >&3; exit 0',
+    });
     stops.push(ffmpeg.stop);
     const { url, worker } = await start();
     const sessionId = await startSession(worker, url);

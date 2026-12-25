@@ -1,5 +1,5 @@
+import { Effect, Exit, Scope } from "effect";
 import { finished } from "node:stream/promises";
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createWriteStream } from "node:fs";
@@ -18,15 +18,13 @@ import {
   normalizeInputStream,
   parseProgressTimeMs,
   parseSilenceBoundaryMs,
-  resolveFfmpegBin,
+  spawnFfmpeg,
 } from "./ffmpeg-process.mjs";
-import { runBoundaryEffect } from "./boundary-effect.mjs";
 import {
   handleSessionError,
-  runSessionStep,
+  makeSessionClose,
   sessions,
 } from "./session-state.mjs";
-import { attempt } from "./worker-effects.mjs";
 import {
   FMP4_INIT_SEGMENT_FILE_NAME,
   LOCAL_MEDIA_INPUT_ARGS,
@@ -34,6 +32,7 @@ import {
   SILENCE_MIN_DURATION_SECONDS,
   SILENCE_THRESHOLD_DB,
 } from "./worker-config.mjs";
+import { attempt, removeDirectory } from "./worker-effects.mjs";
 import { normalizeErrorBodySnippet } from "./worker-errors.mjs";
 import {
   addUniqueSilenceBoundary,
@@ -96,81 +95,53 @@ function maybeLogFirstAudioBytes(session) {
   });
 }
 
-async function consumeProducerInputStream(session, inputStream) {
-  let sourceCopyStream = null;
-  try {
-    const normalizedInputStream = normalizeInputStream(inputStream);
-    if (!normalizedInputStream) {
-      session.producer.stdin.end();
-      return;
+/** Copies the source to each output, at the speed of the slowest one. */
+async function copyStream({ inputStream, outputs, signal }) {
+  const allFinished = Promise.all(
+    outputs.map((output) =>
+      finished(output, { cleanup: true, readable: false, signal }),
+    ),
+  );
+  allFinished.catch(() => undefined);
+  for await (const chunk of inputStream) {
+    signal.throwIfAborted();
+    for (const output of outputs) {
+      if (!output.write(chunk)) {
+        // An output that ended early never drains.
+        await Promise.race([once(output, "drain", { signal }), allFinished]);
+      }
     }
+  }
+  signal.throwIfAborted();
+  for (const output of outputs) output.end();
+  await allFinished;
+}
 
-    logStage(session.requestId, "Session source stream upload started", {
-      sessionId: session.sessionId,
-    });
-    sourceCopyStream = createWriteStream(session.sourceCopyPath);
-    for await (const chunk of normalizedInputStream) {
-      if (!session.producer.stdin.write(chunk)) {
-        await once(session.producer.stdin, "drain");
-      }
-      if (!sourceCopyStream.write(chunk)) {
-        await once(sourceCopyStream, "drain");
-      }
-    }
-    session.producer.stdin.end();
-    sourceCopyStream.end();
-    await Promise.all([
-      finished(session.producer.stdin, {
-        cleanup: true,
-        readable: false,
-      }),
-      once(sourceCopyStream, "finish"),
-    ]);
-    logStage(session.requestId, "Session source stream upload completed", {
-      sessionId: session.sessionId,
-    });
-  } catch (error) {
-    sourceCopyStream?.destroy();
-    if (!session.isClosed) {
+function copySourceToSession(session, inputStream, producerInput = null) {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => createWriteStream(session.sourceCopyPath)),
+    (sourceCopy) =>
+      attempt((signal) =>
+        copyStream({
+          inputStream,
+          outputs: producerInput ? [producerInput, sourceCopy] : [sourceCopy],
+          signal,
+        }),
+      ),
+    (sourceCopy) => Effect.sync(() => sourceCopy.destroy()),
+  );
+}
+
+/** Failures of the source also end the session for those who wait for it. */
+const failSession = (session) =>
+  Effect.tapError((error) =>
+    Effect.sync(() => {
       handleSessionError(session, error);
       session.producer?.kill("SIGKILL");
-    }
-    throw error;
-  }
-}
+    }),
+  );
 
-export async function copyUploadedSourceToSession(session, inputStream) {
-  let sourceCopyStream = null;
-  try {
-    const normalizedInputStream = normalizeInputStream(inputStream);
-    if (!normalizedInputStream) {
-      return;
-    }
-
-    logStage(session.requestId, "Session source file copy started", {
-      sessionId: session.sessionId,
-    });
-    sourceCopyStream = createWriteStream(session.sourceCopyPath);
-    for await (const chunk of normalizedInputStream) {
-      if (!sourceCopyStream.write(chunk)) {
-        await once(sourceCopyStream, "drain");
-      }
-    }
-    sourceCopyStream.end();
-    await once(sourceCopyStream, "finish");
-    logStage(session.requestId, "Session source file copy completed", {
-      sessionId: session.sessionId,
-    });
-  } catch (error) {
-    sourceCopyStream?.destroy();
-    if (!session.isClosed) {
-      handleSessionError(session, error);
-    }
-    throw error;
-  }
-}
-
-export function shouldProduceFromUploadedSourceFile(inputFormatHint) {
+function shouldProduceFromUploadedSourceFile(inputFormatHint) {
   const normalized = String(inputFormatHint ?? "")
     .trim()
     .toLowerCase();
@@ -200,115 +171,36 @@ function buildProducerInputArgs(inputStream, inputFormatHint, mediaUrl) {
   ];
 }
 
-export function startSessionProducer(
-  session,
-  inputStream = null,
-  options = {},
-) {
-  if (session.isClosed) {
-    throw new Error("Audio session is closed");
-  }
+function logProducerStalls(session, sourceType) {
+  return Effect.gen(function* () {
+    while (true) {
+      yield* Effect.sleep(SESSION_PRODUCER_STALL_WARNING_MS);
+      const stalledForMs = Date.now() - session.lastProducerProgressAt;
+      if (stalledForMs < SESSION_PRODUCER_STALL_WARNING_MS) {
+        continue;
+      }
 
-  const inputArgs = buildProducerInputArgs(
-    inputStream,
-    options.inputFormatHint ?? session.inputFormatHint,
-    session.mediaUrl,
-  );
-  const producer = spawn(
-    resolveFfmpegBin(),
-    [
-      "-hide_banner",
-      "-nostdin",
-      "-loglevel",
-      "info",
-      "-progress",
-      "pipe:3",
-      ...inputArgs,
-      // Use the first audio stream for both segment output and silence
-      // detection in this producer.
-      "-map",
-      "0:a:0",
-      ...getSegmentOutputArgs(session),
-      "-map",
-      "0:a:0",
-      "-af",
-      `silencedetect=n=${SILENCE_THRESHOLD_DB}dB:d=${SILENCE_MIN_DURATION_SECONDS}`,
-      "-f",
-      "null",
-      "-",
-    ],
-    {
-      stdio: ["pipe", "ignore", "pipe", "pipe"],
-    },
-  );
-
-  session.producer = producer;
-  session.producerEnded = new Promise((resolve) => {
-    producer.once("close", resolve);
-    // A process that did not start has no end to wait for.
-    if (producer.pid === undefined) producer.once("error", resolve);
-  });
-  session.producerStartedAt = Date.now();
-  session.lastProducerProgressAt = session.producerStartedAt;
-  session.producerWatchdogInterval = setInterval(() => {
-    if (session.isClosed || session.producerFinished) {
-      clearInterval(session.producerWatchdogInterval);
-      session.producerWatchdogInterval = null;
-      return;
+      logStage(
+        session.requestId,
+        session.availableUntilMs > 0
+          ? "Session producer progress appears stalled"
+          : "Session producer has not produced audio yet",
+        {
+          sessionId: session.sessionId,
+          sourceType,
+          availableUntilMs: session.availableUntilMs,
+          stalledForMs,
+          stderrSnippet:
+            session.producerStderrSnippet.trim().length > 0
+              ? normalizeErrorBodySnippet(session.producerStderrSnippet)
+              : null,
+        },
+      );
     }
-
-    const lastProgressAt =
-      session.lastProducerProgressAt ?? session.producerStartedAt;
-    const stalledForMs = Date.now() - lastProgressAt;
-    if (stalledForMs < SESSION_PRODUCER_STALL_WARNING_MS) {
-      return;
-    }
-
-    logStage(
-      session.requestId,
-      session.availableUntilMs > 0
-        ? "Session producer progress appears stalled"
-        : "Session producer has not produced audio yet",
-      {
-        sessionId: session.sessionId,
-        sourceType: inputStream == null ? "url" : "stream",
-        availableUntilMs: session.availableUntilMs,
-        stalledForMs,
-        stderrSnippet:
-          session.producerStderrSnippet?.trim().length > 0
-            ? normalizeErrorBodySnippet(session.producerStderrSnippet)
-            : null,
-      },
-    );
-  }, SESSION_PRODUCER_STALL_WARNING_MS);
-
-  logStage(session.requestId, "Started session producer", {
-    mediaUrl: inputStream == null ? session.mediaUrl : null,
-    contentType: session.profile.contentType,
-    mode: session.profile.mode,
-    inputFormatHint: options.inputFormatHint ?? session.inputFormatHint,
-    sourceType: inputStream == null ? "url" : "stream",
-    sourceDescriptorType: session.sourceType,
-    segmentDurationMs: SEGMENT_DURATION_MS,
-    chunkStrategy: session.chunkStrategy,
   });
+}
 
-  producer.stdin.on("error", (error) => {
-    handleSessionError(session, error);
-  });
-
-  if (inputStream == null) {
-    producer.stdin.end();
-  } else {
-    session.sourceUploadPromise = consumeProducerInputStream(
-      session,
-      inputStream,
-    );
-    void session.sourceUploadPromise.catch((error) => {
-      handleSessionError(session, error);
-    });
-  }
-
+function readProducerOutput(session, producer) {
   attachLineHandler(producer.stderr, (line) => {
     appendSessionProducerStderrSnippet(session, line);
     const boundaryMs = parseSilenceBoundaryMs(line);
@@ -346,83 +238,132 @@ export function startSessionProducer(
       maybeQueueChunks(session);
     }
   });
+}
 
-  producer.on("error", (error) => {
-    handleSessionError(session, error);
-  });
-
-  producer.on("close", (code) => {
-    void (async () => {
-      session.producerFinished = true;
-      if (session.producerWatchdogInterval) {
-        clearInterval(session.producerWatchdogInterval);
-        session.producerWatchdogInterval = null;
-      }
-
-      if (code !== 0 && !session.isClosed) {
-        handleSessionError(
-          session,
-          new Error(
-            session.producerStderrSnippet?.trim().length > 0
-              ? `Session producer exited with code ${code}: ${normalizeErrorBodySnippet(session.producerStderrSnippet)}`
-              : `Session producer exited with code ${code}`,
-          ),
-        );
-        return;
-      }
-
-      try {
-        await hydrateSessionDurationFromSegmentList(session, {
-          waitForEntries: true,
-        });
-      } catch (error) {
-        logStage(
-          session.requestId,
-          "Failed to hydrate session duration from segment list",
-          {
-            message: error instanceof Error ? error.message : String(error),
-          },
-        );
-      }
-
-      session.mediaDurationMs = Math.max(
-        session.mediaDurationMs ?? 0,
-        session.availableUntilMs,
+function finishSessionProducer(session, code) {
+  return Effect.gen(function* () {
+    if (code !== 0) {
+      const snippet = session.producerStderrSnippet.trim();
+      return yield* Effect.fail(
+        new Error(
+          snippet.length > 0
+            ? `Session producer exited with code ${code}: ${normalizeErrorBodySnippet(snippet)}`
+            : `Session producer exited with code ${code}`,
+        ),
       );
-      logStage(session.requestId, "Session producer finished", {
-        durationMs: Date.now() - session.producerStartedAt,
-        availableUntilMs: session.availableUntilMs,
-        mediaDurationMs: session.mediaDurationMs,
-      });
-      maybeQueueChunks(session);
-    })().catch((error) => {
-      handleSessionError(session, error);
+    }
+
+    yield* hydrateSessionDurationFromSegmentList(session);
+    session.mediaDurationMs = Math.max(
+      session.mediaDurationMs ?? 0,
+      session.availableUntilMs,
+    );
+    logStage(session.requestId, "Session producer finished", {
+      durationMs: Date.now() - session.producerStartedAt,
+      availableUntilMs: session.availableUntilMs,
+      mediaDurationMs: session.mediaDurationMs,
     });
+    maybeQueueChunks(session);
   });
 }
 
-async function acquireRemoteSessionSource(session) {
-  try {
-    await runSessionStep(
-      session,
-      downloadRemoteMediaToFile({
-        mediaUrl: session.mediaUrl,
-        pathFor: () => session.sourceCopyPath,
-      }),
+/**
+ * Starts the ffmpeg process that cuts the source into segments. The process
+ * and the work around it belong to the session.
+ */
+export function startSessionProducer(
+  session,
+  { inputFormatHint: givenFormatHint = null, inputStream = null } = {},
+) {
+  return Effect.gen(function* () {
+    const inputFormatHint = givenFormatHint ?? session.inputFormatHint;
+    const { child: producer, ended } = yield* spawnFfmpeg({
+      args: [
+        "-hide_banner",
+        "-nostdin",
+        "-loglevel",
+        "info",
+        "-progress",
+        "pipe:3",
+        ...buildProducerInputArgs(
+          inputStream,
+          inputFormatHint,
+          session.mediaUrl,
+        ),
+        // Use the first audio stream for both segment output and silence
+        // detection in this producer.
+        "-map",
+        "0:a:0",
+        ...getSegmentOutputArgs(session),
+        "-map",
+        "0:a:0",
+        "-af",
+        `silencedetect=n=${SILENCE_THRESHOLD_DB}dB:d=${SILENCE_MIN_DURATION_SECONDS}`,
+        "-f",
+        "null",
+        "-",
+      ],
+      stdio: ["pipe", "ignore", "pipe", "pipe"],
+    });
+    const sourceType = inputStream == null ? "url" : "stream";
+    session.producer = producer;
+    session.producerStartedAt = Date.now();
+    session.lastProducerProgressAt = session.producerStartedAt;
+    logStage(session.requestId, "Started session producer", {
+      mediaUrl: inputStream == null ? session.mediaUrl : null,
+      contentType: session.profile.contentType,
+      mode: session.profile.mode,
+      inputFormatHint,
+      sourceType,
+      sourceDescriptorType: session.sourceType,
+      segmentDurationMs: SEGMENT_DURATION_MS,
+      chunkStrategy: session.chunkStrategy,
+    });
+    readProducerOutput(session, producer);
+
+    if (inputStream == null) {
+      producer.stdin.end();
+    } else {
+      session.sourceUpload = yield* copySourceToSession(
+        session,
+        normalizeInputStream(inputStream),
+        producer.stdin,
+      ).pipe(failSession(session), Effect.forkScoped);
+    }
+
+    yield* ended.pipe(
+      Effect.raceFirst(logProducerStalls(session, sourceType)),
+      Effect.ensuring(
+        Effect.sync(() => {
+          session.producerFinished = true;
+        }),
+      ),
+      Effect.flatMap(({ code }) => finishSessionProducer(session, code)),
+      failSession(session),
+      Effect.forkScoped,
     );
-    if (session.isClosed) {
-      return;
-    }
-    session.mediaUrl = session.sourceCopyPath;
-    startSessionProducer(session);
-  } catch (error) {
-    if (!session.isClosed) {
-      handleSessionError(session, error);
-    }
-  }
+  }).pipe(Scope.provide(session.scope));
 }
 
-export async function createAudioSession({
+/** Gets the source file with `writeSource`, then starts the producer on it. */
+function produceFromSourceFile(session, writeSource) {
+  return Effect.gen(function* () {
+    session.sourceUpload = yield* Effect.gen(function* () {
+      yield* writeSource;
+      session.mediaUrl = session.sourceCopyPath;
+      yield* startSessionProducer(session);
+    }).pipe(failSession(session), Effect.forkIn(session.scope));
+  });
+}
+
+/** Starts to read an uploaded source. `session.sourceUpload` is its end. */
+export function startSessionUpload(session, { inputFormatHint, inputStream }) {
+  return shouldProduceFromUploadedSourceFile(inputFormatHint)
+    ? produceFromSourceFile(session, copySourceToSession(session, inputStream))
+    : startSessionProducer(session, { inputFormatHint, inputStream });
+}
+
+export function createAudioSession({
   mediaUrl = null,
   requestId,
   forceTranscode = false,
@@ -433,91 +374,98 @@ export async function createAudioSession({
   inputFormatHint = null,
   chunkStrategy: rawChunkStrategy = null,
 }) {
-  return runBoundaryEffect(
-    runLoggedStep({
+  const createSession = Effect.gen(function* () {
+    const profile = selectAudioProfile({ forceTranscode });
+    const scope = yield* Scope.make();
+    const tempDir = yield* attempt(() =>
+      mkdtemp(join(tmpdir(), "memex-media-transcription-session-")),
+    );
+    yield* Scope.addFinalizer(
+      scope,
+      removeDirectory(tempDir).pipe(Effect.ignore),
+    );
+    const segmentsDir = join(tempDir, "segments");
+    yield* attempt(() => mkdir(segmentsDir, { recursive: true })).pipe(
+      Effect.onError(() => Scope.close(scope, Exit.void)),
+    );
+
+    const session = {
+      sessionId: randomUUID(),
       requestId,
-      step: "create-audio-session",
-      details: {
-        hasMediaUrl: mediaUrl != null,
-        hlsDirectMode,
-        forceTranscode,
-        deferProducer,
-        sourceType,
-        inputFormatHint,
-      },
-      successDetails: (session) => ({
-        sessionId: session.sessionId,
-        mediaDurationMs: session.mediaDurationMs,
-        deliveryMode: session.profile.mode,
-        contentType: session.profile.contentType,
-        chunkStrategy: session.chunkStrategy,
-      }),
-      operation: () =>
-        attempt(async () => {
-          const profile = selectAudioProfile({ forceTranscode });
-          const tempDir = await mkdtemp(
-            join(tmpdir(), "memex-media-transcription-session-"),
-          );
-          const segmentsDir = join(tempDir, "segments");
-          await mkdir(segmentsDir, { recursive: true });
-
-          const sessionId = randomUUID();
-          const session = {
-            sessionId,
-            requestId,
-            mediaUrl,
-            mediaDurationMs:
-              Number.isFinite(mediaDurationMs) && mediaDurationMs > 0
-                ? mediaDurationMs
-                : null,
-            profile,
-            sourceType,
-            hlsDirectMode,
-            inputFormatHint,
-            chunkStrategy: normalizeChunkStrategy(rawChunkStrategy),
-            tempDir,
-            segmentsDir,
-            sourceCopyPath: join(tempDir, "source-media"),
-            initSegmentPath: join(tempDir, FMP4_INIT_SEGMENT_FILE_NAME),
-            segmentListPath: join(
-              tempDir,
-              usesFragmentedMp4Segments(profile)
-                ? "segments.m3u8"
-                : "segments.csv",
-            ),
-            segmentEntries: [],
-            segmentListReadPromise: null,
-            nextSegmentCursor: 0,
-            lifetime: new AbortController(),
-            closed: null,
-            producer: null,
-            producerEnded: null,
-            producerFinished: false,
-            producerStartedAt: null,
-            sourceUploadPromise: null,
-            transcriptionInProgress: false,
-            producerStderrSnippet: "",
-            producerWatchdogInterval: null,
-            lastProducerProgressAt: null,
-            availableUntilMs: 0,
-            didLogFirstAudioBytes: false,
-            currentChunkStartMs: 0,
-            nextChunkIndex: 0,
-            silenceBoundariesMs: [],
-            chunkQueue: [],
-            waiters: [],
-            error: null,
-            isFinished: false,
-            isClosed: false,
-          };
-
-          sessions.set(sessionId, session);
-          if (!deferProducer && mediaUrl) {
-            session.sourceUploadPromise = acquireRemoteSessionSource(session);
-          }
-
-          return session;
+      mediaUrl,
+      mediaDurationMs:
+        Number.isFinite(mediaDurationMs) && mediaDurationMs > 0
+          ? mediaDurationMs
+          : null,
+      profile,
+      sourceType,
+      hlsDirectMode,
+      inputFormatHint,
+      chunkStrategy: normalizeChunkStrategy(rawChunkStrategy),
+      // Owns the work, the ffmpeg process and the files of the session.
+      scope,
+      close: null,
+      tempDir,
+      segmentsDir,
+      sourceCopyPath: join(tempDir, "source-media"),
+      initSegmentPath: join(tempDir, FMP4_INIT_SEGMENT_FILE_NAME),
+      segmentListPath: join(
+        tempDir,
+        usesFragmentedMp4Segments(profile) ? "segments.m3u8" : "segments.csv",
+      ),
+      segmentEntries: [],
+      nextSegmentCursor: 0,
+      producer: null,
+      producerFinished: false,
+      producerStartedAt: null,
+      sourceUpload: null,
+      transcriptionInProgress: false,
+      producerStderrSnippet: "",
+      lastProducerProgressAt: null,
+      availableUntilMs: 0,
+      didLogFirstAudioBytes: false,
+      currentChunkStartMs: 0,
+      nextChunkIndex: 0,
+      silenceBoundariesMs: [],
+      chunkQueue: [],
+      waiters: [],
+      error: null,
+      isFinished: false,
+      isClosed: false,
+    };
+    session.close = yield* makeSessionClose(session);
+    sessions.set(session.sessionId, session);
+    if (!deferProducer && mediaUrl) {
+      yield* produceFromSourceFile(
+        session,
+        downloadRemoteMediaToFile({
+          mediaUrl,
+          pathFor: () => session.sourceCopyPath,
         }),
+      );
+    }
+
+    return session;
+  });
+
+  return runLoggedStep({
+    requestId,
+    step: "create-audio-session",
+    details: {
+      hasMediaUrl: mediaUrl != null,
+      hlsDirectMode,
+      forceTranscode,
+      deferProducer,
+      sourceType,
+      inputFormatHint,
+    },
+    successDetails: (session) => ({
+      sessionId: session.sessionId,
+      mediaDurationMs: session.mediaDurationMs,
+      deliveryMode: session.profile.mode,
+      contentType: session.profile.contentType,
+      chunkStrategy: session.chunkStrategy,
     }),
-  );
+    operation: () => createSession,
+  });
 }

@@ -1,16 +1,12 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "./boundary-effect.mjs";
 import {
   flushSessionWaiters,
   getSessionMediaDurationMs,
   maybeMarkSessionFinished,
-  runSessionStep,
 } from "./session-state.mjs";
 import { logStage, withWaitWarning } from "./stage-log.mjs";
 import { MIN_MERGEABLE_CHUNK_DURATION_MS } from "./worker-config.mjs";
 import { refreshSegmentEntries } from "./session-segments.mjs";
-import { attempt } from "./worker-effects.mjs";
-import { serializeErrorDetails } from "./worker-errors.mjs";
 
 const SESSION_SEGMENT_LIST_FINALIZATION_TIMEOUT_MS = 1000;
 const SESSION_SEGMENT_LIST_FINALIZATION_POLL_MS = 25;
@@ -209,29 +205,24 @@ export function maybeQueueChunks(session) {
   maybeMarkSessionFinished(session);
 }
 
-export async function hydrateSessionDurationFromSegmentList(
-  session,
-  { waitForEntries = false } = {},
-) {
-  const startedAt = Date.now();
-  while (true) {
-    await refreshSegmentEntries(session);
-    if (
-      session.segmentEntries.length > 0 ||
-      !waitForEntries ||
-      Date.now() - startedAt >= SESSION_SEGMENT_LIST_FINALIZATION_TIMEOUT_MS
-    ) {
-      break;
+/** Takes the duration from the segment list of a source that has ended. */
+export function hydrateSessionDurationFromSegmentList(session) {
+  return Effect.gen(function* () {
+    const startedAt = Date.now();
+    while (true) {
+      yield* refreshSegmentEntries(session);
+      if (
+        session.segmentEntries.length > 0 ||
+        Date.now() - startedAt >= SESSION_SEGMENT_LIST_FINALIZATION_TIMEOUT_MS
+      ) {
+        break;
+      }
+
+      yield* Effect.sleep(SESSION_SEGMENT_LIST_FINALIZATION_POLL_MS);
     }
 
-    await runSessionStep(
-      session,
-      Effect.sleep(SESSION_SEGMENT_LIST_FINALIZATION_POLL_MS),
-    );
-  }
-
-  if (session.segmentEntries.length === 0) {
-    if (waitForEntries) {
+    const finalSegmentEndMs = session.segmentEntries.at(-1)?.endMs;
+    if (finalSegmentEndMs === undefined) {
       logStage(
         session.requestId,
         "No session segment entries were available after producer finalization wait",
@@ -241,102 +232,58 @@ export async function hydrateSessionDurationFromSegmentList(
           segmentListPath: session.segmentListPath,
         },
       );
+      return;
     }
-    return;
-  }
 
-  const finalSegmentEndMs =
-    session.segmentEntries[session.segmentEntries.length - 1].endMs;
-  if (!Number.isFinite(finalSegmentEndMs) || finalSegmentEndMs <= 0) {
-    return;
-  }
-
-  session.availableUntilMs = Math.max(
-    session.availableUntilMs,
-    finalSegmentEndMs,
-  );
-  session.mediaDurationMs = Math.max(
-    session.mediaDurationMs ?? 0,
-    finalSegmentEndMs,
-  );
-  if (waitForEntries) {
+    session.availableUntilMs = Math.max(
+      session.availableUntilMs,
+      finalSegmentEndMs,
+    );
+    session.mediaDurationMs = Math.max(
+      session.mediaDurationMs ?? 0,
+      finalSegmentEndMs,
+    );
     logStage(session.requestId, "Hydrated finished session duration", {
       sessionId: session.sessionId,
       finalSegmentEndMs,
       segmentCount: session.segmentEntries.length,
       waitDurationMs: Date.now() - startedAt,
     });
-  }
+  });
 }
 
-export async function getNextSessionChunk(session) {
-  const startedAt = Date.now();
-  logStage(session.requestId, "Waiting for next session chunk", {
-    sessionId: session.sessionId,
-    queueDepth: session.chunkQueue.length,
-    isFinished: session.isFinished,
-    isClosed: session.isClosed,
+/** Waits until the queue has a chunk or the session ends without one. */
+function waitForQueuedChunk(session) {
+  return Effect.callback((resume) => {
+    const waiter = {
+      resolve: (chunk) => resume(Effect.succeed(chunk)),
+      reject: (error) => resume(Effect.fail(error)),
+    };
+    session.waiters.push(waiter);
+    // A waiter that left must not take a chunk.
+    return Effect.sync(() => {
+      session.waiters = session.waiters.filter((entry) => entry !== waiter);
+    });
   });
+}
 
-  if (session.error) {
-    throw session.error;
-  }
+export function getNextSessionChunk(session) {
+  return Effect.gen(function* () {
+    if (session.error) {
+      return yield* Effect.fail(session.error);
+    }
 
-  if (session.chunkQueue.length > 0) {
-    const nextChunk = session.chunkQueue.shift();
-    maybeMarkSessionFinished(session);
-    logStage(session.requestId, "Resolved next session chunk immediately", {
-      sessionId: session.sessionId,
-      chunkIndex: nextChunk.chunkIndex,
-      waitDurationMs: Date.now() - startedAt,
-      queueDepth: session.chunkQueue.length,
-    });
-    return nextChunk;
-  }
+    if (session.chunkQueue.length > 0) {
+      const nextChunk = session.chunkQueue.shift();
+      maybeMarkSessionFinished(session);
+      return nextChunk;
+    }
 
-  if (session.isFinished || session.isClosed) {
-    logStage(session.requestId, "No next session chunk available", {
-      sessionId: session.sessionId,
-      waitDurationMs: Date.now() - startedAt,
-      isFinished: session.isFinished,
-      isClosed: session.isClosed,
-    });
-    return null;
-  }
+    if (session.isFinished || session.isClosed) {
+      return null;
+    }
 
-  const waitForChunk = () =>
-    new Promise((resolve, reject) => {
-      session.waiters.push({
-        resolve: (chunk) => {
-          logStage(
-            session.requestId,
-            chunk
-              ? "Resolved next session chunk after wait"
-              : "Resolved next session chunk wait with no chunk",
-            {
-              sessionId: session.sessionId,
-              chunkIndex: chunk?.chunkIndex ?? null,
-              waitDurationMs: Date.now() - startedAt,
-              queueDepth: session.chunkQueue.length,
-            },
-          );
-          resolve(chunk);
-        },
-        reject: (error) => {
-          logStage(session.requestId, "Next session chunk wait failed", {
-            sessionId: session.sessionId,
-            waitDurationMs: Date.now() - startedAt,
-            message: error instanceof Error ? error.message : String(error),
-            errorDetails: serializeErrorDetails(error),
-          });
-          reject(error);
-        },
-      });
-    });
-
-  // Without the signal of the session: its end answers all waiters itself.
-  return runBoundaryEffect(
-    withWaitWarning(attempt(waitForChunk), {
+    return yield* withWaitWarning(waitForQueuedChunk(session), {
       requestId: session.requestId,
       message: "Still waiting for next session chunk",
       details: {
@@ -345,6 +292,6 @@ export async function getNextSessionChunk(session) {
         availableUntilMs: session.availableUntilMs,
         producerFinished: session.producerFinished,
       },
-    }),
-  );
+    });
+  });
 }

@@ -36,11 +36,10 @@ export function createRequestLifetimes() {
         controller.abort();
       }
       yield* waitForOpenRequests;
-      yield* Effect.forEach(
-        [...sessions.values()],
-        (session) => attempt(() => closeSession(session, "server stopping")),
-        { concurrency: "unbounded", discard: true },
-      );
+      yield* Effect.forEach([...sessions.values()], closeSession, {
+        concurrency: "unbounded",
+        discard: true,
+      });
       yield* stopTranscriptionProgress;
     });
 

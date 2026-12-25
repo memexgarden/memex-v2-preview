@@ -127,20 +127,11 @@ function createPostRoutes(options) {
         }),
     ],
     ["/__diag-groq-probe", handleGroqDiagnostics],
-    [
-      "/start-session",
-      (exchange) => attempt(() => handleStartSession(exchange)),
-    ],
-    ["/next-chunk", (exchange) => attempt(() => handleNextChunk(exchange))],
-    [
-      "/upload-session-source",
-      (exchange) => attempt(() => handleUploadSessionSource(exchange)),
-    ],
+    ["/start-session", handleStartSession],
+    ["/next-chunk", handleNextChunk],
+    ["/upload-session-source", handleUploadSessionSource],
     ["/transcribe-session", handleTranscribeSession],
-    [
-      "/close-session",
-      (exchange) => attempt(() => handleCloseSession(exchange)),
-    ],
+    ["/close-session", handleCloseSession],
   ]);
 }
 

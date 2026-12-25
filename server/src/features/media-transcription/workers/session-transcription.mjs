@@ -1,142 +1,183 @@
+import { Effect, Fiber } from "effect";
+import { transcribeChunkBufferWithDeepInfraRetry } from "./deepinfra-transcription.mjs";
 import { transcribeChunkBufferWithGroqRetry } from "./groq-transcription.mjs";
-import { mergeWhisperResponses, offsetSegments } from "./whisper-responses.mjs";
-import { logStage, runLoggedStep } from "./stage-log.mjs";
-import {
-  DEEPINFRA_SPEECH_MODEL,
-  GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS,
-} from "./worker-config.mjs";
+import { buildChunkBuffer } from "./session-chunk-audio.mjs";
 import { getNextSessionChunk } from "./session-chunk-queue.mjs";
 import {
   buildZeroOutputSessionDiagnostics,
   getSessionMediaDurationMs,
-  runSessionStep,
 } from "./session-state.mjs";
-import { buildChunkBuffer } from "./session-chunk-audio.mjs";
+import { logStage, runLoggedStep } from "./stage-log.mjs";
+import { mergeWhisperResponses, offsetSegments } from "./whisper-responses.mjs";
+import {
+  DEEPINFRA_SPEECH_MODEL,
+  GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS,
+} from "./worker-config.mjs";
 import { attempt } from "./worker-effects.mjs";
 import { createStageError } from "./worker-errors.mjs";
-import { transcribeChunkBufferWithDeepInfraRetry } from "./deepinfra-transcription.mjs";
 
-const GROQ_CONCURRENCY_REDUCE_STEP = 6;
-const GROQ_CONCURRENCY_RECOVERY_STEP = 2;
-const GROQ_SUCCESS_STREAK_FOR_RECOVERY = 6;
+const CONCURRENCY_REDUCE_STEP = 6;
+const CONCURRENCY_RECOVERY_STEP = 2;
+const SUCCESS_STREAK_FOR_RECOVERY = 6;
 
-async function transcribeQueuedChunksWithGroq({
-  chunkFetchTimeoutMs,
-  chunkMaxAttempts,
-  getNextChunk,
-  groqApiKey,
-  loadChunkAudio,
+/** Fewer uploads at once after backpressure, and more again after successes. */
+function createUploadConcurrency({ maxConcurrency, minConcurrency }) {
+  let current = maxConcurrency;
+  let successStreak = 0;
+  return {
+    current: () => current,
+    onBackpressure() {
+      current = Math.max(minConcurrency, current - CONCURRENCY_REDUCE_STEP);
+      successStreak = 0;
+    },
+    onSuccess() {
+      successStreak += 1;
+      if (
+        successStreak >= SUCCESS_STREAK_FOR_RECOVERY &&
+        current < maxConcurrency
+      ) {
+        current = Math.min(maxConcurrency, current + CONCURRENCY_RECOVERY_STEP);
+        successStreak = 0;
+      }
+    },
+  };
+}
+
+// The uploads belong to the scope: the first failure, or a stop, ends the
+// paid requests that no result needs any more.
+function transcribeQueuedChunks({
   maxConcurrency,
   minConcurrency,
-  onChunkTranscription = null,
-  requestId,
+  nextChunk,
+  onChunkTranscription,
   session,
+  transcribeChunk,
 }) {
-  const chunkTranscriptions = new Map();
-  const inFlight = new Set();
-  let currentConcurrency = maxConcurrency;
-  let successStreak = 0;
-  let maxChunkEndMs = 0;
-  let hasAnyChunk = false;
+  return Effect.gen(function* () {
+    const concurrency = createUploadConcurrency({
+      maxConcurrency,
+      minConcurrency,
+    });
+    const { contentType } = session.profile;
+    const chunkTranscriptions = new Map();
+    const uploads = new Set();
+    let hasAnyChunk = false;
+    let maxChunkEndMs = 0;
 
-  const waitForAvailableSlot = async () => {
-    while (inFlight.size >= currentConcurrency) {
-      await Promise.race(inFlight);
-    }
-  };
-
-  const queueChunkTranscription = (
-    chunk,
-    { audioBuffer, contentType, fileName },
-  ) => {
-    const uploadPromise = (async () => {
-      const transcription = await runSessionStep(
-        session,
-        transcribeChunkBufferWithGroqRetry({
+    const uploadChunk = (chunk, audioBuffer) =>
+      Effect.gen(function* () {
+        const transcription = yield* transcribeChunk({
           audioBuffer,
           chunkIndex: chunk.chunkIndex,
           contentType,
-          fileName,
-          groqApiKey,
-          maxAttempts: chunkMaxAttempts,
-          onBackpressure: () => {
-            currentConcurrency = Math.max(
-              minConcurrency,
-              currentConcurrency - GROQ_CONCURRENCY_REDUCE_STEP,
-            );
-            successStreak = 0;
-          },
-          requestId,
-          timeoutMs: chunkFetchTimeoutMs,
-        }),
-      );
-
-      const segments = offsetSegments(
-        transcription.segments,
-        chunk.startMs / 1000,
-      );
-      chunkTranscriptions.set(chunk.chunkIndex, {
-        ...transcription,
-        segments,
-      });
-      if (typeof onChunkTranscription === "function") {
-        await onChunkTranscription({
-          chunkIndex: chunk.chunkIndex,
-          endMs: chunk.endMs,
-          response: transcription,
-          segments,
-          startMs: chunk.startMs,
+          fileName: `chunk-${chunk.chunkIndex}.${
+            contentType.includes("mp4") ? "m4a" : "mp3"
+          }`,
+          onBackpressure: concurrency.onBackpressure,
         });
-      }
-
-      successStreak += 1;
-      if (
-        successStreak >= GROQ_SUCCESS_STREAK_FOR_RECOVERY &&
-        currentConcurrency < maxConcurrency
-      ) {
-        currentConcurrency = Math.min(
-          maxConcurrency,
-          currentConcurrency + GROQ_CONCURRENCY_RECOVERY_STEP,
+        const segments = offsetSegments(
+          transcription.segments,
+          chunk.startMs / 1000,
         );
-        successStreak = 0;
+        chunkTranscriptions.set(chunk.chunkIndex, {
+          ...transcription,
+          segments,
+        });
+        if (typeof onChunkTranscription === "function") {
+          yield* attempt(() =>
+            onChunkTranscription({
+              chunkIndex: chunk.chunkIndex,
+              endMs: chunk.endMs,
+              response: transcription,
+              segments,
+              startMs: chunk.startMs,
+            }),
+          );
+        }
+        concurrency.onSuccess();
+      });
+
+    while (true) {
+      while (uploads.size >= concurrency.current()) {
+        yield* Effect.raceAllFirst([...uploads].map(Fiber.join));
       }
-    })();
+      const chunk = yield* nextChunk;
+      if (!chunk) {
+        break;
+      }
 
-    inFlight.add(uploadPromise);
-    void uploadPromise.then(
-      () => {
-        inFlight.delete(uploadPromise);
-      },
-      () => {
-        // Keep failures in the queue so its next wait can propagate them.
-      },
-    );
-  };
-
-  while (true) {
-    await waitForAvailableSlot();
-    const chunk = await getNextChunk();
-    if (!chunk) {
-      break;
+      hasAnyChunk = true;
+      maxChunkEndMs = Math.max(maxChunkEndMs, chunk.endMs);
+      const audioBuffer = yield* buildChunkBuffer(session, chunk);
+      // A failed upload stays in the set, so the next wait passes it on.
+      const upload = yield* uploadChunk(chunk, audioBuffer).pipe(
+        Effect.tap(() => Effect.sync(() => uploads.delete(upload))),
+        Effect.forkScoped,
+      );
+      uploads.add(upload);
     }
 
-    hasAnyChunk = true;
-    maxChunkEndMs = Math.max(maxChunkEndMs, chunk.endMs);
-    queueChunkTranscription(chunk, await loadChunkAudio(chunk));
-  }
-
-  await Promise.all(inFlight);
-
-  return { chunkTranscriptions, hasAnyChunk, maxChunkEndMs };
+    yield* Effect.forEach([...uploads], Fiber.join, {
+      concurrency: "unbounded",
+      discard: true,
+    });
+    return { chunkTranscriptions, hasAnyChunk, maxChunkEndMs };
+  }).pipe(Effect.scoped);
 }
 
-function orderChunkTranscriptions(chunkTranscriptions) {
-  return [...chunkTranscriptions.entries()]
-    .sort(([leftIndex], [rightIndex]) => leftIndex - rightIndex)
-    .map(([, transcription]) => transcription);
+function transcribeSession({ details, requestId, session, step, ...work }) {
+  return runLoggedStep({
+    requestId,
+    step,
+    details: {
+      sessionId: session.sessionId,
+      deliveryMode: session.profile.mode,
+      ...details,
+    },
+    successDetails: (transcription) => ({
+      sessionId: session.sessionId,
+      hasText: Boolean(transcription.text?.trim()),
+      segmentCount: transcription.segments?.length ?? 0,
+    }),
+    operation: () =>
+      Effect.gen(function* () {
+        const { chunkTranscriptions, hasAnyChunk, maxChunkEndMs } =
+          yield* transcribeQueuedChunks({ ...work, session });
+
+        if (chunkTranscriptions.size === 0) {
+          const diagnostics = buildZeroOutputSessionDiagnostics({
+            chunkTranscriptions,
+            hasAnyChunk,
+            maxChunkEndMs,
+            session,
+          });
+          logStage(requestId, `${step} completed with zero outputs`, {
+            ...diagnostics,
+          });
+          return yield* Effect.fail(
+            createStageError(
+              "session-zero-transcribable-chunks",
+              new Error("Container session produced no transcribable chunks"),
+              diagnostics,
+            ),
+          );
+        }
+
+        return mergeWhisperResponses(
+          [...chunkTranscriptions.entries()]
+            .sort(([leftIndex], [rightIndex]) => leftIndex - rightIndex)
+            .map(([, transcription]) => transcription),
+          Math.max(
+            session.mediaDurationMs ?? 0,
+            getSessionMediaDurationMs(session),
+            maxChunkEndMs,
+          ),
+        );
+      }),
+  });
 }
 
-export async function transcribeSessionWithGroq({
+export function transcribeSessionWithGroq({
   groqApiKey,
   maxConcurrency,
   minConcurrency,
@@ -147,232 +188,76 @@ export async function transcribeSessionWithGroq({
   session,
 }) {
   let queuedChunkCount = 0;
-
-  return runSessionStep(
-    session,
-    runLoggedStep({
-      requestId,
-      step: "session-groq-transcription",
-      details: {
-        sessionId: session.sessionId,
-        maxConcurrency,
-        minConcurrency,
-        maxAttempts,
-        deliveryMode: session.profile.mode,
-      },
-      successDetails: (transcription) => ({
-        sessionId: session.sessionId,
-        hasText: Boolean(transcription.text?.trim()),
-        segmentCount: transcription.segments?.length ?? 0,
-      }),
-      operation: () =>
-        attempt(async () => {
-          const { chunkTranscriptions, hasAnyChunk, maxChunkEndMs } =
-            await transcribeQueuedChunksWithGroq({
-              chunkFetchTimeoutMs:
-                session.chunkStrategy.providerFetchTimeoutMs ??
-                GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS,
-              chunkMaxAttempts:
-                session.chunkStrategy.maxTranscriptionAttempts ?? maxAttempts,
-              getNextChunk: async () => {
-                const chunk = await getNextSessionChunk(session);
-                // Streamed sources only know their chunk count once
-                // the source has been read to the end.
-                if (typeof onChunkPlan === "function") {
-                  if (chunk && queuedChunkCount === 0) {
-                    onChunkPlan({});
-                  } else if (!chunk && queuedChunkCount > 0) {
-                    onChunkPlan({
-                      chunkCount: queuedChunkCount,
-                      mediaDurationMs: getSessionMediaDurationMs(session),
-                    });
-                  }
-                }
-                if (chunk) {
-                  queuedChunkCount += 1;
-                }
-                return chunk;
-              },
-              groqApiKey,
-              loadChunkAudio: async (chunk) => {
-                const contentType = session.profile.contentType;
-                return {
-                  audioBuffer: await buildChunkBuffer(session, chunk),
-                  contentType,
-                  fileName: `chunk-${chunk.chunkIndex}.${
-                    contentType.includes("mp4") ? "m4a" : "mp3"
-                  }`,
-                };
-              },
-              maxConcurrency,
-              minConcurrency,
-              onChunkTranscription,
-              requestId,
-              session,
+  const nextChunk = getNextSessionChunk(session).pipe(
+    Effect.tap((chunk) =>
+      attempt(() => {
+        // Streamed sources only know their chunk count once
+        // the source has been read to the end.
+        if (typeof onChunkPlan === "function") {
+          if (chunk && queuedChunkCount === 0) {
+            onChunkPlan({});
+          } else if (!chunk && queuedChunkCount > 0) {
+            onChunkPlan({
+              chunkCount: queuedChunkCount,
+              mediaDurationMs: getSessionMediaDurationMs(session),
             });
-
-          if (!hasAnyChunk || chunkTranscriptions.size === 0) {
-            const diagnostics = buildZeroOutputSessionDiagnostics({
-              chunkTranscriptions,
-              hasAnyChunk,
-              maxChunkEndMs,
-              session,
-            });
-
-            logStage(
-              requestId,
-              "Session transcription completed with zero outputs",
-              diagnostics,
-            );
-
-            throw createStageError(
-              "session-zero-transcribable-chunks",
-              new Error("Container session produced no transcribable chunks"),
-              diagnostics,
-            );
           }
-
-          return mergeWhisperResponses(
-            orderChunkTranscriptions(chunkTranscriptions),
-            Math.max(
-              session.mediaDurationMs ?? 0,
-              getSessionMediaDurationMs(session),
-              maxChunkEndMs,
-            ),
-          );
-        }),
-    }),
+        }
+        if (chunk) {
+          queuedChunkCount += 1;
+        }
+      }),
+    ),
   );
+
+  return transcribeSession({
+    details: { maxConcurrency, minConcurrency, maxAttempts },
+    maxConcurrency,
+    minConcurrency,
+    nextChunk,
+    onChunkTranscription,
+    requestId,
+    session,
+    step: "session-groq-transcription",
+    transcribeChunk: (chunkAudio) =>
+      transcribeChunkBufferWithGroqRetry({
+        ...chunkAudio,
+        groqApiKey,
+        maxAttempts:
+          session.chunkStrategy.maxTranscriptionAttempts ?? maxAttempts,
+        requestId,
+        timeoutMs:
+          session.chunkStrategy.providerFetchTimeoutMs ??
+          GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS,
+      }),
+  });
 }
 
-export async function transcribeSessionWithDeepInfra({
+export function transcribeSessionWithDeepInfra({
   deepinfraApiKey,
   maxAttempts,
   maxConcurrency,
   requestId,
   session,
 }) {
-  return runSessionStep(
+  return transcribeSession({
+    details: { maxConcurrency, maxAttempts, model: DEEPINFRA_SPEECH_MODEL },
+    maxConcurrency,
+    minConcurrency: maxConcurrency,
+    nextChunk: getNextSessionChunk(session),
+    onChunkTranscription: null,
+    requestId,
     session,
-    runLoggedStep({
-      requestId,
-      step: "session-deepinfra-transcription",
-      details: {
-        sessionId: session.sessionId,
-        maxConcurrency,
+    step: "session-deepinfra-transcription",
+    transcribeChunk: ({ audioBuffer, chunkIndex, contentType, fileName }) =>
+      transcribeChunkBufferWithDeepInfraRetry({
+        audioBuffer,
+        chunkIndex,
+        contentType,
+        deepinfraApiKey,
+        fileName,
         maxAttempts,
-        deliveryMode: session.profile.mode,
-        model: DEEPINFRA_SPEECH_MODEL,
-      },
-      successDetails: (transcription) => ({
-        sessionId: session.sessionId,
-        hasText: Boolean(transcription.text?.trim()),
-        segmentCount: transcription.segments?.length ?? 0,
+        requestId,
       }),
-      operation: () =>
-        attempt(async () => {
-          const chunkTranscriptions = new Map();
-          const inFlight = new Set();
-          let maxChunkEndMs = 0;
-          let hasAnyChunk = false;
-
-          const waitForAvailableSlot = async () => {
-            while (inFlight.size >= maxConcurrency) {
-              await Promise.race(inFlight);
-            }
-          };
-
-          const queueChunkTranscription = (chunk, audioBuffer, contentType) => {
-            const uploadPromise = (async () => {
-              const transcription = await runSessionStep(
-                session,
-                transcribeChunkBufferWithDeepInfraRetry({
-                  audioBuffer,
-                  chunkIndex: chunk.chunkIndex,
-                  contentType,
-                  deepinfraApiKey,
-                  fileName: `chunk-${chunk.chunkIndex}.${
-                    contentType.includes("mp4") ? "m4a" : "mp3"
-                  }`,
-                  maxAttempts,
-                  requestId,
-                }),
-              );
-
-              chunkTranscriptions.set(chunk.chunkIndex, {
-                ...transcription,
-                segments: offsetSegments(
-                  transcription.segments,
-                  chunk.startMs / 1000,
-                ),
-              });
-            })();
-
-            inFlight.add(uploadPromise);
-            void uploadPromise.then(
-              () => {
-                inFlight.delete(uploadPromise);
-              },
-              () => {
-                // Keep failures in the queue so its next wait can propagate them.
-              },
-            );
-          };
-
-          while (true) {
-            await waitForAvailableSlot();
-            const chunk = await getNextSessionChunk(session);
-            if (!chunk) {
-              break;
-            }
-
-            hasAnyChunk = true;
-            maxChunkEndMs = Math.max(maxChunkEndMs, chunk.endMs);
-
-            const audioBuffer = await buildChunkBuffer(session, chunk);
-            queueChunkTranscription(
-              chunk,
-              audioBuffer,
-              session.profile.contentType,
-            );
-          }
-
-          await Promise.all(inFlight);
-
-          if (!hasAnyChunk || chunkTranscriptions.size === 0) {
-            const diagnostics = buildZeroOutputSessionDiagnostics({
-              chunkTranscriptions,
-              hasAnyChunk,
-              maxChunkEndMs,
-              session,
-            });
-
-            logStage(
-              requestId,
-              "DeepInfra session transcription completed with zero outputs",
-              diagnostics,
-            );
-
-            throw createStageError(
-              "session-zero-transcribable-chunks",
-              new Error("Container session produced no transcribable chunks"),
-              diagnostics,
-            );
-          }
-
-          const orderedTranscriptions = [...chunkTranscriptions.entries()]
-            .sort(([leftIndex], [rightIndex]) => leftIndex - rightIndex)
-            .map(([, transcription]) => transcription);
-
-          return mergeWhisperResponses(
-            orderedTranscriptions,
-            Math.max(
-              session.mediaDurationMs ?? 0,
-              getSessionMediaDurationMs(session),
-              maxChunkEndMs,
-            ),
-          );
-        }),
-    }),
-  );
+  });
 }

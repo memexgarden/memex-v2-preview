@@ -278,9 +278,12 @@ const isRunning = (pid: number) => {
 
 /**
  * An ffmpeg that runs `script` and then hangs when its arguments contain
- * `argument`. Other calls get the real ffmpeg.
+ * `argument`, or only at the first of these calls. Others get the real ffmpeg.
  */
-export function stallFfmpeg(argument: string, script = ":") {
+export function stallFfmpeg(
+  argument: string,
+  { onlyFirst = false, script = ":" } = {},
+) {
   const directory = mkdtempSync(join(tmpdir(), "stalling-ffmpeg-"));
   const bin = join(directory, "ffmpeg");
   const pidFile = join(directory, "pids");
@@ -288,7 +291,12 @@ export function stallFfmpeg(argument: string, script = ":") {
     bin,
     `#!/bin/sh
 case "$*" in
-  *"${argument}"*) echo $$ >> "${pidFile}"; ${script}; exec sleep 600;;
+  *"${argument}"*)
+    echo $$ >> "${pidFile}"
+    if ${onlyFirst ? `[ "$(wc -l < "${pidFile}")" -le 1 ]` : "true"}; then
+      ${script}
+      exec sleep 600
+    fi;;
 esac
 exec "${String(ffmpegStatic)}" "$@"
 `,

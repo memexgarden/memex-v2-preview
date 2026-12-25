@@ -11,6 +11,8 @@ import {
   closeSession,
   getSession,
   getSessionMediaDurationMs,
+  runInSession,
+  waitForSessionWork,
 } from "./session-state.mjs";
 import { transcribeSessionWithGroq } from "./session-transcription.mjs";
 import { logStage } from "./stage-log.mjs";
@@ -27,8 +29,8 @@ import { attempt } from "./worker-effects.mjs";
 
 function generateSessionWaveform({ requestId, session }) {
   return Effect.gen(function* () {
-    if (session.sourceUploadPromise) {
-      yield* attempt(() => session.sourceUploadPromise);
+    if (session.sourceUpload) {
+      yield* waitForSessionWork(session.sourceUpload);
     }
     return yield* generateWaveformFromSource({ requestId, session });
   }).pipe(
@@ -122,9 +124,7 @@ export function handleTranscribeSession({ request, requestId, response }) {
       const transcription =
         session.hlsDirectMode === true
           ? yield* transcribeHlsSessionWithGroq(transcriptionParams)
-          : yield* attempt(() =>
-              transcribeSessionWithGroq(transcriptionParams),
-            );
+          : yield* transcribeSessionWithGroq(transcriptionParams);
 
       if (waveform) {
         transcription.waveform = waveform;
@@ -217,15 +217,11 @@ export function handleTranscribeSession({ request, requestId, response }) {
       });
 
     session.transcriptionInProgress = true;
-    yield* transcribe.pipe(
+    yield* runInSession(session, transcribe).pipe(
       Effect.catch(answerFailure),
       // The transcription took chunks out of the session, so a stopped one
       // cannot start again.
-      Effect.onInterrupt(() =>
-        attempt(() => closeSession(session, "transcription stopped")).pipe(
-          Effect.ignore,
-        ),
-      ),
+      Effect.onInterrupt(() => closeSession(session)),
       Effect.ensuring(
         Effect.sync(() => {
           session.transcriptionInProgress = false;
