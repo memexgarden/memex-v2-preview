@@ -346,34 +346,37 @@ export const SaveNotification: FC<SaveNotificationProps> = ({
               )}
             </Card>
           ) : (
-            <Button
-              variant="outline"
-              title={
-                isLowCreditsReminder ? "Add credits" : "Dismiss notification"
-              }
-              aria-label={
-                isLowCreditsReminder
-                  ? copy.label
-                  : `Dismiss notification: ${copy.label}`
-              }
-              onClick={isLowCreditsReminder ? onAddCredits : onClose}
-              onMouseEnter={logic.handleMouseEnter}
-              onMouseLeave={logic.handleMouseLeave}
-              onFocus={logic.handleFocus}
-              onBlur={logic.handleBlur}
-              className="pointer-events-auto max-w-full"
-            >
-              <SourceIcon
-                icon={shouldShowDismissAffordance ? XIcon : copy.icon}
-                originalImage={
-                  shouldShowDismissAffordance
-                    ? false
-                    : copy.renderAsOriginalImage
+            // The outline button is see-through in dark mode.
+            <div className="pointer-events-auto max-w-full rounded-lg bg-popover">
+              <Button
+                variant="outline"
+                title={
+                  isLowCreditsReminder ? "Add credits" : "Dismiss notification"
                 }
-                size={16}
-              />
-              <span className="min-w-0">{copy.label}</span>
-            </Button>
+                aria-label={
+                  isLowCreditsReminder
+                    ? copy.label
+                    : `Dismiss notification: ${copy.label}`
+                }
+                onClick={isLowCreditsReminder ? onAddCredits : onClose}
+                onMouseEnter={logic.handleMouseEnter}
+                onMouseLeave={logic.handleMouseLeave}
+                onFocus={logic.handleFocus}
+                onBlur={logic.handleBlur}
+                className="max-w-full"
+              >
+                <SourceIcon
+                  icon={shouldShowDismissAffordance ? XIcon : copy.icon}
+                  originalImage={
+                    shouldShowDismissAffordance
+                      ? false
+                      : copy.renderAsOriginalImage
+                  }
+                  size={16}
+                />
+                <span className="min-w-0">{copy.label}</span>
+              </Button>
+            </div>
           )}
         </div>
       )}

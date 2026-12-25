@@ -853,6 +853,12 @@
             "testing/e2e/scenarios/extension/signed-in/open-highlight-from-library.e2e.ts"
           ]
         },
+        "messages-over-open-sidebar": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/twitter/failed-save-messages.e2e.ts"
+          ]
+        },
         "save-page-from-ribbon": {
           "status": "covered",
           "scenarios": [

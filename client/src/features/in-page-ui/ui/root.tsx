@@ -26,6 +26,7 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import { ErrorBox } from "./error-box";
 import { HighlightingTooltip } from "./highlighting-tooltip";
+import { PHONE_SHELL_BOTTOM_BAR_INSET } from "./phone-shell/types";
 import { SaveNotification } from "./save-notification";
 import type { Props as SidebarProps } from "./sidebar";
 
@@ -351,6 +352,12 @@ export const InPageUiRoot = (props: Props) => {
                 portalContainer={state.portalRoot ?? undefined}
                 // The sidebar and ribbon sit at the right edge.
                 desktopPosition={"bottom-left"}
+                // The save notification and the note editor sit at the top.
+                mobilePosition={"bottom-center"}
+                mobileBottomInset={
+                  props.renderMode ? PHONE_SHELL_BOTTOM_BAR_INSET : undefined
+                }
+                isAboveOverlays
               >
                 <ErrorBox
                   onListening={

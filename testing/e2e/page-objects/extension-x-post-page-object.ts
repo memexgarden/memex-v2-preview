@@ -15,6 +15,12 @@ export class ExtensionXPostPageObject {
   readonly bookmark: Locator;
   /** The extension's save notification after a post was saved. */
   readonly savedNotification: Locator;
+  /** Closes the save notification after a post was not saved. */
+  readonly dismissFailedSave: Locator;
+  /** The message that tells why a post was not saved. */
+  readonly saveError: Locator;
+  /** In `saveError`. */
+  readonly chatWithSupport: Locator;
   /** The button that the extension adds to the player of a video post. */
   readonly videoActions: Locator;
   /** The extension's messages about a video button logo that did not load. */
@@ -25,6 +31,17 @@ export class ExtensionXPostPageObject {
       .getByRole("button", { name: /(^|\. )Bookmark$/ })
       .first();
     this.savedNotification = inPage.getByText("Saved Tweet to Memex", {
+      exact: true,
+    });
+    this.dismissFailedSave = inPage.getByRole("button", {
+      name: "Dismiss notification: Error saving Tweet",
+      exact: true,
+    });
+    this.saveError = inPage
+      .getByRole("region", "Notifications")
+      .getByRole("dialog", /^Could not save content: /);
+    this.chatWithSupport = this.saveError.getByRole("button", {
+      name: "Chat with Support",
       exact: true,
     });
     this.videoActions = screen
