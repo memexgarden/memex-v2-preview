@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout } from "node:timers/promises";
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { ProviderRuntimeService } from "@app/common/features/ai-runtime/services/provider-runtime-service";
@@ -11,6 +13,7 @@ import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { identifyTranscriptSpeakerIds } from "../handlers/video-enrichment-operations";
 import { ContentSummaryLogic } from "./content-summary-logic";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
+import { loadYoutubeChannelAboutFixture } from "../../youtube/testing/fixtures";
 import { createEnrichment, type SavedContent } from "./test-paid-enrichment";
 import { savedContent } from "./test-saved-content";
 
@@ -101,7 +104,19 @@ async function uploadedImage(): Promise<SavedContent> {
   };
 }
 
-const contents = { ...savedContent, uploadedImage };
+/** An X profile that no other test saves. */
+async function twitterProfile(): Promise<SavedContent> {
+  const original_url = "https://images.example.com/avatar.jpg";
+  return {
+    type: "twitterProfile",
+    metadata: {
+      author_handle: `author_${randomUUID().slice(0, 8)}`,
+      media: [{ type: "avatar", original_url }],
+    },
+  };
+}
+
+const contents = { ...savedContent, twitterProfile, uploadedImage };
 
 describe("a stop of the enrichment", () => {
   it.each([
@@ -110,12 +125,15 @@ describe("a stop of the enrichment", () => {
     ["image", "uploadedImage"],
     ["image", "instagram"],
     ["image", "instagramProfile"],
+    ["image", "linkedInImage"],
     ["image", "reddit"],
     ["image", "subreddit"],
     ["image", "tiktok"],
     ["image", "twitter"],
+    ["image", "twitterProfile"],
     ["image", "youtube"],
     ["transcript", "facebook"],
+    ["transcript", "linkedInVideo"],
     ["transcript", "reddit"],
     ["transcript", "tiktok"],
     ["transcript", "twitter"],
@@ -155,6 +173,86 @@ describe("a stop of the enrichment", () => {
     60_000,
   );
 });
+
+type SourceRequest = <A>(lateAnswer: A, signal?: AbortSignal) => Promise<A>;
+
+/** Content whose source answers after the stop of its enrichment. */
+const lateSources: Record<
+  string,
+  (request: SourceRequest) => Promise<SavedContent>
+> = {
+  async book(request) {
+    const { books } = createTestBackendServices();
+    const metadata = { title: "A book", authors: ["An author"] };
+    return {
+      type: "book",
+      metadata,
+      services: {
+        books: Object.assign(books, {
+          searchOpenLibrary: ({ signal }: { signal?: AbortSignal }) =>
+            request([], signal),
+        }),
+      },
+    };
+  },
+  async rumble(request) {
+    const saved = await savedContent.rumble();
+    const { rumble } = saved.services!;
+    return {
+      ...saved,
+      services: {
+        rumble: {
+          ...rumble!,
+          fetchChannel: async (url) => request(await rumble!.fetchChannel(url)),
+        },
+      },
+    };
+  },
+  async youtubeChannel(request) {
+    const { channelInfo } = loadYoutubeChannelAboutFixture();
+    return {
+      type: "youtubeChannel",
+      metadata: {},
+      overrides: {
+        youtubeChannels: { fetchChannelInfo: () => request(channelInfo) },
+      },
+    };
+  },
+};
+
+it.each(Object.keys(lateSources))(
+  "ignores the late answer to a stopped %s",
+  async (content) => {
+    const backend = await createTestBackend();
+    onTestFinished(() => backend.close());
+    const stop = new AbortController();
+    const signals: (AbortSignal | undefined)[] = [];
+    const answers: (() => void)[] = [];
+    const saved = await lateSources[content]!((lateAnswer, signal) => {
+      signals.push(signal);
+      stop.abort();
+      return new Promise((resolve) => {
+        answers.push(() => resolve(lateAnswer));
+      });
+    });
+    const item = await createEnrichment({ backend, saved, faults: {} });
+    const before = await item.readRow();
+
+    expect(await item.enrich({ signal: stop.signal })).toMatchObject({
+      status: "rejected",
+      reason: { name: "RequestCancelledError" },
+    });
+    expect(answers).toHaveLength(1);
+    answers[0]!();
+    // Long enough for the writes that an enricher without a stop would do.
+    await setTimeout(2_000);
+
+    if (content === "book") expect(signals[0]?.aborted).toBe(true);
+    expect(await item.readRow()).toEqual(before);
+    expect(item.reports()).toEqual([]);
+  },
+  60_000,
+);
 
 /** A user with a connected provider, whose task runs until the stop. */
 function createStoppedTask() {
