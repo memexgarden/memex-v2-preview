@@ -20,6 +20,7 @@ import type {
   AdminUpdateServiceInterface,
   ExtensionUpdateServiceInterface,
 } from "../../services/types";
+import { AdminUpdateRequestError } from "../admin-update-error";
 import { attempt } from "../attempt";
 import {
   readExtensionStorage,
@@ -150,6 +151,21 @@ function isServerUpdateRequired(
 const withCompletedLock = <A>(work: Effect.Effect<A, unknown>) =>
   withStorageLock(MEMEX_SERVER_UPDATE_COMPLETED_STORAGE_KEY, work);
 
+/** Reports drop the message and the cause, so `status` and `code` name the last failed check. */
+function createTimeoutError(lastPollError: unknown): Error {
+  const answer =
+    lastPollError instanceof AdminUpdateRequestError ? lastPollError : null;
+  const code =
+    answer?.code ?? (lastPollError ? "UPDATE_CHECK_FAILED" : undefined);
+  return Object.assign(
+    new Error(
+      "The server did not finish updating within 30 minutes. Check the server's admin page.",
+      { cause: lastPollError },
+    ),
+    { status: answer?.status, code },
+  );
+}
+
 /** Ends a check that the restarting server never answers. */
 const withCheckTimeout = <A>(work: Effect.Effect<A, unknown>) =>
   work.pipe(
@@ -175,7 +191,7 @@ export function createServerUpdateRuntime(deps: Dependencies) {
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let polling = false;
   let lastStatusCheckAt = 0;
-  let lastPollError: string | null = null;
+  let lastPollError: unknown = null;
 
   const accessToken = () =>
     attempt(() => deps.auth.getSession()).pipe(
@@ -197,11 +213,11 @@ export function createServerUpdateRuntime(deps: Dependencies) {
       return attempt(() => extensionUpdate.clearAlarm(POLL_ALARM));
     });
 
-  const fail = (update: MemexServerUpdate, message: string) =>
+  const fail = (update: MemexServerUpdate, error: Error) =>
     Effect.gen(function* () {
       yield* stop();
-      yield* writeUpdate({ ...update, status: "failed", error: message });
-      reportError(deps.logger, new Error(message));
+      yield* writeUpdate({ ...update, status: "failed", error: error.message });
+      reportError(deps.logger, error);
     });
 
   /** The message of a failure that the server reports since the request. */
@@ -268,12 +284,7 @@ export function createServerUpdateRuntime(deps: Dependencies) {
         return false;
       }
       if (Date.now() - update.requestedAt > UPDATE_TIMEOUT_MS) {
-        yield* fail(
-          update,
-          `The server did not finish updating within 30 minutes.${
-            lastPollError ? ` Last error: ${lastPollError}` : ""
-          } Check the server's admin page.`,
-        );
+        yield* fail(update, createTimeoutError(lastPollError));
         return false;
       }
 
@@ -282,7 +293,7 @@ export function createServerUpdateRuntime(deps: Dependencies) {
       if (version === update.fromVersion) {
         const failure = yield* readFailure(update, publicOrigin);
         if (failure === null) return true;
-        yield* fail(update, failure);
+        yield* fail(update, new Error(failure));
         return false;
       }
 
@@ -293,7 +304,7 @@ export function createServerUpdateRuntime(deps: Dependencies) {
       if (compatibility.blocked) {
         yield* fail(
           update,
-          `The server now runs ${version}. ${compatibility.message}`,
+          new Error(`The server now runs ${version}. ${compatibility.message}`),
         );
         return false;
       }
@@ -320,8 +331,7 @@ export function createServerUpdateRuntime(deps: Dependencies) {
           Effect.sync(() => {
             // The server restarts during an update, so requests fail for a
             // while. The timeout reports the update when it never recovers.
-            lastPollError =
-              error instanceof Error ? error.message : String(error);
+            lastPollError = error;
             schedule();
           }),
         ),

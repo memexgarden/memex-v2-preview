@@ -1,6 +1,18 @@
 /** The extension follows a server update that an admin requested. */
 import { Effect } from "effect";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
+import { AdminUpdateService } from "../../services/admin-update-service";
 import {
   LAB_ID,
   LAB_ORIGIN,
@@ -13,6 +25,8 @@ import {
 } from "./test-backend-profile-runtime";
 import { EXTENSION_VERSION, instanceDiscovery } from "./test-extension-browser";
 
+const globalFetch = globalThis.fetch;
+const UPDATE_LIMIT_MS = 30 * 60 * 1000;
 const POLL_MS = 5_000;
 const CHECK_LIMIT_MS = 10_000;
 
@@ -140,6 +154,59 @@ describe("server update", () => {
       { error: new Error("The server update failed: Disk full") },
     );
   });
+
+  it.each([
+    [
+      "a gateway page",
+      { status: 502, body: "" },
+      { status: 502, code: "UPDATE_CHECK_FAILED" },
+    ],
+    [
+      "no version",
+      { status: 200, body: "{}" },
+      { status: 200, code: "SERVER_VERSION_MISSING" },
+    ],
+  ])(
+    "names the next step when a server that gives %s does not finish",
+    async (_name, answer, reported) => {
+      const server = createServer((_request, response) => {
+        response.writeHead(answer.status);
+        response.end(answer.body);
+      });
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      onTestFinished(() => {
+        server.closeAllConnections();
+        server.close();
+      });
+      const { port } = server.address() as AddressInfo;
+      vi.stubGlobal("fetch", globalFetch);
+      await requestUpdate();
+      const { serverVersion } = runtime.adminUpdate;
+      serverVersion.mockImplementation(() =>
+        new AdminUpdateService().serverVersion(`http://127.0.0.1:${port}`),
+      );
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(serverVersion.mock.calls.length).toBeGreaterThan(1);
+      });
+      vi.setSystemTime(NOW + UPDATE_LIMIT_MS + 1);
+
+      const message =
+        "The server did not finish updating within 30 minutes. Check the server's admin page.";
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(await updateStatus()).toMatchObject({
+          serverUpdate: { update: { status: "failed", error: message } },
+        });
+      });
+      expect(runtime.logError).toHaveBeenCalledExactlyOnceWith(
+        "Memex server update failed",
+        { error: expect.objectContaining({ message, ...reported }) },
+      );
+    },
+  );
 
   it.each([
     ["status", () => runtime.adminUpdate.status.mockReturnValue(Effect.never)],
