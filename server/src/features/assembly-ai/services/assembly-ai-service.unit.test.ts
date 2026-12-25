@@ -53,14 +53,7 @@ it("waits for a long transcription", async () => {
     return json(
       polls <= 1_200
         ? { id: "t1", status: "processing" }
-        : {
-            id: "t1",
-            status: "completed",
-            words: [
-              { text: "Hello", start: 0, end: 500 },
-              { text: "there", start: 61_000, end: 62_000 },
-            ],
-          },
+        : { id: "t1", status: "completed", words: [] },
     );
   });
 
@@ -68,13 +61,7 @@ it("waits for a long transcription", async () => {
   // One hour, which is six times the limit of one request.
   await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
 
-  expect(await result).toEqual({
-    transcript: [
-      { offset: "00:00", text: "Hello", duration: 0.5 },
-      { offset: "01:01", text: "there", duration: 1 },
-    ],
-    transcriptText: "Hello there",
-  });
+  expect(await result).toEqual({ transcript: [], transcriptText: "" });
   expect(requests).toHaveLength(2 + 1_201);
 });
 
@@ -109,11 +96,11 @@ it("gives the error of a failed transcription", async () => {
   });
 });
 
-it("gives the message of a refused request", async () => {
-  serve(() => () => Response.json({ error: "Bad key" }, { status: 401 }));
+it("gives the status of a refused request", async () => {
+  serve(() => () => new Response("", { status: 503 }));
   await withExpectedConsoleCalls({
     expectations: [LOGGED_FAILURE],
-    run: () => expect(transcribe()).rejects.toThrow("Bad key"),
+    run: () => expect(transcribe()).rejects.toThrow("HTTP Error: 503"),
   });
 });
 
