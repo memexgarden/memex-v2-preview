@@ -99,20 +99,21 @@ export class AutoTaggingBackfillLogic extends Logic<
     const { workOwnership, backendSentry, logger } =
       this.deps.functionDeps.services;
     const key = getContentProcessingOwnershipKey(requestId);
-    const work = stopWithin(this.runItem(requestId, call), {
-      limit: JOB_STOP_LIMIT,
-      onLimit: () =>
-        logger.warn(
-          "[auto-tagging-backfill] stopped before the item was stored",
-          { requestId },
-        ),
-    });
+    const work = this.runItem(requestId, call);
     const owned: Effect.Effect<ItemOutcome, unknown> = call.recovery
       ? Effect.map(workOwnership.runIfFree(key, work), (result) =>
           result.acquired ? result.result : "skipped",
         )
       : workOwnership.hold(key, work);
-    return owned.pipe(
+    // A slow write still needs its lock after the caller stops waiting.
+    return stopWithin(owned, {
+      limit: JOB_STOP_LIMIT,
+      onLimit: () =>
+        logger.warn(
+          "[auto-tagging-backfill] item still running at the stop limit",
+          { requestId },
+        ),
+    }).pipe(
       Effect.catch((error) =>
         Effect.sync((): ItemOutcome => {
           backendSentry.captureException(error, {
