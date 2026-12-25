@@ -55,8 +55,6 @@ class OffscreenOAuthService {
         },
         cache: "no-store",
         redirect: "error",
-        // The extension gives up on this page after 60 seconds.
-        signal: AbortSignal.timeout(15_000),
       },
     );
     if (!response.ok) throw new Error("The sign-in session is invalid");
