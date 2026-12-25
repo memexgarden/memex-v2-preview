@@ -6,6 +6,8 @@ import type {
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import type { SearchComponentInnerProps } from "./search-component-props";
+import { getSearchFilterAndShareFlags } from "./search-filter-and-share-flags";
 import { setupSearchApp } from "./test-search-app";
 import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 
@@ -281,6 +283,46 @@ describe("search filter option reads", () => {
     await settle();
     expect(entityNames()).toEqual([]);
   }, 30_000);
+
+  it.each(["website", "entity"])(
+    "offers to clear a filter on one %s, and then shows all options again",
+    async (kind) => {
+      const { logic, entityNames, cloud } = await startSearch();
+      const meta = { returnedCount: 0, hasMore: false };
+      cloud.setMockResponse("stream-search", [
+        { type: "results", results: [], meta },
+        { type: "complete", meta },
+      ]);
+      const readFlags = () =>
+        getSearchFilterAndShareFlags({
+          props: {} as SearchComponentInnerProps,
+          isSharedSearchMode: false,
+          state: logic.state,
+        });
+      const names = postEntities.map(({ name }) => name);
+      logic.openFilters();
+      logic.toggleCollapsedFilterSection("namedEntities");
+      await expect.poll(entityNames).toEqual(names);
+      expect(readFlags().shouldEnableClearFilters).toBe(false);
+
+      await (kind === "website"
+        ? logic.toggleDomainFilter("en.wikipedia.org")
+        : logic.toggleNamedEntityId(
+            logic.state.namedEntityFilterOptions[0]!.id,
+          ));
+      // A shared link cannot hold this filter, so there is nothing to share.
+      expect(readFlags()).toMatchObject({
+        shouldEnableClearFilters: true,
+        canShareCurrentSearch: false,
+      });
+
+      await logic.resetSearchFilters();
+      await expect.poll(entityNames).toEqual(names);
+      await expect.poll(() => logic.state.domainFilterOptions).toHaveLength(3);
+      expect(readFlags().shouldEnableClearFilters).toBe(false);
+    },
+    30_000,
+  );
 
   it("keeps the options of the shown text when the search scope changes", async () => {
     const { logic, globalLogic, entityNames, paths } = await startSearch();
