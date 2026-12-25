@@ -69,6 +69,17 @@ test("the reranker orders its block and the pages follow that order", async () =
   expect(world.inputs("rerankJev")).toHaveLength(2);
 });
 
+test("an empty reranked block is not kept", async () => {
+  const world = createSearchWorld({ documents: [], services: withJev });
+  const early = await runSearchFlow(reranked, world.deps());
+  expect(early.results).toEqual([]);
+
+  world.world.documents = testDocuments(1);
+  const later = await runSearchFlow(reranked, world.deps());
+
+  expect(ids(later.results)).toEqual(["doc-1"]);
+});
+
 test.each([[[4, 6]], [[6, 4]]])(
   "concurrent pages of one lost block share its ranking when %j is the order",
   async (order) => {

@@ -50,6 +50,26 @@ describe("find a saved page by its text", () => {
     await expect(library.card(mdn.title)).toBeVisible();
   });
 
+  test("finds a new page with the same words that found nothing before the page was indexed", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+  }) => {
+    const account = await accounts.create();
+    await signIn(app, browser, account);
+    const library = new LibraryPageObject(app, screen);
+    await library.goto();
+    const [wikipedia, mdn] = await saveCapturedPagesFromTwoDomains(account);
+    await library.search(WIKIPEDIA_BODY_WORD);
+    await expect(library.noResultsMessage).toBeVisible();
+
+    await waitUntilSearchable([wikipedia, mdn]);
+    await library.search(WIKIPEDIA_BODY_WORD);
+
+    await expect(library.card(wikipedia.title)).toBeVisible();
+  });
+
   test("does not find a page that only another account saved", async ({
     app,
     browser,
