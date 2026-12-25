@@ -100,7 +100,7 @@ function validateCompatibleApiEndpoint(
 function checkKey(
   provider: AiRuntimeProvider,
   url: string,
-  init: { headers: Record<string, string>; redirect?: RequestRedirect },
+  init: { headers: Record<string, string>; redirect?: "error" },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     // A key that no header can carry is wrong. The provider is not at fault.

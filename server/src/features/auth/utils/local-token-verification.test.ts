@@ -46,23 +46,22 @@ describe("local access token verification", () => {
   });
 
   it.each([
-    ["a short signature", (header, payload) => [header, payload, "AAAA"]],
-    ["a header that is no JSON", (_, ...rest) => [NO_JSON, ...rest]],
-    [
-      "a payload that is no JSON",
-      (header, _, signature) => [header, NO_JSON, signature],
-    ],
-  ] satisfies [string, (...parts: string[]) => string[]][])(
-    "answers with a refusal for %s",
-    async (_, change) => {
-      const token = change(...signToken().split(".")).join(".");
-      expect(await verifyAccessTokenClaimsLocally(token)).toMatchObject({
-        userId: null,
-        claims: null,
-        error: expect.any(Error),
-      });
-    },
-  );
+    ["a short signature", { signature: "AAAA" }],
+    ["a header that is no JSON", { header: NO_JSON }],
+    ["a payload that is no JSON", { payload: NO_JSON }],
+  ])("answers with a refusal for %s", async (_, change) => {
+    const [header, payload, signature] = signToken().split(".");
+    const parts = { header, payload, signature, ...change };
+    expect(
+      await verifyAccessTokenClaimsLocally(
+        [parts.header, parts.payload, parts.signature].join("."),
+      ),
+    ).toMatchObject({
+      userId: null,
+      claims: null,
+      error: expect.any(Error),
+    });
+  });
 
   it.each([
     ["RSA", generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey],
