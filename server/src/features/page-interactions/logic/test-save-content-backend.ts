@@ -53,7 +53,7 @@ const defaultResponses: Record<string, Responder> = {
   "services.backendSentry.captureException": () => undefined,
   "services.edgeRuntime.getWaitUntil": () => undefined,
   "services.logger.error": () => undefined,
-  "services.mediaTranscriptionRunner.trigger": nothing,
+  "services.mediaTranscriptionRunner.trigger": () => Effect.void,
   "workflow.contentProcessing.createContentProcessingRequest": async () => ({
     id: TEST_REQUEST_ID,
     retried: false,

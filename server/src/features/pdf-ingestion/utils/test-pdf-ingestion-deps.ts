@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Effect } from "effect";
+import type { SafeOutboundBytesResponse } from "../../core/utils/outbound-request-safety";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { OpenRouterChatOptions } from "~/features/open-router/types";
 import type { PdfIngestionLogicDeps } from "./pdf-ingestion-logic-types";
@@ -244,10 +245,12 @@ export function createTestPdfIngestionDeps({
         },
       },
       safeOutboundRequests: {
-        fetchBytes: async (url) => {
+        fetchBytesEffect: (url) => {
           const response = sourceResponses.get(String(url));
-          if (!response) throw new Error(`No response for ${String(url)}`);
-          return {
+          if (!response) {
+            return Effect.fail(new Error(`No response for ${String(url)}`));
+          }
+          return Effect.succeed({
             status: response.status,
             bytes: response.bytes,
             headers: new Headers(
@@ -255,11 +258,7 @@ export function createTestPdfIngestionDeps({
                 ? { "content-type": response.contentType }
                 : {},
             ),
-          } as Awaited<
-            ReturnType<
-              PdfIngestionLogicDeps["services"]["safeOutboundRequests"]["fetchBytes"]
-            >
-          >;
+          } as SafeOutboundBytesResponse);
         },
       },
     },

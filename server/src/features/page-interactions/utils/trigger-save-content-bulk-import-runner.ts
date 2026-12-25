@@ -45,9 +45,8 @@ export function triggerSaveContentBulkImportRunner(
   params: BulkImportParams,
 ): Effect.Effect<void, unknown> {
   const { deps, parentRequestId } = params;
-  return attempt(() =>
-    deps.services.saveContentBulkImportRunner.trigger({ parentRequestId }),
-  ).pipe(
+  const { saveContentBulkImportRunner } = deps.services;
+  return saveContentBulkImportRunner.trigger({ parentRequestId }).pipe(
     Effect.catch((error) => {
       deps.services.backendSentry.captureException(error, {
         context: "save-content-bulk-import:trigger",

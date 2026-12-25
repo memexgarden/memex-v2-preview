@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
+import type { SafeOutboundBytesResponse } from "../../core/utils/outbound-request-safety";
 import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/handlers/types";
 import type { PdfRenderingSession, PdfOpenedJobDocument } from "../types";
 import { normalizeError } from "./pdf-ingestion-errors";
@@ -41,24 +42,21 @@ function fetchPdfSourceBytes(
   deps: PdfSourceOpeningDeps,
   sourceUrl: string,
 ): Effect.Effect<Uint8Array, unknown> {
-  return attempt((signal) =>
-    deps.safeOutboundRequests.fetchBytes(sourceUrl, {
+  return deps.safeOutboundRequests
+    .fetchBytesEffect(sourceUrl, {
       allowedProtocols: ["http:", "https:"],
       maxResponseBytes: PDF_SOURCE_MAX_BYTES,
       timeoutMs: deps.sourceFetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
-      signal,
-    }),
-  ).pipe(
-    Effect.flatMap((response) =>
-      attemptSync(() => readPdfResponse(response, sourceUrl)),
-    ),
-  );
+    })
+    .pipe(
+      Effect.flatMap((response) =>
+        attemptSync(() => readPdfResponse(response, sourceUrl)),
+      ),
+    );
 }
 
 function readPdfResponse(
-  response: Awaited<
-    ReturnType<PdfSourceOpeningDeps["safeOutboundRequests"]["fetchBytes"]>
-  >,
+  response: SafeOutboundBytesResponse,
   sourceUrl: string,
 ): Uint8Array {
   if (response.status < 200 || response.status >= 300) {

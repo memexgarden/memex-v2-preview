@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { HttpMediaTranscriptionRunnerService } from "./http-media-transcription-runner-service";
 
@@ -24,7 +25,7 @@ function stubFetch(answers: Array<() => Response>) {
 }
 
 async function trigger() {
-  const outcome = service.trigger(input).then(
+  const outcome = Effect.runPromise(service.trigger(input)).then(
     () => "accepted",
     (error: Error) => error.message,
   );
