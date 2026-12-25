@@ -105,10 +105,7 @@ export class AgentCreateUserLogic extends Logic<
         services.authAdmin,
         targetUserEmail,
       );
-      const existingProfile = yield* Effect.tryPromise({
-        try: () => users.getUserByEmail(targetUserEmail),
-        catch: (error) => error,
-      });
+      const existingProfile = yield* users.getUserByEmail(targetUserEmail);
 
       if (existingAuthUserId || existingProfile) {
         return { existingUserEmail: targetUserEmail };

@@ -22,7 +22,7 @@ import type {
 } from "../types";
 import { normalizeSocialAccountHandle } from "@app/common/features/social-media/utils/profile-assets";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
-import { attempt, databaseStep } from "../../core/utils/attempt";
+import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
 import {
   runEnrichment,
   type EnrichContentResult,
@@ -131,16 +131,14 @@ function persistTiktokImages(params: {
       if (!assetId?.trim() || !sourceUrl?.trim()) return Effect.succeed([]);
       const assetPath = getTiktokMediaAssetPath(assetId);
       return Effect.gen(function* () {
-        const isStored = yield* attempt(async () =>
-          deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
+        const isStored =
+          yield* deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
             deps,
             assetPath,
-          }),
-        );
+          });
         if (isStored) return [];
-        const { bytes, contentType } = yield* attempt(async () =>
-          deps.services.tiktok.fetchRemoteAsset(sourceUrl),
-        );
+        const { bytes, contentType } =
+          yield* deps.services.tiktok.fetchRemoteAsset(sourceUrl);
         yield* Effect.uninterruptible(
           attempt(async () =>
             deps.storage.tiktok.uploadImageAsset({
@@ -184,23 +182,22 @@ function persistTiktokAvatar(params: {
   const { assetPath, deps } = params;
   const profileAssets = deps.socialProfileAssetsWorkflow;
   return Effect.gen(function* () {
-    const isStored = yield* attempt(async () =>
-      profileAssets.hasStoredImageAssetPath({ deps, assetPath }),
-    );
+    const isStored = yield* profileAssets.hasStoredImageAssetPath({
+      deps,
+      assetPath,
+    });
     if (isStored) return false;
-    yield* attempt(async () =>
-      profileAssets.uploadRemoteProfileImageAssetFromSources({
-        deps,
-        sourceUrls: [
-          profileAssets.buildUnavatarUrl({
-            network: "tiktok",
-            handle: params.handle,
-          }),
-          params.avatarUrl,
-        ],
-        assetPath,
+    const unavatarUrl = yield* attemptSync(() =>
+      profileAssets.buildUnavatarUrl({
+        network: "tiktok",
+        handle: params.handle,
       }),
     );
+    yield* profileAssets.uploadRemoteProfileImageAssetFromSources({
+      deps,
+      sourceUrls: [unavatarUrl, params.avatarUrl],
+      assetPath,
+    });
     return true;
   }).pipe(
     Effect.catch((error) =>
@@ -228,7 +225,7 @@ type TiktokLogicDeps = TiktokEnrichmentDeps & {
   fetchVideoCoreData: (
     videoId: string,
     options?: GetTiktokVideoCoreDataOptions,
-  ) => Promise<TiktokContentEntity>;
+  ) => Effect.Effect<TiktokContentEntity, unknown>;
   selfHosted: boolean;
 };
 
@@ -440,14 +437,11 @@ export class TiktokLogic
               rowUserId: row.user_id,
             }),
           );
-      return yield* attempt(async (signal) =>
-        deps.fetchVideoCoreData(videoId, {
-          signal,
-          existingEntity: metadata,
-          fetchTranscript: true,
-          billingUserId,
-        }),
-      );
+      return yield* deps.fetchVideoCoreData(videoId, {
+        existingEntity: metadata,
+        fetchTranscript: true,
+        billingUserId,
+      });
     });
   }
 

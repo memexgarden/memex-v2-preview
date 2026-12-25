@@ -112,13 +112,11 @@ function refreshTranscriptSources(
         userId: params.billingUserId ?? deps.userId,
       }),
     );
-    const tweet = yield* attempt(async () =>
-      deps.services.twitter.fetchTweet(
-        externalId,
-        access.source === "own_keys"
-          ? { bearerToken: access.keys.bearerToken }
-          : { provider: params.provider },
-      ),
+    const tweet = yield* deps.services.twitter.fetchTweet(
+      externalId,
+      access.source === "own_keys"
+        ? { bearerToken: access.keys.bearerToken }
+        : { provider: params.provider },
     );
     return yield* attemptSync(() =>
       extractTweetVideoTranscriptSourceMap(tweet),
@@ -150,9 +148,7 @@ export function enrichTweetTranscripts(
       getTranscriptEligibleEntries(params.media),
       (video): Effect.Effect<TranscriptEligibleTwitterMediaEntry, unknown> => {
         if (video.type !== "video") return Effect.succeed(video);
-        return attempt(async () =>
-          deps.twitterWorkflow.resolveBroadcastReplay(video),
-        ).pipe(
+        return deps.twitterWorkflow.resolveBroadcastReplay(video).pipe(
           Effect.tapError((error) =>
             Effect.sync(() =>
               reportTranscriptIssue(params, {

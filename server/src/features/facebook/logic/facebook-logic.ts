@@ -4,7 +4,7 @@ import type { FacebookContentEntity } from "@app/common/features/page-interactio
 import { isTranscriptBodyRef } from "@app/common/features/content-bodies/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, databaseStep } from "../../core/utils/attempt";
+import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
 import { type EnrichmentPlan } from "../../core/utils/deferred-enrichment";
 import type { RecoverableEnrichContentOutput } from "../../content-enrichment/types";
 import {
@@ -248,16 +248,10 @@ export class FacebookLogic extends Logic<
     errors: string[];
   }> {
     const { handler: deps, contentEnrichment } = this.deps;
-    return attempt(async () =>
-      getFacebookPostData({
-        deps,
-        sourceUrl: resolveFacebookSourceUrl({
-          ...metadata,
-          id: rowId,
-          type: "facebook",
-        }),
-      }),
+    return attemptSync(() =>
+      resolveFacebookSourceUrl({ ...metadata, id: rowId, type: "facebook" }),
     ).pipe(
+      Effect.flatMap((sourceUrl) => getFacebookPostData({ deps, sourceUrl })),
       Effect.map(({ media }) => ({ media, errors: [] })),
       Effect.catch((error) =>
         Effect.sync(() => {
@@ -406,22 +400,21 @@ export class FacebookLogic extends Logic<
 
     const assetPath = getFacebookAvatarAssetPath(authorId);
     return Effect.gen(function* () {
-      const isStored = yield* attempt(async () =>
-        profileAssets.hasStoredImageAssetPath({ deps, assetPath }),
-      );
+      const isStored = yield* profileAssets.hasStoredImageAssetPath({
+        deps,
+        assetPath,
+      });
       if (isStored) return { uploaded: false };
-      yield* attempt(async () =>
-        profileAssets.uploadRemoteProfileImageAssetFromSources({
-          deps,
-          sourceUrls: [
-            handle
-              ? profileAssets.buildUnavatarUrl({ network: "facebook", handle })
-              : undefined,
-            sourceUrl,
-          ],
-          assetPath,
-        }),
-      );
+      yield* profileAssets.uploadRemoteProfileImageAssetFromSources({
+        deps,
+        sourceUrls: [
+          handle
+            ? profileAssets.buildUnavatarUrl({ network: "facebook", handle })
+            : undefined,
+          sourceUrl,
+        ],
+        assetPath,
+      });
       return { uploaded: true };
     }).pipe(
       Effect.catch((error) =>

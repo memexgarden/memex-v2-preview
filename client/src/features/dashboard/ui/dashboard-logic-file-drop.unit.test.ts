@@ -257,7 +257,8 @@ describe("DashboardLogic dropped files", () => {
     drop.uploads[0].reject(new AccountChangedError());
 
     await expect(done).rejects.toMatchObject({
-      message: "Your account changed.",
+      message:
+        "Your account changed. Check which account is signed in, then try again.",
     });
     expect(emitted.slice(1)).toEqual([
       {

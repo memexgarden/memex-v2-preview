@@ -129,6 +129,17 @@ describe("SelfHostingAdminLogic", () => {
     },
   );
 
+  it("ends an update request without an answer, and sends it one time", async () => {
+    const { logic, hold, writes } = await setup();
+    hold("POST /api/admin/updates/request");
+    const running = logic.requestUpdate();
+    await settle();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await running;
+    expect(logic.state.error?.message).toMatch(/did not answer in time/);
+    expect(writes()).toEqual([`POST ${ORIGIN_A}/api/admin/updates/request`]);
+  });
+
   it("reports a failed update of the previous instance and does not show it", async () => {
     const { logic, hold, show, captureError, writes } = await setup();
     const response = hold("POST /api/admin/updates/request");

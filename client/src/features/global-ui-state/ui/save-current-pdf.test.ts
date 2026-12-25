@@ -98,7 +98,9 @@ it("keeps a PDF that was saved for the previous account out of the next one", as
 
   const savedId = await app.finishSave();
 
-  expect(await saving).toBe("Your account changed.");
+  expect(await saving).toBe(
+    "Your account changed. Check which account is signed in, then try again.",
+  );
   expect(await app.storedPdfs(app.secondUser.id)).toEqual([]);
   expect(app.pdf(savedId)).toBeUndefined();
   expect(app.globalLogic.state.currentContentEntity).toBe(app.id);
@@ -116,7 +118,9 @@ it("does not save a PDF in the account that signed in during its upload", async 
 
   upload.resolve(undefined);
 
-  expect(await saving).toBe("Your account changed.");
+  expect(await saving).toBe(
+    "Your account changed. Check which account is signed in, then try again.",
+  );
   expect(app.saves.requests).toEqual([]);
 }, 30_000);
 

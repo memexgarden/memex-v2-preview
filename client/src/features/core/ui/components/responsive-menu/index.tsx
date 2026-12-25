@@ -297,6 +297,10 @@ export function MenuRadioItem({
   );
 }
 
+/** Custom controls (for example icon segments) as a radio group: no list or row look. */
+export const MenuRadioControlGroup = Primitive.RadioGroup;
+export const MenuRadioControl = Primitive.RadioItem;
+
 export function MenuGroup(props: React.ComponentProps<typeof Coss.MenuGroup>) {
   return useContext(MobileMenu) ? (
     <Primitive.Group

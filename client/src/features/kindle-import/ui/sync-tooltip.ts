@@ -7,7 +7,7 @@ export function formatSyncTooltip(params: {
 } {
   return {
     title: `Syncs ${formatSyncFrequency(params.syncsPerDay)}`,
-    lastSync: `Last sync: ${formatLastSyncAt(params.lastSyncAt)}`,
+    lastSync: `Last complete sync: ${formatLastSyncAt(params.lastSyncAt)}`,
   };
 }
 

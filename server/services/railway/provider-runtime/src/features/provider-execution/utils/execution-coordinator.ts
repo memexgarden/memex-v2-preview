@@ -386,7 +386,7 @@ export class ExecutionCoordinator {
     executionId: string,
     decision: AiExecutionApprovalDecision,
   ): Effect.Effect<void, unknown> {
-    return Effect.gen({ self: this }, function* () {
+    const work = Effect.gen({ self: this }, function* () {
       const active = yield* this.getActive(userId, executionId);
       const { execution, process, protocol } = active;
       // Before the save, so that a failed check leaves the approval open.
@@ -415,6 +415,7 @@ export class ExecutionCoordinator {
         { concurrency: "unbounded", discard: true },
       );
     });
+    return this.events.duringRun(executionId, work);
   }
 
   /**
@@ -466,7 +467,7 @@ export class ExecutionCoordinator {
     executionId: string,
     text: string,
   ): Effect.Effect<void, unknown> {
-    return Effect.gen({ self: this }, function* () {
+    const work = Effect.gen({ self: this }, function* () {
       const active = yield* this.getActive(userId, executionId);
       yield* this.verifyActiveConnection(active);
       const steer = yield* attempt(() => active.protocol.prepareSteer(text));
@@ -485,6 +486,7 @@ export class ExecutionCoordinator {
         input: { type: "text", text },
       });
     });
+    return this.events.duringRun(executionId, work);
   }
 
   private runEffect(
@@ -524,7 +526,7 @@ export class ExecutionCoordinator {
         this.pendingCancellations.delete(execution.id);
       },
     };
-    return Effect.acquireUseRelease(
+    const run = Effect.acquireUseRelease(
       Effect.sync(() => {
         const stop = new AbortController();
         this.runStops.set(execution.id, { userId: execution.userId, stop });
@@ -548,5 +550,6 @@ export class ExecutionCoordinator {
         ),
       () => Effect.sync(() => this.runStops.delete(execution.id)),
     );
+    return this.events.duringRun(execution.id, run);
   }
 }

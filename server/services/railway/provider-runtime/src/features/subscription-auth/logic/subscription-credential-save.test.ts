@@ -14,15 +14,13 @@ import {
   it,
   vi,
 } from "vitest";
-import {
-  createDatabaseTemplate,
-  openTestDatabase,
-} from "../../../../../../../../testing/e2e/pglite/database";
+import { openTestDatabase } from "../../../../../../../../testing/e2e/pglite/database";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { readSubscriptionRefreshToken } from "../../core/utils/native-home-bundle";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { CreateConnectionParams } from "../../provider-state/types";
+import { loadDatabaseTemplate } from "../../provider-state/utils/test-database-template";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
 import { SubscriptionTokenRefreshService } from "../services/subscription-token-refresh-service";
 import { SubscriptionCredentialLogic } from "./subscription-credential-logic";
@@ -74,7 +72,7 @@ class TimedCredentialFiles extends SubscriptionCredentialFiles {
 }
 
 beforeAll(async () => {
-  connection = await openTestDatabase(await createDatabaseTemplate());
+  connection = await openTestDatabase(await loadDatabaseTemplate());
   const secretKey = `sb_secret_${randomUUID().replaceAll("-", "")}`;
   const app = new App({
     connection,

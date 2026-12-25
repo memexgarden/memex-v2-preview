@@ -16,6 +16,7 @@ export function useDashboardFileDrop(params: DashboardFileDropParams) {
     LogicClass: DashboardFileDropLogic,
     deps: {},
     inputs: {
+      getUserId: () => props.globalLogic.state.user?.id,
       getIsFileDragActive: () => params.logic.state.isFileDragActive,
       setFileDragActive: params.logic.setFileDragActive,
       uploadDroppedFiles: params.logic.uploadDroppedFiles,

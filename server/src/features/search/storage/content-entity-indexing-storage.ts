@@ -2,6 +2,7 @@ import type { Effect } from "effect";
 import type { Tables } from "@app/common/features/core/database/database.types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readPostgrestEffect } from "../../core/storage/backend-read-query";
 import { readByIdsEffect } from "../../core/storage/read-by-ids";
 
 export function getContentEntityMetadataByIds(
@@ -74,25 +75,25 @@ export async function findContentEntityByTypeAndExternalId(
   return data;
 }
 
-export async function getContentEntitiesForSourceContext(
+export function getContentEntitiesForSourceContext(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
-): Promise<
+): Effect.Effect<
   Array<{
     id: string;
     type: string;
     metadata: CommonJson | null;
     external_id: string | null;
-  }>
+  }>,
+  unknown
 > {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id, type, metadata, external_id")
-    .in("id", contentEntityIds);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
+  return readByIdsEffect(contentEntityIds, (batch, signal) =>
+    db
+      .from("content_entities")
+      .select("id, type, metadata, external_id")
+      .in("id", batch)
+      .abortSignal(signal),
+  );
 }
 
 export async function getSelectorRows(
@@ -193,18 +194,17 @@ export async function getRelationshipSources(
   );
 }
 
-export async function getRelationshipsInvolvingContentEntity(
+export function getRelationshipsInvolvingContentEntity(
   db: BackendDatabaseClient,
   contentEntityId: string,
-): Promise<Array<{ source_id: string; target_id: string }>> {
-  const { data, error } = await db
-    .from("content_entities_relationships")
-    .select("source_id, target_id")
-    .or(`source_id.eq.${contentEntityId},target_id.eq.${contentEntityId}`);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
+): Effect.Effect<Array<{ source_id: string; target_id: string }>, unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("content_entities_relationships")
+      .select("source_id, target_id")
+      .or(`source_id.eq.${contentEntityId},target_id.eq.${contentEntityId}`)
+      .abortSignal(signal),
+  );
 }
 
 export async function getFirstRelationshipTarget(

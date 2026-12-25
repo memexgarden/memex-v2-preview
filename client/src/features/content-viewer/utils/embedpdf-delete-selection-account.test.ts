@@ -140,3 +140,13 @@ it("keeps the notes when another account signs in during the question", async ()
   );
   expect(messages).toEqual([]);
 }, 30_000);
+
+it("reports a highlight that it cannot remove from a note", async () => {
+  const { answer, capturedErrors, globalLogic, id, messages } = await setup();
+  globalLogic.removeViewerSelectorFromCache(id);
+  answer.resolve(true);
+
+  await expect.poll(() => messages).toHaveLength(1);
+  expect(messages[0]).toContain("Failed to remove PDF highlight");
+  expect(capturedErrors).toHaveLength(1);
+}, 30_000);

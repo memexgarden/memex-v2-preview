@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import type {
   SocialImageAssetTransform,
   SocialRemoteImageAsset,
@@ -21,75 +22,60 @@ const DEFAULT_PROFILE_IMAGE_TRANSFORM: SocialImageAssetTransform = {
   quality: 80,
 };
 
-export async function uploadRemoteImageAsset(
-  deps: RemoteImageAssetDeps,
+/** A stop ends the downloads. An upload that started still finishes. */
+export function uploadRemoteImageAsset(
+  { service, storage }: RemoteImageAssetDeps,
   params: {
     sourceUrl: string;
     assetPath: string;
     processing?: SocialImageAssetProcessing;
   },
-): Promise<SocialRemoteImageAsset> {
-  const asset = await deps.service.fetchRemoteImageAsset(params.sourceUrl);
+): Effect.Effect<SocialRemoteImageAsset, unknown> {
+  const { assetPath, processing } = params;
+  return Effect.gen(function* () {
+    const asset = yield* service.fetchRemoteImageAsset(params.sourceUrl);
+    yield* storage.uploadImageAsset({
+      assetPath,
+      bytes: asset.bytes,
+      contentType: asset.contentType,
+    });
+    if (processing?.format !== "webp") return asset;
 
-  await deps.storage.uploadImageAsset({
-    assetPath: params.assetPath,
-    bytes: asset.bytes,
-    contentType: asset.contentType,
+    const processedAsset = {
+      bytes: yield* storage.downloadTransformedImageAsset({
+        assetPath,
+        transform: processing.transform ?? DEFAULT_PROFILE_IMAGE_TRANSFORM,
+      }),
+      contentType: "image/webp",
+    };
+    yield* storage.uploadImageAsset({ assetPath, ...processedAsset });
+    return processedAsset;
   });
-
-  if (params.processing?.format !== "webp") {
-    return asset;
-  }
-
-  const processedAsset = {
-    bytes: await deps.storage.downloadTransformedImageAsset({
-      assetPath: params.assetPath,
-      transform: params.processing.transform ?? DEFAULT_PROFILE_IMAGE_TRANSFORM,
-    }),
-    contentType: "image/webp",
-  };
-
-  await deps.storage.uploadImageAsset({
-    assetPath: params.assetPath,
-    bytes: processedAsset.bytes,
-    contentType: processedAsset.contentType,
-  });
-
-  return processedAsset;
 }
 
 /** Uses the first source that can be fetched and stored. */
-export async function uploadRemoteImageAssetFromSources(
+export function uploadRemoteImageAssetFromSources(
   deps: RemoteImageAssetDeps,
   params: {
     sourceUrls: Array<string | undefined>;
     assetPath: string;
     processing?: SocialImageAssetProcessing;
   },
-): Promise<SocialRemoteImageAsset & { sourceUrl: string }> {
-  let lastError: unknown = null;
-
-  for (const sourceUrl of params.sourceUrls) {
-    const normalizedSourceUrl = sourceUrl?.trim();
-    if (!normalizedSourceUrl) {
-      continue;
+): Effect.Effect<SocialRemoteImageAsset & { sourceUrl: string }, unknown> {
+  const { assetPath, processing } = params;
+  return Effect.gen(function* () {
+    let lastError: unknown = null;
+    for (const value of params.sourceUrls) {
+      const sourceUrl = value?.trim();
+      if (!sourceUrl) continue;
+      const stored = yield* Effect.result(
+        uploadRemoteImageAsset(deps, { sourceUrl, assetPath, processing }),
+      );
+      if (Result.isSuccess(stored)) return { ...stored.success, sourceUrl };
+      lastError = stored.failure;
     }
-
-    try {
-      const asset = await uploadRemoteImageAsset(deps, {
-        sourceUrl: normalizedSourceUrl,
-        assetPath: params.assetPath,
-        processing: params.processing,
-      });
-
-      return {
-        ...asset,
-        sourceUrl: normalizedSourceUrl,
-      };
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError ?? new Error("No avatar source URLs were available");
+    return yield* Effect.fail(
+      lastError ?? new Error("No avatar source URLs were available"),
+    );
+  });
 }

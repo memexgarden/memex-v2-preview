@@ -80,9 +80,10 @@ export interface KindleClippingsToolLandingLogicDependencies {
     | "getLastImportState"
     | "saveLastImportState"
     | "deleteLastImportState"
-    | "getLastManualImportStartedAt"
   > | null;
   persistImportState?: boolean;
+  /** The "from" date does not limit these books. */
+  wholeBookKeys?: string[];
   now?: () => Date;
   enrichBooks?: (
     parsed: KindleClippingsParseResult,

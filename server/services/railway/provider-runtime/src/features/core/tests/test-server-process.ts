@@ -52,15 +52,6 @@ async function listen(server: ReturnType<typeof createServer>) {
   return (server.address() as AddressInfo).port;
 }
 
-/** A free port. The service cannot report a port that the system chose. */
-async function findPort() {
-  const server = createServer();
-  const port = await listen(server);
-  server.close();
-  await once(server, "close");
-  return port;
-}
-
 async function toRequest(message: IncomingMessage, url: URL) {
   const body = await buffer(message);
   return new Request(url, {
@@ -118,7 +109,6 @@ export async function openServerProcesses(encryptionKey: string) {
     const codex = join(home, "codex.cjs");
     await mkdir(home);
     await writeFile(codex, recordedCodex(deltas), { mode: 0o755 });
-    const port = await findPort();
     const child = spawn(
       process.execPath,
       ["--import", "tsx", "src/server.ts"],
@@ -127,7 +117,7 @@ export async function openServerProcesses(encryptionKey: string) {
         env: {
           PATH: process.env.PATH,
           TMPDIR: home,
-          PORT: String(port),
+          PORT: "0",
           MEMEX_API_URL: apiUrl,
           MEMEX_ANON_KEY: "anon",
           MEMEX_AUTH_KEY: "auth-key",
@@ -146,6 +136,11 @@ export async function openServerProcesses(encryptionKey: string) {
     processes.push(child);
     let log = "";
     child.stderr.on("data", (chunk) => (log += chunk));
+    let port: string | undefined;
+    while (!(port = /listening on :(\d+)\n/.exec(log)?.[1])) {
+      if (child.exitCode !== null) throw new Error(`No service: ${log}`);
+      await delay(50);
+    }
     const call = (path: string, userId: string, body?: unknown) =>
       fetch(`http://127.0.0.1:${port}${path}`, {
         method: body ? "POST" : "GET",

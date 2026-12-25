@@ -53,12 +53,11 @@ describe("queryDenseGroupsEffect", () => {
     const seenBatchQueries: QdrantSearchQuery[] = [];
 
     const qdrant = {
-      queryGroupsBatch: async (
-        queries: QdrantGroupedSearchQuery[],
-      ): Promise<QdrantSearchGroup[][]> => {
-        seenGroupQueries.push(...queries);
-        return [docIds.map((id) => ({ id, hits: [makeHit(id)] }))];
-      },
+      queryGroupsBatch: (queries: QdrantGroupedSearchQuery[]) =>
+        Effect.sync((): QdrantSearchGroup[][] => {
+          seenGroupQueries.push(...queries);
+          return [docIds.map((id) => ({ id, hits: [makeHit(id)] }))];
+        }),
       queryChunkScoresBatch: (queries: QdrantSearchQuery[]) =>
         Effect.tryPromise({
           try: async () => {
@@ -116,9 +115,10 @@ describe("queryDenseGroupsEffect", () => {
     const failure = new Error("qdrant-batch-1-failed");
 
     const qdrant = {
-      queryGroupsBatch: async (): Promise<QdrantSearchGroup[][]> => [
-        docIds.map((id) => ({ id, hits: [makeHit(id)] })),
-      ],
+      queryGroupsBatch: () =>
+        Effect.succeed<QdrantSearchGroup[][]>([
+          docIds.map((id) => ({ id, hits: [makeHit(id)] })),
+        ]),
       queryChunkScoresBatch: (_queries: QdrantSearchQuery[]) =>
         Effect.tryPromise({
           try: async (signal) => {

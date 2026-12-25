@@ -12,7 +12,7 @@ export class ExtensionSessionLinkPlugin extends LogicPlugin<
 > {
   /** One onboarding tab handoff at a time, for both directions of the link. */
   isOnboardingHandoffInProgress = false;
-  private currentRun: Promise<void> | null = null;
+  currentRun: Promise<void> | null = null;
   private isRunRequested = false;
   private pendingNavigation: ExtensionSessionLinkNavigation | null = null;
 

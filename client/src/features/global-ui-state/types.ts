@@ -113,6 +113,7 @@ export interface ExtGlobalUIState {
   kindleImportNotebookSyncButton?: {
     lastSyncAt?: string | null;
     marketplaceDomain?: string;
+    notice?: string | null;
     status?: "pristine" | "running" | "success" | "error";
     syncsPerDay: number;
   } | null;

@@ -72,12 +72,11 @@ export function hydrateLinkedInPostForSave(
       return yield* Effect.fail(new Error("LinkedIn post URL is required"));
     }
 
-    const linkedInPostData = yield* attempt(() =>
-      deps.socialSaveWorkflow.getLinkedInPostSaveData(
+    const linkedInPostData =
+      yield* deps.socialSaveWorkflow.getLinkedInPostSaveData(
         sourceUrl,
         deps.services.linkedIn,
-      ),
-    );
+      );
     const quotedLinkedInPostSave = yield* attempt(() =>
       deps.pageInteractionsRuntimeWorkflow.saveQuotedLinkedInPostViaSaveFlow({
         quotedPostUrl:
@@ -146,12 +145,11 @@ export function hydrateLinkedInCompanyForSave(
       return yield* Effect.fail(new Error("LinkedIn company URL is required"));
     }
 
-    const fetchedLinkedInCompany = yield* attempt(() =>
-      deps.socialSaveWorkflow.getLinkedInCompanySaveData(
+    const fetchedLinkedInCompany =
+      yield* deps.socialSaveWorkflow.getLinkedInCompanySaveData(
         sourceUrl,
         deps.services.linkedIn,
-      ),
-    );
+      );
     const canonicalExistingEntity =
       fetchedLinkedInCompany.external_id !== externalId
         ? yield* attempt(() =>

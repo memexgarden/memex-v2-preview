@@ -148,11 +148,6 @@ describe("global UI annotation save", () => {
         throw new Error("Network is down");
       },
     });
-    const staysForNextAccount: unknown[] = [];
-    globalLogic.events.listen((event) => {
-      if (event.type === "showError")
-        staysForNextAccount.push(event.staysAfterAccountChange);
-    });
 
     const noteId = await globalLogic.saveNoteToPage(
       buildNote("A note that fails"),
@@ -171,7 +166,6 @@ describe("global UI annotation save", () => {
     expect(errors).toEqual([
       "There was an issue saving your note. We saved it to local storage so you can retry",
     ]);
-    expect(staysForNextAccount).toEqual([true]);
   });
 
   it("queues a second save of the same note and sends only the latest one", async () => {
@@ -342,7 +336,7 @@ describe("global UI annotation save", () => {
     });
 
     await globalLogic.deleteAnnotation("note-1");
-    expect(deleted).toEqual([{ annotationContentId: "note-1" }]);
+    expect(deleted).toMatchObject([{ annotationContentId: "note-1" }]);
     expect(globalLogic.state.contentEntities["note-1"]).toBeUndefined();
     expect(
       globalLogic.state.referencesByContentEntityId["page-1"]?.contentEntityIds,

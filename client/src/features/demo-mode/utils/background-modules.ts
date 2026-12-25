@@ -118,6 +118,7 @@ export function createDemoBackgroundModules(params: {
         preview
           ? createDemoUserDoc(demoMode)
           : getDemoUserDoc({ modules, demoMode }),
+      checkStoredSession: async () => {},
       refreshCurrentUser: async () =>
         preview
           ? createDemoUserDoc(demoMode)

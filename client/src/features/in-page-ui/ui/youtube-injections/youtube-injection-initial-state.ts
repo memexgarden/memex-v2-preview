@@ -23,7 +23,6 @@ export function createYouTubeInjectionInitialState(
     mountPoint: null,
     mobileSpeedControlAnchor: null,
     playerButtonMountPoint: null,
-    chapterButtonMountPoint: null,
     isInterfaceVisible: true,
     takeSnapshotLoadState: "pristine",
     takeSnapshotLoadError: null,

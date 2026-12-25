@@ -5,6 +5,7 @@ import type { UserDoc } from "@app/common/features/users/types";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import { awaitAccountChange } from "./await-account-change";
+import { checkSessionWithoutProfile } from "./check-session-without-profile";
 import { commitCurrentUserEffect } from "./commit-current-user";
 import {
   hydrateCurrentUser,
@@ -211,7 +212,11 @@ function revalidateInBackground(
         return;
       }
       const freshUser = yield* readUserDocEffect(context, authUser);
-      if (!freshUser || freshUser.id !== authUser.uid) {
+      if (!freshUser) {
+        yield* checkSessionWithoutProfile(context, authUser.uid);
+        return;
+      }
+      if (freshUser.id !== authUser.uid) {
         return;
       }
       const currentAuthUser = yield* call(() => auth.getCurrentUser());

@@ -7,6 +7,7 @@ import type {
   AnnotationsServiceInterface,
 } from "@/features/annotations/services/types";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
+import type { ReadSaveAccount } from "@/features/core/utils/save-account";
 import type { SharedServices } from "../shared/types";
 import type { IconsServiceInterface } from "@/features/icons/services/icons-service";
 import type { TwitterContentScriptLogic } from "@/features/twitter/ui/twitter-content-script-logic";
@@ -82,5 +83,6 @@ export interface ContentScriptServicesDeps extends Omit<
   UIServicesDeps,
   "getServices"
 > {
+  readSaveAccount: ReadSaveAccount;
   getServices(): ContentScriptServices;
 }

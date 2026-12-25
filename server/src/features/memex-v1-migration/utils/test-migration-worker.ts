@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { vi } from "vitest";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
+import { createTestWorkOwnership } from "../../core/tests/test-work-ownership";
 import { TestMigrationBackend } from "./test-migration-backend";
 import type { TestRow } from "./test-migration-database-functions";
 
@@ -339,6 +340,7 @@ export function createTestMigration(run: TestRow = {}) {
   const fetch: typeof globalThis.fetch = (input, init) =>
     backend.transport(input, init);
   vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal(Symbol.for("memex.workOwnership"), createTestWorkOwnership());
   addProviderRoutes(backend);
   addLibraryDocuments(backend);
   const row: TestRow = {

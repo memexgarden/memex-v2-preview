@@ -1,5 +1,8 @@
 import { Effect } from "effect";
-import type { FetchRasterImage } from "../../images/services/types";
+import type {
+  FetchRasterImageEffect,
+  ImagesFetchedAsset,
+} from "../../images/services/types";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import type { DirectTiktokServiceInterface } from "../types";
 
@@ -10,20 +13,19 @@ export class TiktokService implements DirectTiktokServiceInterface {
   constructor(
     private readonly deps: {
       outbound: SafeOutboundRequestServiceInterface;
-      fetchRasterImage: FetchRasterImage;
+      fetchRasterImage: FetchRasterImageEffect;
     },
   ) {}
 
-  async fetchRemoteAsset(sourceUrl: string): Promise<{
-    bytes: Uint8Array;
-    contentType: string;
-  }> {
+  fetchRemoteAsset(
+    sourceUrl: string,
+  ): Effect.Effect<ImagesFetchedAsset, unknown> {
     return this.deps.fetchRasterImage(sourceUrl, {
       failureMessage: "Failed to fetch remote asset",
     });
   }
 
-  fetchSubtitleEffect(subtitleUrl: string): Effect.Effect<string, unknown> {
+  fetchSubtitle(subtitleUrl: string): Effect.Effect<string, unknown> {
     return this.deps.outbound
       .fetchTextEffect(subtitleUrl, {
         allowedProtocols: ["http:", "https:"],
