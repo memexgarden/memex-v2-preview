@@ -114,27 +114,25 @@ export const migrateFromCompose = Effect.fnUntraced(function* ({
     log(
       `Dumping Compose Postgres service "db" (custom format, read-only) to ${dumpFile}...`,
     );
-    yield* io(() =>
-      runToFile(
-        "docker",
-        [
-          "compose",
-          "-f",
-          composeFile,
-          ...(existsSync(composeEnvPath) ? ["--env-file", composeEnvPath] : []),
-          "exec",
-          "-T",
-          "db",
-          "pg_dump",
-          "-U",
-          pgUser,
-          "-d",
-          pgDb,
-          "--format=custom",
-          "--no-owner",
-        ],
-        dumpFile,
-      ),
+    yield* runToFile(
+      "docker",
+      [
+        "compose",
+        "-f",
+        composeFile,
+        ...(existsSync(composeEnvPath) ? ["--env-file", composeEnvPath] : []),
+        "exec",
+        "-T",
+        "db",
+        "pg_dump",
+        "-U",
+        pgUser,
+        "-d",
+        pgDb,
+        "--format=custom",
+        "--no-owner",
+      ],
+      dumpFile,
     );
   } else {
     return yield* Effect.fail(
