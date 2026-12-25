@@ -53,13 +53,8 @@ async function setUp({
   /** Changes the account in a second tab while the dashboard stays open. */
   const inSecondTab = async (change: () => Promise<void>) => {
     const [dashboardTab] = browser.tabs();
-    const viewport = await browser.evaluate(() => ({
-      width: window.innerWidth,
-      height: window.innerHeight,
-    }));
     await change();
     await dashboardTab!.activate();
-    await browser.setViewport(viewport);
   };
   return {
     second,
@@ -151,6 +146,9 @@ describe("another account signs in while the dashboard is open", () => {
     await new ConnectAiDialogPageObject(screen).close();
     await expect(ask.messageField).toHaveText("");
     await expect(ask.sentMessage(chat.question)).toBeHidden();
+    await evidence.capture("chat-of-next-account", undefined, {
+      layout: true,
+    });
   });
 
   test("closes the open notes of the first account", async ({

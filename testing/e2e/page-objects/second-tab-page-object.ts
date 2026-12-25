@@ -24,31 +24,46 @@ export class SecondTabPageObject {
   }
 
   /**
-   * Signs out in the tab, which has the desktop width and then shows the
-   * sign-in page. A later call uses the same tab: `signIn` of the fixtures
-   * would sign its account in again in each new one.
+   * Signs out in the tab, which then shows the sign-in page. A later call uses
+   * the same tab: `signIn` of the fixtures would sign its account in again in
+   * each new one.
    */
-  async signOut(): Promise<void> {
-    const appShell = new AppShellPageObject(this.#app, this.#screen);
+  signOut(): Promise<void> {
+    return this.#atDesktopWidth(() => this.#signOut());
+  }
+
+  switchAccount(account: TestAccount): Promise<void> {
+    return this.#atDesktopWidth(async () => {
+      await this.#signOut();
+      const signInPage = new SignInPageObject(this.#app, this.#screen);
+      await signInPage.openEmailLogIn();
+      await signInPage.signIn(account);
+      await new AppShellPageObject(
+        this.#app,
+        this.#screen,
+      ).accountMenuButton.waitFor({ state: "visible", timeout: 30_000 });
+    });
+  }
+
+  /** The browser has one size for all tabs, so the first tab gets its own back. */
+  async #atDesktopWidth(work: () => Promise<void>): Promise<void> {
+    const viewport = await this.#browser.evaluate(() => ({
+      width: window.innerWidth,
+      height: window.innerHeight,
+    }));
     if (this.#tab) await this.#tab.activate();
     else this.#tab = await this.#browser.newTab();
     await this.#browser.setViewport(DESKTOP_VIEWPORT);
+    await work();
+    await this.#browser.setViewport(viewport);
+  }
+
+  async #signOut(): Promise<void> {
+    const appShell = new AppShellPageObject(this.#app, this.#screen);
     await appShell.goto();
     await appShell.signOut();
     await new SignInPageObject(this.#app, this.#screen).heading.waitFor({
       state: "visible",
     });
-  }
-
-  /** Changes to another account in the tab. */
-  async switchAccount(account: TestAccount): Promise<void> {
-    await this.signOut();
-    const signInPage = new SignInPageObject(this.#app, this.#screen);
-    await signInPage.openEmailLogIn();
-    await signInPage.signIn(account);
-    await new AppShellPageObject(
-      this.#app,
-      this.#screen,
-    ).accountMenuButton.waitFor({ state: "visible", timeout: 30_000 });
   }
 }
