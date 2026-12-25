@@ -23,7 +23,7 @@ import {
 } from "./test-save-targets";
 
 vi.setConfig({ testTimeout: 60_000 });
-beforeAll(startBackend, 180_000);
+beforeAll(() => startBackend(), 180_000);
 afterAll(stopBackend);
 
 it("does not link to an item of another account that the save names as its own", async () => {

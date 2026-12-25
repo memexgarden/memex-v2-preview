@@ -14,6 +14,7 @@ import {
   offloadContentBodies,
   type PageBodyStorage,
 } from "../utils/offload-content-bodies";
+import * as annotationSave from "./annotation-save-storage";
 import * as contentAccess from "./content-access-storage";
 import * as contentProcessingRequests from "./content-processing-request-storage";
 import * as failureInbox from "./failure-inbox-storage";
@@ -28,6 +29,8 @@ import type {
   ContentEntityLookupRow,
   ContentEntityInsert,
   FailedUrlInboxInsert,
+  SaveAnnotation,
+  SaveAnnotationParams,
 } from "./types";
 
 /**
@@ -42,6 +45,7 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
       db: BackendDatabaseClient;
       common: CommonPageOperations & CommonPageLookups;
       contentBodies: PageBodyStorage;
+      saveAnnotation: SaveAnnotation;
     },
   ) {}
 
@@ -158,8 +162,13 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   removeTagFromContentEntity: CommonPageOperations["removeTagFromContentEntity"] =
     (...args) => this.deps.common.removeTagFromContentEntity(...args);
 
-  saveAnnotationWithRelationships: CommonPageOperations["saveAnnotationWithRelationships"] =
-    (...args) => this.deps.common.saveAnnotationWithRelationships(...args);
+  saveAnnotationWithRelationships(params: SaveAnnotationParams) {
+    return annotationSave.saveAnnotationWithRelationships(this.deps, params);
+  }
+
+  listSegmentPages(params: { userId: string; referenceIds: string[] }) {
+    return annotationSave.listSegmentPages(this.deps.db, params);
+  }
 
   setAnnotationPrivate: CommonPageOperations["setAnnotationPrivate"] = (
     ...args

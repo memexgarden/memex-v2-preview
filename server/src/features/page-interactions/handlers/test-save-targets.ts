@@ -3,6 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect } from "vitest";
 import type { TestStack } from "../../core/tests/index";
+import type { BackendServicesModules } from "../../core/types";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { createTestWorkOwnership } from "../../core/tests/test-work-ownership";
 import { startTestFunctionRuntime } from "../../core/tests/test-function-runtime";
@@ -42,8 +43,13 @@ const searchIndex = http.createServer(async (request, response) => {
   );
 });
 
-/** Two accounts can use the real handlers and the real database. */
-export async function startBackend() {
+/**
+ * Two accounts can use the real handlers and the real database. `services`
+ * replaces the Services that call an outside provider.
+ */
+export async function startBackend(
+  services: Partial<BackendServicesModules> = {},
+) {
   await new Promise<void>((resolve) =>
     searchIndex.listen(0, "127.0.0.1", resolve),
   );
@@ -58,7 +64,7 @@ export async function startBackend() {
       qdrantUrl: `http://127.0.0.1:${port}`,
       qdrantApiKey: randomUUID(),
     } as TestStack,
-    { workOwnership: createTestWorkOwnership() },
+    { workOwnership: createTestWorkOwnership(), ...services },
   );
 }
 
@@ -165,6 +171,10 @@ export const acceptSaves = (run: () => Promise<void>) =>
       },
       { method: "error" as const, messageIncludes: "chunk_text" },
       { method: "warn" as const, messageIncludes: "Auto-tagging failed" },
+      {
+        method: "warn" as const,
+        messageIncludes: "enrich-content invocation failed",
+      },
     ].map((expectation) => ({ ...expectation, minCalls: 0 })),
     run: async () => {
       await run();

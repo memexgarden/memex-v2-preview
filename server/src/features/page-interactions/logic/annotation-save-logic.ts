@@ -102,6 +102,14 @@ export class AnnotationSaveLogic extends Logic<
           ? { private: annotation.private }
           : {}),
       };
+      // Read again here, because a segment that this save brings can be one
+      // that other accounts already use.
+      const closedPageIds = yield* operations.listClosedSegmentPages({
+        payload,
+        userId,
+        noteReferenceIds: normalizedReferenceContentIds,
+      });
+
       if (!hasStoredNote) {
         // The save below replaces the text of a stored note without a check of
         // the owner. An owner never changes, so store the note first: of two
@@ -122,6 +130,7 @@ export class AnnotationSaveLogic extends Logic<
 
       yield* attempt(() =>
         this.deps.storage.pageInteractions.saveAnnotationWithRelationships({
+          closedPageIds,
           userId,
           annotationId,
           annotationMetadata,

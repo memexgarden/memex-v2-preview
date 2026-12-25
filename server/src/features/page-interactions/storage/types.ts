@@ -10,6 +10,7 @@ import type {
   LinkedInContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { Database } from "@app/common/features/core/database/database.types";
+import type { BackendDatabaseClient } from "../../core/database/database";
 
 export interface PageInteractionsObjectStorageInterface {
   createSignedUploadUrl(params: {
@@ -67,7 +68,6 @@ export type CommonPageOperations = Pick<
   | "addTagRelationship"
   | "addTagToContentEntity"
   | "removeTagFromContentEntity"
-  | "saveAnnotationWithRelationships"
   | "setAnnotationPrivate"
   | "getPageAnnotationsForServiceUser"
   | "getReferencesForUserLibraryEntry"
@@ -90,6 +90,22 @@ export type CommonPageOperations = Pick<
   | "getNamedEntityQueryCandidates"
   | "hybridSearch"
 >;
+
+type CommonSaveAnnotation =
+  CommonPageInteractionsStorage["saveAnnotationWithRelationships"];
+
+/** The save that all runtimes use, on the given client. */
+export type SaveAnnotation = (
+  db: BackendDatabaseClient,
+  ...args: Parameters<CommonSaveAnnotation>
+) => ReturnType<CommonSaveAnnotation>;
+
+export type SaveAnnotationParams = Parameters<CommonSaveAnnotation>[0] & {
+  /** Pages of a linked text segment that the user cannot open. */
+  closedPageIds: string[];
+};
+
+export type SegmentPages = { segmentId: string; pageIds: string[] };
 
 /** The operations that the backend Storage offers as Effects. */
 export type CommonPageLookups = Pick<
@@ -206,6 +222,11 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     contentIds: string[];
   }): Effect.Effect<string[], unknown>;
+  saveAnnotationWithRelationships(params: SaveAnnotationParams): Promise<void>;
+  listSegmentPages(params: {
+    userId: string;
+    referenceIds: string[];
+  }): Effect.Effect<SegmentPages[], unknown>;
   listLinkedContentIds(sourceId: string): Effect.Effect<string[], unknown>;
   listNotesThatLinkTo(
     contentEntityId: string,

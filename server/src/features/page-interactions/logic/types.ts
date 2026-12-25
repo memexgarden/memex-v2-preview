@@ -198,6 +198,11 @@ export interface AnnotationSaveLogicInterface {
 
 export type AnnotationSaveOperations = {
   resolveReferences: PageInteractionsRuntimeWorkflow["resolveUnsavedReferencesForSave"];
+  listClosedSegmentPages: (params: {
+    payload: SaveContentInputInternal;
+    userId: string;
+    noteReferenceIds: string[];
+  }) => Effect.Effect<string[], unknown>;
   completeStage: WithoutHandlerDeps<
     ContentProcessingWorkflow["markContentProcessingStageCompleted"]
   >;

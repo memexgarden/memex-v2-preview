@@ -24,7 +24,7 @@ import {
 } from "./test-save-targets";
 
 vi.setConfig({ testTimeout: 60_000 });
-beforeAll(startBackend, 180_000);
+beforeAll(() => startBackend(), 180_000);
 afterAll(stopBackend);
 
 const TAG_NOT_FOUND = {
