@@ -656,7 +656,6 @@ export interface CloudFunctionsServiceInterface {
   /** @deprecated Use `callFunction` instead.  */
   fetchTweet(input: FetchTweetInput): Promise<FetchTweetOutput>;
   /** @deprecated Use `callFunction` instead.  */
-  /** @deprecated Use `callFunction` instead.  */
   analyzeImageContent(
     input: AnalyzeImageContentInput,
   ): Promise<AnalyzeImageContentOutput>;
