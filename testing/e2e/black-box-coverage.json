@@ -14,6 +14,12 @@
             "testing/e2e/scenarios/agent-chat/continue-and-reopen-thread.e2e.ts"
           ]
         },
+        "open-chat-by-address": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/open-chat-by-address.e2e.ts"
+          ]
+        },
         "new-chat": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/ai-chat-and-agents.md",

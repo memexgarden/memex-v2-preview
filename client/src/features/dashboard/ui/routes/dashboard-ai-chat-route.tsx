@@ -57,8 +57,10 @@ export function DashboardAIChatRouteSurface(props: {
     props.columnAvailableWidth >= DASHBOARD_EMPTY_AI_CHAT_CENTER_MIN_WIDTH;
   const shouldShowEmptyAIChatComposerTitle =
     shouldCenterEmptyAIChatComposer || dashboardViewType === "mobilePhone";
+  // The phone layout, also of a narrow browser window, has no sidebar column.
   const shouldRenderAIChatHistoryAsMobileBottomSheet =
-    props.isMobilePhone && props.dashboardContext !== "sidebar";
+    (props.isMobilePhone || props.hasMobileTopBar) &&
+    props.dashboardContext !== "sidebar";
   return (
     <DashboardSurfacePane
       testId="dashboard-surface-ai-chat"
