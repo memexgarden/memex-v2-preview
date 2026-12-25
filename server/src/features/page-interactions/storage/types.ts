@@ -197,7 +197,7 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   }): Effect.Effect<void, unknown>;
 }
 
-export type SelectorTargetLink = { id: string; created_at: string };
+type SelectorTargetLink = { id: string; created_at: string };
 
 export type ContentEntityLookupRow = Pick<
   ContentEntityRow,
