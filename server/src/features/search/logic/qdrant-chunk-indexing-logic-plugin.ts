@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import type { BackendLogicProps } from "../../core/logic/types";
@@ -13,8 +13,9 @@ const QDRANT_USER_DELETION_SYNC_CONCURRENCY = 8;
 
 /**
  * Writes lexical points and payload user_ids to Qdrant before dense embeddings.
- * A stop starts no later step. The content is marked as indexed at the end, so
- * the synchronization queue repeats what a stop left out.
+ * A stop starts no later chunks, but a change of the users finishes. The
+ * content is marked as indexed at the end, so the synchronization queue repeats
+ * what a stop or a failure left out.
  */
 export class QdrantChunkIndexingLogicPlugin extends Logic<
   QdrantChunkIndexingDeps,
@@ -101,7 +102,7 @@ export class QdrantChunkIndexingLogicPlugin extends Logic<
         { maxRevision: revision },
       );
       yield* this.markIndexed(contentId, revision);
-    });
+    }).pipe(Effect.uninterruptible);
   }
 
   deleteSearchContentPoints({
@@ -118,7 +119,7 @@ export class QdrantChunkIndexingLogicPlugin extends Logic<
       if (revision == null) return;
       yield* qdrant.deleteContentPoints(contentId, [], revision);
       yield* this.markIndexed(contentId, revision);
-    });
+    }).pipe(Effect.uninterruptible);
   }
 
   collectUserSearchIndexTargets(params: {
@@ -142,21 +143,27 @@ export class QdrantChunkIndexingLogicPlugin extends Logic<
     );
   }
 
+  /** Updates all content, and then fails with the first error. */
   syncDeletedUserSearchIndex(params: {
     ownedContentIds: string[];
     libraryContentIds: string[];
   }): Effect.Effect<void, unknown> {
     if (!this.deps.storage.searchQdrant) return Effect.void;
-    return Effect.all(
-      [
-        ...params.ownedContentIds.map((contentId) =>
-          this.deleteSearchContentPoints({ contentId }),
-        ),
-        ...params.libraryContentIds.map((contentId) =>
-          this.syncSearchContentUserIds({ contentId }),
-        ),
-      ],
-      { concurrency: QDRANT_USER_DELETION_SYNC_CONCURRENCY, discard: true },
+    const updates = [
+      ...params.ownedContentIds.map((contentId) =>
+        this.deleteSearchContentPoints({ contentId }),
+      ),
+      ...params.libraryContentIds.map((contentId) =>
+        this.syncSearchContentUserIds({ contentId }),
+      ),
+    ];
+    return Effect.forEach(updates, Effect.result, {
+      concurrency: QDRANT_USER_DELETION_SYNC_CONCURRENCY,
+    }).pipe(
+      Effect.flatMap((results) => {
+        const failed = results.find(Result.isFailure);
+        return failed ? Effect.fail(failed.failure) : Effect.void;
+      }),
     );
   }
 
