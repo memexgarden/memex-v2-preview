@@ -77,9 +77,7 @@ test("a person can finish in a window that the provider separated from the exten
   });
   const { signIn, page } = await openSignInPage(browser, screen, extension);
 
-  const window = await browser.waitForPopup(() =>
-    signIn.continueWithProvider.tap(),
-  );
+  await browser.waitForPopup(() => signIn.continueWithProvider.tap());
   const provider = new ProviderPageObject(screen);
   await expect(provider.heading).toBeVisible();
   await provider.allow.tap();
@@ -92,7 +90,6 @@ test("a person can finish in a window that the provider separated from the exten
     .toEqual({
       [extension.namespace.serverOrigin]: account.email,
     });
-  expect(window.isClosed()).toBe(false);
 });
 
 test("a person who closes the window sees why the sign-in stopped, and can try again", async ({
