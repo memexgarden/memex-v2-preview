@@ -5,9 +5,9 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
-import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
 import { Effect, Fiber } from "effect";
 import { expect, it, onTestFinished } from "vitest";
+import { openObjectStorage } from "../../core/live/object-storage";
 import { SocialStorage } from "../storage/social-storage";
 import { uploadRemoteImageAssetFromSources } from "./remote-image-assets";
 
@@ -32,13 +32,13 @@ async function startObjectStorage(held: string) {
     server.close();
   });
   const { port } = server.address() as AddressInfo;
-  const storage = new SocialStorage({
-    objectStorage: new ObjectStorageService({
+  const storage = new SocialStorage(
+    openObjectStorage({
       fetch,
       publicOrigin: `http://127.0.0.1:${port}`,
       serviceKey: "service",
     }),
-  });
+  );
   return { requests, reached: reached.promise, storage };
 }
 

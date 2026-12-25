@@ -28,7 +28,6 @@ export interface ObjectStorageServiceInterface {
     bucket: string;
     path: string;
     transform?: ObjectStorageTransform;
-    signal?: AbortSignal;
   }): Promise<ObjectStorageResult<Blob>>;
   remove(params: {
     bucket: string;

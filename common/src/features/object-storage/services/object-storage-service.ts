@@ -144,14 +144,12 @@ export class ObjectStorageService implements ObjectStorageServiceInterface {
     bucket: string;
     path: string;
     transform?: ObjectStorageTransform;
-    signal?: AbortSignal;
   }): Promise<ObjectStorageResult<Blob>> {
     const objectPath = encodeObjectPath(params.bucket, params.path);
     const result = await this.request(
       params.transform
         ? `/render/image/authenticated/${objectPath}${transformQuery(params.transform)}`
         : `/object/${objectPath}`,
-      { signal: params.signal },
     );
     if (result.error) return result;
     return { data: await result.data.blob(), error: null };

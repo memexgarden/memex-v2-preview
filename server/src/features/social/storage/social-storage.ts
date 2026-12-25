@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
 import { attempt, attemptWrite } from "../../core/utils/attempt";
+import type { ObjectStorageAccess } from "../../object-storage/types";
 
 import type {
   SocialImageAssetTransform,
@@ -12,19 +12,16 @@ function getStoragePath(assetPath: string): string {
 }
 
 export class SocialStorage implements SocialStorageInterface {
-  constructor(
-    private readonly deps: { objectStorage: ObjectStorageServiceInterface },
-  ) {}
+  constructor(private readonly deps: ObjectStorageAccess) {}
 
   hasImageAsset(params: {
     assetPath: string;
     contentType?: string;
   }): Effect.Effect<boolean, unknown> {
     return attempt((signal) =>
-      this.deps.objectStorage.download({
+      this.deps.openObjectReads(signal).download({
         bucket: "images",
         path: getStoragePath(params.assetPath),
-        signal,
       }),
     ).pipe(
       Effect.map(({ data, error }) => {
@@ -60,11 +57,10 @@ export class SocialStorage implements SocialStorageInterface {
     transform: SocialImageAssetTransform;
   }): Effect.Effect<Uint8Array, unknown> {
     return attempt(async (signal) => {
-      const { data, error } = await this.deps.objectStorage.download({
+      const { data, error } = await this.deps.openObjectReads(signal).download({
         bucket: "images",
         path: getStoragePath(params.assetPath),
         transform: params.transform,
-        signal,
       });
       if (error || !data) {
         throw error ?? new Error("Failed to process image asset");
