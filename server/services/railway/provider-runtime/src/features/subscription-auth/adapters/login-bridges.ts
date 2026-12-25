@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { ProviderRuntimeEnv } from "../../core/utils/env";
 import type { EncryptedValue } from "../../core/utils/encryption";
@@ -25,9 +26,12 @@ import { GROK_IDENTITY_PROVIDER, GrokLoginBridge } from "./grok-login-bridge";
 
 interface LoginBridge {
   /** Answers the request when it belongs to this login. */
-  handle(request: IncomingMessage, response: ServerResponse): Promise<boolean>;
+  handle(
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Effect.Effect<boolean, unknown>;
   /** Connects the accounts of logins that this user finished. */
-  claimForUser(userId: string): Promise<void>;
+  claimForUser(userId: string): Effect.Effect<void, unknown>;
 }
 
 /** The provider logins that this installation has turned on. */

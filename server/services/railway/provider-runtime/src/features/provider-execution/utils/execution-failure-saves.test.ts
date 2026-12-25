@@ -121,8 +121,12 @@ async function setupSubscription(options: Options) {
       credential: subscriptionCredential,
     },
     credentials: {
-      acquire: async (params) =>
-        (await owner.promise).acquire({ ...params, forValidation: true }),
+      acquire: (params) =>
+        Effect.promise(() => owner.promise).pipe(
+          Effect.flatMap((credentials) =>
+            credentials.acquire({ ...params, forValidation: true }),
+          ),
+        ),
       shutdown: () => undefined,
     },
   });
