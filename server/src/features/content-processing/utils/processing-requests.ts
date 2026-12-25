@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getErrorMessage } from "../../core/utils/error-message";
 import {
@@ -334,6 +334,40 @@ function getAiConnectionUnavailableDetails(
   };
 }
 
+type AiConnectionFailure = {
+  deps: Pick<FunctionHandlerDeps, "storage">;
+  requestId?: string;
+  contentEntityId?: string;
+  stage: AiConnectionUnavailableStage;
+  error: unknown;
+};
+
+function recordAiConnectionFailure(
+  params: AiConnectionFailure,
+): Effect.Effect<void, unknown> {
+  const { deps, contentEntityId, stage, error } = params;
+  const details = getAiConnectionUnavailableDetails(error);
+  if (!details) return Effect.void;
+  const { contentProcessing } = deps.storage;
+  return Effect.gen(function* () {
+    let { requestId } = params;
+    if (requestId === undefined && contentEntityId) {
+      const active = yield* attempt(() =>
+        contentProcessing.findActiveRequestForContentEntity({
+          contentEntityId,
+        }),
+      );
+      requestId = active?.id;
+    }
+    if (!requestId) return;
+    const update = {
+      requestId,
+      aiConnectionUnavailable: toCommonJson({ [stage]: details }),
+    };
+    yield* attemptWrite(() => contentProcessing.updateLockedRequest(update));
+  });
+}
+
 /**
  * Keeps which AI connection a save's auto-tagging or summary could not use in
  * `result_payload.aiConnectionUnavailable`, keyed by stage, so the saving
@@ -341,64 +375,36 @@ function getAiConnectionUnavailableDetails(
  * other error. Without a request id, it uses the newest queued or running
  * request for the content entity with pending or running enrichment or indexing.
  */
-export async function recordAiConnectionUnavailable(params: {
-  deps: Pick<FunctionHandlerDeps, "storage">;
-  requestId?: string;
-  contentEntityId?: string;
-  stage: AiConnectionUnavailableStage;
-  error: unknown;
-}): Promise<void> {
-  const details = getAiConnectionUnavailableDetails(params.error);
-  if (!details) {
-    return;
-  }
-  const contentProcessing = params.deps.storage.contentProcessing;
-  const requestId =
-    params.requestId ??
-    (params.contentEntityId
-      ? (
-          await contentProcessing.findActiveRequestForContentEntity({
-            contentEntityId: params.contentEntityId,
-          })
-        )?.id
-      : undefined);
-  if (!requestId) {
-    return;
-  }
-
-  await contentProcessing.updateLockedRequest({
-    requestId,
-    aiConnectionUnavailable: toCommonJson({ [params.stage]: details }),
-  });
+export function recordAiConnectionUnavailable(
+  params: AiConnectionFailure,
+): Promise<void> {
+  return runBoundaryEffect(recordAiConnectionFailure(params));
 }
 
 /**
  * For a summary failure, which never fails a stage: records an unavailable AI
  * connection and reports a failure to record it instead of throwing.
  */
-export async function recordSummaryAiConnectionUnavailable(params: {
+export function recordSummaryAiConnectionUnavailable(params: {
   deps: Pick<FunctionHandlerDeps, "storage" | "services">;
   requestId?: string;
   contentEntityId: string;
   error: unknown;
 }): Promise<void> {
-  try {
-    await recordAiConnectionUnavailable({
-      deps: params.deps,
-      requestId: params.requestId,
-      contentEntityId: params.contentEntityId,
-      stage: "summary",
-      error: params.error,
-    });
-  } catch (recordError) {
-    params.deps.services.backendSentry?.captureException(recordError, {
-      context: "content-summary:record-ai-connection-unavailable",
-      extras: {
-        contentEntityId: params.contentEntityId,
-        processingRequestId: params.requestId,
-      },
-    });
-  }
+  const { deps, requestId, contentEntityId } = params;
+  return runBoundaryEffect(
+    recordAiConnectionFailure({ ...params, stage: "summary" }).pipe(
+      Effect.catch((recordError) =>
+        attemptSync(() =>
+          deps.services.backendSentry?.captureException(recordError, {
+            context: "content-summary:record-ai-connection-unavailable",
+            extras: { contentEntityId, processingRequestId: requestId },
+          }),
+        ),
+      ),
+      Effect.asVoid,
+    ),
+  );
 }
 
 type StageFailure = {

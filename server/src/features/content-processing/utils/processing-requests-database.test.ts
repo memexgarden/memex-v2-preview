@@ -10,6 +10,7 @@ import {
   markContentProcessingStageCompleted,
   markContentProcessingStageRunning,
   patchContentProcessingResult,
+  recordSummaryAiConnectionUnavailable,
 } from "./processing-requests";
 
 /** Lets another process write between a read and the write that depends on it. */
@@ -205,4 +206,34 @@ test("a failed tagging call keeps the failure that already ended the save", asyn
     last_error_stage: "indexing",
     last_error_message: "Indexing failed",
   });
+});
+
+test("a summary failure is stored, and an error of the database is reported", async () => {
+  const { deps, requestId, readRow } = await setUp();
+  const reported: unknown[] = [];
+  const record = (id: string) =>
+    recordSummaryAiConnectionUnavailable({
+      deps: {
+        ...deps,
+        services: {
+          backendSentry: {
+            captureException: (error: unknown) => reported.push(error),
+          },
+        },
+      } as never,
+      requestId: id,
+      contentEntityId: randomUUID(),
+      error: { code: "connection_unavailable", provider: "claude" },
+    });
+
+  await record(requestId);
+  expect(reported).toEqual([]);
+  expect((await readRow()).result_payload).toEqual({
+    aiConnectionUnavailable: {
+      summary: { provider: "claude", connectionId: null },
+    },
+  });
+
+  await record("not-a-uuid");
+  expect(reported).toMatchObject([{ code: "22P02" }]);
 });
