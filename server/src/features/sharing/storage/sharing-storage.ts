@@ -21,7 +21,11 @@ import type {
   SharedResourceGrantRow,
   SharedResourceVisitRow,
 } from "../types";
-import type { GrantedSharedResource } from "./types";
+import type {
+  GrantedSharedResource,
+  SharedContentIdentity,
+  SharedContentType,
+} from "./types";
 
 export class SharingStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
@@ -199,6 +203,7 @@ export class SharingStorage {
   listGrantedLibraryEntryResourcesForExternalId(params: {
     granteeUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   }): Effect.Effect<GrantedSharedResource[], unknown> {
     return access.listGrantedLibraryEntryResourcesForExternalId(
       this.deps.db,
@@ -219,6 +224,7 @@ export class SharingStorage {
   listOwnedLibraryEntryResourcesForExternalId(params: {
     ownerUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   }): Effect.Effect<SharedResourceRow[], unknown> {
     return access.listOwnedLibraryEntryResourcesForExternalId(
       this.deps.db,
@@ -238,10 +244,10 @@ export class SharingStorage {
     return access.listGrantedViewResources(this.deps.db, params);
   }
 
-  getContentEntityExternalId(
+  getContentEntityIdentity(
     contentId: string,
-  ): Effect.Effect<string | null, unknown> {
-    return content.getContentEntityExternalId(this.deps.db, contentId);
+  ): Effect.Effect<SharedContentIdentity | null, unknown> {
+    return content.getContentEntityIdentity(this.deps.db, contentId);
   }
 
   getSharedResourceGrant(params: {
