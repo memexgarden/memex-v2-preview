@@ -126,6 +126,103 @@ test("an old save that stopped after its fetch fails its open stage", async () =
   expect(await listFailureNotes()).toEqual([{ failure_message: message }]);
 });
 
+const page = (type: string) => ({
+  data: {
+    type,
+    url: 'https://en.wikipedia.org/wiki/Sourdough_(bread)?search="rye, 80%"',
+  },
+});
+const readBy = (type: string, status = "completed") => ({
+  original_payload: page(type),
+  overall_status: status,
+  fetch_status: status,
+});
+const oldPage = {
+  created_at: hoursAgo(26),
+  updated_at: hoursAgo(25),
+  original_payload: page("web"),
+};
+
+async function listFailedLinks({
+  backend,
+  user,
+}: Pick<Awaited<ReturnType<typeof setUp>>, "backend" | "user">) {
+  const entries = await new PageInteractionsStorage({
+    storage: backend.serviceClient,
+  }).listFailedUrlInboxEntries(user.id);
+  return entries.map(({ id }) => id);
+}
+
+test.each(["completed", "running"])(
+  "an old save does not show as failed next to a newer %s one",
+  async (status) => {
+    const setup = await setUp();
+    const { addRequest, listFailureNotes, otherProcess, read, recover } = setup;
+    const old = await addRequest(oldPage);
+    const newer = await addRequest(readBy("web", status));
+    const before = await read(newer);
+
+    // A save that runs has a live process.
+    await Effect.runPromise(
+      otherProcess.hold(`content-processing:${newer}`, Effect.promise(recover)),
+    );
+
+    expect(await read(old)).toMatchObject({
+      overall_status: "failed",
+      fetch_status: "skipped",
+      last_error_message: "A newer save replaced this one.",
+    });
+    expect(await read(newer)).toEqual(before);
+    expect(await listFailedLinks(setup)).toEqual([]);
+    expect(await listFailureNotes()).toEqual([]);
+  },
+);
+
+test("a newer save of the same stored content also counts", async () => {
+  const { addEntity, addRequest, listFailureNotes, read, recover } =
+    await setUp();
+  const stored = {
+    content_entity_id: await addEntity("web"),
+    content_type: "web",
+    fetch_status: "completed",
+    enrichment_status: "completed",
+    indexing_status: "completed",
+  };
+  const old = await addRequest({
+    ...oldPage,
+    ...stored,
+    current_stage: "auto_tagging",
+    auto_tagging_status: "running",
+  });
+  const newer = await addRequest({ ...stored, overall_status: "completed" });
+  const before = await read(newer);
+
+  await recover();
+
+  expect(await read(old)).toMatchObject({
+    overall_status: "failed",
+    auto_tagging_status: "skipped",
+  });
+  expect(await read(newer)).toEqual(before);
+  expect(await listFailureNotes()).toEqual([]);
+});
+
+test("an old save shows as failed when nothing newer stored its page", async () => {
+  const setup = await setUp();
+  const { addRequest, backend, recover } = setup;
+  const other = await backend.createUser();
+  const old = await addRequest(oldPage);
+  await addRequest({ ...readBy("web"), created_at: hoursAgo(27) });
+  await addRequest({ ...readBy("web"), user_id: other.id });
+  await addRequest({ ...readBy("web"), source: "auto-tagging-backfill" });
+  await addRequest(readBy("selector"));
+  await addRequest(readBy("web", "failed"));
+
+  await recover();
+
+  expect(await listFailedLinks(setup)).toEqual([old]);
+});
+
 test("an old save that another process works on stays as it is", async () => {
   const { addRequest, otherProcess, read, recover } = await setUp();
   const id = await addRequest({ updated_at: hoursAgo(25) });

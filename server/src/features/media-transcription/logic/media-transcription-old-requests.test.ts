@@ -1,6 +1,7 @@
 /** Transcriptions that are older than the recovery window, on the real database. */
 import { Effect } from "effect";
 import { expect, onTestFinished, test } from "vitest";
+import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import { createMediaTranscriptionRunner } from "../../background-workers/workers/runners/media-transcription";
 import { createTestBackend } from "../../core/tests/api";
 import { hoursAgo, setUpOldRequests } from "../../core/tests/test-old-requests";
@@ -47,6 +48,7 @@ async function setUp() {
   });
   return {
     ...requests,
+    backend,
     start: async () => {
       await runner.start();
       await runner.stop();
@@ -87,6 +89,42 @@ test("old transcriptions end as failed, waiting or started", async () => {
     enrichment_error: message,
     last_error_message: message,
   });
+});
+
+test("a transcript that a newer request stored stays as it is", async () => {
+  const { addTranscription, backend, read, start, user } = await setUp();
+  const { rows } = await backend.db.query<{ id: string }>(
+    `insert into public.content_entities (type, user_id, metadata)
+     values ('twitter', $1, '{"media": [{"transcript_status": "available"}]}')
+     returning id`,
+    [user.id],
+  );
+  const entity = { content_entity_id: rows[0]!.id, content_type: "twitter" };
+  const old = await addTranscription({ ...transcribing, ...entity });
+  const newer = await addTranscription({
+    ...transcribing,
+    ...entity,
+    overall_status: "completed",
+    enrichment_status: "completed",
+    updated_at: hoursAgo(1),
+  });
+  const readAll = async () => {
+    const { rows: entities } = await backend.db.query(
+      "select * from public.content_entities where id = $1",
+      [entity.content_entity_id],
+    );
+    return [entities[0], await read(newer)];
+  };
+  const before = await readAll();
+
+  await start();
+
+  expect(await read(old)).toMatchObject({ overall_status: "failed" });
+  expect(await readAll()).toEqual(before);
+  const links = await new PageInteractionsStorage({
+    storage: backend.serviceClient,
+  }).listFailedUrlInboxEntries(user.id);
+  expect(links).toEqual([]);
 });
 
 test("a long transcription that still runs stays as it is", async () => {

@@ -153,6 +153,7 @@ function setUp(
           byId.get(row.id)!.overall_status = "failed";
       }),
     isWaitingForPdf: () => Effect.succeed(false),
+    isReplaced: () => Effect.succeed(false),
     recordFailure: () => Effect.void,
     embedPendingEntity: ({ entityId }: { entityId: string }) =>
       Effect.sync(() => embedded.push(entityId)),

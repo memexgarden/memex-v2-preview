@@ -65,6 +65,11 @@ export type ContentProcessingOperations = {
     isOwnedElsewhere?: (
       request: ContentProcessingRequestRow,
     ) => Effect.Effect<boolean, unknown>;
+    /** The item is fine by a newer save, so its failure must not show. */
+    isReplaced?: (
+      request: ContentProcessingRequestRow,
+    ) => Effect.Effect<boolean, unknown>;
+    /** Runs for a request that ended and that no newer save replaced. */
     onEnded?: (
       request: ContentProcessingRequestRow,
     ) => Effect.Effect<void, unknown>;

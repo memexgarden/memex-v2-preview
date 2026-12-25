@@ -28,6 +28,7 @@ export const endOldContentProcessingRequests: ContentProcessingOperations["endOl
     updatedBefore,
     error,
     isOwnedElsewhere,
+    isReplaced,
     onEnded,
   }) => {
     const { contentProcessing } = deps.storage;
@@ -58,18 +59,25 @@ export const endOldContentProcessingRequests: ContentProcessingOperations["endOl
           );
           return false;
         }
+        const replaced = isReplaced ? yield* isReplaced(request) : false;
         const isEnded = yield* attemptWrite(() =>
           contentProcessing.updateRequestIfUnchanged({
             requestId,
             updatedAt: request.updated_at,
             patch: {
-              ...createStageFailurePatch(stage, error.message),
+              // The lists of failed saves and failed tags read the stage.
+              ...(replaced
+                ? {
+                    [`${stage}_status`]: "skipped",
+                    last_error_message: "A newer save replaced this one.",
+                  }
+                : createStageFailurePatch(stage, error.message)),
               current_stage: stage,
               overall_status: "failed",
             },
           }),
         );
-        if (isEnded && onEnded) yield* onEnded(request);
+        if (isEnded && !replaced && onEnded) yield* onEnded(request);
         return isEnded;
       });
     return endOldItems({

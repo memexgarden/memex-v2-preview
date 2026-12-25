@@ -1,6 +1,7 @@
 /** Imports that are older than the recovery window, on the real database. */
 import { Effect } from "effect";
 import { expect, onTestFinished, test } from "vitest";
+import { PageInteractionsStorage } from "@app/common/features/page-interactions/storage/page-interactions-storage";
 import { createSaveContentBulkImportRunner } from "../../background-workers/workers/runners/save-content-bulk-import";
 import { createTestBackend } from "../../core/tests/api";
 import { hoursAgo, setUpOldRequests } from "../../core/tests/test-old-requests";
@@ -63,6 +64,7 @@ async function setUp() {
   onTestFinished(() => runner.stop());
   return {
     ...requests,
+    backend,
     resumed,
     start: () => runner.start(),
     addImport: (hours: number) =>
@@ -113,6 +115,28 @@ test("an old import ends as failed with its unfinished items", async () => {
     last_error_message: importMessage,
   });
   expect(resumed).toEqual([]);
+});
+
+test("an old item does not touch a newer save of its page", async () => {
+  const { addImport, addItem, addRequest, backend, read, start, user } =
+    await setUp();
+  const page = {
+    original_payload: {
+      data: { type: "web", url: "https://en.wikipedia.org/wiki/Sourdough" },
+    },
+  };
+  const item = await addItem(await addImport(25), 25, page);
+  const newer = await addRequest({ ...page, ...saved });
+  const before = await read(newer);
+
+  await start();
+
+  expect(await read(item)).toMatchObject({ overall_status: "failed" });
+  expect(await read(newer)).toEqual(before);
+  const links = await new PageInteractionsStorage({
+    storage: backend.serviceClient,
+  }).listFailedUrlInboxEntries(user.id);
+  expect(links).toEqual([]);
 });
 
 test("an import with a recent item resumes, also its old items", async () => {

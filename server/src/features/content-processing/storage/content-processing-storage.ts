@@ -176,6 +176,40 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     });
   }
 
+  hasNewerSave({
+    request,
+    identity,
+    excludedSources,
+  }: Parameters<ContentProcessingStorageInterface["hasNewerSave"]>[0]) {
+    const quote = (value: string) => `"${value.replace(/["\\]/g, "\\$&")}"`;
+    const sameItem = [
+      ...(request.content_entity_id
+        ? [`content_entity_id.eq.${request.content_entity_id}`]
+        : []),
+      ...(identity
+        ? [
+            `and(original_payload->data->>${identity.field}.eq.${quote(identity.value)},original_payload->data->>type.${identity.type === null ? "is.null" : `eq.${quote(identity.type)}`})`,
+          ]
+        : []),
+    ];
+    const { user_id: userId } = request;
+    if (!userId || sameItem.length === 0) return Effect.succeed(false);
+    return attempt(async (signal) => {
+      const { data, error } = await this.deps.db
+        .from("content_processing_requests")
+        .select("id")
+        .eq("user_id", userId)
+        .gt("created_at", request.created_at)
+        .in("overall_status", ["queued", "running", "completed"])
+        .not("source", "in", `(${excludedSources.join(",")})`)
+        .or(sameItem.join(","))
+        .limit(1)
+        .abortSignal(signal);
+      if (error) throw error;
+      return data.length > 0;
+    });
+  }
+
   listInterruptedRequests(params: {
     updatedSince: string;
     excludedSources: string[];

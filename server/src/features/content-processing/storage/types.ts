@@ -34,6 +34,12 @@ export interface ContentProcessingStorageInterface {
     excludedSources: string[];
     limit: number;
   }): Effect.Effect<string[], unknown>;
+  /** Whether the user saved the item of the request again, without a failure. */
+  hasNewerSave(params: {
+    request: ContentProcessingRequestRow;
+    identity: ContentProcessingPayloadIdentity | null;
+    excludedSources: string[];
+  }): Effect.Effect<boolean, unknown>;
   updateRequestIfUnchanged(params: {
     requestId: string;
     updatedAt: string;

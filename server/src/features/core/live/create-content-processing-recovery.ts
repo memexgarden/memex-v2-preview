@@ -3,6 +3,7 @@ import { BACKFILL_QUEUE_SOURCE } from "~/features/auto-tagging/utils/auto-taggin
 import { ContentProcessingRecoveryLogic } from "~/features/content-processing/logic/content-processing-recovery-logic";
 import type { ContentProcessingRequestRow } from "~/features/content-processing/storage/types";
 import type { ContentProcessingStage } from "~/features/content-processing/types";
+import { getContentProcessingPayloadIdentity } from "~/features/content-processing/utils/create-content-processing-request";
 import {
   countStageAttempt,
   markContentProcessingStageFailed,
@@ -59,6 +60,14 @@ function createTaskCollector(
   return { tracker, finish };
 }
 
+// The backfill and the media transcription have no save behind them, and a bulk
+// import is only a parent. Their own runners recover them.
+const excludedSources = [
+  MEDIA_TRANSCRIPTION_SOURCE,
+  BACKFILL_QUEUE_SOURCE,
+  SAVE_CONTENT_BULK_IMPORT_SOURCE,
+];
+
 export function createContentProcessingRecoveryLogic(
   deps: FunctionHandlerDeps,
 ): ContentProcessingRecoveryLogic {
@@ -108,13 +117,7 @@ export function createContentProcessingRecoveryLogic(
       deps.services.contentEmbeddingConcurrency,
     ),
     sources: {
-      // The backfill and the media transcription have no save behind them, and
-      // a bulk import is only a parent. Their own runners recover them.
-      excluded: [
-        MEDIA_TRANSCRIPTION_SOURCE,
-        BACKFILL_QUEUE_SOURCE,
-        SAVE_CONTENT_BULK_IMPORT_SOURCE,
-      ],
+      excluded: excludedSources,
       bulkImportItem: SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
     },
     areEmbeddingsDisabled: () => {
@@ -150,6 +153,19 @@ export function createContentProcessingRecoveryLogic(
             contentEntityId,
           )
         : Effect.succeed(false),
+    isReplaced: (request) => {
+      const identity = getContentProcessingPayloadIdentity(
+        request.original_payload,
+      );
+      return deps.storage.contentProcessing.hasNewerSave({
+        request,
+        // The URL of a highlight or a note is that of its page.
+        identity: ["selector", "annotation"].includes(identity?.type ?? "")
+          ? null
+          : identity,
+        excludedSources,
+      });
+    },
     recordFailure: (request, error) =>
       recordSaveFailure({ deps: asOwner(request), request, error }),
     embedPendingEntity: ({ entityId, userId }) =>

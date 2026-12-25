@@ -60,6 +60,10 @@ export interface ContentProcessingRecoveryDeps extends BackendLogicProps<
   isWaitingForPdf: (
     request: ContentProcessingRequestRow,
   ) => Effect.Effect<boolean, unknown>;
+  /** The user saved the item again, so the old save must not show as failed. */
+  isReplaced: (
+    request: ContentProcessingRequestRow,
+  ) => Effect.Effect<boolean, unknown>;
   /** Shows a save that ended as failed to its user. */
   recordFailure: (
     request: ContentProcessingRequestRow,
@@ -139,8 +143,14 @@ export class ContentProcessingRecoveryLogic
   }
 
   private endOldRequests(updatedBefore: string): Effect.Effect<string[]> {
-    const { storage, services, sources, isWaitingForPdf, recordFailure } =
-      this.deps;
+    const {
+      storage,
+      services,
+      sources,
+      isWaitingForPdf,
+      isReplaced,
+      recordFailure,
+    } = this.deps;
     const error = new Error(
       "This save stopped before it finished. Save the item again to retry.",
     );
@@ -160,6 +170,7 @@ export class ContentProcessingRecoveryLogic
             updatedBefore,
             error,
             isOwnedElsewhere: isWaitingForPdf,
+            isReplaced,
             onEnded: (request) => recordFailure(request, error),
           }),
         ),
