@@ -9,7 +9,7 @@ const FIRST_PORT = 29_000;
 const END_PORT = 32_768;
 const BLOCK_SIZE = 32;
 
-/** Listens on the port, or gives nothing if another process has it. */
+/** Another error than a port in use is a fault of the machine, so it fails the test. */
 async function listenOn(port: number) {
   const server = createServer().listen(port, "127.0.0.1");
   try {
