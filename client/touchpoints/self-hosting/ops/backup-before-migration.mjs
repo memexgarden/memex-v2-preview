@@ -1,62 +1,74 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { acquireOperationsLock, runInTurn } from "./operations-lock.mjs";
+import { Effect, Schedule } from "effect";
+import { io } from "./backup-retention.mjs";
+import {
+  acquireOperationsLock,
+  messageOf,
+  waitForTurn,
+} from "./operations-lock.mjs";
 
-const readJson = async (filePath) =>
-  JSON.parse(await readFile(filePath, "utf8"));
+const ATTEMPTS = 60;
+
+const readJsonIfUsable = (filePath) =>
+  io(async () => JSON.parse(await readFile(filePath, "utf8"))).pipe(
+    Effect.orElseSucceed(() => null),
+  );
 
 /** The database can start after the migration command. */
-async function createBackupWhenReady({ createBackup, log, sleep }) {
-  let lastError = null;
-  for (let attempt = 1; attempt <= 60; attempt += 1) {
-    try {
-      return await createBackup("before-migration");
-    } catch (error) {
-      lastError = error;
-      if (attempt === 60) break;
-      log(
-        `Pre-migration backup is waiting for the database (attempt ${attempt}/60)`,
-      );
-      await sleep(5_000);
-    }
-  }
-  throw new Error(
-    `Pre-migration backup could not complete: ${
-      lastError instanceof Error ? lastError.message : String(lastError)
-    }`,
-  );
-}
+const createBackupWhenReady = ({ createBackup, log }) =>
+  Effect.suspend(() => {
+    let attempt = 0;
+    return io(() => createBackup("before-migration")).pipe(
+      Effect.tapError(() =>
+        Effect.sync(() => {
+          attempt += 1;
+          if (attempt === ATTEMPTS) return;
+          log(
+            `Pre-migration backup is waiting for the database (attempt ${attempt}/${ATTEMPTS})`,
+          );
+        }),
+      ),
+      Effect.retry({
+        times: ATTEMPTS - 1,
+        schedule: Schedule.spaced("5 seconds"),
+      }),
+      Effect.mapError(
+        (error) =>
+          new Error(
+            `Pre-migration backup could not complete: ${messageOf(error)}`,
+          ),
+      ),
+    );
+  });
 
 /**
  * A running update has the lock and waits for this migration, so this must not
  * wait for the update. After an update that was killed, the lock is free.
  */
-export async function createBackupBeforeMigration(options) {
-  const { stateRoot, log } = options;
-  const update = await readJson(path.join(stateRoot, "last-update.json")).catch(
-    () => null,
-  );
-  if (update?.state !== "running") {
-    return await runInTurn({ stateRoot, log }, () =>
-      createBackupWhenReady(options),
+export const createBackupBeforeMigration = Effect.fnUntraced(
+  function* (options) {
+    const { stateRoot, log } = options;
+    const update = yield* readJsonIfUsable(
+      path.join(stateRoot, "last-update.json"),
     );
-  }
-
-  if (update.backupId && update.backupCompletedAt) {
-    const backup = await readJson(
-      path.join(stateRoot, "backups", update.backupId, "metadata.json"),
-    ).catch(() => null);
-    if (backup) {
-      log(
-        `Reusing pre-update backup ${update.backupId} for migration rollback`,
+    const isUpdateRunning = update?.state === "running";
+    if (isUpdateRunning && update.backupId && update.backupCompletedAt) {
+      const backup = yield* readJsonIfUsable(
+        path.join(stateRoot, "backups", update.backupId, "metadata.json"),
       );
-      return backup;
+      if (backup) {
+        log(
+          `Reusing pre-update backup ${update.backupId} for migration rollback`,
+        );
+        return backup;
+      }
     }
-  }
-  const endTurn = await acquireOperationsLock({ stateRoot, log });
-  try {
-    return await createBackupWhenReady(options);
-  } finally {
-    await endTurn?.();
-  }
-}
+    const takeTurn = isUpdateRunning ? acquireOperationsLock : waitForTurn;
+    return yield* Effect.acquireUseRelease(
+      io(() => takeTurn({ stateRoot, log })),
+      () => createBackupWhenReady(options),
+      (endTurn) => Effect.promise(async () => endTurn?.()),
+    );
+  },
+);

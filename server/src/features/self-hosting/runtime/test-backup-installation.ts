@@ -22,30 +22,35 @@ export const RUNNER_TEST_TIMEOUT_MS = 30_000;
 export const copyName = (backupId: string) => `${backupId}.tar.gz.enc`;
 
 /**
- * The database programs are outside these tests. The first run of a program
- * that finds its file `hold-…` renames it, and waits until the test removes it.
- * Two operations that use the database at the same time leave a line in
- * `overlaps`.
+ * Does the work of a database program. The first run that finds the file
+ * `hold-…` renames it, and waits until the test removes it. Two operations that
+ * use the database at the same time leave a line in `overlaps`.
  */
 const databaseProgram = (name: string, work: string) => `#!/bin/sh
-file=
-for argument; do
-  [ "$previous" = "--file" ] && file=$argument
-  previous=$argument
-done
-cd "$(dirname "$0")"
-echo ${name} >> calls
-mkdir running 2>/dev/null || echo ${name} >> overlaps
-if mv hold-${name} holding-${name} 2>/dev/null; then
-  while [ -e holding-${name} ]; do sleep 0.05; done
+folder=$(dirname "$0")
+echo ${name} >> "$folder/calls"
+mkdir "$folder/running" 2>/dev/null || echo ${name} >> "$folder/overlaps"
+if mv "$folder/hold-${name}" "$folder/holding-${name}" 2>/dev/null; then
+  while [ -e "$folder/holding-${name}" ]; do sleep 0.05; done
 fi
 ${work}
-rmdir running 2>/dev/null
-exit 0
+status=$?
+rmdir "$folder/running" 2>/dev/null
+exit $status
 `;
 
+/** For tests that never read a backup. Its folder must still be there. */
+const SMALL_DUMP = `
+while [ "$1" != "--file" ]; do shift; done
+echo dump > "$2"`;
+
 /** An installation that saves its backups in a folder and keeps two of them. */
-export async function createInstallation() {
+export async function createInstallation(
+  database: {
+    programs?: Record<string, string>;
+    env?: Record<string, string>;
+  } = {},
+) {
   const root = await mkdtemp(path.join(tmpdir(), "memex-backup-runner-"));
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   const state = path.join(root, "state");
@@ -58,13 +63,13 @@ export async function createInstallation() {
       mkdir(folder, { recursive: true }),
     ),
   );
-  for (const [name, work] of [
-    // The folder of the backup must still be there.
-    ["pg_dump", 'echo dump > "$file" || exit 1'],
-    ["pg_restore", ""],
-    ["psql", ""],
-  ]) {
-    await writeFile(path.join(programs, name), databaseProgram(name, work), {
+  const work = database.programs
+    ? Object.entries(database.programs).map(
+        ([name, program]) => [name, `'${program}' "$@"`] as const,
+      )
+    : [["pg_dump", SMALL_DUMP] as const];
+  for (const [name, command] of work) {
+    await writeFile(path.join(programs, name), databaseProgram(name, command), {
       mode: 0o755,
     });
   }
@@ -112,6 +117,7 @@ export async function createInstallation() {
             MEMEX_INSTALL_DIR: root,
             MEMEX_HOME: root,
             MEMEX_STATE_ROOT: state,
+            ...database.env,
             ...options.env,
           },
           timeout: 20_000,
@@ -136,10 +142,16 @@ export async function createInstallation() {
 export const WAITING = "Waiting for another operation to end";
 
 /** Waits until a started command says that another operation has its turn. */
-export async function waitsForTurn(command: ReturnType<typeof execute>) {
+export const waitsForTurn = (command: ReturnType<typeof execute>) =>
+  prints(command, WAITING);
+
+export async function prints(
+  command: ReturnType<typeof execute>,
+  text: string,
+) {
   let output = "";
   command.child.stdout?.on("data", (chunk) => (output += chunk));
   await vi.waitFor(() => {
-    if (!output.includes(WAITING)) throw new Error(`No wait yet: ${output}`);
+    if (!output.includes(text)) throw new Error(`Not yet: ${output}`);
   }, 10_000);
 }

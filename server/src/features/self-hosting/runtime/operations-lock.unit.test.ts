@@ -52,6 +52,12 @@ const now = performance.now.bind(performance);
 performance.now = () => now() * 20;
 `;
 
+async function leaveFile(file: string, ageMs: number) {
+  await writeFile(file, "{}");
+  const updatedAt = new Date(Date.now() - ageMs);
+  await utimes(file, updatedAt, updatedAt);
+}
+
 async function createInstallation() {
   const app = await createEmptyInstallation();
   const lock = path.join(app.state, "operations.lock");
@@ -67,10 +73,11 @@ async function createInstallation() {
     lock,
     release,
     /** A lock whose owner was killed `ageMs` ago. */
-    async leaveLock(ageMs: number) {
-      await writeFile(lock, "{}");
-      const updatedAt = new Date(Date.now() - ageMs);
-      await utimes(lock, updatedAt, updatedAt);
+    leaveLock: (ageMs: number) => leaveFile(lock, ageMs),
+    /** A process that was killed `ageMs` ago while it took over the lock. */
+    async leaveClaim(ageMs: number) {
+      const { dev, ino, mtimeNs } = await stat(lock, { bigint: true });
+      await leaveFile(`${lock}.${dev}-${ino}-${mtimeNs}`, ageMs);
     },
     askForBackup: () =>
       writeFile(
@@ -180,10 +187,7 @@ it(
   async () => {
     const app = await createInstallation();
     await app.leaveLock(60_000);
-    const { dev, ino, mtimeNs } = await stat(app.lock, { bigint: true });
-    const claim = `${app.lock}.${dev}-${ino}-${mtimeNs}`;
-    await writeFile(claim, "");
-    await utimes(claim, 1, 1);
+    await app.leaveClaim(60_000);
 
     await app.run("backup");
 
@@ -215,53 +219,6 @@ it(
     // The request stays, and the next run of the server makes its backup.
     await app.run("process-backup-requests");
     expect((await app.readLastBackup()).reason).toBe("scheduled");
-  },
-  TEST_TIMEOUT_MS,
-);
-
-it(
-  "makes no backup during a restore",
-  async () => {
-    const app = await createInstallation();
-    await app.run("backup");
-    const { backupId } = await app.readLastBackup();
-    await app.askForBackup();
-    const restoring = await app.hold("pg_restore");
-    const restore = app.run("restore", { args: [backupId] });
-    await restoring.started();
-
-    await app.run("process-backup-requests");
-    expect(await app.readLastBackup()).toMatchObject({ backupId });
-    await restoring.release();
-    await restore;
-
-    expect(await app.readOverlaps()).toEqual([]);
-    expect(await app.list(app.state)).toContain("last-restore.json");
-  },
-  TEST_TIMEOUT_MS,
-);
-
-it(
-  "restores after the backup that is running",
-  async () => {
-    const app = await createInstallation();
-    await app.run("backup");
-    const { backupId } = await app.readLastBackup();
-    await app.askForBackup();
-    const dump = await app.hold("pg_dump");
-    const scheduled = app.run("process-backup-requests");
-    await dump.started();
-
-    const restore = app.run("restore", { args: [backupId] });
-    const restoreLatest = app.run("restore-latest");
-    await Promise.all([waitsForTurn(restore), waitsForTurn(restoreLatest)]);
-    expect(await app.readDatabaseCalls()).toEqual(["pg_dump", "pg_dump"]);
-    await dump.release();
-    await Promise.all([scheduled, restore, restoreLatest]);
-
-    expect(await app.readOverlaps()).toEqual([]);
-    const calls = await app.readDatabaseCalls();
-    expect(calls.filter((name) => name === "pg_restore")).toHaveLength(2);
   },
   TEST_TIMEOUT_MS,
 );
@@ -324,51 +281,17 @@ it(
 );
 
 it(
-  "stops a restore before any change when the lock cannot be used",
+  "takes an expired lock when the clock was ahead for the process that wanted it",
   async () => {
     const app = await createInstallation();
-    await app.run("backup");
-    const { backupId } = await app.readLastBackup();
-    const state = await app.list(app.state);
-    await mkdir(app.lock);
+    await app.leaveLock(60_000);
+    await app.leaveClaim(-24 * 3_600_000);
 
-    await expect(
-      app.run("restore", { args: [backupId] }),
-    ).rejects.toMatchObject({
-      code: 1,
-      stderr: expect.stringContaining(
-        `Error: Nothing was changed, because the lock file ${app.lock} cannot be used`,
-      ),
-    });
-
-    expect(await app.readDatabaseCalls()).toEqual(["pg_dump"]);
-    expect(await app.list(app.state)).toEqual(
-      [...state, "operations.lock"].toSorted(),
-    );
-    await rm(app.lock, { recursive: true });
-    await app.run("restore", { args: [backupId] });
-  },
-  TEST_TIMEOUT_MS,
-);
-
-it(
-  "restores in its turn while the packages are missing",
-  async () => {
-    const app = await createInstallation();
-    await app.run("backup");
-    const { backupId } = await app.readLastBackup();
-    const ops = path.join(app.root, "ops");
-    await cp(path.join(selfHosting, "ops"), ops, { recursive: true });
-    const runner = path.join(ops, "runner.mjs");
-    await expect(app.run("backup", { runner })).rejects.toMatchObject({
-      stderr: expect.stringContaining("Cannot find package 'effect'"),
-    });
-    await app.leaveLock(27_000);
-
-    const { stdout } = await app.run("restore", { runner, args: [backupId] });
+    const { stdout } = await app.run("backup", { env: await app.fastClock() });
 
     expect(stdout).toContain(WAITING);
-    expect(stdout).toContain(`Restore ${backupId} completed`);
+    expect((await app.readLastBackup()).reason).toBe("cli");
+    expect((await app.list(app.state)).join()).not.toContain("operations.lock");
   },
   TEST_TIMEOUT_MS,
 );

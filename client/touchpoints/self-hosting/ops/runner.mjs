@@ -24,8 +24,11 @@ import {
   readBackupSettings,
 } from "./backup-location.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
-import { createBackupBeforeMigration } from "./backup-before-migration.mjs";
-import { acquireOperationsLock, runInTurn } from "./operations-lock.mjs";
+import {
+  acquireOperationsLock,
+  messageOf,
+  runInTurn,
+} from "./operations-lock.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
 const installRoot = path.resolve(
@@ -297,7 +300,7 @@ async function waitForPublicReadiness(timeoutMs = 120_000, explicitUrl = null) {
       if (response.ok) return;
       readinessError = `readiness returned ${response.status}`;
     } catch (error) {
-      readinessError = error instanceof Error ? error.message : String(error);
+      readinessError = messageOf(error);
     }
     await sleep(3_000);
   }
@@ -420,7 +423,7 @@ async function applyUpdate(request) {
       failedAt: new Date().toISOString(),
       fromVersion: previousVersion ?? runningStatus.fromVersion,
       toVersion: release.version,
-      error: error instanceof Error ? error.message : String(error),
+      error: messageOf(error),
       recovery:
         "Use memex restore or switch the release symlink back only when release notes mark migrations reversible.",
     });
@@ -933,14 +936,10 @@ async function processRequests({ backupsOnly = false } = {}) {
         }
         await rename(source, `${source}.complete`);
       } catch (error) {
-        log(
-          `Operation ${filename} failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
+        log(`Operation ${filename} failed: ${messageOf(error)}`);
         await atomicJson(`${source}.error`, {
           failedAt: new Date().toISOString(),
-          error: error instanceof Error ? error.message : String(error),
+          error: messageOf(error),
         });
         await rename(source, `${source}.failed`).catch(() => undefined);
       }
@@ -1024,9 +1023,7 @@ async function main() {
       await createBackupLocation(JSON.parse(input), installRoot).test();
     } catch (error) {
       // The server shows this one line to the admin.
-      process.stderr.write(
-        `Error: ${error instanceof Error ? error.message : String(error)}\n`,
-      );
+      process.stderr.write(`Error: ${messageOf(error)}\n`);
       process.exitCode = 1;
     }
   } else if (command === "backup-before-migrate") {
@@ -1034,7 +1031,13 @@ async function main() {
       log("Skipping pre-migration backup (self-hosted operations disabled)");
       return;
     }
-    await createBackupBeforeMigration({ stateRoot, log, sleep, createBackup });
+    const [{ Effect }, { createBackupBeforeMigration }] = await Promise.all([
+      import("effect"),
+      import("./backup-before-migration.mjs"),
+    ]);
+    await Effect.runPromise(
+      createBackupBeforeMigration({ stateRoot, log, createBackup }),
+    );
   } else if (command === "restore") {
     if (!argument) throw new Error("Usage: runner.mjs restore <backup-id>");
     await inTurn(() => restoreBackup(argument));
@@ -1068,11 +1071,7 @@ async function main() {
     log("Operations runner started");
     const tick = () =>
       processRequests().catch((error) => {
-        log(
-          `Operations cycle failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
+        log(`Operations cycle failed: ${messageOf(error)}`);
       });
     await tick();
     setInterval(() => void tick(), pollIntervalMs);

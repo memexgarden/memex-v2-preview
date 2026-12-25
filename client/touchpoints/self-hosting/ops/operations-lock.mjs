@@ -8,15 +8,16 @@ const operationsLockStaleMs = 30_000;
 const waitIntervalMs = 1_000;
 
 const pathOfLock = (stateRoot) => path.join(stateRoot, "operations.lock");
-const messageOf = (error) =>
+export const messageOf = (error) =>
   error instanceof Error ? error.message : String(error);
 
-async function readLock(lockPath) {
+async function readLock(filePath) {
   try {
-    const entry = await lstat(lockPath, { bigint: true });
+    const entry = await lstat(filePath, { bigint: true });
     if (!entry.isFile()) throw new Error("It is not a file");
     // Each heartbeat changes the time, and a new lock can get an old file number.
     return {
+      filePath,
       version: `${entry.dev}-${entry.ino}-${entry.mtimeNs}`,
       modifiedAt: Number(entry.mtimeMs),
     };
@@ -43,13 +44,14 @@ async function createFile(filePath) {
  * file with the version of that lock removes it. A process that comes later
  * finds another version, so nothing removes a new lock.
  */
-async function removeExpiredLock(lockPath, expired) {
+async function removeExpiredLock(expired, isExpired) {
+  const lockPath = expired.filePath;
   const claimPath = `${lockPath}.${expired.version}`;
   const claim = await createFile(claimPath);
   if (!claim) {
     const earlier = await readLock(claimPath);
     // A claim takes a moment, so the process with this one was killed.
-    if (earlier && isPastItsTime(earlier)) await rm(claimPath, { force: true });
+    if (earlier && isExpired(earlier)) await rm(claimPath, { force: true });
     return;
   }
   try {
@@ -77,7 +79,7 @@ export async function acquireOperationsLock({
   if (!handle) {
     const lock = await readLock(lockPath);
     if (!lock || !isExpired(lock)) return null;
-    await removeExpiredLock(lockPath, lock);
+    await removeExpiredLock(lock, isExpired);
     handle = await createFile(lockPath);
     if (!handle) return null;
   }
@@ -119,16 +121,17 @@ export async function acquireOperationsLock({
 }
 
 async function waitForOperationsLock({ stateRoot, log }) {
-  let seen = null;
-  // The time in a lock can be in the future, if the clock was ahead. A lock
-  // that does not change has no living owner.
+  const seen = new Map();
+  // The time of a file can be in the future, if the clock was ahead. A lock or
+  // a claim that does not change has no living owner.
   const isExpired = (lock) => {
-    if (seen?.version !== lock.version) {
-      seen = { version: lock.version, since: performance.now() };
+    const now = performance.now();
+    if (seen.get(lock.filePath)?.version !== lock.version) {
+      seen.set(lock.filePath, { version: lock.version, since: now });
     }
     return (
       isPastItsTime(lock) ||
-      performance.now() - seen.since > operationsLockStaleMs
+      now - seen.get(lock.filePath).since > operationsLockStaleMs
     );
   };
   await mkdir(stateRoot, { recursive: true });
@@ -140,21 +143,25 @@ async function waitForOperationsLock({ stateRoot, log }) {
   }
 }
 
-/**
- * Runs an operation when no other one runs. An operation inside it must not ask
- * for a turn again. A restore uses this while the packages are missing, so this
- * file needs only Node.
- */
-export async function runInTurn({ stateRoot, log }, operation) {
-  let endTurn;
+/** Gives the function that ends the turn, when no other operation runs. */
+export async function waitForTurn({ stateRoot, log }) {
   try {
-    endTurn = await waitForOperationsLock({ stateRoot, log });
+    return await waitForOperationsLock({ stateRoot, log });
   } catch (error) {
     throw new Error(
       `Nothing was changed, because the lock file ${pathOfLock(stateRoot)} cannot be used: ${messageOf(error)}. Make sure that no other operation runs, remove the file, and try again.`,
       { cause: error },
     );
   }
+}
+
+/**
+ * Runs an operation in its turn. An operation inside it must not ask for a turn
+ * again. A restore uses this while the packages are missing, so this file needs
+ * only Node.
+ */
+export async function runInTurn({ stateRoot, log }, operation) {
+  const endTurn = await waitForTurn({ stateRoot, log });
   try {
     return await operation();
   } finally {
