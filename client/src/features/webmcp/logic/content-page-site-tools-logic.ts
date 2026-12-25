@@ -313,12 +313,6 @@ function transcribeVideoEffect({
 }): Effect.Effect<MediaTranscription, unknown> {
   return Effect.uninterruptible(
     Effect.gen(function* () {
-      const existingTranscription = yield* Effect.tryPromise({
-        try: () => mediaTranscription.findExistingTranscription(identifiers),
-        catch: (error) => error,
-      });
-      if (existingTranscription != null) return existingTranscription;
-
       // Only page-local blob: sources need extraction in the browser.
       const audioUrl = yield* audioExtraction.getServerTranscriptionUrl(
         video,

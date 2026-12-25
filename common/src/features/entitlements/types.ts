@@ -146,24 +146,6 @@ export interface PatchUserEntitlementsInput {
   updatedAt?: number;
 }
 
-export interface UsageBalanceInput {
-  usageMicros: number;
-  userId: string;
-  now?: number;
-  metadata: {
-    action: string;
-    details?: Record<string, unknown>;
-  };
-}
-
-export interface UsageBalanceResult {
-  success: boolean;
-  remainingUsageBalance: {
-    usageBalancePaygMicros: number;
-    usageBalanceSubscriptionMicros: number;
-  };
-}
-
 export interface SavedCard {
   brand: string;
   last4: string;

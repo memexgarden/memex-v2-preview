@@ -20,7 +20,6 @@ import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-
 import {
   createRpcClient,
   createRpcServer,
-  isAbortError,
 } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
@@ -47,14 +46,6 @@ function assertInstance<T>(val: unknown, ctor: new (...args: never[]) => T): T {
   return val;
 }
 
-export async function expectAbort(promise: Promise<unknown>) {
-  const err = await promise.then(
-    () => null,
-    (reason: unknown) => reason,
-  );
-  expect(isAbortError(err)).toBe(true);
-}
-
 export function createVideo(fixture: MediaTranscription) {
   const video = document.createElement("video");
   video.src = fixture.metadata.current_src;
@@ -65,11 +56,6 @@ export function createVideo(fixture: MediaTranscription) {
 }
 
 function createPostgrestFetch() {
-  const tables = new Set([
-    "media_transcriptions",
-    "content_entities",
-    "user_profiles",
-  ]);
   const jsonInit = {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -91,7 +77,7 @@ function createPostgrestFetch() {
       typeof input === "string" || input instanceof URL ? input : input.url,
     );
     const table = url.pathname.split("/").pop() ?? "";
-    if (!tables.has(table)) {
+    if (table !== "content_entities") {
       return Promise.reject(new Error(`Unexpected table: ${table}`));
     }
     const signal =
@@ -126,40 +112,15 @@ function createPostgrestFetch() {
 
 type PostgrestMock = ReturnType<typeof createPostgrestFetch>;
 
-export async function nextLookup(postgrest: PostgrestMock) {
-  const req = await postgrest.next();
-  expect(req.table).toBe("media_transcriptions");
-  expect(req.signal?.aborted).toBe(false);
-  return req;
-}
-
 export async function completeEnsure(
   postgrest: PostgrestMock,
   expectedId: string,
-  opts?: { entitlement?: boolean; beforeRespond?: () => void },
 ) {
   const existing = await postgrest.next();
   expect(existing.table).toBe("content_entities");
   expect(existing.url.searchParams.get("external_id")).toBe(`eq.${expectedId}`);
-  opts?.beforeRespond?.();
   expect(existing.signal?.aborted ?? false).toBe(false);
   existing.respondJson([]);
-
-  if (opts?.entitlement === false) return;
-  const entitlement = await postgrest.next();
-  expect(entitlement.table).toBe("user_profiles");
-  expect(entitlement.url.searchParams.get("id")).toBe(
-    `eq.${LOCAL_LANDING_DEMO_OWNER_USER_ID}`,
-  );
-  expect(entitlement.signal?.aborted ?? false).toBe(false);
-  // Seeded entitlement row from server/database/seed/seed.sql.
-  entitlement.respondJson({
-    entitlements: {
-      status: "active",
-      usageBalancePaygMicros: 1_000_000,
-      usageBalanceSubscriptionMicros: 0,
-    },
-  });
 }
 
 let dbSeq = 0;

@@ -230,7 +230,6 @@ export function setupCoreBackgroundModules(
       {
         transcribeMedia: "call",
         processVoiceInput: "call",
-        findExistingTranscription: "call",
       },
     ).module,
     search: new SearchBackgroundLogic({

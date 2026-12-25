@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+
 export interface ContentEnrichmentStorageInterface {
   getContentEntity(
     entityId: string,
@@ -16,9 +18,7 @@ export interface ContentEnrichmentStorageInterface {
     bytes: Uint8Array;
     contentType: string;
   }): Promise<void>;
-  getMediaTranscriptionDataByIdentifiers(
-    identifiers: string[],
-  ): Promise<unknown | null>;
+  getMediaTranscriptionData(id: string): Effect.Effect<unknown, unknown>;
   getFirstTwoPdfDocumentPages(
     contentEntityId: string,
   ): Promise<ContentEnrichmentPdfPageRow[]>;
