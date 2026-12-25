@@ -24,8 +24,9 @@ import { browserScenarios } from "./browser-scenarios.mjs";
 import { leftOutTests } from "./left-out-tests.mjs";
 import { namespaceTool, repoRoot, run, withStack } from "./stack.mjs";
 
-// How a backend test file says that it needs a running test backend.
-const USES_STACK = /\b(createTestBackend|resolveTestStack)\b/;
+// How a backend test file says that it needs a running test backend, or a
+// PostgreSQL server of its own from the programs of that backend.
+const USES_STACK = /\b(createTestBackend|resolveTestStack|startPostgres)\b/;
 
 const trackedFiles = (pattern) =>
   execFileSync("git", ["ls-files", "--", pattern], {
