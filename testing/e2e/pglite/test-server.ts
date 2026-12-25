@@ -1,21 +1,12 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import type { PGlite } from "@electric-sql/pglite";
+import { getFreePort } from "../../../server/src/features/core/tests/test-free-port.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const START_TIMEOUT_MS = 50_000;
-
-async function findFreePort(): Promise<number> {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const { port } = probe.address() as AddressInfo;
-  probe.close();
-  await once(probe, "close");
-  return port;
-}
 
 /** Sends a request of the data client to the path that the server has for it. */
 async function sendToServer(input: RequestInfo | URL, init?: RequestInit) {
@@ -39,7 +30,7 @@ async function sendToServer(input: RequestInfo | URL, init?: RequestInit) {
  * ones. Only the Services for other sites are doubles.
  */
 export async function startTestServer() {
-  const port = await findFreePort();
+  const port = await getFreePort();
   const origin = `http://127.0.0.1:${port}`;
   const secretKey = `sb_secret_${randomUUID().replaceAll("-", "")}`;
   const output: string[] = [];
