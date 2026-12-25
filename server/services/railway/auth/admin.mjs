@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
+import { Effect } from "effect";
 import { reservedEmail } from "./identity.mjs";
+import { attempt, check } from "./operation.mjs";
 import { authError, authJson, isUuid } from "./session-wire.mjs";
 
 class InvalidOperation extends Error {
@@ -44,17 +46,14 @@ function serviceAuthenticated(request, adminHashes, callers) {
   );
 }
 
-async function readObject(request) {
-  let value;
-  try {
-    value = await request.json();
-  } catch {
-    throw badRequest("Expected a JSON object");
-  }
+const readObject = Effect.fnUntraced(function* (request) {
+  const value = yield* attempt(() => request.json()).pipe(
+    Effect.orElseSucceed(() => null),
+  );
   if (!value || Array.isArray(value) || typeof value !== "object")
-    throw badRequest("Expected a JSON object");
+    return yield* Effect.fail(badRequest("Expected a JSON object"));
   return value;
-}
+});
 
 function address(value) {
   const email = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -63,35 +62,41 @@ function address(value) {
   return email;
 }
 
-async function passwordHash(auth, value) {
-  const ctx = await auth.$context;
+const passwordHash = Effect.fnUntraced(function* (auth, value) {
+  const ctx = yield* attempt(() => auth.$context);
   const { minPasswordLength, maxPasswordLength } = ctx.password.config;
   if (
     typeof value !== "string" ||
     value.length < minPasswordLength ||
     value.length > maxPasswordLength
   ) {
-    throw badRequest(
-      "The password does not meet the configured length requirements",
+    return yield* Effect.fail(
+      badRequest(
+        "The password does not meet the configured length requirements",
+      ),
     );
   }
-  return ctx.password.hash(value);
-}
+  return yield* attempt(() => ctx.password.hash(value));
+});
 
-async function lockUser(transaction, userId) {
-  const user = await transaction.lockUser(userId);
-  if (!user) throw missingUser();
-  if (user.read_only) throw protectedUser();
+const lockUser = Effect.fnUntraced(function* (transaction, userId) {
+  const user = yield* transaction.lockUser(userId);
+  if (!user) return yield* Effect.fail(missingUser());
+  if (user.read_only) return yield* Effect.fail(protectedUser());
   return user;
-}
+});
 
-async function replacePassword(transaction, userId, hash) {
-  const rowCount = await transaction.replacePassword({ userId, hash });
-  if (!rowCount)
-    throw badRequest("This account uses a different sign-in method");
-  await transaction.deleteSessions(userId);
-  await transaction.deleteVerifications(userId);
-}
+const replacePassword = Effect.fnUntraced(
+  function* (transaction, userId, hash) {
+    const rowCount = yield* transaction.replacePassword({ userId, hash });
+    if (!rowCount)
+      return yield* Effect.fail(
+        badRequest("This account uses a different sign-in method"),
+      );
+    yield* transaction.deleteSessions(userId);
+    yield* transaction.deleteVerifications(userId);
+  },
+);
 
 function metadata(input, key) {
   if (!(key in input)) return {};
@@ -143,116 +148,135 @@ export class AdminAccountLogic {
     this.accountStorage = accountStorage;
   }
 
-  async listUsers({ page, limit }) {
-    const rows = await this.accountStorage.listUsers({
+  listUsers = Effect.fnUntraced({ self: this }, function* ({ page, limit }) {
+    const rows = yield* this.accountStorage.listUsers({
       limit,
       offset: (page - 1) * limit,
     });
     const total = Number(rows[0]?.total ?? 0);
     const pages = Math.ceil(total / limit);
-    const users = await this.accountStorage.listWireUsers(
+    const users = yield* this.accountStorage.listWireUsers(
       rows.map(({ id }) => id),
     );
     return { users: users.filter(Boolean), pages, total };
-  }
+  });
 
-  async createUser(input) {
-    const email = address(input.email);
-    if (reservedEmail(email))
-      throw badRequest("Enter a deliverable email address");
-    const meta = validateAttributes(input);
-    if (input.id !== undefined && !isUuid(input.id))
-      throw badRequest("Invalid account ID");
-    const hash =
-      input.password === undefined
-        ? null
-        : await passwordHash(this.auth, input.password);
-    const id = await this.accountStorage.writeAdmin(async (transaction) => {
-      const id = await transaction.insertUser({
-        id: input.id || null,
-        email,
-        verified: input.email_confirm === true,
-        name:
-          typeof meta.user.full_name === "string"
-            ? meta.user.full_name
-            : email.split("@")[0],
-      });
-      await transaction.insertPasswordAccount({ id, hash });
-      await transaction.mergeMetadata(id, meta);
-      return id;
+  createUser = Effect.fnUntraced({ self: this }, function* (input) {
+    const { email, meta } = yield* check(() => {
+      const email = address(input.email);
+      if (reservedEmail(email))
+        throw badRequest("Enter a deliverable email address");
+      const meta = validateAttributes(input);
+      if (input.id !== undefined && !isUuid(input.id))
+        throw badRequest("Invalid account ID");
+      return { email, meta };
     });
-    return this.accountStorage.getWireUser(id);
-  }
-
-  async updateUser(id, input) {
-    const meta = validateAttributes(input);
-    const email = input.email === undefined ? null : address(input.email);
     const hash =
       input.password === undefined
         ? null
-        : await passwordHash(this.auth, input.password);
-    await this.accountStorage.writeAdmin(async (transaction) => {
-      const current = await lockUser(transaction, id);
-      if (
-        email &&
-        email !== current.email &&
-        reservedEmail(email) &&
-        email !==
-          `${current.isAnonymous ? "anonymous" : "agent"}-${id}@memex.garden`
-      ) {
-        throw badRequest("Invalid account email");
-      }
-      if (
-        email ||
-        input.email_confirm !== undefined ||
-        typeof meta.user.full_name === "string"
-      ) {
-        const verified =
-          input.email_confirm ??
-          ((!email || email === current.email) && current.emailVerified);
-        await transaction.updateUser({
-          id,
+        : yield* passwordHash(this.auth, input.password);
+    return yield* this.accountStorage.writeAdmin((transaction) =>
+      Effect.gen(function* () {
+        const id = yield* transaction.insertUser({
+          id: input.id || null,
           email,
-          verified,
+          verified: input.email_confirm === true,
           name:
             typeof meta.user.full_name === "string"
               ? meta.user.full_name
-              : null,
+              : email.split("@")[0],
         });
-        if (email && email !== current.email)
-          await transaction.deleteSessions(id);
-      }
-      if (hash) await replacePassword(transaction, id, hash);
-      await transaction.mergeMetadata(id, meta);
-    });
-    return this.accountStorage.getWireUser(id);
-  }
+        yield* transaction.insertPasswordAccount({ id, hash });
+        yield* transaction.mergeMetadata(id, meta);
+        // Read the answer before the commit: when it fails, no account stays
+        // that would refuse the repeated request.
+        return yield* transaction.getWireUser(id);
+      }),
+    );
+  });
 
-  async deleteUser(id, input) {
+  updateUser = Effect.fnUntraced({ self: this }, function* (id, input) {
+    const { email, meta } = yield* check(() => {
+      const meta = validateAttributes(input);
+      return {
+        meta,
+        email: input.email === undefined ? null : address(input.email),
+      };
+    });
+    const hash =
+      input.password === undefined
+        ? null
+        : yield* passwordHash(this.auth, input.password);
+    yield* this.accountStorage.writeAdmin((transaction) =>
+      Effect.gen(function* () {
+        const current = yield* lockUser(transaction, id);
+        if (
+          email &&
+          email !== current.email &&
+          reservedEmail(email) &&
+          email !==
+            `${current.isAnonymous ? "anonymous" : "agent"}-${id}@memex.garden`
+        ) {
+          return yield* Effect.fail(badRequest("Invalid account email"));
+        }
+        if (
+          email ||
+          input.email_confirm !== undefined ||
+          typeof meta.user.full_name === "string"
+        ) {
+          const verified =
+            input.email_confirm ??
+            ((!email || email === current.email) && current.emailVerified);
+          yield* transaction.updateUser({
+            id,
+            email,
+            verified,
+            name:
+              typeof meta.user.full_name === "string"
+                ? meta.user.full_name
+                : null,
+          });
+          if (email && email !== current.email)
+            yield* transaction.deleteSessions(id);
+        }
+        if (hash) yield* replacePassword(transaction, id, hash);
+        yield* transaction.mergeMetadata(id, meta);
+      }),
+    );
+    return yield* this.accountStorage.getWireUser(id);
+  });
+
+  deleteUser = Effect.fnUntraced({ self: this }, function* (id, input) {
     if (input.should_soft_delete)
-      throw badRequest("Soft deletion is not supported");
-    const user = await this.accountStorage.getWireUser(id);
-    await this.accountStorage.writeAdmin(async (transaction) => {
-      await lockUser(transaction, id);
-      await transaction.deleteUser(id);
-    });
+      return yield* Effect.fail(badRequest("Soft deletion is not supported"));
+    const user = yield* this.accountStorage.getWireUser(id);
+    yield* this.accountStorage.writeAdmin((transaction) =>
+      lockUser(transaction, id).pipe(
+        Effect.andThen(() => transaction.deleteUser(id)),
+      ),
+    );
     return user;
-  }
+  });
 
-  async getUser(id) {
-    const user = await this.accountStorage.getWireUser(id);
-    if (!user) throw missingUser();
+  getUser = Effect.fnUntraced({ self: this }, function* (id) {
+    const user = yield* this.accountStorage.getWireUser(id);
+    if (!user) return yield* Effect.fail(missingUser());
     return user;
-  }
+  });
 
-  async resetLocalPassword({ userId, password }) {
-    if (!isUuid(userId)) throw badRequest("Provide the Memex user UUID");
-    const hash = await passwordHash(this.auth, password);
-    await this.accountStorage.writeAdmin(async (transaction) => {
-      await lockUser(transaction, userId);
-      await replacePassword(transaction, userId, hash);
-    });
-  }
+  resetLocalPassword = Effect.fnUntraced(
+    { self: this },
+    function* ({ userId, password }) {
+      if (!isUuid(userId))
+        return yield* Effect.fail(badRequest("Provide the Memex user UUID"));
+      const hash = yield* passwordHash(this.auth, password);
+      yield* this.accountStorage.writeAdmin((transaction) =>
+        lockUser(transaction, userId).pipe(
+          Effect.andThen(() => replacePassword(transaction, userId, hash)),
+        ),
+      );
+    },
+  );
 }
 
 export function createAdminTransport({
@@ -261,10 +285,12 @@ export function createAdminTransport({
   callers,
   setupProviderVerification,
 }) {
-  async function listUsers(url) {
-    const page = positiveInteger(url.searchParams.get("page"), 1, 1000000);
-    const limit = positiveInteger(url.searchParams.get("per_page"), 50, 1000);
-    const { users, pages, total } = await logic.listUsers({ page, limit });
+  const listUsers = Effect.fnUntraced(function* (url) {
+    const { page, limit } = yield* check(() => ({
+      page: positiveInteger(url.searchParams.get("page"), 1, 1000000),
+      limit: positiveInteger(url.searchParams.get("per_page"), 50, 1000),
+    }));
+    const { users, pages, total } = yield* logic.listUsers({ page, limit });
     const links = [];
     if (page < pages) links.push(`<?page=${page + 1}>; rel="next"`);
     if (pages) links.push(`<?page=${pages}>; rel="last"`);
@@ -272,71 +298,73 @@ export function createAdminTransport({
       "x-total-count": String(total),
       link: links.join(","),
     });
-  }
+  });
 
-  async function handle(request) {
+  const answer = Effect.fnUntraced(function* (request, url) {
+    const access = serviceAuthenticated(request, adminHashes, callers);
+    if (!access)
+      return authError(403, "not_admin", "Service authentication required");
+    if (
+      setupProviderVerification &&
+      url.pathname === "/api/v1/auth/admin/setup-provider-verification"
+    ) {
+      if (request.method === "POST")
+        return yield* setupProviderVerification.start(
+          yield* readObject(request),
+        );
+      if (request.method === "GET")
+        return setupProviderVerification.status(url.searchParams.get("id"));
+    }
+    if (url.pathname === "/api/v1/auth/admin/users") {
+      if (request.method === "GET") return yield* listUsers(url);
+      if (request.method === "POST")
+        return authJson(yield* logic.createUser(yield* readObject(request)));
+    }
+    const match = /^\/api\/v1\/auth\/admin\/users\/([^/]+)$/.exec(url.pathname);
+    if (match && isUuid(match[1])) {
+      const id = match[1];
+      if (request.method === "GET") return authJson(yield* logic.getUser(id));
+      if (request.method === "PUT") {
+        const input = yield* readObject(request);
+        if (
+          access === "user-metadata" &&
+          Object.keys(input).some((key) => key !== "user_metadata")
+        ) {
+          return authError(
+            403,
+            "not_admin",
+            "This service can update only user metadata",
+          );
+        }
+        return authJson(yield* logic.updateUser(id, input));
+      }
+      if (request.method === "DELETE")
+        return authJson(
+          yield* logic.deleteUser(
+            id,
+            request.body ? yield* readObject(request) : {},
+          ),
+        );
+    }
+    return authError(404, "not_found", "Unknown admin endpoint");
+  });
+
+  const handle = Effect.fnUntraced(function* (request) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/v1/auth/admin/")) return null;
-    try {
-      const access = serviceAuthenticated(request, adminHashes, callers);
-      if (!access)
-        return authError(403, "not_admin", "Service authentication required");
-      if (
-        setupProviderVerification &&
-        url.pathname === "/api/v1/auth/admin/setup-provider-verification"
-      ) {
-        if (request.method === "POST")
-          return await setupProviderVerification.start(
-            await readObject(request),
+    return yield* answer(request, url).pipe(
+      Effect.catch((error) => {
+        if (error instanceof InvalidOperation)
+          return Effect.succeed(
+            authError(error.status, error.code, error.message),
           );
-        if (request.method === "GET")
-          return setupProviderVerification.status(url.searchParams.get("id"));
-      }
-      if (url.pathname === "/api/v1/auth/admin/users") {
-        if (request.method === "GET") return await listUsers(url);
-        if (request.method === "POST")
-          return authJson(await logic.createUser(await readObject(request)));
-      }
-      const match = /^\/api\/v1\/auth\/admin\/users\/([^/]+)$/.exec(
-        url.pathname,
-      );
-      if (match && isUuid(match[1])) {
-        const id = match[1];
-        if (request.method === "GET") return authJson(await logic.getUser(id));
-        if (request.method === "PUT") {
-          const input = await readObject(request);
-          if (
-            access === "user-metadata" &&
-            Object.keys(input).some((key) => key !== "user_metadata")
-          ) {
-            return authError(
-              403,
-              "not_admin",
-              "This service can update only user metadata",
-            );
-          }
-          return authJson(await logic.updateUser(id, input));
-        }
-        if (request.method === "DELETE")
-          return authJson(
-            await logic.deleteUser(
-              id,
-              request.body ? await readObject(request) : {},
-            ),
+        if (error.code === "23505")
+          return Effect.succeed(
+            authError(422, "user_already_exists", "Account already registered"),
           );
-      }
-      return authError(404, "not_found", "Unknown admin endpoint");
-    } catch (error) {
-      if (error instanceof InvalidOperation)
-        return authError(error.status, error.code, error.message);
-      if (error.code === "23505")
-        return authError(
-          422,
-          "user_already_exists",
-          "Account already registered",
-        );
-      throw error;
-    }
-  }
+        return Effect.fail(error);
+      }),
+    );
+  });
   return { handle };
 }

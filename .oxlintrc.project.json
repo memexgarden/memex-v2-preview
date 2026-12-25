@@ -36,6 +36,7 @@
           "common/src/features/core/utils/boundary-effect.ts",
           "common/src/features/error-handling/utils/failure-report.ts",
           "server/services/cloudflare/edge-router/src/features/core/handlers/handler-effect.ts",
+          "server/services/railway/auth/server.mjs",
           "server/services/railway/provider-runtime/src/features/core/utils/runtime-scope.ts",
           "server/src/features/core/handlers/handler-effect.ts",
           "server/src/features/core/utils/boundary-effect.ts",
@@ -105,6 +106,7 @@
           "client/src/features/youtube/ui/youtube-shorts-content-script-logic.ts",
           "common/src/features/core/utils/runtime-idle-sleep.ts",
           "client/touchpoints/in-page-runtimes/sidebar-runtime/load-page-tools.ts",
+          "server/services/railway/auth/provider-requests.mjs",
           // To convert: a Promise operation runs one Effect in its middle. Make the
           // full operation an Effect, then remove the entry.
           "client/src/features/notes-list/ui/notes-list-export.ts",

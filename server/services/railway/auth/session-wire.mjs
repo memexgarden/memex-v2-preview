@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { attempt } from "./operation.mjs";
+
 // The web, extension and native clients use this JSON contract when persisting
 // a session. The identity and authorization fields come from database records.
 export function authJson(body, status = 200, extraHeaders = {}) {
@@ -28,8 +31,10 @@ export function invalidSession() {
   return authError(401, "session_not_found", "Session expired. Sign in again.");
 }
 
-export async function nativeError(response) {
-  const body = await response.json().catch(() => null);
+export const nativeError = Effect.fnUntraced(function* (response) {
+  const body = yield* attempt(() => response.json()).pipe(
+    Effect.orElseSucceed(() => null),
+  );
   const code =
     typeof body?.code === "string" ? body.code.toLowerCase() : "auth_error";
   const message =
@@ -40,7 +45,7 @@ export async function nativeError(response) {
   if (response.headers.has("retry-after"))
     headers["retry-after"] = response.headers.get("retry-after");
   return authJson({ code, message }, response.status, headers);
-}
+});
 
 export function isUuid(value) {
   return (
@@ -52,10 +57,11 @@ export function isUuid(value) {
 export function userReader(pool) {
   // Better Auth records only whether an email is verified, so the
   // confirmation time reported is the user row's last change.
-  async function listWireUsers(userIds, provider) {
+  const listWireUsers = Effect.fnUntraced(function* (userIds, provider) {
     if (!userIds.length) return [];
-    const { rows } = await pool.query(
-      `SELECT u.id, u.email,
+    const { rows } = yield* attempt(() =>
+      pool.query(
+        `SELECT u.id, u.email,
                     CASE WHEN u."emailVerified" THEN u."updatedAt" END AS email_confirmed_at,
                     NULL::text AS phone, NULL::timestamptz AS phone_confirmed_at,
                     CASE WHEN u."emailVerified" THEN u."updatedAt" END AS confirmed_at,
@@ -76,7 +82,8 @@ export function userReader(pool) {
                FROM unnest($1::uuid[]) WITH ORDINALITY AS requested(id, ordinal)
                JOIN memex_auth."user" u ON u.id = requested.id
               ORDER BY requested.ordinal`,
-      [userIds],
+        [userIds],
+      ),
     );
     const users = [];
     for (const user of rows) {
@@ -109,12 +116,12 @@ export function userReader(pool) {
       });
     }
     return users;
-  }
-  async function getWireUser(userId, provider) {
+  });
+  const getWireUser = Effect.fnUntraced(function* (userId, provider) {
     if (!isUuid(userId)) return null;
-    const users = await listWireUsers([userId], provider);
+    const users = yield* listWireUsers([userId], provider);
     return users[0] ?? null;
-  }
+  });
   return { getWireUser, listWireUsers };
 }
 
