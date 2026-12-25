@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { AutoTaggingManagerLogic } from "./auto-tagging-manager-logic";
 import {
   group,
   reportedContexts,
@@ -213,6 +214,44 @@ describe("AutoTaggingManagerLogic", () => {
       addTagIds: ["a", "b"],
     });
   });
+
+  it.each([
+    {
+      name: "the typed text that is not a rule yet",
+      act: (logic: AutoTaggingManagerLogic) =>
+        logic.setRulesTextError("Close the quote."),
+      expected: { mode: "edit", rulesTextError: "Close the quote." },
+    },
+    {
+      name: "the typed rule",
+      act: (logic: AutoTaggingManagerLogic) =>
+        logic.setRulesExpression(group({ type: "keyword", text: "owl" })),
+      expected: {
+        mode: "edit",
+        rulesExpression: group({ type: "keyword", text: "owl" }),
+      },
+    },
+    {
+      name: "the list after Back",
+      act: (logic: AutoTaggingManagerLogic) => logic.goBack(),
+      expected: { mode: "list" },
+    },
+  ])(
+    "keeps $name when a tag's Add Rule loads late",
+    async ({ act, expected }) => {
+      const { logic, backend } = await setupManager({
+        inputs: { initialAddTagId: "a" },
+      });
+      expect(logic.state.addTagIds).toEqual(["a"]);
+      const load = Promise.withResolvers<ReturnType<typeof rule>[]>();
+      backend.autoTagging.loadRulesIntoCache.mockReturnValueOnce(load.promise);
+      const loading = logic.load();
+      act(logic);
+      load.resolve([rule("r1")]);
+      await loading;
+      expect(logic.state).toMatchObject({ loadState: "success", ...expected });
+    },
+  );
 
   it("deletes the open rule after a confirmation", async () => {
     const { logic, backend } = await setupManager();
