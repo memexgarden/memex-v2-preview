@@ -223,18 +223,32 @@ export function sendMissingAudioStream({ headers, requestId, response }) {
   );
 }
 
-export function sendUpstreamError({ error, requestId, response }) {
-  sendJson(
+export const describeGroqRefusal = ({ error, requestId }) => ({
+  error: `Groq refused the transcription with status ${error.status}`,
+  requestId,
+});
+
+export function sendGroqRefusal({ error, requestId, response }) {
+  sendUpstreamError({
+    answer: describeGroqRefusal({ error, requestId }),
+    error,
+    requestId,
     response,
-    error.status,
-    safeJsonParse(error.body) ?? { error: error.body },
-    {
-      "x-request-id": requestId,
-      ...(error.requestId ? { "x-upstream-request-id": error.requestId } : {}),
-      ...(error.region ? { "x-upstream-region": error.region } : {}),
-      ...(error.cfRay ? { "x-upstream-cf-ray": error.cfRay } : {}),
-    },
-  );
+  });
+}
+
+export function sendUpstreamError({
+  error,
+  requestId,
+  response,
+  answer = safeJsonParse(error.body) ?? { error: error.body },
+}) {
+  sendJson(response, error.status, answer, {
+    "x-request-id": requestId,
+    ...(error.requestId ? { "x-upstream-request-id": error.requestId } : {}),
+    ...(error.region ? { "x-upstream-region": error.region } : {}),
+    ...(error.cfRay ? { "x-upstream-cf-ray": error.cfRay } : {}),
+  });
 }
 
 // Answers a request without the service token and says that it did so.

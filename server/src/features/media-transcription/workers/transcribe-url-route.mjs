@@ -4,6 +4,7 @@ import { normalizeChunkedXaiResultToTranscriptionResponse } from "./diarized-seg
 import { shouldForceTranscodeDirectMedia } from "./direct-media-types.mjs";
 import { transcribeWithElevenLabs } from "./elevenlabs-transcription.mjs";
 import {
+  sendGroqRefusal,
   sendJson,
   sendMissingAudioStream,
   sendRequestError,
@@ -160,10 +161,12 @@ function transcribeUrlWithElevenLabs({
 
 function sendDirectTranscriptionError({ error, requestId, response }) {
   return Effect.gen(function* () {
-    if (
-      error instanceof GroqUpstreamError ||
-      error instanceof DeepInfraUpstreamError
-    ) {
+    if (error instanceof GroqUpstreamError) {
+      sendGroqRefusal({ error, requestId, response });
+      return;
+    }
+
+    if (error instanceof DeepInfraUpstreamError) {
       sendUpstreamError({ error, requestId, response });
       return;
     }

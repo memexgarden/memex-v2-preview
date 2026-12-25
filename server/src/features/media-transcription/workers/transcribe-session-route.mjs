@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { transcribeHlsSessionWithGroq } from "./hls-session-transcription.mjs";
 import {
   attachContainerRequestLifecycleLogging,
+  describeGroqRefusal,
   readJsonBody,
   rejectUnauthorizedSessionRequest,
   sendJson,
@@ -164,7 +165,9 @@ export function handleTranscribeSession({ request, requestId, response }) {
             ...(error.region ? { "x-groq-region": error.region } : {}),
             ...(error.cfRay ? { "x-groq-cf-ray": error.cfRay } : {}),
           });
-          response.end(error.body);
+          response.end(
+            JSON.stringify(describeGroqRefusal({ error, requestId })),
+          );
           return;
         }
 
