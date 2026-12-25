@@ -107,7 +107,6 @@
           "server/services/railway/auth/provider-requests.mjs",
           // To convert: a Promise operation runs one Effect in its middle. Make the
           // full operation an Effect, then remove the entry.
-          "client/src/features/notes-list/ui/notes-list-export.ts",
           "client/src/features/settings/utils/settings-config-mutation.ts",
           "client/src/features/settings/utils/settings-route-operations.ts",
           // Process entry points and the servers and workers that they start.

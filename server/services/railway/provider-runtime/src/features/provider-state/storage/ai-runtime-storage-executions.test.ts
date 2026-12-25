@@ -409,7 +409,7 @@ describe("AiRuntimeStorage execution events", () => {
   it("stores approvals, their decisions and artifacts", async () => {
     const { storage, requests, bodies } = setup(
       { data: null },
-      { data: null },
+      { data: [{ id: "approval-1" }] },
       { data: null },
     );
     await runRuntimeEffect(
@@ -452,7 +452,7 @@ describe("AiRuntimeStorage execution events", () => {
     expect(requests).toMatchInlineSnapshot(`
       [
         "POST ai_runtime_approvals?on_conflict=id (resolution=merge-duplicates)",
-        "PATCH ai_runtime_approvals?id=eq.approval-1&execution_id=eq.execution-1&user_id=eq.user-1",
+        "PATCH ai_runtime_approvals?id=eq.approval-1&execution_id=eq.execution-1&user_id=eq.user-1&status=in.(pending,rejected)&select=id (return=representation)",
         "POST ai_runtime_artifacts (resolution=merge-duplicates)",
       ]
     `);

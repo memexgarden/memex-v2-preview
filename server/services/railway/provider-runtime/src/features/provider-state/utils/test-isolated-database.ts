@@ -15,6 +15,15 @@ type Send = (request: Request) => Promise<Response>;
  */
 export async function openIsolatedDatabase() {
   const connection = await openTestDatabase(await createDatabaseTemplate());
+  // This server ignores the condition of a unique index, so it would give one
+  // account for each user. The same rule with the provider column avoids that.
+  for (const statement of [
+    "drop index public.ai_runtime_one_connected_openrouter_per_user",
+    `create unique index ai_runtime_one_connected_openrouter_per_user
+      on public.ai_runtime_connections (user_id, provider)
+      where provider = 'openrouter' and status = 'connected'`,
+  ])
+    await connection.driver.query(statement, []);
   const secretKey = `sb_secret_${randomUUID().replaceAll("-", "")}`;
   const app = new App({
     connection,
@@ -81,6 +90,8 @@ export async function openIsolatedDatabase() {
   if (error) throw new Error(error.message);
   return {
     db,
+    origin: ORIGIN,
+    secretKey,
     connect,
     answer,
     query,

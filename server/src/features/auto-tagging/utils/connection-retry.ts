@@ -7,6 +7,7 @@ import type {
 } from "../storage/auto-tagging-storage";
 import { BACKFILL_QUEUE_SOURCE } from "./auto-tagging-storage-helpers";
 import { enqueueAutoTaggingBackfillForContentEntities } from "./backfill";
+import { retryUnstartedBackfillItems } from "./unstarted-retry";
 
 /**
  * Provider runtime messages for a task that found no usable connected
@@ -102,7 +103,8 @@ function selectRetryContentEntityIds(params: {
 
 /**
  * Re-runs auto-tagging, through the backfill queue, for the user's items
- * whose auto-tagging failed because no connected account could run it.
+ * whose auto-tagging failed because no connected account could run it, and
+ * for backfill items whose workers did not start.
  * Does nothing while the user has no connected account.
  */
 export function retryConnectionFailedAutoTagging(
@@ -122,9 +124,9 @@ export function retryConnectionFailedAutoTagging(
       skippedAlreadyTaggedCount: 0,
     };
 
-    const connections = yield* readEffect(() =>
-      storage.listConnectedAiRuntimeConnections({ userId }),
-    );
+    const connections = yield* storage.listConnectedAiRuntimeConnections({
+      userId,
+    });
     const connectedAt = connections
       .map((connection) => connection.connectedAt)
       .sort((left, right) => Date.parse(right) - Date.parse(left))[0];
@@ -133,9 +135,7 @@ export function retryConnectionFailedAutoTagging(
     }
     result.connectedAt = connectedAt;
 
-    const failedRows = yield* readEffect(() =>
-      storage.listFailedAutoTaggingRows({ userId }),
-    );
+    const failedRows = yield* storage.listFailedAutoTaggingRows({ userId });
     const failedContentEntityIds = [
       ...new Set(
         failedRows
@@ -143,10 +143,6 @@ export function retryConnectionFailedAutoTagging(
           .map((row) => row.contentEntityId),
       ),
     ];
-    if (failedContentEntityIds.length === 0) {
-      return result;
-    }
-
     result.retryContentEntityIds = selectRetryContentEntityIds({
       outcomes: yield* readEffect(() =>
         storage.listAutoTaggingOutcomeRows({
@@ -156,13 +152,28 @@ export function retryConnectionFailedAutoTagging(
       ),
       connectedAt,
     });
+    const queued = yield* enqueueAutoTaggingBackfillForContentEntities({
+      deps,
+      userId,
+      contentEntityIds: result.retryContentEntityIds,
+    });
+    // The call above queued its pages for every rule. A start that failed
+    // there waits for the next retry.
+    const queuedPageIds = new Set(result.retryContentEntityIds);
+    const unstartedItems = yield* storage.listUnstartedBackfillItems({
+      userId,
+    });
+    const retried = yield* retryUnstartedBackfillItems({
+      deps,
+      userId,
+      items: unstartedItems.filter(
+        (item) => !queuedPageIds.has(item.contentEntityId),
+      ),
+    });
     return {
       ...result,
-      ...(yield* enqueueAutoTaggingBackfillForContentEntities({
-        deps,
-        userId,
-        contentEntityIds: result.retryContentEntityIds,
-      })),
+      ...queued,
+      queuedCount: queued.queuedCount + retried.queuedCount,
     };
   });
 }

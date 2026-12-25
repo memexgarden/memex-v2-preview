@@ -19,8 +19,11 @@ export function createImageAnalysisWorkflow(
         imageAnalysis.analyzeRemoteImageForIndexing(params),
         options,
       ),
-    analyzeTransformedStorageImage: (params) =>
-      runBoundaryEffect(imageAnalysis.analyzeTransformedStorageImage(params)),
+    analyzeTransformedStorageImage: (params, options) =>
+      runBoundaryEffect(
+        imageAnalysis.analyzeTransformedStorageImage(params),
+        options,
+      ),
     downloadTransformedStorageImage: (params) =>
       runBoundaryEffect(imageAnalysis.downloadTransformedStorageImage(params)),
   };

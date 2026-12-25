@@ -65,6 +65,7 @@ type InstagramEnrichmentLogicDeps = {
     media: InstagramContentEntity["media"],
   ) => boolean;
   enrichVideoMediaSummaries: (params: {
+    signal: AbortSignal;
     userId: string | null;
     media: InstagramContentEntity["media"];
     onError: (
@@ -388,8 +389,9 @@ export class InstagramEnrichmentLogic extends Logic<
     processingRequestId?: string;
   }) {
     const { entityId, media, userId } = params;
-    return attempt(() =>
+    return attempt((signal) =>
       this.deps.enrichVideoMediaSummaries({
+        signal,
         userId,
         media,
         onError: async (error, context) => {

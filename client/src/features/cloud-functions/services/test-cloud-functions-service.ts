@@ -161,9 +161,6 @@ export class TestCloudFunctionsService implements CloudFunctionsServiceInterface
   fetchTweet: CloudFunctionsServiceInterface["fetchTweet"] = (input) =>
     this.call("fetch-tweet", input as unknown as Record<string, unknown>);
 
-  fetchFavicon: CloudFunctionsServiceInterface["fetchFavicon"] = (input) =>
-    this.call("fetch-favicon", input as unknown as Record<string, unknown>);
-
   fetchYoutubeTranscript: CloudFunctionsServiceInterface["fetchYoutubeTranscript"] =
     (input) =>
       this.call(

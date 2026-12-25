@@ -1,8 +1,7 @@
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import { TaskQueue } from "@/features/core/utils/tasks";
 import type {
   AnnotationEntity,
   ContentEntity,
@@ -74,7 +73,7 @@ export class NotesListLogic extends Logic<
     selectedSource: new LatestRequest(() => this.signal),
     reload: new LatestRequest(() => this.signal),
   };
-  private readonly exportQueue = new TaskQueue();
+  private readonly exportLock = Semaphore.makeUnsafe(1);
 
   private readonly requestedAuthorProfileKeys = new Set<string>();
   private readonly sharedSourceSelection = {
@@ -111,7 +110,7 @@ export class NotesListLogic extends Logic<
     requests: this.requests,
     sharedSourceSelection: this.sharedSourceSelection,
     requestedAuthorProfileKeys: this.requestedAuthorProfileKeys,
-    exportQueue: this.exportQueue,
+    exportLock: this.exportLock,
     exportFeedback: this.exportFeedback,
   };
 
@@ -504,7 +503,7 @@ export class NotesListLogic extends Logic<
   exportVisibleNotes = (
     format: AnnotationExportFormat,
     notes: AnnotationEntity[],
-  ) => exportNotesListNotes(this.operations, format, notes);
+  ) => Effect.runPromise(exportNotesListNotes(this.operations, format, notes));
 
   saveNote = (props: Parameters<typeof saveNotesListNote>[1]) =>
     Effect.runPromise(saveNotesListNote(this.operations, props));

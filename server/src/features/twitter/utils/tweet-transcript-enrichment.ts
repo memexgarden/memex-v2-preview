@@ -1,9 +1,12 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type {
   TweetContentEntity,
   TweetYoutubeMediaEntry,
   VideoMediaEntry,
 } from "@app/common/features/page-interactions/types";
+import type { TwitterVideoTranscriptResult } from "../logic/twitter-video-transcript-logic";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import { extractTweetVideoTranscriptSourceMap } from "./parse-tweet-payload";
 import { isTwitterDirectVideoHlsPlaylistUrl } from "./transcript-source-urls";
 import { resolveUserXApiAccess } from "./user-x-api-access";
@@ -13,11 +16,6 @@ import type { MentionedTwitterProfilesResult } from "./tweet-profile-enrichment"
 
 export type TranscriptEligibleTwitterMediaEntry =
   VideoMediaEntry | TweetYoutubeMediaEntry;
-
-type TranscriptEnrichmentResult = {
-  videos: TranscriptEligibleTwitterMediaEntry[];
-  updated: boolean;
-};
 
 function getStoredTwitterTranscriptSourceMap(
   videos: TranscriptEligibleTwitterMediaEntry[],
@@ -60,22 +58,7 @@ function hasMissingStoredTwitterTranscriptSource(
   );
 }
 
-async function resolveTweetFetchOptions(params: {
-  deps: FunctionHandlerDeps;
-  billingUserId?: string | null;
-  provider?: SaveContentProvider;
-}): Promise<{ bearerToken?: string; provider?: SaveContentProvider }> {
-  const access = await resolveUserXApiAccess({
-    twitterCredentials: params.deps.storage.twitterCredentials,
-    xOwnKeys: params.deps.services.xOwnKeys,
-    userId: params.billingUserId ?? params.deps.userId,
-  });
-  return access.source === "own_keys"
-    ? { bearerToken: access.keys.bearerToken }
-    : { provider: params.provider };
-}
-
-export async function enrichTweetTranscripts(params: {
+type TweetTranscriptParams = {
   deps: FunctionHandlerDeps;
   contentEnrichment: TwitterContentEnrichmentCollaborators;
   entityId: string;
@@ -83,103 +66,138 @@ export async function enrichTweetTranscripts(params: {
   failOnVideoTranscriptError?: boolean;
   media: TweetContentEntity["media"];
   metadata: Partial<TweetContentEntity>;
-  mentionedProfiles: Promise<MentionedTwitterProfilesResult>;
+  mentionedProfiles: Effect.Effect<MentionedTwitterProfilesResult>;
   billingUserId?: string | null;
   provider?: SaveContentProvider;
   processingRequestId?: string;
-}): Promise<TranscriptEnrichmentResult> {
-  const currentVideos = params.media.filter(
+};
+
+export function getTranscriptEligibleEntries(
+  media: TweetContentEntity["media"],
+): TranscriptEligibleTwitterMediaEntry[] {
+  return media.filter(
     (entry): entry is TranscriptEligibleTwitterMediaEntry =>
       entry.type === "video" || entry.type === "youtube",
   );
-  const resolvedVideos = await Promise.all(
-    currentVideos.map(async (video) => {
-      if (video.type !== "video") {
-        return video;
-      }
-      try {
-        return await params.deps.twitterWorkflow.resolveBroadcastReplay(video);
-      } catch (error) {
-        params.contentEnrichment.reportAsyncEnrichmentIssue({
-          backendSentry: params.deps.services.backendSentry,
+}
+
+function reportTranscriptIssue(
+  params: TweetTranscriptParams,
+  issue: {
+    error: unknown;
+    stage: string;
+    extras: Record<string, string | null | undefined>;
+  },
+): void {
+  const { deps } = params;
+  params.contentEnrichment.reportAsyncEnrichmentIssue({
+    backendSentry: deps.services.backendSentry,
+    contentType: "twitter",
+    userId: params.billingUserId ?? deps.userId,
+    entityId: params.entityId,
+    ...issue,
+  });
+}
+
+function refreshTranscriptSources(
+  params: TweetTranscriptParams,
+  externalId: string,
+): Effect.Effect<Record<string, string> | undefined> {
+  const { deps } = params;
+  return Effect.gen(function* () {
+    const access = yield* attempt(async () =>
+      resolveUserXApiAccess({
+        twitterCredentials: deps.storage.twitterCredentials,
+        xOwnKeys: deps.services.xOwnKeys,
+        userId: params.billingUserId ?? deps.userId,
+      }),
+    );
+    const tweet = yield* attempt(async () =>
+      deps.services.twitter.fetchTweet(
+        externalId,
+        access.source === "own_keys"
+          ? { bearerToken: access.keys.bearerToken }
+          : { provider: params.provider },
+      ),
+    );
+    return yield* attemptSync(() =>
+      extractTweetVideoTranscriptSourceMap(tweet),
+    );
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        deps.services.logger.error(
+          "[enrich-content:twitter] Failed to refresh transient Twitter transcript sources",
+          { entityId: params.entityId, externalId, error },
+        );
+        reportTranscriptIssue(params, {
           error,
-          contentType: "twitter",
-          stage: "resolve-broadcast-replay",
-          userId: params.billingUserId ?? params.deps.userId,
-          entityId: params.entityId,
-          extras: {
-            externalId: params.externalId,
-            videoUrl: video.original_url,
-          },
+          stage: "refresh-transcript-sources",
+          extras: { externalId },
         });
-        throw error;
-      }
-    }),
+        return undefined;
+      }),
+    ),
   );
+}
 
-  let transcriptSourceUrlsByVideoKey =
-    getStoredTwitterTranscriptSourceMap(resolvedVideos);
+export function enrichTweetTranscripts(
+  params: TweetTranscriptParams,
+): Effect.Effect<TwitterVideoTranscriptResult, unknown> {
+  const { deps, externalId, metadata } = params;
+  return Effect.gen(function* () {
+    const videos = yield* Effect.forEach(
+      getTranscriptEligibleEntries(params.media),
+      (video): Effect.Effect<TranscriptEligibleTwitterMediaEntry, unknown> => {
+        if (video.type !== "video") return Effect.succeed(video);
+        return attempt(async () =>
+          deps.twitterWorkflow.resolveBroadcastReplay(video),
+        ).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              reportTranscriptIssue(params, {
+                error,
+                stage: "resolve-broadcast-replay",
+                extras: { externalId, videoUrl: video.original_url },
+              }),
+            ),
+          ),
+        );
+      },
+      { concurrency: "unbounded" },
+    );
 
-  if (
-    hasMissingStoredTwitterTranscriptSource(resolvedVideos) &&
-    params.externalId?.trim().length
-  ) {
-    try {
-      transcriptSourceUrlsByVideoKey = extractTweetVideoTranscriptSourceMap(
-        await params.deps.services.twitter.fetchTweet(
-          params.externalId,
-          await resolveTweetFetchOptions(params),
-        ),
-      );
-    } catch (error) {
-      params.deps.services.logger.error(
-        "[enrich-content:twitter] Failed to refresh transient Twitter transcript sources",
-        {
-          entityId: params.entityId,
-          externalId: params.externalId,
-          error,
-        },
-      );
-      params.contentEnrichment.reportAsyncEnrichmentIssue({
-        backendSentry: params.deps.services.backendSentry,
-        error,
-        contentType: "twitter",
-        stage: "refresh-transcript-sources",
-        userId: params.billingUserId ?? params.deps.userId,
-        entityId: params.entityId,
-        extras: {
-          externalId: params.externalId,
-        },
-      });
-      transcriptSourceUrlsByVideoKey = undefined;
-    }
-  }
+    const transcriptSourceUrlsByVideoKey =
+      hasMissingStoredTwitterTranscriptSource(videos) && externalId?.trim()
+        ? yield* refreshTranscriptSources(params, externalId)
+        : getStoredTwitterTranscriptSourceMap(videos);
 
-  return params.deps.twitterWorkflow.enrichTweetVideosWithTranscripts({
-    deps: params.deps,
-    contentEnrichment: params.contentEnrichment,
-    tweetId: params.externalId,
-    videos: resolvedVideos,
-    transcriptSourceUrlsByVideoKey,
-    failOnVideoTranscriptError: params.failOnVideoTranscriptError,
-    speakerContext: params.mentionedProfiles.then((mentionedProfiles) => ({
-      title: params.metadata.title,
-      text: params.metadata.text,
-      authorName: params.metadata.author_name,
-      authorHandle: params.metadata.author_handle,
-      mentionedProfiles: mentionedProfiles.profiles,
-    })),
-    billing: params.billingUserId
-      ? {
-          userId: params.billingUserId,
-          action: "twitter_initial_transcription",
-          details: {
-            contentEntityId: params.entityId,
-            tweetId: params.externalId,
-          },
-        }
-      : undefined,
-    processingRequestId: params.processingRequestId,
+    return yield* deps.twitterWorkflow.enrichTweetVideosWithTranscripts({
+      deps,
+      contentEnrichment: params.contentEnrichment,
+      tweetId: externalId,
+      videos,
+      transcriptSourceUrlsByVideoKey,
+      failOnVideoTranscriptError: params.failOnVideoTranscriptError,
+      speakerContext: Effect.map(params.mentionedProfiles, ({ profiles }) => ({
+        title: metadata.title,
+        text: metadata.text,
+        authorName: metadata.author_name,
+        authorHandle: metadata.author_handle,
+        mentionedProfiles: profiles,
+      })),
+      billing: params.billingUserId
+        ? {
+            userId: params.billingUserId,
+            action: "twitter_initial_transcription",
+            details: {
+              contentEntityId: params.entityId,
+              tweetId: externalId,
+            },
+          }
+        : undefined,
+      processingRequestId: params.processingRequestId,
+    });
   });
 }
 
