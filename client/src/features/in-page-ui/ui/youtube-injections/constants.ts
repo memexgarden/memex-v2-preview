@@ -5,7 +5,6 @@ export const REACT_ROOTS = {
 export const PLAYER_BUTTON_CONTAINER_ID = "memex-youtube-player-button";
 export const PLAYER_BUTTON_WRAPPER_ID = "memex-youtube-player-button-wrapper";
 export const MOBILE_SPEED_CONTROL_CONTAINER_ID = "memex-youtube-speed-control";
-export const CHAPTER_SUMMARIZE_CONTAINER_ID = "memex-youtube-chapter-summarize";
 
 export const YOUTUBE_RUNTIME_VERSION_ATTRIBUTE =
   "data-memex-youtube-runtime-version";
