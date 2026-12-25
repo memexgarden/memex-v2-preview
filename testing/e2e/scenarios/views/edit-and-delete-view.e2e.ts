@@ -3,6 +3,7 @@ import { expect } from "e2e";
 import { createView, signIn, testWithViews as test } from "../../fixtures.ts";
 import { FilterSidebarPageObject } from "../../page-objects/filter-sidebar-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
+import { PHONE_VIEWPORT } from "../../page-objects/phone-dashboard-page-object.ts";
 import { ViewEditorPageObject } from "../../page-objects/view-editor-page-object.ts";
 
 // Real public pages; titles come from the live save. View names are user input.
@@ -10,6 +11,9 @@ const PAGES = [
   "https://en.wikipedia.org/wiki/Photosynthesis",
   "https://en.wikipedia.org/wiki/Tardigrade",
 ];
+
+// Every request from the app to its backend.
+const BACKEND = /\/api\/v1\//;
 
 interface ViewRow {
   id: string;
@@ -116,6 +120,50 @@ describe("delete a view", () => {
     await sidebar.openViews();
     await expect(sidebar.viewRow("Plants")).toBeHidden();
   });
+
+  for (const isPhone of [false, true]) {
+    test(`keeps the view and says so when the delete fails on a ${isPhone ? "phone" : "desktop"} screen`, async ({
+      app,
+      browser,
+      screen,
+      accounts,
+      backend,
+      viewOwners,
+      evidence,
+    }) => {
+      const account = await accounts.create();
+      viewOwners.track(account);
+      const plants = await createView(account, "Plants", {
+        type: "query",
+        text: "chlorophyll",
+      });
+      await signIn(app, browser, account);
+      if (isPhone) await browser.setViewport(PHONE_VIEWPORT);
+      const library = new LibraryPageObject(app, screen);
+      const sidebar = new FilterSidebarPageObject(app, screen);
+      const editor = new ViewEditorPageObject(app, screen, { isPhone });
+      await library.goto();
+      await sidebar.openFilters();
+      await sidebar.chooseViewAction("Plants", "Edit");
+      await editor.deleteButton.click();
+      // The connection to the backend drops.
+      await browser.route(BACKEND, (route) => route.abort());
+
+      await library.confirmAction();
+
+      await expect(editor.errorAlert).toBeVisible();
+      await evidence.capture("view-deletion-failed", editor.dialog, {
+        measure: { failure: editor.errorAlert },
+      });
+      await expect(editor.errorAlert).toHaveText(
+        "The View could not be deleted. Try again.",
+      );
+      await browser.unroute(BACKEND);
+      expect(
+        await backend.rows(account, "views", { id: `eq.${plants.id}` }),
+      ).toHaveLength(1);
+    });
+  }
 
   test("keeps the view when the delete is cancelled", async ({
     app,

@@ -184,9 +184,9 @@ function viewDeletion({
           options: { context: "View deletion failed", errorClass: "red" },
         });
         if (!isSameAccount()) return Effect.void;
-        const message = normalizeErrorMessage(error);
+        const message = "The View could not be deleted. Try again.";
         if (!signal.aborted) core.setState({ createError: message });
-        return Effect.fail(new Error(message));
+        return Effect.fail(new Error(message, { cause: error }));
       }),
     ),
   );

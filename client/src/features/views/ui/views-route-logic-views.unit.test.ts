@@ -454,8 +454,8 @@ describe("ViewsRouteLogic view deletion", () => {
     expect(logic.state).toMatchObject({
       deletingViewId: null,
       deleteViewState: "error",
-      deleteViewError: "Deletion is locked",
-      createError: "Deletion is locked",
+      deleteViewError: "The View could not be deleted. Try again.",
+      createError: "The View could not be deleted. Try again.",
     });
     await expect
       .poll(() => capturedErrors.map((event) => event.options?.context))
