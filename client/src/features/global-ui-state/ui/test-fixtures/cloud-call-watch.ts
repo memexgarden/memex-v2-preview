@@ -1,5 +1,5 @@
 import { onTestFinished, vi } from "vitest";
-import type { setupSharedReadApp } from "./shared-read-app";
+import { createServerClient, type setupSharedReadApp } from "./shared-read-app";
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 export type CloudInput = Record<string, unknown>;
@@ -10,6 +10,13 @@ export type CloudCall = (
 ) => Promise<unknown>;
 type Stage = "request" | "answer";
 
+/** A real image of one pixel. The server refuses other bytes. */
+export const ONE_PIXEL_PNG = {
+  bytes:
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  mimeType: "image/png",
+};
+
 /**
  * Records the calls of the cloud functions and holds them for a test. The saves
  * go on to the real server when the test file calls `runOnTestServer`. A
@@ -18,10 +25,9 @@ type Stage = "request" | "answer";
  */
 export function watchCloudCalls({
   cloud,
-  db,
   sql,
   services,
-}: Pick<SharedReadApp, "cloud" | "db" | "sql" | "services">) {
+}: Pick<SharedReadApp, "cloud" | "sql" | "services">) {
   const calls: string[] = [];
   const holds: {
     stage: Stage;
@@ -86,15 +92,16 @@ export function watchCloudCalls({
     return rows;
   };
 
-  /** The files that the server has for the account. */
-  const storedFiles = async (userId: string) => {
+  /** The files of the server with the ID of an account or a content in their path. */
+  const storedFiles = async (ownerId: string) => {
     const { rows } = await sql.query<{ bucket: string; name: string }>(
       "select bucket_id as bucket, name from storage.objects where name like $1 order by name",
-      [`%${userId}%`],
+      [`%${ownerId}%`],
     );
+    const { storage } = createServerClient();
     return Promise.all(
       rows.map(async ({ bucket, name }) => {
-        const { data, error } = await db.storage.from(bucket).download(name);
+        const { data, error } = await storage.from(bucket).download(name);
         if (error) throw error;
         const bytes = Buffer.from(await data.arrayBuffer()).toString("base64");
         return { name, bytes, mimeType: data.type };

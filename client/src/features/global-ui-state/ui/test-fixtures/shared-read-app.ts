@@ -289,7 +289,11 @@ async function setupSharedBackground(options?: {
         refreshSession: async () => session as never,
       }),
     } as never);
-    for (const name of ["save-content-entity", "upload-image"] as const)
+    for (const name of [
+      "save-content-entity",
+      "upload-image",
+      "prepare-pdf-source-upload",
+    ] as const)
       cloud.setMockResponse(name, ((
         input: never,
         callOptions?: { accessToken?: string; signal?: AbortSignal },
@@ -355,10 +359,10 @@ async function setupSharedBackground(options?: {
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 
-/** The Storage with the database rights of the server, for server doubles. */
-export function createServerStorage() {
+/** A client with the database rights of the server. */
+export function createServerClient() {
   const target = server ?? app;
-  const db = createClient<CommonDatabase>(
+  return createClient<CommonDatabase>(
     server?.origin ?? origin,
     server?.secretKey ?? localSecretKey,
     {
@@ -372,7 +376,13 @@ export function createServerStorage() {
       },
     },
   );
-  return setupStorage({ database: createDatabaseService(db) });
+}
+
+/** The Storage with the database rights of the server, for server doubles. */
+export function createServerStorage() {
+  return setupStorage({
+    database: createDatabaseService(createServerClient()),
+  });
 }
 
 /** The answer of the cloud function that saves a PDF. It stores nothing. */

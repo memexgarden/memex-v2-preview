@@ -9,10 +9,8 @@ import {
   answerFromPhoneApp,
   openInPhoneApp,
 } from "@/features/entitlements/utils/test-phone-app-bridge";
-import {
-  accountOf,
-  serveContentSaves,
-} from "./test-fixtures/content-save-server";
+import { watchCloudCalls } from "./test-fixtures/cloud-call-watch";
+import { accountOf } from "./test-fixtures/content-save-server";
 import { setupSharedReadApp } from "./test-fixtures/shared-read-app";
 
 afterEach(() => {
@@ -48,7 +46,7 @@ const SYNC = "sync-mobile-purchase";
 async function setup() {
   const app = await setupSharedReadApp({ entitlements: EMPTY });
   const { globalLogic, modules, sql, first, second, switchTo } = app;
-  const { calls, holdRequest } = serveContentSaves(app);
+  const { calls, holdRequest } = watchCloudCalls(app);
   const secondUser = {
     ...app.secondUser,
     entitlements: SECOND_ACCOUNT_CREDITS,

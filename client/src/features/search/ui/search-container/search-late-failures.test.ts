@@ -2,13 +2,23 @@ import { expect, it, vi } from "vitest";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
 import { uploadDashboardDroppedFiles } from "@/features/dashboard/ui/dashboard-dropped-files-upload";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
-import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  ONE_PIXEL_PNG,
+  watchCloudCalls,
+} from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  holdCloudCalls,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { MOBILE_SHARE_EVENT_NAME } from "./mobile-share";
 import { setupSearchApp } from "./test-search-app";
 import { fixtureResults } from "./test-search-logic";
 
+runOnTestServer();
+
 const pageUrl = "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal";
+const storedUrl = `${pageUrl}/abort`;
 
 /** Holds the next call of a browser function until the test makes it fail. */
 function holdBrowserCall(owner: object, method: string) {
@@ -115,7 +125,12 @@ async function openMobileShare(options?: Parameters<typeof setupSearchApp>[0]) {
         ),
     },
   );
-  const server = serveContentSaves(app);
+  const server = watchCloudCalls(app);
+  for (const address of [pageUrl, storedUrl])
+    await answerOutside({
+      address,
+      body: "<html><head><title>AbortSignal</title></head><body><main><p>Aborts a request.</p></main></body></html>",
+    });
   window.history.replaceState(
     null,
     "",
@@ -147,15 +162,14 @@ async function openMobileShare(options?: Parameters<typeof setupSearchApp>[0]) {
 
 const sharedImage = {
   kind: "image",
-  value: "data:image/png;base64,iVBORw==",
-  mimeType: "image/png",
+  value: `data:image/png;base64,${ONE_PIXEL_PNG.bytes}`,
+  mimeType: ONE_PIXEL_PNG.mimeType,
   fileName: "photo.png",
 };
 
 it("imports a mobile share one time when the page opens again during the read of the share", async () => {
   const { logic, storeShare, announceShare, firstUser, pageSaves, savedUrls } =
     await openMobileShare();
-  const storedUrl = `${pageUrl}/abort`;
   const address = window.location.href;
   window.history.replaceState(null, "", "/");
   await logic.initialize();
@@ -170,9 +184,9 @@ it("imports a mobile share one time when the page opens again during the read of
   await new Promise((resolve) => setTimeout(resolve, 200));
 
   expect(pageSaves()).toBe(2);
-  expect((await savedUrls(firstUser.id)).toSorted()).toEqual(
-    [pageUrl, storedUrl].toSorted(),
-  );
+  await expect
+    .poll(async () => (await savedUrls(firstUser.id)).toSorted())
+    .toEqual([pageUrl, storedUrl].toSorted());
 }, 30_000);
 
 it("imports a mobile share when the page closes during the recipient read and opens again", async () => {
@@ -224,7 +238,7 @@ it("imports the images of a mobile share after the page closes", async () => {
   await expect
     .poll(() => saved(firstUser.id))
     .toMatchObject([
-      { type: "image", metadata: { fileName: "photo.png" } },
+      { type: "image", metadata: { description: "photo.png" } },
       { type: "web", metadata: { url: pageUrl } },
     ]);
   expect(shownErrors).toEqual([]);
@@ -268,7 +282,7 @@ it("does not show a cancelled image of a closed page to the next account", async
   await new Promise((resolve) => setTimeout(resolve, 200));
 
   expect(app.calls).not.toContain("upload-image");
-  expect(await app.savedTypes(app.firstUser.id)).toEqual(["web"]);
+  await expect.poll(() => app.savedTypes(app.firstUser.id)).toEqual(["web"]);
   expect(await app.savedTypes(app.secondUser.id)).toEqual([]);
   expect(app.shownErrors).toEqual([]);
 }, 30_000);

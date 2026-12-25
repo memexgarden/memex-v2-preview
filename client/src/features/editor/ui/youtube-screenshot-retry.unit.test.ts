@@ -2,12 +2,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
+import { ONE_PIXEL_PNG } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { createTestImageSupportBackground } from "@/features/images/logic/test-image-support-background";
 import { ImageReferencePillPlugin } from "./image-reference-pill-plugin";
 import { retryYoutubeScreenshotEffect } from "./youtube-screenshot-retry";
 
 const IMAGE_ID = "0b8f0c52-93f5-4a53-8f0e-1f6c2f4f7a21";
-const SCREENSHOT = { base64: "aW1hZ2U=", mimeType: "image/png" };
+const SCREENSHOT = {
+  base64: ONE_PIXEL_PNG.bytes,
+  mimeType: ONE_PIXEL_PNG.mimeType,
+};
 
 /** The real pill, image Logic, database and events. The player is a double. */
 async function setup() {
@@ -64,10 +68,7 @@ async function setup() {
   return {
     files: background.files,
     savedTypes: background.savedTypes,
-    screenshotFile: [
-      background.pathOf(IMAGE_ID),
-      { bytes: SCREENSHOT.base64, mimeType: SCREENSHOT.mimeType },
-    ],
+    screenshotFile: { name: background.pathOf(IMAGE_ID), ...ONE_PIXEL_PNG },
     holdUpload: background.holdUpload,
     captured,
     expectOneReport,
@@ -89,7 +90,7 @@ describe("retryYoutubeScreenshotEffect", () => {
       await setup();
     await retry();
 
-    expect([...files]).toEqual([screenshotFile]);
+    expect(await files()).toEqual([screenshotFile]);
     expect(await savedTypes()).toEqual([]);
     expect(image.state).toMatchObject({
       imageSrc: `data:${SCREENSHOT.mimeType};base64,${SCREENSHOT.base64}`,
@@ -114,10 +115,12 @@ describe("retryYoutubeScreenshotEffect", () => {
     void retry();
     await started.promise;
     await image.cleanup();
-    expect(files.size).toBe(0);
+    expect(await files()).toEqual([]);
     screenshot.resolve(SCREENSHOT);
 
-    await vi.waitFor(() => expect([...files]).toEqual([screenshotFile]));
+    await vi.waitFor(async () =>
+      expect(await files()).toEqual([screenshotFile]),
+    );
     expect(captured).toEqual([]);
   });
 
@@ -138,7 +141,7 @@ describe("retryYoutubeScreenshotEffect", () => {
 
     await vi.waitFor(() => expect(captured).toHaveLength(1));
     expectOneReport(error);
-    expect(files.size).toBe(0);
+    expect(await files()).toEqual([]);
   });
 
   it("reports a player call that throws", async () => {
@@ -155,6 +158,6 @@ describe("retryYoutubeScreenshotEffect", () => {
       isImageLoading: false,
       retryScreenshotState: "error",
     });
-    expect(files.size).toBe(0);
+    expect(await files()).toEqual([]);
   });
 });
