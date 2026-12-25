@@ -4,8 +4,9 @@ import { isOnboardingTwitterUrl } from "@app/common/features/core/utils/onboardi
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import {
-  AccountChangedError,
   isAccountChangedError,
+  readSessionUserId,
+  requireSessionUserId,
 } from "@/features/core/utils/require-current-account";
 import { loadXSyncStatus } from "@/features/settings/utils/settings-plugin-load-operations";
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
@@ -38,7 +39,11 @@ export async function setupTwitterInteractions({
   );
   const twitterInteractionLogic =
     isTwitterPage || isMemexTutorialPage(window.location.href)
-      ? new TwitterInteractionLogic({ bgModules, isOnboardingTwitterUrl })
+      ? new TwitterInteractionLogic({
+          bgModules,
+          isOnboardingTwitterUrl,
+          readUser: () => globalLogic.state.user,
+        })
       : null;
   if (twitterInteractionLogic) {
     addCleanup(() => twitterInteractionLogic.cleanup());
@@ -52,16 +57,13 @@ export async function setupTwitterInteractions({
     /** Gives the X sync status, and fails after another account signed in. */
     const prepareSave = (userId: string | undefined) =>
       Effect.gen(function* () {
-        const owner = userId ?? (yield* readSessionUserId(bgModules));
+        const owner = userId ?? (yield* readSessionUserId(bgModules.auth));
         yield* cacheRead(async () => xSyncStatusLoad);
         const xSyncStatus =
           isTwitterPage && !settings.state.xSyncStatus
             ? yield* readXSyncStatus({ bgModules, globalLogic })
             : settings.state.xSyncStatus;
-        // A closed page UI gets no news of a sign-in, so ask the background.
-        if ((yield* readSessionUserId(bgModules)) !== owner) {
-          return yield* Effect.fail(new AccountChangedError());
-        }
+        yield* requireSessionUserId(bgModules.auth, owner);
         return xSyncStatus;
       });
     const unsubscribeTwitterInteractions = services.twitter.events.listen(
@@ -113,14 +115,6 @@ export async function setupTwitterInteractions({
   }
 }
 
-function readSessionUserId({
-  auth,
-}: Pick<BackgroundModuleRemoteInterfaces, "auth">) {
-  return cacheRead(() => auth.getCurrentAuthUser()).pipe(
-    Effect.map((user) => user?.uid),
-  );
-}
-
 /** Reads the status for one save: the read of the page UI ends with it. */
 function readXSyncStatus({
   bgModules,
@@ -154,6 +148,7 @@ export async function setupInstagramInteractions({
 }: SocialInteractionsSetup): Promise<void> {
   const instagramInteractionLogic = new InstagramInteractionLogic({
     bgModules,
+    readUser: () => globalLogic.state.user,
   });
   addCleanup(() => instagramInteractionLogic.cleanup());
   instagramInteractionLogic.attachEvents(globalLogic.events);

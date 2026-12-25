@@ -11,14 +11,21 @@ import {
   SETTINGS_CONFIG,
   type UserSettings,
 } from "@app/common/features/users/types";
+import {
+  isAccountChangedError,
+  readSessionUserId,
+  requireSessionUserId,
+} from "@/features/core/utils/require-current-account";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 
 export interface InstagramInteractionLogicDependencies {
   bgModules: Pick<
     BackgroundModuleRemoteInterfaces,
-    "errorHandling" | "pageInteractions" | "settings"
+    "auth" | "errorHandling" | "pageInteractions" | "settings"
   >;
+  readUser: () => { id: string } | null | undefined;
 }
 
 export interface InstagramInteractionLogicState {}
@@ -65,48 +72,51 @@ export class InstagramInteractionLogic extends Logic<
   }
 
   /** The user saved this post on Instagram, so the save finishes after a stop. */
-  private saveInteractionEffect(params: {
+  private saveInteractionEffect({
+    url,
+    saveType,
+  }: {
     url: string;
     saveType: InstagramSaveType;
   }): Effect.Effect<void, unknown> {
-    const { bgModules } = this.deps;
+    const { bgModules, readUser } = this.deps;
+    const userId = readUser()?.id;
+    const isSameAccount = trackAccount(() => ({ user: readUser() }));
+    let saveRequest: { id: string; url: string } | undefined;
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
+        const owner = userId ?? (yield* readSessionUserId(bgModules.auth));
         const settings = yield* Effect.tryPromise({
           try: () => bgModules.settings.getSettingsForSettingsRoute(),
           catch: (error) => error,
         });
-        if (!this.resolveEnabledSaveTypes(settings).includes(params.saveType)) {
+        if (!this.resolveEnabledSaveTypes(settings).includes(saveType)) {
           return;
         }
+        yield* requireSessionUserId(bgModules.auth, owner);
 
-        const saveRequest = { id: generateUUID(), url: params.url };
+        const pendingRequest = { id: generateUUID(), url };
+        saveRequest = pendingRequest;
         this.notificationEvents?.emitDetached({
           type: "showSaveNotification",
           notificationType: "instagram",
           status: "saving",
-          saveRequest,
+          saveRequest: pendingRequest,
         });
         const entity = yield* Effect.tryPromise({
           try: () =>
-            bgModules.pageInteractions.saveContentEntity({
-              data: { url: params.url },
-            }),
+            bgModules.pageInteractions.saveContentEntity({ data: { url } }),
           catch: (error) => error,
-        }).pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() => this.showSaveFailure(error, params, saveRequest)),
-          ),
-        );
+        });
         this.notificationEvents?.emitDetached({
           type: "showSaveNotification",
           notificationType: "instagram",
           status: "success",
-          saveRequest: { ...saveRequest, entity },
+          saveRequest: { ...pendingRequest, entity },
         });
       }).pipe(
         Effect.tapError((error) =>
-          Effect.sync(() =>
+          Effect.sync(() => {
             bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,
@@ -114,29 +124,27 @@ export class InstagramInteractionLogic extends Logic<
                 context: "save-instagram-via-interaction",
                 errorClass: "red",
               },
-            }),
-          ),
+            });
+            if (saveRequest) {
+              this.notificationEvents?.emitDetached({
+                type: "showSaveNotification",
+                notificationType: "instagram",
+                status: "error",
+                saveRequest,
+              });
+            }
+            // The next account does not see a failure of this one.
+            if (isAccountChangedError(error) || !isSameAccount()) return;
+            // A database failure is a plain object without a text for the user.
+            const reason = error instanceof Error ? `: ${error.message}` : "";
+            this.notificationEvents?.emitDetached({
+              type: "showError",
+              errorCategory: "red",
+              message: `Error saving Instagram post (${saveType})${reason}`,
+            });
+          }),
         ),
       ),
     );
-  }
-
-  private showSaveFailure(
-    error: unknown,
-    { saveType }: { saveType: InstagramSaveType },
-    saveRequest: { id: string; url: string },
-  ): void {
-    const message = error instanceof Error ? error.message : String(error);
-    this.notificationEvents?.emitDetached({
-      type: "showSaveNotification",
-      notificationType: "instagram",
-      status: "error",
-      saveRequest,
-    });
-    this.notificationEvents?.emitDetached({
-      type: "showError",
-      errorCategory: "red",
-      message: `Error saving Instagram post (${saveType}): ${message}`,
-    });
   }
 }
