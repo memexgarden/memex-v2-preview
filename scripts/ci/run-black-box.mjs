@@ -7,6 +7,7 @@
 // STRIPE_SECRET_KEY (test mode) and OPENROUTER_API_KEY. Without them the group
 // still runs, and the scenarios that need a key fail. The reports and the use
 // of the computer go to testing/e2e/.artifacts/groups/<group>/.
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   mkdirSync,
@@ -42,12 +43,26 @@ function takeKeys() {
   return { stripe, openrouter };
 }
 
+/** The secret that the Stripe tool signs forwarded events with. */
+function stripeWebhookSecret(stripe) {
+  // Only the backend tests use the tool. Others sign their own calls.
+  if (!stripe || group !== "backend") {
+    return `whsec_${randomBytes(24).toString("hex")}`;
+  }
+  const secret = execFileSync("stripe", ["listen", "--print-secret"], {
+    encoding: "utf8",
+    env: { ...process.env, STRIPE_API_KEY: stripe },
+  }).trim();
+  // Hides it in the log of the run.
+  if (process.env.GITHUB_ACTIONS) console.log(`::add-mask::${secret}`);
+  return secret;
+}
+
 function providerKeys({ stripe, openrouter }) {
   return [
     `E2E_ADMIN_EMAIL=${ADMIN}`,
     `MEMEX_ADMIN_EMAILS=${ADMIN}`,
-    // The tests sign their own webhook calls with it.
-    `STRIPE_WEBHOOK_SECRET=whsec_${randomBytes(24).toString("hex")}`,
+    `STRIPE_WEBHOOK_SECRET=${stripeWebhookSecret(stripe)}`,
     ...(stripe ? [`STRIPE_SECRET_KEY=${stripe}`] : []),
     ...(openrouter
       ? [
@@ -137,8 +152,14 @@ function runGroup({ namespace, portOffset }) {
   );
 }
 
-/** Deletes each file that has a key, because the reports leave the runner. */
-function deleteFilesWithKeys(keys) {
+const TEXT_REPORT = /\.(json|xml|md|txt|log|html)$/;
+
+/**
+ * Takes the keys out of the text reports and deletes any other file with a
+ * key, because the reports leave the runner. A test types a key into the app,
+ * so the report of a passed group can have one.
+ */
+function removeKeysFromReports(keys) {
   const values = Object.values(keys).filter(Boolean);
   let deleted = 0;
   for (const entry of readdirSync(path.join(repoRoot, outDir), {
@@ -149,6 +170,12 @@ function deleteFilesWithKeys(keys) {
     const file = path.join(entry.parentPath, entry.name);
     const bytes = readFileSync(file);
     if (!values.some((value) => bytes.includes(value))) continue;
+    if (TEXT_REPORT.test(entry.name)) {
+      let text = bytes.toString("utf8");
+      for (const value of values) text = text.replaceAll(value, "[key]");
+      writeFileSync(file, text);
+      continue;
+    }
     rmSync(file);
     deleted += 1;
     console.error(`Deleted ${path.relative(repoRoot, file)}: it had a key.`);
@@ -174,7 +201,7 @@ try {
   await withStack(runGroup, { providerKeys: providerKeys(keys) });
   passed = true;
 } finally {
-  if (deleteFilesWithKeys(keys) > 0) {
+  if (removeKeysFromReports(keys) > 0) {
     passed = false;
     process.exitCode = 1;
   }
