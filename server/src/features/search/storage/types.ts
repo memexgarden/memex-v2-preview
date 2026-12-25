@@ -54,7 +54,10 @@ export interface SearchStorageInterface {
       { contentEntityIds: ContentEntityReference[]; tagIds: TagEntity["id"][] }
     >;
   }>;
-  /** The newest library item with this external ID and one of these types. */
+  /**
+   * The newest library item with this external ID and one of these types. Of
+   * two copies of a web page, the user's own copy comes first.
+   */
   findLibraryContentId(params: {
     userId: string;
     types: Tables<"content_entities">["type"][];

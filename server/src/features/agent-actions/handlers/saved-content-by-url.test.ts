@@ -1,10 +1,25 @@
+import { randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { expect, it, onTestFinished } from "vitest";
+import {
+  detectContentType,
+  getContentIdForUrl,
+} from "@app/common/features/core/utils/content/content-entity-utils";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
+import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
+import { failRequests } from "../../core/tests/failing-request";
 import { generateTestApiKey } from "../../core/tests/test-app-paths";
 import { startTestFunctionRuntime } from "../../core/tests/test-function-runtime";
+import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import {
+  addNasaProfile,
+  nasaProfiles,
+} from "../../twitter/testing/nasa-profiles";
+import { AgentActionsLogic } from "../logic/agent-actions-logic";
 
 it("finds only the saved profile of the URL's platform", async () => {
   const backend = await createTestBackend();
@@ -24,27 +39,6 @@ it("finds only the saved profile of the URL's platform", async () => {
   );
   onTestFinished(() => client.close());
 
-  const name = `t${Date.now().toString(36)}`;
-  const saveProfile = async (type: string, url: string, savedAt: string) => {
-    const { rows } = await backend.db.query<{ id: string }>(
-      `insert into public.content_entities (type, external_id, metadata)
-       values ($1, $2, $3) returning id`,
-      [type, name, { url, author_name: name, author_handle: name }],
-    );
-    const [{ id }] = rows;
-    onTestFinished(async () => {
-      await backend.db.query(
-        "delete from public.content_entities where id = $1",
-        [id],
-      );
-    });
-    await backend.db.query(
-      `insert into public.user_content_entities (user_id, content_id, created_at)
-       values ($1, $2, $3)`,
-      [user.id, id, savedAt],
-    );
-    return id;
-  };
   const find = async (url: string) => {
     const { structuredContent } = await client.callTool({
       name: "read",
@@ -52,23 +46,79 @@ it("finds only the saved profile of the URL's platform", async () => {
     });
     return structuredContent;
   };
-  const xUrl = `https://x.com/${name}`;
-  const instagramUrl = `https://www.instagram.com/${name}/`;
+  const { twitterProfile: x, instagramProfile: instagram } = nasaProfiles;
 
-  const instagram = await saveProfile(
-    "instagramProfile",
-    instagramUrl,
-    "2026-01-02",
-  );
-  expect(await find(xUrl)).toMatchObject({ found: false, sources: [] });
-
-  const x = await saveProfile("twitterProfile", xUrl, "2026-01-01");
-  expect(await find(xUrl)).toMatchObject({
-    found: true,
-    sources: [{ contentEntityId: x }],
+  await addNasaProfile({
+    backend,
+    user,
+    type: "instagramProfile",
+    savedAt: "2026-01-02",
   });
-  expect(await find(instagramUrl)).toMatchObject({
+  expect(await find(x.metadata.url)).toMatchObject({
+    found: false,
+    sources: [],
+  });
+
+  await addNasaProfile({
+    backend,
+    user,
+    type: "twitterProfile",
+    savedAt: "2026-01-01",
+  });
+  expect(await find(x.metadata.url)).toMatchObject({
     found: true,
-    sources: [{ contentEntityId: instagram }],
+    sources: [{ contentEntityId: x.id }],
+  });
+  expect(await find(instagram.metadata.url)).toMatchObject({
+    found: true,
+    sources: [{ contentEntityId: instagram.id }],
   });
 }, 60_000);
+
+it.each([
+  "https://simple.wikipedia.org/wiki/Crumpet",
+  "https://arxiv.org/pdf/2406.00693v2.pdf",
+])(
+  "fails when the library cannot be read for %s",
+  async (url) => {
+    const backend = await createTestBackend();
+    onTestFinished(() => backend.close());
+    pointBackendCodeAtNamespace(backend);
+    const user = await backend.createUser();
+    const deps = {
+      ...setupDatabaseDeps({
+        services: createTestBackendServices(),
+        fetch: failRequests(({ url }) =>
+          url.includes("/user_content_entities"),
+        ),
+      }),
+      request: new Request(backend.stack.apiUrl, { method: "POST" }),
+      getApiUrl: () => backend.stack.apiUrl,
+      userId: user.id,
+    };
+    // The page is known, so only the read of the library decides.
+    const externalId = getContentIdForUrl(url);
+    const id = randomUUID();
+    await backend.db.query(
+      `insert into public.content_entities (id, type, external_id, user_id)
+     values ($1, $2, $3, $4)`,
+      [id, detectContentType(url), externalId, user.id],
+    );
+    onTestFinished(async () => {
+      await backend.db.query(
+        "delete from public.content_entities where id = $1",
+        [id],
+      );
+    });
+
+    await expect(
+      runBoundaryEffect(
+        new AgentActionsLogic(deps).execute({
+          actionId: "library.get_saved_content_by_url",
+          input: { url },
+        }),
+      ),
+    ).rejects.toMatchObject({ message: "The database is down" });
+  },
+  60_000,
+);

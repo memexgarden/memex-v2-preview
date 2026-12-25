@@ -401,6 +401,7 @@ export type FunctionHandlerDeps = {
   namedEntityFilterOptionsWorkflow: RequestLogicWorkflows["namedEntityFilterOptionsWorkflow"];
   offscreenOAuthWorkflow: RequestLogicWorkflows["offscreenOAuthWorkflow"];
   publicImageWorkflow: RequestLogicWorkflows["publicImageWorkflow"];
+  savedContentByUrlWorkflow: RequestLogicWorkflows["savedContentByUrlWorkflow"];
   sharedInviteClaimWorkflow: RequestLogicWorkflows["sharedInviteClaimWorkflow"];
   sharingWorkflow: RequestLogicWorkflows["sharingWorkflow"];
   fixtureBundleId?: string | null;

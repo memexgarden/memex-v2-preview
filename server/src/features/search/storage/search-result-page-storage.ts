@@ -118,7 +118,11 @@ export const getRankedPageEntities = Effect.fnUntraced(function* (
 
 export function findLibraryContentId(
   db: BackendDatabaseClient,
-  params: {
+  {
+    userId,
+    types,
+    externalId,
+  }: {
     userId: string;
     types: Tables<"content_entities">["type"][];
     externalId: string;
@@ -127,12 +131,20 @@ export function findLibraryContentId(
   return readPostgrestEffect((signal) =>
     db
       .from("user_content_entities")
-      .select("content_id, content_entities!inner(id)")
-      .eq("user_id", params.userId)
-      .eq("content_entities.external_id", params.externalId)
-      .in("content_entities.type", params.types)
+      .select("content_entities!inner(id, type, user_id)")
+      .eq("user_id", userId)
+      .eq("content_entities.external_id", externalId)
+      .in("content_entities.type", types)
       .order("created_at", { ascending: false })
-      .limit(1)
+      .limit(20)
       .abortSignal(signal),
-  ).pipe(Effect.map((rows) => rows[0]?.content_id));
+  ).pipe(
+    Effect.map((rows) => {
+      const items = rows.map((row) => row.content_entities);
+      const item =
+        items.find(({ user_id }) => user_id === userId) ??
+        items.find(({ type, user_id }) => type !== "web" || !user_id);
+      return item?.id;
+    }),
+  );
 }
