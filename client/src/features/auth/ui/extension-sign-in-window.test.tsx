@@ -8,6 +8,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  inject,
   it,
   vi,
 } from "vitest";
@@ -27,8 +28,8 @@ import {
 import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
 import { testPublishableKey } from "../../../../../testing/e2e/pglite/project";
 import {
-  startTestServer,
-  type TestServer,
+  takeTestServer,
+  type TestServerAccess,
 } from "../../../../../testing/e2e/pglite/test-server";
 import type { AuthBackgroundRemoteInterface } from "../logic/types";
 import { authUser, createAuthBackground } from "../utils/test-auth-background";
@@ -42,11 +43,11 @@ const BLOCKED =
   "The browser blocked the sign-in window. Allow popups for Memex, then try again.";
 const cleanups: (() => void)[] = [];
 
-let testServer: TestServer;
+let testServer: TestServerAccess;
 beforeAll(async () => {
-  testServer = await startTestServer();
+  testServer = await takeTestServer(inject("testServerPool"));
 }, 60_000);
-afterAll(() => testServer?.stop());
+afterAll(() => testServer?.giveBack());
 
 async function signUp() {
   const db = createClient<CommonDatabase>(
