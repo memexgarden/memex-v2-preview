@@ -8,6 +8,7 @@ import {
 } from "@app/common/features/core/utils/content/shared-link-url";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useLogic } from "@/features/core/logic/use-logic";
+import { MessagePanel } from "@/features/core/ui/components/message-panel";
 import type { ViewerPageProps } from "./page";
 import { ReadRouteLogic } from "./read-route-logic";
 
@@ -62,7 +63,15 @@ export const ReadRouteContent: FC<{
     },
     inputs: readRouteInputs,
   });
-  const { resolution } = readRouteState;
+  const { resolution, hasFailed } = readRouteState;
+  if (hasFailed) {
+    return (
+      <MessagePanel
+        title="Could not open this link"
+        primaryAction={{ label: "Try again", onClick: readRouteLogic.retry }}
+      />
+    );
+  }
   if (!resolution) {
     return loadingFallback;
   }

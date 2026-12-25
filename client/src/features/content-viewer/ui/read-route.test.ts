@@ -22,7 +22,7 @@ async function setupReader(
   waitForImporter: () => Promise<void> = async () => undefined,
 ) {
   const app = await setupSharedReadApp();
-  const { page } = await seedOwnNote(app);
+  const { note, page } = await seedOwnNote(app);
   const findEntry = async (userId: string, contentId = page) => {
     const { rows } = await app.sql.query<{ id: string }>(
       "select id from public.user_content_entities where user_id = $1 and content_id = $2",
@@ -31,6 +31,23 @@ async function setupReader(
     return rows[0].id;
   };
   const entryId = await findEntry(app.firstUser.id);
+  const findNoteEntry = () => findEntry(app.firstUser.id, note);
+  /** Saves a chat about the page and returns its library entry. */
+  const seedChat = async () => {
+    const { rows } = await app.sql.query<{ id: string }>(
+      "insert into public.content_entities(user_id,type,metadata) values ($1,'chatThread','{}') returning id",
+      [app.firstUser.id],
+    );
+    await app.sql.query(
+      "insert into public.user_content_entities(user_id,content_id) values ($1,$2)",
+      [app.firstUser.id, rows[0].id],
+    );
+    await app.sql.query(
+      "insert into public.content_entities_relationships(source_id,target_id) values ($1,$2)",
+      [rows[0].id, page],
+    );
+    return findEntry(app.firstUser.id, rows[0].id);
+  };
   const shared = holdCloudCalls(app.cloud, "get-shared-resource");
   const opened: string[] = [];
   const saves = watchCloudCalls(app).holdEach("save-content-entity");
@@ -90,6 +107,8 @@ async function setupReader(
     ...app,
     page,
     entryId,
+    findNoteEntry,
+    seedChat,
     findSavedEntry,
     publishPage,
     shared,
@@ -155,6 +174,83 @@ it("finishes a started shared read, because it records a visit, and starts no la
   expect(visit.input).toEqual({ token: "token-1" });
   expect(contents.calls).toEqual([]);
   expect(logic.state.resolution).toMatchObject({ contentId: page });
+}, 30_000);
+
+it.each([
+  { link: "chat", failing: "get_content_entities", mode: "ask" },
+  { link: "note", failing: "content_entities_relationships", mode: "notes" },
+])(
+  "reports a failed read of a $link link and opens its page after a retry",
+  async ({ link, failing, mode }) => {
+    const app = await setupReader();
+    const { page, open, holdNext, capturedErrors } = app;
+    const targetContentId = await (link === "chat"
+      ? app.seedChat()
+      : app.findNoteEntry());
+    const read = holdNext(failing);
+    const { logic } = await open({ targetContentId });
+    await read.reached;
+    read.fail(new Error("offline"));
+    await expect.poll(() => capturedErrors).toHaveLength(1);
+    await settle();
+    expect(capturedErrors).toHaveLength(1);
+    expect(logic.state).toEqual({ resolution: null, hasFailed: true });
+
+    logic.retry();
+    await expect.poll(() => logic.state.resolution).not.toBeNull();
+    expect(logic.state).toMatchObject({
+      hasFailed: false,
+      resolution: { kind: "reader", contentId: page, mode },
+    });
+    expect(capturedErrors).toHaveLength(1);
+  },
+  30_000,
+);
+
+/** Answers the shared resource of a link to content of another account. */
+async function openSharedLink(app: Awaited<ReturnType<typeof setupReader>>) {
+  const contentId = crypto.randomUUID();
+  const contents = holdCloudCalls(app.cloud, "get-content-entities");
+  const { logic } = await app.open({
+    targetContentId: contentId,
+    targetSharedResourceId: "shared-1",
+  });
+  (await app.shared.next()).reply.resolve({
+    resourceType: "library_entry",
+    contentType: "annotation",
+    contentId,
+    sharedResourceId: "shared-1",
+  });
+  return { logic, contentId, contents };
+}
+
+it("reports a failed read of a public note", async () => {
+  const app = await setupReader();
+  const { logic, contentId, contents } = await openSharedLink(app);
+  (await contents.next()).reply.resolve([]);
+  const publicNote = await contents.next(1);
+  expect(publicNote.input).toMatchObject({ publicNoteId: contentId });
+  publicNote.reply.reject(new Error("offline"));
+  await expect.poll(() => app.capturedErrors).toHaveLength(1);
+  expect(logic.state).toEqual({ resolution: null, hasFailed: true });
+}, 30_000);
+
+it("stops the read of the content behind a note when the route closes", async () => {
+  const app = await setupReader();
+  const { logic, contentId, contents } = await openSharedLink(app);
+  const references = holdCloudCalls(
+    app.cloud,
+    "get-referenced-content-for-content-id",
+  );
+  (await contents.next()).reply.resolve([
+    { id: contentId, type: "annotation", content: { type: "doc" } },
+  ]);
+  const read = await references.next();
+  expect(read.signal?.aborted).toBe(false);
+  await logic.cleanup();
+  await expect.poll(() => read.signal?.aborted).toBe(true);
+  await settle();
+  expect(app.capturedErrors).toEqual([]);
 }, 30_000);
 
 it("does not show the page of one account to the next account", async () => {

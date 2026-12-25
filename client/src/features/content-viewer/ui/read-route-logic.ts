@@ -51,7 +51,7 @@ interface ReadRouteDeps {
  */
 export class ReadRouteLogic extends Logic<
   ReadRouteDeps,
-  { resolution: ReadRouteResolution | null },
+  { resolution: ReadRouteResolution | null; hasFailed: boolean },
   never,
   { imports: KeyedSavesPlugin }
 > {
@@ -68,6 +68,7 @@ export class ReadRouteLogic extends Logic<
       deps,
       plugins: { imports: () => new KeyedSavesPlugin() },
       initialState: {
+        hasFailed: false,
         resolution:
           inputs.targetKind === "externalUrl"
             ? {
@@ -134,6 +135,8 @@ export class ReadRouteLogic extends Logic<
     this.openOwnLibraryEntry({ contentId, signal });
   };
 
+  retry = (): void => this.resolveTarget();
+
   private resolveTarget(): void {
     const signal = this.targetRequest.start();
     this.targetSignal = signal;
@@ -170,17 +173,11 @@ export class ReadRouteLogic extends Logic<
             if (signal.aborted) return;
             this.applyResolution(resolution);
           }),
-          Effect.tapCause(() =>
+          Effect.tapCause((cause) =>
             Effect.sync(() => {
               if (signal.aborted) return;
-              // The reader loads the content itself and shows why it cannot open it.
-              this.applyResolution({
-                kind: "reader",
-                contentId: target.contentId,
-                mode: target.mode,
-                inviteToken: target.inviteToken,
-                sharedResourceId: target.sharedResourceId,
-              });
+              this.setState({ hasFailed: true });
+              this.captureFailure(Cause.squash(cause), "Resolve reader link");
             }),
           ),
         ),
@@ -188,7 +185,7 @@ export class ReadRouteLogic extends Logic<
   }
 
   private applyResolution(resolution: ReadRouteResolution | null): void {
-    this.setState({ resolution });
+    this.setState({ resolution, hasFailed: false });
     this.lookUpLibraryEntry();
   }
 

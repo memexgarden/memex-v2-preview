@@ -46,7 +46,10 @@ function resolveReaderRouteContentId(params: {
       kind: "content";
     }
   >;
-}): Effect.Effect<{ contentId: string; sharedResourceId?: string }, unknown> {
+}): Effect.Effect<
+  { contentId: string; sharedResourceId?: string } | null,
+  unknown
+> {
   return Effect.gen(function* () {
     const routeId = params.target.contentId;
     if (!params.target.inviteToken && !params.target.sharedResourceId) {
@@ -77,23 +80,15 @@ function resolveReaderRouteContentId(params: {
             ? { sharedResourceId: params.target.sharedResourceId }
             : { libraryEntryId: routeId },
       ),
-    );
+    ).pipe(Effect.orElseSucceed(() => null));
     if (
-      resource.resourceType !== "library_entry" ||
-      resource.contentType === "chatThread"
+      resource?.resourceType !== "library_entry" ||
+      resource.contentType === "chatThread" ||
+      (routeId !== resource.libraryEntryId &&
+        routeId !== resource.ownerLibraryEntryId &&
+        routeId !== resource.contentId)
     ) {
-      return yield* Effect.fail(
-        new Error("Reader route does not reference shared content"),
-      );
-    }
-    if (
-      routeId !== resource.libraryEntryId &&
-      routeId !== resource.ownerLibraryEntryId &&
-      routeId !== resource.contentId
-    ) {
-      return yield* Effect.fail(
-        new Error("Reader route does not match the shared library entry"),
-      );
+      return null;
     }
     return {
       contentId: resource.contentId,
@@ -101,7 +96,10 @@ function resolveReaderRouteContentId(params: {
     };
   });
 }
-/** An interruption starts no further read. */
+/**
+ * An interruption starts no further read. A failed read fails the route,
+ * because without its answer a chat or an annotation looks like a plain page.
+ */
 export function resolveReadRouteTarget(params: {
   pageInteractions: OptionsContextType["bgModules"]["pageInteractions"];
   search: OptionsContextType["bgModules"]["search"];
@@ -126,6 +124,16 @@ export function resolveReadRouteTarget(params: {
       search: params.search,
       target: params.target,
     });
+    if (!resolvedRoute) {
+      // The reader loads the content itself and shows why it cannot open it.
+      return {
+        kind: "reader",
+        contentId: params.target.contentId,
+        mode: params.target.mode,
+        inviteToken: params.target.inviteToken,
+        sharedResourceId: params.target.sharedResourceId,
+      };
+    }
     const contentId = resolvedRoute.contentId;
     let [entity] = yield* cacheRead((signal) =>
       params.pageInteractions.getContentEntities(
@@ -136,7 +144,7 @@ export function resolveReadRouteTarget(params: {
         },
         { signal },
       ),
-    ).pipe(Effect.orElseSucceed(() => []));
+    );
     let publicNoteId: string | undefined;
     let sharedResourceId = resolvedRoute.sharedResourceId;
     if (!entity && !params.target.inviteToken) {
@@ -148,7 +156,7 @@ export function resolveReadRouteTarget(params: {
           },
           { signal },
         ),
-      ).pipe(Effect.orElseSucceed(() => []));
+      );
       if (publicNote) {
         entity = publicNote;
         publicNoteId = contentId;
@@ -222,14 +230,17 @@ export function resolveReadRouteTarget(params: {
         sharedResourceId,
       };
     }
-    const { contentEntities: referenceEntities } = yield* cacheRead(() =>
-      params.pageInteractions.getReferencedContentForContentId({
-        contentId: entity.id,
-        publicNoteId,
-        publicToken: params.target.inviteToken,
-        sharedResourceId,
-      }),
-    ).pipe(Effect.orElseSucceed(() => ({ contentEntities: [] })));
+    const { contentEntities: referenceEntities } = yield* cacheRead((signal) =>
+      params.pageInteractions.getReferencedContentForContentId(
+        {
+          contentId: entity.id,
+          publicNoteId,
+          publicToken: params.target.inviteToken,
+          sharedResourceId,
+        },
+        { signal },
+      ),
+    );
     const selector = referenceEntities.find(
       (candidate) => candidate.type === "selector",
     );
