@@ -209,7 +209,7 @@ it.each([
     await eventually(() =>
       expect(page.getReports()).toEqual([
         expect.stringMatching(
-          /^save-(instagram|tweet)-via-interaction: .*could not reach Memex/,
+          /^save-(instagram|tweet)-via-interaction: Could not reach Memex\./,
         ),
       ]),
     );
