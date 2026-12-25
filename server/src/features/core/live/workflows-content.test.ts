@@ -247,11 +247,9 @@ describe("workflows that save through the request", () => {
 
 describe("X workflows", () => {
   test("reads a profile with the X keys of the requesting user", async () => {
-    const fetchProfile = vi.fn(async () => ({
-      id: "42",
-      username: "memexgarden",
-      name: "Memex",
-    }));
+    const fetchProfile = vi.fn(() =>
+      Effect.succeed({ id: "42", username: "memexgarden", name: "Memex" }),
+    );
     const backend = createFakeBackend({
       services: {
         twitter: { fetchPublicXUserProfileByUsername: fetchProfile },
@@ -270,11 +268,15 @@ describe("X workflows", () => {
     });
     const { getTwitterProfileData } = backend.workflows.socialSaveWorkflow;
 
-    await getTwitterProfileData(
-      "memexgarden",
-      backend.request({ userId: "user-with-keys" }),
+    await runBoundaryEffect(
+      getTwitterProfileData(
+        "memexgarden",
+        backend.request({ userId: "user-with-keys" }),
+      ),
     );
-    await getTwitterProfileData("memexgarden", backend.request());
+    await runBoundaryEffect(
+      getTwitterProfileData("memexgarden", backend.request()),
+    );
 
     expect(fetchProfile.mock.calls).toEqual([
       ["memexgarden", { bearerToken: "own-token" }],

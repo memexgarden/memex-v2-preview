@@ -95,7 +95,7 @@ export function createXOwnKeysRequests(): XOwnKeysRequests {
 }
 
 export function createTwitterService(
-  provider: SocialContentProviderService,
+  acquire: AcquireSocialContentEffect,
 ): TwitterServiceInterface {
   const twitterRequestTimeoutMs = getPositiveIntegerEnvValue(
     "TWITTER_REQUEST_TIMEOUT_MS",
@@ -104,7 +104,7 @@ export function createTwitterService(
     const { TwitterService } =
       await import("../../twitter/services/twitter-service.js");
     return wrapTwitterService({
-      provider,
+      acquire,
       direct: new TwitterService({
         rapidApiKey: getEnv("RAPIDAPI_KEY"),
         requestTimeoutMs: twitterRequestTimeoutMs,
@@ -113,21 +113,34 @@ export function createTwitterService(
     });
   });
   return {
-    fetchBroadcast: async (broadcastId) =>
-      (await getTwitter()).fetchBroadcast(broadcastId),
-    fetchTweet: async (tweetId, params) =>
-      (await getTwitter()).fetchTweet(tweetId, params),
-    fetchUserProfileByUsername: async (username, params) =>
-      (await getTwitter()).fetchUserProfileByUsername(username, params),
-    resolveTcoUrl: async (url) => (await getTwitter()).resolveTcoUrl(url),
-    fetchPublicXUserProfileByUsername: async (username, params) =>
-      (await getTwitter()).fetchPublicXUserProfileByUsername(username, params),
-    fetchPublicXUserProfileByUserId: async (userId, params) =>
-      (await getTwitter()).fetchPublicXUserProfileByUserId(userId, params),
-    fetchAuthenticatedUserProfile: async (params) =>
-      (await getTwitter()).fetchAuthenticatedUserProfile(params),
-    fetchRemoteImageAsset: async (sourceUrl) =>
-      (await getTwitter()).fetchRemoteImageAsset(sourceUrl),
+    fetchBroadcast: (broadcastId) =>
+      Effect.flatMap(attempt(getTwitter), (twitter) =>
+        twitter.fetchBroadcast(broadcastId),
+      ),
+    fetchTweet: (tweetId, params) =>
+      Effect.flatMap(attempt(getTwitter), (twitter) =>
+        twitter.fetchTweet(tweetId, params),
+      ),
+    resolveTcoUrl: (url) =>
+      Effect.flatMap(attempt(getTwitter), (twitter) =>
+        twitter.resolveTcoUrl(url),
+      ),
+    fetchPublicXUserProfileByUsername: (username, params) =>
+      Effect.flatMap(attempt(getTwitter), (twitter) =>
+        twitter.fetchPublicXUserProfileByUsername(username, params),
+      ),
+    fetchPublicXUserProfileByUserId: (userId, params) =>
+      Effect.flatMap(attempt(getTwitter), (twitter) =>
+        twitter.fetchPublicXUserProfileByUserId(userId, params),
+      ),
+    fetchAuthenticatedUserProfile: (params) =>
+      Effect.flatMap(attempt(getTwitter), (twitter) =>
+        twitter.fetchAuthenticatedUserProfile(params),
+      ),
+    fetchRemoteImageAsset: (sourceUrl) =>
+      Effect.flatMap(attempt(getTwitter), (twitter) =>
+        twitter.fetchRemoteImageAsset(sourceUrl),
+      ),
   };
 }
 

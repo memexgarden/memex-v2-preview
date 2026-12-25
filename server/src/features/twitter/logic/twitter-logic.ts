@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   AvatarMediaEntry,
@@ -18,12 +19,15 @@ import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { normalizeTwitterHandle } from "@app/common/features/social-media/utils/normalize-twitter-handle";
 import type { BackendLogicProps } from "../../core/handlers/types";
 import type { ContentEntityPersistence } from "../../page-interactions/types";
+import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
 import { getErrorMessage } from "../../core/utils/error-message";
 import { normalizeOfficialXApiTweetPayload } from "../utils/normalize-official-x-api-payload";
 import type {
   ManageXDeveloperCredentialsInput,
   ManageXDeveloperCredentialsOutput,
   TweetSaveData,
+  TwitterAuthenticatedUserProfile,
+  TwitterRemoteImageAsset,
 } from "../types";
 import { getTwitterMediaAssetPath } from "../utils/image-assets";
 import {
@@ -76,6 +80,93 @@ function buildPrefetchedTwitterProfile(
   };
 }
 
+function toTweetSaveData(
+  twitterPayload: unknown,
+  tweetId: string,
+): TweetSaveData {
+  const parsed = parseTweetPayload(twitterPayload, tweetId);
+  const quotedTweetExternalId = extractQuotedTweetExternalId(twitterPayload);
+  const now = Date.now();
+
+  return {
+    entity: {
+      id: generateUUID(),
+      title: parsed.title,
+      text: parsed.text,
+      author_id: parsed.author_id,
+      author_name: parsed.author_name,
+      author_handle: parsed.author_handle,
+      author_profile_image_url: parsed.author_profile_image_url,
+      author_verified: parsed.author_verified,
+      author_verified_type: parsed.author_verified_type,
+      quote_tweet: parsed.quote_tweet,
+      published_at: parsed.published_at,
+      save_type: parsed.save_type,
+      media: parsed.media,
+      links: parsed.links,
+      type: "twitter",
+      external_id: tweetId,
+      created_at: now,
+      updated_at: now,
+    },
+    quotedTweetExternalId,
+  };
+}
+
+function toTwitterProfileEntity(
+  profile: TwitterAuthenticatedUserProfile,
+  username: string,
+): TwitterProfileContentEntity {
+  const externalId =
+    normalizeTwitterHandle(profile.username) ??
+    normalizeTwitterHandle(username);
+
+  if (!externalId) {
+    throw new Error("Twitter profile payload produced an invalid external id");
+  }
+  if (!profile.name) {
+    throw new Error("Twitter profile payload missing author name");
+  }
+  if (!profile.id) {
+    throw new Error("Twitter profile payload missing author id");
+  }
+
+  const media: TwitterProfileMediaEntry[] = [];
+  if (profile.profileImageUrl) {
+    media.push({
+      type: "avatar",
+      original_url: profile.profileImageUrl,
+    });
+  }
+  if (profile.profileBannerUrl) {
+    media.push({
+      type: "banner",
+      original_url: profile.profileBannerUrl,
+    });
+  }
+
+  const now = Date.now();
+
+  return {
+    id: generateUUID(),
+    type: "twitterProfile",
+    external_id: externalId,
+    author_name: profile.name,
+    author_handle: profile.username ?? externalId,
+    author_id: profile.id,
+    description: (profile.bioLinks ?? []).reduce(
+      (description, link) =>
+        description.split(link.short_url).join(link.expanded_url),
+      profile.description ?? "",
+    ),
+    ...(profile.bioLinks?.length ? { bio_links: profile.bioLinks } : {}),
+    url: `https://x.com/${externalId}`,
+    media,
+    created_at: now,
+    updated_at: now,
+  };
+}
+
 export class TwitterLogic extends Logic<
   TwitterLogicProps,
   Record<string, never>
@@ -84,24 +175,27 @@ export class TwitterLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async fetchTweet(
+  fetchTweet(
     tweetId: string,
     userId: string | null,
-  ): Promise<TweetContentEntity> {
-    try {
-      const { entity: tweetEntity } = await this.getTweetSaveData({
-        tweetId,
-        userId,
-      });
-      await this.deps.pageInteractions.saveContentEntity({
-        data: tweetEntity,
-        userId: userId!,
-      });
-      return tweetEntity;
-    } catch (error) {
-      this.deps.services.logger.error("Error fetching tweet", { error });
-      throw new Error("Failed to fetch tweet data");
-    }
+  ): Effect.Effect<TweetContentEntity, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { entity } = yield* this.getTweetSaveData({ tweetId, userId });
+      yield* attemptWrite(() =>
+        this.deps.pageInteractions.saveContentEntity({
+          data: entity,
+          userId: userId!,
+        }),
+      );
+      return entity;
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.suspend(() => {
+          this.deps.services.logger.error("Error fetching tweet", { error });
+          return Effect.fail(new Error("Failed to fetch tweet data"));
+        }),
+      ),
+    );
   }
 
   async getXDeveloperCredentials(
@@ -185,25 +279,42 @@ export class TwitterLogic extends Logic<
     };
   }
 
-  private async fetchTweetPayload(
-    tweetId: string,
+  /** The keys of the user, or else the provider that the caller asks for. */
+  private resolveRequestAccess(
     userId: string | null,
     provider?: SaveContentProvider,
-  ): Promise<unknown> {
-    const access = await resolveUserXApiAccess({
-      twitterCredentials: this.deps.storage.twitterCredentials,
-      xOwnKeys: this.deps.services.xOwnKeys,
-      userId,
-    });
-    return this.deps.services.twitter.fetchTweet(
-      tweetId,
-      access.source === "own_keys"
-        ? { bearerToken: access.keys.bearerToken }
-        : { provider },
+  ): Effect.Effect<
+    { bearerToken: string } | { provider?: SaveContentProvider },
+    unknown
+  > {
+    return attempt(() =>
+      resolveUserXApiAccess({
+        twitterCredentials: this.deps.storage.twitterCredentials,
+        xOwnKeys: this.deps.services.xOwnKeys,
+        userId,
+      }),
+    ).pipe(
+      Effect.map((access) =>
+        access.source === "own_keys"
+          ? { bearerToken: access.keys.bearerToken }
+          : { provider },
+      ),
     );
   }
 
-  async getTweetSaveData({
+  private fetchTweetPayload(
+    tweetId: string,
+    userId: string | null,
+    provider?: SaveContentProvider,
+  ): Effect.Effect<unknown, unknown> {
+    return this.resolveRequestAccess(userId, provider).pipe(
+      Effect.flatMap((access) =>
+        this.deps.services.twitter.fetchTweet(tweetId, access),
+      ),
+    );
+  }
+
+  getTweetSaveData({
     tweetId,
     userId,
     provider,
@@ -213,40 +324,20 @@ export class TwitterLogic extends Logic<
     userId: string | null;
     provider?: SaveContentProvider;
     prefetchedXPost?: PrefetchedXPost;
-  }): Promise<TweetSaveData> {
-    const twitterPayload = prefetchedXPost
-      ? normalizeOfficialXApiTweetPayload(prefetchedXPost, tweetId)
-      : await this.fetchTweetPayload(tweetId, userId, provider);
-    const parsed = parseTweetPayload(twitterPayload, tweetId);
-    const quotedTweetExternalId = extractQuotedTweetExternalId(twitterPayload);
-    const now = Date.now();
-
-    return {
-      entity: {
-        id: generateUUID(),
-        title: parsed.title,
-        text: parsed.text,
-        author_id: parsed.author_id,
-        author_name: parsed.author_name,
-        author_handle: parsed.author_handle,
-        author_profile_image_url: parsed.author_profile_image_url,
-        author_verified: parsed.author_verified,
-        author_verified_type: parsed.author_verified_type,
-        quote_tweet: parsed.quote_tweet,
-        published_at: parsed.published_at,
-        save_type: parsed.save_type,
-        media: parsed.media,
-        links: parsed.links,
-        type: "twitter",
-        external_id: tweetId,
-        created_at: now,
-        updated_at: now,
-      },
-      quotedTweetExternalId,
-    };
+  }): Effect.Effect<TweetSaveData, unknown> {
+    const payload = prefetchedXPost
+      ? attemptSync(() =>
+          normalizeOfficialXApiTweetPayload(prefetchedXPost, tweetId),
+        )
+      : this.fetchTweetPayload(tweetId, userId, provider);
+    return payload.pipe(
+      Effect.flatMap((twitterPayload) =>
+        attemptSync(() => toTweetSaveData(twitterPayload, tweetId)),
+      ),
+    );
   }
 
-  async getTwitterProfileData({
+  getTwitterProfileData({
     username,
     userId,
     provider,
@@ -256,73 +347,24 @@ export class TwitterLogic extends Logic<
     userId: string | null;
     provider?: SaveContentProvider;
     prefetchedXProfile?: PrefetchedXProfile;
-  }): Promise<TwitterProfileContentEntity> {
+  }): Effect.Effect<TwitterProfileContentEntity, unknown> {
     if (prefetchedXProfile) {
-      return buildPrefetchedTwitterProfile(prefetchedXProfile);
-    }
-
-    const access = await resolveUserXApiAccess({
-      twitterCredentials: this.deps.storage.twitterCredentials,
-      xOwnKeys: this.deps.services.xOwnKeys,
-      userId,
-    });
-    const profile =
-      await this.deps.services.twitter.fetchPublicXUserProfileByUsername(
-        username,
-        access.source === "own_keys"
-          ? { bearerToken: access.keys.bearerToken }
-          : { provider },
-      );
-    const externalId =
-      normalizeTwitterHandle(profile.username) ??
-      normalizeTwitterHandle(username);
-
-    if (!externalId) {
-      throw new Error(
-        "Twitter profile payload produced an invalid external id",
+      return attemptSync(() =>
+        buildPrefetchedTwitterProfile(prefetchedXProfile),
       );
     }
-    if (!profile.name) {
-      throw new Error("Twitter profile payload missing author name");
-    }
-    if (!profile.id) {
-      throw new Error("Twitter profile payload missing author id");
-    }
 
-    const media: TwitterProfileMediaEntry[] = [];
-    if (profile.profileImageUrl) {
-      media.push({
-        type: "avatar",
-        original_url: profile.profileImageUrl,
-      });
-    }
-    if (profile.profileBannerUrl) {
-      media.push({
-        type: "banner",
-        original_url: profile.profileBannerUrl,
-      });
-    }
-
-    const now = Date.now();
-
-    return {
-      id: generateUUID(),
-      type: "twitterProfile",
-      external_id: externalId,
-      author_name: profile.name,
-      author_handle: profile.username ?? externalId,
-      author_id: profile.id,
-      description: (profile.bioLinks ?? []).reduce(
-        (description, link) =>
-          description.split(link.short_url).join(link.expanded_url),
-        profile.description ?? "",
+    return this.resolveRequestAccess(userId, provider).pipe(
+      Effect.flatMap((access) =>
+        this.deps.services.twitter.fetchPublicXUserProfileByUsername(
+          username,
+          access,
+        ),
       ),
-      ...(profile.bioLinks?.length ? { bio_links: profile.bioLinks } : {}),
-      url: `https://x.com/${externalId}`,
-      media,
-      created_at: now,
-      updated_at: now,
-    };
+      Effect.flatMap((profile) =>
+        attemptSync(() => toTwitterProfileEntity(profile, username)),
+      ),
+    );
   }
 
   async hasTwitterImageAsset(params: { assetId: string }): Promise<boolean> {
@@ -331,45 +373,55 @@ export class TwitterLogic extends Logic<
     );
   }
 
-  async uploadTwitterImageAsset(params: {
+  uploadTwitterImageAsset({
+    media,
+  }: {
     media: ImageMediaEntry;
-  }): Promise<{ bytes: Uint8Array; contentType: string }> {
-    if (!params.media.asset_id?.trim()) {
-      throw new Error("Twitter image media asset_id is required");
+  }): Effect.Effect<TwitterRemoteImageAsset, unknown> {
+    if (!media.asset_id?.trim()) {
+      return Effect.fail(new Error("Twitter image media asset_id is required"));
     }
-    if (!params.media.original_url?.trim()) {
-      throw new Error("Twitter image media original_url is required");
+    if (!media.original_url?.trim()) {
+      return Effect.fail(
+        new Error("Twitter image media original_url is required"),
+      );
     }
-
-    const asset = await this.deps.services.twitter.fetchRemoteImageAsset(
-      params.media.original_url,
+    return this.copyImage(
+      media.original_url,
+      getTwitterMediaAssetPath(media.asset_id),
     );
-    await this.deps.storage.twitter.uploadImageAsset({
-      objectPath: `images/${getTwitterMediaAssetPath(params.media.asset_id)}`,
-      bytes: asset.bytes,
-      contentType: asset.contentType,
-    });
-
-    return asset;
   }
 
-  async uploadTwitterProfileImageAsset(params: {
+  uploadTwitterProfileImageAsset({
+    media,
+    assetPath,
+  }: {
     media: AvatarMediaEntry | BannerMediaEntry;
     assetPath: string;
-  }): Promise<{ bytes: Uint8Array; contentType: string }> {
-    if (!params.media.original_url?.trim()) {
-      throw new Error("Twitter profile media original_url is required");
+  }): Effect.Effect<TwitterRemoteImageAsset, unknown> {
+    if (!media.original_url?.trim()) {
+      return Effect.fail(
+        new Error("Twitter profile media original_url is required"),
+      );
     }
+    return this.copyImage(media.original_url, assetPath);
+  }
 
-    const asset = await this.deps.services.twitter.fetchRemoteImageAsset(
-      params.media.original_url,
+  /** A stop ends the image request. A write that started still finishes. */
+  private copyImage(
+    sourceUrl: string,
+    assetPath: string,
+  ): Effect.Effect<TwitterRemoteImageAsset, unknown> {
+    return this.deps.services.twitter.fetchRemoteImageAsset(sourceUrl).pipe(
+      Effect.tap(({ bytes, contentType }) =>
+        attemptWrite(() =>
+          this.deps.storage.twitter.uploadImageAsset({
+            objectPath: `images/${assetPath}`,
+            bytes,
+            contentType,
+          }),
+        ),
+      ),
     );
-    await this.deps.storage.twitter.uploadImageAsset({
-      objectPath: `images/${params.assetPath}`,
-      bytes: asset.bytes,
-      contentType: asset.contentType,
-    });
-
-    return asset;
   }
 }

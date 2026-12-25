@@ -113,17 +113,15 @@ function fetchPublicXProfile(
       access.source === "own_keys"
         ? { bearerToken: access.keys.bearerToken }
         : undefined;
-    const profile = yield* attempt(() =>
-      twitterHandle
-        ? deps.services.twitter.fetchPublicXUserProfileByUsername(
-            twitterHandle,
-            bearer,
-          )
-        : deps.services.twitter.fetchPublicXUserProfileByUserId(
-            twitterUserId ?? "",
-            bearer,
-          ),
-    );
+    const profile = yield* twitterHandle
+      ? deps.services.twitter.fetchPublicXUserProfileByUsername(
+          twitterHandle,
+          bearer,
+        )
+      : deps.services.twitter.fetchPublicXUserProfileByUserId(
+          twitterUserId ?? "",
+          bearer,
+        );
     return yield* attemptSync(() => toLinkedXIdentityProfile(profile));
   }).pipe(
     Effect.catch((error) => {
@@ -168,7 +166,7 @@ function resolveTcoUrlsInXBio(
   return Effect.forEach(
     urls,
     (url) =>
-      attempt(() => deps.services.twitter.resolveTcoUrl(url)).pipe(
+      deps.services.twitter.resolveTcoUrl(url).pipe(
         Effect.catch((error) => {
           deps.services.logger.error("Failed to resolve X bio t.co URL", {
             error,
@@ -212,11 +210,10 @@ function resolveXProfile(
     const inputTwitterUserId = normalizeText(input.twitterUserId);
 
     if (providerToken) {
-      const authenticatedProfile = yield* attempt(() =>
-        deps.services.twitter.fetchAuthenticatedUserProfile({
+      const authenticatedProfile =
+        yield* deps.services.twitter.fetchAuthenticatedUserProfile({
           accessToken: providerToken,
-        }),
-      );
+        });
       const profile = yield* attemptSync(() =>
         toLinkedXIdentityProfile(authenticatedProfile),
       );

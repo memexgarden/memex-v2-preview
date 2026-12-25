@@ -44,14 +44,20 @@ export type FetchSocialContentDependencies = {
     unknown
   >;
   providers: {
-    getTweetSaveData: (params: { tweetId: string; userId: string }) => Promise<{
-      entity: Entity & { author_handle?: string | null };
-      quotedTweetExternalId?: string | null;
-    }>;
+    getTweetSaveData: (params: {
+      tweetId: string;
+      userId: string;
+    }) => Effect.Effect<
+      {
+        entity: Entity & { author_handle?: string | null };
+        quotedTweetExternalId?: string | null;
+      },
+      unknown
+    >;
     getTwitterProfileData: (params: {
       username: string;
       userId: string;
-    }) => Promise<Entity>;
+    }) => Effect.Effect<Entity, unknown>;
     getYoutubeMetadata: (params: {
       userId: string;
       youtubeId: string;
