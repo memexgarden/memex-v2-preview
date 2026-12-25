@@ -223,9 +223,9 @@ export function indexContentEffect(
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
     yield* failWhenStopped;
-    // The import of a PDF includes no AI request for a summary.
+    // The import indexes a PDF without a user, and a summary needs one.
     const defaultSummary =
-      effectiveType === "pdf"
+      effectiveType === "pdf" && !processingUserId
         ? undefined
         : yield* attempt((stop) =>
             deps.contentSummaryWorkflow.enrichDefaultContentSummary({
