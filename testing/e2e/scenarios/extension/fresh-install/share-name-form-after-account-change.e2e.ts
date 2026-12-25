@@ -11,6 +11,7 @@ import { ExtensionPairingPageObject } from "../../../page-objects/extension-pair
 import { ExtensionServersPageObject } from "../../../page-objects/extension-servers-page-object.ts";
 import { ExtensionSidebarPageObject } from "../../../page-objects/extension-sidebar-page-object.ts";
 import { ExtensionSignInPageObject } from "../../../page-objects/extension-sign-in-page-object.ts";
+import { FilterSidebarPageObject } from "../../../page-objects/filter-sidebar-page-object.ts";
 import { SecondTabPageObject } from "../../../page-objects/second-tab-page-object.ts";
 import { ShareDisplayNameGatePageObject } from "../../../page-objects/share-display-name-gate-page-object.ts";
 import { ViewShareDialogPageObject } from "../../../page-objects/view-share-dialog-page-object.ts";
@@ -44,6 +45,7 @@ test("the sidebar closes the name form of a shared view after another account si
   await browser.keyboard.press("Alt+n");
   const inPage = extension.inPage(browser);
   await new ExtensionSidebarPageObject(inPage).myLibrary.tap();
+  await new FilterSidebarPageObject(app, inPage).openFilters();
   const sharing = new ViewShareDialogPageObject(app, inPage);
   const form = new ShareDisplayNameGatePageObject(app, inPage);
   await sharing.openShareDialog(VIEW_TITLE);
