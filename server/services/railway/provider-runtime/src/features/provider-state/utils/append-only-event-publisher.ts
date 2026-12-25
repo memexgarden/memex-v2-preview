@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Effect } from "effect";
+import { Effect, type Scope } from "effect";
 import type { AiExecution, AiExecutionEvent } from "../../core/types";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type {
@@ -25,6 +25,8 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
     string,
     PendingMessageDelta
   >();
+  /** How many parts of a run can still publish its events. */
+  private readonly publishingParts = new Map<string, number>();
   private readonly persistenceTails = new Map<string, Promise<number>>();
   private readonly lastSequences = new Map<string, number>();
   private readonly persistenceFailures = new Set<string>();
@@ -42,6 +44,8 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
       AiRuntimeStorageInterface,
       "appendEvent" | "createApproval" | "createArtifact" | "listEvents"
     >,
+    /** Its end stops the waits for the last save of finished runs. */
+    private readonly scope: Scope.Scope,
   ) {}
 
   async append(params: EventAppendInput): Promise<AiExecutionEvent> {
@@ -107,6 +111,48 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
       }
     }
     return sequence;
+  }
+
+  duringRun<A, E>(
+    executionId: string,
+    work: Effect.Effect<A, E>,
+  ): Effect.Effect<A, E> {
+    const countPart = (change: 1 | -1) =>
+      Effect.sync(() => {
+        const parts = (this.publishingParts.get(executionId) ?? 0) + change;
+        if (parts > 0) this.publishingParts.set(executionId, parts);
+        else this.publishingParts.delete(executionId);
+      });
+    return Effect.acquireUseRelease(
+      countPart(1),
+      () => work,
+      () =>
+        Effect.andThen(
+          countPart(-1),
+          // A run does not wait for its last save here.
+          Effect.forkIn(this.forgetWhenSaved(executionId), this.scope),
+        ),
+    );
+  }
+
+  /**
+   * Removes what is only for the next event of a run. The unsaved events stay,
+   * because a reader that connects later gets them from here.
+   */
+  private forgetWhenSaved(executionId: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      let lastSave: Promise<number> | undefined;
+      do {
+        lastSave = this.persistenceTails.get(executionId);
+        // `trackPersistence` reports a failed save.
+        yield* Effect.ignore(Effect.tryPromise(async () => lastSave));
+        if (this.publishingParts.has(executionId)) return;
+      } while (this.persistenceTails.get(executionId) !== lastSave);
+      this.persistenceTails.delete(executionId);
+      this.lastSequences.delete(executionId);
+      this.persistenceFailures.delete(executionId);
+      this.audioDeltaPersistenceTimings.delete(executionId);
+    });
   }
 
   private dispatchPendingMessageDelta(executionId: string): void {
