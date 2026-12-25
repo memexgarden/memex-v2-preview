@@ -20,6 +20,7 @@ import type {
   InstanceBackupsResponse,
 } from "../services/types";
 import { waitForRestartEffect } from "./wait-for-restart";
+import { submitInstanceWrite } from "./submit-instance-write";
 
 interface FeatureSettingsGlobalState {
   /** By the instance's public origin. A missing origin is not loaded yet. */
@@ -335,13 +336,15 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
         const resets = this.resets;
-        const credentials = yield* this.credentialsEffect(publicOrigin);
         // Rule W: a user's key save finishes after unmount.
-        const account =
-          yield* this.deps.services.adminUpdate.saveMemexServicesApiKey({
-            ...credentials,
-            apiKey,
-          });
+        const account = yield* submitInstanceWrite({
+          signIn: this.credentialsEffect(publicOrigin),
+          write: (credentials) =>
+            this.deps.services.adminUpdate.saveMemexServicesApiKey({
+              ...credentials,
+              apiKey,
+            }),
+        });
         if (resets !== this.resets) return;
         this.storeByOrigin("memexAccountByOrigin", publicOrigin, account);
         this.memexAccountLoad.writeMerged();
@@ -362,13 +365,13 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
       });
       this.memexAccountLoad.writeMerged();
       return Effect.uninterruptible(
-        Effect.gen({ self: this }, function* () {
-          const credentials = yield* this.credentialsEffect(publicOrigin);
-          // Rule W: a user's disconnect finishes after unmount.
-          yield* this.deps.services.adminUpdate.disconnectMemexServices(
-            credentials,
-          );
+        // Rule W: a user's disconnect finishes after unmount.
+        submitInstanceWrite({
+          signIn: this.credentialsEffect(publicOrigin),
+          write: (credentials) =>
+            this.deps.services.adminUpdate.disconnectMemexServices(credentials),
         }).pipe(
+          Effect.asVoid,
           Effect.tapError(() =>
             Effect.sync(() => {
               if (previous && resets === this.resets) {
@@ -393,11 +396,14 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
         const resets = this.resets;
-        const credentials = yield* this.credentialsEffect(publicOrigin);
         // Rule W: a user's setting save finishes after unmount.
-        const settings = yield* this.deps.services.adminUpdate.saveFeature({
-          ...credentials,
-          payload,
+        const settings = yield* submitInstanceWrite({
+          signIn: this.credentialsEffect(publicOrigin),
+          write: (credentials) =>
+            this.deps.services.adminUpdate.saveFeature({
+              ...credentials,
+              payload,
+            }),
         });
         if (resets !== this.resets) return;
         this.storeByOrigin("featuresByOrigin", publicOrigin, settings);
@@ -414,11 +420,14 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
         const resets = this.resets;
-        const credentials = yield* this.credentialsEffect(publicOrigin);
         // Rule W: a user's backup location save finishes after unmount.
-        const settings = yield* this.deps.services.adminUpdate.saveBackups({
-          ...credentials,
-          payload,
+        const settings = yield* submitInstanceWrite({
+          signIn: this.credentialsEffect(publicOrigin),
+          write: (credentials) =>
+            this.deps.services.adminUpdate.saveBackups({
+              ...credentials,
+              payload,
+            }),
         });
         if (resets === this.resets) {
           const existing = this.state.backupsByOrigin[publicOrigin];
@@ -445,14 +454,15 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
   }): Effect.Effect<boolean, unknown> {
     return Effect.gen({ self: this }, function* () {
       const resets = this.resets;
-      const credentials = yield* Effect.uninterruptible(
-        Effect.gen({ self: this }, function* () {
-          const nextCredentials = yield* this.credentialsEffect(publicOrigin);
-          // Rule W: a chosen restart finishes after unmount.
-          yield* this.deps.services.adminUpdate.restart(nextCredentials);
-          return nextCredentials;
-        }),
-      );
+      // Rule W: a chosen restart finishes after unmount.
+      const credentials = yield* submitInstanceWrite({
+        signIn: this.credentialsEffect(publicOrigin),
+        write: (nextCredentials) =>
+          Effect.as(
+            this.deps.services.adminUpdate.restart(nextCredentials),
+            nextCredentials,
+          ),
+      });
       const settings = yield* waitForRestartEffect({
         service: this.deps.services.adminUpdate,
         credentials,

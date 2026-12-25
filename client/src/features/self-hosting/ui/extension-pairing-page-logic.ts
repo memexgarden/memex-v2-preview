@@ -12,6 +12,7 @@ import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { submittedWrite } from "@/features/core/utils/submitted-write";
 import type { ExtensionPairingServiceInterface } from "../types";
+import { submitInstanceWrite } from "./submit-instance-write";
 
 const RESPONSE_TIMEOUT_MS = 10_000;
 
@@ -63,16 +64,19 @@ export class ExtensionPairingPageLogic extends Logic<
             new Error("This pairing link is invalid or expired"),
           );
         }
-        const session = yield* Effect.tryPromise({
-          try: () => deps.auth.refreshIdToken(),
-          catch: (error) => error,
-        });
-        const { code } = yield* deps.extensionPairing.createCode({
-          publicOrigin: runtime.publicOrigin,
-          extensionId: runtime.extensionId,
-          instanceId,
-          nonce,
-          session,
+        const { code } = yield* submitInstanceWrite({
+          signIn: Effect.tryPromise({
+            try: () => deps.auth.refreshIdToken(),
+            catch: (error) => error,
+          }),
+          write: (session) =>
+            deps.extensionPairing.createCode({
+              publicOrigin: runtime.publicOrigin,
+              extensionId: runtime.extensionId,
+              instanceId,
+              nonce,
+              session,
+            }),
         });
         const response = yield* sendPairingRequestToExtension({
           type: MEMEX_EXTENSION_PAIRING_MESSAGE,

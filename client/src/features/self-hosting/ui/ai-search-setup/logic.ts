@@ -19,6 +19,7 @@ import type { AiSearchSetupProps, FeatureSettingsReader } from "../../types";
 import { MemexGardenFramePlugin } from "../memex-account/memex-garden-frame-plugin";
 import { waitForRestartEffect } from "../wait-for-restart";
 import type { AiSearchPayment, AiSearchSetupState } from "./types";
+import { submitInstanceWrite } from "../submit-instance-write";
 
 export type { AiSearchPayment, AiSearchSetupState };
 
@@ -286,13 +287,14 @@ export class AiSearchSetupLogic extends Logic<
       const signal = this.signal;
       this.setState({ saving: true, error: null, apiKeyError: null });
       yield* Effect.uninterruptible(
-        Effect.gen({ self: this }, function* () {
-          const credentials = yield* this.credentialsEffect();
-          // Rule W: a user's OpenRouter key save finishes after unmount.
-          yield* this.deps.adminUpdate.saveFeature({
-            ...credentials,
-            payload: { setting: "openRouter", apiKey },
-          });
+        // Rule W: a user's OpenRouter key save finishes after unmount.
+        submitInstanceWrite({
+          signIn: this.credentialsEffect(),
+          write: (credentials) =>
+            this.deps.adminUpdate.saveFeature({
+              ...credentials,
+              payload: { setting: "openRouter", apiKey },
+            }),
         }).pipe(
           Effect.tapError((error) =>
             Effect.sync(() => {
@@ -383,20 +385,20 @@ export class AiSearchSetupLogic extends Logic<
           ? { step: "restarting", error: null, backfill }
           : { saving: true, error: null },
       );
-      const credentials = yield* Effect.uninterruptible(
-        Effect.gen({ self: this }, function* () {
-          const nextCredentials = yield* this.credentialsEffect();
-          if (backfill) {
-            // Rule W: a chosen backfill is queued even when the page closes.
-            yield* this.deps.adminUpdate.queueSearchBackfill(nextCredentials);
-          }
-          if (needsRestart) {
-            // Rule W: saved settings work only after the restart, also when the page closes.
-            yield* this.deps.adminUpdate.restart(nextCredentials);
-          }
-          return nextCredentials;
-        }),
-      );
+      // Rule W: a chosen backfill is queued, and saved settings get the restart
+      // that they need, also when the page closes.
+      const credentials = yield* submitInstanceWrite({
+        signIn: this.credentialsEffect(),
+        write: (nextCredentials) =>
+          Effect.all([
+            backfill
+              ? this.deps.adminUpdate.queueSearchBackfill(nextCredentials)
+              : Effect.void,
+            needsRestart
+              ? this.deps.adminUpdate.restart(nextCredentials)
+              : Effect.void,
+          ]).pipe(Effect.as(nextCredentials)),
+      });
       if (!needsRestart) {
         if (!signal.aborted) this.showReady(backfill);
         return;

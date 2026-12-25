@@ -9,6 +9,7 @@ import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/ty
 import type { MemexReleaseRecord } from "@app/common/features/self-hosting/utils/releases";
 import { AdminUpdateRequestError } from "../../utils/admin-update-error";
 import type { AdminUpdateServiceInterface } from "../../services/types";
+import { submitInstanceWrite } from "../submit-instance-write";
 export interface SelfHostingUpdateOverlayLogicDependencies {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
   runtime?: MemexWebRuntimeConfig;
@@ -189,18 +190,23 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
             new Error("Self-hosted runtime configuration is missing"),
           );
         }
-        const accessToken = yield* this.accessTokenEffect();
-        yield* this.deps.adminUpdate.saveChoice({
-          publicOrigin,
-          accessToken,
-          choice: {
-            autoUpdates,
-            dismissedVersion: null,
-          },
-        });
-        yield* this.deps.adminUpdate.requestUpdate({
-          publicOrigin,
-          accessToken,
+        yield* submitInstanceWrite({
+          signIn: this.accessTokenEffect(),
+          write: (accessToken) =>
+            Effect.andThen(
+              this.deps.adminUpdate.saveChoice({
+                publicOrigin,
+                accessToken,
+                choice: {
+                  autoUpdates,
+                  dismissedVersion: null,
+                },
+              }),
+              this.deps.adminUpdate.requestUpdate({
+                publicOrigin,
+                accessToken,
+              }),
+            ),
         });
         this.hidePrompt(publicOrigin);
       }),
@@ -238,14 +244,17 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
             new Error("Self-hosted runtime configuration is missing"),
           );
         }
-        const accessToken = yield* this.accessTokenEffect();
-        yield* this.deps.adminUpdate.saveChoice({
-          publicOrigin,
-          accessToken,
-          choice: {
-            autoUpdates,
-            dismissedVersion,
-          },
+        yield* submitInstanceWrite({
+          signIn: this.accessTokenEffect(),
+          write: (accessToken) =>
+            this.deps.adminUpdate.saveChoice({
+              publicOrigin,
+              accessToken,
+              choice: {
+                autoUpdates,
+                dismissedVersion,
+              },
+            }),
         });
         this.hidePrompt(publicOrigin);
       }),

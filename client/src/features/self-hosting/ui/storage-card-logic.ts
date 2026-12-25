@@ -10,6 +10,7 @@ import type {
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AdminUpdateServiceInterface } from "../services/types";
+import { submitInstanceWrite } from "./submit-instance-write";
 
 type Inputs = {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
@@ -180,14 +181,17 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
     // Rule W: the admin saved these storage settings, so the save must finish after the card closes.
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
-        const session = yield* Effect.tryPromise({
-          try: () => auth.refreshIdToken(),
-          catch: (error) => error,
-        });
-        const saved = yield* this.deps.adminUpdate.saveStorage({
-          publicOrigin,
-          accessToken: session.accessToken,
-          payload: update,
+        const saved = yield* submitInstanceWrite({
+          signIn: Effect.tryPromise({
+            try: () => auth.refreshIdToken(),
+            catch: (error) => error,
+          }),
+          write: ({ accessToken }) =>
+            this.deps.adminUpdate.saveStorage({
+              publicOrigin,
+              accessToken,
+              payload: update,
+            }),
         });
         if (
           this.signal.aborted ||

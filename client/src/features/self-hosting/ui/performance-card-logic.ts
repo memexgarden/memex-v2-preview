@@ -24,6 +24,7 @@ import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirma
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { AdminUpdateServiceInterface } from "../services/types";
+import { submitInstanceWrite } from "./submit-instance-write";
 
 const PENDING_POLL_INTERVAL_MS = 3_000;
 const PENDING_POLL_TIMEOUT_MS = 10_000;
@@ -457,14 +458,17 @@ export class PerformanceCardLogic extends Logic<
     // Rule W: the user applied these settings, so the save finishes after the view closes.
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
-        const session = yield* Effect.tryPromise({
-          try: () => this.currentInputs.auth.refreshIdToken(),
-          catch: (error) => error,
-        });
-        const response = yield* this.deps.adminUpdate.savePerformance({
-          publicOrigin,
-          accessToken: session.accessToken,
-          payload,
+        const response = yield* submitInstanceWrite({
+          signIn: Effect.tryPromise({
+            try: () => this.currentInputs.auth.refreshIdToken(),
+            catch: (error) => error,
+          }),
+          write: ({ accessToken }) =>
+            this.deps.adminUpdate.savePerformance({
+              publicOrigin,
+              accessToken,
+              payload,
+            }),
         });
         if (this.signal.aborted) return;
         yield* Effect.try({
