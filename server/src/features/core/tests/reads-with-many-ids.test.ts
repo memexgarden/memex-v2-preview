@@ -19,7 +19,8 @@ const COUNT = 850;
 
 async function setup() {
   const backend = await createTestBackend();
-  onTestFinished(() => backend.close());
+  // The account goes with all its rows, which can take longer than 10 seconds.
+  onTestFinished(() => backend.close(), 60_000);
   pointBackendCodeAtNamespace(backend);
   const user = await backend.createUser();
   const { storage } = setupDatabaseDeps({
