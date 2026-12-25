@@ -163,11 +163,11 @@ export function createFallbackTestOpenRouterService(
 }
 
 export class TestSocialService implements SocialServiceInterface {
-  async fetchRemoteImageAsset() {
-    return {
+  fetchRemoteImageAsset() {
+    return Effect.succeed({
       bytes: ONE_PIXEL_PNG_BYTES,
       contentType: "image/png",
-    };
+    });
   }
 }
 

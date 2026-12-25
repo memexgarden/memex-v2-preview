@@ -34,12 +34,10 @@ function hasStoredAsset(
   deps: FunctionHandlerDeps,
   assetPath: string,
 ): Effect.Effect<boolean, unknown> {
-  return attempt(async () =>
-    deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
-      deps,
-      assetPath,
-    }),
-  );
+  return deps.socialProfileAssetsWorkflow.hasStoredImageAssetPath({
+    deps,
+    assetPath,
+  });
 }
 
 /**
@@ -57,10 +55,8 @@ function storeRumbleChannelAvatar(params: {
   const assetPath = getRumbleChannelAvatarAssetPath(channelContentId);
   return Effect.gen(function* () {
     if (yield* hasStoredAsset(deps, assetPath)) return false;
-    yield* attemptWrite(async () =>
-      deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
-        { deps, sourceUrls: [avatarUrl], assetPath },
-      ),
+    yield* deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
+      { deps, sourceUrls: [avatarUrl], assetPath },
     );
     return true;
   }).pipe(

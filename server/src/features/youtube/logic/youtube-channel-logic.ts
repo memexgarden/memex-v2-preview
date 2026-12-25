@@ -9,7 +9,7 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt } from "../../core/utils/attempt";
 
 export type EnrichYoutubeChannelContentInput = {
   entity_id?: string;
@@ -22,12 +22,12 @@ type YoutubeChannelLogicDeps = YoutubeChannelAppDeps & {
   hasStoredImageAssetPath: (params: {
     deps: YoutubeChannelAppDeps;
     assetPath: string;
-  }) => Promise<boolean>;
+  }) => Effect.Effect<boolean, unknown>;
   uploadRemoteProfileImageAssetFromSources: (params: {
     deps: YoutubeChannelAppDeps;
     sourceUrls: Array<string | undefined>;
     assetPath: string;
-  }) => Promise<unknown>;
+  }) => Effect.Effect<unknown, unknown>;
 };
 
 type YoutubeChannelMediaEntry = AvatarMediaEntry | BannerMediaEntry;
@@ -181,19 +181,18 @@ function persistYoutubeChannelMedia(params: {
             entry.type === "avatar"
               ? getYoutubeChannelAvatarAssetPath(contentEntityId)
               : getYoutubeChannelBannerAssetPath(contentEntityId);
-          const alreadyUploaded = yield* attempt(() =>
-            deps.hasStoredImageAssetPath({ deps, assetPath }),
-          );
+          const alreadyUploaded = yield* deps.hasStoredImageAssetPath({
+            deps,
+            assetPath,
+          });
           if (alreadyUploaded || !trimToUndefined(entry.original_url)) {
             return false;
           }
-          yield* attemptWrite(() =>
-            deps.uploadRemoteProfileImageAssetFromSources({
-              deps,
-              sourceUrls: [entry.original_url],
-              assetPath,
-            }),
-          );
+          yield* deps.uploadRemoteProfileImageAssetFromSources({
+            deps,
+            sourceUrls: [entry.original_url],
+            assetPath,
+          });
           return true;
           // One image that fails does not stop the other.
         }).pipe(Effect.result),

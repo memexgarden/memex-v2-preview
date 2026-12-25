@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SocialRemoteImageAsset,
@@ -23,7 +24,7 @@ export class SocialLogic extends Logic<SocialLogicDeps, Record<string, never>> {
   hasStoredImageAssetPath(params: {
     assetPath: string;
     contentType?: string;
-  }): Promise<boolean> {
+  }): Effect.Effect<boolean, unknown> {
     return this.deps.storage.hasImageAsset(params);
   }
 
@@ -31,7 +32,7 @@ export class SocialLogic extends Logic<SocialLogicDeps, Record<string, never>> {
     sourceUrl: string;
     assetPath: string;
     processing?: SocialImageAssetProcessing;
-  }): Promise<SocialRemoteImageAsset> {
+  }): Effect.Effect<SocialRemoteImageAsset, unknown> {
     return uploadRemoteImageAsset(this.deps, params);
   }
 
@@ -39,7 +40,7 @@ export class SocialLogic extends Logic<SocialLogicDeps, Record<string, never>> {
     sourceUrls: Array<string | undefined>;
     assetPath: string;
     processing?: SocialImageAssetProcessing;
-  }): Promise<SocialRemoteImageAsset & { sourceUrl: string }> {
+  }): Effect.Effect<SocialRemoteImageAsset & { sourceUrl: string }, unknown> {
     return uploadRemoteImageAssetFromSources(this.deps, params);
   }
 }
