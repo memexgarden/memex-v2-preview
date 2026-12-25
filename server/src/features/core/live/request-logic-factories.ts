@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../utils/attempt";
 import type { FunctionHandlerDeps } from "../handlers/types";
 import { runBoundaryEffect } from "../utils/boundary-effect";
 
@@ -67,11 +69,16 @@ export function createAutoTaggingRequestLogic(): FunctionHandlerDeps["autoTaggin
         billingStorage: storage,
       });
     },
-    createBackfillQueueLogic: async (deps) => {
-      const { AutoTaggingBackfillQueueLogic } =
-        await import("~/features/auto-tagging/logic/auto-tagging-backfill-queue-logic");
-      return new AutoTaggingBackfillQueueLogic(deps);
-    },
+    createBackfillQueueLogic: (deps) =>
+      attempt(
+        () =>
+          import("~/features/auto-tagging/logic/auto-tagging-backfill-queue-logic"),
+      ).pipe(
+        Effect.map(
+          ({ AutoTaggingBackfillQueueLogic }) =>
+            new AutoTaggingBackfillQueueLogic(deps),
+        ),
+      ),
   };
 }
 

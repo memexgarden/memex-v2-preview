@@ -98,9 +98,8 @@ export function enqueueAutoTaggingBackfill(
     }
 
     const estimate = yield* estimateSelection(selection, userId, deps);
-    const queue = yield* readEffect(() =>
-      deps.autoTaggingWorkflow.createBackfillQueueLogic(deps),
-    );
+    const queue =
+      yield* deps.autoTaggingWorkflow.createBackfillQueueLogic(deps);
     const batchId = getBatchId();
     const { queuedCount, updatedCount } = yield* queue.queueRows({
       userId,
@@ -157,9 +156,8 @@ export function enqueueAutoTaggingBackfillForContentEntities(params: {
       return result;
     }
 
-    const queue = yield* readEffect(() =>
-      deps.autoTaggingWorkflow.createBackfillQueueLogic(deps),
-    );
+    const queue =
+      yield* deps.autoTaggingWorkflow.createBackfillQueueLogic(deps);
     const rules = yield* storage.getActiveRules(userId);
     result.ruleCount = rules.length;
     for (const rule of rules) {

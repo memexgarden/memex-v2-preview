@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type {
   AgentActionsLogicInterface,
   AgentRuntimeActionsLogicInterface,
@@ -48,7 +49,7 @@ export type RequestLogicWorkflows = {
   autoTaggingWorkflow: RequestLogicWorkflow<AutoTaggingLogicInterface> & {
     createBackfillQueueLogic: (
       deps: FunctionHandlerDeps,
-    ) => Promise<AutoTaggingBackfillQueueLogicInterface>;
+    ) => Effect.Effect<AutoTaggingBackfillQueueLogicInterface, unknown>;
   };
   contentEnrichmentRequestWorkflow: RequestLogicWorkflow<ContentEnrichmentLogicInterface>;
   contentProcessingRecoveryWorkflow: RequestLogicWorkflow<ContentProcessingRecoveryLogicInterface>;

@@ -3,7 +3,10 @@ import { expect, it, onTestFinished } from "vitest";
 import type { AutoTaggingBackfillTarget } from "@app/common/features/auto-tagging/types";
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import { createPageInteractionsStorage } from "../../core/live/create-page-interactions-storage";
-import { createAutoTaggingRulesRequestLogic } from "../../core/live/request-logic-factories";
+import {
+  createAutoTaggingRequestLogic,
+  createAutoTaggingRulesRequestLogic,
+} from "../../core/live/request-logic-factories";
 import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { createTestBackend } from "../../core/tests/api";
 import { createCaller } from "../../core/tests/leaving-caller";
@@ -88,6 +91,7 @@ async function createLibrary() {
               return 0;
             },
           },
+          autoTaggingWorkflow: createAutoTaggingRequestLogic(),
           autoTaggingRulesWorkflow: createAutoTaggingRulesRequestLogic(),
         };
       },
