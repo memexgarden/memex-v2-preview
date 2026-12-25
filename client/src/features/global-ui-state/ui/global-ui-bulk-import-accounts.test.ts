@@ -61,20 +61,27 @@ it.each([{ reply: "before B signs in" }, { reply: "while B is signed in" }])(
   30_000,
 );
 
-it("does not import links for an account that signed in in another tab", async () => {
-  const app = await setupBulkImportApp();
-  await app.signIn(app.firstUser);
-  // The page has not heard of this sign-in.
-  await app.switchTo(app.second);
-  app.save.resolve();
+it.each([
+  { name: "one link", links: urls.slice(0, 1) },
+  { name: "several links", links: urls },
+])(
+  "does not import $name for an account that signed in in another tab",
+  async ({ links }) => {
+    const app = await setupBulkImportApp();
+    await app.signIn(app.firstUser);
+    // The page has not heard of this sign-in.
+    await app.switchTo(app.second);
+    app.save.resolve();
 
-  await expect(
-    app.globalLogic.importDashboardUrls({ urls }),
-  ).rejects.toMatchObject({ errorCode: "ACCOUNT_CHANGED" });
+    await expect(
+      app.globalLogic.importDashboardUrls({ urls: links }),
+    ).rejects.toMatchObject({ errorCode: "ACCOUNT_CHANGED" });
 
-  expect(app.saves).toEqual([]);
-  expect(app.rows()).toEqual([]);
-}, 30_000);
+    expect(app.saves).toEqual([]);
+    expect(app.rows()).toEqual([]);
+  },
+  30_000,
+);
 
 it("drops the hidden rows of an import that another tab has finished", async () => {
   const app = await setupBulkImportApp();
