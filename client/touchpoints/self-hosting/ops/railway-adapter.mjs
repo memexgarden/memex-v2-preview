@@ -105,6 +105,9 @@ function deploymentTargets(services) {
   return targets;
 }
 
+/** Railway answered, and the same request would get the same answer. */
+class RailwayRefusal extends Error {}
+
 function createRailwayClient() {
   const token = requiredEnvironment("MEMEX_RAILWAY_PROJECT_TOKEN");
   const apiUrl = process.env.MEMEX_RAILWAY_API_URL?.trim() || defaultApiUrl;
@@ -120,13 +123,15 @@ function createRailwayClient() {
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) {
-      throw new Error(
+      const isRefusal =
+        response.status < 500 && ![408, 429].includes(response.status);
+      throw new (isRefusal ? RailwayRefusal : Error)(
         `Railway API returned ${response.status} ${response.statusText}`,
       );
     }
     const result = await response.json();
     if (result.errors?.length) {
-      throw new Error(
+      throw new RailwayRefusal(
         `Railway API rejected the operation: ${result.errors
           .map((error) => error.message)
           .join("; ")}`,
@@ -136,6 +141,27 @@ function createRailwayClient() {
   };
 
   return { request };
+}
+
+/**
+ * Repeats a read that got no answer, because a half-finished update is worse
+ * than a late one. Never use it for a mutation: Railway can have accepted it.
+ */
+async function repeatRead(read, params) {
+  const deadline = params.deadline ?? Date.now() + deploymentTimeoutMs();
+  for (let isFirst = true; ; isFirst = false) {
+    try {
+      return await read();
+    } catch (error) {
+      if (error instanceof RailwayRefusal || Date.now() >= deadline) {
+        throw error;
+      }
+      if (isFirst) {
+        params.log(`Railway did not answer, asking again: ${error.message}`);
+      }
+      await params.sleep(deploymentPollIntervalMs);
+    }
+  }
 }
 
 async function loadContext(client) {
@@ -193,9 +219,12 @@ async function loadContext(client) {
   return { projectId, environmentId, services };
 }
 
-async function loadServiceInstance(client, serviceId, environmentId) {
-  const data = await client.request(
-    `
+async function loadServiceInstance(params) {
+  const { serviceId, environmentId } = params;
+  const data = await repeatRead(
+    () =>
+      params.client.request(
+        `
             query MemexRailwayServiceInstance(
                 $serviceId: String!
                 $environmentId: String!
@@ -214,7 +243,9 @@ async function loadServiceInstance(client, serviceId, environmentId) {
                 }
             }
         `,
-    { serviceId, environmentId },
+        { serviceId, environmentId },
+      ),
+    params,
   );
   if (!data.serviceInstance) {
     throw new Error(`Railway service instance ${serviceId} was not found`);
@@ -222,9 +253,11 @@ async function loadServiceInstance(client, serviceId, environmentId) {
   return data.serviceInstance;
 }
 
-async function loadVariables(client, context, serviceId) {
-  const data = await client.request(
-    `
+async function loadVariables(params, context, serviceId) {
+  const data = await repeatRead(
+    () =>
+      params.client.request(
+        `
             query MemexRailwayVariables(
                 $projectId: String!
                 $environmentId: String!
@@ -237,11 +270,13 @@ async function loadVariables(client, context, serviceId) {
                 )
             }
         `,
-    {
-      projectId: context.projectId,
-      environmentId: context.environmentId,
-      serviceId,
-    },
+        {
+          projectId: context.projectId,
+          environmentId: context.environmentId,
+          serviceId,
+        },
+      ),
+    params,
   );
   return data.variables ?? {};
 }
@@ -289,11 +324,7 @@ async function deployService(client, environmentId, serviceId) {
 async function waitForNewDeployment(params) {
   const deadline = Date.now() + automaticDeploymentGraceMs;
   while (Date.now() < deadline) {
-    const instance = await loadServiceInstance(
-      params.client,
-      params.serviceId,
-      params.environmentId,
-    );
+    const instance = await loadServiceInstance(params);
     if (
       instance.latestDeployment?.id &&
       instance.latestDeployment.id !== params.previousDeploymentId
@@ -308,11 +339,7 @@ async function waitForNewDeployment(params) {
 async function waitForSuccessfulDeployment(params) {
   const deadline = Date.now() + deploymentTimeoutMs();
   while (Date.now() < deadline) {
-    const instance = await loadServiceInstance(
-      params.client,
-      params.serviceId,
-      params.environmentId,
-    );
+    const instance = await loadServiceInstance({ ...params, deadline });
     const deployment = instance.latestDeployment;
     if (deployment?.id === params.deploymentId) {
       if (
@@ -335,17 +362,17 @@ async function waitForSuccessfulDeployment(params) {
 }
 
 async function redeployService(params) {
-  const before = await loadServiceInstance(
-    params.client,
-    params.service.id,
-    params.context.environmentId,
-  );
-  let deploymentId = await waitForNewDeployment({
+  const service = {
     client: params.client,
     environmentId: params.context.environmentId,
     serviceId: params.service.id,
-    previousDeploymentId: before.latestDeployment?.id,
+    log: params.log,
     sleep: params.sleep,
+  };
+  const before = await loadServiceInstance(service);
+  let deploymentId = await waitForNewDeployment({
+    ...service,
+    previousDeploymentId: before.latestDeployment?.id,
   });
   if (!deploymentId) {
     params.log(`Deploying Railway service ${params.service.name}`);
@@ -356,12 +383,9 @@ async function redeployService(params) {
     );
   }
   await waitForSuccessfulDeployment({
-    client: params.client,
-    environmentId: params.context.environmentId,
-    serviceId: params.service.id,
+    ...service,
     serviceName: params.service.name,
     deploymentId,
-    sleep: params.sleep,
   });
 }
 
@@ -380,7 +404,11 @@ export async function applyRailwayRelease(params) {
   const server =
     targets.find((target) => target.name === "memex-core") ??
     targets.find((target) => target.name === "memex-server");
-  const currentVariables = await loadVariables(client, context, server.id);
+  const currentVariables = await loadVariables(
+    { ...params, client },
+    context,
+    server.id,
+  );
   const previousVersion = currentVariables.MEMEX_SERVER_VERSION?.trim() || null;
   await params.recordPreviousVersion?.(previousVersion);
 
@@ -543,7 +571,7 @@ export async function applyRailwayPerformance(params) {
     const desiredEntries = Object.entries(target.variables);
     if (desiredEntries.length > 0) {
       const currentVariables = await loadVariables(
-        client,
+        { ...params, client },
         context,
         target.service.id,
       );
