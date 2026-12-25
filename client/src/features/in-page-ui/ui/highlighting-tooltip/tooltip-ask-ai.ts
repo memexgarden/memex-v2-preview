@@ -7,6 +7,7 @@ import {
   maybeCompleteOnboardingWebAskAIFromTooltip,
 } from "./tooltip-requests";
 import { reportHighlightError } from "./tooltip-error-report";
+import { closeUsedSelection, copySelectedRange } from "./tooltip-visibility";
 
 type AskAIContext = Pick<
   HighlightingTooltipCore,
@@ -105,6 +106,7 @@ function openAIChatEffect(
     }
 
     const selection = ctx.getOwnerWindow().getSelection();
+    const usedRange = copySelectedRange(selection);
     const range =
       selection && selection.rangeCount > 0 && !selection.isCollapsed
         ? selection.getRangeAt(0)
@@ -140,9 +142,6 @@ function openAIChatEffect(
 
     maybeCompleteOnboardingWebAskAIFromTooltip(ctx, params.source);
 
-    if (selection) {
-      selection.removeAllRanges();
-    }
-    ctx.setState({ isOpen: false, clickedSelectorId: null });
+    closeUsedSelection(ctx, usedRange);
   });
 }
