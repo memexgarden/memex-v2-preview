@@ -15,6 +15,7 @@ import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-
 import youtubeVideoFixture from "@/features/testing/fixtures/content-types/youtube-video.json";
 import mzhVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-mzhIr7BfpI0.json";
 import steveJobsVideoFixture from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
+import { buildTestUser } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import {
   createRpcClient,
   createRpcServer,
@@ -292,6 +293,7 @@ async function createSearchLogicHarness(options?: {
 
   return {
     logic,
+    globalLogic,
     events: globalLogic.events,
     calls,
     searchCalls,
@@ -316,9 +318,10 @@ async function startDashboard(pages: SearchPage[]) {
 
 describe("SearchLogic results", () => {
   it("runs the first dashboard search and shows its results", async () => {
-    const { logic, searchCalls, errors, callsTo } = await startDashboard([
-      { results: fixtureResults, hasMore: true, nextOffset: 3 },
-    ]);
+    const { logic, globalLogic, searchCalls, errors, callsTo } =
+      await startDashboard([
+        { results: fixtureResults, hasMore: true, nextOffset: 3 },
+      ]);
 
     expect(searchCalls).toHaveLength(1);
     expect(searchCalls[0]).toMatchObject({ offset: 0, searchMode: "lexical" });
@@ -326,10 +329,13 @@ describe("SearchLogic results", () => {
     expect(logic.state.filteredResults.map((result) => result.id)).toEqual(ids);
     expect(logic.state.canLoadMore).toBe(true);
     expect(logic.getAllResults().map((result) => result.id)).toEqual(ids);
-    expect(
-      callsTo("pageInteractions", "listFailedUrlInboxEntries"),
-    ).toHaveLength(1);
     expect(callsTo("search", "loadSearchResultNotePresence")).toHaveLength(1);
+    // The list of failed saves waits for the user.
+    const listReads = () =>
+      callsTo("pageInteractions", "listFailedUrlInboxEntries");
+    expect(listReads()).toHaveLength(0);
+    globalLogic.acceptAuthenticatedUser(buildTestUser());
+    await expect.poll(listReads).toHaveLength(1);
     expect(errors).toEqual([]);
   });
 
