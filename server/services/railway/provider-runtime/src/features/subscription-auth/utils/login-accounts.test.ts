@@ -12,7 +12,7 @@ type Deps = Parameters<typeof connectChatgptLogin>[0] &
   Parameters<typeof connectSubscriptionLogin>[0] & {
     authAdmin: Parameters<typeof saveLoginContact>[0];
   };
-type Connection = Awaited<
+type Connection = Effect.Success<
   ReturnType<Deps["storage"]["listConnections"]>
 >[number];
 

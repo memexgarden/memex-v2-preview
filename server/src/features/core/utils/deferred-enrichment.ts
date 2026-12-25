@@ -16,6 +16,9 @@ export type DeferredEnrichContentResult = {
   backgroundResult?: Promise<EnrichContentOutput> | EnrichContentOutput;
 };
 
+/** A stop ends the open paid requests of an enricher. */
+export type EnrichmentStopOptions = { signal?: AbortSignal };
+
 export type EnrichContentResult =
   EnrichContentOutput | DeferredEnrichContentResult;
 
@@ -47,24 +50,26 @@ export async function runEnrichment(
   prepare: Effect.Effect<EnrichContentOutput | EnrichmentPlan, unknown>,
   {
     waitForEnrichment,
+    signal,
     createResult = createDeferredEnrichContentResult,
   }: {
     waitForEnrichment?: boolean;
+    signal?: AbortSignal;
     createResult?: typeof createDeferredEnrichContentResult;
   },
 ): Promise<EnrichContentResult> {
-  const plan = await runBoundaryEffect(prepare);
+  const plan = await runBoundaryEffect(prepare, { signal });
   if (!("required" in plan)) return plan;
   const { required, background } = plan;
   if (!waitForEnrichment) {
-    return runBoundaryEffect(Effect.flatMap(required, background));
+    return runBoundaryEffect(Effect.flatMap(required, background), { signal });
   }
 
-  const requiredResult = runBoundaryEffect(required);
+  const requiredResult = runBoundaryEffect(required, { signal });
   return createResult({
     requiredResult,
     backgroundResult: requiredResult.then(
-      (output) => runBoundaryEffect(background(output)),
+      (output) => runBoundaryEffect(background(output), { signal }),
       () => ({
         success: false,
         updated: false,

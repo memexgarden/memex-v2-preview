@@ -7,6 +7,10 @@ import type {
   RelevanceRubric,
   RelevanceScore,
 } from "@app/common/features/auto-tagging/types";
+import type {
+  AutoTaggingBackfillQueueUpsertResult,
+  AutoTaggingStorageInterface,
+} from "./storage/types";
 import type { AutoTagConfidenceBand } from "./utils/confidence-band";
 
 export type AutoTagClassificationInput = {
@@ -85,6 +89,16 @@ export interface AutoTaggingLogicInterface {
   applyAutoTagging(
     input: ApplyAutoTaggingInput,
   ): Effect.Effect<ApplyAutoTaggingResult, unknown>;
+}
+
+export type AutoTaggingBackfillQueueRows = Parameters<
+  AutoTaggingStorageInterface["upsertBackfillQueueRows"]
+>[0];
+
+export interface AutoTaggingBackfillQueueLogicInterface {
+  queueRows(
+    rows: AutoTaggingBackfillQueueRows,
+  ): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown>;
 }
 
 export interface AutoTaggingRulesLogicInterface {

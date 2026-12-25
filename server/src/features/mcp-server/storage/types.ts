@@ -1,7 +1,4 @@
-import type {
-  Database,
-  Json,
-} from "@app/common/features/core/database/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 
 export interface McpServerStorageInterface {
   createClient(
@@ -24,9 +21,6 @@ export interface McpServerStorageInterface {
       "client_id" | "user_id" | "resource" | "scope"
     >,
   ): Promise<void>;
-  getConsent(
-    params: Pick<OAuthConsentRow, "client_id" | "user_id" | "resource">,
-  ): Promise<OAuthConsentRow | null>;
   createAuthorizationCode(
     code: Pick<
       OAuthAuthorizationCodeRow,
@@ -78,7 +72,6 @@ export interface McpServerStorageInterface {
   rotateRefreshToken(params: RefreshTokenRotation): Promise<string | null>;
   revokeAccessToken(tokenHash: string): Promise<void>;
   revokeRefreshToken(tokenHash: string): Promise<void>;
-  updateClientMetadata(clientId: string, metadata: Json): Promise<void>;
   getRuntimeMcpTokenByHash(
     tokenHash: string,
   ): Promise<Pick<

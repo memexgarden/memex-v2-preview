@@ -1,3 +1,4 @@
+import { Effect, Semaphore } from "effect";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { getPersonalPageStatusEffect } from "../utils/get-personal-page-status";
 import type {
@@ -114,7 +115,6 @@ import {
   deleteTag,
   generateTagId,
   getAllTagEntities,
-  getAllTagsSorted,
   getTagEntities,
   removeTagFromContentEntity,
   renameTag,
@@ -131,7 +131,7 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     saveOutbox: SaveOutboxRetryPlugin;
   }
 > {
-  private pendingTagUsage: Promise<void> = Promise.resolve();
+  private readonly tagUsageWrites = Semaphore.makeUnsafe(1);
   private readonly ops = {
     getRunSignal: () => this.signal,
     deps: this.deps,
@@ -206,7 +206,6 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
   deleteTag = bindOperation(this.ops, deleteTag);
   updateTag = bindOperation(this.ops, updateTag);
   getTagEntities = bindOperation(this.ops, getTagEntities);
-  getAllTagsSorted = bindOperation(this.ops, getAllTagsSorted);
   generateTagId = bindOperation(this.ops, generateTagId);
   getAllTagEntities = bindOperation(this.ops, getAllTagEntities);
   getAutoTaggingRulesForTagIds = bindOperation(
@@ -386,7 +385,6 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     getPdfViewerSourceUrl: this.getPdfViewerSourceUrl,
     generateContentId: this.generateContentId,
     getTagEntities: this.getTagEntities,
-    getAllTagsSorted: this.getAllTagsSorted,
     generateTagId: this.generateTagId,
     getAllTagEntities: this.getAllTagEntities,
     openPageAndScrollToSelector: this.openPageAndScrollToSelector,
@@ -512,15 +510,16 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
       ),
     );
   }
-  private recordTagUsage(tagId: string): Promise<void> {
-    const update = this.pendingTagUsage
-      .catch(() => undefined)
-      .then(async () => {
-        const existing = await this.deps.recentlyUsedTagsStorage.getTagIds();
+  private recordTagUsage(tagId: string): Effect.Effect<void, unknown> {
+    const storage = this.deps.recentlyUsedTagsStorage;
+    const request = <A>(run: () => Promise<A>) =>
+      Effect.tryPromise({ try: run, catch: (error) => error });
+    return this.tagUsageWrites.withPermits(1)(
+      Effect.gen(function* () {
+        const existing = yield* request(() => storage.getTagIds());
         const updated = [tagId, ...existing.filter((id) => id !== tagId)];
-        await this.deps.recentlyUsedTagsStorage.setTagIds(updated.slice(0, 50));
-      });
-    this.pendingTagUsage = update;
-    return update;
+        yield* request(() => storage.setTagIds(updated.slice(0, 50)));
+      }),
+    );
   }
 }

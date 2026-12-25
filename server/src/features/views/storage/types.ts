@@ -53,10 +53,6 @@ export interface ViewsStorageInterface {
     }>,
     unknown
   >;
-  getSharedResourceForView(params: {
-    viewId: string;
-    userId?: string;
-  }): Promise<SharedResourceRow | null>;
   listSharedResourcesForViews(
     viewIds: string[],
   ): Effect.Effect<SharedResourceRow[], unknown>;
@@ -78,17 +74,6 @@ export interface ViewsStorageInterface {
     contentEntityId: string;
     tagIds: string[];
   }): Promise<void>;
-  listUserLibraryContentEntityIds(userId: string): Promise<string[]>;
-  listLibraryContentEntityIdsByUserIds(userIds: string[]): Promise<string[]>;
-  listContentEntityIdsByTag(params: {
-    tagId: string;
-    userIds?: string[];
-  }): Promise<string[]>;
-  listContentEntityIdsByTags(params: {
-    tagIds: string[];
-    userIds?: string[];
-    matchStrategy?: "OR" | "AND";
-  }): Promise<string[]>;
 }
 
 export type ViewRelevanceClassification = {

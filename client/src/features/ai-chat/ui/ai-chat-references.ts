@@ -307,7 +307,7 @@ function insertReferenceEffect(
       ]);
     }
 
-    const readyEditor = yield* waitForEditorReady(ctx, params.editorId);
+    const readyEditor = yield* waitForEditorReady(ctx, params.editorId, signal);
     if (signal.aborted || Option.isNone(readyEditor)) return;
     const editor = readyEditor.value;
     if (!editor) {
@@ -340,13 +340,14 @@ export function externalReferenceCounters(
   });
 }
 
-/** Gives none when the chat closes during the wait. */
+/** Gives none when the signal aborts during the wait. */
 export function waitForEditorReady(
-  ctx: Pick<AIChatOperationContext, "deps" | "getSignal">,
+  ctx: Pick<AIChatOperationContext, "deps">,
   editorId: string,
+  signal: AbortSignal,
 ): Effect.Effect<Option.Option<MemexEditorRef | null>, unknown> {
   return viewerTaskEffect(
-    ctx.getSignal(),
+    signal,
     Effect.tryPromise({
       try: () =>
         ctx.deps.globalLogic.waitForEditor(editorId, { requireReady: true }),

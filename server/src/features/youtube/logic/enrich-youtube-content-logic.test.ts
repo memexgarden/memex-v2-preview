@@ -227,6 +227,7 @@ it("adds the captions, the metadata, the thumbnail text and the summary", async 
         "description": "Fresh description",
         "entityId": "youtube-row",
         "onSummaryError": "[function]",
+        "signal": {},
         "transcript": [
           {
             "duration": 2,

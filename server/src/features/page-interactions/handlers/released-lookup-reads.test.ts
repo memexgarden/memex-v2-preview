@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, it, onTestFinished } from "vitest";
 import { backendLogger } from "../../core/live/backend-logger";
-import { createPageInteractionsService } from "../../core/live/create-page-interactions-service";
+import { FetchPageInteractionsService } from "../services/fetch-page-interactions-service";
 import { runFunctionHandler } from "../../core/handlers/handler-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
@@ -48,7 +48,7 @@ async function startPdfSource(options: {
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const controller = new AbortController();
   const logic = new FetchPdfProxyLogic({
-    service: createPageInteractionsService({
+    service: new FetchPageInteractionsService({
       fetch,
       logger: backendLogger,
       firecrawl: { apiKey: "", baseUrl: "", maxConcurrency: 1 },

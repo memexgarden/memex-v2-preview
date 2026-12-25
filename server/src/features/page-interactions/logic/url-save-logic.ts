@@ -130,32 +130,30 @@ export class UrlSaveLogic extends Logic<
             ? absoluteResolvedPayload.data.html
             : undefined
           : undefined;
-        const retrieval = yield* attempt(() =>
-          operations.retrievePage({
-            url: absoluteResolvedPayload.data.url,
+        const retrieval = yield* operations.retrievePage({
+          url: absoluteResolvedPayload.data.url,
+          userId,
+          processingRequestId,
+          billingContext: getContentProcessingBillingContext({
+            processingJobId: processingRequestId ?? crypto.randomUUID(),
             userId,
-            processingRequestId,
-            billingContext: getContentProcessingBillingContext({
-              processingJobId: processingRequestId ?? crypto.randomUUID(),
-              userId,
-            }),
-            browserHtml,
-            title: absoluteResolvedPayload.data.title,
-            ...(!browserHtml &&
-            initialInferredType === "web" &&
-            processingRequestId
-              ? {
-                  loadStoredPersonalCopy: (error) =>
-                    operations.readMemexV1HtmlFallback({
-                      userId,
-                      processingRequestId,
-                      url: absoluteResolvedPayload.data.url,
-                      error,
-                    }),
-                }
-              : {}),
           }),
-        );
+          browserHtml,
+          title: absoluteResolvedPayload.data.title,
+          ...(!browserHtml &&
+          initialInferredType === "web" &&
+          processingRequestId
+            ? {
+                loadStoredPersonalCopy: (error) =>
+                  operations.readMemexV1HtmlFallback({
+                    userId,
+                    processingRequestId,
+                    url: absoluteResolvedPayload.data.url,
+                    error,
+                  }),
+              }
+            : {}),
+        });
         if (retrieval.kind === "public") {
           fetchedContent = retrieval.content;
           // The browser copy is only ever saved as a personal copy, never
@@ -212,14 +210,12 @@ export class UrlSaveLogic extends Logic<
       const fetchedImageMimeType = getFetchedImageMimeType(
         fetchedContent?.contentType,
       );
-      const savePayload = yield* attempt(() =>
-        operations.buildSavePayloadFromUrlInput({
-          payload: absoluteResolvedPayload,
-          userId,
-          fetchedContent,
-          personalWebHtmlFallback: personalWebHtmlFallback ?? undefined,
-        }),
-      );
+      const savePayload = yield* operations.buildSavePayloadFromUrlInput({
+        payload: absoluteResolvedPayload,
+        userId,
+        fetchedContent,
+        personalWebHtmlFallback: personalWebHtmlFallback ?? undefined,
+      });
       const savePayloadWithRequiredMedia =
         payload.waitForRequiredMediaEnrichment
           ? { ...savePayload, waitForRequiredMediaEnrichment: true }

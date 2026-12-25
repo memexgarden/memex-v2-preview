@@ -230,6 +230,7 @@ export function quoteAssistantMessage(
   return runBoundaryEffect(
     Effect.gen(function* () {
       const signal = ctx.getSignal();
+      const { threadReads } = ctx.fields;
       const threadId = ctx.getState().threadId;
       const message = ctx
         .getState()
@@ -248,7 +249,7 @@ export function quoteAssistantMessage(
       }
       setEditMode(ctx, String(draft.id), "edit");
       const editorId = ctx.getEditorCacheId(String(draft.id));
-      const readyEditor = yield* waitForEditorReady(ctx, editorId);
+      const readyEditor = yield* waitForEditorReady(ctx, editorId, threadReads);
       if (signal.aborted || Option.isNone(readyEditor)) return;
       const editor = readyEditor.value;
       if (!editor)
@@ -263,7 +264,7 @@ export function quoteAssistantMessage(
           }),
         catch: (error) => error,
       });
-      if (signal.aborted) return;
+      if (signal.aborted || threadReads.aborted) return;
       editor.appendStructuredContent([
         {
           type: "blockquote",

@@ -329,10 +329,12 @@ export function createPdfIngestionRunner({
       return work.submit({ jobId: jobId.trim(), recovery: false });
     },
     initializeSource: (payload: unknown) =>
-      logic.initializePdfSource({
-        payload: normalizeInitializeInput(payload),
-        startIngestion: (jobId) => startJob({ jobId, recovery: false }),
-        pageJobMaxAttempts: config.pageJobMaxAttempts,
-      }),
+      runBoundaryEffect(
+        logic.initializePdfSource({
+          payload: normalizeInitializeInput(payload),
+          startIngestion: (jobId) => startJob({ jobId, recovery: false }),
+          pageJobMaxAttempts: config.pageJobMaxAttempts,
+        }),
+      ),
   };
 }

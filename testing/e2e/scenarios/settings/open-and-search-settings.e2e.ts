@@ -112,7 +112,7 @@ describe("settings navigation", () => {
     await expect(settings.section("Search speed")).toBeVisible();
     await expect(settings.section("Highlight colors")).toBeHidden();
     // Phones show the settings in a sheet, which has no close button.
-    await new BottomSheetPageObject(screen).dragBarAway("Settings");
+    await new BottomSheetPageObject(screen).dismissWithEscape("Settings");
     await expect(settings.dialog).toBeHidden();
     await expect(appShell.addContentButton.first()).toBeVisible();
   });

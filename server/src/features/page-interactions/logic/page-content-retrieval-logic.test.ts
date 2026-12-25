@@ -1,5 +1,9 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { WebFetchFailedError, type FetchedPublicUrlContent } from "../types";
+import { FetchPageInteractionsService } from "../services/fetch-page-interactions-service";
 import { PageContentRetrievalLogic } from "./page-content-retrieval-logic";
 
 const URL = "https://example.com/recipes/bread";
@@ -35,6 +39,7 @@ function createRetrieval(options: {
   decisions?: string[];
   copyDecision?: string;
   isSelfHosted?: boolean;
+  recordSummary?: () => Promise<void>;
 }) {
   const decisions = [...(options.decisions ?? ["usable"])];
   const states: Record<string, unknown>[] = [];
@@ -50,13 +55,14 @@ function createRetrieval(options: {
   };
   const logic = new PageContentRetrievalLogic({
     service: {
-      fetchFirecrawlWebContent: async (_url: string, input?: object) => {
-        providerCalls.push(input ?? null);
-        return answer(provider.shift());
-      },
+      fetchFirecrawlWebContentEffect: (_url: string, input?: object) =>
+        attempt(async () => {
+          providerCalls.push(input ?? null);
+          return answer(provider.shift());
+        }),
     } as never,
     logger: {} as never,
-    fetchPublicUrlContent: async () => answer(options.origin),
+    fetchPublicUrlContent: () => attempt(async () => answer(options.origin)),
     evaluate: (async (input: { state: string; questions: object }) => {
       states.push(JSON.parse(input.state));
       const isComparison = "comparison" in input.questions;
@@ -76,6 +82,7 @@ function createRetrieval(options: {
         reports.push(report),
     } as never,
     recordRetrievalSummary: async (_id, summary) => {
+      await options.recordSummary?.();
       summaries.push({ ...summary });
     },
     isSelfHosted: options.isSelfHosted,
@@ -83,13 +90,15 @@ function createRetrieval(options: {
   const retrieve = (
     params: Partial<Parameters<typeof logic.retrieve>[0]> = {},
   ) =>
-    logic.retrieve({
-      url: URL,
-      userId: "user",
-      processingRequestId: "request",
-      billingContext: {} as never,
-      ...params,
-    });
+    runBoundaryEffect(
+      logic.retrieve({
+        url: URL,
+        userId: "user",
+        processingRequestId: "request",
+        billingContext: {} as never,
+        ...params,
+      }),
+    );
   return { retrieve, states, providerCalls, reports, summaries };
 }
 
@@ -242,7 +251,8 @@ describe("a page without a browser copy", () => {
 
     await expect(
       backend.retrieve({
-        loadStoredPersonalCopy: async () => ({ html: article, sourceId: "v1" }),
+        loadStoredPersonalCopy: () =>
+          Effect.succeed({ html: article, sourceId: "v1" }),
       }),
     ).resolves.toMatchObject({
       winner: "memex_v1_personal",
@@ -250,7 +260,7 @@ describe("a page without a browser copy", () => {
       failure,
     });
     await expect(
-      backend.retrieve({ loadStoredPersonalCopy: async () => null }),
+      backend.retrieve({ loadStoredPersonalCopy: () => Effect.succeed(null) }),
     ).rejects.toBe(failure);
   });
 
@@ -269,6 +279,114 @@ describe("a page without a browser copy", () => {
         extras: { domain: "example.com" },
       },
     ]);
+  });
+});
+
+describe("a summary that cannot be stored", () => {
+  const recordSummary = async () => {
+    throw new Error("Database away");
+  };
+
+  test("does not fail the save of a good page", async () => {
+    const backend = createRetrieval({ origin: fetched(), recordSummary });
+
+    await expect(backend.retrieve()).resolves.toMatchObject({ kind: "public" });
+    expect(backend.reports).toEqual([
+      {
+        context: "page-content:retrieval-summary-failed",
+        extras: { processingRequestId: "request" },
+      },
+    ]);
+  });
+
+  test("does not hide why the page failed", async () => {
+    const failure = new WebFetchFailedError("Gone", 410, "origin", {
+      providerFallbackEligible: false,
+    });
+    const backend = createRetrieval({ origin: failure, recordSummary });
+
+    await expect(backend.retrieve()).rejects.toBe(failure);
+    expect(backend.reports.map(({ context }) => context)).toEqual([
+      "page-content:retrieval-summary-failed",
+      "page-content:retrieval-failed",
+    ]);
+  });
+});
+
+describe("a retrieval whose caller stops", () => {
+  const forbidden = new WebFetchFailedError("Forbidden", 403, "origin");
+
+  /** Stops a retrieval while `step` waits for its answer. */
+  const stopDuring = async (
+    step: "scrape" | "second scrape" | "page check",
+  ) => {
+    const stop = new AbortController();
+    const summaries: object[] = [];
+    let scrapes = 0;
+    let checks = 0;
+    const held = Promise.withResolvers<void>();
+    const hold = (signal: AbortSignal) =>
+      new Promise<never>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+        held.resolve();
+      });
+    const service = new FetchPageInteractionsService({
+      fetch: async (_url, init) => {
+        scrapes += 1;
+        if (step === "scrape" || scrapes === 2) return hold(init!.signal!);
+        return Response.json({
+          success: true,
+          data: { rawHtml: article, metadata: { statusCode: 200, url: URL } },
+        });
+      },
+      logger: {} as never,
+      firecrawl: {
+        apiKey: "key",
+        baseUrl: "https://f.test",
+        maxConcurrency: 1,
+      },
+      fetchOutboundResponse: async () => new Response(),
+    });
+    const logic = new PageContentRetrievalLogic({
+      service,
+      logger: {} as never,
+      fetchPublicUrlContent: () => Effect.fail(forbidden),
+      evaluate: (async (input: { signal: AbortSignal }) => {
+        checks += 1;
+        if (step === "page check") return hold(input.signal);
+        return {
+          answers: { content: { type: "choice", choice: "still_loading" } },
+        };
+      }) as never,
+      backendSentry: { captureException: () => undefined } as never,
+      recordRetrievalSummary: async (_id, summary) => {
+        summaries.push(summary);
+      },
+    });
+    const result = runBoundaryEffect(
+      logic.retrieve({
+        url: URL,
+        userId: "user",
+        processingRequestId: "request",
+        billingContext: {} as never,
+      }),
+      { signal: stop.signal },
+    );
+    await Promise.race([held.promise, result]);
+    stop.abort();
+    await expect(result).rejects.toThrow("Request cancelled");
+    return { scrapes, checks, summaries };
+  };
+
+  test.each([
+    ["scrape", { scrapes: 1, checks: 0 }],
+    ["second scrape", { scrapes: 2, checks: 1 }],
+    ["page check", { scrapes: 1, checks: 1 }],
+  ] as const)("ends its %s and does no more", async (step, calls) => {
+    await expect(stopDuring(step)).resolves.toEqual({
+      ...calls,
+      summaries: [],
+    });
   });
 });
 

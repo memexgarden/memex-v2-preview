@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getErrorMessage } from "../../core/utils/error-message";
 import {
@@ -50,6 +50,19 @@ const STAGE_COLUMNS: Record<ContentProcessingStage, StageColumns> = {
     finishedAt: "auto_tagging_finished_at",
   },
 };
+
+const MAX_WRITE_ROUNDS = 5;
+
+function failAfterConcurrentUpdates(
+  requestId: string,
+  stage: ContentProcessingStage,
+): Effect.Effect<never, Error> {
+  return Effect.fail(
+    new Error(
+      `Could not update the ${stage} stage of request ${requestId} after concurrent updates`,
+    ),
+  );
+}
 
 function isProcessingStage(value: unknown): value is ContentProcessingStage {
   return (
@@ -110,37 +123,57 @@ export async function findActiveContentProcessingRequestForContentEntity(params:
   );
 }
 
-export async function markContentProcessingStageRunning(params: {
+type StageStart = {
   deps: ContentProcessingStorageDeps;
   requestId?: string;
   stage: ContentProcessingStage;
-}): Promise<void> {
-  if (!params.requestId) {
-    return;
-  }
+};
 
-  const columns = STAGE_COLUMNS[params.stage];
-  const attempts =
-    await params.deps.storage.contentProcessing.loadStageAttempts(
-      params.requestId,
-      columns.attempts,
-    );
-  const patch: Record<string, unknown> = {
-    current_stage: params.stage,
-    overall_status: "running",
-    [columns.status]: "running",
-    [columns.attempts]: attempts + 1,
-    [columns.error]: null,
-    [columns.startedAt]: nowIso(),
-    [columns.finishedAt]: null,
-    last_error_stage: null,
-    last_error_message: null,
-  };
+/**
+ * Recovery compares the attempts with a maximum, so two runs that start
+ * together must both count. A run that lost its lock can meet a resumed one.
+ */
+function recordStageStart(params: StageStart): Effect.Effect<void, unknown> {
+  const { deps, requestId, stage } = params;
+  if (!requestId) return Effect.void;
+  const columns = STAGE_COLUMNS[stage];
+  const { contentProcessing } = deps.storage;
+  return Effect.gen(function* () {
+    for (let round = 0; round < MAX_WRITE_ROUNDS; round += 1) {
+      const attempts = yield* contentProcessing.loadStageAttempts(
+        requestId,
+        columns.attempts,
+      );
+      if (attempts === null) return;
+      const patch: Record<string, unknown> = {
+        current_stage: stage,
+        overall_status: "running",
+        [columns.status]: "running",
+        [columns.attempts]: attempts + 1,
+        [columns.error]: null,
+        [columns.startedAt]: nowIso(),
+        [columns.finishedAt]: null,
+        last_error_stage: null,
+        last_error_message: null,
+      };
+      const isRecorded =
+        yield* contentProcessing.updateRequestIfAttemptsUnchanged({
+          requestId,
+          column: columns.attempts,
+          attempts,
+          patch: patch as ContentProcessingRequestUpdate,
+        });
+      if (isRecorded) return;
+    }
+    return yield* failAfterConcurrentUpdates(requestId, stage);
+  });
+}
 
-  await params.deps.storage.contentProcessing.updateRequest(
-    params.requestId,
-    patch as ContentProcessingRequestUpdate,
-  );
+/** The Promise form for the workflow contract. */
+export function markContentProcessingStageRunning(
+  params: StageStart,
+): Promise<void> {
+  return runBoundaryEffect(recordStageStart(params));
 }
 
 export async function markContentProcessingStageCompleted(params: {
@@ -301,6 +334,40 @@ function getAiConnectionUnavailableDetails(
   };
 }
 
+type AiConnectionFailure = {
+  deps: Pick<FunctionHandlerDeps, "storage">;
+  requestId?: string;
+  contentEntityId?: string;
+  stage: AiConnectionUnavailableStage;
+  error: unknown;
+};
+
+function recordAiConnectionFailure(
+  params: AiConnectionFailure,
+): Effect.Effect<void, unknown> {
+  const { deps, contentEntityId, stage, error } = params;
+  const details = getAiConnectionUnavailableDetails(error);
+  if (!details) return Effect.void;
+  const { contentProcessing } = deps.storage;
+  return Effect.gen(function* () {
+    let { requestId } = params;
+    if (requestId === undefined && contentEntityId) {
+      const active = yield* attempt(() =>
+        contentProcessing.findActiveRequestForContentEntity({
+          contentEntityId,
+        }),
+      );
+      requestId = active?.id;
+    }
+    if (!requestId) return;
+    const update = {
+      requestId,
+      aiConnectionUnavailable: toCommonJson({ [stage]: details }),
+    };
+    yield* attemptWrite(() => contentProcessing.updateLockedRequest(update));
+  });
+}
+
 /**
  * Keeps which AI connection a save's auto-tagging or summary could not use in
  * `result_payload.aiConnectionUnavailable`, keyed by stage, so the saving
@@ -308,64 +375,36 @@ function getAiConnectionUnavailableDetails(
  * other error. Without a request id, it uses the newest queued or running
  * request for the content entity with pending or running enrichment or indexing.
  */
-export async function recordAiConnectionUnavailable(params: {
-  deps: Pick<FunctionHandlerDeps, "storage">;
-  requestId?: string;
-  contentEntityId?: string;
-  stage: AiConnectionUnavailableStage;
-  error: unknown;
-}): Promise<void> {
-  const details = getAiConnectionUnavailableDetails(params.error);
-  if (!details) {
-    return;
-  }
-  const contentProcessing = params.deps.storage.contentProcessing;
-  const requestId =
-    params.requestId ??
-    (params.contentEntityId
-      ? (
-          await contentProcessing.findActiveRequestForContentEntity({
-            contentEntityId: params.contentEntityId,
-          })
-        )?.id
-      : undefined);
-  if (!requestId) {
-    return;
-  }
-
-  await contentProcessing.updateLockedRequest({
-    requestId,
-    aiConnectionUnavailable: toCommonJson({ [params.stage]: details }),
-  });
+export function recordAiConnectionUnavailable(
+  params: AiConnectionFailure,
+): Promise<void> {
+  return runBoundaryEffect(recordAiConnectionFailure(params));
 }
 
 /**
  * For a summary failure, which never fails a stage: records an unavailable AI
  * connection and reports a failure to record it instead of throwing.
  */
-export async function recordSummaryAiConnectionUnavailable(params: {
+export function recordSummaryAiConnectionUnavailable(params: {
   deps: Pick<FunctionHandlerDeps, "storage" | "services">;
   requestId?: string;
   contentEntityId: string;
   error: unknown;
 }): Promise<void> {
-  try {
-    await recordAiConnectionUnavailable({
-      deps: params.deps,
-      requestId: params.requestId,
-      contentEntityId: params.contentEntityId,
-      stage: "summary",
-      error: params.error,
-    });
-  } catch (recordError) {
-    params.deps.services.backendSentry?.captureException(recordError, {
-      context: "content-summary:record-ai-connection-unavailable",
-      extras: {
-        contentEntityId: params.contentEntityId,
-        processingRequestId: params.requestId,
-      },
-    });
-  }
+  const { deps, requestId, contentEntityId } = params;
+  return runBoundaryEffect(
+    recordAiConnectionFailure({ ...params, stage: "summary" }).pipe(
+      Effect.catch((recordError) =>
+        attemptSync(() =>
+          deps.services.backendSentry?.captureException(recordError, {
+            context: "content-summary:record-ai-connection-unavailable",
+            extras: { contentEntityId, processingRequestId: requestId },
+          }),
+        ),
+      ),
+      Effect.asVoid,
+    ),
+  );
 }
 
 type StageFailure = {
@@ -376,31 +415,45 @@ type StageFailure = {
   resultPatch?: Record<string, unknown>;
 };
 
+function createStageFailurePatch(
+  stage: ContentProcessingStage,
+  message: string,
+): ContentProcessingRequestUpdate {
+  const columns = STAGE_COLUMNS[stage];
+  return {
+    [columns.status]: "failed",
+    [columns.error]: message,
+    [columns.finishedAt]: nowIso(),
+    last_error_stage: stage,
+    last_error_message: message,
+  };
+}
+
 function recordStageFailure(
   params: StageFailure,
+  options: { continueOtherStages?: boolean } = {},
 ): Effect.Effect<void, unknown> {
   const { deps, requestId, stage, error, resultPatch } = params;
   if (!requestId) return Effect.void;
   return Effect.gen(function* () {
     const message = yield* attempt(() => getErrorMessage(error));
-    const columns = STAGE_COLUMNS[stage];
-    const patch: Record<string, unknown> = {
-      current_stage: stage,
-      overall_status: "failed",
-      [columns.status]: "failed",
-      [columns.error]: message,
-      [columns.finishedAt]: nowIso(),
-      last_error_stage: stage,
-      last_error_message: message,
-    };
+    const patch = createStageFailurePatch(stage, message);
     yield* attemptWrite(() =>
       deps.storage.contentProcessing.updateLockedRequest({
         requestId,
-        patch: patch as ContentProcessingRequestUpdate,
         resultPatch: toCommonJson(withFailureErrorCode(resultPatch, error)),
-        // Auto-tagging runs beside the other stages. Its failure must not
-        // replace the one that already ended the save.
-        keepFailedStatus: stage === "auto_tagging",
+        ...(options.continueOtherStages
+          ? { patch, reconcile: true }
+          : {
+              patch: {
+                ...patch,
+                current_stage: stage,
+                overall_status: "failed",
+              },
+              // Auto-tagging runs beside the other stages. Its failure must not
+              // replace the one that already ended the save.
+              keepFailedStatus: stage === "auto_tagging",
+            }),
       }),
     );
   });
@@ -413,34 +466,60 @@ export function markContentProcessingStageFailed(
   return runBoundaryEffect(recordStageFailure(params));
 }
 
-export async function markContentProcessingStageFailedAndContinue(params: {
+export function markContentProcessingStageFailedAndContinue(
+  params: StageFailure,
+): Promise<void> {
+  return runBoundaryEffect(
+    recordStageFailure(params, { continueOtherStages: true }),
+  );
+}
+
+/**
+ * Fails a stage only while it has one of these states. Another process can
+ * still end it, and its result must win.
+ */
+export function recordOpenStageFailure(params: {
   deps: ContentProcessingStorageDeps;
-  requestId?: string;
+  requestId: string;
   stage: ContentProcessingStage;
+  openStatuses: string[];
   error: unknown;
-  resultPatch?: Record<string, unknown>;
-}): Promise<void> {
-  if (!params.requestId) {
-    return;
-  }
-
-  const message = await getErrorMessage(params.error);
-  const columns = STAGE_COLUMNS[params.stage];
-  const patch: Record<string, unknown> = {
-    [columns.status]: "failed",
-    [columns.error]: message,
-    [columns.finishedAt]: nowIso(),
-    last_error_stage: params.stage,
-    last_error_message: message,
-  };
-
-  await params.deps.storage.contentProcessing.updateLockedRequest({
-    requestId: params.requestId,
-    patch: patch as ContentProcessingRequestUpdate,
-    resultPatch: toCommonJson(
-      withFailureErrorCode(params.resultPatch, params.error),
-    ),
-    reconcile: true,
+}): Effect.Effect<void, unknown> {
+  const { deps, requestId, stage, openStatuses, error } = params;
+  const { contentProcessing } = deps.storage;
+  return Effect.gen(function* () {
+    const message = yield* attempt(() => getErrorMessage(error));
+    for (let round = 0; round < MAX_WRITE_ROUNDS; round += 1) {
+      const request = yield* attempt(() =>
+        contentProcessing.loadRequest(requestId),
+      );
+      if (!request || !openStatuses.includes(request[`${stage}_status`])) {
+        return;
+      }
+      const patch: ContentProcessingRequestUpdate = {
+        ...createStageFailurePatch(stage, message),
+        current_stage: stage,
+        overall_status: "failed",
+        result_payload: toCommonJson({
+          ...(request.result_payload as Record<string, unknown>),
+          ...withFailureErrorCode(undefined, error),
+        }),
+      };
+      if (stage === "auto_tagging" && request.overall_status === "failed") {
+        delete patch.current_stage;
+        delete patch.last_error_stage;
+        delete patch.last_error_message;
+      }
+      const isRecorded = yield* attemptWrite(() =>
+        contentProcessing.updateRequestIfUnchanged({
+          requestId,
+          updatedAt: request.updated_at,
+          patch,
+        }),
+      );
+      if (isRecorded) return;
+    }
+    return yield* failAfterConcurrentUpdates(requestId, stage);
   });
 }
 

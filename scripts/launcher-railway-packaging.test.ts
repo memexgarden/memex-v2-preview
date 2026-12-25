@@ -53,9 +53,8 @@ function assertInstallsLauncherBeforeUse(
     pinnedPnpmVersion,
     `${label} (${railpackPath}) must pin packages.pnpm to ${pinnedPnpmVersion} so isolated builds can install server/launcher`,
   );
-  assert.equal(
-    typeof buildCommand,
-    "string",
+  assert.ok(
+    typeof buildCommand === "string",
     `${label} must define buildCommand to install server/launcher`,
   );
   const installIndex = buildCommand.indexOf(INSTALL_LAUNCHER_CMD);

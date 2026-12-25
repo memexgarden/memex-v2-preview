@@ -72,9 +72,7 @@ function waitForQuotedContentIndexing(params: {
   return Effect.gen(function* () {
     const deadline = Date.now() + QUOTED_TWEET_INDEX_POLL_TIMEOUT_MS;
     while (Date.now() < deadline) {
-      const row = yield* attempt(() =>
-        fetchIndexingRow(deps, quotedContentEntityId),
-      );
+      const row = yield* fetchIndexingRow(deps, quotedContentEntityId);
       if (row?.lifecycle_status === INDEXING_DONE_STATUS) return;
       yield* Effect.sleep(QUOTED_TWEET_INDEX_POLL_INTERVAL_MS);
     }
@@ -185,17 +183,19 @@ const loadWorker = attempt(() => import("../utils/index-content-worker.js"));
  * as a user. Such a caller may reindex an entity they own, and every other
  * payload field is reserved for internal callers.
  */
-async function scopeIndexRequestToCaller(
+function scopeIndexRequestToCaller(
   payload: IndexContentPayload,
   deps: FunctionHandlerDeps,
-): Promise<IndexContentPayload | null> {
-  const { entityId, force } = normalizeIndexContentPayload(payload);
-  const row = entityId ? await fetchIndexingRow(deps, entityId) : null;
-  if (!deps.userId || row?.user_id !== deps.userId) {
-    return null;
-  }
+): Effect.Effect<IndexContentPayload | null, unknown> {
+  return Effect.gen(function* () {
+    const { entityId, force } = normalizeIndexContentPayload(payload);
+    const row = entityId ? yield* fetchIndexingRow(deps, entityId) : null;
+    if (!deps.userId || row?.user_id !== deps.userId) {
+      return null;
+    }
 
-  return { content_entity_id: entityId, force };
+    return { content_entity_id: entityId, force };
+  });
 }
 
 export function indexContent(
@@ -216,7 +216,7 @@ export function indexContentEffect(
   return Effect.gen(function* () {
     const payload =
       deps.isServiceRequest === false
-        ? yield* attempt(() => scopeIndexRequestToCaller(requestPayload, deps))
+        ? yield* scopeIndexRequestToCaller(requestPayload, deps)
         : requestPayload;
     if (!payload) {
       return { success: true, message: "Content not found" };
@@ -320,7 +320,7 @@ function recordResult(
     }
 
     if (result.success && entityId) {
-      const indexedRow = yield* attempt(() => fetchIndexingRow(deps, entityId));
+      const indexedRow = yield* fetchIndexingRow(deps, entityId);
       const quotedContentEntityId = indexedRow
         ? getQuotedContentEntityId(indexedRow)
         : null;

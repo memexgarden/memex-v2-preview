@@ -7,6 +7,7 @@ import type {
   FunctionHandlerDeps,
   FunctionHandlerOptions,
 } from "../../core/handlers/types";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 
 export async function saveUserLibraryEntry(
@@ -14,22 +15,24 @@ export async function saveUserLibraryEntry(
   deps: FunctionHandlerDeps,
 ): Promise<SaveUserLibraryEntryOutput> {
   try {
-    return await deps.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
-      input,
-      userId: deps.userId,
-      syncSocialTargets: (postId, libraryId, tweet) =>
-        deps.socialSaveWorkflow.syncSavedSocialPostTargets({
-          deps,
-          postId,
-          libraryId,
-          tweet,
-        }),
-      syncSearchContentUserIds: (contentId) =>
-        deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-          deps,
-          contentId,
-        }),
-    });
+    return await runBoundaryEffect(
+      deps.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
+        input,
+        userId: deps.userId,
+        syncSocialTargets: (postId, libraryId, tweet) =>
+          deps.socialSaveWorkflow.syncSavedSocialPostTargets({
+            deps,
+            postId,
+            libraryId,
+            tweet,
+          }),
+        syncSearchContentUserIds: (contentId) =>
+          deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+            deps,
+            contentId,
+          }),
+      }),
+    );
   } catch (error: unknown) {
     if (!(error instanceof SaveInsufficientCreditsError)) {
       await captureBackendSentryException(error, {

@@ -152,7 +152,7 @@ async function runScenario<
                 return undefined;
               }),
     },
-  ) as AiRuntimeStorage;
+  ) as unknown as AiRuntimeStorage;
   const events = new DurableEventPublisher(storage);
   // What clients receive live, in delivery order.
   const live: LiveEvent[] = [];
@@ -209,7 +209,7 @@ async function runScenario<
     events,
     "http://127.0.0.1:9/mcp-server",
     {} as SubscriptionCredentialOwner,
-    { start: () => undefined, settled: async () => undefined },
+    { start: () => undefined, settled: () => Effect.void },
   );
   const now = new Date().toISOString();
   const execution: AiExecution = {
@@ -230,7 +230,7 @@ async function runScenario<
     userId: request.userId,
     connectionId: request.connectionId,
     provider,
-    stateMode: "native_home",
+    stateMode: "encrypted_bundle",
     stateGeneration: 0,
     workspaceId: "workspace-1",
     runtimeVersion: "test",

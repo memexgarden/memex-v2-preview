@@ -97,9 +97,8 @@ async function createStreamHarness(send = database.answer) {
   );
   const executionRequests = new ExecutionRequestLogic({
     storage,
-    createForTask: async () => {
-      throw new Error("createForTask unused in stream harness");
-    },
+    createForTask: () =>
+      Effect.die(new Error("createForTask unused in stream harness")),
     resolveForExecution: async () => {
       throw new Error("resolveForExecution unused in stream harness");
     },
@@ -122,9 +121,9 @@ async function createStreamHarness(send = database.answer) {
           {
             executionRequests,
             executionCoordinator: {
-              approve: async () => undefined,
+              approve: () => Effect.void,
               cancel: () => Effect.void,
-              steer: async () => undefined,
+              steer: () => Effect.void,
             },
             streamExecution: (streamParams) =>
               streamExecution({
@@ -218,17 +217,15 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
     expect(messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
   });
 
-  it("targets an active execution at most once on repeated authorized Stop and rejects unauthorized Stop", async () => {
+  it("targets an active execution at most once on repeated authorized Stop and ignores unauthorized Stop", async () => {
     const scenario = await setupStoredCoordinator();
     const execution = await scenario.create();
     await expect.poll(() => scenario.processes.length).toBe(1);
     const [process] = scenario.processes;
 
-    await expect(
-      runRuntimeEffect(
-        scenario.coordinator.cancel(await database.createUser(), execution.id),
-      ),
-    ).rejects.toThrow("Active execution not found");
+    await runRuntimeEffect(
+      scenario.coordinator.cancel(await database.createUser(), execution.id),
+    );
     expect(process.written).toEqual([]);
 
     await Promise.all([

@@ -3,6 +3,7 @@ import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types"
 import capture from "./__fixtures__/shared-catalogs-capture.json" with { type: "json" };
 import { ModelCatalogRefreshLogic } from "./model-catalog-refresh-logic";
 import { Effect } from "effect";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 const { openRouterModel, aiIqCatalog } = capture;
 
@@ -30,39 +31,41 @@ it("lists an account's models without the shared catalogs, and prices them after
     storage: {
       aiRuntime: { getConnection: () => Effect.succeed(connection) },
       providerModelCatalog: {
-        listPriceRows: async () =>
-          isFilled
-            ? [
-                {
-                  id: openRouterModel.id,
-                  input_price_per_million:
-                    Number(openRouterModel.pricing.prompt) * 1_000_000,
-                  output_price_per_million:
-                    Number(openRouterModel.pricing.completion) * 1_000_000,
-                  context_window_tokens: openRouterModel.context_length,
-                  release_date_unix_seconds: openRouterModel.created,
-                  input_modalities:
-                    openRouterModel.architecture.input_modalities,
-                  output_modalities:
-                    openRouterModel.architecture.output_modalities,
-                  is_available: true,
-                  reasoning: openRouterModel.reasoning,
-                  supported_parameters: openRouterModel.supported_parameters,
-                  expiration_date: openRouterModel.expiration_date,
-                },
-              ]
-            : [],
-        readCapabilities: async () => (isFilled ? aiIqCatalog : null),
+        listPriceRows: () =>
+          Effect.succeed(
+            isFilled
+              ? [
+                  {
+                    id: openRouterModel.id,
+                    input_price_per_million:
+                      Number(openRouterModel.pricing.prompt) * 1_000_000,
+                    output_price_per_million:
+                      Number(openRouterModel.pricing.completion) * 1_000_000,
+                    context_window_tokens: openRouterModel.context_length,
+                    release_date_unix_seconds: openRouterModel.created,
+                    input_modalities:
+                      openRouterModel.architecture.input_modalities,
+                    output_modalities:
+                      openRouterModel.architecture.output_modalities,
+                    is_available: true,
+                    reasoning: openRouterModel.reasoning,
+                    supported_parameters: openRouterModel.supported_parameters,
+                    expiration_date: openRouterModel.expiration_date,
+                  },
+                ]
+              : [],
+          ),
+        readCapabilities: () => Effect.succeed(isFilled ? aiIqCatalog : null),
       },
     } as unknown as ConstructorParameters<
       typeof ModelCatalogRefreshLogic
     >[0]["storage"],
-    discover: async () => {
-      throw new Error("The cached list is enough");
-    },
+    discover: () => Effect.die(new Error("The cached list is enough")),
   });
   const list = () =>
-    logic.list({ userId: "user-1", connectionId: "connection-1" });
+    runRuntimeEffect(
+      logic.list({ userId: "user-1", connectionId: "connection-1" }),
+    );
 
   const [unpriced] = await list();
   expect(unpriced).toMatchObject({ id: "claude-opus-5.5" });

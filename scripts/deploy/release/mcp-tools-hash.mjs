@@ -48,6 +48,7 @@ function readFileAtRef(repoRoot, ref, relativePath) {
   }
 }
 
+/** @param {{ repoRoot?: string, ref?: string | null }} [options] */
 export async function computeMcpToolsHash({
   repoRoot = defaultRepoRoot,
   ref = null,

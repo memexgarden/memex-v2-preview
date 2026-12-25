@@ -32,7 +32,10 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => database?.close());
 
-type Options = Parameters<typeof setupCoordinator>[0] &
+type Options = Omit<
+  NonNullable<Parameters<typeof setupCoordinator>[0]>,
+  "request"
+> &
   Parameters<typeof createStoredRequest>[1];
 
 /** The coordinator of a request whose account is in the database. */

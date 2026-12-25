@@ -37,6 +37,8 @@ describe("a save made while the backend is unreachable", () => {
 
     await addContent.importUrls(ARTICLE_URL);
 
+    // The summary opens on a hover only after an import has started.
+    await expect(addContent.failedImportCard(ARTICLE_URL)).toBeVisible();
     await addContent.showImportSummary();
     await expect(addContent.importSummary(0, 1)).toBeVisible();
     expect(
@@ -123,8 +125,11 @@ describe("a save made while the backend is unreachable", () => {
     await signIn(app, browser, account);
     const addContent = new AddContentPageObject(app, screen);
     await addContent.goto();
+    // The connection drops after the page has loaded.
+    await expect(addContent.emptyLibraryMessage).toBeVisible();
     await browser.route(SAVE_FUNCTION, (route) => route.abort());
     await addContent.importUrls(UNREACHABLE);
+    await expect(addContent.failedImportCard(UNREACHABLE)).toBeVisible();
     await addContent.showImportSummary();
     await expect(addContent.importSummary(0, 1)).toBeVisible();
     expect(

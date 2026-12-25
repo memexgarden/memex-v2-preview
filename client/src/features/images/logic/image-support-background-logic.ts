@@ -196,16 +196,14 @@ export class ImageSupportBackgroundLogic extends LogicWithRPC<
       );
 
       yield* this.getUploadAuthOptions(params.expectedUserId);
-      yield* uploadStep(() =>
-        storage.imageSupport.upload({
-          signedUploadUrl: upload.signedUploadUrl,
-          bytes: uploadBytes,
-          mimeType: uploadMimeType,
-          fileName: uploadFile.name || params.fileName,
-          onProgress: (progress) =>
-            this.emitUploadProgress(params.progressEventId, progress),
-        }),
-      );
+      yield* storage.imageSupport.upload({
+        signedUploadUrl: upload.signedUploadUrl,
+        bytes: uploadBytes,
+        mimeType: uploadMimeType,
+        fileName: uploadFile.name || params.fileName,
+        onProgress: (progress) =>
+          this.emitUploadProgress(params.progressEventId, progress),
+      });
       this.emitUploadProcessing(params.progressEventId);
 
       const description =

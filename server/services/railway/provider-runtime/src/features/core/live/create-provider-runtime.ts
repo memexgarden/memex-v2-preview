@@ -45,6 +45,7 @@ import { ProviderModelCatalog } from "../../provider-models/utils/provider-model
 import { ProviderModelCatalogStorage } from "../../provider-models/storage/provider-model-catalog-storage";
 import { ModelCatalogRefreshLogic } from "../../provider-models/logic/model-catalog-refresh-logic";
 import { RuntimeEncryption } from "../utils/encryption";
+import { runRuntimeEffect } from "../utils/runtime-scope";
 import { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
 import { ObjectStorageNativeStateCheckpointStore } from "../../provider-state/utils/object-storage-state-checkpoint-store";
 import { streamExecution } from "../../provider-execution/utils/stream-execution";
@@ -54,8 +55,12 @@ import { CodexSessionStateStorage } from "../../provider-state/storage/codex-ses
 /** Constructs the Services, Storage and Logic of the provider runtime, once per process. */
 export function createProviderRuntime(
   env: ProviderRuntimeEnv,
-  options: { processScope?: Scope.Scope } = {},
+  options: {
+    processScope?: Scope.Scope;
+    fetch?: typeof globalThis.fetch;
+  } = {},
 ) {
+  const { fetch = globalThis.fetch } = options;
   const db = createClient(env.apiUrl, env.serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: withMemexApiRequests(fetch, [env.apiUrl]) },
@@ -77,6 +82,7 @@ export function createProviderRuntime(
     refresher: new SubscriptionTokenRefreshService({
       processes,
       codexCommand: env.codexCommand,
+      fetch,
     }),
   });
   const subscriptionKeepAlive = new SubscriptionKeepAliveLogic({
@@ -123,8 +129,7 @@ export function createProviderRuntime(
       new ObjectStorageNativeStateCheckpointStore(
         (signal) =>
           new ObjectStorageService({
-            fetch: (input, init) =>
-              globalThis.fetch(input, { ...init, signal }),
+            fetch: (input, init) => fetch(input, { ...init, signal }),
             publicOrigin: env.apiUrl,
             serviceKey: env.storageKey,
           }),
@@ -146,7 +151,7 @@ export function createProviderRuntime(
   const taskPreferences = new TaskPreferenceLogic({ storage });
   const taskSelection = new TaskSelectionLogic({
     storage,
-    listConnectionModels: listConnectionModelsForUser,
+    listConnectionModels: (params) => modelCatalogRefresh.list(params),
     listCachedConnectionModels: (connection) =>
       modelCatalogRefresh.listCached(connection),
   });
@@ -154,7 +159,8 @@ export function createProviderRuntime(
     storage,
     createForTask: (userId, taskKind, prepareRequest) =>
       executionCoordinator.createForTask(userId, taskKind, prepareRequest),
-    resolveForExecution: (params) => taskSelection.resolveForExecution(params),
+    resolveForExecution: (params) =>
+      runRuntimeEffect(taskSelection.resolveForExecution(params)),
   });
   const autoTaggingRetry = new AutoTaggingRetryService({
     fetch: withMemexApiRequests(fetch, [env.apiUrl]),
@@ -246,39 +252,26 @@ export function createProviderRuntime(
     },
   });
 
-  async function listConnectionModelsForUser(params: {
-    userId: string;
-    connectionId: string;
-    connection?: AiRuntimeConnection;
-    modelIds?: string[];
-  }): Promise<Awaited<ReturnType<typeof modelCatalog.list>>> {
-    return modelCatalogRefresh.list(params);
-  }
-
   function initializeConnectionModels(connection?: AiRuntimeConnection): void {
     if (!connection) return;
-    void modelCatalogRefresh
-      .initializeConnection({
+    void runRuntimeEffect(
+      modelCatalogRefresh.initializeConnection({
         userId: connection.userId,
         connectionId: connection.id,
-      })
-      .catch((error) => {
-        console.error("Initial account model catalog discovery failed", {
-          connectionId: connection.id,
-          error,
-        });
+      }),
+    ).catch((error) => {
+      console.error("Initial account model catalog discovery failed", {
+        connectionId: connection.id,
+        error,
       });
+    });
   }
 
   const connectionRoutes = {
     connections,
     subscriptionAuth,
     connectionValidation,
-    models: {
-      list: listConnectionModelsForUser,
-      refresh: (params: { userId: string; connectionId: string }) =>
-        modelCatalogRefresh.refresh(params),
-    },
+    models: modelCatalogRefresh,
     initializeModels: initializeConnectionModels,
   };
   const preferenceRoutes = { taskSelection, taskPreferences };

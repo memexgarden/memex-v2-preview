@@ -164,6 +164,7 @@ async function connectClaude() {
       userId,
       provider: "claude",
       authMode: "subscription",
+      displayName: "Claude",
       credential: first.bundle,
       capabilities: {} as CreateConnectionParams["capabilities"],
     }),

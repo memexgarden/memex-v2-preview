@@ -183,10 +183,7 @@ function savePostEntityEffect(
           new Error("The Reddit button needs the extension content script"),
         );
       }
-      post = yield* Effect.tryPromise({
-        try: () => services.reddit.getPostDataByPermalink(permalink),
-        catch: (error) => error,
-      });
+      post = yield* services.reddit.getPostDataByPermalink(permalink);
     }
     return yield* Effect.tryPromise({
       try: () =>

@@ -329,6 +329,41 @@ function selectMissingItems(
 }
 
 /**
+ * Reads the passages in batches, because a request with some hundred IDs is
+ * refused. A stop starts no further batch.
+ */
+export function prepareSearchChunks(params: {
+  deps: Pick<InsertPendingEmbeddingsParams["deps"], "searchWorkflow"> & {
+    storage: {
+      search: Pick<FunctionHandlerDeps["storage"]["search"], "getSearchChunks">;
+    };
+  };
+  entityId: string;
+  searchChunkIds: string[];
+}): Effect.Effect<void, unknown> {
+  const { deps, entityId } = params;
+  return Effect.gen(function* () {
+    const batches = yield* Effect.forEach(
+      chunkArray(
+        [...new Set(params.searchChunkIds)],
+        DEFAULT_IN_FILTER_BATCH_SIZE,
+      ),
+      (searchChunkIds) =>
+        attempt(() =>
+          deps.storage.search.getSearchChunks({
+            contentEntityId: entityId,
+            searchChunkIds,
+          }),
+        ),
+    );
+    const chunks = batches.flat();
+    yield* attemptWrite(() =>
+      deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks }),
+    );
+  });
+}
+
+/**
  * Embeds the chunks that have no embedding yet. An embedding costs credits, so
  * a batch is stored before its place is free, and a stop waits for it. The
  * next run embeds only the rest.
@@ -350,15 +385,7 @@ export function insertPendingEmbeddings(
       item.searchChunkId ? [item.searchChunkId] : [],
     );
     if (!params.skipPrepare && searchChunkIds.length > 0) {
-      const chunks = yield* attempt(() =>
-        deps.storage.search.getSearchChunks({
-          contentEntityId: entityId,
-          searchChunkIds,
-        }),
-      );
-      yield* attemptWrite(() =>
-        deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks }),
-      );
+      yield* prepareSearchChunks({ deps, entityId, searchChunkIds });
     }
 
     const items = yield* selectMissingItems(params);

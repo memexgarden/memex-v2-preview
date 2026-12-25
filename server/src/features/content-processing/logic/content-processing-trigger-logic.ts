@@ -1,6 +1,7 @@
+import type { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { markContentProcessingStageFailed } from "../utils/processing-requests";
+import { recordOpenStageFailure } from "../utils/processing-requests";
 
 export class ContentProcessingTriggerLogic extends Logic<
   Pick<FunctionHandlerDeps, "storage">,
@@ -10,25 +11,17 @@ export class ContentProcessingTriggerLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async recordFailure(params: {
+  /** A call that failed here can still run in the process that received it. */
+  recordFailure(params: {
     requestId: string;
     stage: "auto_tagging" | "indexing";
     error: unknown;
-  }): Promise<void> {
-    const request = await this.deps.storage.contentProcessing.loadRequest(
-      params.requestId,
-    );
-    const shouldFail =
-      params.stage === "auto_tagging"
-        ? request?.auto_tagging_status === "pending"
-        : request?.indexing_status === "pending" ||
-          request?.indexing_status === "running";
-
-    if (shouldFail) {
-      await markContentProcessingStageFailed({
-        deps: this.deps,
-        ...params,
-      });
-    }
+  }): Effect.Effect<void, unknown> {
+    return recordOpenStageFailure({
+      deps: this.deps,
+      ...params,
+      openStatuses:
+        params.stage === "auto_tagging" ? ["pending"] : ["pending", "running"],
+    });
   }
 }

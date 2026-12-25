@@ -14,11 +14,9 @@ import {
   vi,
 } from "vitest";
 import { Effect } from "effect";
-import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
-import { ObjectStorageNativeStateCheckpointStore } from "../../provider-state/utils/object-storage-state-checkpoint-store";
 import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { SubscriptionCredentialLogic } from "../../subscription-auth/logic/subscription-credential-logic";
@@ -27,6 +25,7 @@ import {
   setupCoordinator,
   type ScriptedProcess,
 } from "./test-execution-coordinator-scenario";
+import { openHomes } from "./test-native-homes";
 import { createStoredRequest } from "./test-stored-execution";
 import { ExecutionWorkspaceManager } from "./workspace-manager";
 
@@ -63,7 +62,7 @@ function refuse(
   let left = times;
   return async (request: Request) => {
     if (request.method !== "GET" && request.url.includes(table)) {
-      const body = await request.clone().json();
+      const body = (await request.clone().json()) as Record<string, unknown>;
       if (matches(body) && left-- > 0)
         return Response.json({ message: "refused" }, { status: 500 });
     }
@@ -136,20 +135,6 @@ async function setupSubscription(options: Options) {
   );
   return scenario;
 }
-
-/** The real homes, with their saved state in an object storage. */
-const openHomes = (fetch: typeof globalThis.fetch) =>
-  new NativeStateHomeManager(
-    new ObjectStorageNativeStateCheckpointStore(
-      (signal) =>
-        new ObjectStorageService({
-          publicOrigin: "http://storage.test",
-          serviceKey: "key",
-          fetch: (input, init) => fetch(input, { ...init, signal }),
-        }),
-      encryption,
-    ),
-  );
 
 /** The session of the next run gets a state that the run has to restore. */
 async function saveSessionState({

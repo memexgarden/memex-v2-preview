@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import type {
   ContentProcessingRequestUpdate,
   ContentProcessingLockedUpdate,
@@ -232,87 +233,6 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     return data;
   }
 
-  async findActiveRequest(params: {
-    source: string;
-    contentEntityId?: string | null;
-    userId?: string | null;
-    parentRequestId?: string | null;
-  }): Promise<ContentProcessingRequestRow | null> {
-    let query = this.deps.db
-      .from("content_processing_requests")
-      .select("*")
-      .eq("source", params.source)
-      .in("overall_status", ["queued", "running"])
-      .order("created_at", { ascending: false })
-      .limit(1);
-
-    if (params.contentEntityId !== undefined) {
-      query =
-        params.contentEntityId == null
-          ? query.is("content_entity_id", null)
-          : query.eq("content_entity_id", params.contentEntityId);
-    }
-    if (params.userId !== undefined) {
-      query =
-        params.userId == null
-          ? query.is("user_id", null)
-          : query.eq("user_id", params.userId);
-    }
-    if (params.parentRequestId !== undefined) {
-      query =
-        params.parentRequestId == null
-          ? query.is("parent_request_id", null)
-          : query.eq("parent_request_id", params.parentRequestId);
-    }
-
-    const { data, error } = await query.maybeSingle();
-    if (error) {
-      throw error;
-    }
-
-    return data;
-  }
-
-  async listChildren(params: {
-    parentRequestId: string;
-    source?: string;
-  }): Promise<ContentProcessingRequestRow[]> {
-    let query = this.deps.db
-      .from("content_processing_requests")
-      .select("*")
-      .eq("parent_request_id", params.parentRequestId)
-      .order("created_at", { ascending: true });
-
-    if (params.source) {
-      query = query.eq("source", params.source);
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      throw error;
-    }
-
-    return data ?? [];
-  }
-
-  async updateRequestAndReturn(
-    requestId: string,
-    patch: ContentProcessingRequestUpdate,
-  ): Promise<ContentProcessingRequestRow> {
-    const { data, error } = await this.deps.db
-      .from("content_processing_requests")
-      .update(patch)
-      .eq("id", requestId)
-      .select("*")
-      .single();
-
-    if (error) {
-      throw error;
-    }
-
-    return data;
-  }
-
   async findActiveRequestForContentEntity(params: {
     contentEntityId: string;
     excludeRequestId?: string;
@@ -340,21 +260,43 @@ export class ContentProcessingStorage implements ContentProcessingStorageInterfa
     return data;
   }
 
-  async loadStageAttempts(
+  loadStageAttempts(
     requestId: string,
     column: ContentProcessingStageAttemptsColumn,
-  ): Promise<number> {
-    const { data, error } = await this.deps.db
-      .from("content_processing_requests")
-      .select(column)
-      .eq("id", requestId)
-      .maybeSingle();
+  ): Effect.Effect<number | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* attempt((signal) =>
+        this.deps.db
+          .from("content_processing_requests")
+          .select(column)
+          .eq("id", requestId)
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
+      if (error) return yield* Effect.fail(error);
+      return data && (data as Record<typeof column, number>)[column];
+    });
+  }
 
-    if (error) {
-      throw error;
-    }
-
-    return Number((data as Record<string, unknown> | null)?.[column]) || 0;
+  updateRequestIfAttemptsUnchanged(params: {
+    requestId: string;
+    column: ContentProcessingStageAttemptsColumn;
+    attempts: number;
+    patch: ContentProcessingRequestUpdate;
+  }): Effect.Effect<boolean, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* attemptWrite(() =>
+        this.deps.db
+          .from("content_processing_requests")
+          .update(params.patch)
+          .eq("id", params.requestId)
+          .eq(params.column, params.attempts)
+          .select("id")
+          .maybeSingle(),
+      );
+      if (error) return yield* Effect.fail(error);
+      return Boolean(data);
+    });
   }
 
   async loadWaitStatus(

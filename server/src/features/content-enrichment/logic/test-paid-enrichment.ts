@@ -39,8 +39,8 @@ export type SavedContent = {
 export type EnrichmentFaults = {
   /** Loses the first writes of the enriched metadata. */
   lostWrites?: number;
-  /** Loses each request with this text. */
-  lostRequests?: string;
+  /** Loses each request with this text, or each that the function picks. */
+  lostRequests?: string | ((request: string) => boolean);
   /** Breaks off each answer with a stored image. */
   breaksImageReads?: boolean;
   refusesSummaries?: boolean;
@@ -146,6 +146,11 @@ function createFaultyFetch(
   faults: EnrichmentFaults,
 ): typeof fetch {
   let writes = 0;
+  const { lostRequests } = faults;
+  const isLost =
+    typeof lostRequests === "string"
+      ? (request: string) => request.includes(lostRequests)
+      : lostRequests;
   return async (input, init) => {
     const request = describeRequest(input, init);
     if (request.includes(WRITE) && request.includes(contentEntityId)) {
@@ -154,7 +159,7 @@ function createFaultyFetch(
         throw new TypeError("fetch failed");
       }
     }
-    if (faults.lostRequests && request.includes(faults.lostRequests)) {
+    if (isLost?.(request)) {
       throw new TypeError("fetch failed");
     }
     if (
@@ -312,6 +317,16 @@ export async function createEnrichment({
       );
       return rows[0]?.type;
     },
+    async readLinkedUrls() {
+      const { rows } = await backend.db.query<{ url: string }>(
+        `select page.metadata->>'url' as url
+           from public.content_entities_relationships link
+           join public.content_entities page on page.id = link.target_id
+          where link.source_id = $1 and link.relationship_type = 'reference'`,
+        [id],
+      );
+      return rows.map(({ url }) => url);
+    },
     async readFailures() {
       const { rows } = await backend.db.query<{ failure_code: string }>(
         `select failure_code from public.user_failed_url_inbox
@@ -321,7 +336,7 @@ export async function createEnrichment({
       return rows;
     },
     /** Waits for both parts of the enrichment, without the indexing. */
-    async enrich() {
+    async enrich(options?: { signal?: AbortSignal }) {
       const [result] = await Promise.allSettled([
         runBoundaryEffect(
           new ContentEnrichmentLogic(deps).enrichContent({
@@ -331,6 +346,7 @@ export async function createEnrichment({
             waitForIndexing: true,
             deferIndexing: true,
           }),
+          options,
         ),
       ]);
       await Promise.allSettled(backgroundWork);

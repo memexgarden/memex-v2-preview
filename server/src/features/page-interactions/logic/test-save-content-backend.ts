@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 
 /** An input value whose fields a test reads by name. */
 export interface RecordedInput {
@@ -99,6 +100,17 @@ const defaultResponses: Record<string, Responder> = {
   invokeRegisteredFunction: async () => ({ success: true }),
 };
 
+/** The operations that return an Effect. Their answers are plain functions too. */
+const EFFECT_OPERATIONS = [
+  "services.pageInteractions.",
+  "workflow.enrichment.",
+  "workflow.mediaTranscriptionQueue.",
+  "workflow.preparation.",
+  "workflow.sharing.",
+];
+/** The start of the PDF import still returns a Promise. */
+const PROMISE_OPERATION = "workflow.preparation.initializePdfContentForSave";
+
 /** Copies the input, so a later change of the object does not change the record. */
 function snapshot(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -147,7 +159,12 @@ export function createTestSaveContentBackend({
     }
     const inputs = args.map((arg) => snapshot(withoutDeps(arg)));
     calls.push({ name, input: inputs.length === 1 ? inputs[0] : inputs });
-    return (response as (...input: unknown[]) => unknown)(...args);
+    const answer = () =>
+      (response as (...input: unknown[]) => unknown)(...args);
+    return name !== PROMISE_OPERATION &&
+      EFFECT_OPERATIONS.some((prefix) => name.startsWith(prefix))
+      ? attempt(async () => answer())
+      : answer();
   };
 
   const node = (path: string): object =>

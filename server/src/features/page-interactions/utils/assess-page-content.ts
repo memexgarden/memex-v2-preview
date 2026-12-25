@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
 import type { PageRetrievalEvaluation, PageRetrievalRequest } from "../types";
 import type { BrowserAndFetchedHtmlComparison } from "./compare-browser-and-fetched-html";
@@ -62,14 +64,14 @@ export type PageCheckDeps = {
   backendSentry: BackendSentryServiceInterface;
 };
 
-export async function comparePageCopies(params: {
+export function comparePageCopies(params: {
   url: string;
   content: FetchedPublicUrlContent;
   redirected: boolean;
   comparison: BrowserAndFetchedHtmlComparison;
   billingContext: PageRetrievalRequest["billingContext"];
   deps: PageCheckDeps;
-}): Promise<PageCopyComparisonDecision> {
+}): Effect.Effect<PageCopyComparisonDecision, Error> {
   const { comparison, content } = params;
   const state = {
     requestedUrl: getUrlWithoutQueryValues(params.url),
@@ -93,7 +95,7 @@ export async function comparePageCopies(params: {
   });
 }
 
-export async function assessPageHtml(params: {
+export function assessPageHtml(params: {
   requestedUrl: string;
   content: {
     url?: string;
@@ -106,7 +108,7 @@ export async function assessPageHtml(params: {
   redirected: boolean;
   billingContext: PageRetrievalRequest["billingContext"];
   deps: PageCheckDeps;
-}): Promise<PageContentDecision> {
+}): Effect.Effect<PageContentDecision, Error> {
   const { content, integrity } = params;
   const title = content.title || extractTitleFromHtml(content.html);
   const description =
@@ -144,7 +146,8 @@ export async function assessPageHtml(params: {
   });
 }
 
-async function decide<
+/** The answer of the paid page check. It stops with its caller. */
+function decide<
   const Q extends Readonly<
     Record<
       string,
@@ -163,15 +166,16 @@ async function decide<
   domain: string | null;
   billingContext: PageRetrievalRequest["billingContext"];
   deps: PageCheckDeps;
-}): Promise<Extract<keyof Q[K]["criteria"], string>> {
+}): Effect.Effect<Extract<keyof Q[K]["criteria"], string>, Error> {
   const { questions, key, state, domain, billingContext, deps } = params;
-  try {
+  return attempt(async (signal) => {
     const evaluation = await deps.evaluate(
       {
         model: "jev-latest",
         state: JSON.stringify(state),
         questions,
         timeoutMs: PAGE_VALIDATION_TIMEOUT_MS,
+        signal,
       },
       billingContext,
     );
@@ -183,13 +187,15 @@ async function decide<
       throw new Error("Jev returned an invalid page content decision");
     }
     return answer.choice as Extract<keyof Q[K]["criteria"], string>;
-  } catch (error) {
-    deps.backendSentry.captureException(error, {
-      context: "page-content:jev-validation-failed",
-      extras: { domain },
-    });
-    throw new Error("Page content validation is unavailable", {
-      cause: error,
-    });
-  }
+  }).pipe(
+    Effect.mapError((error) => {
+      deps.backendSentry.captureException(error, {
+        context: "page-content:jev-validation-failed",
+        extras: { domain },
+      });
+      return new Error("Page content validation is unavailable", {
+        cause: error,
+      });
+    }),
+  );
 }

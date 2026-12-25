@@ -1,4 +1,7 @@
+import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { nowIso, toCommonJson } from "./processing-requests-helpers";
 import type {
   ContentProcessingPayloadIdentity,
@@ -74,7 +77,7 @@ async function hashContentProcessingPayload(params: {
   return bytesToHex(new Uint8Array(digest));
 }
 
-export async function createContentProcessingRequest(params: {
+type CreateContentProcessingRequestParams = {
   deps: ContentProcessingStorageDeps & Pick<FunctionHandlerDeps, "userId">;
   payload: unknown;
   source?: string;
@@ -93,7 +96,11 @@ export async function createContentProcessingRequest(params: {
     itemId: string;
     itemKind: string;
   };
-}): Promise<{ id: string; retried?: boolean }> {
+};
+
+function createRequest(
+  params: CreateContentProcessingRequestParams,
+): Effect.Effect<{ id: string; retried?: boolean }, unknown> {
   const status = params.status ?? "running";
   const source = params.source ?? "save-content-entity";
   const userId =
@@ -117,60 +124,71 @@ export async function createContentProcessingRequest(params: {
         }
       : {}),
   };
-  const originalPayloadHash = await hashContentProcessingPayload({
-    userId,
-    payload: params.payload,
-  });
-  if (
-    params.retryFailedMatchingPayload &&
-    status === "running" &&
-    params.parentRequestId == null
-  ) {
-    const retryRequest = await retryFailedContentProcessingRequest({
-      deps: params.deps,
-      source,
-      userId,
-      payload: params.payload,
-      originalPayloadHash,
-      contentEntityId: params.contentEntityId ?? null,
-      contentType: params.contentType ?? null,
-      currentStage: params.currentStage ?? "fetch",
-      resultPayload,
-      shouldSkipAutoTagging,
-    });
-    if (retryRequest) {
-      return { ...retryRequest, retried: true };
+  const { contentProcessing } = params.deps.storage;
+  return Effect.gen(function* () {
+    const originalPayloadHash = yield* attempt(() =>
+      hashContentProcessingPayload({ userId, payload: params.payload }),
+    );
+    if (
+      params.retryFailedMatchingPayload &&
+      status === "running" &&
+      params.parentRequestId == null
+    ) {
+      const retryRequest = yield* retryFailedContentProcessingRequest({
+        deps: params.deps,
+        source,
+        userId,
+        payload: params.payload,
+        originalPayloadHash,
+        contentEntityId: params.contentEntityId ?? null,
+        contentType: params.contentType ?? null,
+        currentStage: params.currentStage ?? "fetch",
+        resultPayload,
+        shouldSkipAutoTagging,
+      });
+      if (retryRequest) {
+        return { ...retryRequest, retried: true };
+      }
     }
-  }
 
-  return params.deps.storage.contentProcessing.insertRequest({
-    ...(params.migration
-      ? {
-          migration_run_id: params.migration.runId,
-          migration_item_id: params.migration.itemId,
-          migration_item_kind: params.migration.itemKind,
-        }
-      : {}),
-    parent_request_id: params.parentRequestId ?? null,
-    source,
-    user_id: userId,
-    content_entity_id: params.contentEntityId ?? null,
-    content_type: params.contentType ?? null,
-    original_payload: toCommonJson(params.payload),
-    original_payload_hash: originalPayloadHash,
-    result_payload: toCommonJson(resultPayload),
-    current_stage: params.currentStage ?? "fetch",
-    overall_status: status,
-    fetch_status: status === "queued" ? "pending" : "running",
-    fetch_attempts: status === "queued" ? 0 : 1,
-    fetch_started_at: status === "queued" ? null : nowIso(),
-    ...(shouldSkipAutoTagging
-      ? {
-          auto_tagging_status: "skipped",
-          auto_tagging_finished_at: nowIso(),
-        }
-      : {}),
+    return yield* attemptWrite(() =>
+      contentProcessing.insertRequest({
+        ...(params.migration
+          ? {
+              migration_run_id: params.migration.runId,
+              migration_item_id: params.migration.itemId,
+              migration_item_kind: params.migration.itemKind,
+            }
+          : {}),
+        parent_request_id: params.parentRequestId ?? null,
+        source,
+        user_id: userId,
+        content_entity_id: params.contentEntityId ?? null,
+        content_type: params.contentType ?? null,
+        original_payload: toCommonJson(params.payload),
+        original_payload_hash: originalPayloadHash,
+        result_payload: toCommonJson(resultPayload),
+        current_stage: params.currentStage ?? "fetch",
+        overall_status: status,
+        fetch_status: status === "queued" ? "pending" : "running",
+        fetch_attempts: status === "queued" ? 0 : 1,
+        fetch_started_at: status === "queued" ? null : nowIso(),
+        ...(shouldSkipAutoTagging
+          ? {
+              auto_tagging_status: "skipped",
+              auto_tagging_finished_at: nowIso(),
+            }
+          : {}),
+      }),
+    );
   });
+}
+
+/** The Promise form for the workflow contract. */
+export function createContentProcessingRequest(
+  params: CreateContentProcessingRequestParams,
+): Promise<{ id: string; retried?: boolean }> {
+  return runBoundaryEffect(createRequest(params));
 }
 
 /**
@@ -178,7 +196,7 @@ export async function createContentProcessingRequest(params: {
  * it counts one more fetch attempt and stores the new payload, instead of
  * adding a row for each attempt.
  */
-async function retryFailedContentProcessingRequest(params: {
+function retryFailedContentProcessingRequest(params: {
   deps: ContentProcessingStorageDeps;
   source: string;
   userId: string | null;
@@ -189,68 +207,84 @@ async function retryFailedContentProcessingRequest(params: {
   currentStage: ContentProcessingStage | "completed";
   resultPayload: Record<string, unknown>;
   shouldSkipAutoTagging: boolean;
-}): Promise<{ id: string } | null> {
-  const existing =
-    await params.deps.storage.contentProcessing.findFailedRetryCandidate({
-      source: params.source,
-      userId: params.userId,
-      identity: getContentProcessingPayloadIdentity(params.payload),
-      originalPayloadHash: params.originalPayloadHash,
-    });
-  if (!existing) {
-    return null;
-  }
+}): Effect.Effect<{ id: string } | null, unknown> {
+  const { contentProcessing } = params.deps.storage;
+  return Effect.gen(function* () {
+    const existing = yield* attempt(() =>
+      contentProcessing.findFailedRetryCandidate({
+        source: params.source,
+        userId: params.userId,
+        identity: getContentProcessingPayloadIdentity(params.payload),
+        originalPayloadHash: params.originalPayloadHash,
+      }),
+    );
+    if (!existing) return null;
 
-  // Null when another save of this item restarted the request first.
-  return restartFailedContentProcessingRequest({
-    deps: params.deps,
-    requestId: existing.id,
-    fetchAttempts: existing.fetch_attempts,
-    originalPayload: {
-      payload: params.payload,
-      hash: params.originalPayloadHash,
-    },
-    contentEntityId: params.contentEntityId,
-    contentType: params.contentType,
-    currentStage: params.currentStage,
-    resultPayload: params.resultPayload,
-    shouldSkipAutoTagging: params.shouldSkipAutoTagging,
+    // Null when another save of this item restarted the request first.
+    return yield* restartFailedContentProcessingRequest({
+      deps: params.deps,
+      requestId: existing.id,
+      fetchAttempts: existing.fetch_attempts,
+      originalPayload: {
+        payload: params.payload,
+        hash: params.originalPayloadHash,
+      },
+      contentEntityId: params.contentEntityId,
+      contentType: params.contentType,
+      currentStage: params.currentStage,
+      resultPayload: params.resultPayload,
+      shouldSkipAutoTagging: params.shouldSkipAutoTagging,
+    });
   });
 }
 
-export async function restartFailedContentProcessingRequestById(params: {
+type RestartFailedRequestParams = {
   deps: FunctionHandlerDeps;
   request: ContentProcessingRequestRow;
   userId: string;
-}): Promise<void> {
-  const { request } = params;
-  if (
-    request.user_id !== params.userId ||
-    request.source !== "save-content-entity" ||
-    request.parent_request_id != null ||
-    request.overall_status !== "failed" ||
-    request.current_stage !== "fetch" ||
-    request.fetch_status !== "failed" ||
-    request.last_error_stage !== "fetch"
-  ) {
-    throw new Error("Failed save request is no longer retryable");
-  }
+};
 
-  const restarted = await restartFailedContentProcessingRequest({
-    deps: params.deps,
-    requestId: request.id,
-    fetchAttempts: request.fetch_attempts,
-    contentEntityId: null,
-    contentType: null,
-    currentStage: "fetch",
-    resultPayload: {},
-    shouldSkipAutoTagging: isSelectorRequest({
-      payload: request.original_payload,
-    }),
+function restartRequestById({
+  deps,
+  request,
+  userId,
+}: RestartFailedRequestParams): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const isRetryable =
+      request.user_id === userId &&
+      request.source === "save-content-entity" &&
+      request.parent_request_id == null &&
+      request.overall_status === "failed" &&
+      request.current_stage === "fetch" &&
+      request.fetch_status === "failed" &&
+      request.last_error_stage === "fetch";
+    const restarted = isRetryable
+      ? yield* restartFailedContentProcessingRequest({
+          deps,
+          requestId: request.id,
+          fetchAttempts: request.fetch_attempts,
+          contentEntityId: null,
+          contentType: null,
+          currentStage: "fetch",
+          resultPayload: {},
+          shouldSkipAutoTagging: isSelectorRequest({
+            payload: request.original_payload,
+          }),
+        })
+      : null;
+    if (!restarted) {
+      return yield* Effect.fail(
+        new Error("Failed save request is no longer retryable"),
+      );
+    }
   });
-  if (!restarted) {
-    throw new Error("Failed save request is no longer retryable");
-  }
+}
+
+/** The Promise form for the workflow contract. */
+export function restartFailedContentProcessingRequestById(
+  params: RestartFailedRequestParams,
+): Promise<void> {
+  return runBoundaryEffect(restartRequestById(params));
 }
 
 /**
@@ -278,7 +312,7 @@ function getContentProcessingPayloadIdentity(
   return null;
 }
 
-async function restartFailedContentProcessingRequest(params: {
+function restartFailedContentProcessingRequest(params: {
   deps: ContentProcessingStorageDeps;
   requestId: string;
   fetchAttempts: number;
@@ -288,46 +322,53 @@ async function restartFailedContentProcessingRequest(params: {
   currentStage: ContentProcessingStage | "completed";
   resultPayload: Record<string, unknown>;
   shouldSkipAutoTagging: boolean;
-}): Promise<{ id: string } | null> {
-  return params.deps.storage.contentProcessing.restartFailedFetch({
-    requestId: params.requestId,
-    fetchAttempts: params.fetchAttempts,
-    patch: {
-      ...(params.originalPayload
-        ? {
-            original_payload: toCommonJson(params.originalPayload.payload),
-            original_payload_hash: params.originalPayload.hash,
-          }
-        : {}),
-      content_entity_id: params.contentEntityId,
-      content_type: params.contentType,
-      result_payload: toCommonJson(params.resultPayload),
-      current_stage: params.currentStage,
-      overall_status: "running",
-      fetch_status: "running",
-      fetch_attempts: params.fetchAttempts + 1,
-      fetch_error: null,
-      fetch_started_at: nowIso(),
-      fetch_finished_at: null,
-      enrichment_status: "pending",
-      enrichment_error: null,
-      enrichment_started_at: null,
-      enrichment_finished_at: null,
-      indexing_status: "pending",
-      indexing_error: null,
-      indexing_started_at: null,
-      indexing_finished_at: null,
-      auto_tagging_status: params.shouldSkipAutoTagging ? "skipped" : "pending",
-      auto_tagging_error: null,
-      auto_tagging_started_at: null,
-      auto_tagging_finished_at: params.shouldSkipAutoTagging ? nowIso() : null,
-      last_error_stage: null,
-      last_error_message: null,
-    },
-  });
+}): Effect.Effect<{ id: string } | null, unknown> {
+  const { contentProcessing } = params.deps.storage;
+  return attemptWrite(() =>
+    contentProcessing.restartFailedFetch({
+      requestId: params.requestId,
+      fetchAttempts: params.fetchAttempts,
+      patch: {
+        ...(params.originalPayload
+          ? {
+              original_payload: toCommonJson(params.originalPayload.payload),
+              original_payload_hash: params.originalPayload.hash,
+            }
+          : {}),
+        content_entity_id: params.contentEntityId,
+        content_type: params.contentType,
+        result_payload: toCommonJson(params.resultPayload),
+        current_stage: params.currentStage,
+        overall_status: "running",
+        fetch_status: "running",
+        fetch_attempts: params.fetchAttempts + 1,
+        fetch_error: null,
+        fetch_started_at: nowIso(),
+        fetch_finished_at: null,
+        enrichment_status: "pending",
+        enrichment_error: null,
+        enrichment_started_at: null,
+        enrichment_finished_at: null,
+        indexing_status: "pending",
+        indexing_error: null,
+        indexing_started_at: null,
+        indexing_finished_at: null,
+        auto_tagging_status: params.shouldSkipAutoTagging
+          ? "skipped"
+          : "pending",
+        auto_tagging_error: null,
+        auto_tagging_started_at: null,
+        auto_tagging_finished_at: params.shouldSkipAutoTagging
+          ? nowIso()
+          : null,
+        last_error_stage: null,
+        last_error_message: null,
+      },
+    }),
+  );
 }
 
-export async function createQueuedContentProcessingChild(params: {
+export function createQueuedContentProcessingChild(params: {
   deps: FunctionHandlerDeps;
   parentRequestId: string;
   payload: unknown;

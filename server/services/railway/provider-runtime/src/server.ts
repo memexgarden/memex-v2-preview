@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit, Scope } from "effect";
+import { Cause, Effect } from "effect";
 import { corsHeaders, header } from "./features/core/utils/request-headers";
 import {
   createServer,
@@ -10,6 +10,7 @@ import { handleExecutionRequest } from "./features/provider-execution/handlers/e
 import { handlePreferenceRequest } from "./features/provider-execution/handlers/preference-routes";
 import { answerWithActivity } from "./features/core/utils/request-activity";
 import { writeExecutionError } from "./features/provider-execution/handlers/execution-errors";
+import { PROVIDER_RUNTIME_ANSWER_HEADER } from "@app/common/features/core/utils/provider-runtime-protocol";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import {
   ReadOnlyDemoAccountError,
@@ -28,6 +29,7 @@ import { getBearerToken, writeJson } from "./features/core/utils/http";
 import { ModelCatalogPendingError } from "./features/provider-models/utils/model-catalog-pending-error";
 import { applyBackendNetworkDefaults } from "../../../../launcher/network-defaults.mjs";
 import { createProviderRuntime } from "./features/core/live/create-provider-runtime";
+import { stopProviderRuntime } from "./features/core/live/stop-provider-runtime";
 import {
   createRuntimeScope,
   runRuntimeEffect,
@@ -36,6 +38,7 @@ import {
 applyBackendNetworkDefaults();
 const env = loadEnv();
 const processScope = createRuntimeScope();
+const runtime = createProviderRuntime(env, { processScope });
 const {
   executionCapacity,
   executionCoordinator,
@@ -51,7 +54,7 @@ const {
   connectionRoutes,
   preferenceRoutes,
   executionRoutes,
-} = createProviderRuntime(env, { processScope });
+} = runtime;
 
 function resolveAllowedOrigin(origin: string | undefined): string {
   if (env.allowedOrigins.length === 0) return "*";
@@ -73,6 +76,7 @@ function handleRequest(
       resolveAllowedOrigin(request.headers.origin),
     );
     response.setHeader("Vary", "Origin");
+    response.setHeader(PROVIDER_RUNTIME_ANSWER_HEADER, "1");
     if (stopping) {
       writeJson(
         response,
@@ -111,18 +115,14 @@ function handleRequest(
     }
 
     yield* Effect.gen(function* () {
-      const auth = yield* Effect.tryPromise({
-        try: () =>
-          authenticateRuntimeRequest({
-            bearerToken: getBearerToken(request),
-            serviceToken: header(request, "x-provider-runtime-token"),
-            serviceUserId: header(request, "x-memex-user-id"),
-            expectedServiceToken: env.internalServiceToken,
-            authOrigin: env.authOrigin,
-            publishableKey: env.publishableKey,
-            publicOrigin: env.publicOrigin,
-          }),
-        catch: (error) => error,
+      const auth = yield* authenticateRuntimeRequest({
+        bearerToken: getBearerToken(request),
+        serviceToken: header(request, "x-provider-runtime-token"),
+        serviceUserId: header(request, "x-memex-user-id"),
+        expectedServiceToken: env.internalServiceToken,
+        authOrigin: env.authOrigin,
+        publishableKey: env.publishableKey,
+        publicOrigin: env.publicOrigin,
       });
 
       if (request.method === "GET" && url.pathname === "/connections") {
@@ -149,22 +149,10 @@ function handleRequest(
       });
 
       const authenticated = { request, response, url, auth };
-      if (
-        yield* Effect.tryPromise({
-          try: () => handleConnectionRequest(connectionRoutes, authenticated),
-          catch: (error) => error,
-        })
-      ) {
+      if (yield* handleConnectionRequest(connectionRoutes, authenticated))
         return;
-      }
-      if (
-        yield* Effect.tryPromise({
-          try: () => handlePreferenceRequest(preferenceRoutes, authenticated),
-          catch: (error) => error,
-        })
-      ) {
+      if (yield* handlePreferenceRequest(preferenceRoutes, authenticated))
         return;
-      }
       if (yield* handleExecutionRequest(executionRoutes, authenticated)) return;
 
       writeJson(response, 404, { error: "Not found" }, corsHeaders());
@@ -258,33 +246,7 @@ async function shutdown(): Promise<void> {
   stopping = true;
   idleSleep.stop();
   shutdownPromise = runRuntimeEffect(
-    Effect.gen(function* () {
-      const serverClosed = server.listening
-        ? new Promise<void>((resolve) => {
-            server.close(() => resolve());
-          })
-        : Promise.resolve();
-      modelCatalogRefresh.stop();
-      subscriptionKeepAlive.stop();
-      subscriptionAuth.shutdown();
-      credentials.shutdown();
-      yield* Effect.promise(() => processes.shutdown());
-      yield* Effect.all(
-        [
-          executionCoordinator.shutdown().pipe(Effect.ignore),
-          modelCatalogRefresh.awaitDiscoveries(),
-          ...Array.from(pendingRequests, (pending) =>
-            Effect.promise(() => pending).pipe(Effect.ignore),
-          ),
-        ],
-        { concurrency: "unbounded" },
-      );
-      yield* Effect.promise(() => autoTaggingRetry.settled());
-      yield* Scope.close(processScope, Exit.void);
-      server.closeIdleConnections?.();
-      server.closeAllConnections();
-      yield* Effect.promise(() => serverClosed);
-    }),
+    stopProviderRuntime({ runtime, server, pendingRequests, processScope }),
   );
   return shutdownPromise;
 }

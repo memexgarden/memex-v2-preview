@@ -38,14 +38,10 @@ export function handleExecutionRequest(
       if (!body.taskKind || !isTaskKind(body.taskKind)) {
         return yield* Effect.fail(new Error("A valid taskKind is required"));
       }
-      const execution = yield* Effect.tryPromise({
-        try: () =>
-          deps.executionRequests.create({
-            userId: auth.userId,
-            taskKind: body.taskKind!,
-            body,
-          }),
-        catch: (error) => error,
+      const execution = yield* deps.executionRequests.create({
+        userId: auth.userId,
+        taskKind: body.taskKind,
+        body,
       });
       writeJson(response, 202, { execution }, corsHeaders());
       return true;
@@ -79,20 +75,16 @@ export function handleExecutionRequest(
           new Error("A valid approval decision is required"),
         );
       }
-      yield* Effect.tryPromise({
-        try: () =>
-          deps.executionCoordinator.approve(
-            auth.userId,
-            decodeURIComponent(approvalMatch[1]),
-            {
-              approvalId: decodeURIComponent(approvalMatch[2]),
-              decision: body.decision!,
-              decidedByUserId: auth.userId,
-              decidedAt: new Date().toISOString(),
-            },
-          ),
-        catch: (error) => error,
-      });
+      yield* deps.executionCoordinator.approve(
+        auth.userId,
+        decodeURIComponent(approvalMatch[1]),
+        {
+          approvalId: decodeURIComponent(approvalMatch[2]),
+          decision: body.decision,
+          decidedByUserId: auth.userId,
+          decidedAt: new Date().toISOString(),
+        },
+      );
       writeJson(response, 202, { accepted: true }, corsHeaders());
       return true;
     }
@@ -117,15 +109,11 @@ export function handleExecutionRequest(
       if (!text) {
         return yield* Effect.fail(new Error("Steering text is required"));
       }
-      yield* Effect.tryPromise({
-        try: () =>
-          deps.executionCoordinator.steer(
-            auth.userId,
-            decodeURIComponent(steerMatch[1]),
-            text,
-          ),
-        catch: (error) => error,
-      });
+      yield* deps.executionCoordinator.steer(
+        auth.userId,
+        decodeURIComponent(steerMatch[1]),
+        text,
+      );
       writeJson(response, 202, { accepted: true }, corsHeaders());
       return true;
     }

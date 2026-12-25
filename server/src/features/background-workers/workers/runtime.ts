@@ -377,7 +377,13 @@ export async function startBackgroundWorkersRuntime(
     openRequests.add(answered);
   });
 
-  const stopRunner = ({ name, runner }: (typeof startedRunners)[number]) =>
+  const stopRunner = ({
+    name,
+    runner,
+  }: {
+    name: string;
+    runner: Pick<BackgroundWorkerRunner, "stop">;
+  }) =>
     attempt(async () => {
       stoppingRunners.add(name);
       await runner.stop?.();
@@ -401,10 +407,16 @@ export async function startBackgroundWorkersRuntime(
   const releaseRuntime = Effect.gen(function* () {
     // All at the same time: while one runner drains, the others must not
     // start the work that still waits in them.
-    yield* Effect.forEach(startedRunners.toReversed(), stopRunner, {
-      concurrency: "unbounded",
-      discard: true,
-    });
+    yield* Effect.forEach(
+      [
+        ...startedRunners.toReversed(),
+        ...(handleTranscriptionRequest
+          ? [{ name: "transcription", runner: handleTranscriptionRequest }]
+          : []),
+      ],
+      stopRunner,
+      { concurrency: "unbounded", discard: true },
+    );
     stopStep = "accepted work";
     yield* Fiber.awaitAll(activeRuns.keys());
     yield* Effect.promise(() => Promise.allSettled([startup, ...openRequests]));

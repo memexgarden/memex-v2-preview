@@ -4,6 +4,7 @@ import { MEMEX_V1_FIREBASE_PROJECT_ID } from "./contracts";
 import { projectMemexV1Snapshot } from "./projection";
 import { MemexV1FirestoreSource } from "./source";
 import type { TestMigrationBackend } from "./test-migration-backend";
+import { newProcessingRequest } from "./test-migration-database-functions";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
 import {
   createTestMigration,
@@ -51,16 +52,16 @@ it("imports missing parent pages and their annotations only for the reviewed pla
   const { backend, worker } = createWorker(COMPLETED);
   const { annotations } = await readProjection();
   for (const annotation of annotations)
-    backend.rows("content_processing_requests").push({
-      id: annotation.id,
-      created_at: "2024-01-01T00:00:00.000Z",
-      migration_run_id: TEST_RUN_ID,
-      migration_item_id: annotation.id,
-      migration_item_kind: "annotation",
-      migration_error: `Could not resolve migrated content for annotation ${annotation.sourceId}`,
-      overall_status: "running",
-      result_payload: {},
-    });
+    backend.rows("content_processing_requests").push(
+      newProcessingRequest({
+        id: annotation.id,
+        created_at: "2024-01-01T00:00:00.000Z",
+        migration_run_id: TEST_RUN_ID,
+        migration_item_id: annotation.id,
+        migration_item_kind: "annotation",
+        migration_error: `Could not resolve migrated content for annotation ${annotation.sourceId}`,
+      }),
+    );
 
   const plan = await Effect.runPromise(
     worker.repairMissingAnnotationParents(TEST_RUN_ID),
@@ -114,16 +115,16 @@ it("limits a missing-parent repair to the selected pages", async () => {
 
   const { annotations } = await readProjection();
   for (const annotation of annotations)
-    backend.rows("content_processing_requests").push({
-      id: annotation.id,
-      created_at: "2024-01-01T00:00:00.000Z",
-      migration_run_id: TEST_RUN_ID,
-      migration_item_id: annotation.id,
-      migration_item_kind: "annotation",
-      migration_error: `Could not resolve migrated content for annotation ${annotation.sourceId}`,
-      overall_status: "running",
-      result_payload: {},
-    });
+    backend.rows("content_processing_requests").push(
+      newProcessingRequest({
+        id: annotation.id,
+        created_at: "2024-01-01T00:00:00.000Z",
+        migration_run_id: TEST_RUN_ID,
+        migration_item_id: annotation.id,
+        migration_item_kind: "annotation",
+        migration_error: `Could not resolve migrated content for annotation ${annotation.sourceId}`,
+      }),
+    );
   expect(
     await Effect.runPromise(
       worker.repairMissingAnnotationParents(TEST_RUN_ID, {

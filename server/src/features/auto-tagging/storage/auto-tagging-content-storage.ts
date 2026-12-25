@@ -458,25 +458,3 @@ export function listPdfPageTexts(
     return (data ?? []).map((row) => row.text?.trim() ?? "");
   });
 }
-
-export async function getSavedUserIdsForContentEntity(
-  db: BackendDatabaseClient,
-  contentEntityId: string,
-): Promise<string[]> {
-  const { data, error } = await db
-    .from("user_content_entities")
-    .select("user_id")
-    .eq("content_id", contentEntityId);
-
-  if (error) {
-    throw error;
-  }
-
-  return [
-    ...new Set(
-      (data ?? [])
-        .map((row) => row.user_id)
-        .filter((userId): userId is string => typeof userId === "string"),
-    ),
-  ];
-}
