@@ -1,47 +1,99 @@
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
+import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import { setupLogicTest } from "@/features/core/tests/full-application";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  getLinkedAccountsLoadState,
+  hasSettingsLoadFailed,
+} from "../utils/settings-load-state";
+import { SettingsLogic } from "./logic";
 
-/** Keeps the result of the next stored settings read back until the release. */
-function holdSettingsRead({
-  storage,
-}: Pick<Awaited<ReturnType<typeof setupSharedReadApp>>, "storage">) {
-  const read = storage.user.getCurrentUserSettings;
-  const reached = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  onTestFinished(() => release.resolve());
-  storage.user.getCurrentUserSettings = async (...input) => {
-    storage.user.getCurrentUserSettings = read;
-    const settings = await read.apply(storage.user, input);
-    reached.resolve();
-    await release.promise;
-    return settings;
-  };
-  return { reached: reached.promise, release: release.resolve };
-}
-
-it("keeps the settings of the next account when an earlier load ends late", async () => {
+/** The settings page of the first of two accounts, with its settings loaded. */
+async function openSettings() {
   const app = await setupSharedReadApp();
   const { globalLogic } = app;
   const { settings: plugin } = globalLogic.plugins;
-  const read = holdSettingsRead(app);
-  globalLogic.acceptAuthenticatedUser({
-    ...app.firstUser,
-    settings: undefined,
-  });
-  const earlier = plugin.loadSettings();
-  await read.reached;
-
-  await app.switchTo(app.second);
-  globalLogic.acceptAuthenticatedUser(app.secondUser);
+  const { logic } = await setupLogicTest(
+    {},
+    () =>
+      new SettingsLogic({
+        services: app.uiServices,
+        bgModules: app.bgModules,
+        globalLogic,
+        storage: {} as never,
+        initialInputs: {
+          events: globalLogic.events,
+          uiCapabilities: createAppUICapabilities(),
+          userProfileImageService: {
+            convertImage: async ({ file }) => file,
+            readFileAsBase64: async () => "",
+          },
+        },
+      }),
+  );
   await plugin.loadSettings();
-  const { settings } = plugin.state;
-  read.release();
-  await earlier;
+  await expect.poll(() => plugin.state.settingsLoadState).toBe("success");
+  const accountSettings = () =>
+    plugin.getSettingsOf(globalLogic.state.user?.id);
+  return {
+    logic,
+    hasPageSettings: () =>
+      !!(logic.state.settingsForSettingsRoute ?? accountSettings()),
+    hasLoadFailed: () => hasSettingsLoadFailed(logic.state, plugin.state),
+    linkedAccounts: () =>
+      getLinkedAccountsLoadState({
+        hasAccountSettings: !!accountSettings(),
+        pluginState: plugin.state,
+      }),
+    failSettingsRequests: () =>
+      app.failRequests("memex_get_current_user_settings"),
+    switchSession: () => app.switchTo(app.second),
+    /** The profile has no settings, so the page must load them. */
+    showSecond: async () => {
+      globalLogic.acceptAuthenticatedUser({
+        ...app.secondUser,
+        settings: undefined,
+      });
+      await plugin.loadSettings().catch(() => undefined);
+    },
+  };
+}
 
-  expect(plugin.state).toMatchObject({
-    settingsLoadState: "success",
-    settingsLoadError: null,
-  });
-  expect(plugin.state.settings).toBe(settings);
-  expect(globalLogic.state.user?.id).toBe(app.secondUser.id);
+it("ends the load of the linked accounts when the settings of the next account fail", async () => {
+  const page = await openSettings();
+  page.failSettingsRequests();
+
+  await page.switchSession();
+  await page.showSecond();
+
+  await expect.poll(page.linkedAccounts).toBe("error");
+}, 30000);
+
+it("ends the load of the page when the settings of the next account fail, and loads them again", async () => {
+  const page = await openSettings();
+  const goOnline = page.failSettingsRequests();
+
+  await page.switchSession();
+  await page.showSecond();
+  await expect.poll(page.hasLoadFailed).toBe(true);
+  expect(page.hasPageSettings()).toBe(false);
+
+  goOnline();
+  page.logic.retryLoad();
+  expect(page.hasLoadFailed()).toBe(false);
+  await expect.poll(page.hasPageSettings).toBe(true);
+  await expect.poll(page.linkedAccounts).toBe("success");
+}, 30000);
+
+it("waits for the settings of the next account without those of the previous one", async () => {
+  const page = await openSettings();
+
+  await page.switchSession();
+  const loaded = page.showSecond();
+
+  expect(page.hasPageSettings()).toBe(false);
+  expect(page.hasLoadFailed()).toBe(false);
+  expect(page.linkedAccounts()).toBe("running");
+  await loaded;
+  await expect.poll(page.hasPageSettings).toBe(true);
 }, 30000);

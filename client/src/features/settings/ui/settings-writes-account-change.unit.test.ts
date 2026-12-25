@@ -446,20 +446,20 @@ it("closes the provider dialog of the previous account", async () => {
 it("shows and reports a failed removal of the OpenRouter key one time", async () => {
   const page = await openSettings();
   const calls = page.holdCalls("manage-openrouter-key");
-  const removal = page.logic.removeAIChatOpenRouterApiKey();
+  const removal = page.logic.removeAIChatOpenRouterApiKey("openrouter");
   const { reply } = await calls.next();
 
   reply.reject(new Error("The key could not be removed"));
   await removal;
 
-  expect(page.logic.state.aiRuntimeError).toBe(
-    "Could not remove the OpenRouter key. Try again.",
-  );
+  expect(page.logic.state.aiConnectionErrors).toEqual({
+    openrouter: "Could not remove the OpenRouter key. Try again.",
+  });
   expect(page.failures).toEqual(["settings-openrouter-key-removal-failed"]);
 
-  const retry = page.logic.removeAIChatOpenRouterApiKey();
+  const retry = page.logic.removeAIChatOpenRouterApiKey("openrouter");
   const next = await calls.next(1);
   next.reply.resolve({ settings: await page.firstSettings() });
   await retry;
-  expect(page.logic.state.aiRuntimeError).toBeNull();
+  expect(page.logic.state.aiConnectionErrors).toEqual({});
 }, 30000);

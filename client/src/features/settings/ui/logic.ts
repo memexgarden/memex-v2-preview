@@ -287,6 +287,18 @@ export class SettingsLogic<
       { concurrency: "unbounded", discard: true },
     );
   }
+  /** Loads again what the page and the plugin could not load. */
+  retryLoad = (): void => {
+    const { services, globalLogic } = this.deps;
+    void runBoundaryEffect(
+      this.logFailure(
+        (error) =>
+          services.logger.error("Failed to load the settings again", { error }),
+        request(() => globalLogic.plugins.settings.loadSettings()),
+      ),
+    );
+    this.loadNextAccount();
+  };
   private loadNextAccount(): void {
     const { state, plugins } = this.deps.globalLogic;
     void runBoundaryEffect(this.loadStoredSettingsEffect());

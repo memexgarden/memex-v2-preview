@@ -99,6 +99,7 @@ export function forgetSettingsOfEarlierAccount(
     aiRuntimePreferences: {},
     aiRuntimeError: null,
     aiRuntimeValidatingConnections: {},
+    aiConnectionErrors: {},
     aiProviderConnectionDialog: null,
     xDeveloperCredentialStatus: null,
     xDeveloperCredentialError: null,

@@ -11,6 +11,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { isOpenRouterKeyStatusConnection } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
+import { getLinkedAccountsLoadState } from "../../utils/settings-load-state";
 import { AiModelChoicesSection } from "./ai-model-choices-section";
 import { AiProviderAccountsSection } from "./ai-provider-accounts-section";
 
@@ -40,10 +41,10 @@ export function AiPage({
       connection.provider !== "openrouter" ||
       isOpenRouterKeyStatusConnection(connection),
   );
-  const isOfEarlierAccount = !storedSettings && !!settingsPluginState.settings;
-  const loadState = isOfEarlierAccount
-    ? "running"
-    : settingsPluginState.aiProviderConnectionsLoadState;
+  const loadState = getLinkedAccountsLoadState({
+    hasAccountSettings: !!storedSettings,
+    pluginState: settingsPluginState,
+  });
   const emptyMessage =
     loadState === "running"
       ? "Loading linked accounts…"

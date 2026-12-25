@@ -286,25 +286,19 @@ describe("SettingsViewLogic preferences", () => {
   });
 });
 
-describe("SettingsViewLogic OpenRouter key", () => {
-  it("shows the saved key until its removal reaches the connection", async () => {
-    const context = setupSettingsViewLogic({ openRouterMaskedKey: "sk-...ab" });
-    await context.logic.initialize();
+describe("SettingsViewLogic linked accounts", () => {
+  it("names the row of a removed account to the settings", async () => {
+    const { logic, settingsLogic } = setupSettingsViewLogic();
+    await logic.initialize();
 
-    context.logic.removeAiProviderConnection({
-      provider: "openrouter",
-      id: "openrouter-key",
-    });
-    await settled();
-    expect(
-      context.settingsLogic.removeAIChatOpenRouterApiKey,
-    ).toHaveBeenCalledOnce();
-    expect(context.logic.state.openRouterApiKey).toBe("sk-...ab");
+    logic.removeAiProviderConnection({ provider: "openrouter", id: "key" });
+    logic.removeAiProviderConnection({ provider: "anthropic", id: "c1" });
 
-    context.logic.receiveInputs({
-      ...context.inputs,
-      openRouterMaskedKey: undefined,
-    });
-    expect(context.logic.state.openRouterApiKey).toBe("");
+    expect(settingsLogic.removeAIChatOpenRouterApiKey.mock.calls).toEqual([
+      ["key"],
+    ]);
+    expect(settingsLogic.removeAiRuntimeConnection.mock.calls).toEqual([
+      ["c1"],
+    ]);
   });
 });

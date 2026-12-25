@@ -39,7 +39,6 @@ export interface SettingsViewLogicState {
   hideScrollbars: boolean;
   saveHideScrollbarsState: TaskState;
   saveHideScrollbarsError: string | null;
-  openRouterApiKey: string;
   xDeveloperCredentials: XDeveloperCredentialInput;
   /** The X full sync section with the own keys, opened by its switch. */
   isXFullSyncOpen: boolean;
@@ -80,7 +79,6 @@ export interface SettingsViewLogicDependencies {
   };
   shortDatePattern?: string;
   longDatePattern?: string;
-  openRouterMaskedKey?: string;
   masterPrompt?: string;
   xDeveloperCredentialFieldHints?: XDeveloperCredentialFieldHints;
 }
@@ -175,7 +173,6 @@ export class SettingsViewLogic extends Logic<
         ),
         saveHideScrollbarsState: "pristine",
         saveHideScrollbarsError: null,
-        openRouterApiKey: "",
         xDeveloperCredentials: createEmptyXDeveloperCredentials(),
         isXFullSyncOpen: false,
         isXFullSyncNoticeOpen: false,
@@ -297,14 +294,6 @@ export class SettingsViewLogic extends Logic<
       this.setState({
         shortDatePattern: next.shortDatePattern,
         longDatePattern: next.longDatePattern ?? "",
-      });
-    }
-    if (
-      previous == null ||
-      previous.openRouterMaskedKey !== next.openRouterMaskedKey
-    ) {
-      this.setState({
-        openRouterApiKey: next.openRouterMaskedKey ?? "",
       });
     }
     if (previous == null || previous.masterPrompt !== next.masterPrompt) {
@@ -501,16 +490,15 @@ export class SettingsViewLogic extends Logic<
       longDatePattern,
     });
   };
-  /**
-   * OpenRouter is removed as an API key; other providers as runtime connections.
-   * The key field follows the connection, so a failed removal keeps the key.
-   */
+  /** OpenRouter is removed as an API key; other providers as runtime connections. */
   removeAiProviderConnection = (connection: {
     provider: string;
     id: string;
   }): void => {
     if (connection.provider === "openrouter") {
-      void this.currentInputs.settingsLogic.removeAIChatOpenRouterApiKey();
+      void this.currentInputs.settingsLogic.removeAIChatOpenRouterApiKey(
+        connection.id,
+      );
     } else {
       void this.currentInputs.settingsLogic.removeAiRuntimeConnection(
         connection.id,

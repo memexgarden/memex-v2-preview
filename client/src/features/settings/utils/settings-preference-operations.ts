@@ -4,6 +4,7 @@ import {
   getErrorMessage,
   reportActionFailure,
   request,
+  showConnectionError,
   showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
@@ -132,19 +133,26 @@ export function setAIChatOpenRouterApiKey(
   );
 }
 
-/** The model choices show and the error system gets a failed removal. */
+/** The row of the account shows and the error system gets a failed removal. */
 export function removeAIChatOpenRouterApiKey(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
+    | "deps"
+    | "runtime"
+    | "getSignal"
+    | "getState"
+    | "setState"
+    | "runSettingsWrite"
   >,
+  connectionId: string,
 ): Promise<void> {
   const { globalLogic, bgModules } = ctx.deps;
   const userId = globalLogic.state.user?.id;
   return ctx
     .runSettingsWrite("updateOpenRouterKey", () =>
       Effect.suspend(() => {
-        ctx.setState({ openRouterKeyError: null, aiRuntimeError: null });
+        ctx.setState({ openRouterKeyError: null });
+        showConnectionError(ctx, connectionId, null);
         return request(() =>
           bgModules.settings.removeOpenRouterApiKey({ expectedUserId: userId }),
         );
@@ -160,9 +168,11 @@ export function removeAIChatOpenRouterApiKey(
         }),
         Effect.tapError(() =>
           Effect.sync(() =>
-            ctx.setState({
-              aiRuntimeError: "Could not remove the OpenRouter key. Try again.",
-            }),
+            showConnectionError(
+              ctx,
+              connectionId,
+              "Could not remove the OpenRouter key. Try again.",
+            ),
           ),
         ),
       ),

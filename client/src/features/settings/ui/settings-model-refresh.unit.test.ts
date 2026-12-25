@@ -131,7 +131,9 @@ async function startRefresh() {
 it("shows and reports a failed removal of a connection one time", async () => {
   const { app, logic } = await openSettings();
   await logic.removeAiRuntimeConnection("c1");
-  expect(logic.state.aiRuntimeError).toBe("The connection is in use");
+  expect(logic.state.aiConnectionErrors).toEqual({
+    c1: "The connection is in use",
+  });
   await settled();
   expect(
     app.capturedErrors.filter(
