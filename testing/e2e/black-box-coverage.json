@@ -2012,6 +2012,12 @@
           "scenarios": [
             "testing/e2e/scenarios/user-profile/share-display-name-gate.e2e.ts"
           ]
+        },
+        "verify-x-after-account-change": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/user-profile/verify-x-after-account-change.e2e.ts"
+          ]
         }
       }
     },

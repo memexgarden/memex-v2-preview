@@ -31,6 +31,19 @@ export class ShareDisplayNameGatePageObject {
     return this.dialog.getByRole("button", { name: "Cancel", exact: true });
   }
 
+  /** Opens the part of the form that has the X account. */
+  async openSocialLinks(): Promise<void> {
+    await this.dialog.getByRole("button", { name: /Social Link Tree/ }).click();
+    await this.verifyXHandleButton.waitFor({ state: "visible" });
+  }
+
+  get verifyXHandleButton(): Locator {
+    return this.dialog.getByRole("button", {
+      name: "Verify X.com handle",
+      exact: true,
+    });
+  }
+
   message(text: string): Locator {
     return this.dialog.getByText(text, { exact: true });
   }
