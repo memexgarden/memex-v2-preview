@@ -7,7 +7,12 @@ import type {
   PageEntity,
   SaveContentItemInput,
 } from "./save-content-entity-shared";
-import { isSharedContentType } from "./save-content-entity-shared";
+import { isImageUrl } from "./is-image-url";
+import {
+  detectContentType,
+  isSharedContentType,
+  normalizeUrl,
+} from "./save-content-entity-shared";
 
 const POLL_INTERVAL = "100 millis";
 /** The turn covers only database writes, so 15 seconds is far above normal. */
@@ -23,17 +28,23 @@ class SaveUnavailableError extends Error {
   }
 }
 
+/**
+ * Copies of these find one row without a turn: an image and a selector have an
+ * ID of their own, and the PDF import finds its row before the store step.
+ */
+const TYPES_WITHOUT_TURN = new Set<string | undefined>([
+  "image",
+  "pdf",
+  "selector",
+]);
+
 /** Names the stored row that all copies of this save must share. */
 function getSaveTurnKey(
   entityData: Partial<ContentEntity>,
   userId: string | null | undefined,
 ): string | null {
   const { type, external_id: externalId } = entityData;
-  // A selector is identified by its own ID, and the PDF import finds its row
-  // before this step.
-  if (!type || !externalId || type === "selector" || type === "pdf") {
-    return null;
-  }
+  if (!type || !externalId || TYPES_WITHOUT_TURN.has(type)) return null;
   const isSharedRow =
     isSharedContentType(type) ||
     (entityData as Partial<PageEntity>).public_web_scope ===
@@ -70,14 +81,18 @@ function tryTurn<A>(
   );
 }
 
-/** A note, a selector or a PDF takes no turn, but a new page of a note does. */
 function savesWithTurn(payload: SaveContentItemInput): boolean {
-  if (isSaveContentUrlInput(payload)) return true;
+  if (isSaveContentUrlInput(payload)) {
+    const { url } = payload.data;
+    return !(
+      isImageUrl(normalizeUrl(url)) ||
+      TYPES_WITHOUT_TURN.has(detectContentType(url))
+    );
+  }
+  // The new pages of an item are saves of their own, which take a turn.
+  if (payload.unsavedReferences?.length) return true;
   const { type } = payload.data;
-  return (
-    !(type === "annotation" || type === "selector" || type === "pdf") ||
-    Boolean(payload.unsavedReferences?.length)
-  );
+  return type !== "annotation" && !TYPES_WITHOUT_TURN.has(type);
 }
 
 /**

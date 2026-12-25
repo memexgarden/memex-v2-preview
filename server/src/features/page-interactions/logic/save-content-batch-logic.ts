@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
@@ -253,36 +252,34 @@ export class SaveContentBatchLogic extends Logic<
         processingRequestId: string;
       }) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
     },
-  ): Promise<SaveContentReceiptOutput> {
+  ): Effect.Effect<SaveContentReceiptOutput, unknown> {
     const { services } = this.deps;
-    return runBoundaryEffect(
-      Effect.gen(function* () {
-        yield* attemptSync(() => assertReceiptModeCanRun(payload));
-        yield* requireSaveTurns(payload, services);
+    return Effect.gen(function* () {
+      yield* attemptSync(() => assertReceiptModeCanRun(payload));
+      yield* requireSaveTurns(payload, services);
 
-        const processingRequest = yield* attemptWrite(() =>
-          runtime.createRequest({
-            payload,
-            retryFailedMatchingPayload: true,
-            source: getSaveContentProcessingRequestSource(payload),
-          }),
-        );
-        const retryPayload = processingRequest.retried
-          ? withForcedRetryProcessing(payload)
-          : payload;
+      const processingRequest = yield* attemptWrite(() =>
+        runtime.createRequest({
+          payload,
+          retryFailedMatchingPayload: true,
+          source: getSaveContentProcessingRequestSource(payload),
+        }),
+      );
+      const retryPayload = processingRequest.retried
+        ? withForcedRetryProcessing(payload)
+        : payload;
 
-        scheduleReceiptModeSaveTask({
-          edgeRuntime: services.edgeRuntime,
-          promise: runtime.save({
-            payload: retryPayload,
-            processingRequestId: processingRequest.id,
-          }),
-          backgroundTaskTracker: runtime.backgroundTaskTracker,
+      scheduleReceiptModeSaveTask({
+        edgeRuntime: services.edgeRuntime,
+        promise: runtime.save({
+          payload: retryPayload,
           processingRequestId: processingRequest.id,
-        });
+        }),
+        backgroundTaskTracker: runtime.backgroundTaskTracker,
+        processingRequestId: processingRequest.id,
+      });
 
-        return { ok: true as const, processingRequestId: processingRequest.id };
-      }).pipe(Effect.uninterruptible),
-    );
+      return { ok: true as const, processingRequestId: processingRequest.id };
+    }).pipe(Effect.uninterruptible);
   }
 }
