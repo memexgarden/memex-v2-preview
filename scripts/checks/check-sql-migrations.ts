@@ -8,7 +8,9 @@
 // local databases, and stops when a recorded file changes. A database that ran
 // a file never runs it again. So each `.sql` file that the base has in
 // `server/database/migrations/` must stay at its path with the same bytes:
-// a new comment or whitespace is a change too. New files are allowed.
+// a new comment or whitespace is a change too. A new file must sort after the
+// newest file of the base: migrate.mjs runs the files by name, so an existing
+// and a new database would else run them in a different order.
 //
 // The base follows `scripts/check-effect.ts`:
 // - `--base <ref>`, or `PROJECT_PUBLISH_BASE` when `PROJECT_PUBLISH_ROOT` is
@@ -218,6 +220,14 @@ function problemsOf({ repo, base }: { repo: string; base: string }): string[] {
     }
   }
   const problems: string[] = [];
+  const newest = [...protectedFiles.keys()].sort().at(-1) ?? "";
+  for (const name of names.sort()) {
+    if (!protectedFiles.has(name) && name < newest) {
+      problems.push(
+        `${MIGRATIONS}/${name} is new but sorts before ${newest}. Give it a later timestamp.`,
+      );
+    }
+  }
   for (const [name, bytes] of protectedFiles) {
     const now = readOrNull(path.join(directory, name));
     if (now === null) {
@@ -251,15 +261,15 @@ function main(): number {
   }
   if (problems.length === 0) {
     process.stdout.write(
-      `The SQL migrations of ${base.from} (${base.commit.slice(0, 12)}) are unchanged.\n`,
+      `The SQL migrations of ${base.from} (${base.commit.slice(0, 12)}) are unchanged, and new ones come after them.\n`,
     );
     return 0;
   }
   console.error(
     [
-      `The branch changes SQL migrations of ${base.from} (${base.commit.slice(0, 12)}):`,
+      `The SQL migrations do not fit those of ${base.from} (${base.commit.slice(0, 12)}):`,
       ...problems.map((problem) => `  ${problem}`),
-      "A database records the SHA-256 of the complete text of each migration it runs and refuses a changed file. Restore each file from the base with `git checkout <base> -- <file>`, and put the change in a new migration.",
+      "A database records the SHA-256 of the complete text of each migration it runs and refuses a changed file. Restore each changed, deleted or moved file from the base with `git checkout <base> -- <file>`, and put the change in a new migration.",
     ].join("\n"),
   );
   return 1;
