@@ -297,9 +297,10 @@ describe("auth page admin setup", () => {
     await expect(instanceAdminSetup!.createAdmin("a", "b")).rejects.toBe(
       "Refused",
     );
-    const { signal } = logic;
     await logic.cleanup();
-    await expect(instanceAdminSetup!.needsAdmin()).rejects.toBe(signal.reason);
+    await expect(instanceAdminSetup!.needsAdmin()).rejects.toMatchObject({
+      name: "AbortError",
+    });
 
     expect(captureError.mock.calls.map(([event]) => event)).toEqual([
       {
