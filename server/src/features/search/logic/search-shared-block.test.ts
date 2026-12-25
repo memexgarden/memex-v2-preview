@@ -9,7 +9,6 @@ import {
   settled,
 } from "../utils/test-recorded-search";
 
-// Two results in each reranked block, and one result on each page.
 const blocksOfTwo = { enableRerank: true, limit: 1, rerankWindow: 2 };
 
 type JevRequest = {

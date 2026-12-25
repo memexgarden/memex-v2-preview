@@ -169,7 +169,6 @@ export async function createRecordedSearch(
     edgeRuntime: services.edgeRuntime,
     held,
     library,
-    /** Saves the recorded video as one more item. */
     saveCopy: () => saveItem(recordedItems[0]),
     release: released.resolve,
     reported,
