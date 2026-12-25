@@ -52,7 +52,7 @@ export function handleEditorDrop(
         event.preventDefault();
         event.stopPropagation();
         editor.commands.setTextSelection(dropPos);
-        void insertReferenceContent(
+        insertReferenceContent(
           context,
           { contentId },
           context.getInputs().type ?? "user",
