@@ -153,9 +153,7 @@ export function resumeContentIndexingEffect({
       return false;
     }
 
-    const indexedRow = yield* attempt(() =>
-      fetchIndexingRow(deps, contentEntityId),
-    );
+    const indexedRow = yield* fetchIndexingRow(deps, contentEntityId);
     if (!indexedRow) return false;
 
     const otherStages = finishOtherStages({

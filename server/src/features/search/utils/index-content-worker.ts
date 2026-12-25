@@ -162,7 +162,7 @@ export function indexContentEffect(
       };
     }
 
-    const fetchedRow = yield* attempt(() => fetchIndexingRow(deps, entityId));
+    const fetchedRow = yield* fetchIndexingRow(deps, entityId);
     if (!fetchedRow) {
       return { success: true, message: "Content not found" };
     }
