@@ -242,6 +242,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   }): Promise<void>;
   saveContentEntityToUserLibrary(params: {
     contentId: string;
+    expectedUserId?: string;
   }): Promise<ContentEntity>;
   uploadPdfSourceForIngestion(params: {
     sourceFileName?: string;
@@ -253,14 +254,23 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     contentEntityId: string;
     patch: Record<string, unknown>;
   }): Promise<void>;
-  deleteAnnotation(params: { annotationContentId: string }): Promise<void>;
-  deleteSelector(params: { selectorContentId: string }): Promise<void>;
+  deleteAnnotation(params: {
+    annotationContentId: string;
+    expectedUserId?: string;
+  }): Promise<void>;
+  deleteSelector(params: {
+    selectorContentId: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   updateAnnotation(params: {
     annotationContentId: string;
     updates: Partial<Omit<AnnotationEntity, "created_at" | "updated_at">>;
   }): Promise<void>;
   indexAnnotation(params: { annotationContentId: string }): Promise<void>;
-  deletePage(params: { pageId: string }): Promise<void>;
+  deletePage(params: {
+    pageId: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   getPersonalPageStatus(
     params: {
       externalId: string;
@@ -445,7 +455,10 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
       sourceContentId?: string;
     }>;
   }): Promise<SaveContentBatchResult[]>;
-  updateSelector(params: { selector: SelectorEntity }): Promise<void>;
+  updateSelector(params: {
+    selector: SelectorEntity;
+    expectedUserId?: string;
+  }): Promise<void>;
   saveContentEntity(entity: ContentEntity): Promise<SavedContentEntityWithJob>;
   saveAnnotationWithRelationships(params: {
     expectedUserId?: string;
@@ -464,6 +477,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   setAnnotationPrivate(params: {
     annotationId: string;
     isPrivate: boolean;
+    expectedUserId?: string;
   }): Promise<void>;
   getSelectorsByEntityIds(params: {
     entityIds: string[];
