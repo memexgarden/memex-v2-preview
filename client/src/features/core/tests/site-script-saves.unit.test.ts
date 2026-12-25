@@ -370,7 +370,10 @@ it("reports an arXiv viewer tab that does not open", async () => {
 }, 30000);
 
 function startInstagram(app: SiteApp) {
-  const logic = new InstagramInteractionLogic({ bgModules: app.bgModules });
+  const logic = new InstagramInteractionLogic({
+    bgModules: app.bgModules,
+    readUser: () => app.globalLogic.state.user,
+  });
   logic.attachEvents(app.events);
   return {
     logic,
@@ -460,6 +463,7 @@ it("reports an Instagram save that cannot read the settings", async () => {
 function startX(app: SiteApp) {
   const logic = new TwitterInteractionLogic({
     isOnboardingTwitterUrl: (url) => url === X_POST,
+    readUser: () => app.globalLogic.state.user,
     bgModules: app.bgModules,
   });
   logic.attachEvents(app.events);

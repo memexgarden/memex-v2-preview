@@ -39,6 +39,7 @@ type GlobalUINotesLoadControllerDeps = Pick<
   | "getPageNoteLoad"
   | "getSignal"
   | "getState"
+  | "loadUnsavedAnnotationSavesFromLocalStorage"
   | "mergeContentReferencesIntoCache"
   | "services"
   | "setSharedState"
@@ -429,6 +430,11 @@ export class GlobalUINotesLoadController {
       );
       if (!current() || !sources) return;
       const { ownReferences, sharedReferences } = sources;
+      // The server can have an older text of a note that waits for a retry.
+      yield* cacheRead(() =>
+        this.deps.loadUnsavedAnnotationSavesFromLocalStorage(),
+      );
+      if (!current()) return;
 
       if (sharedResourceId) {
         const selectedSharedRootReferences =

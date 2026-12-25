@@ -191,6 +191,9 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: 3.1176.0
         version: 3.1176.0
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       mupdf:
         specifier: 1.28.6
         version: 1.28.6
@@ -471,6 +474,9 @@ packages:
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
+
+  effect@4.2.1:
+    resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
 
   mupdf@1.28.6:
     resolution: {integrity: sha512-LsNqk3a9TNJGjJKWVOUK1YMlWJNxFh8bIf+SSxGI+A+WXDlkwc4R2PW/n1qINb4YpqZfOazjPdRqw95WpmCrfw==}
@@ -815,6 +821,8 @@ snapshots:
   bowser@2.15.1: {}
 
   detect-libc@2.1.2: {}
+
+  effect@4.2.1: {}
 
   mupdf@1.28.6: {}
 

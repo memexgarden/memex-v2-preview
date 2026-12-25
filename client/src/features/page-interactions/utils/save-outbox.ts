@@ -61,7 +61,10 @@ export function reportFailure(
  */
 export function stageAnnotationRevision(
   deps: PageInteractionsBackgroundDeps,
-  params: { payload: SaveContentItemInput; userId: string },
+  {
+    draftSavedAt,
+    ...params
+  }: { payload: SaveContentItemInput; userId: string; draftSavedAt?: number },
 ) {
   return Effect.suspend(() => {
     const now = Date.now();
@@ -70,7 +73,7 @@ export function stageAnnotationRevision(
       functionName: "save-content-entity",
       publicOrigin: deps.services.runtimeConfig.publicOrigin,
       source: "direct-save",
-      now,
+      now: draftSavedAt ?? now,
       attemptCount: 0,
       nextRetryAt: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
     });
@@ -146,6 +149,8 @@ export function enqueueFailedSaveRequest(
     source: "direct-save" | "batch-save";
     userId: string;
     errorCode?: string;
+    /** The replay removes the drafts of the note up to this time. */
+    draftSavedAt?: number;
   },
 ) {
   // Replaying would fail the same way until the user adds credits.
@@ -159,7 +164,7 @@ export function enqueueFailedSaveRequest(
       payload: params.payload,
       userId: params.userId,
       source: params.source,
-      now,
+      now: params.draftSavedAt ?? now,
       attemptCount: 0,
       nextRetryAt: now,
     });

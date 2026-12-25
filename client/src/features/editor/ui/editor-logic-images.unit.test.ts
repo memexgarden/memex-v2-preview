@@ -447,6 +447,36 @@ describe("MemexEditorLogic images", () => {
     expect(uploads).toEqual([expect.objectContaining({ id: IMAGE_ID })]);
   });
 
+  it("shows and reports that the editor closed before the image had an ID", async () => {
+    const gate = deferred();
+    const { errors, logic, mount, seenEvents, uploads } = setupImages({
+      generateId: async () => {
+        await gate.promise;
+        return IMAGE_ID;
+      },
+    });
+    const editor = await mount();
+
+    const done = logic.insertAndUploadImage({ file: imageFile() });
+    editor.destroy();
+    gate.resolve();
+    await done;
+    expect(errors).toEqual([
+      expect.objectContaining({
+        type: "captureError",
+        options: {
+          context: "Memex editor closed before the image insertion",
+          errorClass: "red",
+        },
+      }),
+    ]);
+    expect(seenEvents.at(-1)).toMatchObject({
+      type: "showError",
+      message: "Could not insert the image. Please try again.",
+    });
+    expect(uploads).toEqual([]);
+  });
+
   it("keeps the address of a page image that the user drops as a file", async () => {
     const { logic, mount, uploads } = setupImages({
       inputs: { content: doc(paragraph("Text")) },

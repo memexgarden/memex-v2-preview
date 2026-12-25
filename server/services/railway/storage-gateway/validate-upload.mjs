@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { attempt, attemptSync } from "./effects.mjs";
 import { errors } from "./errors.mjs";
 
 // Match the image renderer's limits per frame and across all animation frames.
@@ -12,33 +14,43 @@ const imageFormats = new Map([
   ["image/avif", "heif"],
 ]);
 
-async function isValidImage(bytes, format) {
-  const { default: sharp } = await import("sharp");
-  try {
-    const image = sharp(bytes, {
-      animated: true,
-      failOn: "warning",
-      limitInputPixels: MAX_TOTAL_PIXELS,
-    });
-    const info = await image.metadata();
-    const framePixels = info.width * (info.pageHeight ?? info.height);
-    if (
-      info.format !== format ||
-      (format === "heif" && info.compression !== "av1") ||
-      framePixels > MAX_FRAME_PIXELS ||
-      framePixels * (info.pages ?? 1) > MAX_TOTAL_PIXELS
-    ) {
-      return false;
-    }
-    // Metadata alone can succeed on an image with missing pixel data.
-    await image.stats();
-    return true;
-  } catch {
-    return false;
-  }
-}
+const isValidImage = Effect.fnUntraced(function* (bytes, format) {
+  const { default: sharp } = yield* attempt(() => import("sharp"));
+  return yield* Effect.acquireUseRelease(
+    attemptSync(() =>
+      sharp(bytes, {
+        animated: true,
+        failOn: "warning",
+        limitInputPixels: MAX_TOTAL_PIXELS,
+      }),
+    ),
+    (image) =>
+      Effect.gen(function* () {
+        const info = yield* attempt(() => image.metadata());
+        const framePixels = info.width * (info.pageHeight ?? info.height);
+        if (
+          info.format !== format ||
+          (format === "heif" && info.compression !== "av1") ||
+          framePixels > MAX_FRAME_PIXELS ||
+          framePixels * (info.pages ?? 1) > MAX_TOTAL_PIXELS
+        ) {
+          return false;
+        }
+        // Metadata alone can succeed on an image with missing pixel data.
+        yield* attempt(() => image.stats());
+        return true;
+      }),
+    (image) => Effect.sync(() => image.destroy()),
+  ).pipe(Effect.orElseSucceed(() => false));
+});
 
-async function isValidPdf(bytes) {
+/** A MuPDF object lives in WebAssembly memory until it is destroyed. */
+const ownedByScope = (create) =>
+  Effect.acquireRelease(attemptSync(create), (owned) =>
+    Effect.sync(() => owned.destroy()),
+  );
+
+const isValidPdf = Effect.fnUntraced(function* (bytes) {
   // MuPDF also accepts other formats and can repair truncated documents.
   // Like PDF readers, allow other bytes around the markers in the first and
   // last 1024 bytes.
@@ -47,39 +59,51 @@ async function isValidPdf(bytes) {
   if (!/%PDF-(?:1\.[0-7]|2\.0)/.test(header) || !tail.includes("%%EOF")) {
     return false;
   }
-  const mupdf = await import("mupdf");
-  let document;
-  try {
-    document = mupdf.Document.openDocument(bytes, "application/pdf");
-    if (!document.isPDF() || document.countPages() < 1) return false;
-    const page = document.loadPage(0);
-    page.destroy();
+  const mupdf = yield* attempt(() => import("mupdf"));
+  return yield* Effect.gen(function* () {
+    // MuPDF keeps its own copy of the bytes when it cannot open them, so the
+    // copy needs an owner here.
+    const copy = yield* ownedByScope(() => new mupdf.Buffer(bytes));
+    const document = yield* ownedByScope(() =>
+      mupdf.Document.openDocument(copy, "application/pdf"),
+    );
+    const hasPages = yield* attemptSync(
+      () => document.isPDF() && document.countPages() >= 1,
+    );
+    if (!hasPages) return false;
+    yield* ownedByScope(() => document.loadPage(0));
     return true;
-  } catch {
-    return false;
-  } finally {
-    document?.destroy();
-  }
-}
+  }).pipe(
+    Effect.scoped,
+    Effect.orElseSucceed(() => false),
+  );
+});
 
 // Kind is derived from the verified object path. The sender's declaration must
 // match a format allowed for that destination, and the decoder must agree.
-export async function validateUpload(kind, { contentType, body }) {
+export const validateUpload = Effect.fnUntraced(function* (
+  kind,
+  { contentType, body },
+) {
   const type = contentType.split(";", 1)[0].trim().toLowerCase();
   const mime = type === "image/jpg" ? "image/jpeg" : type;
   if (kind === "pdf") {
-    if (mime !== "application/pdf" || !(await isValidPdf(body))) {
-      throw errors.invalidRequest("Invalid PDF or mismatched content type");
+    if (mime !== "application/pdf" || !(yield* isValidPdf(body))) {
+      return yield* Effect.fail(
+        errors.invalidRequest("Invalid PDF or mismatched content type"),
+      );
     }
   } else {
     const format = imageFormats.get(mime);
     if (
       !format ||
       (mime === "image/avif" && kind === "image") ||
-      !(await isValidImage(body, format))
+      !(yield* isValidImage(body, format))
     ) {
-      throw errors.invalidRequest("Invalid image or mismatched content type");
+      return yield* Effect.fail(
+        errors.invalidRequest("Invalid image or mismatched content type"),
+      );
     }
   }
   return mime;
-}
+});

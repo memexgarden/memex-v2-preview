@@ -46,7 +46,6 @@ import type {
   UpdateVisitedSharedSearchLinkAliasOutput,
 } from "@app/common/features/sharing/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { readEffect } from "~/features/core/utils/read-effect";
 import {
   ensureSharedLibraryEntryLink,
   listSharedLibraryEntryLinks,
