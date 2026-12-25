@@ -68,6 +68,9 @@ type Context = {
   hint?: number;
 };
 
+/** How much of an inexact quote, with its context, must be the same text. */
+const MIN_INEXACT_SIMILARITY = 0.7;
+
 /**
  * Find the best approximate match for `quote` in `text`.
  *
@@ -95,7 +98,7 @@ export function matchQuote(
   //
   // [1] Specifically, the expected-time complexity of the initial search is
   //     `O((maxErrors / 32) * text.length)`. See `approx-string-match` docs.
-  const maxErrors = Math.min(256, quote.length / 2);
+  const maxErrors = Math.min(256, quote.length / 4);
 
   // Find the closest matches for `quote` in `text` based on edit distance.
   const matches = search(text, quote, maxErrors);
@@ -105,7 +108,8 @@ export function matchQuote(
   }
 
   /**
-   * Compute a score between 0 and 1.0 for a match candidate.
+   * Compute a score between 0 and 1.0 for a match candidate, and whether it
+   * can be the quoted passage: a short quote is close to many other texts.
    */
   const scoreMatch = (match: StringMatch) => {
     const quoteWeight = 50; // Similarity of matched text to quote.
@@ -145,17 +149,28 @@ export function matchQuote(
     const maxScore = quoteWeight + prefixWeight + suffixWeight + posWeight;
     const normalizedScore = rawScore / maxScore;
 
-    return normalizedScore;
+    const prefixLength = context.prefix?.length ?? 0;
+    const suffixLength = context.suffix?.length ?? 0;
+    const similarity =
+      (quoteScore * quote.length +
+        prefixScore * prefixLength +
+        suffixScore * suffixLength) /
+      (quote.length + prefixLength + suffixLength);
+
+    return {
+      start: match.start,
+      end: match.end,
+      score: normalizedScore,
+      isSamePassage: match.errors === 0 || similarity >= MIN_INEXACT_SIMILARITY,
+    };
   };
 
   // Rank matches based on similarity of actual and expected surrounding text
   // and actual/expected offset in the document text.
-  const scoredMatches = matches.map((m) => ({
-    start: m.start,
-    end: m.end,
-    score: scoreMatch(m),
-  }));
+  const scoredMatches = matches
+    .map(scoreMatch)
+    .filter((match) => match.isSamePassage);
 
   scoredMatches.sort((a, b) => b.score - a.score);
-  return scoredMatches[0];
+  return scoredMatches[0] ?? null;
 }
