@@ -1,5 +1,5 @@
-import { Effect } from "effect";
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import type { HostEnvironment } from "@app/common/features/ui-environment/utils/host-environment";
