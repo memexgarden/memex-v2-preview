@@ -159,8 +159,7 @@ export function createProviderRuntime(
     storage,
     createForTask: (userId, taskKind, prepareRequest) =>
       executionCoordinator.createForTask(userId, taskKind, prepareRequest),
-    resolveForExecution: (params) =>
-      runRuntimeEffect(taskSelection.resolveForExecution(params)),
+    resolveForExecution: (params) => taskSelection.resolveForExecution(params),
   });
   const autoTaggingRetry = new AutoTaggingRetryService({
     fetch: withMemexApiRequests(fetch, [env.apiUrl]),

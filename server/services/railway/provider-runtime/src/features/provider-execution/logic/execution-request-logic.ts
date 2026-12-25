@@ -137,12 +137,15 @@ interface ExecutionRequestDeps {
     requestedThinkingLevel?: string;
     requestedSpeed?: AiRuntimeExecutionSpeed;
     persistPreference: boolean;
-  }): Promise<{
-    selection: AiRuntimeTaskSelection;
-    thinkingLevel?: string;
-    speed: AiRuntimeExecutionSpeed;
-    fastServiceTier?: string;
-  }>;
+  }): Effect.Effect<
+    {
+      selection: AiRuntimeTaskSelection;
+      thinkingLevel?: string;
+      speed: AiRuntimeExecutionSpeed;
+      fastServiceTier?: string;
+    },
+    unknown
+  >;
 }
 
 export class ExecutionRequestLogic extends Logic<
@@ -171,18 +174,16 @@ export class ExecutionRequestLogic extends Logic<
     return Effect.gen({ self: this }, function* () {
       const requestedSpeed = yield* attempt(() => parseExecutionSpeed(speed));
       const prepareRequest = Effect.gen({ self: this }, function* () {
-        const { selection, ...options } = yield* attempt(() =>
-          this.deps.resolveForExecution({
-            persistPreference: true,
-            userId,
-            taskKind,
-            requestedConnectionId: body.connectionId,
-            requestedModel: typeof model === "string" ? model : undefined,
-            requestedThinkingLevel:
-              typeof thinkingLevel === "string" ? thinkingLevel : undefined,
-            requestedSpeed,
-          }),
-        );
+        const { selection, ...options } = yield* this.deps.resolveForExecution({
+          persistPreference: true,
+          userId,
+          taskKind,
+          requestedConnectionId: body.connectionId,
+          requestedModel: typeof model === "string" ? model : undefined,
+          requestedThinkingLevel:
+            typeof thinkingLevel === "string" ? thinkingLevel : undefined,
+          requestedSpeed,
+        });
         const { connection, modelId } = selection;
         const request = yield* attempt(() =>
           normalizeExecutionRequest(body, {
