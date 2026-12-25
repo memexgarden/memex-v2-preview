@@ -121,14 +121,25 @@ export function createOutbox() {
           params,
         );
       }),
-    async listDueSaveRequests(params) {
-      const { store } = await open();
-      reads.push(params.userId);
-      return store.evaluate(
-        (db, input) => db.listDueSaveRequests(input),
-        params,
-      );
-    },
+    claimSaveRequests: ({ isDue, ...params }) =>
+      attempt(async () => {
+        const { page, store } = await open();
+        reads.push(params.userId);
+        // A function cannot enter the page, so it gets the IDs of the due rows.
+        const dueIds = (await page.evaluate(readRows))
+          .filter(isDue)
+          .map(({ id }) => id);
+        return store.evaluate(
+          (db, input) =>
+            outbox.Effect.runPromise(
+              db.claimSaveRequests({
+                ...input.params,
+                isDue: ({ id }) => input.dueIds.includes(id),
+              }),
+            ),
+          { params, dueIds },
+        );
+      }),
     getSaveRequest: (id) =>
       attempt(async () => {
         const { store } = await open();

@@ -1,5 +1,5 @@
 import { isCloudOutageStatus } from "@/features/core/utils/is-cloud-outage";
-import type { QueuedSaveRequest } from "../storage/types";
+import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
 
 const CONNECTION_FAILURE =
   /^\[CloudFunctionsService\] save-content-entity (?:could not reach Memex\.|failed \((\d{3})\b)/;

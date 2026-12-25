@@ -15,6 +15,7 @@ import type {
   OperationContext,
   PageInteractionsBackgroundDeps,
 } from "./operation-context";
+import { isStoppedByOutage } from "./is-stopped-by-outage";
 import {
   isSaveContentBatchOutput,
   isSaveContentOutput,
@@ -338,15 +339,13 @@ function replayQueuedSaveRequests({
     // This read-write transaction leases the batch. Cleanup must not
     // interrupt a claim, a submitted request, or its final storage update.
     const now = Date.now();
-    const requests = yield* tryAsync(() =>
-      storage.saveOutbox.listDueSaveRequests({
-        userId,
-        publicOrigin: services.runtimeConfig.publicOrigin,
-        now,
-        leaseUntil: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
-        limit: SAVE_OUTBOX_REPLAY_BATCH_LIMIT,
-      }),
-    );
+    const requests = yield* storage.saveOutbox.claimSaveRequests({
+      userId,
+      publicOrigin: services.runtimeConfig.publicOrigin,
+      isDue: (row) => row.nextRetryAt <= now || isStoppedByOutage(row),
+      leaseUntil: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
+      limit: SAVE_OUTBOX_REPLAY_BATCH_LIMIT,
+    });
 
     for (const claimed of requests) {
       const data =

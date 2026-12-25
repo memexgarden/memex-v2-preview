@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
-import { isStoppedByOutage } from "../utils/is-stopped-by-outage";
 import type {
   EnqueueSaveRequestParams,
   QueuedSaveRequest,
@@ -172,40 +171,33 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     });
   }
 
-  async listDueSaveRequests(
-    params: Parameters<SaveOutboxStorageInterface["listDueSaveRequests"]>[0],
-  ): Promise<QueuedSaveRequest[]> {
-    try {
-      const db = await this.getDB();
-      return await new Promise<QueuedSaveRequest[]>((resolve, reject) => {
-        // Claim the batch atomically across tabs. A closed tab releases
-        // its work automatically at the next retry interval.
-        const transaction = db.transaction(this.storeName, "readwrite");
-        const store = transaction.objectStore(this.storeName);
-        const request = store.index("userId").getAll(params.userId);
-        let due: QueuedSaveRequest[] = [];
-        request.onsuccess = () => {
-          const requests: QueuedSaveRequest[] = request.result;
-          due = requests
+  claimSaveRequests(
+    params: Parameters<SaveOutboxStorageInterface["claimSaveRequests"]>[0],
+  ): Effect.Effect<QueuedSaveRequest[], unknown> {
+    return Effect.suspend(() => {
+      if (!this.deps.getIndexedDB()) return Effect.succeed([]);
+      // Claim the batch atomically across tabs. A closed tab releases
+      // its work automatically at the next retry interval.
+      return this.transact("readwrite", (store) => {
+        const read = store.index("userId").getAll(params.userId);
+        let claimed: QueuedSaveRequest[] = [];
+        read.onsuccess = () => {
+          claimed = (read.result as QueuedSaveRequest[])
             .filter(
-              (entry) =>
-                (entry.publicOrigin == null ||
-                  entry.publicOrigin === params.publicOrigin) &&
-                (entry.nextRetryAt <= params.now || isStoppedByOutage(entry)),
+              (row) =>
+                (row.publicOrigin == null ||
+                  row.publicOrigin === params.publicOrigin) &&
+                params.isDue(row),
             )
             .sort((a, b) => a.createdAt - b.createdAt)
             .slice(0, params.limit);
-          for (const entry of due) {
-            store.put({ ...entry, nextRetryAt: params.leaseUntil });
+          for (const row of claimed) {
+            store.put({ ...row, nextRetryAt: params.leaseUntil });
           }
         };
-        transaction.oncomplete = () => resolve(due);
-        transaction.onabort = () => reject(transaction.error);
+        return () => claimed;
       });
-    } catch (error) {
-      if (this.isIndexedDBUnavailableError(error)) return [];
-      throw error;
-    }
+    });
   }
 
   getSaveRequest(
