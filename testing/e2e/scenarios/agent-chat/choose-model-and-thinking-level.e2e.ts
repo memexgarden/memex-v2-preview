@@ -78,7 +78,8 @@ async function openOpenRouterModels(
   await ask.openModelPicker();
   if (options.tab !== false) {
     await ask.openProviderTab("OpenRouter");
-    await expect(ask.modelRows.first()).toBeVisible({ timeout: 30_000 });
+    // The selected model shows alone until the list is loaded.
+    await expect(ask.modelRows.nth(1)).toBeVisible({ timeout: 30_000 });
   }
   return { account, ask };
 }
