@@ -14,6 +14,7 @@ import {
   AI_CHAT_USES_PROVIDER_NATIVE_MODEL_SELECTOR,
 } from "../utils/ai-chat-model-source";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { trackAccount } from "./ai-chat-read-scope";
 import {
   loadModelsForCurrentRuntime,
   loadProviderRuntimeModels,
@@ -82,82 +83,100 @@ export async function saveOpenRouterKeyAndLoadModels(
     return;
   }
 
-  await ctx.executeTask("openRouterKeySave", async () => {
-    try {
-      ctx.setState({
-        openRouterKeyMutationResult: null,
-        openRouterKeyOptimisticStatus: null,
-        availableModelsLoadError: null,
-      });
-
-      const settings =
-        await ctx.deps.bgModules.settings.saveOpenRouterApiKey(nextKey);
-
-      ctx.setState({
-        openRouterKeyDraft: "",
-        openRouterKeyMutationResult: "saved",
-        openRouterKeyOptimisticStatus:
-          settings.aiChat.config.openRouterApiKeyStatus,
-        availableModelsLoadError: null,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-
-      ctx.setState({
-        openRouterKeyDraft: "",
-        openRouterKeyMutationResult: null,
-        openRouterKeyOptimisticStatus: null,
-        availableModelsLoadState: "error",
-        availableModelsLoadError: message,
-      });
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed key save is reported also when the page has closed.
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "agent-chat-openrouter-key-save-failed",
-          errorClass: "yellow",
-        },
-      });
-      throw error;
-    }
-  });
+  const accountChanged = trackAccount(ctx);
+  await ctx.executeTask("openRouterKeySave", () =>
+    saveOpenRouterKey(ctx, { key: nextKey, accountChanged }),
+  );
   if (
     !ctx.getSignal().aborted &&
+    !accountChanged() &&
     ctx.getState().openRouterKeySaveState === "success"
   ) {
     await loadAvailableModels(ctx);
   }
 }
 
-export async function removeOpenRouterKey(
+const getErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const KEY_CHANGE_START = {
+  openRouterKeyMutationResult: null,
+  openRouterKeyOptimisticStatus: null,
+  availableModelsLoadError: null,
+} as const;
+
+function saveOpenRouterKey(
+  ctx: Pick<AIChatOperationContext, "deps" | "setState">,
+  { key, accountChanged }: { key: string; accountChanged: () => boolean },
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    ctx.setState(KEY_CHANGE_START);
+    const settings = yield* Effect.tryPromise({
+      try: () => ctx.deps.bgModules.settings.saveOpenRouterApiKey(key),
+      catch: (error) => error,
+    });
+    if (accountChanged()) return;
+    ctx.setState({
+      openRouterKeyDraft: "",
+      openRouterKeyMutationResult: "saved",
+      openRouterKeyOptimisticStatus:
+        settings.aiChat.config.openRouterApiKeyStatus,
+      availableModelsLoadError: null,
+    });
+  }).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failed key save is reported also when the page has closed.
+        ctx.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: {
+            context: "agent-chat-openrouter-key-save-failed",
+            errorClass: "yellow",
+          },
+        });
+        if (accountChanged()) return;
+        ctx.setState({
+          ...KEY_CHANGE_START,
+          openRouterKeyDraft: "",
+          availableModelsLoadState: "error",
+          availableModelsLoadError: getErrorMessage(error),
+        });
+      }),
+    ),
+    Effect.uninterruptible,
+  );
+}
+
+export function removeOpenRouterKey(
   ctx: Pick<AIChatOperationContext, "deps" | "executeTask" | "setState">,
-) {
-  await ctx.executeTask("openRouterKeySave", async () => {
-    try {
-      ctx.setState({
-        openRouterKeyMutationResult: null,
-        openRouterKeyOptimisticStatus: null,
-        availableModelsLoadError: null,
+): Promise<void> {
+  const accountChanged = trackAccount(ctx);
+  return ctx.executeTask("openRouterKeySave", () =>
+    Effect.gen(function* () {
+      ctx.setState(KEY_CHANGE_START);
+      yield* Effect.tryPromise({
+        try: () => ctx.deps.bgModules.settings.removeOpenRouterApiKey(),
+        catch: (error) => error,
       });
-      await ctx.deps.bgModules.settings.removeOpenRouterApiKey();
+      if (accountChanged()) return;
       ctx.setState({
+        ...KEY_CHANGE_START,
         openRouterKeyDraft: "",
         openRouterKeyMutationResult: "removed",
-        openRouterKeyOptimisticStatus: null,
-        availableModelsLoadError: null,
       });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-
-      ctx.setState({
-        openRouterKeyMutationResult: null,
-        openRouterKeyOptimisticStatus: null,
-        availableModelsLoadError: message,
-      });
-      throw error;
-    }
-  });
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (accountChanged()) return;
+          ctx.setState({
+            ...KEY_CHANGE_START,
+            availableModelsLoadError: getErrorMessage(error),
+          });
+        }),
+      ),
+    ),
+  );
 }
 
 function mergeAvailableModels(
@@ -248,8 +267,7 @@ function readAvailableModels(
         if (signal.aborted) return;
         ctx.setState({
           availableModelsLoadState: "error",
-          availableModelsLoadError:
-            error instanceof Error ? error.message : String(error),
+          availableModelsLoadError: getErrorMessage(error),
         });
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
@@ -467,8 +485,7 @@ function addCatalogModels(
       onFailure: (error) => {
         if (signal.aborted) return;
         ctx.setState({
-          availableModelsLoadError:
-            error instanceof Error ? error.message : String(error),
+          availableModelsLoadError: getErrorMessage(error),
         });
         onFailure?.(error);
       },

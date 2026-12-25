@@ -130,11 +130,7 @@
           "server/launcher/state-dirs.mjs",
           "server/launcher/supervisor.mjs",
           "server/launcher/watchdog.mjs",
-          "server/src/features/media-transcription/workers/groq-chunk-retry.mjs",
-          "server/src/features/media-transcription/workers/hls-segment-download.mjs",
-          "server/src/features/media-transcription/workers/hls-streaming-groq.mjs",
-          "server/src/features/media-transcription/workers/local-media-groq.mjs",
-          "server/src/features/media-transcription/workers/public-remote-fetch.mjs",
+          "server/src/features/media-transcription/workers/boundary-effect.mjs",
           "server/src/features/self-hosting/runtime/setup-runtime.ts",
           // Command-line scripts and test support.
           "scripts/build-tools/build-self-hosted-runtime.mjs",

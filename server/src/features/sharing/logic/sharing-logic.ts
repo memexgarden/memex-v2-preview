@@ -126,7 +126,7 @@ export class SharingLogic extends Logic<
           input,
           userId,
           sharing: this.deps.storage.sharing,
-          crypto: this.deps.services.crypto,
+          services: this.deps.services,
           sendSharedResourceInvites: (params) =>
             this.sendSharedResourceInvites(params),
         }),
