@@ -112,8 +112,8 @@ describe("the chat in the sidebar", { timeout: 30_000 }, () => {
   it("sends no message that waits for the AI provider as the next account", async () => {
     const app = await setup({ withoutProvider: true });
     const { logic, server } = app;
-    await app.signIn(app.first);
     const providers = app.holdNext(SETTINGS_READ);
+    await app.signIn(app.first);
     const sending = logic.sendMessage(1, {
       queuedContent: document(DRAFT),
       bypassAuthGate: true,
@@ -136,8 +136,8 @@ describe("the chat in the sidebar", { timeout: 30_000 }, () => {
     const { globalLogic, holdNext, signIn, signOut, first } = await setup({
       withoutProvider: true,
     });
-    await signIn(first);
     const settings = holdNext(SETTINGS_READ);
+    await signIn(first);
     const emitDetached = vi.fn();
     const check = checkAISubscriptionSetupIfMissing(globalLogic, {
       emitErrorToast: { emitDetached },
