@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
-import { attempt } from "../../core/utils/attempt";
 import type {
   QdrantChunkScore,
   QdrantGroupedSearchQuery,
