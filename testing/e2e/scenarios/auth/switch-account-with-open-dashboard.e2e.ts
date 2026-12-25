@@ -12,7 +12,6 @@ import {
   waitUntilSearchable,
 } from "../../fixtures-captured-pages.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
-import { ConnectAiDialogPageObject } from "../../page-objects/connect-ai-dialog-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { NotesSidebarPageObject } from "../../page-objects/notes-sidebar-page-object.ts";
 import { SecondTabPageObject } from "../../page-objects/second-tab-page-object.ts";
@@ -106,8 +105,6 @@ describe("another account signs in while the dashboard is open", () => {
 
     await t.inSecondTab(() => secondTab.signOut());
 
-    // The page starts again without the search that this device stored.
-    await browser.reload();
     await expect(signInPage.heading).toBeVisible();
     await expect(library.card(secondPage.title)).toBeHidden();
     await evidence.capture("search-after-sign-out", undefined, {
@@ -122,7 +119,7 @@ describe("another account signs in while the dashboard is open", () => {
     accounts,
     evidence,
   }) => {
-    const { ask, secondTab, chat, ...t } = await setUp({
+    const { ask, library, secondTab, chat, secondPage, ...t } = await setUp({
       app,
       browser,
       screen,
@@ -142,8 +139,10 @@ describe("another account signs in while the dashboard is open", () => {
       layout: true,
     });
     await expect(ask.sentMessage(chat.question)).toBeHidden();
-    // The next account has no AI connection yet, so its new chat asks for one.
-    await new ConnectAiDialogPageObject(screen).close();
+    await expect(library.card(secondPage.title)).toBeVisible();
+    // The address does not name the chat of the first account either.
+    expect(await ask.openChatSessionId()).toBeNull();
+    await ask.goto();
     await expect(ask.messageField).toHaveText("");
     await expect(ask.sentMessage(chat.question)).toBeHidden();
     await evidence.capture("chat-of-next-account", undefined, {
@@ -173,6 +172,59 @@ describe("another account signs in while the dashboard is open", () => {
       layout: true,
     });
     await expect(library.card(secondPage.title)).toBeVisible();
+    await expect(notes.note(NOTE)).toBeHidden();
+    await expect(library.card(firstPage.title)).toBeHidden();
+  });
+});
+
+describe("the account signs out in another tab", () => {
+  test("closes the open chat with its draft", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    evidence,
+  }) => {
+    const { ask, secondTab, chat, ...t } = await setUp({
+      app,
+      browser,
+      screen,
+      accounts,
+    });
+    await ask.gotoThread(chat.id);
+    await expect(ask.sentMessage(chat.question)).toBeVisible();
+    await ask.typeMessage(DRAFT);
+    await expect(ask.messageField).toHaveText(DRAFT);
+
+    await t.inSecondTab(() => secondTab.signOut());
+
+    await evidence.capture("chat-after-sign-out", undefined, { layout: true });
+    await expect(new SignInPageObject(app, screen).heading).toBeVisible();
+    await expect(ask.sentMessage(chat.question)).toBeHidden();
+    await expect(ask.messageField).toBeHidden();
+  });
+
+  test("closes the open notes", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    evidence,
+  }) => {
+    const { library, notes, secondTab, firstPage, ...t } = await setUp({
+      app,
+      browser,
+      screen,
+      accounts,
+    });
+    await library.goto();
+    await library.openCardNotes(firstPage.title);
+    await expect(notes.note(NOTE)).toBeVisible();
+
+    await t.inSecondTab(() => secondTab.signOut());
+
+    await evidence.capture("notes-after-sign-out", undefined, { layout: true });
+    await expect(new SignInPageObject(app, screen).heading).toBeVisible();
     await expect(notes.note(NOTE)).toBeHidden();
     await expect(library.card(firstPage.title)).toBeHidden();
   });

@@ -613,6 +613,12 @@
             "testing/e2e/scenarios/auth/switch-account-with-open-dashboard.e2e.ts"
           ]
         },
+        "change-account-with-open-web-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/fresh-install/account-change-with-open-page.e2e.ts"
+          ]
+        },
         "open-view-deep-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
