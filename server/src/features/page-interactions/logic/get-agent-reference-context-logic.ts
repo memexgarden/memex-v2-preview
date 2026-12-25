@@ -19,7 +19,8 @@ import {
   getReferencedContentEntityUrl,
 } from "@app/common/features/core/utils/content/content-entity-utils";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { getContentEntities } from "../utils/get-content-entities";
+import { finishAfterStop } from "../../core/utils/stop-within";
+import { getContentEntitiesEffect } from "../utils/get-content-entities";
 import { ensureContentEntityRequiredEnrichment } from "../utils/ensure-content-entity-required-enrichment";
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import {
@@ -166,14 +167,12 @@ const getAgentReferenceContext = Effect.fnUntraced(function* (
   }
 
   const startedAt = performance.now();
-  const loadedContentEntities = yield* step(() =>
-    getContentEntities(
-      {
-        contentIds: uniqueContentIds(input.contentIds),
-        includeHtml: false,
-      },
-      deps,
-    ),
+  const loadedContentEntities = yield* getContentEntitiesEffect(
+    {
+      contentIds: uniqueContentIds(input.contentIds),
+      includeHtml: false,
+    },
+    deps,
   );
   const contentLoadMs = Math.round(performance.now() - startedAt);
   const projected = yield* Effect.forEach(
@@ -268,26 +267,33 @@ const getAgentReferenceContext = Effect.fnUntraced(function* (
             }),
           );
         }
-        const [fullEntity] = yield* step(() =>
-          getContentEntities(
-            {
-              contentIds: [loadedEntity.id],
-              includeHtml: true,
-              includeTranscript: true,
-            },
-            deps,
-          ),
+        const [fullEntity] = yield* getContentEntitiesEffect(
+          {
+            contentIds: [loadedEntity.id],
+            includeHtml: true,
+            includeTranscript: true,
+          },
+          deps,
         );
         if (!fullEntity) {
           return yield* Effect.fail(
             new Error(`Content entity ${loadedEntity.id} is unavailable`),
           );
         }
-        const enrichedEntity = yield* ensureContentEntityRequiredEnrichment({
-          deps,
-          entity: fullEntity,
-          allowUnavailableTranscripts: false,
-        });
+        const enrichedEntity = yield* finishAfterStop(
+          ensureContentEntityRequiredEnrichment({
+            deps,
+            entity: fullEntity,
+            allowUnavailableTranscripts: false,
+          }),
+          {
+            onLateFailure: (error) =>
+              deps.services.backendSentry.captureException(error, {
+                context: "agent-reference-context:enrichment",
+                extras: { contentEntityId: fullEntity.id },
+              }),
+          },
+        );
         rootContentEntity = enrichedEntity;
         const preparedChunks = yield* step(() =>
           deps.pageInteractionsRuntimeWorkflow.materializeCanonicalChunks({
