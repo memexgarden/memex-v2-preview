@@ -73,6 +73,8 @@ export interface AiRuntimeTaskSelectionContext {
 }
 
 export interface CreateConnectionParams {
+  /** The database makes the ID when it is absent. */
+  id?: string;
   userId: string;
   provider: AiRuntimeProvider;
   authMode: "subscription" | "api_key";
@@ -147,6 +149,8 @@ export interface ConnectCodexSubscriptionParams {
   displayName: string;
   credential: string;
   capabilities: AiRuntimeCapabilitySnapshot;
+  /** Runs before the write, whose answer can get lost. */
+  onSave?: (connectionId: string) => void;
 }
 
 export interface TaskPreferenceKey {
@@ -435,6 +439,10 @@ export interface AiRuntimeStorageInterface {
   connectCodexSubscription(
     params: ConnectCodexSubscriptionParams,
   ): Effect.Effect<AiRuntimeConnection, unknown>;
+  isConnectionRevoked(
+    userId: string,
+    connectionId: string,
+  ): Effect.Effect<boolean, unknown>;
   revokeConnection(
     userId: string,
     connectionId: string,
