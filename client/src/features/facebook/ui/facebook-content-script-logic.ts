@@ -7,6 +7,7 @@ import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effe
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { parseFacebookUrl } from "@app/common/features/social-media/utils/facebook-url";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { reportFeedSaveFailureEffect } from "@/features/social-media/utils/report-feed-save-failure";
 
@@ -159,6 +160,7 @@ export class FacebookContentScriptLogic extends Logic<
     let saveRequest: { id: string; url: string } | undefined;
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
+        const account = yield* this.deps.readSaveAccount();
         const storedSettings = yield* Effect.tryPromise({
           try: () => this.deps.bgModules.settings.getSettingsForSettingsRoute(),
           catch: (error) => error,
@@ -174,6 +176,7 @@ export class FacebookContentScriptLogic extends Logic<
         ) {
           return;
         }
+        yield* account.requireSame();
 
         const pendingRequest = { id: generateUUID(), url };
         saveRequest = pendingRequest;
@@ -188,6 +191,7 @@ export class FacebookContentScriptLogic extends Logic<
             this.deps.bgModules.pageInteractions.saveFacebookReelFromFeed({
               url,
               saveType,
+              expectedUserId: account.userId,
             }),
           catch: (error) => error,
         });
@@ -199,12 +203,15 @@ export class FacebookContentScriptLogic extends Logic<
         });
       }).pipe(
         Effect.catch((error) => {
-          this.uiEvents?.emitDetached({
-            type: "showSaveNotification",
-            notificationType: "facebook",
-            status: "error",
-            saveRequest,
-          });
+          // The next account does not see a failure of this one.
+          if (saveRequest || !isAccountChangedError(error)) {
+            this.uiEvents?.emitDetached({
+              type: "showSaveNotification",
+              notificationType: "facebook",
+              status: "error",
+              saveRequest,
+            });
+          }
           return reportFeedSaveFailureEffect({
             error,
             context: "cs-facebook-reel-save",

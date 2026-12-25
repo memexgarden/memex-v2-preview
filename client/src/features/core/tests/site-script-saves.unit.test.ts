@@ -9,29 +9,18 @@ import { setupContentScriptTestServices } from "@/features/core/live/services/co
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { InstagramInteractionLogic } from "@/features/instagram/ui/instagram-interaction-logic";
 import { TwitterInteractionLogic } from "@/features/twitter/ui/logic";
+import {
+  FACEBOOK_REEL,
+  REEL_PAGE,
+  TIKTOK_FEED,
+  TIKTOK_VIDEO,
+} from "./test-site-pages";
 
 // Real posts. The TikTok, X, Instagram and Facebook ones have recorded fixtures.
 const ARXIV_PDF = "https://arxiv.org/pdf/2401.00001";
-const FACEBOOK_REEL = "https://www.facebook.com/reel/1352911250208040";
 const INSTAGRAM_POST = "https://www.instagram.com/p/DaOJhJIklSi";
 const X_POST = "https://x.com/BecomingCritter/status/2042103586167955910";
-const TIKTOK_VIDEO =
-  "https://www.tiktok.com/@chrisdoesgtm/video/7603570874620382478";
 
-const REEL_PAGE = `
-  <main>
-    <div>
-      <div role="button" aria-label="Like"></div>
-      <div role="button" aria-label="React"></div>
-    </div>
-    <video></video>
-  </main>`;
-const TIKTOK_FEED = `
-  <article data-e2e="recommend-list-item-container">
-    <div data-more-menu-item-id="7603570874620382478"></div>
-    <a data-e2e="video-author-avatar" href="/@chrisdoesgtm">chrisdoesgtm</a>
-    <button data-e2e="like-icon">Like</button>
-  </article>`;
 const TIKTOK_MENU = `
   <div class="TUXPopover-content context-menu TUXMenu">
     <a class="link-a11y-focus" href="${TIKTOK_VIDEO}">Video</a>
