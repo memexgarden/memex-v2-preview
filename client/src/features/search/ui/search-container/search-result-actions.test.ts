@@ -12,6 +12,11 @@ runOnTestServer();
 async function startWithForeignNote() {
   const app = await setupSearchApp();
   const { note } = await seedOwnNote({ ...app, firstUser: app.secondUser });
+  await app.sql.query(
+    `update public.content_entities
+        set metadata = metadata || '{"private": true}' where id = $1`,
+    [note],
+  );
   await app.logic.initialize();
   return { ...app, note };
 }

@@ -337,6 +337,9 @@ async function setupSharedBackground(options?: {
           input,
           callOptions,
         )) as never);
+    cloud.setMockResponse("stream-search", (input: Record<string, unknown>) =>
+      serverFunctions.streamJsonCall("stream-search", input),
+    );
   }
   const modules = setupCoreBackgroundModules({
     ...rpc,
