@@ -36,6 +36,12 @@
             "testing/e2e/scenarios/agent-chat/leave-chat-while-message-prepares.e2e.ts"
           ]
         },
+        "return-to-running-reply": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/return-to-running-reply.e2e.ts"
+          ]
+        },
         "send-while-an-error-message-is-open": {
           "status": "covered",
           "scenarios": [

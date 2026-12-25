@@ -17,7 +17,7 @@ export async function interruptSummaryReads(browser: Browser, videoId: string) {
  * `release`. A request that is held before the server would fail after a
  * sign-out, because the server refuses the ended session.
  */
-async function holdAnswers(browser: Browser, pattern: string) {
+async function holdAnswers(browser: Browser, pattern: string | RegExp) {
   let release: () => void = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
@@ -47,6 +47,10 @@ export const holdContentSaves = (browser: Browser) =>
 
 export const holdContentLookups = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/get-content-entities");
+
+/** Holds the read of a run that a chat connects to. */
+export const holdRunReads = (browser: Browser) =>
+  holdAnswers(browser, /\/executions\/[0-9a-f-]+$/);
 
 export const holdPdfUploads = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/prepare-pdf-source-upload");
