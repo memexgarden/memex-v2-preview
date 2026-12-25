@@ -1,11 +1,12 @@
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { SaveContentBatchLogic } from "./save-content-batch-logic";
 
 type Deps = ConstructorParameters<typeof SaveContentBatchLogic>[0];
 type Runtime = Parameters<SaveContentBatchLogic["saveContentEntityBatch"]>[1];
 
-function setUp(trigger: () => Promise<void>) {
+function setUp(trigger: () => Promise<void>, overrides: Partial<Runtime> = {}) {
   const triggers: unknown[] = [];
   const failedItems: unknown[] = [];
   const failedRequests: unknown[] = [];
@@ -38,16 +39,19 @@ function setUp(trigger: () => Promise<void>) {
     failStage: async (input: { requestId: string }) => {
       failedRequests.push(input.requestId);
     },
+    ...overrides,
   } as unknown as Runtime;
   const save = () =>
-    logic.saveContentEntityBatch(
-      {
-        items: Array.from({ length: 6 }, (_, index) => ({
-          data: { url: `https://example.org/${index}` },
-        })),
-      },
-      runtime,
-      () => Promise.reject(new Error("An import does not save inline")),
+    runBoundaryEffect(
+      logic.saveContentEntityBatch(
+        {
+          items: Array.from({ length: 6 }, (_, index) => ({
+            data: { url: `https://example.org/${index}` },
+          })),
+        },
+        runtime,
+        () => Promise.reject(new Error("An import does not save inline")),
+      ),
     );
   return { save, triggers, failedItems, failedRequests, captureException };
 }
@@ -79,5 +83,59 @@ describe("a bulk import", () => {
     ]);
     expect(setup.failedRequests).toEqual(["import-1"]);
     expect(setup.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  const childFailure = new Error("The item is lost");
+  const patchFailure = new Error("The count is lost");
+  let created = 0;
+  it.each([
+    [
+      "an item cannot be queued",
+      childFailure,
+      {
+        createQueuedChild: async () => {
+          created += 1;
+          if (created === 3) throw childFailure;
+          return { id: `item-${created}` };
+        },
+      },
+    ],
+    [
+      "its items cannot be counted",
+      patchFailure,
+      { patchResult: () => Promise.reject(patchFailure) },
+    ],
+  ])("ends as failed when %s", async (_name, failure, overrides) => {
+    const setup = setUp(
+      async () => undefined,
+      overrides as unknown as Partial<Runtime>,
+    );
+
+    await expect(setup.save()).rejects.toBe(failure);
+
+    expect(setup.failedItems).toMatchObject([
+      { parentRequestId: "import-1", message: failure.message },
+    ]);
+    expect(setup.failedRequests).toEqual(["import-1"]);
+    expect(setup.triggers).toEqual([]);
+  });
+
+  it("reports a failure that it cannot record and keeps the first error", async () => {
+    const recordFailure = new Error("Database away");
+    const setup = setUp(async () => undefined, {
+      createQueuedChild: () => Promise.reject(childFailure),
+      failStage: () => Promise.reject(recordFailure),
+    });
+
+    await expect(setup.save()).rejects.toBe(childFailure);
+    expect(setup.captureException.mock.calls).toEqual([
+      [
+        recordFailure,
+        {
+          context: "save-content-bulk-import:record-failure",
+          extras: { parentRequestId: "import-1" },
+        },
+      ],
+    ]);
   });
 });
