@@ -1,6 +1,8 @@
 import { cp, mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+// The saved answer of Open Library to a search for "Anna Karenina".
+import openLibrary from "../../books/services/testing/fixtures/openlibrary-query-anna-karenina.json" with { type: "json" };
 import {
   createInstallation as createEmptyInstallation,
   prints,
@@ -24,26 +26,39 @@ async function createInstallation() {
     programs: postgres.programs,
     env: database.env,
   });
+  const addBooks = (first: number, end: number) => {
+    const books = JSON.stringify(openLibrary.docs.slice(first, end));
+    return database.query(
+      `INSERT INTO books SELECT * FROM json_populate_recordset(NULL::books, $json$${books}$json$)`,
+    );
+  };
+  const readBooks = async (): Promise<unknown[]> =>
+    JSON.parse(
+      await database.query("SELECT json_agg(books ORDER BY key) FROM books"),
+    );
   await database.query(
-    "CREATE TABLE notes (id int PRIMARY KEY, body text); INSERT INTO notes VALUES (1, 'in the backup')",
+    "CREATE TABLE books (key text PRIMARY KEY, title text, author_name text[])",
   );
+  await addBooks(0, 2);
+  const atBackup = await readBooks();
   await app.run("backup");
   const { backupId } = await app.readLastBackup();
-  await database.query(
-    "UPDATE notes SET body = 'after the backup'; INSERT INTO notes VALUES (2, 'new')",
-  );
+  await addBooks(2, 4);
+  const afterBackup = await readBooks();
+  expect([atBackup.length, afterBackup.length]).toEqual([2, 4]);
   return {
     ...app,
     backupId,
+    atBackup,
+    afterBackup,
+    readBooks,
+    addLaterBook: () => addBooks(4, 5),
     lock: path.join(app.state, "operations.lock"),
     /** A database that has not started yet refuses connections too. */
     allowConnections: (isAllowed: boolean) =>
       postgres.query(
         `ALTER DATABASE ${database.env.POSTGRES_DB} ALLOW_CONNECTIONS ${isAllowed}`,
       ),
-    readNotes: () =>
-      database.query("SELECT string_agg(body, ', ' ORDER BY id) FROM notes"),
-    addNote: () => database.query("INSERT INTO notes VALUES (3, 'later')"),
     askForBackup: () =>
       writeFile(
         path.join(app.operations, "backup-request-1.json"),
@@ -51,9 +66,6 @@ async function createInstallation() {
       ),
   };
 }
-
-const BACKED_UP = "in the backup";
-const CHANGED = "after the backup, new";
 
 it(
   "makes no backup of a half restored database",
@@ -70,14 +82,14 @@ it(
     });
     await restoring.release();
     await restore;
-    expect(await app.readNotes()).toBe(BACKED_UP);
+    expect(await app.readBooks()).toEqual(app.atBackup);
 
     // The server makes its backup later, and that one has all the data.
     await app.run("process-backup-requests");
     expect((await app.readLastBackup()).reason).toBe("scheduled");
-    await app.addNote();
+    await app.addLaterBook();
     await app.run("restore-latest");
-    expect(await app.readNotes()).toBe(BACKED_UP);
+    expect(await app.readBooks()).toEqual(app.atBackup);
   },
   TEST_TIMEOUT_MS,
 );
@@ -95,13 +107,13 @@ it.each(["restore", "restore-latest"])(
       args: command === "restore" ? [app.backupId] : [],
     });
     await waitsForTurn(restore);
-    expect(await app.readNotes()).toBe(CHANGED);
+    expect(await app.readBooks()).toEqual(app.afterBackup);
     await dump.release();
     await Promise.all([scheduled, restore]);
 
     // The latest backup is the one that was running.
-    expect(await app.readNotes()).toBe(
-      command === "restore" ? BACKED_UP : CHANGED,
+    expect(await app.readBooks()).toEqual(
+      command === "restore" ? app.atBackup : app.afterBackup,
     );
     expect(await app.readOverlaps()).toEqual([]);
   },
@@ -124,13 +136,13 @@ it(
       ),
     });
 
-    expect(await app.readNotes()).toBe(CHANGED);
+    expect(await app.readBooks()).toEqual(app.afterBackup);
     expect(await app.list(app.state)).toEqual(
       [...state, "operations.lock"].toSorted(),
     );
     await rm(app.lock, { recursive: true });
     await app.run("restore", { args: [app.backupId] });
-    expect(await app.readNotes()).toBe(BACKED_UP);
+    expect(await app.readBooks()).toEqual(app.atBackup);
   },
   TEST_TIMEOUT_MS,
 );
@@ -155,7 +167,7 @@ it(
     });
 
     expect(stdout).toContain(WAITING);
-    expect(await app.readNotes()).toBe(BACKED_UP);
+    expect(await app.readBooks()).toEqual(app.atBackup);
   },
   TEST_TIMEOUT_MS,
 );
@@ -172,9 +184,9 @@ it(
     await migration;
 
     expect((await app.readLastBackup()).reason).toBe("before-migration");
-    await app.addNote();
+    await app.addLaterBook();
     await app.run("restore-latest");
-    expect(await app.readNotes()).toBe(CHANGED);
+    expect(await app.readBooks()).toEqual(app.afterBackup);
   },
   TEST_TIMEOUT_MS,
 );

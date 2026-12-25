@@ -309,12 +309,17 @@ async function waitForPublicReadiness(timeoutMs = 120_000, explicitUrl = null) {
 
 async function createBackup(reason) {
   // Loaded here, so that a restore also starts while the packages are missing.
-  const [{ Effect }, backup] = await Promise.all([
+  const [{ Effect }, backup, migration] = await Promise.all([
     import("effect"),
     import("./backup.mjs"),
+    import("./backup-before-migration.mjs"),
   ]);
+  const create =
+    reason === "before-migration"
+      ? migration.createBackupBeforeMigration
+      : backup.createBackup;
   return await Effect.runPromise(
-    backup.createBackup({
+    create({
       reason,
       stateRoot,
       installRoot,
@@ -1031,13 +1036,7 @@ async function main() {
       log("Skipping pre-migration backup (self-hosted operations disabled)");
       return;
     }
-    const [{ Effect }, { createBackupBeforeMigration }] = await Promise.all([
-      import("effect"),
-      import("./backup-before-migration.mjs"),
-    ]);
-    await Effect.runPromise(
-      createBackupBeforeMigration({ stateRoot, log, createBackup }),
-    );
+    await createBackup("before-migration");
   } else if (command === "restore") {
     if (!argument) throw new Error("Usage: runner.mjs restore <backup-id>");
     await inTurn(() => restoreBackup(argument));

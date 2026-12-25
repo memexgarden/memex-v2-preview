@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Effect, Schedule } from "effect";
+import { createBackup } from "./backup.mjs";
 import { io } from "./backup-retention.mjs";
 import {
   acquireOperationsLock,
@@ -16,15 +17,15 @@ const readJsonIfUsable = (filePath) =>
   );
 
 /** The database can start after the migration command. */
-const createBackupWhenReady = ({ createBackup, log }) =>
+const createBackupWhenReady = (options) =>
   Effect.suspend(() => {
     let attempt = 0;
-    return io(() => createBackup("before-migration")).pipe(
+    return createBackup(options).pipe(
       Effect.tapError(() =>
         Effect.sync(() => {
           attempt += 1;
           if (attempt === ATTEMPTS) return;
-          log(
+          options.log(
             `Pre-migration backup is waiting for the database (attempt ${attempt}/${ATTEMPTS})`,
           );
         }),
