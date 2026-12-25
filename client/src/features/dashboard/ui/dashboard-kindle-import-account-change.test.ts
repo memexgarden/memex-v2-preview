@@ -101,7 +101,8 @@ it.each(imports)(
       {
         type: "showError",
         errorCategory: "red",
-        message: "Your account changed.",
+        message:
+          "Your account changed. Check which account is signed in, then try again.",
       },
     ]);
     expect(globalLogic.state.contentEntities).toEqual(cached);

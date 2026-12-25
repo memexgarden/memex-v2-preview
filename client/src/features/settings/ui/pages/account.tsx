@@ -74,6 +74,7 @@ export function AccountPage({
         shadowRoot={context.shadowRoot}
         documentSurface={context.shadowRoot ? "injected" : "owned"}
         zIndex={2147483647}
+        opensOverSheet
       >
         <Field>
           <FieldLabel>

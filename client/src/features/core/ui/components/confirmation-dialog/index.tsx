@@ -2,7 +2,9 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   AlertDialog,
+  AlertDialogBackdrop,
   AlertDialogPopup,
+  AlertDialogPortal,
   AlertDialogHeader,
   AlertDialogFooter,
   AlertDialogTitle,
@@ -39,6 +41,8 @@ export interface ConfirmationDialogViewProps extends ConfirmationDialogSurfacePr
   confirmDisabled?: boolean;
   /** Extra content below the description, such as a typed confirmation field. */
   children?: ReactNode;
+  /** The dialog opens over a sheet on a phone. Base UI does not dim that sheet. */
+  opensOverSheet?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -58,6 +62,7 @@ export function ConfirmationDialogView({
   pendingLabel,
   confirmDisabled = false,
   children,
+  opensOverSheet = false,
   onConfirm,
   onCancel,
   documentSurface,
@@ -90,10 +95,12 @@ export function ConfirmationDialogView({
     : DialogDescription;
   const content = (
     <>
-      <AlertDialogHeader>
+      <AlertDialogHeader className={children != null ? "text-left" : undefined}>
         <Title id={titleId}>{title}</Title>
         {description != null && <Description>{description}</Description>}
-        {children}
+        {children != null && (
+          <div className="flex flex-col gap-4 pt-2">{children}</div>
+        )}
       </AlertDialogHeader>
       <AlertDialogFooter>
         <Button variant="outline" onClick={onCancel} disabled={pending}>
@@ -113,6 +120,11 @@ export function ConfirmationDialogView({
 
   return overlay.modal ? (
     <AlertDialog {...overlay.rootProps}>
+      {opensOverSheet && (
+        <AlertDialogPortal {...overlay.portalProps}>
+          <AlertDialogBackdrop forceRender className="md:hidden" />
+        </AlertDialogPortal>
+      )}
       <AlertDialogPopup
         {...overlay.popupProps}
         {...overlay.focusProps}

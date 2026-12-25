@@ -97,7 +97,8 @@ it("stores no note in an account that signs in while the save starts", async () 
     {
       type: "showError",
       errorCategory: "red",
-      message: "Error saving note: Your account changed.",
+      message:
+        "Error saving note: Your account changed. Check which account is signed in, then try again.",
     },
   ]);
   expect(app.capturedErrors).toHaveLength(1);

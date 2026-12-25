@@ -98,7 +98,12 @@ it("does not save the page in an account that signs in while it is read", async 
   expect(app.saveRequests()).toEqual([]);
   expect(await app.readQueue()).toEqual([]);
   expect(app.capturedErrors).toMatchObject([
-    { error: { message: "Your account changed." } },
+    {
+      error: {
+        message:
+          "Your account changed. Check which account is signed in, then try again.",
+      },
+    },
   ]);
 });
 
@@ -110,7 +115,12 @@ it("does not save a PDF in an account that signs in before the request", async (
 
   expect(app.saveRequests()).toEqual([]);
   expect(app.capturedErrors).toMatchObject([
-    { error: { message: "Your account changed." } },
+    {
+      error: {
+        message:
+          "Your account changed. Check which account is signed in, then try again.",
+      },
+    },
   ]);
 });
 
