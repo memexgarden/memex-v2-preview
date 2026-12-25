@@ -57,18 +57,23 @@ function replacesItem(
   );
 }
 
-/** The pages whose latest item of the rule failed before a worker took it. */
+/**
+ * The pages of the given items that no newer row replaced. A newer item that
+ * failed the same way also replaces one, because another retry queued it.
+ */
 export function selectUnstartedPageIds(params: {
   runs: AutoTaggingRunRow[];
+  itemIds: ReadonlySet<string>;
   ruleId: string;
   now: number;
 }): Set<string> {
-  const { runs, ruleId, now } = params;
+  const { runs, itemIds, ruleId, now } = params;
   const runsByPage = Map.groupBy(runs, (run) => run.contentEntityId);
   return new Set(
     [...runsByPage].flatMap(([pageId, pageRuns]) => {
       const isRetried = pageRuns.some(
         (item) =>
+          itemIds.has(item.id) &&
           item.ruleId === ruleId &&
           isUnstarted(item) &&
           !pageRuns.some(

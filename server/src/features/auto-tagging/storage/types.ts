@@ -62,6 +62,7 @@ export type AutoTaggingOutcomeRow = AutoTaggingFailedStageRow & {
 };
 
 export type AutoTaggingUnstartedItem = {
+  id: string;
   contentEntityId: string;
   ruleId: string;
 };

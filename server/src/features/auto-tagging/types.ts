@@ -99,9 +99,9 @@ export interface AutoTaggingBackfillQueueLogicInterface {
   queueRows(
     rows: AutoTaggingBackfillQueueRows,
   ): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown>;
-  /** Queues only the items that failed before a worker took them. */
+  /** Queues only the pages of `itemIds` that failed before a worker took them. */
   queueUnstartedRows(
-    rows: AutoTaggingBackfillQueueRows,
+    rows: AutoTaggingBackfillQueueRows & { itemIds: string[] },
   ): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown>;
 }
 

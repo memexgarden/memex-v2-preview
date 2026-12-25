@@ -46,10 +46,12 @@ export function retryUnstartedBackfillItems(params: {
         target,
         batchId,
         candidates: eligibleCandidates,
+        itemIds: ruleItems.map((item) => item.id),
       });
-      queuedCount += queued.queuedCount;
-      if (queued.queuedCount > 0) {
-        yield* startAutoTaggingBackfill({ deps, batchId });
+      if (queued.queuedCount === 0) continue;
+      // A backfill that did not start has closed its items as failed.
+      if (yield* startAutoTaggingBackfill({ deps, batchId })) {
+        queuedCount += queued.queuedCount;
       }
     }
     return { queuedCount };

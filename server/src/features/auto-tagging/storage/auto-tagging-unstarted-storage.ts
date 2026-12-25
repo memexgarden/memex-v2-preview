@@ -32,7 +32,13 @@ export function listUnstartedBackfillItems(
     Effect.map((rows) =>
       rows.flatMap((row) =>
         row.content_entity_id && row.rule_id
-          ? [{ contentEntityId: row.content_entity_id, ruleId: row.rule_id }]
+          ? [
+              {
+                id: row.id,
+                contentEntityId: row.content_entity_id,
+                ruleId: row.rule_id,
+              },
+            ]
           : [],
       ),
     ),

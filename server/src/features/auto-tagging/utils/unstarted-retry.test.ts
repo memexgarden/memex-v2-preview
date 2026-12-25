@@ -12,6 +12,7 @@ import { AutoTaggingBackfillQueueLogic } from "../logic/auto-tagging-backfill-qu
 import { AutoTaggingStorage } from "../storage/auto-tagging-storage";
 import { enqueueAutoTaggingBackfillForContentEntities } from "./backfill";
 import { retryConnectionFailedAutoTagging } from "./connection-retry";
+import { retryUnstartedBackfillItems } from "./unstarted-retry";
 
 let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
 
@@ -132,6 +133,15 @@ async function createUser() {
           createDeps(() => !workersAway),
         ),
       ),
+    /** A retry that has read its items, but not yet queued them. */
+    readRetry: async () => {
+      const deps = createDeps(() => true);
+      const items = await Effect.runPromise(
+        deps.storage.autoTagging.listUnstartedBackfillItems({ userId }),
+      );
+      return () =>
+        Effect.runPromise(retryUnstartedBackfillItems({ deps, userId, items }));
+    },
     readRows: () =>
       query(
         `select content_entity_id as page, original_payload->>'rule_id' as rule,
@@ -233,6 +243,27 @@ it("queues an item once when two retries run at the same time", async () => {
     { page, rule, ...QUEUED },
   ]);
   expect(user.started).toEqual([rule]);
+});
+
+it("leaves an item that another retry queued and could not start", async () => {
+  const user = await createUser();
+  const page = await user.addPage("Sourdough");
+  const rule = await user.addRule("Bread");
+  await user.startBackfill([page]);
+  const continueRetry = await user.readRetry();
+
+  // The workers did not take the item, so the retry does not count it.
+  expect(await user.retry({ workersAway: true })).toMatchObject({
+    queuedCount: 0,
+  });
+  expect(await continueRetry()).toEqual({ queuedCount: 0 });
+
+  expect(await user.readRows()).toEqual([
+    { page, rule, ...NOT_STARTED },
+    { page, rule, ...NOT_STARTED },
+  ]);
+  expect(user.started).toEqual([]);
+  expect(await user.retry()).toMatchObject({ queuedCount: 1 });
 });
 
 it("tries each page once when the workers are still away", async () => {

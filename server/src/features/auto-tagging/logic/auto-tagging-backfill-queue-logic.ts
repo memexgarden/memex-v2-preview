@@ -43,9 +43,12 @@ export class AutoTaggingBackfillQueueLogic
    * A save does not take turns. One that begins to tag between the read and
    * the write can still tag the page together with the backfill.
    */
-  queueUnstartedRows(
-    rows: AutoTaggingBackfillQueueRows,
-  ): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown> {
+  queueUnstartedRows({
+    itemIds,
+    ...rows
+  }: AutoTaggingBackfillQueueRows & {
+    itemIds: string[];
+  }): Effect.Effect<AutoTaggingBackfillQueueUpsertResult, unknown> {
     const { autoTagging } = this.deps.storage;
     return this.runInTurn(
       rows,
@@ -58,6 +61,7 @@ export class AutoTaggingBackfillQueueLogic
         });
         const pageIds = selectUnstartedPageIds({
           runs,
+          itemIds: new Set(itemIds),
           ruleId: rows.ruleId,
           now: Date.now(),
         });
