@@ -78,19 +78,28 @@ export const createView = (
   input: CreateViewInput,
   deps: FunctionHandlerDeps,
 ): Promise<CreateViewOutput> =>
-  deps.viewsWorkflow.createView(input, deps.userId);
+  runHandlerEffect(
+    deps.viewsWorkflow.createView(input, deps.userId),
+    deps.request,
+  );
 
 export const updateView = (
   input: UpdateViewInput,
   deps: FunctionHandlerDeps,
 ): Promise<UpdateViewOutput> =>
-  deps.viewsWorkflow.updateView(input, deps.userId);
+  runHandlerEffect(
+    deps.viewsWorkflow.updateView(input, deps.userId),
+    deps.request,
+  );
 
 export const deleteView = (
   input: DeleteViewInput,
   deps: FunctionHandlerDeps,
 ): Promise<DeleteViewOutput> =>
-  deps.viewsWorkflow.deleteView(input, deps.userId);
+  runHandlerEffect(
+    deps.viewsWorkflow.deleteView(input, deps.userId),
+    deps.request,
+  );
 
 export const getView = (
   input: GetViewInput,

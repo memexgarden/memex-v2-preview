@@ -52,8 +52,6 @@ const tryAsync = <A>(run: () => Promise<A>) =>
 interface SubmitSaveOptions<Input extends SaveContentFunctionInput> {
   expectedUserId?: string;
   retryPayload?: SaveContentItemInput;
-  /** Keeps a failed save of `expectedUserId` also after an account change. */
-  keepFailedSave?: boolean;
   draftSavedAt?: number;
   /** Sends nothing when the save cannot be queued first. */
   requiresQueue?: boolean;
@@ -112,15 +110,6 @@ function submitSave<Input extends SaveContentFunctionInput>(
       const discard = rowId
         ? deps.storage.saveOutbox.deleteSaveRequest(rowId)
         : Effect.void;
-      if (
-        options.expectedUserId !== undefined &&
-        !options.retryPayload &&
-        !options.keepFailedSave
-      ) {
-        yield* tryAsync(() => requireCurrentUserId(deps, userId)).pipe(
-          Effect.tapError(() => discard),
-        );
-      }
       if (
         isSaveCreditsErrorCode(errorCode) ||
         (options.retryPayload && isReadOnlyDemoAccountError(error))
@@ -214,7 +203,6 @@ export function saveContentReceiptEffect(
   return Effect.gen(function* () {
     const { result } = yield* submitSave(ctx, input, {
       expectedUserId,
-      keepFailedSave: true,
     });
     yield* tryAsync(() => requireCurrentUserId(ctx.deps, expectedUserId));
     return result;

@@ -8,7 +8,7 @@ import type {
 } from "../storage/auto-tagging-storage";
 import type { AutoTaggingStorageInterface } from "../storage/types";
 import { readEffect } from "../../core/utils/read-effect";
-import { resolveViewExpressionQueries } from "../../core/utils/qdrant-keyword-match";
+import { resolveViewExpressionQueriesEffect } from "../../core/utils/qdrant-keyword-match";
 import type { QdrantLexicalReader } from "../../search/types";
 
 type ResourceBackfillTarget = Extract<
@@ -165,18 +165,13 @@ function listViewTargetContentEntityIds(params: {
       ) {
         continue;
       }
-      const resolvedExpression = yield* readEffect((signal) =>
-        resolveViewExpressionQueries({
-          expression: view.expression,
-          filter: {
-            must: [{ key: "user_ids", match: { value: params.userId } }],
-          },
-          qdrant: qdrant && {
-            queryGroupsBatch: (queries) =>
-              qdrant.queryGroupsBatch(queries, { signal }),
-          },
-        }),
-      );
+      const resolvedExpression = yield* resolveViewExpressionQueriesEffect({
+        expression: view.expression,
+        filter: {
+          must: [{ key: "user_ids", match: { value: params.userId } }],
+        },
+        qdrant,
+      });
       contentEntityIds.push(
         ...(yield* params.storage.listViewExpressionContentEntityIds({
           expression: resolvedExpression,

@@ -42,7 +42,7 @@ async function main() {
 
   const qdrant = storage.searchQdrant;
   if (!qdrant) throw new Error("Demo search requires local Qdrant");
-  await qdrant.ensureCollection();
+  await runBoundaryEffect(qdrant.ensureCollection());
   let indexed = 0;
   for (const { id: libraryId, content_entities: entity } of library) {
     const { id, type, external_id, metadata } = entity;
@@ -88,10 +88,12 @@ async function main() {
       if (queueError) throw queueError;
       if (queue.revision === queue.indexed_revision) continue;
     }
-    await deps.searchWorkflow.syncSearchContentChunks({
-      entityId: id,
-      chunks,
-    });
+    await runBoundaryEffect(
+      deps.searchWorkflow.syncSearchContentChunks({
+        entityId: id,
+        chunks,
+      }),
+    );
     indexed++;
   }
   console.log(`Indexed ${indexed} local landing demo items`);

@@ -60,11 +60,7 @@ export function warmUpSearchConnections(
   }
   if (typeof searchQdrant?.warmConnection === "function") {
     tasks.push(
-      warmUpTarget(
-        deps,
-        "qdrant",
-        readEffect(() => searchQdrant.warmConnection(options)),
-      ),
+      warmUpTarget(deps, "qdrant", searchQdrant.warmConnection(options)),
     );
     const { userId } = deps;
     if (userId && !deps.isServiceRequest) {

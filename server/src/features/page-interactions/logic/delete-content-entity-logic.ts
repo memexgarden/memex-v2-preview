@@ -332,22 +332,16 @@ export class DeleteContentEntityLogic extends Logic<
     return Effect.forEach(
       contentIds,
       (contentId) =>
-        Effect.promise(() =>
-          this.deps.pageInteractionsRuntimeWorkflow.deleteSearchContentPoints({
-            deps: this.deps,
-            contentId,
-          }),
-        ),
+        this.deps.pageInteractionsRuntimeWorkflow
+          .deleteSearchContentPoints({ deps: this.deps, contentId })
+          .pipe(Effect.orDie),
       { concurrency: "unbounded", discard: true },
     );
   }
 
   private syncSearchUserIds(contentId: string): Effect.Effect<void> {
-    return Effect.promise(() =>
-      this.deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-        deps: this.deps,
-        contentId,
-      }),
-    );
+    return this.deps.pageInteractionsRuntimeWorkflow
+      .syncSearchContentUserIds({ deps: this.deps, contentId })
+      .pipe(Effect.orDie);
   }
 }

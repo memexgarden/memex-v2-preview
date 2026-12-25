@@ -8,7 +8,12 @@ import {
 import { normalizeUrl } from "@app/common/features/core/utils/url-utils/normalize";
 import { isUrlOnDomain } from "@app/common/features/core/utils/url-utils/url-host";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptWrite, databaseStep } from "../../core/utils/attempt";
+import {
+  attempt,
+  attemptWrite,
+  DATABASE_RETRY,
+  databaseStep,
+} from "../../core/utils/attempt";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 
 function getLinkedArticleUrls(tweet: Partial<TweetContentEntity>): string[] {
@@ -100,12 +105,9 @@ export function saveLinkedTweetArticles(params: {
         updated = true;
         // The new edge also grants membership to anyone who already
         // saved the post, including saves concurrent with this fetch.
-        yield* databaseStep(async () =>
-          deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-            deps,
-            contentId,
-          }),
-        );
+        yield* deps.pageInteractionsRuntimeWorkflow
+          .syncSearchContentUserIds({ deps, contentId })
+          .pipe(Effect.retry(DATABASE_RETRY), Effect.uninterruptible);
       });
       yield* article.pipe(
         Effect.uninterruptible,
@@ -148,12 +150,9 @@ export function syncSavedSocialPostTargets(params: {
     yield* Effect.forEach(
       ids,
       (contentId) =>
-        databaseStep(async () =>
-          deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-            deps,
-            contentId,
-          }),
-        ),
+        deps.pageInteractionsRuntimeWorkflow
+          .syncSearchContentUserIds({ deps, contentId })
+          .pipe(Effect.retry(DATABASE_RETRY), Effect.uninterruptible),
       { concurrency: "unbounded", discard: true },
     );
     if (tweet) {
