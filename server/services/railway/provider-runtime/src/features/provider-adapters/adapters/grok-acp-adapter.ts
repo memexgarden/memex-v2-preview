@@ -48,6 +48,7 @@ class GrokProtocolSession implements ProviderProtocolSession {
   readonly launchSpec: ProcessLaunchSpec;
   private sessionId?: string;
   private readonly nativeApprovalIds = new Map<string, string | number>();
+  private readonly mcpToolCallIds = new Set<string>();
   private reasoningSegment = 0;
 
   constructor(private readonly context: ProviderLaunchContext) {
@@ -146,6 +147,21 @@ class GrokProtocolSession implements ProviderProtocolSession {
     }
     if (method === "session/update") {
       return this.normalizeUpdate(getRecord(params.update));
+    }
+    if (
+      method === "_x.ai/mcp/server_status" &&
+      params.status === "unavailable" &&
+      toHttpMcpServers(this.context.execution.request.mcpPolicy.servers).some(
+        ({ id }) => id === params.name,
+      )
+    ) {
+      // Grok goes on without the server and would complete an answer that
+      // never saw the library.
+      return this.error(
+        getString(params, "detail") ??
+          `Grok could not connect to the MCP server ${String(params.name)}`,
+        "mcp_failed",
+      );
     }
     if (method === "session/request_permission") {
       const approvalId = randomUUID();
@@ -295,6 +311,8 @@ class GrokProtocolSession implements ProviderProtocolSession {
       const toolCallId = getString(update, "toolCallId", "tool_call_id") ?? "";
       if (kind === "tool_call") {
         this.reasoningSegment += 1;
+        // Grok calls every MCP tool through this built-in tool.
+        if (update.title === "use_tool") this.mcpToolCallIds.add(toolCallId);
         return this.event({
           type: "tool_call_started",
           toolCall: {
@@ -306,12 +324,26 @@ class GrokProtocolSession implements ProviderProtocolSession {
       }
       const status = getString(update, "status");
       if (status === "completed" || status === "failed") {
+        const rawOutput = getRecord(update.rawOutput);
         return this.event({
           type: "tool_call_completed",
           result: {
             toolCallId,
             status,
             output: update as never,
+            // After a lost connection the update does not name an MCP tool.
+            ...(status === "failed" && this.mcpToolCallIds.has(toolCallId)
+              ? {
+                  error: {
+                    code: "mcp_failed",
+                    message:
+                      getString(rawOutput, "message") ??
+                      getString(getRecord(rawOutput.output), "Error") ??
+                      "Grok MCP tool failed",
+                    retryable: false,
+                  },
+                }
+              : {}),
           },
         });
       }
@@ -333,13 +365,16 @@ class GrokProtocolSession implements ProviderProtocolSession {
     return { events: [event], nativeSessionId: this.sessionId };
   }
 
-  private error(message: string): ProviderFrameResult {
+  private error(
+    message: string,
+    code: "internal_error" | "mcp_failed" = "internal_error",
+  ): ProviderFrameResult {
     return {
       events: [
         {
           type: "error",
           error: {
-            code: "internal_error",
+            code,
             message,
             retryable: false,
           },

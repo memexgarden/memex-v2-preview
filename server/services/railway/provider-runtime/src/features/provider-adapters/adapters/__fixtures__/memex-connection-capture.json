@@ -1,0 +1,271 @@
+{
+  "capturedAt": "2026-12-25",
+  "note": "Claude Code 2.1.352, Grok 1.0.115 and Muse 1.4.2-R4684.1 (the versions that the adapters name), driven on Linux through Memex's own protocol sessions and MCP proxy. No account was used: the network had only the loopback device, and a local model server asked for one call of the Memex read tool. startup: the MCP proxy did not answer when the provider started. connected: it did. lostCall: the connection to the Memex server closed while its answer arrived. toolError: the Memex server answered with an error of the tool. The frames are unchanged, except that the Claude frames keep only the fields listed here.",
+  "claude": {
+    "startup": {
+      "type": "system",
+      "subtype": "init",
+      "session_id": "b0cdbe55-dbbe-4fa0-9058-b65af4dd7ea1",
+      "tools": [],
+      "mcp_servers": [
+        {
+          "name": "memex",
+          "status": "failed",
+          "source": "dynamic"
+        }
+      ],
+      "model": "claude-sonnet-5-5",
+      "permissionMode": "default",
+      "claude_code_version": "2.1.352"
+    },
+    "connected": {
+      "type": "system",
+      "subtype": "init",
+      "session_id": "ab0ced59-4c87-47d1-b151-eb6dca3e5550",
+      "tools": ["mcp__memex__read", "mcp__memex__write"],
+      "mcp_servers": [
+        {
+          "name": "memex",
+          "status": "connected",
+          "source": "dynamic"
+        }
+      ],
+      "model": "claude-sonnet-5-5",
+      "permissionMode": "default",
+      "claude_code_version": "2.1.352"
+    }
+  },
+  "grok": {
+    "startup": {
+      "jsonrpc": "2.0",
+      "method": "_x.ai/mcp/server_status",
+      "params": {
+        "sessionId": "01a2adf6-1e49-7e21-89ee-6ea5e8486ef1",
+        "name": "memex",
+        "source": "local",
+        "status": "unavailable",
+        "reason": "handshake_failed",
+        "detail": "MCP server 'memex' handshake failed: Send message error Transport [rmcp::transport::worker::WorkerTransport<rmcp::transport::streamable_http_client::StreamableHttpClientWorker<xai_grok_mcp::mcp_http_client::McpHttpClient<reqwest::async_impl::client::Client>>>] error: Client error: error sending request for url (http://127.0.0.1:37333/mcp), when send discover request",
+        "tools": null
+      }
+    },
+    "connected": {
+      "jsonrpc": "2.0",
+      "method": "_x.ai/mcp/server_status",
+      "params": {
+        "sessionId": "01a2adf5-fb5b-7ca1-b3ee-f93020a575f5",
+        "name": "memex",
+        "source": "local",
+        "status": "ready",
+        "reason": "initialized",
+        "tools": null
+      }
+    },
+    "lostCall": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "01a2adf5-fb5b-7ca1-b3ee-f93020a575f5",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_1",
+            "title": "use_tool",
+            "rawInput": {
+              "tool_name": "memex__read",
+              "tool_input": {
+                "action": "content.search",
+                "input": {
+                  "query": "x"
+                }
+              }
+            },
+            "_meta": {
+              "x.ai/tool": {
+                "version": 1,
+                "name": "use_tool",
+                "kind": "use_tool",
+                "namespace": "grok_build",
+                "label": "Use Tool",
+                "read_only": false
+              }
+            }
+          },
+          "_meta": {
+            "totalTokens": 1941,
+            "requestTrimmedTokens": 0,
+            "eventId": "01a2adf5-fb5b-7ca1-b3ee-f93020a575f5-4",
+            "agentTimestampMs": 1798214911911,
+            "promptId": "dab20164-91f1-4aef-86c5-e369145318c0",
+            "streamStartMs": 1798214911903,
+            "turnStartMs": 1798214908828,
+            "updateType": "ToolCall",
+            "updateParams": {
+              "toolCallId": "call_1",
+              "title": "use_tool",
+              "kind": "Other",
+              "status": "Pending"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "01a2adf5-fb5b-7ca1-b3ee-f93020a575f5",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_1",
+            "status": "failed",
+            "content": [
+              {
+                "type": "content",
+                "content": {
+                  "type": "text",
+                  "text": "Tool `memex__read` failed via `use_tool`: Transport closed"
+                }
+              }
+            ],
+            "rawOutput": {
+              "error": "tool_execution_failed",
+              "message": "Transport closed"
+            }
+          },
+          "_meta": {
+            "totalTokens": 1941,
+            "requestTrimmedTokens": 0,
+            "eventId": "01a2adf5-fb5b-7ca1-b3ee-f93020a575f5-6",
+            "agentTimestampMs": 1798214913330,
+            "promptId": "dab20164-91f1-4aef-86c5-e369145318c0",
+            "streamStartMs": 1798214911903,
+            "turnStartMs": 1798214908828,
+            "updateType": "ToolCallUpdate",
+            "updateParams": {
+              "toolCallId": "call_1",
+              "status": "Failed"
+            }
+          }
+        }
+      }
+    ],
+    "toolError": [
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "01a2adf6-42d5-7202-ac3a-609c70ffa85c",
+          "update": {
+            "sessionUpdate": "tool_call",
+            "toolCallId": "call_1",
+            "title": "use_tool",
+            "rawInput": {
+              "tool_name": "memex__read",
+              "tool_input": {
+                "action": "content.search",
+                "input": {
+                  "query": "x"
+                }
+              }
+            },
+            "_meta": {
+              "x.ai/tool": {
+                "version": 1,
+                "name": "use_tool",
+                "kind": "use_tool",
+                "namespace": "grok_build",
+                "label": "Use Tool",
+                "read_only": false
+              }
+            }
+          },
+          "_meta": {
+            "totalTokens": 1941,
+            "requestTrimmedTokens": 0,
+            "eventId": "01a2adf6-42d5-7202-ac3a-609c70ffa85c-4",
+            "agentTimestampMs": 1798214930139,
+            "promptId": "5e73a64a-398a-485e-8338-7692c1852149",
+            "streamStartMs": 1798214930134,
+            "turnStartMs": 1798214927119,
+            "updateType": "ToolCall",
+            "updateParams": {
+              "toolCallId": "call_1",
+              "title": "use_tool",
+              "kind": "Other",
+              "status": "Pending"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "01a2adf6-42d5-7202-ac3a-609c70ffa85c",
+          "update": {
+            "sessionUpdate": "tool_call_update",
+            "toolCallId": "call_1",
+            "status": "failed",
+            "rawOutput": {
+              "type": "MCP",
+              "tool_name": "read",
+              "server_name": "memex",
+              "output": {
+                "Error": "Item not found"
+              },
+              "is_error": true
+            }
+          },
+          "_meta": {
+            "totalTokens": 1941,
+            "requestTrimmedTokens": 0,
+            "eventId": "01a2adf6-42d5-7202-ac3a-609c70ffa85c-6",
+            "agentTimestampMs": 1798214930529,
+            "promptId": "5e73a64a-398a-485e-8338-7692c1852149",
+            "streamStartMs": 1798214930134,
+            "turnStartMs": 1798214927119,
+            "updateType": "ToolCallUpdate",
+            "updateParams": {
+              "toolCallId": "call_1",
+              "status": "Failed"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "muse": {
+    "startup": {
+      "emittedAtMs": 1798215368632,
+      "jsonrpc": "2.0",
+      "method": "turn/completed",
+      "params": {
+        "durationMs": 3,
+        "error": {
+          "kind": "configError",
+          "message": "invalid run configuration: Required MCP server `memex` failed during startup: the process could not be started or the server could not be reached.",
+          "retryable": false
+        },
+        "reason": "invalid run configuration: Required MCP server `memex` failed during startup: the process could not be started or the server could not be reached.",
+        "sessionId": "01a2adfc-feee-7f42-a4e0-9912dd179a60",
+        "sourceRange": {
+          "first": {
+            "id": "df410360-bd40-4203-9140-da16b623586c",
+            "sequence": 34
+          },
+          "last": {
+            "id": "df410360-bd40-4203-9140-da16b623586c",
+            "sequence": 34
+          },
+          "stream": {
+            "id": "01a2adfc-feee-7f42-a4e0-9912dd179a60",
+            "kind": "session"
+          }
+        },
+        "terminal": "failed",
+        "turnId": "01a2adfc-ffab-7a8a-b8ef-f972002f53cb",
+        "viewCursor": "v:01a2adfc-feee-7f42-a4e0-9912dd179a60:4"
+      }
+    }
+  }
+}
