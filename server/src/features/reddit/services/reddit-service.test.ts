@@ -318,11 +318,20 @@ it("reads the redirect header when the followed share link stays a share link", 
   expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
 });
 
-it("closes the pages of a share link that it does not read", async () => {
+it("closes the pages of a share link, also when a close hangs or fails", async () => {
   const closed: string[] = [];
+  const closes: Record<string, () => Promise<void>> = {
+    follow: () => new Promise(() => undefined),
+    manual: () => Promise.reject(new Error("The connection was reset")),
+  };
   const openPage = (name: string, url: string, headers?: HeadersInit) => {
     const response = new Response(
-      new ReadableStream({ cancel: () => void closed.push(name) }),
+      new ReadableStream({
+        cancel: () => {
+          closed.push(name);
+          return closes[name]();
+        },
+      }),
       { headers },
     );
     Object.defineProperty(response, "url", { value: url });

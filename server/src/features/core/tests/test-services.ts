@@ -196,10 +196,6 @@ export class TestLinkedInService
   extends LinkedInService
   implements LinkedInServiceInterface
 {
-  fetchPublicPostHtml(url: string) {
-    return runBoundaryEffect(this.fetchPublicPostHtmlEffect(url));
-  }
-
   async fetchPublicCompany(): Promise<never> {
     throw new Error("LinkedIn companies require the Memex Social API");
   }
@@ -207,7 +203,7 @@ export class TestLinkedInService
   async fetchPublicPost(url: string) {
     return extractLinkedInPostSaveDataFromHtml({
       url,
-      html: await this.fetchPublicPostHtml(url),
+      html: await runBoundaryEffect(this.fetchPublicPostHtmlEffect(url)),
     });
   }
 }

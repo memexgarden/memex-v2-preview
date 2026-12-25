@@ -4,6 +4,7 @@ import type {
   BackendServicesModules,
   BackendStorageModules,
 } from "../../core/types";
+import { closeUnreadBody } from "../../core/utils/close-unread-body";
 import {
   AiProviderGatewayError,
   CUSTOM_MODEL_KEY_REQUIRED_MESSAGE,
@@ -64,7 +65,7 @@ export class AiProviderGatewayLogic extends Logic<
       });
       // A 403 is a content-filter block, so it passes through like other errors.
       if (credential && userId && [401, 402].includes(response.status)) {
-        void response.body?.cancel().catch(() => undefined);
+        yield* closeUnreadBody(response);
         if (response.status !== 402) {
           yield* Effect.tryPromise({
             try: () =>

@@ -1,5 +1,6 @@
+import { Effect } from "effect";
 import { getCanonicalLinkedInCompanyUrl } from "@app/common/features/core/utils/content/content-entity-utils";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { attempt } from "../../core/utils/attempt";
 import type {
   DirectLinkedInServiceInterface,
   LinkedInCompanyAcquisition,
@@ -208,23 +209,23 @@ export function wrapLinkedInService(params: {
         await params.acquire("linkedin-company", { url }),
         url,
       ),
-    fetchPublicPostHtml: async (url, options) => {
-      if (params.currentProviderMode(params.config.mode) !== "memex") {
-        return runBoundaryEffect(
-          params.direct.fetchPublicPostHtmlEffect(url),
-          options,
+    fetchPublicPostHtmlEffect: (url) =>
+      Effect.gen(function* () {
+        if (params.currentProviderMode(params.config.mode) !== "memex") {
+          return yield* params.direct.fetchPublicPostHtmlEffect(url);
+        }
+        const result = asRecord(
+          yield* attempt(() => params.acquire("linkedin-profile", { url })),
         );
-      }
-      const result = asRecord(
-        await params.acquire("linkedin-profile", { url }),
-      );
-      if (typeof result?.html !== "string" || !result.html.trim()) {
-        throw new SocialContentProviderError({
-          code: "invalid_response",
-          message: "LinkedIn profile acquisition returned no HTML",
-        });
-      }
-      return result.html;
-    },
+        if (typeof result?.html !== "string" || !result.html.trim()) {
+          return yield* Effect.fail(
+            new SocialContentProviderError({
+              code: "invalid_response",
+              message: "LinkedIn profile acquisition returned no HTML",
+            }),
+          );
+        }
+        return result.html;
+      }),
   };
 }

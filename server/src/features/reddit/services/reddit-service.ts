@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { closeUnreadBody } from "../../core/utils/close-unread-body";
 import { readEffect } from "../../core/utils/read-effect";
 import { sniffRasterImageMimeType } from "~/features/core/utils/raster-image/types";
 import type { DirectRedditServiceInterface, RedditRemoteAsset } from "../types";
@@ -42,16 +43,15 @@ function requestShareUrl(
   url: string,
   redirect: "follow" | "manual",
 ): Effect.Effect<Response, unknown> {
-  return readEffect(async (signal) => {
-    const response = await fetch(url, {
+  return readEffect((signal) =>
+    fetch(url, {
       method: "GET",
       redirect,
       headers: REDDIT_SHARE_URL_FETCH_HEADERS,
       signal,
-    });
-    void response.body?.cancel().catch(() => undefined);
-    return response;
-  }).pipe(
+    }),
+  ).pipe(
+    Effect.tap(closeUnreadBody),
     Effect.timeoutOrElse({
       duration: REDDIT_SHARE_URL_FETCH_TIMEOUT_MS,
       orElse: () => Effect.fail(new Error("This operation was aborted")),

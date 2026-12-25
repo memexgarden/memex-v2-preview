@@ -8,7 +8,6 @@ import type {
   ListAutoTaggingBackfillQueueOutput,
 } from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { readEffect } from "../../core/utils/read-effect";
 import {
   clampPositiveInteger,
   getBatchId,
@@ -36,12 +35,7 @@ function estimateSelection(
           rule: selection.rule,
           candidates: selection.eligibleCandidates,
         }),
-        readEffect((signal) =>
-          deps.contentBillingWorkflow.getTotalRemainingUsageBalanceMicros(
-            userId,
-            { signal },
-          ),
-        ),
+        deps.contentBillingWorkflow.getTotalRemainingUsageBalanceMicros(userId),
       ],
       { concurrency: "unbounded" },
     );

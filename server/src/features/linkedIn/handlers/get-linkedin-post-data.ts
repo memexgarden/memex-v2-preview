@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { AvatarMediaEntry } from "@app/common/features/page-interactions/types";
+import { attemptSync } from "../../core/utils/attempt";
 import { getLinkedInActivityIdFromValue } from "../utils/activity-url";
 import {
   LinkedInPublicPostFetchError,
@@ -349,12 +351,15 @@ export async function getLinkedInCompanySaveData(
   return service.fetchPublicCompany(url);
 }
 
-export async function getLinkedInProfileSaveData(
+export function getLinkedInProfileSaveData(
   inputUrl: string,
   service: LinkedInServiceInterface,
-  options?: { signal?: AbortSignal },
-): Promise<LinkedInProfileSaveData> {
-  const url = normalizeLinkedInPostUrl(inputUrl);
-  const html = await service.fetchPublicPostHtml(url, options);
-  return extractLinkedInProfileSaveDataFromHtml({ url, html });
+): Effect.Effect<LinkedInProfileSaveData, unknown> {
+  return Effect.gen(function* () {
+    const url = yield* attemptSync(() => normalizeLinkedInPostUrl(inputUrl));
+    const html = yield* service.fetchPublicPostHtmlEffect(url);
+    return yield* attemptSync(() =>
+      extractLinkedInProfileSaveDataFromHtml({ url, html }),
+    );
+  });
 }

@@ -110,11 +110,10 @@ export function createContentApiWorkflow(
           url,
           deps.services.linkedIn,
         ),
-      getLinkedInProfileSaveData: (url, options) =>
+      getLinkedInProfileSaveData: (url) =>
         getWorkflows().socialSaveWorkflow.getLinkedInProfileSaveData(
           url,
           deps.services.linkedIn,
-          options,
         ),
       getLinkedInCompanySaveData: (url) =>
         getWorkflows().socialSaveWorkflow.getLinkedInCompanySaveData(

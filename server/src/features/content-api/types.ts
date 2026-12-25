@@ -83,10 +83,7 @@ export type FetchSocialContentDependencies = {
       entity: Entity;
       quotedPostUrl?: string | null;
     }>;
-    getLinkedInProfileSaveData: (
-      url: string,
-      options: { signal: AbortSignal },
-    ) => Promise<Entity>;
+    getLinkedInProfileSaveData: (url: string) => Effect.Effect<Entity, unknown>;
     getLinkedInCompanySaveData: (url: string) => Promise<Entity>;
     fetchRedditPostByUrl: (url: string) => Promise<{
       entity: Entity & { subreddit_name?: string | null };

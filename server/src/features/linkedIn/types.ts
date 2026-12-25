@@ -74,10 +74,7 @@ export type LinkedInCompanyAcquisition =
 export interface LinkedInServiceInterface {
   fetchPublicPost(url: string): Promise<LinkedInPostAcquisition>;
   fetchPublicCompany(url: string): Promise<LinkedInCompanyAcquisition>;
-  fetchPublicPostHtml(
-    url: string,
-    options?: { signal?: AbortSignal },
-  ): Promise<string>;
+  fetchPublicPostHtmlEffect(url: string): Effect.Effect<string, unknown>;
 }
 
 /** Requests that go to LinkedIn without the social content provider. */
@@ -109,8 +106,7 @@ export type LinkedInSaveDataOperations = {
   getLinkedInProfileSaveData: (
     inputUrl: string,
     service: LinkedInServiceInterface,
-    options?: { signal?: AbortSignal },
-  ) => Promise<LinkedInProfileSaveData>;
+  ) => Effect.Effect<LinkedInProfileSaveData, unknown>;
 };
 
 export type LinkedInCompanySaveData = Partial<LinkedInCompanyContentEntity> & {
