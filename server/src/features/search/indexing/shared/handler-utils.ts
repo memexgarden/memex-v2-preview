@@ -10,7 +10,7 @@ import {
   insertPendingEmbeddings,
 } from "./embeddings";
 import { syncAndEmbedContentEntityEffect } from "../../logic/content-entity-embedding-logic";
-import { attempt, attemptWrite } from "../../../core/utils/attempt";
+import { attemptWrite } from "../../../core/utils/attempt";
 import {
   buildCanonicalChunkSpecsForIndexing,
   canonicalChunksToPendingEmbeddings,
@@ -103,16 +103,14 @@ export function buildCanonicalChunks(
   context: IndexingContext,
   row = context.contentRow,
 ): Effect.Effect<CanonicalChunkSpec[], unknown> {
-  return attempt(() =>
-    buildCanonicalChunkSpecsForIndexing({
-      deps: context.deps,
-      contentEntityId: context.row.id,
-      contentType: context.effectiveType,
-      externalId: context.row.external_id,
-      row,
-      userId: context.effectiveUserId,
-    }),
-  );
+  return buildCanonicalChunkSpecsForIndexing({
+    deps: context.deps,
+    contentEntityId: context.row.id,
+    contentType: context.effectiveType,
+    externalId: context.row.external_id,
+    row,
+    userId: context.effectiveUserId,
+  });
 }
 
 /** Splits the content into its canonical chunks and indexes them. */

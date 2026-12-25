@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { io } from "./io.mjs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { io, writeSharedFile } from "./io.mjs";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 const SELF_HOSTED_MERGED_GLOBAL_OPTIONS = `{
@@ -127,12 +127,6 @@ export function applySelfHostedGatewayProxy(gateway, config, serverPort) {
       }
       yield* io(() => mkdir(caddyDataDir, { recursive: true, mode: 0o700 }));
       yield* io(() => mkdir(caddyConfigDir, { recursive: true, mode: 0o700 }));
-      yield* io(() =>
-        mkdir(path.dirname(mergedCaddyfile), {
-          recursive: true,
-          mode: 0o700,
-        }),
-      );
       const [gatewaySource, proxySource] = yield* Effect.all(
         [
           io((signal) =>
@@ -150,7 +144,10 @@ export function applySelfHostedGatewayProxy(gateway, config, serverPort) {
         stripLeadingGlobalOptions(proxySource).trimEnd(),
         "",
       ].join("\n\n");
-      yield* io(() => writeFile(mergedCaddyfile, merged, { mode: 0o600 }));
+      yield* writeSharedFile(mergedCaddyfile, merged, {
+        mode: 0o600,
+        directoryMode: 0o700,
+      });
     });
 }
 
@@ -195,13 +192,13 @@ export function applyLocalGatewayIdleTagging(gateway, config) {
       if (originalBeforeStart) {
         yield* originalBeforeStart();
       }
-      yield* io(() =>
-        mkdir(path.dirname(localCaddyfile), { recursive: true, mode: 0o700 }),
-      );
       const source = yield* io((signal) =>
         readFile(baseGatewayCaddyfile, { encoding: "utf8", signal }),
       );
       const tagged = injectLocalWorkersAccessLogTag(source);
-      yield* io(() => writeFile(localCaddyfile, tagged, { mode: 0o600 }));
+      yield* writeSharedFile(localCaddyfile, tagged, {
+        mode: 0o600,
+        directoryMode: 0o700,
+      });
     });
 }

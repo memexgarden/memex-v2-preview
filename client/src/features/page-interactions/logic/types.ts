@@ -143,6 +143,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   }): Promise<void>;
   saveCurrentPage(options?: {
     waitForEnrichment?: boolean;
+    expectedUserId?: string;
   }): Promise<ContentEntity>;
   getCurrentWindowTabImportPreview(): Promise<CurrentWindowTabImportPreview>;
   saveCurrentWindowTabs(params: {
@@ -179,12 +180,18 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   createNewTag(params: {
     id?: string;
     tagName: string;
+    expectedUserId?: string;
   }): Promise<{ tagId: string }>;
-  renameTag(params: { tagId: string; name: string }): Promise<void>;
-  deleteTag(params: { tagId: string }): Promise<void>;
+  renameTag(params: {
+    tagId: string;
+    name: string;
+    expectedUserId?: string;
+  }): Promise<void>;
+  deleteTag(params: { tagId: string; expectedUserId?: string }): Promise<void>;
   updateTag(params: {
     tagId: string;
     data: Partial<Omit<TagEntity, "id" | "created_at">>;
+    expectedUserId?: string;
   }): Promise<void>;
   getAutoTaggingRules(): Promise<AutoTaggingRuleEntity[]>;
   getAutoTaggingRulesForTagIds(params: {
@@ -200,6 +207,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
       content_types?: AutoTaggingRuleEntity["content_types"];
       condition_expression?: AutoTaggingRuleEntity["condition_expression"];
     };
+    expectedUserId?: string;
   }): Promise<{ ruleId: string }>;
   updateAutoTaggingRule(params: {
     ruleId: string;
@@ -215,13 +223,17 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
         | "condition_expression"
       >
     >;
+    expectedUserId?: string;
   }): Promise<void>;
-  deleteAutoTaggingRule(params: { ruleId: string }): Promise<void>;
+  deleteAutoTaggingRule(params: {
+    ruleId: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   getAutoTaggingBackfillEstimate(
     params: GetAutoTaggingBackfillEstimateInput,
   ): Promise<GetAutoTaggingBackfillEstimateOutput>;
   enqueueAutoTaggingBackfill(
-    params: EnqueueAutoTaggingBackfillInput,
+    params: EnqueueAutoTaggingBackfillInput & { expectedUserId?: string },
   ): Promise<EnqueueAutoTaggingBackfillOutput>;
   listAutoTaggingBackfillQueue(
     params?: ListAutoTaggingBackfillQueueInput,
@@ -236,10 +248,12 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     savedId?: string;
     contentType?: ContentType;
     startSaveIfMissing?: boolean;
+    expectedUserId?: string;
   }): Promise<{ tagId: string } | void>;
   removeTagFromContentEntity(params: {
     contentId: string;
     tagId: string;
+    expectedUserId?: string;
   }): Promise<void>;
   saveContentEntityToUserLibrary(params: {
     contentId: string;
@@ -303,12 +317,15 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   getAnnotationRepliesForContentId(params: {
     contentId: string;
   }): Promise<ContentReferences>;
-  getReferencedContentForContentId(params: {
-    contentId: string;
-    publicNoteId?: string;
-    publicToken?: string;
-    sharedResourceId?: string;
-  }): Promise<ContentReferences>;
+  getReferencedContentForContentId(
+    params: {
+      contentId: string;
+      publicNoteId?: string;
+      publicToken?: string;
+      sharedResourceId?: string;
+    },
+    options?: RpcCallOptions,
+  ): Promise<ContentReferences>;
   getUserProfilesByIds(params: {
     userIds: string[];
   }): Promise<GetUserProfilesByIdsOutput>;

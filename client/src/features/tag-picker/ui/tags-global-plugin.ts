@@ -27,7 +27,11 @@ import {
   type LibraryChange,
   type PendingLibraryChange,
 } from "../ui/library-change";
-import { saveNewTagOrFolder } from "../ui/new-tag-operations";
+import {
+  saveNewTagOrFolder,
+  saveTagOfAccount,
+  type TagSave,
+} from "../ui/new-tag-operations";
 import type { TagsGlobalLogicPluginDependencies } from "../ui/tags-global-plugin-types";
 import { isInFolder, MOVE_INTO_ITSELF_MESSAGE } from "../utils/folder-tree";
 import {
@@ -147,16 +151,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
     );
   }
 
-  /** The tag requests have no report of their own. The folder changes have one. */
-  private saveTag<A>(
-    context: string,
-    save: () => Promise<A>,
-  ): Effect.Effect<A, unknown> {
-    return cacheRead(save).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => this.captureWriteError(error, context)),
-      ),
-    );
+  private saveTag<A>(context: string, save: TagSave<A>) {
+    return saveTagOfAccount(this.deps, { context, save });
   }
 
   /** Rule W: the user learns that a change was not saved, also after cleanup. */
@@ -166,11 +162,6 @@ export class TagsGlobalPlugin extends LogicPlugin<
       errorCategory: "red",
       message: message + getFailureReason(error),
     });
-  }
-
-  /** Rule W: the report of a failed user write is due also after cleanup. */
-  private captureWriteError(error: unknown, context: string): void {
-    this.deps.captureError?.(error, context, "red");
   }
 
   private readonly tagCache = {
@@ -226,8 +217,12 @@ export class TagsGlobalPlugin extends LogicPlugin<
           save:
             type === "folder"
               ? cacheRead(() => this.deps.folders.renameFolder(id, name))
-              : this.saveTag("tags-plugin:rename-tag", () =>
-                  this.deps.pageInteractions.renameTag({ tagId: id, name }),
+              : this.saveTag("tags-plugin:rename-tag", (expectedUserId) =>
+                  this.deps.pageInteractions.renameTag({
+                    tagId: id,
+                    name,
+                    expectedUserId,
+                  }),
                 ),
         };
       },
@@ -254,10 +249,11 @@ export class TagsGlobalPlugin extends LogicPlugin<
               },
             },
           },
-          save: this.saveTag("tags-plugin:update-tag", () =>
+          save: this.saveTag("tags-plugin:update-tag", (expectedUserId) =>
             this.deps.pageInteractions.updateTag({
               tagId: params.tagId,
               data: params.data,
+              expectedUserId,
             }),
           ),
         };
@@ -551,8 +547,11 @@ export class TagsGlobalPlugin extends LogicPlugin<
             {
               folders: this.deps.folders,
               createTag: (tag) =>
-                this.saveTag("tags-plugin:create-tag", () =>
-                  this.deps.pageInteractions.createNewTag(tag),
+                this.saveTag("tags-plugin:create-tag", (expectedUserId) =>
+                  this.deps.pageInteractions.createNewTag({
+                    ...tag,
+                    expectedUserId,
+                  }),
                 ),
             },
             item,
@@ -582,8 +581,13 @@ export class TagsGlobalPlugin extends LogicPlugin<
         save:
           params.type === "folder"
             ? cacheRead(() => this.deps.folders.deleteFolder(params.id))
-            : this.saveTag("tags-plugin:delete-tag-or-folder", () =>
-                this.deps.pageInteractions.deleteTag({ tagId: params.id }),
+            : this.saveTag(
+                "tags-plugin:delete-tag-or-folder",
+                (expectedUserId) =>
+                  this.deps.pageInteractions.deleteTag({
+                    tagId: params.id,
+                    expectedUserId,
+                  }),
               ),
       }),
     });

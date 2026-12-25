@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback-error-handling-service";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+import { ICON_EXT_PATH_REGISTRY } from "@/features/icons/utils/constants";
 import type { MobilePageHelperHost } from "./bridge";
 import { mountPageHelperTools } from "./mount-page-tools";
 
@@ -12,6 +13,7 @@ function startTools(changes: {
   isCurrent?: Options["isCurrent"];
   attachPageTools?: MobilePageHelperHost["attachPageTools"];
   onMount?: Options["onMount"];
+  inlineIcons?: Options["inlineIcons"];
 }) {
   const steps: string[] = [];
   let tools: Parameters<Options["onMount"]>[0] | undefined;
@@ -33,6 +35,7 @@ function startTools(changes: {
     baseUrl: "https://memex.garden",
     tabId: 1,
     renderMode: "viewer-frame",
+    inlineIcons: changes.inlineIcons,
     createMount: () => {
       const host = document.createElement("div");
       const shadow = host.attachShadow({ mode: "open" });
@@ -95,4 +98,28 @@ it("mounts nothing for a page that is gone", async () => {
 
   expect(steps).toEqual([]);
   expect(getTools()).toBeUndefined();
+}, 30_000);
+
+it("shows one message when the logo of the X video button cannot load", async () => {
+  const { href } = location;
+  location.href = "https://x.com/home";
+  document.body.innerHTML = `<button aria-label="Play"><svg></svg></button>`;
+  const { started, getTools } = startTools({
+    inlineIcons: {
+      [ICON_EXT_PATH_REGISTRY.memexLogoSolid!]: "data:text/plain,not a logo",
+    },
+  });
+  onTestFinished(async () => {
+    await getTools()?.cleanup();
+    document.body.innerHTML = "";
+    location.href = href;
+  });
+  await started;
+
+  const messages = () =>
+    Array.from(document.querySelectorAll("div"))
+      .flatMap(({ shadowRoot }) => shadowRoot?.textContent ?? "")
+      .join("")
+      .split("Could not load the Memex video button logo.").length - 1;
+  await vi.waitFor(() => expect(messages()).toBe(1), { timeout: 10_000 });
 }, 30_000);

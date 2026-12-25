@@ -63,6 +63,8 @@ export interface Props extends Omit<CSContextType, "globalState"> {
   forceDesktopSidebarLayout?: boolean;
   onMobileUiReady?: () => void;
   onSidebarReady?: () => void;
+  /** The signal aborts when the page shows no more errors. */
+  onErrorListenerReady?: (signal: AbortSignal) => void;
   renderLinkedInPostTagPickerBridge?: LinkedInPostTagPickerBridgeComponent;
   /**
    * The sidebar (`./sidebar`). The caller passes it, so a runtime can load
@@ -366,9 +368,7 @@ export const InPageUiRoot = (props: Props) => {
                 isAboveOverlays
               >
                 <ErrorBox
-                  onListening={
-                    props.services.xVideoSummary?.onErrorListenerReady
-                  }
+                  onListening={props.onErrorListenerReady}
                   onOpenHelpDesk={
                     mobilePageHelper
                       ? () => mobilePageHelper.openSidebar("menu")

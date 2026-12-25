@@ -500,6 +500,12 @@
             "testing/e2e/scenarios/content-viewer/read-saved-web-page.e2e.ts"
           ]
         },
+        "retry-saved-link-after-failed-reads": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/content-viewer/open-link-after-failed-reads.e2e.ts"
+          ]
+        },
         "save-opened-link-for-its-account": {
           "status": "covered",
           "scenarios": [
@@ -1797,6 +1803,12 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/settings/connect-x-failure.e2e.ts"
+          ]
+        },
+        "connect-x-after-account-change": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/connect-x-account-change.e2e.ts"
           ]
         },
         "x-sync-and-developer-credentials": {

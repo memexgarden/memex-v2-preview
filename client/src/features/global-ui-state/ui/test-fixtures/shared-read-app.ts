@@ -306,7 +306,8 @@ async function setupSharedBackground(options?: {
   cloud.setMockResponse("get-current-user-settings", async () => ({
     settings: await storage.user.getCurrentUserSettings(session.user.id),
   }));
-  if (server) {
+  const answerOnServer = (name: string) => {
+    if (!server) throw new Error("The test file does not call runOnTestServer");
     const { origin } = server;
     const serverFunctions = new CloudFunctionsService({
       ...deps,
@@ -317,9 +318,21 @@ async function setupSharedBackground(options?: {
         refreshSession: async () => session as never,
       }),
     } as never);
+    cloud.setMockResponse(name, ((
+      input: never,
+      callOptions?: { accessToken?: string; signal?: AbortSignal },
+    ) =>
+      serverFunctions.callFunction(
+        name as never,
+        input,
+        callOptions,
+      )) as never);
+  };
+  if (server) {
     for (const name of [
       "save-content-entity",
       "upload-image",
+      "enqueue-auto-tagging-backfill",
       "prepare-pdf-source-upload",
       "delete-content-entity",
       "save-user-library-entry",
@@ -327,16 +340,9 @@ async function setupSharedBackground(options?: {
       "upload-user-avatar",
       "upload-user-banner",
       "sync-x-profile",
-    ] as const)
-      cloud.setMockResponse(name, ((
-        input: never,
-        callOptions?: { accessToken?: string; signal?: AbortSignal },
-      ) =>
-        serverFunctions.callFunction(
-          name as never,
-          input,
-          callOptions,
-        )) as never);
+      "claim-shared-resource-invite",
+    ])
+      answerOnServer(name);
     cloud.setMockResponse("stream-search", (input: Record<string, unknown>) =>
       serverFunctions.streamJsonCall("stream-search", input),
     );
@@ -377,6 +383,7 @@ async function setupSharedBackground(options?: {
   });
   return {
     cloud,
+    answerOnServer,
     first,
     second,
     firstUser,

@@ -63,6 +63,7 @@ async function setup() {
       extractVideoMetadata: () => ({ duration: 1 }) as never,
       getVideoTranscriptionLookupKeys: () => [lookupKey],
     },
+    getUserId: () => app.globalLogic.state.user?.id,
     highlightPassages: async () => [],
   });
   logic.mount();

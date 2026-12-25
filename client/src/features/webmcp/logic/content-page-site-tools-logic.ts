@@ -49,6 +49,7 @@ interface ContentPageSiteToolsLogicDeps {
     }): VideoMetadata;
     getVideoTranscriptionLookupKeys(metadata: VideoMetadata): string[];
   };
+  getUserId(): string | undefined;
   highlightPassages: (params: {
     passages: SiteToolHighlightPassage[];
     color: number;
@@ -132,6 +133,7 @@ export class ContentPageSiteToolsLogic extends Logic<
           toWebMcpToolResult(
             await this.deps.bgModules.pageInteractions.saveCurrentPage({
               waitForEnrichment: input.waitForEnrichment !== false,
+              expectedUserId: this.deps.getUserId(),
             }),
           ),
       },

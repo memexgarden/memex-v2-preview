@@ -17,6 +17,9 @@ import type {
   AutoTaggingContentChunkRow,
 } from "./types";
 
+const LIBRARY_CONTENT =
+  "id, content_id, content_entities!user_content_entities_content_id_fkey!inner(id, type, metadata)";
+
 export async function getContentType(
   db: BackendDatabaseClient,
   contentEntityId: string,
@@ -56,9 +59,7 @@ export function listSavedBackfillRows(
         const data = yield* readPostgrestEffect((signal) =>
           db
             .from("user_content_entities")
-            .select(
-              "id, content_id, content_entities!inner(id, type, metadata)",
-            )
+            .select(LIBRARY_CONTENT)
             .eq("user_id", params.userId)
             .order("id")
             .range(offset, offset + BACKFILL_PAGE_SIZE - 1)
@@ -79,9 +80,7 @@ export function listSavedBackfillRows(
         const data = yield* readPostgrestEffect((signal) =>
           db
             .from("user_content_entities")
-            .select(
-              "id, content_id, content_entities!inner(id, type, metadata)",
-            )
+            .select(LIBRARY_CONTENT)
             .eq("user_id", params.userId)
             .in("content_id", chunk)
             .abortSignal(signal),

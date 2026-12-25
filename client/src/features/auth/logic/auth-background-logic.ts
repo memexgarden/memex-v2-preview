@@ -5,6 +5,7 @@ import type {
   AuthSessionPayload,
   AuthSecondFactorVerification,
   AuthUser,
+  OAuthLinkOptions,
   OAuthRequestOptions,
 } from "@app/common/features/auth/services/types";
 import type { UserSettings } from "@app/common/features/users/types";
@@ -138,7 +139,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async claimTwitterBotAccount(
-    params: CloudFunctionMap["claim-twitter-bot-account"]["input"],
+    params: Parameters<typeof claimTwitterBotAccount>[1],
   ) {
     return Effect.runPromise(
       claimTwitterBotAccount(this.operationContext(), params),
@@ -437,29 +438,33 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   signInWithPasswordOrChallenge(email: string, password: string) {
-    return signInWithPasswordOrChallenge(
-      this.operationContext(),
-      email,
-      password,
+    return Effect.runPromise(
+      signInWithPasswordOrChallenge(this.operationContext(), email, password),
     );
   }
   signInWithSecondFactor(verification: AuthSecondFactorVerification) {
-    return signInWithSecondFactor(this.operationContext(), verification);
+    return Effect.runPromise(
+      signInWithSecondFactor(this.operationContext(), verification),
+    );
   }
-  getTwoFactorStatus() {
-    return getTwoFactorStatus(this.deps.services);
+  getTwoFactorStatus(params: { userId: string }) {
+    return Effect.runPromise(getTwoFactorStatus(this.deps.services, params));
   }
-  enableTwoFactor(password?: string) {
-    return enableTwoFactor(this.deps.services, password);
+  enableTwoFactor(params: { userId: string; password?: string }) {
+    return Effect.runPromise(enableTwoFactor(this.deps.services, params));
   }
-  verifyTwoFactorEnrollment(code: string) {
-    return verifyTwoFactorEnrollment(this.deps.services, code);
+  verifyTwoFactorEnrollment(params: { userId: string; code: string }) {
+    return Effect.runPromise(
+      verifyTwoFactorEnrollment(this.deps.services, params),
+    );
   }
-  disableTwoFactor(password?: string) {
-    return disableTwoFactor(this.deps.services, password);
+  disableTwoFactor(params: { userId: string; password?: string }) {
+    return Effect.runPromise(disableTwoFactor(this.deps.services, params));
   }
   resetPasswordWithToken(token: string, password: string) {
-    return resetPasswordWithToken(this.deps.services, token, password);
+    return Effect.runPromise(
+      resetPasswordWithToken(this.deps.services, token, password),
+    );
   }
   async fetchSignInMethodsForEmail(email: string) {
     return this.deps.services.auth.fetchSignInMethodsForEmail(email);
@@ -467,8 +472,8 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async sendPasswordResetEmail(email: string) {
     await this.deps.services.auth.sendPasswordResetEmail(email);
   }
-  async updatePassword(password: string) {
-    await this.deps.services.auth.updatePassword(password);
+  updatePassword(password: string, params: { userId: string }) {
+    return this.deps.services.auth.updatePassword(password, params);
   }
   async convertAnonymousUserWithEmailAndPassword(
     email: string,
@@ -522,25 +527,12 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       requestExtensionOAuth(this.operationContext(), provider, options),
     );
   }
-  async linkOAuthIdentity(
+  linkOAuthIdentity(
     provider: OAuthProviderId,
-    options?: OAuthRequestOptions,
+    options: OAuthLinkOptions,
   ): Promise<{
     url?: string;
   } | void> {
-    const { auth } = this.deps.services;
-    const call = <A>(work: () => Promise<A>) =>
-      Effect.tryPromise({ try: work, catch: (error) => error });
-    return Effect.runPromise(
-      call(() => auth.getCurrentUser()).pipe(
-        Effect.flatMap((authUser) =>
-          call(() =>
-            authUser
-              ? auth.linkOAuthIdentity(provider, options)
-              : this.requestOAuth(provider, options),
-          ),
-        ),
-      ),
-    );
+    return this.deps.services.auth.linkOAuthIdentity(provider, options);
   }
 }
