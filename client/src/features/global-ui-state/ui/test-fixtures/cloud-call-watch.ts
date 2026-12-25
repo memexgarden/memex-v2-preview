@@ -3,12 +3,19 @@ import { createServerClient, type setupSharedReadApp } from "./shared-read-app";
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 export type CloudInput = Record<string, unknown>;
-export type CloudCall = (
+type CloudCall = (
   name: string,
   input: CloudInput,
   options?: { accessToken?: string; signal?: AbortSignal },
 ) => Promise<unknown>;
 type Stage = "request" | "answer";
+
+/** The account that the server finds for the token of a request. */
+export function accountOf(accessToken?: string): string {
+  if (!accessToken) throw new Error("The request has no account");
+  const claims = Buffer.from(accessToken.split(".")[1], "base64url");
+  return JSON.parse(claims.toString()).sub;
+}
 
 /** A real image of one pixel. The server refuses other bytes. */
 export const ONE_PIXEL_PNG = {
@@ -120,9 +127,10 @@ export function watchCloudCalls({
       entryId: string;
       id: string;
       type: string;
+      externalId: string | null;
       metadata: Record<string, unknown>;
     }>(
-      'select u.id as "entryId", c.id, c.type, c.metadata from public.user_content_entities u join public.content_entities c on c.id = u.content_id where u.user_id = $1 order by c.type::text',
+      'select u.id as "entryId", c.id, c.type, c.external_id as "externalId", c.metadata from public.user_content_entities u join public.content_entities c on c.id = u.content_id where u.user_id = $1 order by c.type::text',
       [userId],
     );
     return rows;

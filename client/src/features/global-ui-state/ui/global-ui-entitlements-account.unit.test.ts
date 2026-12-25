@@ -9,8 +9,7 @@ import {
   answerFromPhoneApp,
   openInPhoneApp,
 } from "@/features/entitlements/utils/test-phone-app-bridge";
-import { watchCloudCalls } from "./test-fixtures/cloud-call-watch";
-import { accountOf } from "./test-fixtures/content-save-server";
+import { accountOf, watchCloudCalls } from "./test-fixtures/cloud-call-watch";
 import { setupSharedReadApp } from "./test-fixtures/shared-read-app";
 
 afterEach(() => {
