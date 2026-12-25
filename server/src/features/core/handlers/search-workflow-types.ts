@@ -106,6 +106,10 @@ export type SearchRuntimeWorkflow = {
     deps: FunctionHandlerDeps,
     viewIds: string[],
   ) => Promise<void>;
+  readsViewAsVisitor: (
+    deps: FunctionHandlerDeps,
+    viewId: string,
+  ) => Promise<boolean>;
   executeViewSearch: (
     deps: FunctionHandlerDeps,
     input: ExecuteViewSearchInput,

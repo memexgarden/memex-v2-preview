@@ -44,7 +44,13 @@ export function createSearchRuntimeWorkflow({
     clearViewReadAccessCache,
     invalidateViewReadAccessCache,
     assertViewsAccessible: (deps, viewIds) =>
-      deps.viewReadAccessWorkflow.assertViewsAccessible(viewIds, deps.userId),
+      runBoundaryEffect(
+        deps.viewReadAccessWorkflow.assertViewsAccessible(viewIds, deps.userId),
+      ),
+    readsViewAsVisitor: (deps, viewId) =>
+      runBoundaryEffect(
+        deps.viewReadAccessWorkflow.readsViewAsVisitor(viewId, deps.userId),
+      ),
     executeViewSearch: (deps, input) =>
       runBoundaryEffect(deps.viewsWorkflow.executeViewSearch(input, deps), {
         signal: deps.request?.signal,

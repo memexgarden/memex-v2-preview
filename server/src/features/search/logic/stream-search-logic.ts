@@ -145,28 +145,31 @@ async function streamSearch(
     demoSlug: input.demoSlug,
   });
   const userId = effectiveSearchUser.effectiveUserId;
+  const onlyViewId =
+    !input.twitterBotDashboardTid?.trim() &&
+    !input.demoSlug?.trim() &&
+    input.viewIds?.length === 1
+      ? input.viewIds[0]?.trim()
+      : undefined;
+  if (
+    onlyViewId &&
+    (!userId ||
+      (await deps.searchRuntimeWorkflow.readsViewAsVisitor(deps, onlyViewId)))
+  ) {
+    return streamRawSearchOutput(
+      await deps.searchRuntimeWorkflow.executeViewSearch(deps, {
+        viewId: onlyViewId,
+        query: input.query,
+        tagIds: input.tag_ids,
+        contentTypes: input.contentTypes,
+        timeRange: input.timeRange,
+        sortBy: input.sortBy,
+        offset: input.offset,
+        limit: input.limit,
+      }),
+    );
+  }
   if (!userId) {
-    if (
-      !input.twitterBotDashboardTid?.trim() &&
-      !input.demoSlug?.trim() &&
-      input.viewIds?.length === 1
-    ) {
-      const publicViewId = input.viewIds[0]?.trim();
-      if (publicViewId) {
-        return streamRawSearchOutput(
-          await deps.searchRuntimeWorkflow.executeViewSearch(deps, {
-            viewId: publicViewId,
-            query: input.query,
-            tagIds: input.tag_ids,
-            contentTypes: input.contentTypes,
-            timeRange: input.timeRange,
-            sortBy: input.sortBy,
-            offset: input.offset,
-            limit: input.limit,
-          }),
-        );
-      }
-    }
     throw new Error("User not authenticated");
   }
   const isTwitterBotPreview = effectiveSearchUser.isTwitterBotPreview;
