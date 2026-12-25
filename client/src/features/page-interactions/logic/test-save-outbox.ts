@@ -114,6 +114,14 @@ export function createOutbox() {
         params,
       );
     },
+    getSaveRequest: (id) =>
+      attempt(async () => {
+        const { store } = await open();
+        return store.evaluate<QueuedSaveRequest | undefined, string>(
+          (db, input) => outbox.Effect.runPromise(db.getSaveRequest(input)),
+          id,
+        );
+      }),
     markSaveRequestFailed: (params) =>
       attempt(async () => {
         const { store } = await open();

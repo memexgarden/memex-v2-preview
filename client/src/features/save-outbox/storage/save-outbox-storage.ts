@@ -208,6 +208,15 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     }
   }
 
+  getSaveRequest(
+    id: string,
+  ): Effect.Effect<QueuedSaveRequest | undefined, unknown> {
+    return this.transact("readonly", (store) => {
+      const read = store.get(id);
+      return () => read.result as QueuedSaveRequest | undefined;
+    });
+  }
+
   markSaveRequestFailed(
     params: Parameters<SaveOutboxStorageInterface["markSaveRequestFailed"]>[0],
   ): Effect.Effect<void, unknown> {

@@ -10,6 +10,7 @@ import {
   CONTENT_ID,
   makePageInteractionsRpc as make,
 } from "./test-page-interactions-rpc";
+import { createOutbox } from "./test-save-outbox";
 
 const MINUTE = 60_000;
 const STOPPED = Number.MAX_SAFE_INTEGER;
@@ -151,4 +152,114 @@ describe("save outbox during an outage", () => {
       await logic.cleanup();
     },
   );
+});
+
+describe("a save that waits in the outbox before it is sent", () => {
+  // The browser frees the locks of a background that ends.
+  const endedLocks: LockManager = {
+    query: async () => ({}),
+    request: async (
+      _name: string,
+      options: LockOptions | LockGrantedCallback<unknown>,
+      work?: LockGrantedCallback<unknown>,
+    ) => (work ?? (options as LockGrantedCallback<unknown>))(null),
+  };
+
+  it("is sent by the next background when the first one ends", async () => {
+    const outbox = createOutbox();
+    const ended = make(undefined, endedLocks, outbox);
+    ended.callFunction.mockReturnValue(new Promise(() => undefined));
+    void ended.logic.saveContentEntity(page);
+    await vi.waitFor(() => expect(ended.callFunction).toHaveBeenCalledOnce());
+
+    const next = make(undefined, navigator.locks, outbox);
+    next.callFunction.mockResolvedValue(saved);
+    await next.logic.replayQueuedSaveRequests();
+    expect(next.callFunction).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.now() + 5 * MINUTE);
+    await next.logic.replayQueuedSaveRequests();
+
+    expect(next.callFunction).toHaveBeenCalledExactlyOnceWith(
+      "save-content-entity",
+      page,
+      expect.anything(),
+    );
+    expect(await outbox.rows()).toEqual([]);
+    await next.logic.cleanup();
+  });
+
+  it("is not sent by a second background while the first request runs", async () => {
+    const outbox = createOutbox();
+    const first = make(undefined, navigator.locks, outbox);
+    const second = make(undefined, navigator.locks, outbox);
+    const reply = Promise.withResolvers<unknown>();
+    first.callFunction.mockReturnValue(reply.promise);
+    const save = first.logic.saveContentEntity(page);
+    await vi.waitFor(() => expect(first.callFunction).toHaveBeenCalledOnce());
+
+    vi.setSystemTime(Date.now() + 5 * MINUTE);
+    await second.logic.replayQueuedSaveRequests();
+    expect(await outbox.rows()).toHaveLength(1);
+    reply.resolve(saved);
+    await expect(save).resolves.toEqual(saved);
+    vi.setSystemTime(Date.now() + 5 * MINUTE);
+    await second.logic.replayQueuedSaveRequests();
+
+    expect(second.callFunction).not.toHaveBeenCalled();
+    expect(await outbox.rows()).toEqual([]);
+    await first.logic.cleanup();
+    await second.logic.cleanup();
+  });
+
+  it("is sent one time by two backgrounds that replay it together", async () => {
+    const outbox = createOutbox();
+    const first = make(undefined, navigator.locks, outbox);
+    const second = make(undefined, navigator.locks, outbox);
+    await expect(first.logic.saveContentEntity(page)).rejects.toThrow(
+      "offline",
+    );
+    const reply = Promise.withResolvers<unknown>();
+    first.callFunction.mockReturnValue(reply.promise);
+    const replay = first.logic.replayQueuedSaveRequests();
+    await vi.waitFor(() => expect(first.callFunction).toHaveBeenCalledTimes(2));
+
+    // The claim of the first background ends while its request still runs.
+    vi.setSystemTime(Date.now() + 5 * MINUTE);
+    await second.logic.replayQueuedSaveRequests();
+    reply.resolve(saved);
+    await replay;
+
+    expect(second.callFunction).not.toHaveBeenCalled();
+    expect(await outbox.rows()).toEqual([]);
+    await first.logic.cleanup();
+    await second.logic.cleanup();
+  });
+
+  it("queues only the refused items after a partly accepted batch", async () => {
+    const { logic, callFunction, outbox } = make();
+    const items = ["a", "b"].map((path) => ({
+      data: { url: `https://example.com/${path}` },
+    }));
+    callFunction.mockResolvedValueOnce({
+      results: [
+        { ok: true, queued: true },
+        { ok: false, error: "refused" },
+      ],
+    });
+    await logic.saveContentEntityBatch({ items });
+    expect(await outbox.rows()).toMatchObject([
+      { payload: items[1], source: "batch-save" },
+    ]);
+    await logic.cleanup();
+  });
+
+  it("is still sent when the browser refuses the outbox", async () => {
+    const { logic, callFunction, outbox } = make();
+    vi.spyOn(outbox.storage, "enqueueSaveRequest").mockReturnValue(
+      Effect.fail(new Error("storage is closed")),
+    );
+    callFunction.mockResolvedValueOnce(saved);
+    await expect(logic.saveContentEntity(page)).resolves.toEqual(saved);
+    await logic.cleanup();
+  });
 });

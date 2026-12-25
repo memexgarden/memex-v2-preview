@@ -59,6 +59,9 @@ export interface SaveOutboxStorageInterface {
     now: number;
     limit?: number;
   }): Promise<QueuedSaveRequest[]>;
+  getSaveRequest(
+    id: string,
+  ): Effect.Effect<QueuedSaveRequest | undefined, unknown>;
   markSaveRequestFailed(params: {
     id: string;
     /** The count that the failure adds to. */

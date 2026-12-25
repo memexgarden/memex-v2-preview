@@ -11,6 +11,7 @@ export const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
 export function makePageInteractionsRpc(
   cloudFunctions?: CommonClientServices["cloudFunctions"],
   locks: LockManager = navigator.locks,
+  outbox = createOutbox(),
 ) {
   const getTab = vi.fn(async (id: number) => ({
     id,
@@ -32,7 +33,6 @@ export function makePageInteractionsRpc(
       session,
   );
   const captureError = vi.fn();
-  const outbox = createOutbox();
   const upsert = vi.fn(async (..._a: unknown[]) => undefined);
   const stop = vi.fn();
   const start = vi.fn();

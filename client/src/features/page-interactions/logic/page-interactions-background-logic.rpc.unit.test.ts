@@ -166,7 +166,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
     await vi.waitFor(() => expect(callFunction).toHaveBeenCalledOnce());
     callFunction.mockResolvedValueOnce({ results: [] });
     await logic.saveContentEntityBatch({ items: [] });
-    expect(await outbox.rows()).toEqual([]);
+    expect(await outbox.rows()).toMatchObject([{ payload: input }]);
     await logic.cleanup();
     getCurrentUser.mockResolvedValue(null);
     reject(failure);

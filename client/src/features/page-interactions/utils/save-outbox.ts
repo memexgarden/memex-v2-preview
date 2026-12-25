@@ -8,7 +8,6 @@ import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
 import type {
   SaveContentBatchInput,
   SaveContentFunctionInput,
-  SaveContentItemInput,
 } from "@app/common/features/page-interactions/handlers/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
 import { normalizeFailureMessage } from "./normalize-failure-message";
@@ -57,13 +56,18 @@ export function reportFailure(
 }
 
 /**
- * Replaces the queued revisions of a note before the new one is sent. A
- * cleanup that fails later can then only repeat the newest text. The delay
- * keeps the replay away from the running save.
+ * Queues a save before it is sent, so that it survives the end of this
+ * background. For a note this replaces the queued revisions, and a cleanup that
+ * fails later can only repeat the newest text. The delay keeps a replay away
+ * until the sender holds the row.
  */
-export function stageAnnotationRevision(
+export function stageSaveRequest(
   deps: PageInteractionsBackgroundDeps,
-  params: { payload: SaveContentItemInput; userId: string },
+  params: {
+    payload: SaveContentFunctionInput;
+    source: "direct-save" | "batch-save";
+    userId: string;
+  },
 ) {
   return Effect.suspend(() => {
     const now = Date.now();
@@ -71,7 +75,6 @@ export function stageAnnotationRevision(
       ...params,
       functionName: "save-content-entity",
       publicOrigin: deps.services.runtimeConfig.publicOrigin,
-      source: "direct-save",
       now,
       attemptCount: 0,
       nextRetryAt: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
@@ -79,11 +82,45 @@ export function stageAnnotationRevision(
   });
 }
 
-export function clearSavedAnnotation(
+/**
+ * Runs `work` while no other background can send the row. The browser frees the
+ * row when the background of its sender ends.
+ */
+export function holdSaveRequest<A>(
+  deps: PageInteractionsBackgroundDeps,
+  id: string,
+  work: Effect.Effect<A, unknown>,
+) {
+  return tryAsync(() =>
+    deps.annotationLocks.request(saveRequestLock(id), () =>
+      Effect.runPromise(work),
+    ),
+  );
+}
+
+const saveRequestLock = (id: string) => JSON.stringify(["save-request", id]);
+
+/** The first request failed. The next replay sends the save again. */
+export function releaseSaveRequest(
+  deps: PageInteractionsBackgroundDeps,
+  { id, error }: { id: string; error: unknown },
+) {
+  return Effect.suspend(() => {
+    const now = Date.now();
+    return deps.storage.saveOutbox.markSaveRequestFailed({
+      id,
+      errorMessage: normalizeFailureMessage(error),
+      now,
+      nextRetryAt: now,
+    });
+  });
+}
+
+export function clearSavedRequest(
   deps: PageInteractionsBackgroundDeps,
   id: string,
 ) {
-  const context = "page-interactions:clear-note-outbox";
+  const context = "page-interactions:clear-save-outbox";
   const outbox = deps.storage.saveOutbox;
   return Effect.gen(function* () {
     const deleted = yield* Effect.result(outbox.deleteSaveRequest(id, true));
@@ -304,17 +341,17 @@ function replayQueuedSaveRequests({
       }),
     );
 
-    for (const request of requests) {
+    for (const claimed of requests) {
       const data =
-        request.functionName === "save-content-entity" &&
-        "data" in request.payload
-          ? request.payload.data
+        claimed.functionName === "save-content-entity" &&
+        "data" in claimed.payload
+          ? claimed.payload.data
           : undefined;
       const annotationId =
         data && "type" in data && data.type === "annotation"
           ? data.id
           : undefined;
-      const replay = () =>
+      const send = (request: QueuedSaveRequest) =>
         Effect.gen(function* () {
           const session = yield* tryAsync(() =>
             services.auth.getCurrentSession({
@@ -398,11 +435,29 @@ function replayQueuedSaveRequests({
           yield* publishSaveEvents({ ctx, signal, userId, events });
           return true;
         });
+      const replay = () =>
+        tryAsync(() =>
+          ctx.deps.annotationLocks.request(
+            saveRequestLock(claimed.id),
+            { ifAvailable: true },
+            (lock) =>
+              Effect.runPromise(
+                Effect.gen(function* () {
+                  if (!lock) return true;
+                  // Another sender can have finished the row since the claim.
+                  const request = yield* storage.saveOutbox.getSaveRequest(
+                    claimed.id,
+                  );
+                  return request?.updatedAt === claimed.updatedAt
+                    ? yield* send(request)
+                    : true;
+                }),
+              ),
+          ),
+        );
       const keepGoing = yield* annotationId
         ? withAnnotationWrite(ctx.deps, { userId, annotationId }, (rows) => {
-            if (rows[0]?.id === request.id) {
-              if (rows[0].attemptCount !== request.attemptCount)
-                return Effect.succeed(true);
+            if (rows[0]?.id === claimed.id) {
               return Effect.gen(function* () {
                 for (const older of rows.slice(1)) {
                   yield* storage.saveOutbox.deleteSaveRequest(older.id, true);
@@ -411,7 +466,7 @@ function replayQueuedSaveRequests({
               });
             }
             return storage.saveOutbox
-              .deleteSaveRequest(request.id, true)
+              .deleteSaveRequest(claimed.id, true)
               .pipe(Effect.as(true));
           })
         : replay();

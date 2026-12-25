@@ -1,4 +1,5 @@
 import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
+import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
 import { Effect, Result } from "effect";
 import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type {
@@ -7,6 +8,7 @@ import type {
   SaveContentBatchResult,
   SaveContentInput,
   SaveContentFunctionInput,
+  SaveContentFunctionOutput,
   SaveContentItemInput,
   SaveContentOutput,
   SaveContentReceiptInput,
@@ -32,11 +34,13 @@ import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
 import {
-  clearSavedAnnotation,
+  clearSavedRequest,
   enqueueFailedSaveRequest,
   getSaveErrorCode,
+  holdSaveRequest,
   publishSaveEvents,
-  stageAnnotationRevision,
+  releaseSaveRequest,
+  stageSaveRequest,
   withAnnotationWrite,
 } from "./save-outbox";
 
@@ -45,63 +49,89 @@ type SaveContext = Pick<OperationContext, "deps" | "events" | "getRunSignal">;
 const tryAsync = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
-// The background command owns dispatch and the outbox transfer, even if
-// the RPC caller disconnects. Only publication depends on the current run.
+interface SubmitSaveOptions<Input extends SaveContentFunctionInput> {
+  expectedUserId?: string;
+  retryPayload?: SaveContentItemInput;
+  /** Keeps a failed save of `expectedUserId` also after an account change. */
+  keepFailedSave?: boolean;
+  /** Sends nothing when the save cannot be queued first. */
+  requiresQueue?: boolean;
+  /** Runs before the accepted save leaves the outbox. */
+  onAccepted?: (
+    result: SaveContentFunctionOutput<Input>,
+    userId: string,
+  ) => Effect.Effect<void>;
+}
+
+// The background command owns dispatch and the outbox row, even if the RPC
+// caller disconnects. Only publication depends on the current run.
 function submitSave<Input extends SaveContentFunctionInput>(
   ctx: SaveContext,
   payload: Input,
-  options: {
-    expectedUserId?: string;
-    retryPayload?: SaveContentItemInput;
-    /** Queues a failed save for `expectedUserId` also after an account change. */
-    keepFailedSave?: boolean;
-  } = {},
+  options: SubmitSaveOptions<Input> = {},
 ) {
   return Effect.gen(function* () {
     const { deps } = ctx;
     const userId =
       options.expectedUserId ??
-      (yield* Effect.tryPromise({
-        try: () => requireCurrentUserId(deps),
-        catch: (error) => error,
-      }));
+      (yield* tryAsync(() => requireCurrentUserId(deps)));
     const accessToken = yield* readAccountAccessToken(
       deps.services.auth,
       userId,
     );
-    const reply = yield* Effect.result(
-      Effect.tryPromise({
-        try: () =>
+    const queued = {
+      payload: options.retryPayload ?? payload,
+      source: "items" in payload ? "batch-save" : "direct-save",
+      userId,
+    } as const;
+    const stage = yield* Effect.result(stageSaveRequest(deps, queued));
+    if (Result.isFailure(stage) && options.requiresQueue)
+      return yield* Effect.fail(stage.failure);
+    // Without storage the save still goes out, as it has no other way.
+    const rowId = Result.isSuccess(stage) ? stage.success.id : undefined;
+    const send = Effect.gen(function* () {
+      const reply = yield* Effect.result(
+        tryAsync(() =>
           deps.services.cloudFunctions.callFunction(
             "save-content-entity",
             payload,
             { accessToken },
           ),
-        catch: (error) => error,
-      }),
-    );
-    if (Result.isFailure(reply)) {
+        ),
+      );
+      if (Result.isSuccess(reply)) {
+        if (options.onAccepted)
+          yield* options.onAccepted(reply.success, userId);
+        if (rowId) yield* clearSavedRequest(deps, rowId);
+        return { result: reply.success, userId };
+      }
+      const error = reply.failure;
+      const errorCode = getSaveErrorCode(error);
+      const discard = rowId
+        ? deps.storage.saveOutbox.deleteSaveRequest(rowId)
+        : Effect.void;
       if (
         options.expectedUserId !== undefined &&
         !options.retryPayload &&
         !options.keepFailedSave
       ) {
-        yield* Effect.tryPromise({
-          try: () => requireCurrentUserId(deps, userId),
-          catch: (error) => error,
-        });
+        yield* tryAsync(() => requireCurrentUserId(deps, userId)).pipe(
+          Effect.tapError(() => discard),
+        );
       }
-      if (options.retryPayload && isReadOnlyDemoAccountError(reply.failure))
-        return yield* Effect.fail(reply.failure);
-      yield* enqueueFailedSaveRequest(deps, {
-        payload: options.retryPayload ?? payload,
-        source: "items" in payload ? "batch-save" : "direct-save",
-        userId,
-        errorCode: getSaveErrorCode(reply.failure),
-      });
-      return yield* Effect.fail(reply.failure);
-    }
-    return { result: reply.success, userId };
+      if (
+        isSaveCreditsErrorCode(errorCode) ||
+        (options.retryPayload && isReadOnlyDemoAccountError(error))
+      ) {
+        yield* discard;
+      } else if (rowId) {
+        yield* releaseSaveRequest(deps, { id: rowId, error });
+      } else {
+        yield* enqueueFailedSaveRequest(deps, { ...queued, errorCode });
+      }
+      return yield* Effect.fail(error);
+    });
+    return yield* rowId ? holdSaveRequest(deps, rowId, send) : send;
   });
 }
 
@@ -211,18 +241,24 @@ function saveContentEntityBatchEffect(
   return Effect.gen(function* () {
     const { result, userId } = yield* submitSave(ctx, params, {
       expectedUserId,
+      onAccepted: ({ results }, userId) =>
+        Effect.forEach(
+          results,
+          (item, index) =>
+            !item.ok && params.items[index]
+              ? enqueueFailedSaveRequest(ctx.deps, {
+                  payload: params.items[index],
+                  source: "batch-save",
+                  userId,
+                  errorCode: item.errorCode,
+                })
+              : Effect.void,
+          { discard: true },
+        ),
     });
     const results: SaveContentBatchOutput["results"] = [];
     const events: PageInteractionsEvent[] = [];
-    for (const [index, item] of result.results.entries()) {
-      if (!item.ok && params.items[index]) {
-        yield* enqueueFailedSaveRequest(ctx.deps, {
-          payload: params.items[index],
-          source: "batch-save",
-          userId,
-          errorCode: item.errorCode,
-        });
-      }
+    for (const item of result.results) {
       if (!item.ok || "queued" in item) {
         results.push(item);
         continue;
@@ -416,17 +452,12 @@ export function saveAnnotationWithRelationships(
               new Error("The saved draft has changed."),
             );
           }
-          const staged = rows.length
-            ? yield* stageAnnotationRevision(deps, {
-                payload: basePayload,
-                userId,
-              })
-            : undefined;
           const { result } = yield* submitSave(ctx, payload, {
             expectedUserId: userId,
             retryPayload: basePayload,
+            // An older queued revision could replace the text of this one.
+            requiresQueue: rows.length > 0,
           });
-          if (staged) yield* clearSavedAnnotation(deps, staged.id);
           const completedAt = savedAt ?? params.draftSavedAt;
           if (completedAt !== undefined) {
             const removed = yield* Effect.result(
