@@ -46,6 +46,7 @@ let kit: ReturnType<typeof createAiPromptRulesKit>;
 beforeAll(async () => {
   backend = await createTestBackend();
   pointBackendCodeAtNamespace(backend);
+  process.env.MEMEX_DIRECT_DATABASE_URL = backend.stack.databaseUrl;
   kit = createAiPromptRulesKit(backend);
   return () => backend.close();
 });
