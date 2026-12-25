@@ -35,14 +35,20 @@ it("shows the kept edit when the server has the text of the first save", async (
   globalLogic.acceptAuthenticatedUser(firstUser);
   await globalLogic.loadNotesForContentId(page, true);
 
-  const { contentEntities, notesLoadStateByContentEntityId } =
-    globalLogic.state;
-  expect(notesLoadStateByContentEntityId[page]).toBe("success");
-  expect(contentEntities[note]).toMatchObject({
+  const keptEdit = {
     localSaveFailed: true,
     content: {
       content: expect.arrayContaining(buildNote("Second text").content),
     },
-  });
+  };
+  const { state } = globalLogic;
+  expect(state.notesLoadStateByContentEntityId[page]).toBe("success");
+  expect(state.contentEntities[note]).toMatchObject(keptEdit);
   expect(saves.calls).toHaveLength(1);
+
+  // The app reads a note again when it hears that the note changed.
+  await globalLogic.refreshContentEntities([note]);
+  await expect
+    .poll(() => globalLogic.state.contentEntities[note])
+    .toMatchObject(keptEdit);
 });
