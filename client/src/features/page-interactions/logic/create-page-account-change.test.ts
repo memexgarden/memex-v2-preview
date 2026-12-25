@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  setupSharedReadApp,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { PageInteractionsEvent } from "./types";
+
+runOnTestServer();
 
 const SAVE = "save-content-entity";
 const PAGE_URL = "https://en.wikipedia.org/wiki/Memex";
@@ -9,7 +15,15 @@ const PAGE_URL = "https://en.wikipedia.org/wiki/Memex";
 /** The first account saves a page with the real background and database. */
 async function setup() {
   const app = await setupSharedReadApp();
-  const server = serveContentSaves(app);
+  await answerOutside({
+    address: PAGE_URL,
+    body: "<html><head><title>Memex</title></head><body><main><p>A memory extender.</p></main></body></html>",
+  });
+  // The tests share one database. Each one saves its page for the first time.
+  await app.sql.query(
+    "delete from public.content_entities where type in ('web', 'twitter', 'tiktok')",
+  );
+  const server = watchCloudCalls(app);
   const { pageInteractions } = app.modules;
   const events: PageInteractionsEvent[] = [];
   pageInteractions.events.listen((event) => {
@@ -29,7 +43,7 @@ async function setup() {
 describe.each([
   ["a page", PAGE_URL, "web"],
   ["a post", "https://x.com/a/status/12345", "twitter"],
-  ["a video", "https://www.tiktok.com/@a/video/7234567890123456789", "tiktok"],
+  ["a video", "https://www.tiktok.com/@a/video/7603570874620382478", "tiktok"],
 ])("PageInteractionsBackgroundLogic saves %s", (_name, url, type) => {
   it("in its account and reports it one time", async () => {
     const app = await setup();
