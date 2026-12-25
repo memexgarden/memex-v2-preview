@@ -66,7 +66,7 @@ const dataRoute = /^\/api\/v1\/(auth|rest|storage)(?=\/|$)/;
 const functionApp = new AsyncLocalStorage<
   Awaited<ReturnType<typeof createApplication>>
 >();
-/** The answers that a test gives for outside addresses. All others fail. */
+/** The answers that a test gives for outside addresses. */
 const outsideAnswers = new Map<
   string,
   { status: number; contentType: string; bodyBase64: string }
@@ -96,6 +96,13 @@ globalThis.fetch = (input, init) => {
           headers: { "content-type": answer.contentType },
         }),
       );
+    // The server repeats a read that fails, up to 20 seconds for the icon of a
+    // saved page. It takes "not found" as the final answer.
+    if (
+      ["GET", "HEAD"].includes(new Request(input, init).method) &&
+      url.origin !== process.env.QDRANT_URL
+    )
+      return Promise.resolve(new Response(null, { status: 404 }));
     return Promise.reject(new Error(`External E2E request: ${url.origin}`));
   }
   const active = functionApp.getStore();
@@ -365,6 +372,10 @@ const server = createServer((request, response) => {
   void (async () => {
     const url = new URL(request.url ?? "/", origin);
     if (request.method === "POST" && url.pathname === "/__e2e/reset") {
+      // A save goes on after its answer and would write to the new database. Its
+      // own requests wait for a reset, so the reset starts after them.
+      await Promise.allSettled(activeRequests);
+      await functions.waitForBackgroundTasks();
       const reset = resetQueue.then(async () => {
         await Promise.allSettled(activeRequests);
         outsideAnswers.clear();

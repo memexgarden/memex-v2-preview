@@ -24,7 +24,7 @@ const PDF = { type, title: metadata.title };
 const IMAGE_URL =
   "https://upload.wikimedia.org/wikipedia/commons/8/87/Vannevar_Bush_portrait.jpg";
 
-/** The content script with the real background and database. Only the server functions are doubles. */
+/** The content script with the real background, server and database. */
 async function setup(url: string) {
   const app = await setupSharedContentScriptApp({ url });
   app.contentExtraction.setPageContent({
