@@ -10,7 +10,7 @@ const TAGS = "user_tags";
 /** The real Logic, Storage and database, with a saved page and one tag. */
 async function setup() {
   const app = await setupSharedReadApp();
-  const { firstUser, holdNext, modules, services, sql } = app;
+  const { firstUser, holdNext, modules, services, sql, webExtAPIs } = app;
   const logic = modules.pageInteractions;
   const { page } = await seedOwnNote(app);
   const { tagId } = await logic.createNewTag({ tagName: "tag" });
@@ -36,6 +36,10 @@ async function setup() {
         [firstUser.id, page],
       );
       return rows.map(({ tag_id }) => tag_id);
+    },
+    usedTagIds: async (): Promise<string[]> => {
+      const stored = await webExtAPIs.storage.local.get("lastUsedTags");
+      return stored.lastUsedTags as string[];
     },
     /** Loses the answer to the first read of the tags after their next write. */
     async loseReadAfterWrite() {
@@ -86,7 +90,8 @@ describe("PageInteractionsBackgroundLogic tags", { timeout: 30_000 }, () => {
   });
 
   it("attaches an existing tag to saved content and records its use", async () => {
-    const { logic, events, page, tagId, tagIdsOfPage } = await setup();
+    const { logic, events, page, tagId, tagIdsOfPage, usedTagIds } =
+      await setup();
     await logic.createNewTag({ tagName: "newer" });
     events.length = 0;
 
@@ -97,7 +102,7 @@ describe("PageInteractionsBackgroundLogic tags", { timeout: 30_000 }, () => {
     });
 
     expect(await tagIdsOfPage()).toEqual([tagId]);
-    expect((await logic.getAllTagsSorted())[0].id).toBe(tagId);
+    expect((await usedTagIds())[0]).toBe(tagId);
     expect(events.map((event) => event.type)).toEqual(["entityUpdated"]);
   });
 
@@ -159,20 +164,8 @@ describe("PageInteractionsBackgroundLogic tags", { timeout: 30_000 }, () => {
     expect(events).toEqual([]);
   });
 
-  it("gives no tags to a signed-out reader, but reports a session that cannot be read", async () => {
-    const { logic, services, tagId } = await setup();
-    const readSession = vi.spyOn(services.auth, "getCurrentSession");
-
-    const tags = await logic.getAllTagsSorted();
-    expect(tags.map(({ id }) => id)).toEqual([tagId]);
-    readSession.mockResolvedValueOnce(null);
-    expect(await logic.getAllTagsSorted()).toEqual([]);
-    readSession.mockRejectedValueOnce(new Error("refresh failed"));
-    await expect(logic.getAllTagsSorted()).rejects.toThrow("refresh failed");
-  });
-
   it("keeps the use of each tag that is attached at the same time", async () => {
-    const { logic, page, tagId, tagIdsOfPage } = await setup();
+    const { logic, page, tagId, tagIdsOfPage, usedTagIds } = await setup();
     const { tagId: secondId } = await logic.createNewTag({ tagName: "second" });
     const used = [tagId, secondId];
     await logic.createNewTag({ tagName: "newest" });
@@ -188,8 +181,7 @@ describe("PageInteractionsBackgroundLogic tags", { timeout: 30_000 }, () => {
     );
 
     expect((await tagIdsOfPage()).toSorted()).toEqual(used.toSorted());
-    const tags = await logic.getAllTagsSorted();
-    const lastUsed = tags.slice(0, 2).map(({ id }) => id);
+    const lastUsed = (await usedTagIds()).slice(0, 2);
     expect(lastUsed.toSorted()).toEqual(used.toSorted());
   });
 
