@@ -86,7 +86,11 @@ export class GlobalUIOverlayController {
     if (this.deps.fullScreenOverlayStore.getSnapshot()?.isClickThrough) return;
     this.clearFullScreenOverlayCloseTimer();
     this.deps.fullScreenOverlayStore.setState(null);
+  }
+
+  endUpgradeResultWait(): void {
     this.finishUpgradeResult?.();
+    this.finishUpgradeResult = null;
   }
 
   /** Closes the full-screen overlay and stops the listeners on cleanup. */
