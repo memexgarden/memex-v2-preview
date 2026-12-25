@@ -47,7 +47,8 @@ let usesTestServer = false;
 
 /**
  * Lets the tests of this file save through the server of the browser tests, on
- * its own database. Call it at the top level of the test file.
+ * its own database. Call it at the top level of the test file. The tests of a
+ * file share that database, so each test needs its own accounts and content.
  */
 export function runOnTestServer(): void {
   usesTestServer = true;
