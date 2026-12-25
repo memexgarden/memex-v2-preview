@@ -19,5 +19,5 @@ export interface AutoTaggingRetryServiceInterface {
   /** Ends each wait for another try. A request that was sent still finishes. */
   stop(): void;
   /** Waits for the requests that were started. */
-  settled(): Promise<void>;
+  settled(): Effect.Effect<void>;
 }

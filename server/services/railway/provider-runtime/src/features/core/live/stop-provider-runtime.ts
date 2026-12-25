@@ -67,7 +67,7 @@ export function stopProviderRuntime(params: {
       ],
       { concurrency: "unbounded" },
     );
-    yield* Effect.promise(() => runtime.autoTaggingRetry.settled());
+    yield* runtime.autoTaggingRetry.settled();
     yield* Scope.close(processScope, Exit.void);
     server.closeIdleConnections?.();
     server.closeAllConnections();
