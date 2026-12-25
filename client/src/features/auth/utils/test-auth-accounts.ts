@@ -17,7 +17,7 @@ import {
 } from "./test-auth-background";
 
 export const ORIGIN = "http://127.0.0.1:54321";
-const SESSION_KEY = "session";
+export const SESSION_KEY = "session";
 export const PASSWORD = "password";
 
 type Requests =

@@ -64,11 +64,9 @@ export function requestPasswordReset({
 export type FormUserId = Exit.Exit<string | undefined, unknown>;
 
 export function readFormUserId(
-  authService: Pick<AuthService, "getCurrentUser">,
+  authService: Pick<AuthService, "readSessionUserId">,
 ): Effect.Effect<FormUserId> {
-  return Effect.exit(
-    call(async () => (await authService.getCurrentUser?.())?.uid),
-  );
+  return Effect.exit(call(() => authService.readSessionUserId()));
 }
 
 export function saveNewPassword({

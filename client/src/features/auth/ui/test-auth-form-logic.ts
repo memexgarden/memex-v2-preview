@@ -23,6 +23,9 @@ export function createAuthFormLogic(
     updatePassword: vi.fn(async () => {}),
     fetchSignInMethodsForEmail: vi.fn(async () => [] as string[]),
     signInWithOAuth: vi.fn(async () => undefined),
+    readSessionUserId: vi.fn(
+      async (): Promise<string | undefined> => "account",
+    ),
   };
   const onSuccess = vi.fn();
   const logic = new AuthPageLogic({

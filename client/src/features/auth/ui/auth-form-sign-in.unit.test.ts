@@ -18,13 +18,11 @@ afterEach(() => {
 
 /** The form for a new password, opened with the given account signed in. */
 async function openRecoveryForm(
-  getCurrentUser: () => Promise<{ uid: string } | null> = async () => ({
-    uid: "account",
-  }),
+  readSessionUserId: () => Promise<string | undefined> = async () => "account",
 ) {
   window.history.replaceState(null, "", "/?mode=recovery");
   const form = createAuthFormLogic();
-  Object.assign(form.authService, { getCurrentUser });
+  Object.assign(form.authService, { readSessionUserId });
   await form.logic.initialize();
   return form;
 }
@@ -301,10 +299,12 @@ describe("auth form email sign-in", () => {
   });
 
   it("sets no password when nobody was signed in as the form opened", async () => {
-    const form = await openRecoveryForm(async () => null);
+    const form = await openRecoveryForm(async () => {
+      throw new Error("No user logged in");
+    });
     // Another account signs in later, in another tab.
     Object.assign(form.authService, {
-      getCurrentUser: async () => ({ uid: "next" }),
+      readSessionUserId: async () => "next",
     });
     fillIn(form);
 

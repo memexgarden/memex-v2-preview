@@ -98,6 +98,8 @@ export interface AuthPageLogicDependencies {
       providerId: OAuthProviderId,
     ): Promise<AuthSuccessPayload | void>;
     getCurrentUser?(): Promise<AuthUser | null>;
+    /** Fails when nobody is signed in, or with the failure of the session read. */
+    readSessionUserId(): Promise<string | undefined>;
     /** Authorize URL for a ChatGPT, Claude or Grok login, run in a frame; null when another flow handles it. */
     getSubscriptionLoginUrl?(
       providerId: OAuthProviderId,
