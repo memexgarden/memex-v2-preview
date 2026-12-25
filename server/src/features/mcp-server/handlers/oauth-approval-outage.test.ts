@@ -65,17 +65,20 @@ it("tells a refused session from a session check that fails", async () => {
       },
     ],
     run: async () => {
-      await expect(
-        approve(
-          accessToken,
-          failRequests(({ url }) => url.endsWith("/user")),
-        ),
-      ).rejects.toMatchObject({ httpStatus: 503, cause: { status: 500 } });
-
-      // Nothing listens on this port.
-      await expect(
-        approve(accessToken, (_url, init) => fetch("http://127.0.0.1:1", init)),
-      ).rejects.toMatchObject({ httpStatus: 503 });
+      const outages: Array<typeof fetch> = [
+        failRequests(({ url }) => url.endsWith("/user")),
+        // Nothing listens on this port.
+        (_url, init) => fetch("http://127.0.0.1:1", init),
+      ];
+      for (const authFetch of outages) {
+        const unknown = await approve(accessToken, authFetch);
+        expect(unknown.status).toBe(503);
+        expect(await unknown.json()).toEqual({
+          error: "temporarily_unavailable",
+          error_description:
+            "Memex could not check your session. Try again in a moment.",
+        });
+      }
     },
   });
 });

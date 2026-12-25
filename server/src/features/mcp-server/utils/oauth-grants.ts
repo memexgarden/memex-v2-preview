@@ -59,7 +59,18 @@ export function handleAuthorizationComplete(
   deps: FunctionHandlerDeps,
 ): Effect.Effect<Response, unknown> {
   return Effect.gen(function* () {
-    const userId = yield* getUserIdFromBearerToken(request, deps);
+    const userId = yield* getUserIdFromBearerToken(request, deps).pipe(
+      Effect.catch(() =>
+        Effect.succeed(
+          createOAuthErrorResponse(
+            "temporarily_unavailable",
+            "Memex could not check your session. Try again in a moment.",
+            503,
+          ),
+        ),
+      ),
+    );
+    if (userId instanceof Response) return userId;
     if (!userId) {
       return createOAuthErrorResponse(
         "access_denied",
