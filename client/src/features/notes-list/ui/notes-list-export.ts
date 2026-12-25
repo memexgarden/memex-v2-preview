@@ -85,9 +85,9 @@ function copyNotesExport(
   core: NotesExportCore,
   format: AnnotationExportFormat,
   text: { markdown: string; html: string },
+  signal: AbortSignal,
 ): Effect.Effect<boolean, unknown> {
   return Effect.gen(function* () {
-    const signal = core.getSignal();
     let copied = false;
     const copy = Effect.gen(function* () {
       const result = yield* Effect.result(
@@ -135,8 +135,10 @@ export function exportNotesListNotes(
   return Effect.gen(function* () {
     const text = buildNotesExportText(core, notes);
     if (!text) return false;
+    // The list can open again while this export waits for an earlier one.
+    const signal = core.getSignal();
     return yield* core.exportLock.withPermit(
-      copyNotesExport(core, format, text),
+      copyNotesExport(core, format, text, signal),
     );
   });
 }
