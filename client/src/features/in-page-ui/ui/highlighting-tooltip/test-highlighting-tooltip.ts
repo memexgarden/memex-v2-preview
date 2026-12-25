@@ -60,6 +60,7 @@ export function createTooltip(
     clearHighlightSelection: vi.fn(),
     removeHighlight: vi.fn(),
     renderHighlights: vi.fn(),
+    isOnCurrentPage: () => true,
     selectHighlight: vi.fn((): Range | null => null),
     findAnnotationBySelectorId: vi.fn((): unknown => undefined),
     refreshHighlightColors: vi.fn(),

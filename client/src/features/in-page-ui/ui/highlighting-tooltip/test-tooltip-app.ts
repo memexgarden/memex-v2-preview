@@ -132,6 +132,18 @@ export async function setupTooltipApp() {
       const idOf = (type: string) => added.find((row) => row.type === type)!.id;
       return { noteId: idOf("annotation"), selectorId: idOf("selector") };
     },
+    refuseDelete: async (contentId: string) => {
+      await sql.query(
+        "create or replace function public.refuse_delete() returns trigger language plpgsql as $$ begin raise exception 'delete refused'; end $$",
+      );
+      await sql.query(
+        `create or replace trigger refuse_delete before delete on public.user_content_entities for each row when (old.content_id = '${contentId}') execute function public.refuse_delete()`,
+      );
+      const consoleCalls = installExpectedConsoleCallTracker([
+        { method: "error", messageIncludes: "delete refused" },
+      ]);
+      onTestFinished(() => consoleCalls.restore());
+    },
     refuseSettingSaves: async () => {
       await sql.query(
         "create or replace function public.refuse_settings() returns trigger language plpgsql as $$ begin raise exception 'settings refused'; end $$",

@@ -2,13 +2,14 @@ import { Cause, Effect, Exit, Fiber } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { filterContentEntityReferences } from "@app/common/features/page-interactions/types";
 import { getSelectorEntitiesFromContentEntities } from "@app/common/features/core/utils/content/content-entity-utils";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { HighlightHistoryItem } from "./floating-style-types";
 import type { HighlightingTooltipCore } from "./tooltip-core";
 import { reportHighlightError } from "./tooltip-error-report";
 
 type TooltipUndoContext = Pick<
   HighlightingTooltipCore,
-  "deps" | "getState" | "setState" | "getSignal" | "getInputs" | "executeTask"
+  "deps" | "getState" | "setState" | "getInputs" | "executeTask"
 >;
 
 /**
@@ -38,10 +39,10 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     );
     const selector = selectorEntities[item.selectorId];
 
-    if (selector) {
-      ctx.deps.globalLogic.plugins.highlightAnchoring.renderHighlights([
-        selector,
-      ]);
+    const { highlightAnchoring } = ctx.deps.globalLogic.plugins;
+    // A late failure can arrive after the page changed.
+    if (selector && highlightAnchoring.isOnCurrentPage(selector)) {
+      highlightAnchoring.renderHighlights([selector]);
     }
 
     highlightHistory.push(item);
@@ -82,35 +83,45 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     );
   };
 
-  const reportDeleteFailures = (failures: unknown[]): AggregateError => {
+  const reportDeleteFailures = (
+    failures: unknown[],
+    isSameAccount: () => boolean,
+  ): AggregateError => {
     const error = new AggregateError(failures, "Could not delete highlights.");
     reportHighlightError(ctx, {
       error,
       context: "highlighting-tooltip:delete-pending-highlights",
       message: "Could not delete highlights.",
+      isSameAccount,
     });
     return error;
   };
 
-  /** Rule W: the notes of the undone highlights are deleted when the tooltip closes. */
-  const flushPendingDeletesEffect = (): Effect.Effect<void, unknown> =>
+  /**
+   * Rule W: the started deletes and their report finish also after the tooltip
+   * closes. A highlight that is still stored comes back to its page.
+   */
+  const deleteUndoneHighlights = (
+    items: HighlightHistoryItem[],
+  ): Effect.Effect<void, unknown> =>
     Effect.uninterruptible(
       Effect.gen(function* () {
+        const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
         const failures: unknown[] = [];
-        for (const item of ctx.getState().pendingDeletes) {
+        for (let item = items.shift(); item; item = items.shift()) {
+          const { noteId } = item;
           const exit = yield* Effect.exit(
-            deleteNoteEffect(item.noteId).pipe(
-              Effect.andThen(
-                Effect.sync(() => removeNoteFromCache(item.noteId)),
-              ),
+            deleteNoteEffect(noteId).pipe(
+              Effect.andThen(Effect.sync(() => removeNoteFromCache(noteId))),
             ),
           );
           if (Exit.isFailure(exit)) {
             failures.push(Cause.squash(exit.cause));
+            if (isSameAccount()) restoreHighlight(item);
           }
         }
         if (failures.length > 0) {
-          yield* Effect.fail(reportDeleteFailures(failures));
+          yield* Effect.fail(reportDeleteFailures(failures, isSameAccount));
         }
       }),
     );
@@ -129,37 +140,8 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
       undoCountdown: 0,
     });
 
-    const signal = ctx.getSignal();
-    // Rule W: the started deletes and their report finish also after the
-    // tooltip closes.
     void ctx.executeTask("deletePendingHighlights", () =>
-      Effect.uninterruptible(
-        Effect.gen(function* () {
-          const failures: unknown[] = [];
-          for (
-            let item = highlightsToDelete.shift();
-            item;
-            item = highlightsToDelete.shift()
-          ) {
-            const { noteId } = item;
-            const exit = yield* Effect.exit(
-              deleteNoteEffect(noteId).pipe(
-                Effect.andThen(Effect.sync(() => removeNoteFromCache(noteId))),
-              ),
-            );
-            if (Exit.isFailure(exit)) {
-              failures.push(Cause.squash(exit.cause));
-              if (!signal.aborted) {
-                restoreHighlight(item);
-              }
-            }
-          }
-
-          if (failures.length > 0) {
-            yield* Effect.fail(reportDeleteFailures(failures));
-          }
-        }),
-      ),
+      deleteUndoneHighlights(highlightsToDelete),
     );
   };
 
@@ -264,7 +246,7 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
           // A closed Logic starts no Effect task, so the deletes have their own
           // fiber. The task only shows their state.
           const deleting = yield* Effect.forkDetach(
-            flushPendingDeletesEffect(),
+            deleteUndoneHighlights([...ctx.getState().pendingDeletes]),
             { startImmediately: true },
           );
           yield* Effect.promise(() =>

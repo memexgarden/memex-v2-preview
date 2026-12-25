@@ -224,6 +224,39 @@ it("forgets the undone highlights that the close of the tooltip deleted", async 
   expect(app.errors).toEqual([]);
 }, 30_000);
 
+it.each(["at the close", "just before the close"])(
+  "shows an undone highlight again when the server refuses its delete %s",
+  async (start) => {
+    const app = await setupTooltipApp();
+    const { tooltip, globalLogic, uiServices } = app;
+    const { noteId, selectorId } = await app.highlight("Selected words");
+    const marks = () =>
+      uiServices.annotations.findHighlightsByContentId(selectorId);
+    await app.refuseDelete(noteId);
+    keyDown("z", primaryModifier());
+    expect(marks()).toHaveLength(0);
+
+    if (start === "just before the close") tooltip.executeImmediateDelete();
+    await tooltip.cleanup();
+    await expect
+      .poll(() => app.errors)
+      .toEqual(["Could not delete highlights."]);
+    await expect.poll(marks).not.toHaveLength(0);
+    expect(globalLogic.state.contentEntities[noteId]).toBeDefined();
+    expect(await app.storedIds()).toContain(noteId);
+
+    // The person can undo it again after the toolbar opens.
+    await tooltip.initialize();
+    expect(tooltip.state.pendingDeletes).toEqual([]);
+    keyDown("z", primaryModifier());
+    expect(tooltip.state.pendingDeletes).toEqual([
+      expect.objectContaining({ noteId }),
+    ]);
+    expect(marks()).toHaveLength(0);
+  },
+  30_000,
+);
+
 it.each(["color first", "move first"])(
   "stores the color and the place of a drawing (%s)",
   async (order) => {
