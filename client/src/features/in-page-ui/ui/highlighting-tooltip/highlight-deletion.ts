@@ -80,14 +80,13 @@ function removeDeletedHighlight(
 ): void {
   const { globalLogic } = ctx.deps;
   globalLogic.plugins.highlightAnchoring.removeHighlight(selectorId);
+  const deletedIds = new Set([selectorId, ...(noteId ? [noteId] : [])]);
   const { contentEntities, referencesByContentEntityId } =
-    getCacheWithoutEntities({
-      state: globalLogic.state,
-      deletedIds: new Set([selectorId, ...(noteId ? [noteId] : [])]),
-    });
+    getCacheWithoutEntities({ state: globalLogic.state, deletedIds });
   globalLogic.replaceContentEntityCache(
     contentEntities,
     referencesByContentEntityId,
+    deletedIds,
   );
 }
 
