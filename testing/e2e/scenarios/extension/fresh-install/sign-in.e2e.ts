@@ -38,13 +38,9 @@ test("a person signs the extension into their Memex server with email and passwo
     })
     .toBeGreaterThan(0);
 
-  // The extension closes its sign-in page or moves the tab to the dashboard.
-  // Opening the dashboard at that moment would stop one of the two.
-  await expect
-    .poll(() => extension.openTabUrls())
-    .not.toContain(extension.url("options.html#auth"));
-
-  // Visible: the person's Memex web app is now signed in too.
+  // Visible: the person's Memex web app is now signed in too. In its own tab,
+  // because the extension closes or moves the tab of its sign-in page.
+  await browser.newTab();
   await app.open("/dashboard");
   await expect(screen.getByRole("button", "Open account menu")).toBeVisible({
     timeout: 20_000,
