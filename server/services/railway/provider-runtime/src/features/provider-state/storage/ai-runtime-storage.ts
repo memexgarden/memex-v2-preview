@@ -64,6 +64,9 @@ import type {
   RestartConversationParams,
   CommitCheckpointParams,
   SessionLeaseParams,
+  RenewSessionLeaseParams,
+  AbandonedExecution,
+  AbandonedExecutionTarget,
   CreateExecutionParams,
   UpdateExecutionParams,
   StartExecutionAttemptParams,
@@ -85,6 +88,10 @@ import {
   commitCheckpoint,
   releaseSessionLease,
 } from "./session-storage";
+import {
+  claimAbandonedExecution,
+  renewSessionLease,
+} from "./abandoned-execution-storage";
 import {
   getExecutionIfExists,
   createExecution,
@@ -323,6 +330,18 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     params: SessionLeaseParams,
   ): Effect.Effect<void, unknown> {
     return releaseSessionLease(this.deps.db, params);
+  }
+
+  renewSessionLease(
+    params: RenewSessionLeaseParams,
+  ): Effect.Effect<void, unknown> {
+    return renewSessionLease(this.deps.db, params);
+  }
+
+  claimAbandonedExecution(
+    target: AbandonedExecutionTarget,
+  ): Effect.Effect<AbandonedExecution | undefined, unknown> {
+    return claimAbandonedExecution(this.deps.db, target);
   }
 
   getTaskPreference(

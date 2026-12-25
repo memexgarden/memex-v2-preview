@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
+import { ChatRevisionConflictError } from "../../core/utils/execution-state-errors";
 import { getChatThreadTitleFromInput } from "../utils/ai-runtime-helpers";
 import {
   buildChatExecutionMessages,
@@ -125,66 +126,15 @@ export function persistChatExecution(
           ],
         });
       }
-      const existing = yield* attempt(async () => {
-        const { data, error } = await db
-          .from("content_entities")
-          .select("metadata, created_at")
-          .eq("id", threadId)
-          .eq("user_id", params.execution.userId)
-          .eq("type", "chatThread")
-          .maybeSingle();
-        if (error) throw new Error(error.message);
-        return data;
-      });
-      if (params.persistencePhase === "final" && !existing) {
-        return yield* Effect.fail(
-          new Error("Provider chat thread is not owned by the execution user"),
-        );
-      }
-      const metadata = getRecord(existing?.metadata);
-      const agentState = getRecord(metadata.agent_state);
-      const revision = Number(agentState.revision ?? 0);
-      const createdAt = timestamp(existing?.created_at);
-      const nextMetadata = {
-        ...metadata,
-        title:
-          typeof metadata.title === "string"
-            ? metadata.title
-            : typeof params.execution.request.metadata?.title === "string"
-              ? params.execution.request.metadata.title
-              : (getChatThreadTitleFromInput(params.execution.request.input) ??
-                "AI chat"),
-        agent_state: {
-          ...agentState,
-          provider_runtime: {
-            provider: params.execution.provider,
-            connection_id: params.execution.connectionId,
-            session_binding_id: params.session.id,
-            native_session_id: params.nativeSessionId,
-            state_generation: params.committedStateGeneration,
-            conversation_revision: params.session.conversationRevision ?? 0,
-            runtime_version: params.session.runtimeVersion,
-            adapter_version: params.session.adapterVersion,
-          },
-        },
-      };
-      const idempotencyKey = `provider-runtime:${params.execution.id}:${params.persistencePhase}`;
-      const statePersisted = yield* attempt(async () => {
-        const { data, error } = await db.rpc("persist_ai_runtime_chat_state", {
-          p_session_id: params.session.id,
-          p_execution_id: params.execution.id,
-          p_thread_id: threadId,
-          p_metadata: nextMetadata,
-          p_expected_revision: revision,
-          p_created_at: createdAt,
-          p_idempotency_key: idempotencyKey,
-          p_user_id: params.execution.userId,
-          p_execution_state: null,
-          p_delete_execution: false,
-        });
-        if (error) throw new Error(error.message);
-        return data;
-      });
+      const statePersisted = yield* persistChatState(db, {
+        ...params,
+        threadId,
+      }).pipe(
+        Effect.retry({
+          times: 5,
+          while: (error) => error instanceof ChatRevisionConflictError,
+        }),
+      );
       if (!statePersisted) return;
 
       if (params.persistencePhase === "initial") {
@@ -192,6 +142,92 @@ export function persistChatExecution(
       }
     }),
   );
+}
+
+/** Gives false when the state of the chat belongs to a newer run. */
+function persistChatState(
+  db: SupabaseClient,
+  params: PersistChatExecutionParams & { threadId: string },
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const { threadId } = params;
+    const existing = yield* attempt(async () => {
+      const { data, error } = await db
+        .from("content_entities")
+        .select("metadata, created_at")
+        .eq("id", threadId)
+        .eq("user_id", params.execution.userId)
+        .eq("type", "chatThread")
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return data;
+    });
+    if (params.persistencePhase === "final" && !existing) {
+      return yield* Effect.fail(
+        new Error("Provider chat thread is not owned by the execution user"),
+      );
+    }
+    // Read after the revision of the chat: a newer run then either shows here
+    // or changes the revision, which the write below requires unchanged.
+    const newerExecutions = yield* attempt(async () => {
+      const { data, error } = await db
+        .from("ai_runtime_executions")
+        .select("id")
+        .eq("session_id", params.session.id)
+        .neq("id", params.execution.id)
+        .gt("created_at", params.execution.createdAt)
+        .limit(1);
+      return requiredData(data, error);
+    });
+    if (newerExecutions.length > 0) return false;
+    const metadata = getRecord(existing?.metadata);
+    const agentState = getRecord(metadata.agent_state);
+    const revision = Number(agentState.revision ?? 0);
+    const createdAt = timestamp(existing?.created_at);
+    const nextMetadata = {
+      ...metadata,
+      title:
+        typeof metadata.title === "string"
+          ? metadata.title
+          : typeof params.execution.request.metadata?.title === "string"
+            ? params.execution.request.metadata.title
+            : (getChatThreadTitleFromInput(params.execution.request.input) ??
+              "AI chat"),
+      agent_state: {
+        ...agentState,
+        provider_runtime: {
+          provider: params.execution.provider,
+          connection_id: params.execution.connectionId,
+          session_binding_id: params.session.id,
+          native_session_id: params.nativeSessionId,
+          state_generation: params.committedStateGeneration,
+          conversation_revision: params.session.conversationRevision ?? 0,
+          runtime_version: params.session.runtimeVersion,
+          adapter_version: params.session.adapterVersion,
+        },
+      },
+    };
+    const idempotencyKey = `provider-runtime:${params.execution.id}:${params.persistencePhase}`;
+    return yield* attempt(async () => {
+      const { data, error } = await db.rpc("persist_ai_runtime_chat_state", {
+        p_session_id: params.session.id,
+        p_execution_id: params.execution.id,
+        p_thread_id: threadId,
+        p_metadata: nextMetadata,
+        p_expected_revision: revision,
+        p_created_at: createdAt,
+        p_idempotency_key: idempotencyKey,
+        p_user_id: params.execution.userId,
+        p_execution_state: null,
+        p_delete_execution: false,
+      });
+      if (error?.code === "PT409") {
+        throw new ChatRevisionConflictError();
+      }
+      if (error) throw new Error(error.message);
+      return data === true;
+    });
+  });
 }
 
 function persistChatExecutionMessages(
