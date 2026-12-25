@@ -1,212 +1,122 @@
-import type { CommonJson } from "@app/common/features/core/database/database-client-types";
-import type {
-  AiExecution,
-  AiExecutionEvent,
-  AiExecutionEventPayload,
-  AiExecutionStartRequest,
-} from "@app/common/features/ai-runtime/services/types";
-import { toAgentRunEvent } from "@app/common/features/core/utils/agent-actions/agent-run-bridge";
-import { createServerStorage } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { afterAll, beforeAll } from "vitest";
+import type { Session } from "@supabase/supabase-js";
+import type { AiExecution } from "@app/common/features/ai-runtime/services/types";
+import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import {
-  buildExecution,
-  buildPersistedSteveJobsThread,
-} from "./ai-chat-stream-lifecycle-fixtures";
+  runOnTestServer,
+  takenTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  startProviderRuntime,
+  type ProviderTurn,
+} from "../../../../../../testing/e2e/pglite/provider-runtime";
 
-export type ProviderRun = ReturnType<typeof createProviderRun>;
+type ProviderRuntime = Awaited<ReturnType<typeof startProviderRuntime>>;
 
-const toCommonJson = (value: unknown): CommonJson =>
-  JSON.parse(JSON.stringify(value));
-
-/** The chat rows of a run: the question, its events and, at the end, the answer. */
-function buildRunMessages({
-  execution,
-  threadId,
-  answer,
-  events,
-}: {
-  execution: AiExecution;
+interface ProviderRun extends ProviderTurn {
+  executionId: string;
   threadId: string;
-  answer: string;
-  events: AiExecutionEvent[];
-}) {
-  const row = {
-    threadId,
-    resourceId: execution.userId,
-    createdAt: execution.createdAt,
-  };
-  const turn = (role: "user" | "assistant", text: string) => ({
-    ...row,
-    id: `${execution.id}:${role}`,
-    role,
-    type: "text",
-    content: {
-      format: 2,
-      parts: [{ type: "text", text }],
-      metadata: {
-        memex: {
-          llm_message: { role, content: text },
-          agent_run_id: execution.id,
-          visibility: "conversation",
-        },
-      },
-    },
-  });
-  const { input } = execution.request;
-  return [
-    turn("user", input.type === "text" ? input.text : ""),
-    ...events.flatMap((event) => {
-      const runEvent = toAgentRunEvent(execution, event);
-      if (!runEvent) return [];
-      return {
-        ...row,
-        id: `run:${execution.id}:event:${runEvent.eventIndex}`,
-        role: runEvent.eventType === "error" ? "assistant" : "signal",
-        type: runEvent.eventType === "error" ? "text" : "signal",
-        content: {
-          format: 2,
-          parts: [{ type: "data-agent-event", event: runEvent }],
-          metadata: {
-            memex: {
-              agent_run_id: execution.id,
-              agent_event_id: runEvent.id,
-              agent_event_index: runEvent.eventIndex,
-              event_type: runEvent.eventType,
-              visibility: "internal",
-            },
-          },
-        },
-      };
-    }),
-    ...(answer ? [turn("assistant", answer)] : []),
-  ];
+  /** How many views read the events of the run now. */
+  connectionCount: () => number;
+  status: () => Promise<AiExecution["status"]>;
 }
 
+let runtime: ProviderRuntime | undefined;
+
 /**
- * A run on the provider runtime server. The test writes its answer. As on the
- * server, each connection gets all events from the first one, and the chat
- * gets the answer when the run ends.
+ * Sends the messages of this file to the real provider runtime, on the database
+ * of the test server. Call it at the top level of the test file.
  */
-export function createProviderRun(request: AiExecutionStartRequest) {
-  const execution: AiExecution = buildExecution(request, crypto.randomUUID());
-  execution.createdAt = execution.updatedAt = new Date().toISOString();
-  const threadId = String(request.metadata?.memexThreadId);
-  const events: AiExecutionEvent[] = [];
-  const connections = new Set<ReadableStreamDefaultController<string>>();
-  let text = "";
-  const encode = (event: AiExecutionEvent) => JSON.stringify(event) + "\n";
-  const emit = (payload: AiExecutionEventPayload) => {
-    const sequence = events.length + 1;
-    const event = {
-      ...payload,
-      version: 1,
-      id: `${execution.id}:event:${sequence}`,
-      executionId: execution.id,
-      sequence,
-      occurredAt: new Date().toISOString(),
-      provider: execution.provider,
-    } as AiExecutionEvent;
-    events.push(event);
-    for (const connection of connections) connection.enqueue(encode(event));
+export function runOnProviderRuntime(): void {
+  runOnTestServer();
+  beforeAll(async () => {
+    runtime = await startProviderRuntime(takenTestServer());
+  }, 120_000);
+  afterAll(() => runtime?.stop());
+}
+
+/** The provider runtime as the account of `session` reaches it. */
+export async function connectProviderRuntime(session: Session) {
+  if (!runtime)
+    throw new Error("The test file does not call runOnProviderRuntime");
+  const { origin, nextTurn, fetch: send } = runtime;
+  const runs: ProviderRun[] = [];
+  const connections = new Map<string, Set<ReadableStream>>();
+  const { sql } = takenTestServer();
+
+  /** Counts a view until it leaves or until the run ends. */
+  const watch = (executionId: string, response: Response) => {
+    const views = connections.get(executionId) ?? new Set();
+    connections.set(executionId, views);
+    const reader = response.body!.getReader();
+    const body = new ReadableStream<Uint8Array>({
+      pull: async (controller) => {
+        try {
+          const { done, value } = await reader.read();
+          if (!done) return controller.enqueue(value);
+          controller.close();
+        } catch (error) {
+          controller.error(error);
+        }
+        views.delete(body);
+      },
+      cancel: (reason) => {
+        views.delete(body);
+        return reader.cancel(reason);
+      },
+    });
+    views.add(body);
+    return new Response(body, response);
   };
-  /** Writes the rows of the chat that the server writes at this moment. */
-  const save = async () => {
-    const { aiChat } = createServerStorage();
-    const chat = { userId: request.userId, threadId };
-    const { agent_state, title, message_schema_version } =
-      buildPersistedSteveJobsThread();
-    if (!(await aiChat.getThreadEntityForUser(request.userId, threadId))) {
-      await aiChat.persistThreadState({
-        ...chat,
-        metadata: toCommonJson({
-          title,
-          message_schema_version,
-          agent_state: { ...agent_state, revision: 0 },
-        }),
-        expectedRevision: 0,
-        createdAt: execution.createdAt,
-        idempotencyKey: crypto.randomUUID(),
-      });
-    }
-    await aiChat.persistThreadMessages({
-      ...chat,
-      messages: toCommonJson(
-        buildRunMessages({
-          execution,
-          threadId,
-          answer: execution.status === "completed" ? text : "",
-          events,
-        }),
-      ),
+
+  const addRun = async (response: Response) => {
+    const { execution } = (await response.clone().json()) as {
+      execution: AiExecution;
+    };
+    const { id } = execution;
+    runs.push({
+      ...(await nextTurn()),
+      executionId: id,
+      threadId: String(execution.request.metadata?.memexThreadId),
+      connectionCount: () => connections.get(id)?.size ?? 0,
+      status: async () => {
+        const { rows } = await sql.query<Pick<AiExecution, "status">>(
+          "select status from public.ai_runtime_executions where id = $1",
+          [id],
+        );
+        return rows[0].status;
+      },
     });
   };
-  const end = async (
-    status: "completed" | "cancelled",
-    payload: AiExecutionEventPayload,
-  ) => {
-    execution.status = status;
-    emit(payload);
-    await save();
-    for (const connection of connections) connection.close();
-    connections.clear();
+
+  const answer = async (request: Request): Promise<Response> => {
+    const { pathname } = new URL(request.url);
+    const [name, parent] = pathname.split("/").toReversed();
+    const response = await send(`${origin}${pathname}`, {
+      method: request.method,
+      headers: request.headers,
+      body: request.body ? await request.text() : undefined,
+      signal: request.signal,
+    });
+    if (!response.ok) return response;
+    if (name === "executions") await addRun(response);
+    return name === "stream" ? watch(parent, response) : response;
   };
-  return {
-    execution,
-    request,
-    threadId,
-    save,
-    /** How many views read the events of the run now. */
-    connectionCount: () => connections.size,
-    connect: (signal?: AbortSignal | null) => {
-      let connection: ReadableStreamDefaultController<string>;
-      const leave = () => connections.delete(connection);
-      signal?.addEventListener("abort", leave, { once: true });
-      const answer = new ReadableStream<string>({
-        start: (controller) => {
-          connection = controller;
-          for (const event of events) controller.enqueue(encode(event));
-          if (["completed", "cancelled"].includes(execution.status))
-            controller.close();
-          else connections.add(controller);
-        },
-        cancel: () => void leave(),
-      });
-      return new Response(answer.pipeThrough(new TextEncoderStream()));
-    },
-    write: async (part: string) => {
-      text += part;
-      emit({
-        type: "message_delta",
-        messageId: `${execution.id}:reply`,
-        text: part,
-      });
-    },
-    steer: (steer: string) =>
-      emit({
-        type: "user_message",
-        messageId: crypto.randomUUID(),
-        input: { type: "text", text: steer },
-      }),
-    finish: () =>
-      end("completed", {
-        type: "completed",
-        result: {
-          version: 1,
-          executionId: execution.id,
-          status: "completed",
-          output: { type: "text", text },
-          citations: [],
-          artifacts: [],
-          stateChanges: {},
-        },
-      }),
-    cancel: () =>
-      end("cancelled", {
-        type: "error",
-        error: {
-          code: "cancelled",
-          message: "Execution cancelled",
-          retryable: false,
-        },
-      }),
+
+  const connected = await answer(
+    new Request(`${origin}/connections/api-key`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${session.access_token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ provider: "codex", apiKey: "test-key" }),
+    }),
+  );
+  if (!connected.ok)
+    throw new Error(`No provider connection: ${await connected.text()}`);
+  const { connection } = (await connected.json()) as {
+    connection: AiRuntimeConnection;
   };
+  return { answer, connection, runs, readOutput: runtime.readOutput };
 }

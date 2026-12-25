@@ -2,7 +2,10 @@ import { onTestFinished, vi } from "vitest";
 import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { AiExecutionStartRequest } from "@app/common/features/ai-runtime/services/types";
-import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
+import type {
+  AiRuntimeConnection,
+  AiRuntimeModel,
+} from "@app/common/features/ai-runtime/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtime-client-service";
 import { createEditorVoiceInputs } from "@/features/app-runtime/ui/create-editor-voice-inputs";
@@ -18,10 +21,12 @@ import {
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { AIChatLogic } from "../ai-chat-logic";
-import { createProviderRun, type ProviderRun } from "./ai-chat-provider-run";
+import { connectProviderRuntime } from "./ai-chat-provider-run";
 import {
+  buildExecution,
   buildPersistedSteveJobsThread,
   buildProviderRuntimeSettings,
+  makeExecutionEvent,
   PROVIDER_CONNECTION,
   PROVIDER_MODEL,
   PROVIDER_MODEL_ID,
@@ -58,56 +63,90 @@ function buildThread(userId: string, replyText: string) {
 const toCommonJson = (value: unknown): CommonJson =>
   JSON.parse(JSON.stringify(value));
 
+/** A run that saves no chat. The test writes its answer. */
+interface AnsweredRun {
+  request: AiExecutionStartRequest;
+  answer: ReadableStream<string>;
+  write: (text: string) => Promise<void>;
+}
+
+/** The answers of the provider runtime to the requests about runs. */
+interface ProviderRuntimeAnswers {
+  connection: AiRuntimeConnection;
+  /** Gives none for a request that is not about a run. */
+  answer: (request: Request) => Promise<Response | undefined>;
+}
+
+/** Runs for a test that does not read the chat of a run again. */
+function createAnsweredRuns() {
+  const runs: AnsweredRun[] = [];
+  const startRun = (request: AiExecutionStartRequest) => {
+    const execution = buildExecution(request, crypto.randomUUID());
+    const answer = new TransformStream<string, string>();
+    const writer = answer.writable.getWriter();
+    let sequence = 0;
+    runs.push({
+      request,
+      answer: answer.readable,
+      write: async (text) => {
+        sequence += 1;
+        await writer.write(
+          JSON.stringify(
+            makeExecutionEvent(execution.id, sequence, {
+              type: "message_delta",
+              messageId: `${execution.id}:reply`,
+              text,
+            }),
+          ) + "\n",
+        );
+      },
+    });
+    return { execution };
+  };
+  const answer: ProviderRuntimeAnswers["answer"] = async (request) => {
+    const path = new URL(request.url).pathname.split("/").at(-1);
+    if (path === "executions")
+      return Response.json(startRun(await request.json()));
+    if (path === "stream")
+      return new Response(
+        runs.at(-1)!.answer.pipeThrough(new TextEncoderStream()),
+      );
+  };
+  return { runs, connection: PROVIDER_CONNECTION, answer };
+}
+
 /** The provider runtime server. A test can hold its next answer to a path. */
-function createProviderServer() {
+function createProviderServer(
+  { connection, answer }: ProviderRuntimeAnswers,
+  getAccessToken: () => Promise<string>,
+) {
   const requests: string[] = [];
   const gates = new Map<string, { reach: () => void; open: Promise<void> }>();
   const refused = new Set<string>();
   const answers: Record<string, unknown> = {
-    connections: { connections: [PROVIDER_CONNECTION] },
+    connections: { connections: [connection] },
     models: { models: [PROVIDER_MODEL, OTHER_MODEL] },
     refresh: { models: [PROVIDER_MODEL, OTHER_MODEL] },
-    selection: {
-      selection: {
-        connection: PROVIDER_CONNECTION,
-        modelId: PROVIDER_MODEL_ID,
-      },
-    },
-  };
-  const runs: ProviderRun[] = [];
-  const startRun = async (request: AiExecutionStartRequest) => {
-    const run = createProviderRun(request);
-    runs.push(run);
-    await run.save();
-    return run;
+    selection: { selection: { connection, modelId: PROVIDER_MODEL_ID } },
   };
   const service = new AiRuntimeClientService({
     baseUrl: "http://127.0.0.1:18084",
-    getAccessToken: async () => "test-access-token",
+    getAccessToken,
     fetch: async (input, init) => {
       const request = new Request(input, init);
-      const [path, parent] = new URL(request.url).pathname
-        .split("/")
-        .toReversed();
+      const { pathname } = new URL(request.url);
+      const path = pathname.split("/").at(-1)!;
       requests.push(path);
       const gate = gates.get(path);
       gates.delete(path);
       gate?.reach();
       await gate?.open;
       if (refused.delete(path)) return new Response(null, { status: 503 });
-      if (path === "executions") {
-        const { execution } = await startRun(await request.json());
-        return Response.json({ execution });
-      }
-      const isRun = (id: string) => (run: ProviderRun) =>
-        run.execution.id === id;
-      const shown = runs.find(isRun(path));
-      if (shown) return Response.json({ execution: shown.execution });
-      const run = runs.find(isRun(parent));
-      if (run && path === "stream") return run.connect(init?.signal);
-      if (run && path === "cancel") await run.cancel();
-      if (run && path === "steer") run.steer((await request.json()).text);
-      return Response.json(answers[path] ?? {});
+      const isAboutRun = /^\/executions(\/|$)/.test(pathname);
+      return (
+        (isAboutRun && !answers[path] && (await answer(request))) ||
+        Response.json(answers[path] ?? {})
+      );
     },
   });
   const holdNext = (path: string) => {
@@ -119,7 +158,7 @@ function createProviderServer() {
   };
   /** The server fails the next request to a path. */
   const refuseNext = (path: string) => refused.add(path);
-  return { service, answers, requests, runs, holdNext, refuseNext };
+  return { service, answers, requests, holdNext, refuseNext };
 }
 
 type ChatApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
@@ -128,13 +167,29 @@ type ChatApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
  * Two accounts on the real background modules and the in-process database.
  * The threads are saved before the chat opens.
  */
-export const setupChatAccounts = async () =>
-  addChatAccounts(await setupSharedReadApp(), "dashboard");
+export async function setupChatAccounts() {
+  const provider = createAnsweredRuns();
+  const app = await setupSharedReadApp();
+  return addChatAccounts(app, { displayContext: "dashboard", provider });
+}
+
+/**
+ * The same accounts on the real provider runtime, which the first one uses. The
+ * test file calls `runOnProviderRuntime`.
+ */
+export async function setupProviderRuntimeChat() {
+  const app = await setupSharedReadApp();
+  const provider = await connectProviderRuntime(app.first);
+  return addChatAccounts(app, { displayContext: "dashboard", provider });
+}
 
 /** The same accounts with the chat in the sidebar of the web page `url`. */
 export async function setupSidebarChatAccounts(url: string) {
   const { logic, ...app } = await setupSharedContentScriptApp({ url });
-  return addChatAccounts({ ...app, globalLogic: logic }, "sidebar");
+  return addChatAccounts(
+    { ...app, globalLogic: logic },
+    { displayContext: "sidebar", provider: createAnsweredRuns() },
+  );
 }
 
 async function addChatAccounts<
@@ -145,20 +200,36 @@ async function addChatAccounts<
     globalLogic: BaseGlobalUILogicType;
     uiServices: ExtUIContextType["services"];
   },
->(app: App, displayContext: "dashboard" | "sidebar") {
+  Provider extends ProviderRuntimeAnswers & { runs: unknown[] },
+>(
+  app: App,
+  {
+    displayContext,
+    provider,
+  }: { displayContext: "dashboard" | "sidebar"; provider: Provider },
+) {
   vi.stubGlobal("requestAnimationFrame", window.requestAnimationFrame);
   vi.stubGlobal("cancelAnimationFrame", window.cancelAnimationFrame);
   const { sql, globalLogic, bgModules, modules } = app;
   const { aiChat } = createServerStorage();
-  const server = createProviderServer();
   const { auth } = app.services;
+  const server = {
+    ...createProviderServer(provider, async () => {
+      const session = await auth.getCurrentSession();
+      return session?.accessToken ?? "";
+    }),
+    runs: provider.runs as Provider["runs"],
+  };
   const { getCurrentUser, getCurrentSession } = auth;
   app.services.aiRuntime = server.service;
   await sql.query(
     "insert into public.openrouter_models(id,provider,name,supports_tools) values ('openai/gpt-4o','openai','GPT-4o',true) on conflict (id) do nothing",
   );
   await bgModules.settings.updateSettings(
-    buildProviderRuntimeSettings(structuredClone(SETTINGS_CONFIG)),
+    buildProviderRuntimeSettings(
+      structuredClone(SETTINGS_CONFIG),
+      provider.connection,
+    ),
   );
 
   const saveThread = async (
