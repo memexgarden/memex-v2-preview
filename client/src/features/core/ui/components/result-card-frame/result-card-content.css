@@ -109,6 +109,7 @@
     }
 
     & :is(.f3-Pill, [data-result-card-tag-pill="true"]) {
+      align-items: center;
       height: calc(var(--spacing) * 6);
       white-space: nowrap;
       gap: calc(var(--spacing) * 0.5);

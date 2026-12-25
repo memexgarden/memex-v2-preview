@@ -67,6 +67,7 @@ export function TagPickerPillList(props: TagPickerPillListProps) {
         return (
           <Group
             key={tag.id}
+            className="relative max-w-full"
             data-tag-id={tag.id}
             ref={index === 0 ? firstTagRef : undefined}
             data-result-card-interactive="true"
@@ -79,27 +80,33 @@ export function TagPickerPillList(props: TagPickerPillListProps) {
             <Button
               variant="outline"
               size="sm"
+              className="min-w-0 shrink"
               disabled={props.isDisabled}
               onClick={(event) => props.onTagClick?.(tag.id, event)}
             >
               <span>
                 <SourceIcon icon={tagIcon} />
               </span>
-              {tagLabel}
+              <span className="truncate">{tagLabel}</span>
             </Button>
             {props.onTagRemoveClick && isRemoveVisible ? (
-              <Button
-                variant="outline"
-                size="icon-sm"
-                disabled={props.isDisabled}
-                aria-label={`Remove ${tagLabel}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  props.onTagRemoveClick?.(tag.id, event);
-                }}
-              >
-                <XIcon className="shrink-0" />
-              </Button>
+              // Over the end of the tag, so the tag keeps its width and does
+              // not wrap away from the pointer. On a touch screen it stands
+              // beside the tag: it would open under the finger there.
+              <span className="absolute end-0 top-1/2 z-2 flex -translate-y-1/2 rounded-lg bg-popover pointer-coarse:static pointer-coarse:translate-y-0">
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  disabled={props.isDisabled}
+                  aria-label={`Remove ${tagLabel}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    props.onTagRemoveClick?.(tag.id, event);
+                  }}
+                >
+                  <XIcon className="shrink-0" />
+                </Button>
+              </span>
             ) : null}
           </Group>
         );
