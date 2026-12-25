@@ -4,6 +4,7 @@ import {
   seedOwnNote,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 
 /** The first request of the notes and the first request of the tags. */
 const NOTES_READ = "get_current_user_page_annotations_grouped";
@@ -59,9 +60,10 @@ it("reads no shared pages after their caller cancels during the account lookup",
     return getCurrentUser();
   });
   const caller = new AbortController();
-  const read = bgModules
-    .search({ signal: caller.signal })
-    .getNonPrivateContentEntitiesByIds(input);
+  const read = withRpcSignal(
+    bgModules.search,
+    caller.signal,
+  ).getNonPrivateContentEntitiesByIds(input);
   await started.promise;
   caller.abort();
   release.resolve();
