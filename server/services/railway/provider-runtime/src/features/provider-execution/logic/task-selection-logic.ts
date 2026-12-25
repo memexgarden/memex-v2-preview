@@ -37,6 +37,8 @@ interface TaskSelectionParams {
   requestedThinkingLevel?: string;
   requestedSpeed?: AiRuntimeExecutionSpeed;
   persistPreference?: boolean;
+  /** Wait a short time for the first fill of the shared OpenRouter list. */
+  waitForFirstFill?: boolean;
 }
 
 interface ExecutionSelection {
@@ -63,6 +65,10 @@ interface TaskSelectionLogicDeps {
   listCachedConnectionModels: (
     connection: AiRuntimeConnection,
   ) => Effect.Effect<AiRuntimeModel[], unknown>;
+  /** Repeats a read while the shared OpenRouter list has never been filled. */
+  readAfterFirstFill: (
+    read: Effect.Effect<string | undefined, unknown>,
+  ) => Effect.Effect<string | undefined, unknown>;
 }
 
 /** Resolves every task's provider/model choice through the user's linked accounts. */
@@ -98,7 +104,10 @@ export class TaskSelectionLogic extends Logic<
   ): Effect.Effect<ExecutionSelection, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { userId } = params;
-      const selection = yield* this.resolve(params);
+      const selection = yield* this.resolve({
+        ...params,
+        waitForFirstFill: true,
+      });
       const requestedThinkingLevel =
         params.requestedThinkingLevel ??
         (params.taskKind === "content_summary" ? "none" : undefined);
@@ -417,12 +426,19 @@ export class TaskSelectionLogic extends Logic<
           selectedModelId === AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID)
       ) {
         // OpenRouter has no account default model; Codex needs a slug.
-        const models = yield* this.listModels({
+        const readDefault = this.listModels({
           userId,
           connection,
           modelIds: [AGENT_CHAT_DEFAULT_MODEL_ID],
-        });
-        selectedModelId = models.find((model) => model.isDefault)?.id ?? null;
+        }).pipe(
+          Effect.map((models) => models.find((model) => model.isDefault)?.id),
+        );
+        selectedModelId =
+          (yield* readDefault) ??
+          (params.waitForFirstFill
+            ? yield* this.deps.readAfterFirstFill(readDefault)
+            : undefined) ??
+          null;
         if (!selectedModelId)
           return yield* Effect.fail(
             new Error(

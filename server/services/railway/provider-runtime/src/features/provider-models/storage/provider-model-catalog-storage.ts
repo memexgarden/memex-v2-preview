@@ -51,6 +51,28 @@ export class ProviderModelCatalogStorage {
     });
   }
 
+  /** The backend uses the same two conditions before it fills the catalogs. */
+  isFilled(): Effect.Effect<boolean, unknown> {
+    return attempt(async (signal) => {
+      const [capabilities, models] = await Promise.all([
+        this.deps.db
+          .from("ai_model_capability_catalogs")
+          .select("source")
+          .eq("source", "ai_iq")
+          .abortSignal(signal),
+        this.deps.db
+          .from("openrouter_models")
+          .select("id")
+          .eq("is_available", true)
+          .limit(1)
+          .abortSignal(signal),
+      ]);
+      const error = capabilities.error ?? models.error;
+      if (error) throw new Error(error.message);
+      return Boolean(capabilities.data?.length && models.data?.length);
+    });
+  }
+
   listPriceRows(
     signal: AbortSignal,
   ): Effect.Effect<Record<string, unknown>[], unknown> {
