@@ -65,6 +65,8 @@ export default defineConfig({
     ],
     setupFiles: ["src/features/testing/utils/vitest-console-filter.setup.ts"],
     fileParallelism: false,
+    // CI runs four files at a time, where the default of 1 second is too short.
+    expect: { poll: { timeout: 4_000 } },
     env: {
       METADATA_SERVER_DETECTION: "none",
       VITE_MEMEX_PUBLIC_ORIGIN: "http://127.0.0.1:54321",
