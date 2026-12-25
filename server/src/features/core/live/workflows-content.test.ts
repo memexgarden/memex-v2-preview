@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { describe, expect, test, vi } from "vitest";
 import type { ImagesStorageInterface } from "~/features/images/storage/types";
 import type { FunctionHandlerDeps } from "../handlers/types";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import { createFakeBackend } from "./test-fake-backend";
 
 const contentId = "6f1f4a8e-3f55-4c0e-8f0a-2b7a5d1c9e11";
@@ -351,13 +352,15 @@ describe("view workflows", () => {
       },
     };
 
-    await backend.workflows.viewsWorkflow.shareView(
-      {
-        viewId: "view-1",
-        accessMode: "granted",
-        granteeEmails: [" Reader@Example.com "],
-      },
-      request,
+    await runBoundaryEffect(
+      backend.workflows.viewsWorkflow.shareView(
+        {
+          viewId: "view-1",
+          accessMode: "granted",
+          granteeEmails: [" Reader@Example.com "],
+        },
+        request,
+      ),
     );
 
     expect(sendSharedResourceInvites).toHaveBeenCalledExactlyOnceWith({
