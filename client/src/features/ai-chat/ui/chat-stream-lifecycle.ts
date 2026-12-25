@@ -1,10 +1,8 @@
 import { Effect, Option } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import type {
-  AiExecution,
-  AiExecutionEvent,
-} from "@app/common/features/ai-runtime/services/types";
+import type { AiExecutionEvent } from "@app/common/features/ai-runtime/services/types";
 import { waitForAbort } from "@/features/core/utils/cache-read";
+import type { ProviderRuntimeChatStarted } from "../logic/types";
 import { isAbortError } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 
 export type ChatStreamTermination = "explicit-stop" | "view-release";
@@ -18,9 +16,11 @@ export interface ActiveChatStreamSession {
   readonly isConversationRestart: boolean;
   streamStarted: boolean;
   providerIterator: AsyncIterator<AiExecutionEvent> | null;
+  /** The run that the background prepares, or starts, for this session. */
+  submittedExecutionId?: string;
   providerExecutionId?: string;
-  /** The start of the run, while and after the server accepts it. */
-  startedExecution?: Promise<AiExecution>;
+  /** Its answer. Null when a Stop prevented the start of the run. */
+  startedChat?: Promise<ProviderRuntimeChatStarted | null>;
   cancelledExecutionId?: string;
   /** The user pressed Stop, and the server may still have to answer. */
   isStopRequested: boolean;

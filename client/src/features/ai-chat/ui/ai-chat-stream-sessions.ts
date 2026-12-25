@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   getAgentChatState,
@@ -148,29 +148,50 @@ export function closeProviderIteratorForSession(
 }
 
 /**
- * Gives false when the server did not accept the cancellation. It has no
- * page signal: it finishes also after the page closes.
+ * Gives none when the background or the server did not accept the request. It
+ * has no page signal: it finishes also after the page closes.
  */
-function cancelExecutionDirect(
+function requestStop<A>(
   ctx: Pick<AIChatOperationContext, "deps">,
-  executionId: string,
-): Effect.Effect<boolean> {
+  request: () => Promise<A>,
+): Effect.Effect<Option.Option<A>> {
   return Effect.tryPromise({
-    try: () => ctx.deps.bgModules.aiExecutions.cancelExecution(executionId),
+    try: request,
     catch: (error) => error,
   }).pipe(
-    Effect.as(true),
+    Effect.asSome,
     Effect.catch((error) =>
       Effect.sync(() => {
         reportChatError(ctx, error, {
           context: "AI chat execution cancellation failed",
           errorClass: "red",
         });
-        return false;
+        return Option.none();
       }),
     ),
   );
 }
+
+/** Gives false when the server did not accept the cancellation. */
+const cancelExecutionDirect = (
+  ctx: Pick<AIChatOperationContext, "deps">,
+  executionId: string,
+) =>
+  Effect.map(
+    requestStop(ctx, () =>
+      ctx.deps.bgModules.aiExecutions.cancelExecution(executionId),
+    ),
+    Option.isSome,
+  );
+
+/** Gives true when the background had not started the run, and now does not. */
+const preventStart = (
+  ctx: Pick<AIChatOperationContext, "deps">,
+  executionId: string,
+) =>
+  requestStop(ctx, () =>
+    ctx.deps.bgModules.aiChat.stopProviderRuntimeChat(executionId),
+  );
 
 export function cancelExecutionForSession(
   ctx: Pick<AIChatOperationContext, "deps">,
@@ -191,30 +212,49 @@ export function dismissStopError(
 }
 
 /**
- * Stops a run that the server has, or is about to have. The reply stays open
- * until the server accepts the stop, so a failed stop leaves the reply and
- * its Stop button.
+ * Stops a message that the background has. A message that it still prepares
+ * does not start. For a started run the reply stays open until the server
+ * accepts the stop, so a failed stop leaves the reply and its Stop button.
  */
-function stopStartedReply(
+function stopSubmittedReply(
   ctx: AIChatStopContext,
   session: ActiveChatStreamSession,
-  startedExecution: Promise<AiExecution>,
 ): Effect.Effect<void> {
   return Effect.gen(function* () {
     session.isStopRequested = true;
     dismissStopError(ctx);
-    const execution = yield* Effect.tryPromise(() => startedExecution).pipe(
-      // The reply shows that its start failed.
-      Effect.orElseSucceed(() => null),
-    );
-    if (!execution || session.cancelledExecutionId === execution.id) return;
-    session.cancelledExecutionId = execution.id;
-    const isAccepted = yield* cancelExecutionDirect(ctx, execution.id);
-    if (!isAccepted) session.cancelledExecutionId = undefined;
-    if (!isActiveStreamSession(ctx, session)) return;
-    if (isAccepted) endStoppedStream(ctx);
-    else ctx.setState({ hasStopFailed: true });
+    let isAccepted = false;
+    const { submittedExecutionId } = session;
+    if (submittedExecutionId && !session.providerExecutionId) {
+      const answer = yield* preventStart(ctx, submittedExecutionId);
+      if (Option.isNone(answer)) return showStopResult(ctx, session, false);
+      isAccepted = answer.value;
+    }
+    if (!isAccepted) {
+      const started = yield* Effect.tryPromise(
+        async () => session.startedChat,
+      ).pipe(
+        // The reply shows that its start failed.
+        Effect.orElseSucceed(() => null),
+      );
+      const executionId = started?.execution.id;
+      if (!executionId || session.cancelledExecutionId === executionId) return;
+      session.cancelledExecutionId = executionId;
+      isAccepted = yield* cancelExecutionDirect(ctx, executionId);
+      if (!isAccepted) session.cancelledExecutionId = undefined;
+    }
+    showStopResult(ctx, session, isAccepted);
   });
+}
+
+function showStopResult(
+  ctx: AIChatStopContext,
+  session: ActiveChatStreamSession,
+  isAccepted: boolean,
+): void {
+  if (!isActiveStreamSession(ctx, session)) return;
+  if (isAccepted) endStoppedStream(ctx);
+  else ctx.setState({ hasStopFailed: true });
 }
 
 /**
@@ -265,10 +305,8 @@ export function stopStream(
   const session = ctx.fields.activeStreamSession;
   const shouldPreservePartialResponse =
     options?.preservePartialResponse === true && ctx.getState().isStreaming;
-  if (shouldPreservePartialResponse && session?.startedExecution) {
-    return runBoundaryEffect(
-      stopStartedReply(ctx, session, session.startedExecution),
-    );
+  if (shouldPreservePartialResponse && session?.startedChat) {
+    return runBoundaryEffect(stopSubmittedReply(ctx, session));
   }
   return runBoundaryEffect(endStream(ctx, shouldPreservePartialResponse));
 }
@@ -369,8 +407,12 @@ function endStream(
     closeProviderIteratorForSession(ctx, session);
   }
 
-  if (!activeProviderExecutionId) return Effect.void;
-  return session
-    ? cancelExecutionForSession(ctx, session, activeProviderExecutionId)
-    : Effect.asVoid(cancelExecutionDirect(ctx, activeProviderExecutionId));
+  if (activeProviderExecutionId) {
+    return session
+      ? cancelExecutionForSession(ctx, session, activeProviderExecutionId)
+      : Effect.asVoid(cancelExecutionDirect(ctx, activeProviderExecutionId));
+  }
+  return session?.submittedExecutionId
+    ? Effect.asVoid(preventStart(ctx, session.submittedExecutionId))
+    : Effect.void;
 }
