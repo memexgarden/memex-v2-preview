@@ -113,7 +113,10 @@ export async function openPageHelper() {
     initialInputs: { unmountContentScript: () => {} },
   });
   await helper.initialize();
-  const detachPageTools = host.attachPageTools({ globalLogic: helper });
+  const detachPageTools = host.attachPageTools({
+    globalLogic: helper,
+    pageHost: document.createElement("div"),
+  });
   onTestFinished(async () => {
     await helper.cleanup();
     detachPageTools();

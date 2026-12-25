@@ -72,7 +72,8 @@ export const MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH = 640;
 export const PHONE_SHELL_TOP_BAR_INSET =
   "calc(3.75rem + env(safe-area-inset-top, 0px))";
 
-const BOTTOM_SAFE_AREA =
+/** The phone app sets the variable on Memex pages; a browser has only `env`. */
+export const BOTTOM_SAFE_AREA =
   "var(--memex-native-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))";
 
 /**

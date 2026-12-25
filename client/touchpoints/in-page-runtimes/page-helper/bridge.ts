@@ -6,6 +6,7 @@ import {
 } from "@/features/content-viewer/utils/live-web-bridge";
 import {
   VIEWER_CONTENT_BRIDGE_APPLY_PARENT_STATE_METHOD,
+  VIEWER_CONTENT_BRIDGE_BOTTOM_SAFE_AREA_EVENT,
   VIEWER_CONTENT_BRIDGE_FRAME_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_PARENT_STATE_UPDATE_EVENT,
   VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
@@ -79,6 +80,8 @@ export interface MobilePageHelperChromeState {
 /** The page tools stage: the global UI logic with its page services. */
 interface MobilePageHelperTools {
   globalLogic: ContentScriptGlobalUILogic;
+  /** The page element that holds the UI of the tools. */
+  pageHost: HTMLElement;
 }
 
 export interface MobilePageHelperHost {
@@ -264,7 +267,7 @@ export function installMobilePageHelperHost(params: {
   return {
     firstStateApplied,
     attachPageTools: (nextTools) => {
-      const { globalLogic } = nextTools;
+      const { globalLogic, pageHost } = nextTools;
       tools = nextTools;
       haveToolsClosed = false;
       if (pendingStateUpdate) {
@@ -305,6 +308,17 @@ export function installMobilePageHelperHost(params: {
           }
         },
       );
+      const unsubscribeBottomSafeArea = transport.on(
+        VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
+        VIEWER_CONTENT_BRIDGE_BOTTOM_SAFE_AREA_EVENT,
+        (height) => {
+          if (typeof height !== "number") return;
+          pageHost.style.setProperty(
+            "--memex-native-safe-area-inset-bottom",
+            `${height}px`,
+          );
+        },
+      );
       let previousState = globalLogic.state;
       const unsubscribeOutgoingState = globalLogic.subscribe(() => {
         const nextState = globalLogic.state;
@@ -328,6 +342,7 @@ export function installMobilePageHelperHost(params: {
         }
         unsubscribeOutgoingEvents();
         unsubscribeIncomingEvents();
+        unsubscribeBottomSafeArea();
         unsubscribeOutgoingState();
       };
     },
