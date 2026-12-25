@@ -81,6 +81,8 @@ export async function openIsolatedDatabase() {
   if (error) throw new Error(error.message);
   return {
     db,
+    origin: ORIGIN,
+    secretKey,
     connect,
     answer,
     query,

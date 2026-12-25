@@ -215,6 +215,30 @@ function handleRequest(
   });
 }
 
+/** A refresh holds its claim for 60 seconds, so no save can take longer. */
+const CREDENTIAL_SAVE_LIMIT = "60 seconds";
+
+/**
+ * The provider accepts a refresh token only once. An exit before the save of
+ * its successor, or of a finished login, forces the user to connect again.
+ */
+const awaitCredentialSaves = Effect.gen(function* () {
+  while (
+    credentials.hasActiveRefreshes() ||
+    subscriptionAuth.hasActiveCeremonies()
+  ) {
+    yield* Effect.sleep("50 millis");
+  }
+}).pipe(
+  Effect.timeoutOrElse({
+    duration: CREDENTIAL_SAVE_LIMIT,
+    orElse: () =>
+      Effect.sync(() =>
+        console.error("[provider-runtime] credential_save_unfinished"),
+      ),
+  }),
+);
+
 let shutdownPromise: Promise<void> | null = null;
 
 const idleSleep = createIdleSleepController({
@@ -273,6 +297,7 @@ async function shutdown(): Promise<void> {
         [
           executionCoordinator.shutdown().pipe(Effect.ignore),
           modelCatalogRefresh.awaitDiscoveries(),
+          awaitCredentialSaves,
           ...Array.from(pendingRequests, (pending) =>
             Effect.promise(() => pending).pipe(Effect.ignore),
           ),
