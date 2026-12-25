@@ -5,7 +5,7 @@ import { getErrorMessage } from "../../core/utils/error-message";
 /**
  * Hands the backfill to the workers and returns whether they took it. When
  * they stay unreachable, its items end as failed, because nothing else starts
- * them.
+ * them. A caller that leaves does not stop this.
  */
 export function startAutoTaggingBackfill(params: {
   deps: Pick<FunctionHandlerDeps, "storage" | "services">;
@@ -13,10 +13,7 @@ export function startAutoTaggingBackfill(params: {
 }): Effect.Effect<boolean, unknown> {
   const { batchId } = params;
   const { services, storage } = params.deps;
-  return Effect.tryPromise({
-    try: () => services.autoTaggingBackfillRunner.trigger({ batchId }),
-    catch: (error) => error,
-  }).pipe(
+  return services.autoTaggingBackfillRunner.trigger({ batchId }).pipe(
     Effect.as(true),
     Effect.catch((error) =>
       Effect.gen(function* () {
@@ -29,5 +26,6 @@ export function startAutoTaggingBackfill(params: {
         return false;
       }),
     ),
+    Effect.uninterruptible,
   );
 }
