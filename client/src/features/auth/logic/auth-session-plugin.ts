@@ -107,7 +107,6 @@ export class AuthSessionPlugin extends LogicPlugin<
     this.isInitialReadCompleted = true;
   }
 
-  /** False when the session of this user was checked in the last minute. */
   startSessionCheck(userId: string): boolean {
     const { lastSessionCheck } = this;
     const now = Date.now();
