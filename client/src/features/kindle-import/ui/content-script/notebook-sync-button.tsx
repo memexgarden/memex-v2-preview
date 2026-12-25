@@ -70,7 +70,9 @@ export const KindleNotebookSyncButton = (
             <span className={cn(undefined, "text-muted-foreground", "text-sm")}>
               {tooltipCopy.lastSync}
             </span>
-            {syncNotice ? <span className="text-sm">{syncNotice}</span> : null}
+            {syncNotice ? (
+              <span className="max-w-64 text-center text-sm">{syncNotice}</span>
+            ) : null}
             {requestSyncError ? (
               <span className="text-destructive-foreground text-sm">
                 {requestSyncError}
