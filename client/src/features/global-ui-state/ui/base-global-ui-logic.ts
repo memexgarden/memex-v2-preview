@@ -314,10 +314,13 @@ export abstract class BaseGlobalUILogic<
    * Simply acts as a local way to get around the type strictness of the base logic
    */
   private setSharedState(updates: Partial<ExtGlobalUIState>): void {
-    if ("user" in updates && updates.user?.id !== this.state.user?.id) {
+    const accountChanges =
+      "user" in updates && updates.user?.id !== this.state.user?.id;
+    if (accountChanges) {
       if (this.state.user) {
         this.parts.currentUserLoad.invalidateBootRead();
         this.emitSharedEvent({ type: "clearErrors" });
+        this.parts.overlays.closeDialogOfEarlierAccount();
       }
       this.parts.boot.resetLibrary();
       this.parts.contentCache.cancelPendingReads();
@@ -335,6 +338,8 @@ export abstract class BaseGlobalUILogic<
       };
     }
     this.setState(updates as Partial<State>);
+    // The purchase compares its account with the state, so it goes on last.
+    if (accountChanges) this.parts.overlays.endUpgradeResultWait();
   }
 
   private reportContentProcessingError(error: unknown, context: string): void {
