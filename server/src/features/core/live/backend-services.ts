@@ -295,13 +295,7 @@ export function createBackendServices(options?: {
     }),
     social: new SocialService({
       fetchRasterImage: (sourceUrl, options) =>
-        runBoundaryEffect(
-          fetchRemoteRasterImageEffect(
-            safeOutboundRequests,
-            sourceUrl,
-            options,
-          ),
-        ),
+        fetchRemoteRasterImageEffect(safeOutboundRequests, sourceUrl, options),
     }),
     images: createImagesService({
       fetch: globalThis.fetch.bind(globalThis),

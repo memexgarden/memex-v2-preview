@@ -4,7 +4,7 @@ import { normalizeRedditMediaEntries } from "@app/common/features/core/utils/soc
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { CLIENT_ACTION_MIN_START_USAGE_MICROS } from "@app/common/features/usage-pricing/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, databaseStep } from "../../core/utils/attempt";
+import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
 import {
   runEnrichment,
   type EnrichContentResult,
@@ -534,22 +534,18 @@ function storeAvatar({
 }): Effect.Effect<boolean> {
   const profileAssets = deps.socialProfileAssetsWorkflow;
   return Effect.gen(function* () {
-    const isStored = yield* attempt(async () =>
-      profileAssets.hasStoredImageAssetPath({
-        deps,
-        assetPath,
-        ...(format ? { contentType: `image/${format}` } : {}),
-      }),
-    );
+    const isStored = yield* profileAssets.hasStoredImageAssetPath({
+      deps,
+      assetPath,
+      ...(format ? { contentType: `image/${format}` } : {}),
+    });
     if (isStored) return false;
-    yield* attempt(async () =>
-      profileAssets.uploadRemoteProfileImageAssetFromSources({
-        deps,
-        sourceUrls: getSourceUrls(),
-        assetPath,
-        ...(format ? { processing: { format } } : {}),
-      }),
-    );
+    yield* profileAssets.uploadRemoteProfileImageAssetFromSources({
+      deps,
+      sourceUrls: yield* attemptSync(getSourceUrls),
+      assetPath,
+      ...(format ? { processing: { format } } : {}),
+    });
     return true;
   }).pipe(
     Effect.catch((error) =>
