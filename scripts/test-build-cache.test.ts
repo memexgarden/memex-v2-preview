@@ -364,12 +364,14 @@ describe("the workflow and the action of the test build", () => {
     for (const name of [
       "plan",
       "checks",
+      "lint",
       "scripts",
       "build",
       "tests",
       "backend-tests",
       "distributions",
       "browser",
+      "live-start",
       "performance",
       "passed",
     ]) {
@@ -419,12 +421,14 @@ describe("the workflow and the action of the test build", () => {
     assert.deepEqual(ready.jobs, [
       "plan",
       "checks",
+      "lint",
       "scripts",
       "build",
       "tests",
       "backend-tests",
       "distributions",
       "browser",
+      "live-start",
       "performance",
       "passed",
     ]);
@@ -457,7 +461,9 @@ describe("the workflow and the action of the test build", () => {
     const full = runCi({ ...ready, draftPassed: false }).jobs;
     assert.deepEqual(
       runCi(ready).jobs,
-      full.filter((job) => job !== "checks" && job !== "performance"),
+      full.filter(
+        (job) => job !== "checks" && job !== "lint" && job !== "performance",
+      ),
     );
     for (const change of [
       { fork: true },
@@ -507,7 +513,7 @@ describe("the workflow and the action of the test build", () => {
         /Get the test build\n(?: +if: .*\n)? +uses: actions\/cache\/restore@.*\n +with:\n +path: \.cache\/e2e\/_build\n +key: \$\{\{ needs\.plan\.outputs\.build-key \}\}\n/g,
       ),
     ];
-    assert.equal(restores.length, 2);
+    assert.equal(restores.length, 3);
     assert.doesNotMatch(workflow, /restore-keys/);
   });
 

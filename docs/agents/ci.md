@@ -52,31 +52,37 @@ extension locations.
 
 ## Jobs
 
-- **Checks** runs `ci:checks:fast`. It checks types across the app, its
-  tests, the client build configuration, the UI end-to-end scenarios, the
-  SDK, scripts, agent hooks and lint plugins. It also checks React Compiler coverage, generated agent plugins, coss CSS, vendor
-  source, template paths, the black box coverage manifest,
-  [file sizes](#file-sizes) and [unused code](#unused-code). It also runs lint and the tests for agent hooks
-  and lint rules. Lint runs the React Compiler rule only for the mobile app
-  and the test files, which `check:react-compiler` does not cover. Lint
-  includes `check:ui`, which blocks new design violations on changed lines. [UI patterns](ui-patterns.md) describes the separate
-  visual review and evidence required in UI pull requests.
-  `ci:checks:fast` runs each root `check:<name>` and `check:<name>:tests`
-  script, two at a time. It
+- **Checks** and **Lint** run `ci:checks:fast`. In hosted CI, `Checks` runs all
+  non-lint checks with concurrency 4 (`MEMEX_CHECK_CONCURRENCY=4`,
+  `MEMEX_HEAVY_CHECK_CONCURRENCY=4`, `MEMEX_SKIP_LINT_IN_FAST_CHECKS=1`), while
+  two parallel **Lint** jobs run `scripts/checks/lint.sh ci-client` and
+  `scripts/checks/lint.sh ci-workspace` (including `check:ui`). Checks cover
+  types across the app, its tests, the client build configuration, the UI
+  end-to-end scenarios, the SDK, scripts, agent hooks and lint plugins, plus
+  multi-threaded React Compiler coverage, generated agent plugins, coss CSS,
+  vendor source, template paths, the black box coverage manifest,
+  [file sizes](#file-sizes) and [unused code](#unused-code). Lint runs the React
+  Compiler rule only for the mobile app and the test files, which
+  `check:react-compiler` does not cover. [UI patterns](ui-patterns.md) describes
+  the separate visual review and evidence required in UI pull requests.
+  Locally, `ci:checks:fast` runs each root `check:<name>` and
+  `check:<name>:tests` script, two at a time, including `check:lint`. It
   prints the whole output of a script as one block when the script ends. Each
   check runs even after another one failed, and the command fails when any
-  check failed. Local publication runs the same script. A name with another
-  second part, such as `check:ext:watch`, does not run. The test programs of
-  the client, the server and the mobile app also read the source, so their
-  source checks do not run a second time. The regex in `ci:checks:fast` has
-  the exclusions, and `scripts/ci/left-out-checks.mjs` has the reason for
-  each one. To add a check to CI, add a `check:<name>` script. To keep a check
-  out of CI, add it to both. `scripts/ci-check-selection.test.ts` fails when
-  they differ.
-- **Script tests** runs `test:scripts`, the tests of the files in `scripts/`.
-- **Build the test backend** builds the backend and the web app one time, and
-  saves the build under a key of the hashes of both parts. Tests 4 and the
-  browser tests use that build. Tests 1 to 3 do not wait for it. The job does not run when a build with that key exists. One exception is a push to `main` without a cache of the
+  check failed. A name with another second part, such as `check:ext:watch`,
+  does not run. The test programs of the client, the server and the mobile app
+  also read the source, so their source checks do not run a second time. The
+  regex in `ci:checks:fast` has the exclusions, and
+  `scripts/ci/left-out-checks.mjs` has the reason for each one. To add a check
+  to CI, add a `check:<name>` script. To keep a check out of CI, add it to both.
+  `scripts/ci-check-selection.test.ts` fails when they differ.
+- **Script tests** runs `test:scripts` across two parallel shards (`1 of 2` and
+  `2 of 2`), starting the heaviest test file first.
+- **Build the test backend** builds stale `runtime` and `web` parts in parallel
+  one time, and saves the build under a key of the hashes of both parts. The
+  backend test shards, browser tests and live start use that build. Non-backend
+  test shards do not wait for it. The job does not run when a build with that
+  key exists. One exception is a push to `main` without a cache of the
   backend programs. The job then saves only those. On the
   first attempt of a run, the job first restores the newest build of the same
   runtime part, or else of the same platform, and builds only the parts whose
@@ -86,11 +92,12 @@ extension locations.
   tests do not run again, because a pull request can restore only its own
   caches and those of `main`. The same job saves the native programs of the
   backend when `main` has no cache of them, and the React Compiler results of
-  the web build. A pull request restores those results, so its web build
-  compiles only the changed files. When the build job failed, its re-run builds from clean. Before the save, the
-  job fails when the hashes in the build are not the ones in the key. The steps
-  are in the local action `.github/actions/test-build`, and a change to it runs
-  the test jobs again.
+  the web build. Pull requests, distribution builds, staging artifacts and the
+  rendering benchmark restore those results, so their web builds compile only
+  changed files. When the build job failed, its re-run builds from clean. Before
+  the save, the job fails when the hashes in the build are not the ones in the
+  key. The steps are in the local action `.github/actions/test-build`, and a
+  change to it runs the test jobs again.
 - **Distribution builds** builds the extension, the mobile JavaScript bundles,
   the Obsidian plugin, the provider runtime, the SDK and the agent plugins. It
   builds only those whose inputs differ from the base branch, two at a time,
@@ -100,19 +107,19 @@ extension locations.
   The job does not run when nothing changed or when the same inputs passed
   before. The test build covers the web app and the backend, and the release
   workflows build the native iOS and Android apps.
-- **Tests 1 to 4** run `test:app`. Vitest splits the client files across the
-  first three runners. Each runner runs four files at a time. The first also
-  runs the server tests that need no backend, and the second also runs the
-  mobile and provider runtime tests. The fourth runs the remaining server
-  tests against an isolated backend that
-  `scripts/ci/stack.mjs` starts and deletes. A local `pnpm run test:app`
-  still runs all four groups.
+- **Tests** and **Backend tests** run `test:app`. Six client shards, one
+  `server-unit` shard and one `mobile-provider` shard start immediately after
+  `plan`. Four `Backend tests` shards wait for the test build and partition the
+  stack-backed server tests across four isolated backends (with serial files on
+  shard 4). A local `pnpm run test:app` still runs all suites.
 - **Browser tests and live start** opens the built web app in a real browser
-  (`test:browser`), and proves that the built server starts
-  (`test:live-start`). `scripts/ci/browser-scenarios.mjs` lists the scenarios,
-  each with its reason: sign-in, saving a PDF, imports, text search, notes,
-  highlights and shared links. They use an empty backend and no provider key.
-  The name of the job has the head commit.
+  (`test:browser` with `E2E_WORKERS=3` and cached Chromium via
+  `.github/actions/playwright-cache`). **Live start** runs `test:live-start` in
+  parallel against its own clean backend. `scripts/ci/browser-scenarios.mjs`
+  lists the browser scenarios, each with its reason: sign-in, saving a PDF,
+  imports, text search, notes, highlights and shared links. They use an empty
+  backend and no provider key. The browser job keeps the head commit in its
+  name for `scripts/pr-ready-evidence.ts`.
 - **Rendering benchmark** runs the dashboard benchmark on a pull request
   that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
   Playwright of the benchmark cannot install its Chromium on newer images. An
@@ -124,10 +131,10 @@ extension locations.
   already passed.
 
 When a maintainer marks a labelled draft in this repository ready, CI can
-reuse **Checks** and **Rendering benchmark** together. The latest CI run for
-that PR and head must be a successful draft run. Both jobs and **CI passed**
-must have passed on the same merge commit. A change to the base or head,
-a missing result, a fork or a manual rerun makes both jobs run again.
+reuse **Checks**, **Lint** and **Rendering benchmark** together. The latest CI
+run for that PR and head must be a successful draft run. Those jobs and
+**CI passed** must have passed on the same merge commit. A change to the base or
+head, a missing result, a fork or a manual rerun makes them run again.
 The benchmark evidence stays with the draft run. The ready run still
 reports **CI passed**.
 
@@ -325,11 +332,14 @@ review is such a job, and [its document](agent-review.md) has the details.
 
 ## Differences from the template
 
-- Memex splits the client tests across three runners. A fourth runner uses
-  the backend from the build job for tests that need a running server.
-- The build job restores an older build and builds only the stale parts, and
-  checks the result against the key before the save. On `main` it also saves
-  the build and the native programs for pull requests.
+- Memex splits non-backend app tests across eight runners (six client shards,
+  `server-unit`, and `mobile-provider`) and runs stack-backed server tests
+  across four parallel runners against the cached build.
+- `.github/actions/setup-ci-deps` caches the pnpm store (saved only by `Checks`
+  on pushes to `main`) and `lockfile-verified.jsonl` across workflows.
+- The build job restores an older build, builds stale `runtime` and `web` parts
+  in parallel, and checks the result against the key before the save. On `main`
+  it also saves the build and the native programs for pull requests.
 - "Distribution builds" builds each changed distribution before the merge.
 - The marker lookups of the plan job are in the local action
   `.github/actions/find-markers`.

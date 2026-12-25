@@ -1,0 +1,79 @@
+name: Playwright browser cache
+description: Restores ~/.cache/ms-playwright keyed on the installed Playwright version and optionally saves it on cache miss at job completion.
+inputs:
+  kind:
+    description: Browser surface to key on ("browser" for @e2e-dev/web, "benchmark" for root playwright).
+    required: true
+  save-cache:
+    description: Whether to save ~/.cache/ms-playwright at the end of the job on cache miss.
+    required: false
+    default: "true"
+outputs:
+  cache-hit:
+    description: '"true" when ~/.cache/ms-playwright was restored from an exact cache hit.'
+    value: ${{ steps.restore-and-save.outputs.cache-hit == 'true' || steps.restore-only.outputs.cache-hit == 'true' }}
+  version:
+    description: Resolved Playwright package version used in the cache key.
+    value: ${{ steps.version.outputs.version }}
+  key:
+    description: Full cache key used for ~/.cache/ms-playwright.
+    value: playwright-${{ inputs.kind }}-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve installed Playwright version
+      id: version
+      shell: bash
+      env:
+        PLAYWRIGHT_CACHE_KIND: ${{ inputs.kind }}
+      run: |
+        version="$(
+          node --input-type=module <<'EOF'
+          import { createRequire } from "node:module";
+          import path from "node:path";
+
+          const kind = process.env.PLAYWRIGHT_CACHE_KIND;
+          let pkg;
+          if (kind === "browser") {
+            const e2eRequire = createRequire(
+              path.resolve("node_modules/@e2e-dev/web/package.json"),
+            );
+            pkg = e2eRequire("playwright-core/package.json");
+          } else if (kind === "benchmark") {
+            const rootRequire = createRequire(path.resolve("package.json"));
+            pkg = rootRequire("playwright/package.json");
+          } else {
+            console.error(
+              `Unsupported playwright-cache kind "${kind}"; expected "browser" or "benchmark".`,
+            );
+            process.exit(1);
+          }
+          if (!pkg?.version) {
+            console.error(
+              `Failed to resolve Playwright version for kind "${kind}".`,
+            );
+            process.exit(1);
+          }
+          process.stdout.write(pkg.version);
+          EOF
+        )"
+        echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+    # When save-cache is true, actions/cache auto-saves ~/.cache/ms-playwright in its post
+    # hook after the caller's browser install step finishes. When false, restore-only avoids
+    # writing ~250 MB caches from pull request scopes.
+    - name: Restore and auto-save Playwright browser cache
+      id: restore-and-save
+      if: ${{ inputs.save-cache == 'true' }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ inputs.kind }}-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}
+
+    - name: Restore Playwright browser cache
+      id: restore-only
+      if: ${{ inputs.save-cache != 'true' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ inputs.kind }}-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.version.outputs.version }}

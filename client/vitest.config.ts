@@ -9,6 +9,11 @@ export default defineConfig({
   plugins: [
     react(),
     babel({
+      // Only JSX source files need generated data-testid attributes in tests;
+      // skipping plain .ts/.js modules and test files avoids running Babel on
+      // the rest of the client module graph.
+      include: /\.[jt]sx(?:$|\?)/,
+      exclude: [/[/\\]node_modules[/\\]/, /\.(?:test|spec)\.[jt]sx(?:$|\?)/],
       plugins: [
         [createUiTestIdBabelPlugin, { projectRoot: resolve(__dirname, "..") }],
       ],
