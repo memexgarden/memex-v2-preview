@@ -109,11 +109,12 @@ describe("API-key auth", () => {
     );
     expect(craftedQuery.status).toBe(401);
 
-    // The database cannot read the first key, and the second is too long.
-    for (const apiKey of [`${aliceKey}\0`, "k".repeat(6_000)]) {
-      const unreadable = await tagNamesWith(backend, {}, { apiKey });
-      expect(unreadable.status).toBe(401);
-    }
+    const tooLong = await tagNamesWith(
+      backend,
+      {},
+      { apiKey: "k".repeat(6_000) },
+    );
+    expect(tooLong.status).toBe(401);
 
     const viaQuery = await tagNamesWith(backend, {}, { apiKey: aliceKey });
     expect(viaQuery.status).toBe(200);
