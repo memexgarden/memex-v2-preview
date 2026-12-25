@@ -41,42 +41,28 @@ describe("ContentScriptGlobalUILogic page save", () => {
     });
   });
 
-  it("shows the content that the server stored for the page", async () => {
-    const url = "https://en.wikipedia.org/wiki/Memex";
+  it("shows the content that the server stored for a PDF", async () => {
+    const url = "https://example.com/files/paper.pdf";
     const app = await setupUnsavedPage({}, url);
-    const { logic, pageId, sql, firstUser } = app;
-    // All accounts share the content of a public page, so its ID can change.
-    app.contentExtraction.setPageContent({
-      cleanedHtml: `<html><head><meta property="og:title" content="Memex"></head><body><p>Memex</p></body></html>`,
-      innerText: "Memex",
-    });
-    const server = serveContentSaves(app);
-    const { rows } = await sql.query<{ id: string }>(
-      "insert into public.content_entities(type,external_id,metadata) values ('web','en.wikipedia.org--wiki--Memex',$1) returning id",
-      [
-        JSON.stringify({
-          title: "Saved by another account",
-          url,
-          public_web_scope: "shared-public-web",
-        }),
-      ],
-    );
-    const [{ id: savedId }] = rows;
+    const { logic, pageId } = app;
+    const server = serveContentSaves(app, () => ({ type: "pdf" }));
 
     await logic.saveCurrentPage();
-    await vi.waitFor(() =>
-      expect(logic.state.pendingSearchEntries[savedId]).toMatchObject({
-        loadState: "success",
-      }),
-    );
 
-    expect(await server.saved(firstUser.id)).toMatchObject([{ id: savedId }]);
+    const stored = await server.saved(app.firstUser.id);
+    expect(stored).toMatchObject([{ type: "pdf", metadata: { url } }]);
+    const [{ id: savedId }] = stored;
+    expect(savedId).not.toBe(pageId);
     expect(logic.state.currentContentEntity).toBe(savedId);
     expect(logic.state.contentEntities[savedId]).toMatchObject({
-      title: "Saved by another account",
+      type: "pdf",
+      url,
       unsaved: false,
     });
     expect(logic.state.contentEntities[pageId]).toBeUndefined();
+    expect(logic.state.pendingSearchEntries[savedId]).toMatchObject({
+      loadState: "success",
+    });
     expect(app.capturedErrors).toEqual([]);
   });
 
