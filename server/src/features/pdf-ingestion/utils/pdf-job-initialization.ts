@@ -50,41 +50,44 @@ type PdfJobInitializationDeps = Pick<
   | "saveContentEntityDeps"
 >;
 
+type FailedPdfJob = {
+  jobRow: PdfIngestionJobRow;
+  message: string;
+  /** Keeps a job that changed after it was read. */
+  onlyUnchanged?: boolean;
+};
+
+/** Ends the job alone. The PDF keeps its state. */
+export function storeFailedPdfJob(
+  deps: Pick<PdfJobInitializationDeps, "storage">,
+  { jobRow, message, onlyUnchanged }: FailedPdfJob,
+): Effect.Effect<void, unknown> {
+  return databaseStep(() =>
+    deps.storage.updateIngestionJob(
+      jobRow.id,
+      {
+        status: "failed",
+        error_message: message,
+        finished_at: new Date().toISOString(),
+      },
+      "Failed to mark PDF ingestion job as failed",
+      onlyUnchanged ? jobRow.updated_at : undefined,
+    ),
+  );
+}
+
 export function markPdfIngestionJobFailed(
   deps: PdfJobInitializationDeps,
-  {
-    jobRow,
-    message,
-    onlyUnchanged,
-  }: {
-    jobRow: PdfIngestionJobRow;
-    message: string;
-    onlyUnchanged?: boolean;
-  },
+  job: FailedPdfJob,
 ): Effect.Effect<void, unknown> {
   // No run takes a failed job again, so the job is the last write.
   return patchContentEntityMetadata(deps, {
-    contentEntityId: jobRow.content_entity_id,
+    contentEntityId: job.jobRow.content_entity_id,
     metadataPatch: {
       status: "failed",
-      ingestion_error: message,
+      ingestion_error: job.message,
     },
-  }).pipe(
-    Effect.andThen(
-      databaseStep(() =>
-        deps.storage.updateIngestionJob(
-          jobRow.id,
-          {
-            status: "failed",
-            error_message: message,
-            finished_at: new Date().toISOString(),
-          },
-          "Failed to mark PDF ingestion job as failed",
-          onlyUnchanged ? jobRow.updated_at : undefined,
-        ),
-      ),
-    ),
-  );
+  }).pipe(Effect.andThen(storeFailedPdfJob(deps, job)));
 }
 
 /** Leaves the page jobs that exist as they are, and skips pages with a text. */

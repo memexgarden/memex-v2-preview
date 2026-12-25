@@ -1,5 +1,9 @@
 import { Effect, Semaphore } from "effect";
-import { DATABASE_RETRY, databaseStep } from "../../core/utils/attempt";
+import {
+  attempt,
+  DATABASE_RETRY,
+  databaseStep,
+} from "../../core/utils/attempt";
 import { endOldItems, OLD_ITEM_LIMIT } from "../../core/utils/end-old-items";
 import { JOB_STOP_LIMIT, stopWithin } from "../../core/utils/stop-within";
 import type {
@@ -16,7 +20,10 @@ import {
 import { getErrorMessage } from "./pdf-ingestion-errors";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import { recordPdfIngestionProgress } from "./pdf-job-finalization";
-import { initializePdfIngestionJob } from "./pdf-job-initialization";
+import {
+  initializePdfIngestionJob,
+  storeFailedPdfJob,
+} from "./pdf-job-initialization";
 import { getPdfIngestionJobRequestId } from "./pdf-job-options";
 import { processPdfPageBatch } from "./pdf-page-batch";
 import { PDF_PAGE_CONCURRENCY } from "./pdf-page-scheduling";
@@ -136,13 +143,25 @@ export function createPdfIngestionRunner(
       ) {
         return false;
       }
-      yield* failPdfIngestion(deps, {
-        job,
-        error: new Error(
-          "The reading of this PDF stopped before it finished. Save the PDF again to retry.",
-        ),
-        onlyUnchanged: true,
-      });
+      const message =
+        "The reading of this PDF stopped before it finished. Save the PDF again to retry.";
+      // The worker can stop between the last page and the end of the job. Later
+      // saves use the finished PDF, so only the job ends.
+      const { pageInteractions } = deps.saveContentEntityDeps.storage;
+      const status = yield* attempt(() =>
+        pageInteractions.getContentEntityLifecycleStatus(job.content_entity_id),
+      ).pipe(Effect.retry(DATABASE_RETRY));
+      yield* status === "indexing-done"
+        ? storeFailedPdfJob(deps, {
+            jobRow: job,
+            message,
+            onlyUnchanged: true,
+          })
+        : failPdfIngestion(deps, {
+            job,
+            error: new Error(message),
+            onlyUnchanged: true,
+          });
       return true;
     });
 

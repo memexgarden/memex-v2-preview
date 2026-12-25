@@ -66,6 +66,32 @@ async function setUp() {
   });
   return {
     ...requests,
+    /** A newer job of the PDF, which read all its pages. */
+    async storeRead({ entityId }: { entityId: string }, status = "completed") {
+      const { rows } = await backend.db.query<{ id: string }>(
+        `insert into public.pdf_ingestion_jobs
+           (content_entity_id, user_id, status, model, transcription_prompt,
+            source_storage_path)
+         values ($1, $2, $3, 'model', 'prompt', 'path') returning id`,
+        [entityId, user.id, status],
+      );
+      await backend.db.query(
+        "update public.content_entities set lifecycle_status = 'indexing-done' where id = $1",
+        [entityId],
+      );
+      return {
+        async read(saveId: string) {
+          const result = await backend.db.query(
+            `select j.*, r.overall_status, r.last_error_message
+               from public.pdf_ingestion_jobs j,
+                    public.content_processing_requests r
+              where j.id = $1 and r.id = $2`,
+            [rows[0]!.id, saveId],
+          );
+          return result.rows[0];
+        },
+      };
+    },
     start: async () => {
       await runner.start();
       await runner.stop();
@@ -125,7 +151,7 @@ async function setUp() {
           "update public.pdf_ingestion_jobs set processed_pages = 1 where id = $1",
           [jobId],
         );
-      return { jobId, saveId, read, touch };
+      return { entityId, jobId, saveId, read, touch };
     },
   };
 }
@@ -144,6 +170,41 @@ test("an old PDF job ends as failed with its PDF and its save", async () => {
     save: "failed",
     save_error: message,
   });
+});
+
+test("an old job of a PDF that was read since ends alone", async () => {
+  const { addPdf, addRequest, start, storeRead } = await setUp();
+  const pdf = await addPdf(25);
+  const newer = await storeRead(pdf);
+  const save = await addRequest({
+    content_type: "pdf",
+    content_entity_id: pdf.entityId,
+    current_stage: "auto_tagging",
+    fetch_status: "completed",
+    enrichment_status: "skipped",
+    indexing_status: "completed",
+    auto_tagging_status: "running",
+  });
+  const before = await newer.read(save);
+
+  await start();
+
+  expect(await pdf.read()).toMatchObject({
+    status: "failed",
+    error_message: message,
+    lifecycle_status: "indexing-done",
+    entity_error: null,
+  });
+  expect(await newer.read(save)).toEqual(before);
+});
+
+test("the database keeps one open job for a PDF", async () => {
+  const { addPdf, storeRead } = await setUp();
+  const pdf = await addPdf(25);
+
+  await expect(storeRead(pdf, "running")).rejects.toThrow(
+    "pdf_ingestion_jobs_active_content_entity_id_idx",
+  );
 });
 
 test("a long PDF job that still runs stays as it is", async () => {
