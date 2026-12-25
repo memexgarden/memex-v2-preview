@@ -31,6 +31,7 @@ import {
   buildHlsChunkPlans,
   shouldRunHlsSilenceAnalysis,
 } from "./hls-chunk-plans.mjs";
+import { createHlsSegmentDownloads } from "./hls-ffmpeg-input.mjs";
 import { logStage } from "./stage-log.mjs";
 
 export async function splitMp4UrlForXaiChunks({
@@ -156,6 +157,7 @@ async function splitHlsUrlForXaiChunks({
     segmentEntries,
     selectedAudioBitrateBitsPerSecond,
   });
+  const segmentDownloads = createHlsSegmentDownloads();
   const shouldRunSilenceAnalysis = shouldRunHlsSilenceAnalysis(mediaDurationMs);
   const silenceAnalysis = shouldRunSilenceAnalysis
     ? await detectRemoteHlsSilenceBoundariesFn({
@@ -165,6 +167,7 @@ async function splitHlsUrlForXaiChunks({
         mediaDurationMs,
         mediaPlaylistUrl,
         requestId,
+        segmentDownloads,
         segmentEntries,
       })
     : {
@@ -219,6 +222,7 @@ async function splitHlsUrlForXaiChunks({
           initSegmentUrl,
           mediaPlaylistUrl,
           requestId,
+          segmentDownloads,
           segmentEntries,
         });
       if (chunkBuffer.length > chunkStrategy.effectiveUploadBudgetBytes) {
