@@ -1,6 +1,9 @@
 import type { Browser } from "@e2e-dev/web";
 import type { Locator } from "e2e";
 
+const UI_HOST = "#memex-in-page-ui-host";
+const STANDBY_HOST = "#memex-in-page-standby-host";
+
 /**
  * The website the extension runs on (outside the extension's shadow root):
  * selecting its text the way a person drags the mouse, and the highlights the
@@ -175,10 +178,20 @@ export class ExtensionHostPageObject {
     );
   }
 
+  /** Whether only the standby is on the page, and not the in-page UI. */
+  hasOnlyStandby(): Promise<boolean> {
+    return this.browser.evaluate(
+      ({ ui, standby }: { ui: string; standby: string }) =>
+        document.querySelector(standby) !== null &&
+        document.querySelector(ui) === null,
+      { ui: UI_HOST, standby: STANDBY_HOST },
+    );
+  }
+
   /**
    * Presses Tab nine times from the last link in the footer of the website,
-   * which the extension's in-page UI follows, and names the controls in it
-   * that took the focus.
+   * which Memex follows, and names its controls that took the focus: those of
+   * the in-page UI, or of the standby that stands in for it until its first use.
    */
   async tabStopsInMemex(): Promise<string[]> {
     const footer = this.browser.locator("body").getByRole("contentinfo");
@@ -186,12 +199,12 @@ export class ExtensionHostPageObject {
     const stops: string[] = [];
     for (let press = 0; press < 9; press++) {
       await this.browser.keyboard.press("Tab");
-      const name = await this.browser.evaluate(() => {
+      const name = await this.browser.evaluate((hosts: string) => {
         const host = document.activeElement;
-        if (host?.id !== "memex-in-page-ui-host") return null;
+        if (!host?.matches(hosts)) return null;
         const control = host.shadowRoot?.activeElement;
         return control?.ariaLabel ?? control?.textContent ?? "";
-      });
+      }, `${UI_HOST}, ${STANDBY_HOST}`);
       if (name !== null) stops.push(name);
     }
     return stops;

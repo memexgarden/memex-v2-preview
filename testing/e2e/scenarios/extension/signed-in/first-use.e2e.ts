@@ -7,6 +7,9 @@ import { ExtensionRibbonPageObject } from "../../../page-objects/extension-ribbo
 // in-page UI at the first use. The other scenarios of this folder also start
 // from it: the first selection is in highlight-text, the first shortcut in
 // save-page-by-hotkey and the in-app navigation in spa-navigation.
+//
+// No other scenario may use the pages of this file: they share the account, and
+// a page that somebody saved or asked the AI about loads the in-page UI at once.
 
 const SAVED_PAGES_SQL = `
     select ce.id
@@ -23,7 +26,10 @@ const isOnPage = (browser: Browser, host: string) =>
     return document.querySelector(selector) !== null;
   }, host);
 
-/** What a person sees of the corner button, from its host element. */
+/**
+ * What a person sees of the corner button, from its host element. Null until
+ * the button is fully visible and at rest: it slides and turns into place.
+ */
 const readButtonLook = (browser: Browser, host: string) =>
   browser.evaluate((selector: string) => {
     const button = document
@@ -32,6 +38,11 @@ const readButtonLook = (browser: Browser, host: string) =>
     const frame = button?.parentElement;
     const logo = button?.querySelector('[aria-hidden="true"]');
     if (!button || !frame || !logo) return null;
+    for (let part: Element | null = button; part; part = part.parentElement) {
+      // An animation counts from its start, so also during its delay.
+      if (part.getAnimations().length > 0) return null;
+      if (getComputedStyle(part).opacity !== "1") return null;
+    }
     // Both builds of the button write the same color in another notation.
     const context = new OffscreenCanvas(1, 1).getContext("2d");
     const toPixel = (color: string) => {
@@ -89,8 +100,9 @@ test("a page that nobody saved loads the in-page UI only when the person uses Me
   extensionDb,
 }) => {
   const pageUrl =
-    "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/402";
+    "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/302";
   const params = [signedInExtension.id, pageUrl];
+  expect(await extensionDb.query(SAVED_PAGES_SQL, params)).toHaveLength(0);
   await extension.openWebsite(browser, pageUrl);
   expect(await isOnPage(browser, STANDBY_HOST)).toBe(true);
   expect(await isOnPage(browser, UI_HOST)).toBe(false);
@@ -123,7 +135,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await browser.emulateMedia({ colorScheme });
     await extension.openWebsite(
       browser,
-      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/403",
+      "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/500",
     );
     const { trigger } = new ExtensionRibbonPageObject(
       extension.inPage(browser),
@@ -136,13 +148,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     // In the corner that reveals the button, but not yet close to the button.
     await browser.mouse.move(width * 0.87, height * 0.86);
     await expect(trigger).toBeVisible();
-    // The button slides in, so its box is final only after the transition.
-    let standbyLook = await readButtonLook(browser, STANDBY_HOST);
+    let standbyLook: ButtonLook = null;
     await expect
       .poll(async () => {
-        const previous = JSON.stringify(standbyLook);
         standbyLook = await readButtonLook(browser, STANDBY_HOST);
-        return standbyLook !== null && JSON.stringify(standbyLook) === previous;
+        return standbyLook !== null;
       })
       .toBe(true);
     expect(await isOnPage(browser, UI_HOST)).toBe(false);
@@ -165,7 +175,7 @@ test("a first shortcut whose UI fails to load saves the page after 'Try again', 
   extensionDb,
 }) => {
   const pageUrl =
-    "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/406";
+    "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/504";
   const params = [signedInExtension.id, pageUrl];
   expect(await extensionDb.query(SAVED_PAGES_SQL, params)).toHaveLength(0);
 
