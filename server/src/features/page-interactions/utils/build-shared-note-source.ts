@@ -58,9 +58,8 @@ export function buildSharedNoteSourceForContext(params: {
         ...writerGrants.map((grant) => grant.grantee_user_id),
       ]),
     ];
-    const profiles = yield* readEffect(() =>
-      params.deps.storage.user.getPublicUserProfilesByIds(userIds),
-    );
+    const profiles =
+      yield* params.deps.storage.user.getPublicUserProfilesByIds(userIds);
     const profilesByUserId = new Map(
       profiles.map((profile) => [profile.userId, profile]),
     );

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { UserProfileIdentityLogic } from "./logic";
@@ -13,7 +14,9 @@ async function openCard() {
     "get-user-profiles-by-ids",
     async ({ userIds }: { userIds: string[] }) => {
       if (server.isOffline) throw new Error("offline");
-      const profiles = await storage.user.getPublicUserProfilesByIds(userIds);
+      const profiles = await Effect.runPromise(
+        storage.user.getPublicUserProfilesByIds(userIds),
+      );
       return {
         profilesByUserId: Object.fromEntries(
           profiles.map((profile) => [profile.userId, profile]),
