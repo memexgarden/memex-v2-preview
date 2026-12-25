@@ -54,7 +54,7 @@ export function isSameHighlightSet(first: string[], second: string[]): boolean {
 export function formatUnmatchedHighlightsMessage(count: number): string {
   return count === 1
     ? "1 Kindle highlight has no matching book and was not saved. The next sync tries it again."
-    : `${count} Kindle highlights have no matching book and were not saved. The next sync tries them again.`;
+    : `${count.toLocaleString()} Kindle highlights have no matching book and were not saved. The next sync tries them again.`;
 }
 
 /** The message of a sync that saved only a part of the highlights. */

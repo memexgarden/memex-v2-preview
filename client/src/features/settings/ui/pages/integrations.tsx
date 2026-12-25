@@ -102,11 +102,13 @@ function SyncStatus({
   error,
   fallbackError,
   showSuccess = true,
+  successText = "Sync completed.",
 }: {
   taskState: string;
   error: string | null | undefined;
   fallbackError: string;
   showSuccess?: boolean;
+  successText?: string;
 }) {
   if (taskState === "error") {
     return (
@@ -115,7 +117,7 @@ function SyncStatus({
       </span>
     );
   }
-  return taskState === "success" && showSuccess ? <>Sync completed.</> : null;
+  return taskState === "success" && showSuccess ? <>{successText}</> : null;
 }
 export function IntegrationsPage({
   context,
@@ -448,6 +450,11 @@ export function IntegrationsPage({
                           error={state.kindleManualSyncError}
                           fallbackError="Failed to sync Kindle highlights."
                           showSuccess={hasKindleImportActivated}
+                          successText={
+                            state.kindleManualSyncNotice
+                              ? "Sync finished."
+                              : undefined
+                          }
                         />
                       }{" "}
                       {state.kindleManualSyncNotice}
