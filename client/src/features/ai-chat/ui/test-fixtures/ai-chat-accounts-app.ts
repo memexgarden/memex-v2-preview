@@ -1,20 +1,28 @@
 import { onTestFinished, vi } from "vitest";
 import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
+import type { AiExecutionStartRequest } from "@app/common/features/ai-runtime/services/types";
 import type { AiRuntimeModel } from "@app/common/features/ai-runtime/types";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtime-client-service";
 import { createEditorVoiceInputs } from "@/features/app-runtime/ui/create-editor-voice-inputs";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
+import type {
+  BaseGlobalUILogicType,
+  ExtUIContextType,
+} from "@/features/core/live/ui/types";
 import { buildReferenceRuntime } from "@/features/editor/utils/reference-utils";
 import {
   createServerStorage,
+  setupSharedContentScriptApp,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { AIChatLogic } from "../ai-chat-logic";
 import {
+  buildExecution,
   buildPersistedSteveJobsThread,
   buildProviderRuntimeSettings,
+  makeExecutionEvent,
   PROVIDER_CONNECTION,
   PROVIDER_MODEL,
   PROVIDER_MODEL_ID,
@@ -51,6 +59,13 @@ function buildThread(userId: string, replyText: string) {
 const toCommonJson = (value: unknown): CommonJson =>
   JSON.parse(JSON.stringify(value));
 
+/** A run on the provider runtime server. The test writes its answer. */
+interface ProviderRun {
+  request: AiExecutionStartRequest;
+  answer: ReadableStream<string>;
+  write: (text: string) => Promise<void>;
+}
+
 /** The provider runtime server. A test can hold its next answer to a path. */
 function createProviderServer() {
   const requests: string[] = [];
@@ -66,17 +81,47 @@ function createProviderServer() {
       },
     },
   };
+  const runs: ProviderRun[] = [];
+  const startRun = (request: AiExecutionStartRequest) => {
+    const execution = buildExecution(request, crypto.randomUUID());
+    const answer = new TransformStream<string, string>();
+    const writer = answer.writable.getWriter();
+    let sequence = 0;
+    runs.push({
+      request,
+      answer: answer.readable,
+      write: async (text) => {
+        sequence += 1;
+        await writer.write(
+          JSON.stringify(
+            makeExecutionEvent(execution.id, sequence, {
+              type: "message_delta",
+              messageId: `${execution.id}:reply`,
+              text,
+            }),
+          ) + "\n",
+        );
+      },
+    });
+    return { execution };
+  };
   const service = new AiRuntimeClientService({
     baseUrl: "http://127.0.0.1:18084",
     getAccessToken: async () => "test-access-token",
-    fetch: async (input) => {
-      const url = new URL(input instanceof Request ? input.url : input);
-      const path = url.pathname.split("/").at(-1)!;
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const path = new URL(request.url).pathname.split("/").at(-1)!;
       requests.push(path);
       const gate = gates.get(path);
       gates.delete(path);
       gate?.reach();
       await gate?.open;
+      if (path === "executions")
+        return Response.json(startRun(await request.json()));
+      if (path === "stream")
+        return new Response(
+          runs.at(-1)!.answer.pipeThrough(new TextEncoderStream()),
+        );
       return Response.json(answers[path] ?? {});
     },
   });
@@ -87,15 +132,33 @@ function createProviderServer() {
     onTestFinished(() => open.resolve());
     return { reached: reached.promise, release: open.resolve };
   };
-  return { service, requests, holdNext };
+  return { service, answers, requests, runs, holdNext };
 }
+
+type ChatApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 
 /**
  * Two accounts on the real background modules and the in-process database.
  * The threads are saved before the chat opens.
  */
-export async function setupChatAccounts() {
-  const app = await setupSharedReadApp();
+export const setupChatAccounts = async () =>
+  addChatAccounts(await setupSharedReadApp(), "dashboard");
+
+/** The same accounts with the chat in the sidebar of the web page `url`. */
+export async function setupSidebarChatAccounts(url: string) {
+  const { logic, ...app } = await setupSharedContentScriptApp({ url });
+  return addChatAccounts({ ...app, globalLogic: logic }, "sidebar");
+}
+
+async function addChatAccounts<
+  App extends Pick<
+    ChatApp,
+    "bgModules" | "first" | "modules" | "services" | "sql" | "switchTo"
+  > & {
+    globalLogic: BaseGlobalUILogicType;
+    uiServices: ExtUIContextType["services"];
+  },
+>(app: App, displayContext: "dashboard" | "sidebar") {
   vi.stubGlobal("requestAnimationFrame", window.requestAnimationFrame);
   vi.stubGlobal("cancelAnimationFrame", window.cancelAnimationFrame);
   const { sql, globalLogic, bgModules, modules } = app;
@@ -169,7 +232,7 @@ export async function setupChatAccounts() {
         events: globalLogic.events,
         uiCapabilities: createAppUICapabilities(),
         buildReferenceRuntime,
-        displayContext: "dashboard",
+        displayContext,
         hasUser: !options?.signedOut,
         hasAuthSession: !options?.signedOut,
       },

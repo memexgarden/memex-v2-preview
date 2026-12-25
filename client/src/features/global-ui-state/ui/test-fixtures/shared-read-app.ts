@@ -443,5 +443,5 @@ export async function setupSharedContentScriptApp(
     modules: bg.modules,
     user: bg.firstUser,
   });
-  return { ...cs, ...bg };
+  return { ...cs, ...bg, uiServices: cs.services };
 }

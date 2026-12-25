@@ -21,6 +21,9 @@ type CloudCall = (
   input: CloudInput,
   options?: { accessToken?: string; signal?: AbortSignal },
 ) => Promise<unknown>;
+/** The server keeps these long texts of a page outside the database. */
+const TEXTS_OUTSIDE_DATABASE = new Set(["html", "full_html", "full_text"]);
+
 type Stage = "request" | "answer";
 
 /** The account that the server finds for the token of a request. */
@@ -69,7 +72,9 @@ export function serveContentSaves(
         isOwned ? userId : null,
         data.type,
         data.external_id ?? null,
-        JSON.stringify(data),
+        JSON.stringify(data, (key, value) =>
+          TEXTS_OUTSIDE_DATABASE.has(key) ? undefined : value,
+        ),
       ],
     );
     const saved = {
