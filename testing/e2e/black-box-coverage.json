@@ -1118,7 +1118,7 @@
       "workflows": {
         "kindle-setup-without-extension": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "scenario kindle-import/kindle-on-the-web.e2e.ts written, marked fail: product bug, the web app's own extension mock id ('mock-extension-id') is not excluded by the installed-extension check ('memex-mock-extension-id'), so the install dialog never shows"
         },
         "kindle-entry-hidden-without-flag": {
@@ -1133,14 +1133,20 @@
             "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
           ]
         },
+        "kindle-sync-left-out-highlights": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
+          ]
+        },
         "kindle-first-sync": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "Needs an Amazon sign-in; parser replay and background integration tests instead."
         },
         "kindle-sync-frequency-and-pause": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "Runs on the Amazon Kindle Notebook page; background integration tests instead."
         }
       }
