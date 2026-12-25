@@ -33,7 +33,6 @@ type TokenBody = {
   refresh_token: string;
 };
 
-/** Runs a request and returns a check of a lifetime that started in it. */
 async function timed<Result>(run: () => Promise<Result>) {
   const from = Date.now();
   const result = await run();

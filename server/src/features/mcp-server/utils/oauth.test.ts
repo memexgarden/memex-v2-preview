@@ -94,7 +94,6 @@ const oauth = (
   context = buildApiAuthContext(new Request(`${ORIGIN}/api/notes`)),
 ) => ({ exposure: "auto" as const, context, requiredScope });
 
-/** An access token of a new client. */
 async function addAccessToken(
   userId: string,
   overrides: { scope?: string; resource?: string; expiresAt?: Date } = {},

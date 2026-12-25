@@ -50,7 +50,6 @@ function openOAuthRows(db: TestBackend["db"]) {
       );
       return rows;
     },
-    /** The row of a code or token that a client holds. */
     find: async (table: GrantTable, secret: string) => {
       const { rows } = await db.query<StoredGrant>(
         `select * from public.${table} where ${keyOf(table)} = $1`,

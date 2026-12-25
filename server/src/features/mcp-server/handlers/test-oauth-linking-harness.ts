@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, onTestFinished, vi } from "vitest";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { buildMemexInstanceDiscovery } from "@app/common/features/self-hosting/utils/discovery";
 import { UsersStorage } from "@app/common/features/users/storage/users-storage";
@@ -170,10 +170,29 @@ function createSelfHostedGatewayConfig(
   } as unknown as SelfHostedServerConfig;
 }
 
+// Clients have no user, so the removal of the test users leaves them behind.
+function deleteClientAfterTest(
+  db: TestBackend["serviceClient"],
+  clientId: string,
+) {
+  onTestFinished(async () => {
+    const { error } = await db
+      .from("mcp_oauth_clients")
+      .delete()
+      .eq("client_id", clientId);
+    if (error) throw error;
+  });
+}
+
 export function createTestHarness(options: HarnessOptions = {}) {
   const dispatchMcpServer = async (request: Request): Promise<Response> => {
     const logic = new McpServerLogic(createMcpDeps({ ...options, request }));
-    return runHandlerEffect(logic.execute(undefined), request);
+    const response = await runHandlerEffect(logic.execute(undefined), request);
+    if (options.db && request.url.endsWith("/oauth/register") && response.ok) {
+      const { client_id } = await response.clone().json();
+      deleteClientAfterTest(options.db, client_id);
+    }
+    return response;
   };
 
   const dispatchHostedGateway = async (
