@@ -8,7 +8,6 @@ import {
   paperBytes,
   paperRecording,
   recordedChat,
-  runnerConfig,
 } from "../utils/test-pdf-ingestion-deps";
 import type { PdfIngestionInitializeInput } from "../types";
 import { PdfIngestionLogic } from "./pdf-ingestion-logic";
@@ -29,11 +28,7 @@ function setupPdfIngestionTest() {
         startIngestion: (jobId) => startedJobs.push(jobId),
       }),
     );
-  const runJob = (jobId: string) =>
-    runBoundaryEffect(
-      logic.createRunner(runnerConfig).run({ jobId, recovery: false }),
-    );
-  return { ...test, initializeSource, runJob, startedJobs };
+  return { ...test, initializeSource, startedJobs };
 }
 
 const FINGERPRINT = paperRecording.source.sha256;
@@ -126,7 +121,7 @@ describe("PDF source initialization", () => {
     );
   });
 
-  it("copies the source when it cannot be moved, and leaves the upload to the worker when both fail", async () => {
+  it("copies the source when it cannot be moved", async () => {
     const copied = setupUploadedPaper();
     copied.storage.failNext("moveObject", new Error("move refused"));
     const copy = await copied.initializeSource(uploadedSource);
@@ -134,44 +129,6 @@ describe("PDF source initialization", () => {
       copied.storage.object("pdf-assets", copy.sourceStoragePath!),
     ).toEqual(paperBytes);
     expect(copied.storage.object("pdf-assets", PENDING_PATH)).toBeUndefined();
-
-    const kept = setupUploadedPaper();
-    kept.storage.failNext("moveObject", new Error("move refused"));
-    kept.storage.failNext(
-      "uploadObject",
-      new Error("upload refused"),
-      (input) => (input as { bucket: string }).bucket === "pdf-assets",
-    );
-    const { contentEntityId } = await kept.initializeSource(uploadedSource);
-    expect(kept.storage.object("pdf-assets", PENDING_PATH)).toEqual(paperBytes);
-
-    await expect(kept.runJob("job-1")).resolves.toMatchObject({
-      status: "completed",
-    });
-    expect(kept.storage.object("pdf-assets", PENDING_PATH)).toBeUndefined();
-    expect(
-      kept.storage.object(
-        "pdf-assets",
-        `${contentEntityId}/${contentEntityId}.pdf`,
-      ),
-    ).toEqual(paperBytes);
-  });
-
-  it("keeps the upload that an active job names when the save runs again", async () => {
-    const { initializeSource, storage } = setupUploadedPaper();
-    storage.addEntity({ id: "existing-paper", external_id: FINGERPRINT });
-    storage.addJob({
-      id: "job-1",
-      content_entity_id: "existing-paper",
-      source_storage_path: "existing-paper/existing-paper.pdf",
-      options: {
-        source_upload: { bucket: "pdf-assets", storage_path: PENDING_PATH },
-      },
-    });
-
-    await initializeSource(uploadedSource);
-
-    expect(storage.object("pdf-assets", PENDING_PATH)).toEqual(paperBytes);
   });
 
   it("downloads a PDF from its URL and records the URL", async () => {

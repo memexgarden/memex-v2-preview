@@ -9,6 +9,7 @@ import { createTestBackend } from "../../core/tests/api";
 import { describeRequest } from "../../core/tests/stop-point";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { saveContentEntity } from "../../page-interactions/handlers/save-content-entity";
 import { PdfNativeDocumentService } from "../services/pdf-native-document-service";
 import { PdfIngestionStorage } from "../storage/pdf-ingestion-storage";
 import { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
@@ -16,6 +17,7 @@ import {
   createLogRecorder,
   createTestPdfIngestionDeps,
   paperBytes,
+  paperRecording,
 } from "../utils/test-pdf-ingestion-deps";
 import { PdfIngestionLogic } from "./pdf-ingestion-logic";
 
@@ -31,11 +33,13 @@ async function uploadPaper() {
   const user = await backend.createUser();
   let lastRequest: RegExp | undefined;
   let hasEnded = false;
+  let refusedRequest: RegExp | undefined;
   let beforeMove: (() => Promise<unknown>) | undefined;
   const stackFetch: typeof fetch = async (input, init) => {
     const request = describeRequest(input, init);
     hasEnded ||= lastRequest?.test(request) ?? false;
     if (hasEnded) throw new TypeError("The process has ended");
+    if (refusedRequest?.test(request)) throw new TypeError("fetch failed");
     if (SOURCE_MOVE.test(request)) {
       const action = beforeMove;
       beforeMove = undefined;
@@ -44,10 +48,16 @@ async function uploadPaper() {
     return fetch(input, init);
   };
   const logger = createLogRecorder();
-  const { db } = setupDatabaseDeps({
-    services: createTestBackendServices(),
-    fetch: stackFetch,
-  });
+  const services = {
+    ...createTestBackendServices(),
+    // The worker starts the enrichment of an image through this Service.
+    cloudFunctions: {
+      invoke: () => Effect.succeed({ success: true }),
+      callInternal: () => Effect.die("Unexpected function call"),
+    },
+  };
+  const backendDeps = setupDatabaseDeps({ services, fetch: stackFetch });
+  const { db } = backendDeps;
   const storage = new PdfIngestionStorage({
     db,
     objectStorage: createObjectStorageAccess({ logger, fetch: stackFetch })
@@ -59,6 +69,13 @@ async function uploadPaper() {
     nativeDocuments: new PdfNativeDocumentService({ logger }),
   });
   deps.storage = { pdfIngestion: storage };
+  deps.saveContentEntityFn = saveContentEntity;
+  deps.saveContentEntityDeps = {
+    ...backendDeps,
+    userId: null,
+    request: new Request("http://localhost/background-workers/pdf-ingestion"),
+    getApiUrl: () => backend.stack.apiUrl,
+  };
 
   // Bytes after the end of the file give each test its own PDF.
   const bytes = new Uint8Array([
@@ -95,7 +112,6 @@ async function uploadPaper() {
     beforeNextMove(action: () => Promise<unknown>) {
       beforeMove = action;
     },
-    /** Starts a worker, and waits until it is done with the job of the PDF. */
     async startWorker() {
       const worker = createPdfIngestionRunner({
         db,
@@ -124,6 +140,17 @@ async function uploadPaper() {
         .toMatch(/completed|failed/);
       await worker.stop();
       return (await readJobs())[0]!;
+    },
+    /** Each request that matches gets no answer, as in an outage. */
+    refuse(request: RegExp | undefined) {
+      refusedRequest = request;
+    },
+    async readUpload() {
+      const { data } = await storage.downloadObject({
+        bucket,
+        path: storagePath,
+      });
+      return data && new Uint8Array(await data.arrayBuffer());
     },
     /** Ends the process at the first request that matches. */
     endAt(request: RegExp | undefined) {
@@ -154,6 +181,10 @@ async function uploadPaper() {
       onTestFinished(async () => {
         await storage.removeObjects({ bucket, paths: [path] });
         await backend.db.query(
+          "delete from public.content_entities where type = 'selector' and external_id = $1",
+          [contentEntityId],
+        );
+        await backend.db.query(
           "delete from public.content_entities where id = $1",
           [contentEntityId],
         );
@@ -165,9 +196,15 @@ async function uploadPaper() {
            from public.pdf_ingestion_jobs j where content_entity_id = $1`,
         [contentEntityId],
       );
+      const { rows: images } = await backend.db.query(
+        `select id from public.content_entities
+          where type = 'selector' and external_id = $1`,
+        [contentEntityId],
+      );
       const { data } = await storage.downloadObject({ bucket, path });
       return {
         jobs,
+        imageCount: images.length,
         path,
         source: data && new Uint8Array(await data.arrayBuffer()),
       };
@@ -206,15 +243,29 @@ it.each([
   60_000,
 );
 
-const readToTheEnd = (path: string) => [
-  {
-    id: expect.any(String),
-    status: "completed",
-    total_pages: 12,
-    source_storage_path: path,
-    page_jobs: 12,
-  },
-];
+async function expectReadToTheEnd(
+  paper: Awaited<ReturnType<typeof uploadPaper>>,
+  contentEntityId: string,
+) {
+  const { jobs, path, source, imageCount } =
+    await paper.stored(contentEntityId);
+  expect(jobs).toEqual([
+    {
+      id: expect.any(String),
+      status: "completed",
+      total_pages: 12,
+      source_storage_path: path,
+      page_jobs: 12,
+    },
+  ]);
+  expect(source).toEqual(paper.bytes);
+  expect(imageCount).toBe(
+    paperRecording.expected.contentEntities.filter(
+      ({ type }) => type === "selector",
+    ).length,
+  );
+  await expect(paper.readUpload()).resolves.toBeNull();
+}
 
 it("reads a PDF whose save ended before it moved the source, without a new save", async () => {
   const paper = await uploadPaper();
@@ -224,9 +275,35 @@ it("reads a PDF whose save ended before it moved the source, without a new save"
 
   const job = await paper.startWorker();
 
-  const { jobs, path, source } = await paper.stored(job.content_entity_id);
-  expect(jobs).toEqual(readToTheEnd(path));
-  expect(source).toEqual(paper.bytes);
+  await expectReadToTheEnd(paper, job.content_entity_id);
+}, 60_000);
+
+it("reads a PDF whose upload the save could neither move nor copy", async () => {
+  const paper = await uploadPaper();
+  paper.refuse(/^POST \S+\/object\/(move|pdf-assets\/)/);
+  const { contentEntityId } = await paper.save();
+  await expect(paper.readUpload()).resolves.toEqual(paper.bytes);
+  paper.refuse(undefined);
+
+  await paper.startWorker();
+
+  await expectReadToTheEnd(paper, contentEntityId);
+}, 60_000);
+
+it("leaves the upload in its place while the object store is down", async () => {
+  const paper = await uploadPaper();
+  paper.endAt(SOURCE_MOVE);
+  await expect(paper.save()).rejects.toThrow();
+  paper.endAt(undefined);
+  paper.refuse(/^GET \S+\/object\//);
+
+  const job = await paper.startWorker();
+  paper.refuse(undefined);
+
+  expect(job.status).toBe("failed");
+  await expect(paper.readUpload()).resolves.toEqual(paper.bytes);
+  const { source } = await paper.stored(job.content_entity_id);
+  expect(source).toBeNull();
 }, 60_000);
 
 it("does not fail a PDF when a worker starts before the save moves the source", async () => {
@@ -235,9 +312,7 @@ it("does not fail a PDF when a worker starts before the save moves the source", 
 
   const { contentEntityId } = await paper.save();
 
-  const { jobs, path, source } = await paper.stored(contentEntityId);
-  expect(jobs).toEqual(readToTheEnd(path));
-  expect(source).toEqual(paper.bytes);
+  await expectReadToTheEnd(paper, contentEntityId);
 }, 60_000);
 
 it("keeps the source of a job that still runs", async () => {
