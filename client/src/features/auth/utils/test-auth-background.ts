@@ -359,6 +359,7 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
         localStorage: null,
       }),
       user: options.userStorage ?? {
+        clearUserCache: () => {},
         getUser: async (userId: string) => {
           await call("user.get", userId);
           return readUser(userId);

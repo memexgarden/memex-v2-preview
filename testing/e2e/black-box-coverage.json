@@ -291,7 +291,7 @@
         "extension-session-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Extension sign-in with email, wrong password and unknown email covered by scenarios/extension/fresh-install/sign-in.e2e.ts, plus an account that finished onboarding moments before landing on the dashboard directly (not via /get-started); the onboarding tab moving on to the dashboard after the sign-in is covered there too (passes)"
+          "note": "Extension sign-in with email, wrong password and unknown email covered by scenarios/extension/fresh-install/sign-in.e2e.ts, an account deleted on another device by scenarios/extension/fresh-install/deleted-account.e2e.ts, plus an account that finished onboarding moments before landing on the dashboard directly (not via /get-started); the onboarding tab moving on to the dashboard after the sign-in is covered there too (passes)"
         },
         "mcp-connector-oauth-consent": {
           "status": "covered",
