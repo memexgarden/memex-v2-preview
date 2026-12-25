@@ -26,7 +26,7 @@ import { collectNestedTargetEntities } from "../../utils/nested-target-entities"
 /** What the streamed search reads and changes in the SearchLogic. */
 export interface SearchStreamedSearchContext extends Pick<
   SearchLogicCore,
-  "deps" | "getState" | "searchPerformance" | "setState"
+  "deps" | "getSignal" | "getState" | "searchPerformance" | "setState"
 > {
   readonly runtime: Pick<
     SearchLogicRuntime,
@@ -77,6 +77,7 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
   ): Effect.Effect<void, unknown> =>
     Effect.callback<void, unknown>((resume) => {
       const resolveInitialResults = () => resume(Effect.void);
+      const pageSignal = ctx.getSignal();
       const signal = ctx.streams().getSearchSignal();
       if (signal.aborted || options.searchId !== ctx.runtime.latestSearchId) {
         resolveInitialResults();
@@ -175,12 +176,16 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
       signal.addEventListener("abort", closeStream, { once: true });
 
       const consume = Effect.gen(function* () {
-        for (;;) {
+        while (!signal.aborted) {
           const { value: event, done } = yield* Effect.tryPromise({
             try: () => iterator.next(),
             catch: (error) => error,
           });
-          if (options.searchId !== ctx.runtime.latestSearchId) {
+          if (
+            pageSignal.aborted ||
+            signal.aborted ||
+            options.searchId !== ctx.runtime.latestSearchId
+          ) {
             resolveInitialResults();
             return;
           }
@@ -398,6 +403,9 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
           }
         }
 
+        if (signal.aborted) {
+          return;
+        }
         if (!completed && options.searchId === ctx.runtime.latestSearchId) {
           return yield* Effect.fail(
             new Error("Search stream closed before completion"),
@@ -433,6 +441,8 @@ export function createSearchStreamedSearch(ctx: SearchStreamedSearchContext) {
         Effect.catchCause((cause) =>
           Effect.sync(() => {
             if (
+              pageSignal.aborted ||
+              signal.aborted ||
               reader.signal.aborted ||
               options.searchId !== ctx.runtime.latestSearchId
             ) {

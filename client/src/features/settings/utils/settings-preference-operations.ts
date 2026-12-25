@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { formatProviderConnectionError } from "@/features/ai-chat/ui/provider-connection-gate/provider-connection-errors";
 import {
   getErrorMessage,
   reportActionFailure,
@@ -159,14 +158,10 @@ export function removeAIChatOpenRouterApiKey(
           context: "settings-openrouter-key-removal-failed",
           userId,
         }),
-        Effect.tapError((error) =>
+        Effect.tapError(() =>
           Effect.sync(() =>
             ctx.setState({
-              aiRuntimeError: formatProviderConnectionError(
-                "openrouter",
-                error,
-                "Could not remove the OpenRouter key. Try again.",
-              ).message,
+              aiRuntimeError: "Could not remove the OpenRouter key. Try again.",
             }),
           ),
         ),

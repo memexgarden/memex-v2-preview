@@ -150,6 +150,48 @@ export async function saveViewsRouteEditor(
   );
 }
 
+/** Runs for the account that asked, with one report of its failure. */
+function viewDeletion({
+  core,
+  view,
+  signal,
+  isSameAccount,
+}: {
+  core: Pick<
+    ViewsRouteOperationCore,
+    "deps" | "setState" | "discardCreateModal"
+  >;
+  view: ViewListItem;
+  signal: AbortSignal;
+  isSameAccount: () => boolean;
+}): Effect.Effect<void, unknown> {
+  // The account can change while the deletion waits in the queue.
+  return Effect.suspend(() =>
+    isSameAccount()
+      ? cacheRead(() =>
+          core.deps.bgModules.search.deleteView({ viewId: view.id }),
+        )
+      : Effect.void,
+  ).pipe(
+    Effect.map(() => {
+      if (!signal.aborted && isSameAccount()) core.discardCreateModal();
+    }),
+    Effect.catch((error) =>
+      Effect.suspend(() => {
+        core.deps.bgModules.errorHandling.events.emitDetached({
+          type: "captureError",
+          error,
+          options: { context: "View deletion failed", errorClass: "red" },
+        });
+        if (!isSameAccount()) return Effect.void;
+        const message = normalizeErrorMessage(error);
+        if (!signal.aborted) core.setState({ createError: message });
+        return Effect.fail(new Error(message));
+      }),
+    ),
+  );
+}
+
 /**
  * Deletes a View after the user confirms, then loads the Views again. Only
  * the account that saw the question can confirm it and sees the failure.
@@ -177,30 +219,10 @@ export function deleteViewsRouteView(
       if (!isConfirmed || !isSameAccount()) return;
 
       core.setState({ deletingViewId: view.id, createError: null });
-      const deletion = Effect.gen(function* () {
-        // The account can change while the deletion waits in the queue.
-        if (!isSameAccount()) return;
-        yield* cacheRead(() =>
-          core.deps.bgModules.search.deleteView({ viewId: view.id }),
-        );
-        if (!signal.aborted && isSameAccount()) core.discardCreateModal();
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.suspend(() => {
-            core.deps.bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: { context: "View deletion failed", errorClass: "red" },
-            });
-            if (!isSameAccount()) return Effect.void;
-            const message = normalizeErrorMessage(error);
-            if (!signal.aborted) core.setState({ createError: message });
-            return Effect.fail(new Error(message));
-          }),
-        ),
-      );
       yield* cacheRead(() =>
-        core.runQueuedMutation("deleteView", () => deletion),
+        core.runQueuedMutation("deleteView", () =>
+          viewDeletion({ core, view, signal, isSameAccount }),
+        ),
       );
       if (core.getState().deletingViewId === view.id)
         core.setState({ deletingViewId: null });

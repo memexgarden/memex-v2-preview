@@ -268,12 +268,16 @@ export class SettingsLogic<
     await runBoundaryEffect(this.loadPageEffect());
   }
   private loadPageEffect(): Effect.Effect<void, unknown> {
+    const { logger } = this.deps.services;
     return Effect.all(
       [
         request(() => this.checkInstanceAdminAccess()),
         this.loadStoredSettingsEffect(),
         this.logFailure(
-          "Failed to refresh entitlements for settings",
+          (error) =>
+            logger.error("Failed to refresh entitlements for settings", {
+              error,
+            }),
           request(() => refreshEntitlements(this.ctx)),
         ),
         this.loadAiRuntimeEffect(),
@@ -304,30 +308,31 @@ export class SettingsLogic<
     }).pipe(Effect.ignore);
   }
   private loadStoredSettingsEffect(): Effect.Effect<void> {
+    const { logger } = this.deps.services;
     return Effect.all(
       [
         this.logFailure(
-          "Failed to load full settings for settings route",
+          (error) =>
+            logger.error("Failed to load full settings for settings route", {
+              error,
+            }),
           request(() => loadSettingsForSettingsRoute(this.ctx)),
         ),
         this.logFailure(
-          "Failed to load stored secret hints",
+          (error) =>
+            logger.error("Failed to load stored secret hints", { error }),
           request(() => loadSensitiveSettingHints(this.ctx)),
         ),
       ],
       { concurrency: "unbounded", discard: true },
     );
   }
+  /** Each load logs its own failure and does not stop the others. */
   private logFailure(
-    message: string,
+    log: (error: unknown) => void,
     work: Effect.Effect<void, unknown>,
   ): Effect.Effect<void> {
-    return Effect.catch(work, (error) =>
-      Effect.sync(() => {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed load is logged also when the page has closed.
-        this.deps.services.logger.error(message, { error });
-      }),
-    );
+    return Effect.catch(work, (error) => Effect.sync(() => log(error)));
   }
   protected onInputsChange(previous: Readonly<Props>): void {
     if (

@@ -195,13 +195,15 @@ export function createSearchInputSync(ctx: SearchInputSyncContext) {
     ) {
       return;
     }
+    const signal = ctx.getSignal();
     await runSearch(
       Effect.suspend(() => {
         ctx.runtime.warmUpSearchInFlight = true;
         return cacheRead(() => ctx.deps.bgModules.search.warmUpSearch());
       }).pipe(
         Effect.catch((error) =>
-          Effect.sync(() =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
             ctx.deps.bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,
@@ -209,8 +211,8 @@ export function createSearchInputSync(ctx: SearchInputSyncContext) {
                 context: "search-dashboard-warm-up-failed",
                 errorClass: "yellow",
               },
-            }),
-          ),
+            });
+          }),
         ),
         Effect.ensuring(
           Effect.sync(() => {
@@ -218,7 +220,7 @@ export function createSearchInputSync(ctx: SearchInputSyncContext) {
           }),
         ),
       ),
-      ctx.getSignal(),
+      signal,
       undefined,
     );
   };

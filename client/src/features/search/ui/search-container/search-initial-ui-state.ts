@@ -23,7 +23,7 @@ import type { ContentEntity } from "@app/common/features/page-interactions/types
 /** What the initial UI state load and the entity events read and change in the SearchLogic. */
 export interface SearchInitialUiStateContext extends Pick<
   SearchLogicCore,
-  "deps" | "executeTask" | "getInputs" | "getState" | "setState"
+  "deps" | "executeTask" | "getInputs" | "getSignal" | "getState" | "setState"
 > {
   readonly runtime: Pick<
     SearchLogicRuntime,
@@ -96,6 +96,7 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
 
   /** Gives whether the start of the page can continue. */
   const loadInitialUiState = async (): Promise<boolean> => {
+    const signal = ctx.getSignal();
     let didInitialize = false;
     await ctx.executeTask("initLoad", () =>
       Effect.gen(function* () {
@@ -202,6 +203,7 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
+            if (signal.aborted) return;
             ctx.deps.bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,
@@ -240,6 +242,7 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
       return;
     }
     const { deps } = ctx;
+    const signal = ctx.getSignal();
     void runSearch(
       Effect.all(
         [
@@ -268,7 +271,8 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
           }),
         ),
         Effect.catch((error) =>
-          Effect.sync(() =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
             deps.bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,
@@ -276,8 +280,8 @@ export function createSearchInitialUiState(ctx: SearchInitialUiStateContext) {
                 context: "search-results:refresh-changed-elsewhere",
                 errorClass: "yellow",
               },
-            }),
-          ),
+            });
+          }),
         ),
       ),
       // A new search replaces the results that this read belongs to.

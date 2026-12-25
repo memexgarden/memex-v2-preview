@@ -98,7 +98,7 @@ export function createSearchLogicInitialization(
    * The list shows a failed search. The failure ends here, so that the user
    * can try again and the views, domains and inbox still load.
    */
-  const loadInitialContent = (): Effect.Effect<void> =>
+  const loadInitialContent = (signal: AbortSignal): Effect.Effect<void> =>
     Effect.gen(function* () {
       const viewId = ctx.views().getPendingDashboardViewDeepLinkId();
       if (viewId != null) {
@@ -110,6 +110,7 @@ export function createSearchLogicInitialization(
     }).pipe(
       Effect.catch((error) =>
         Effect.sync(() => {
+          if (signal.aborted) return;
           ctx.postInitial().markInitialSearchSettled();
           ctx.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
@@ -148,12 +149,13 @@ export function createSearchLogicInitialization(
           ctx.setState({ hasComposerHostConnection }),
         ),
         Effect.tapError((error) =>
-          Effect.sync(() =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
             ctx.deps.services.logger.error(
               "Failed to load composer host connection",
               { error },
-            ),
-          ),
+            );
+          }),
         ),
       ),
     );
@@ -211,7 +213,7 @@ export function createSearchLogicInitialization(
     const [, didInitializeUiState] = await runSearch(
       Effect.all(
         [
-          loadInitialContent().pipe(
+          loadInitialContent(signal).pipe(
             timeDashboardLoadEffect("search-logic:load-content"),
           ),
           cacheRead(() => ctx.initialLoad().loadInitialUiState()).pipe(
