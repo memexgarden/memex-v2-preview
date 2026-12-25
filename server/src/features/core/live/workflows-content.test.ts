@@ -383,15 +383,18 @@ describe("YouTube workflows", () => {
     const request = createFakeBackend({
       services: {
         youtubeChannels: {
-          fetchChannelInfo: async (id: string) => ({ id, title: " Memex " }),
+          fetchChannelInfo: (id: string) =>
+            Effect.succeed({ id, title: " Memex " }),
         },
       },
     }).request();
 
     await expect(
-      backend.workflows.youtubeSaveEnrichmentWorkflow.getYoutubeChannelData(
-        "channel-1",
-        request,
+      runBoundaryEffect(
+        backend.workflows.youtubeSaveEnrichmentWorkflow.getYoutubeChannelData(
+          "channel-1",
+          request,
+        ),
       ),
     ).resolves.toMatchObject({
       type: "youtubeChannel",

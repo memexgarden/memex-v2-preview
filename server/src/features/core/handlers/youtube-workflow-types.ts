@@ -21,19 +21,13 @@ export type YoutubeTranscriptWorkflow = {
   hydrateStoredTranscript: <T extends Partial<YoutubeVideoLikeContentEntity>>(
     entity: T,
     deps: FunctionHandlerDeps,
-  ) => Promise<T>;
-  hydrateStoredTranscriptEffect: <
-    T extends Partial<YoutubeVideoLikeContentEntity>,
-  >(
-    entity: T,
-    deps: FunctionHandlerDeps,
   ) => Effect.Effect<T, unknown>;
   getMetadata: (
     deps: FunctionHandlerDeps,
     ...params: Tail<
       Parameters<YoutubeTranscriptDataLogicInterface["getYoutubeMetadataData"]>
     >
-  ) => Promise<Partial<YoutubeContentEntity>>;
+  ) => Effect.Effect<Partial<YoutubeContentEntity>, unknown>;
   getCaptions: (
     input: Omit<
       Parameters<
@@ -42,7 +36,7 @@ export type YoutubeTranscriptWorkflow = {
       "userId"
     >,
     deps: FunctionHandlerDeps,
-  ) => Promise<Partial<YoutubeContentEntity>>;
+  ) => Effect.Effect<Partial<YoutubeContentEntity>, unknown>;
   transcribeAudio: (
     input: Parameters<
       YoutubeTranscriptDataLogicInterface["transcribeYoutubeAudio"]

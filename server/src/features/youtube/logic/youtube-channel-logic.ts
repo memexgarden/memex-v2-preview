@@ -215,9 +215,7 @@ function fetchYoutubeChannelMetadata(params: {
     return Effect.succeed(params.metadata);
   }
 
-  return attempt(async () =>
-    params.deps.services.youtubeChannels.fetchChannelInfo(channelId),
-  ).pipe(
+  return params.deps.services.youtubeChannels.fetchChannelInfo(channelId).pipe(
     Effect.map((channelInfo) =>
       mergeYoutubeChannelMetadata({
         base: params.metadata,
@@ -242,28 +240,30 @@ export class YoutubeChannelLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async getChannelData(
+  getChannelData(
     channelId: string,
-  ): Promise<YoutubeChannelContentEntity> {
-    const channelInfo =
-      await this.deps.services.youtubeChannels.fetchChannelInfo(channelId);
-    const normalizedChannelId = channelInfo.id.trim() || channelId.trim();
-    const now = Date.now();
+  ): Effect.Effect<YoutubeChannelContentEntity, unknown> {
+    return this.deps.services.youtubeChannels.fetchChannelInfo(channelId).pipe(
+      Effect.map((channelInfo) => {
+        const normalizedChannelId = channelInfo.id.trim() || channelId.trim();
+        const now = Date.now();
 
-    return {
-      id: generateUUID(),
-      type: "youtubeChannel",
-      external_id: normalizedChannelId,
-      title: channelInfo.title?.trim() || normalizedChannelId,
-      description: channelInfo.description?.trim() || "",
-      channel_handle: channelInfo.channelHandle?.trim(),
-      country: channelInfo.country?.trim().toLowerCase(),
-      avatar: channelInfo.avatar,
-      banner: channelInfo.banner,
-      url: `https://www.youtube.com/channel/${normalizedChannelId}`,
-      created_at: now,
-      updated_at: now,
-    };
+        return {
+          id: generateUUID(),
+          type: "youtubeChannel",
+          external_id: normalizedChannelId,
+          title: channelInfo.title?.trim() || normalizedChannelId,
+          description: channelInfo.description?.trim() || "",
+          channel_handle: channelInfo.channelHandle?.trim(),
+          country: channelInfo.country?.trim().toLowerCase(),
+          avatar: channelInfo.avatar,
+          banner: channelInfo.banner,
+          url: `https://www.youtube.com/channel/${normalizedChannelId}`,
+          created_at: now,
+          updated_at: now,
+        };
+      }),
+    );
   }
 
   enrich(

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import {
   createRecordedDeps,
@@ -58,25 +59,26 @@ function createWorld(answers: Record<string, unknown> = {}) {
       "storage.pageInteractions.getContentEntityByExternalId": null,
       "services.logger.error": undefined,
       "services.backendSentry.captureException": undefined,
-      "services.youtubeTranscripts.fetchVideoInfo": async () => ({
-        title: "Video title",
-        channel_thumbnail: [
-          { url: "https://img.example/small.jpg", width: 1 },
-          { url: "https://img.example/large.jpg", width: 9 },
-        ],
-      }),
+      "services.youtubeTranscripts.fetchVideoInfo": Effect.promise(
+        async () => ({
+          title: "Video title",
+          channel_thumbnail: [
+            { url: "https://img.example/small.jpg", width: 1 },
+            { url: "https://img.example/large.jpg", width: 9 },
+          ],
+        }),
+      ),
       "imageAnalysisWorkflow.analyzeRemoteImageForIndexing": "A thumbnail",
       "youtubeTranscriptWorkflow.hydrateStoredTranscript": (
         metadata: unknown,
-      ) => metadata,
-      "youtubeTranscriptWorkflow.getCaptions": () => ({
-        media: [videoWith({ transcript: captions })],
-      }),
-      "youtubeTranscriptWorkflow.getMetadata": async () => ({
+      ) => Effect.succeed(metadata),
+      "youtubeTranscriptWorkflow.getCaptions": () =>
+        Effect.succeed({ media: [videoWith({ transcript: captions })] }),
+      "youtubeTranscriptWorkflow.getMetadata": Effect.promise(async () => ({
         title: "Fresh title",
         description: "Fresh description",
         media: [videoWith({ duration: 60 })],
-      }),
+      })),
       "youtubeTranscriptWorkflow.summarizeTranscript": {
         summary: "Written summary",
       },
@@ -361,8 +363,12 @@ it("restores a video that was removed during the work", async () => {
 
 it("reports each failed step and still finishes the video", async () => {
   const world = createWorld({
-    "services.youtubeTranscripts.fetchVideoInfo": refuse("video failed"),
-    "youtubeTranscriptWorkflow.getMetadata": refuse("metadata failed"),
+    "services.youtubeTranscripts.fetchVideoInfo": Effect.fail(
+      new Error("video failed"),
+    ),
+    "youtubeTranscriptWorkflow.getMetadata": Effect.fail(
+      new Error("metadata failed"),
+    ),
     "imageAnalysisWorkflow.analyzeRemoteImageForIndexing":
       refuse("thumbnail failed"),
     "youtubeTranscriptWorkflow.summarizeTranscript": async ({
@@ -411,9 +417,11 @@ it.each([
 ])("uses the description as the summary with $name", async (testCase) => {
   const world = createWorld({
     "youtubeTranscriptWorkflow.getCaptions": () =>
-      testCase.transcript
-        ? { media: [videoWith({ transcript: testCase.transcript })] }
-        : {},
+      Effect.succeed(
+        testCase.transcript
+          ? { media: [videoWith({ transcript: testCase.transcript })] }
+          : {},
+      ),
   });
 
   await enrich(world);
@@ -428,7 +436,9 @@ it.each([
 
 it("records a failure that stops the work", async () => {
   const world = createWorld({
-    "youtubeTranscriptWorkflow.getCaptions": refuse("captions failed"),
+    "youtubeTranscriptWorkflow.getCaptions": Effect.fail(
+      new Error("captions failed"),
+    ),
   });
 
   await expect(enrich(world)).rejects.toThrow("captions failed");
