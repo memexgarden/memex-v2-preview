@@ -25,6 +25,7 @@ import {
   createBackupLocation,
   readBackupSettings,
 } from "./backup-location.mjs";
+import { removeOldBackups } from "./backup-retention.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
@@ -377,20 +378,6 @@ async function waitForPublicReadiness(timeoutMs = 120_000, explicitUrl = null) {
   throw new Error(`Instance ${readinessError}`);
 }
 
-async function readBackupMetadata(backupId) {
-  try {
-    return JSON.parse(
-      await readFile(
-        path.join(backupsDirectory, backupId, "metadata.json"),
-        "utf8",
-      ),
-    );
-  } catch (error) {
-    if (error?.code === "ENOENT") return null;
-    throw error;
-  }
-}
-
 async function createBackup(reason = "scheduled") {
   const backupId = timestamp();
   const destination = path.join(backupsDirectory, backupId);
@@ -493,7 +480,18 @@ async function createBackup(reason = "scheduled") {
     throw error;
   }
   log(`Backup ${backupId} completed`);
-  await enforceRetention(location);
+  await removeOldBackups({
+    stateRoot,
+    backupsDirectory,
+    location,
+    newBackupId: backupId,
+    retention: positiveInteger(
+      operationsEnv.MEMEX_BACKUP_RETENTION_COUNT,
+      7,
+      2,
+      7,
+    ),
+  });
   return metadata;
 }
 
@@ -539,40 +537,6 @@ async function createBackupBeforeMigration() {
       lastError instanceof Error ? lastError.message : String(lastError)
     }`,
   );
-}
-
-// Counts the backups at the current location; those at an earlier one stay.
-async function enforceRetention(location) {
-  const retention = positiveInteger(
-    operationsEnv.MEMEX_BACKUP_RETENTION_COUNT,
-    7,
-    2,
-    7,
-  );
-  const entries = [];
-  for (const entry of await readdir(backupsDirectory, {
-    withFileTypes: true,
-  })) {
-    if (!entry.isDirectory()) continue;
-    const metadata = await readBackupMetadata(entry.name);
-    // No metadata: the process ended before that backup was complete.
-    if (!metadata) {
-      await rm(path.join(backupsDirectory, entry.name), {
-        recursive: true,
-        force: true,
-      });
-    } else if ((metadata.location ?? null) === (location?.id ?? null)) {
-      entries.push(entry.name);
-    }
-  }
-  entries.sort().toReversed();
-  for (const expired of entries.slice(retention)) {
-    await location?.remove(expired);
-    await rm(path.join(backupsDirectory, expired), {
-      recursive: true,
-      force: true,
-    });
-  }
 }
 
 async function readUpdateStatus(statusPath) {
