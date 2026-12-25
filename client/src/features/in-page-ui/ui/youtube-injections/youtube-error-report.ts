@@ -1,3 +1,4 @@
+import { getActionFailureMessage } from "@/features/web-extension-api/utils/invalidated-extension-message";
 import type { YouTubeInjectionCore } from "./youtube-injection-types";
 
 export function reportYoutubeError(
@@ -22,7 +23,7 @@ export function reportYoutubeError(
   ctx.getInputs().events.emitDetached({
     type: "showError",
     errorCategory: errorClass,
-    message,
+    message: getActionFailureMessage(ctx.deps.services.webExtension, message),
   });
 }
 

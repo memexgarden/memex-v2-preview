@@ -126,7 +126,7 @@ export function summarizeYoutubeVideo(
 ): Promise<void> {
   return runVideoAction(ctx, summarizeYoutubeVideoEffect(ctx, options), {
     context: "youtube-summarize-video",
-    message: "Could not open the video summary. Please try again.",
+    message: "Could not open the video summary. Try again.",
   });
 }
 

@@ -290,7 +290,7 @@ it.each(["ask", "timestamp"] as const)(
     expect(emitted.at(-1)).toEqual({
       type: "showError",
       errorCategory: "red",
-      message: "Extension context invalidated. Please reload the page.",
+      message: "Memex was updated or removed. Reload the page and try again.",
     });
   },
 );

@@ -233,7 +233,8 @@ describe("VideoTranscriptionLogic", () => {
       expect(others()).toEqual([
         expect.objectContaining({
           type: "showError",
-          message: "Extension context invalidated. Please reload the page.",
+          message:
+            "Memex was updated or removed. Reload the page and try again.",
         }),
       ]);
     },

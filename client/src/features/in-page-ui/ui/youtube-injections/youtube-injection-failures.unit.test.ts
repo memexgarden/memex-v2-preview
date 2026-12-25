@@ -66,6 +66,11 @@ async function setup() {
     server,
     uploads,
     browserStorage: webExtAPIs.storage.local,
+    loseExtension: () => {
+      webExtAPIs.runtime.getManifest = () => {
+        throw new Error("Extension context invalidated.");
+      };
+    },
     signInAsAnotherUser: () =>
       globalLogic.acceptAuthenticatedUser(app.secondUser),
     selectors: () =>
@@ -210,6 +215,25 @@ describe("YouTube snapshot", () => {
     },
     TIMEOUT_MS,
   );
+
+  it(
+    "asks for a reload when an upload fails in a tab without its extension",
+    async () => {
+      const { logic, server, loseExtension, shown } = await setup();
+      server.beforeUpload = () =>
+        Promise.reject(new Error("Extension context invalidated."));
+      loseExtension();
+
+      await logic.takeSnapshot();
+
+      await vi.waitFor(() =>
+        expect(shown()).toEqual([
+          "Memex was updated or removed. Reload the page and try again.",
+        ]),
+      );
+    },
+    TIMEOUT_MS,
+  );
 });
 
 describe("YouTube notes and summaries", () => {
@@ -224,7 +248,7 @@ describe("YouTube notes and summaries", () => {
       name: "summary",
       run: (logic: YouTubeInjectionLogic) => logic.summarizeVideo(),
       context: "youtube-summarize-video",
-      message: "Could not open the video summary. Please try again.",
+      message: "Could not open the video summary. Try again.",
     },
   ];
 
