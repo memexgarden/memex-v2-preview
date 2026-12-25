@@ -37,6 +37,13 @@ export type ReadRouteResolution =
       kind: "ask";
       threadContentEntityId: string;
     };
+/**
+ * The reads that a plain page needs run a second time after a failure. A
+ * short failure then does not stop the page, only a lasting one does.
+ */
+const readWithRetry = <A>(read: (signal: AbortSignal) => Promise<A>) =>
+  cacheRead(read).pipe(Effect.retry({ times: 1 }));
+
 function resolveReaderRouteContentId(params: {
   pageInteractions: OptionsContextType["bgModules"]["pageInteractions"];
   search: OptionsContextType["bgModules"]["search"];
@@ -46,11 +53,15 @@ function resolveReaderRouteContentId(params: {
       kind: "content";
     }
   >;
-}): Effect.Effect<{ contentId: string; sharedResourceId?: string }, unknown> {
+  reportFailure: (error: unknown) => void;
+}): Effect.Effect<
+  { contentId: string; sharedResourceId?: string } | null,
+  unknown
+> {
   return Effect.gen(function* () {
     const routeId = params.target.contentId;
     if (!params.target.inviteToken && !params.target.sharedResourceId) {
-      const ownedContentId = yield* cacheRead(() =>
+      const ownedContentId = yield* readWithRetry(() =>
         params.pageInteractions.getCurrentUserContentIdForLibraryEntryId({
           libraryEntryId: routeId,
         }),
@@ -58,7 +69,7 @@ function resolveReaderRouteContentId(params: {
       if (ownedContentId) {
         return { contentId: ownedContentId };
       }
-      const [ownedEntity] = yield* cacheRead((signal) =>
+      const [ownedEntity] = yield* readWithRetry((signal) =>
         params.pageInteractions.getContentEntities(
           { contentIds: [routeId] },
           { signal },
@@ -68,40 +79,51 @@ function resolveReaderRouteContentId(params: {
         return { contentId: ownedEntity.id };
       }
     }
-    // This read records a visit on the server, so a started request gets no signal.
-    const resource = yield* cacheRead(() =>
-      params.search.getSharedResource(
-        params.target.inviteToken
-          ? { token: params.target.inviteToken }
-          : params.target.sharedResourceId
-            ? { sharedResourceId: params.target.sharedResourceId }
-            : { libraryEntryId: routeId },
+    const readSharedRoute = Effect.gen(function* () {
+      // This read records a visit on the server, so a started request gets no signal.
+      const resource = yield* cacheRead(() =>
+        params.search.getSharedResource(
+          params.target.inviteToken
+            ? { token: params.target.inviteToken }
+            : params.target.sharedResourceId
+              ? { sharedResourceId: params.target.sharedResourceId }
+              : { libraryEntryId: routeId },
+        ),
+      );
+      if (
+        resource.resourceType !== "library_entry" ||
+        resource.contentType === "chatThread"
+      ) {
+        return yield* Effect.fail(
+          new Error("Reader route does not reference shared content"),
+        );
+      }
+      if (
+        routeId !== resource.libraryEntryId &&
+        routeId !== resource.ownerLibraryEntryId &&
+        routeId !== resource.contentId
+      ) {
+        return yield* Effect.fail(
+          new Error("Reader route does not match the shared library entry"),
+        );
+      }
+      return {
+        contentId: resource.contentId,
+        sharedResourceId: resource.sharedResourceId,
+      };
+    });
+    return yield* readSharedRoute.pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => params.reportFailure(error)),
       ),
+      Effect.orElseSucceed(() => null),
     );
-    if (
-      resource.resourceType !== "library_entry" ||
-      resource.contentType === "chatThread"
-    ) {
-      return yield* Effect.fail(
-        new Error("Reader route does not reference shared content"),
-      );
-    }
-    if (
-      routeId !== resource.libraryEntryId &&
-      routeId !== resource.ownerLibraryEntryId &&
-      routeId !== resource.contentId
-    ) {
-      return yield* Effect.fail(
-        new Error("Reader route does not match the shared library entry"),
-      );
-    }
-    return {
-      contentId: resource.contentId,
-      sharedResourceId: resource.sharedResourceId,
-    };
   });
 }
-/** An interruption starts no further read. */
+/**
+ * An interruption starts no further read. A failed read fails the route,
+ * because without its answer a chat or an annotation looks like a plain page.
+ */
 export function resolveReadRouteTarget(params: {
   pageInteractions: OptionsContextType["bgModules"]["pageInteractions"];
   search: OptionsContextType["bgModules"]["search"];
@@ -111,6 +133,8 @@ export function resolveReadRouteTarget(params: {
       kind: "content" | "externalUrl";
     }
   >;
+  /** For a shared link that cannot be read. The plain reader still opens. */
+  reportFailure: (error: unknown) => void;
 }): Effect.Effect<ReadRouteResolution, unknown> {
   return Effect.gen(function* () {
     if (params.target.kind === "externalUrl") {
@@ -125,9 +149,20 @@ export function resolveReadRouteTarget(params: {
       pageInteractions: params.pageInteractions,
       search: params.search,
       target: params.target,
+      reportFailure: params.reportFailure,
     });
+    if (!resolvedRoute) {
+      // The reader loads the content itself and shows why it cannot open it.
+      return {
+        kind: "reader",
+        contentId: params.target.contentId,
+        mode: params.target.mode,
+        inviteToken: params.target.inviteToken,
+        sharedResourceId: params.target.sharedResourceId,
+      };
+    }
     const contentId = resolvedRoute.contentId;
-    let [entity] = yield* cacheRead((signal) =>
+    let [entity] = yield* readWithRetry((signal) =>
       params.pageInteractions.getContentEntities(
         {
           contentIds: [contentId],
@@ -136,7 +171,7 @@ export function resolveReadRouteTarget(params: {
         },
         { signal },
       ),
-    ).pipe(Effect.orElseSucceed(() => []));
+    );
     let publicNoteId: string | undefined;
     let sharedResourceId = resolvedRoute.sharedResourceId;
     if (!entity && !params.target.inviteToken) {
@@ -148,7 +183,7 @@ export function resolveReadRouteTarget(params: {
           },
           { signal },
         ),
-      ).pipe(Effect.orElseSucceed(() => []));
+      );
       if (publicNote) {
         entity = publicNote;
         publicNoteId = contentId;
@@ -222,14 +257,17 @@ export function resolveReadRouteTarget(params: {
         sharedResourceId,
       };
     }
-    const { contentEntities: referenceEntities } = yield* cacheRead(() =>
-      params.pageInteractions.getReferencedContentForContentId({
-        contentId: entity.id,
-        publicNoteId,
-        publicToken: params.target.inviteToken,
-        sharedResourceId,
-      }),
-    ).pipe(Effect.orElseSucceed(() => ({ contentEntities: [] })));
+    const { contentEntities: referenceEntities } = yield* cacheRead((signal) =>
+      params.pageInteractions.getReferencedContentForContentId(
+        {
+          contentId: entity.id,
+          publicNoteId,
+          publicToken: params.target.inviteToken,
+          sharedResourceId,
+        },
+        { signal },
+      ),
+    );
     const selector = referenceEntities.find(
       (candidate) => candidate.type === "selector",
     );
