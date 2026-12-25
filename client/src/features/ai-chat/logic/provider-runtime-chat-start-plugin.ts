@@ -48,6 +48,7 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
     input: ChatStartInput,
   ): Effect.Effect<ProviderRuntimeChatStarted | null, unknown> {
     const { executionId } = input.execution;
+    const { onFailure } = this.deps;
     return Effect.gen({ self: this }, function* () {
       const running = this.pending.get(executionId);
       if (running) return yield* Deferred.await(running);
@@ -58,9 +59,7 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
       this.pending.set(executionId, started);
       return yield* this.prepareAndStart(input).pipe(
         // A closed view cannot report the failure.
-        Effect.tapError((error) =>
-          Effect.sync(() => this.deps.onFailure(error)),
-        ),
+        Effect.tapError((error) => Effect.sync(() => onFailure(error))),
         Effect.onExit((exit) => {
           this.pending.delete(executionId);
           this.stopped.delete(executionId);
@@ -83,6 +82,7 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
     unknown
   > {
     const { userId, executionId, metadata } = execution;
+    const { signal } = this;
     return Effect.gen({ self: this }, function* () {
       const startedAt = performance.now();
       yield* this.deps.requireAccount(userId);
@@ -98,8 +98,10 @@ export class ProviderRuntimeChatStartPlugin extends LogicPlugin<
           })
         : [];
       const referencePreparationMs = performance.now() - startedAt;
+      if (signal.aborted) return yield* Effect.interrupt;
       // The next account must not send the message of the previous one.
       yield* this.deps.requireAccount(userId);
+      if (signal.aborted) return yield* Effect.interrupt;
       if (this.stopped.has(executionId)) return null;
       const accepted = yield* Effect.tryPromise({
         try: () =>
