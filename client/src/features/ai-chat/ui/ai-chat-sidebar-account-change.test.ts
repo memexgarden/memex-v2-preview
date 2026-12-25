@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { checkAISubscriptionSetupIfMissing } from "@/features/ai-runtime/ui/provider-connection-required";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  holdCloudCalls,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { AIChatLogic } from "./ai-chat-logic";
 import { PROVIDER_CONNECTION } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import {
@@ -177,6 +180,31 @@ describe("the chat in the sidebar", { timeout: 30_000 }, () => {
     expect(rows).toEqual([]);
   });
 });
+
+it.each(["save", "remove"])(
+  "does not %s the OpenRouter key of the next account before the page shows it",
+  async (action) => {
+    const app = await setupChatAccounts();
+    const logic = await app.openChat();
+    const keys = holdCloudCalls(app.cloud, "manage-openrouter-key");
+    const news = app.holdNext("memex_get_page_user_profile");
+    void app.switchTo(app.second);
+    await news.reached;
+    expect(app.globalLogic.state.user?.id).toBe(app.first.user.id);
+
+    const { modelSelection } = logic;
+    modelSelection.setOpenRouterKeyDraft("key-of-the-first");
+    await (
+      action === "save"
+        ? modelSelection.saveOpenRouterKeyAndLoadModels()
+        : modelSelection.removeOpenRouterKey()
+    ).catch(() => undefined);
+
+    expect(keys.calls).toEqual([]);
+    expect(logic.state.openRouterKeySaveState).toBe("error");
+  },
+  30_000,
+);
 
 it("writes no late answer into the chat of the next account", async () => {
   // A chat without a page saves nothing before the message goes to the provider.

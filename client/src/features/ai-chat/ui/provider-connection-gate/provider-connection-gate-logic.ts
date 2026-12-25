@@ -23,6 +23,9 @@ interface ProviderConnectionGateLogicDependencies extends Pick<
   AIChatDependencies,
   "bgModules" | "services"
 > {
+  globalLogic: {
+    state: Pick<AIChatDependencies["globalLogic"]["state"], "user">;
+  };
   defaultProvider?: AiRuntimeProvider;
   onConnected: (
     openRouterKeyStatus?: OpenRouterApiKeyStatus | null,
@@ -47,7 +50,7 @@ export interface ProviderConnectionGateLogicState {
 
 export type ProviderConnectionGateLogicIdentityDependencies = Pick<
   ProviderConnectionGateLogicDependencies,
-  "services" | "bgModules"
+  "services" | "bgModules" | "globalLogic"
 >;
 export type ProviderConnectionGateLogicProps = Omit<
   ProviderConnectionGateLogicDependencies,
@@ -336,14 +339,15 @@ export class ProviderConnectionGateLogic extends Logic<
     apiKey: string,
   ): Effect.Effect<OpenRouterApiKeyStatus | null | undefined, unknown> {
     const { aiExecutions, settings } = this.deps.bgModules;
+    const account = { expectedUserId: this.deps.globalLogic.state.user?.id };
     return Effect.tryPromise({
       try: () =>
         provider === "openrouter"
           ? settings
-              .saveOpenRouterApiKey(apiKey)
+              .saveOpenRouterApiKey(apiKey, account)
               .then(({ aiChat }) => aiChat.config.openRouterApiKeyStatus)
           : aiExecutions
-              .createApiKeyConnection({ provider, apiKey })
+              .createApiKeyConnection({ provider, apiKey }, account)
               .then(() => undefined),
       catch: (error) => error,
     });

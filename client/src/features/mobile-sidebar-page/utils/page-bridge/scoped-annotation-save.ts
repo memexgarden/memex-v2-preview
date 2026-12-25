@@ -371,6 +371,7 @@ function prepareAnnotationSave(
     AnnotationEntity | undefined;
   return () =>
     pageInteractions.saveAnnotationWithRelationships({
+      expectedUserId: account.expectedUserId,
       annotationId,
       annotationMetadata,
       unsavedReferences,

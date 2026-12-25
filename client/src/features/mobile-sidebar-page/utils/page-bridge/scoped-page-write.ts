@@ -9,6 +9,8 @@ import { reject } from "./scoped-module-sanitizers";
 
 /** The account of the page when its request came in. */
 export interface PageAccount {
+  /** Each write names it, because the session changes before the app does. */
+  expectedUserId?: string;
   /** False after another account signed in. */
   isCurrent(): boolean;
   /** Throws after another account signed in. */
@@ -34,6 +36,7 @@ export function readPageAccount({
   const pageUserId = getPageUserId();
   const isCurrent = () => (globalLogic.state.user?.id ?? null) === pageUserId;
   return {
+    expectedUserId: pageUserId ?? undefined,
     isCurrent,
     require: () => {
       if (!isCurrent()) reject("the account changed");
@@ -46,7 +49,7 @@ interface PageCall<Sent, Answer> {
   check(
     scope: ResolvedMobileSidebarPageScope,
     ...params: unknown[]
-  ): () => Promise<Sent>;
+  ): (account: Pick<PageAccount, "expectedUserId">) => Promise<Sent>;
   /** Makes the answer for the page. */
   finish(scope: ResolvedMobileSidebarPageScope, sent: Sent): Answer;
 }
@@ -80,7 +83,7 @@ export function createPageCalls(
             catch: (error) => error,
           });
           const sent = yield* Effect.tryPromise({
-            try: send,
+            try: () => send({ expectedUserId: account.expectedUserId }),
             catch: (error) => error,
           });
           return yield* Effect.try({

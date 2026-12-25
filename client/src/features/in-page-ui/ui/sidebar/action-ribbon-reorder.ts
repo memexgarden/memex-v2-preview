@@ -35,6 +35,9 @@ export type ActionRibbonReorder = {
 };
 
 export type ActionRibbonReorderDeps = SidebarWriteReportDeps & {
+  globalLogic: {
+    state: Pick<SidebarLogicDependencies["globalLogic"]["state"], "user">;
+  };
   /** The signal of the sidebar Logic. */
   signal: AbortSignal;
   reorder: ActionRibbonReorder;
@@ -204,8 +207,12 @@ function finishActionRibbonReorderEffect(
         return;
       }
 
+      const expectedUserId = deps.globalLogic.state.user?.id;
       yield* reportedSidebarWrite(deps, {
-        write: () => deps.bgModules.settings.updateActionRibbonOrder(order),
+        write: () =>
+          deps.bgModules.settings.updateActionRibbonOrder(order, {
+            expectedUserId,
+          }),
         context: "sidebar-save-action-ribbon-order",
         message: "Could not save the order of the buttons.",
       }).pipe(

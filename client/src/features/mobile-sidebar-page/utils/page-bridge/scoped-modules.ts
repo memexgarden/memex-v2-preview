@@ -316,9 +316,10 @@ export function createPageHelperScopedModules(deps: {
         const request = requireObject(params, "params");
         const data = sanitizeSaveData(request.data, scope.pageUrl, "url-save");
         requireCredits();
-        return async () => ({
+        return async (account) => ({
           url: data.url,
           result: await pageInteractions.saveContentEntity({
+            ...account,
             data: data as Partial<ContentEntity>,
             ...(request.responseMode === "receipt" ||
             request.responseMode === "content"
@@ -343,9 +344,10 @@ export function createPageHelperScopedModules(deps: {
         const data = sanitizeSaveData(request.data, scope.pageUrl, "page-data");
         const html = boundedHtml(request.html);
         requireCredits();
-        return async () => ({
+        return async (account) => ({
           url: data.url,
           entity: await pageInteractions.createPageFromData({
+            ...account,
             data: data as Partial<ContentEntity> & { url: string },
             ...(html ? { html } : {}),
           }),
@@ -359,7 +361,8 @@ export function createPageHelperScopedModules(deps: {
     saveTikTokFromFeed: pageWrite({
       check: (scope, params) => {
         const input = readFeedSave(scope, params);
-        return () => pageInteractions.saveTikTokFromFeed(input);
+        return (account) =>
+          pageInteractions.saveTikTokFromFeed({ ...input, ...account });
       },
       finish: answerFeedReceipt,
     }),
@@ -369,17 +372,24 @@ export function createPageHelperScopedModules(deps: {
           if (!isYoutubeShortsSaveType(value)) reject("this saveType");
           return value;
         });
-        return () =>
-          pageInteractions.saveYoutubeShortFromFeed({ url, saveType });
+        return (account) =>
+          pageInteractions.saveYoutubeShortFromFeed({
+            url,
+            saveType,
+            ...account,
+          });
       },
       finish: answerFeedReceipt,
     }),
     saveFacebookReelFromFeed: pageWrite({
       check: (scope, params) => {
         const input = readFeedSave(scope, params);
-        return async () => ({
+        return async (account) => ({
           url: input.url,
-          entity: await pageInteractions.saveFacebookReelFromFeed(input),
+          entity: await pageInteractions.saveFacebookReelFromFeed({
+            ...input,
+            ...account,
+          }),
         });
       },
       finish: (scope, { url, entity }) =>
@@ -430,9 +440,10 @@ export function createPageHelperScopedModules(deps: {
             reject("the page changed");
           }
           reserveCreationId(scope, id, "image");
-          return async () => ({
+          return async (account) => ({
             id,
             result: await bgModules.imageSupport.uploadImage({
+              ...account,
               id,
               bytes,
               mimeType,

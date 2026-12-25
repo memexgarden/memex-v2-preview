@@ -73,7 +73,9 @@ describe("SidebarLogic action ribbon reorder", () => {
     );
     expect(
       sidebar.bgModules.settings.updateActionRibbonOrder,
-    ).toHaveBeenCalledWith(movedOrder);
+    ).toHaveBeenCalledWith(movedOrder, {
+      expectedUserId: sidebar.globalLogic.state.user?.id,
+    });
     expect(sidebar.logic.state.isActionRibbonDragging).toBe(false);
     expect(first.style.transform).toBe("");
   });

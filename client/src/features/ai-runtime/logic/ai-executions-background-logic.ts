@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type {
@@ -107,10 +110,27 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
     return this.runtimeService.refreshConnectionModels(connectionId);
   }
 
-  async createApiKeyConnection(input: CreateAiRuntimeApiKeyConnectionInput) {
-    const connection = await this.runtimeService.createApiKeyConnection(input);
-    this.events.emitDetached({ type: "connectionChanged", connection });
-    return connection;
+  /** An accepted key is stored also when its caller goes away. */
+  createApiKeyConnection(
+    input: CreateAiRuntimeApiKeyConnectionInput,
+    { expectedUserId }: { expectedUserId?: string } = {},
+  ) {
+    const { auth } = this.deps.services;
+    return runBoundaryEffect(
+      Effect.gen({ self: this }, function* () {
+        const accessToken =
+          expectedUserId === undefined
+            ? undefined
+            : yield* readAccountAccessToken(auth, expectedUserId);
+        const connection = yield* Effect.tryPromise({
+          try: () =>
+            this.runtimeService.createApiKeyConnection(input, { accessToken }),
+          catch: (error) => error,
+        });
+        this.events.emitDetached({ type: "connectionChanged", connection });
+        return connection;
+      }),
+    );
   }
 
   async startSubscription(input: StartAiRuntimeSubscriptionInput) {
