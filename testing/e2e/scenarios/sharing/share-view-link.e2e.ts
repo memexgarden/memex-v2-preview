@@ -12,7 +12,12 @@ import {
 } from "../../fixtures.ts";
 import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
+import { FilterSidebarPageObject } from "../../page-objects/filter-sidebar-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
+import {
+  PHONE_VIEWPORT,
+  PhoneDashboardPageObject,
+} from "../../page-objects/phone-dashboard-page-object.ts";
 import { ViewShareDialogPageObject } from "../../page-objects/view-share-dialog-page-object.ts";
 
 const VIEW_TITLE = "Bread reading";
@@ -215,6 +220,36 @@ describe("share a view by link", () => {
       await expect(sharing.linkAddresses).toHaveCount(1);
     } finally {
       await browser.unroute(SHARING_WRITES);
+      await deleteView(owner, view.id);
+    }
+  });
+
+  test("fits the share dialog on a phone, with the access switch in reach", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+  }) => {
+    const owner = await accounts.create({ name: "Ada Baker" });
+    await enablePrivateBetaFeature(owner, "sharingViews");
+    const view = await createView(owner, VIEW_TITLE, { type: "library" });
+    try {
+      await signIn(app, browser, owner);
+      const phone = new PhoneDashboardPageObject(app, browser, screen);
+      const sidebar = new FilterSidebarPageObject(app, screen);
+      const sharing = new ViewShareDialogPageObject(app, screen);
+      await phone.goto();
+      await sidebar.openFilters();
+      await sidebar.chooseViewAction(VIEW_TITLE, "Share");
+      await sharing.createLinkButton.click();
+      await expect(sharing.linkAddresses).toHaveCount(1);
+
+      await expect
+        .poll(() => sharing.dialogEdges())
+        .toEqual({ left: 0, right: PHONE_VIEWPORT.width });
+      await sharing.keylessSwitch.click();
+      await expect(sharing.keylessSwitch).toBeChecked();
+    } finally {
       await deleteView(owner, view.id);
     }
   });

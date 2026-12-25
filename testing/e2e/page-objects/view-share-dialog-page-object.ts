@@ -96,6 +96,14 @@ export class ViewShareDialogPageObject {
     });
   }
 
+  /** The left and right edge of the dialog on the page. */
+  async dialogEdges(): Promise<{ left: number; right: number } | null> {
+    const box = await this.#screen
+      .getByRole("dialog", { name: "Details", exact: true })
+      .boundingBox();
+    return box && { left: box.x, right: box.x + box.width };
+  }
+
   get permissionSelect(): Locator {
     return this.#screen.getByRole("combobox", {
       name: "Sharing permission",
