@@ -1,5 +1,25 @@
+export const HOSTED_RAILWAY_SERVICE_BY_TARGET = Object.freeze({
+  "backend-functions-always-on": "functions-always-on",
+  "backend-functions-serverless": "functions-serverless",
+  "backend-background-workers": "background-workers",
+  "backend-provider-runtime": "provider-runtime",
+  "backend-user-data-migration-worker": "user-data-migration-worker",
+  "backend-auth": "memex-auth",
+  "backend-rest": "memex-rest",
+  "backend-rest-gateway": "memex-rest-gateway",
+  "backend-storage-gateway": "memex-storage-gateway",
+  "backend-realtime": "memex-realtime",
+});
+
+export const HOSTED_TARGET_IDS = [
+  "web",
+  "edge",
+  "backend-migrations",
+  ...Object.keys(HOSTED_RAILWAY_SERVICE_BY_TARGET),
+];
+
 export const RELEASE_TARGET_IDS = [
-  "backend",
+  ...HOSTED_TARGET_IDS,
   "mobile-ota-ios",
   "mobile-ota-android",
   "mobile-native-ios",
@@ -15,7 +35,7 @@ export const RELEASE_TARGET_IDS = [
 const RELEASE_TARGET_SET = new Set(RELEASE_TARGET_IDS);
 
 export const WORKFLOW_TARGETS = {
-  backend: ["backend"],
+  backend: [...HOSTED_TARGET_IDS],
   mobileOta: ["mobile-ota-ios", "mobile-ota-android"],
   mobileNative: ["mobile-native-ios", "mobile-native-android"],
   extension: ["extension"],

@@ -25,16 +25,22 @@ const defaultRepoRoot = path.resolve(
 );
 
 // Files that never reach a build. A change to them must not start a release.
-const NON_RUNTIME_EXCLUDES = [
-  ":(exclude,glob)**/*.test.*",
-  ":(exclude,glob)**/*.spec.*",
-  ":(exclude,glob)**/*.e2e.ts",
-  ":(exclude,glob)**/vitest.config.*",
-  ":(exclude,glob)**/*.log",
-  ":(exclude,glob)**/__tests__/**",
-  ":(exclude,glob)**/AGENTS.md",
-  ":(exclude,glob)**/CLAUDE.md",
+// Filtered in JS rather than via git `:(exclude,glob)` pathspecs because
+// `git ls-files` mishandles glob excludes when combined with single-directory
+// pathspecs (e.g. `server/database/migrations` or `server/functions/<slug>`).
+const NON_RUNTIME_PATTERNS = [
+  /\.test\.[^/]+$/,
+  /\.spec\.[^/]+$/,
+  /\.e2e\.ts$/,
+  /(^|\/)vitest\.config\.[^/]+$/,
+  /\.log$/,
+  /(^|\/)__tests__\//,
+  /(^|\/)(AGENTS|CLAUDE)\.md$/,
 ];
+
+function isNonRuntimeFile(relPath) {
+  return NON_RUNTIME_PATTERNS.some((pattern) => pattern.test(relPath));
+}
 
 export const COMPONENT_SPECS = {
   web: {
@@ -254,12 +260,22 @@ export async function hashSpec(
   spec,
   { ref = null, indexFile } = {},
 ) {
-  const pathspecs = ["--", ...spec.paths, ...NON_RUNTIME_EXCLUDES];
+  const pathspecs = ["--", ...spec.paths];
   const hash = createHash("sha256");
   hash.update(
     `schema=${STAGING_ARTIFACT_SCHEMA_VERSION}\0proto=${STAGING_PROTOCOL_VERSION}\0spec=${name}\0`,
   );
-  hash.update(git(repoRoot, ["ls-files", "-s", "-z", ...pathspecs], indexFile));
+  const tracked = git(repoRoot, ["ls-files", "-s", "-z", ...pathspecs], indexFile)
+    .split("\0")
+    .filter((entry) => {
+      if (!entry) return false;
+      const tabIndex = entry.indexOf("\t");
+      const relPath = tabIndex >= 0 ? entry.slice(tabIndex + 1) : entry;
+      return !isNonRuntimeFile(relPath);
+    });
+  if (tracked.length > 0) {
+    hash.update(`${tracked.join("\0")}\0`);
+  }
   if (!ref) {
     const changed = git(repoRoot, [
       "ls-files",
@@ -270,7 +286,7 @@ export async function hashSpec(
       ...pathspecs,
     ])
       .split("\0")
-      .filter(Boolean);
+      .filter((file) => Boolean(file) && !isNonRuntimeFile(file));
     for (const file of [...new Set(changed)].sort()) {
       hash.update(`\0dirty ${file}\0`);
       const full = path.join(repoRoot, file);
