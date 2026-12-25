@@ -191,16 +191,6 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         ranking,
         candidateLimit,
       });
-      const candidateStartedAt = Date.now();
-      const candidates = yield* collectQdrantCandidates({
-        qdrant,
-        queries,
-        embedding,
-        anchors,
-        matchPlan,
-        getSearchChunkTexts: (ids) =>
-          this.deps.storage.search.getSearchChunkTexts(ids),
-      });
       const matchMode =
         typeof payload.p_query_text_match_mode === "string"
           ? payload.p_query_text_match_mode
@@ -208,22 +198,34 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
       const requireStrictTextMatch =
         Boolean(text) && matchMode.toUpperCase() !== "OR";
       const activeNamedEntities = hasActiveNamedEntities(ranking);
-      const strictNamedEntityChunkRequirements =
+      const needsStrictNamedEntityRequirements =
         requireStrictTextMatch &&
-        embedding &&
+        Boolean(embedding) &&
         activeNamedEntities &&
-        scope.namedEntityContentIds.length > 0
-          ? yield* fromPromise((signal) =>
-              resolveNamedEntityChunkRequirements({
-                qdrant,
-                text,
-                matchMode,
-                payload,
-                ranking,
-                namedEntityCandidateChunkIds: candidates.namedEntityDenseIds,
-                signal,
-              }),
-            )
+        scope.namedEntityContentIds.length > 0;
+      const candidateStartedAt = Date.now();
+      const candidates = yield* collectQdrantCandidates({
+        qdrant,
+        queries,
+        embedding,
+        anchors,
+        strictNamedEntityContentIds: needsStrictNamedEntityRequirements
+          ? scope.namedEntityContentIds
+          : undefined,
+        matchPlan,
+        getSearchChunkTexts: (ids) =>
+          this.deps.storage.search.getSearchChunkTexts(ids),
+      });
+      const strictNamedEntityChunkRequirements =
+        needsStrictNamedEntityRequirements
+          ? yield* resolveNamedEntityChunkRequirements({
+              qdrant,
+              text,
+              matchMode,
+              payload,
+              ranking,
+              namedEntityCandidateChunkIds: candidates.namedEntityDenseIds,
+            })
           : undefined;
       candidateMs += Date.now() - candidateStartedAt;
       // When direct Qdrant user-scoping runs with a pure excluded-content-type

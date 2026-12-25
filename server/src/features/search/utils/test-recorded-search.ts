@@ -166,9 +166,11 @@ export async function createRecordedSearch(
 
   return {
     control,
+    depsOf,
     edgeRuntime: services.edgeRuntime,
     held,
     library,
+    userId: user.id,
     saveCopy: () => saveItem(recordedItems[0]),
     release: released.resolve,
     reported,

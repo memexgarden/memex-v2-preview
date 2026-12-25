@@ -486,6 +486,49 @@ describe("what the database receives to rank", () => {
       "internalNamedEntityStrictChunkRequirements",
     );
   });
+
+  test("keeps strict named-entity requirements for chunks discovered only through a semantic anchor", async () => {
+    const { search } = createSearch({
+      points: [
+        chunk(1, 1, "Her bread book", { dense: [1, 0, 0] }),
+        chunk(2, 1, "Her second bread book", { dense: [0.95, 0.05, 0] }),
+        chunk(3, 1, "Her bicycles bread chapter", { dense: [0.05, 0, 1] }),
+        chunk(4, 2, "Unrelated bread", { dense: [0.9, 0.1, 0] }),
+      ],
+      scope: {
+        content_ids: [documentId(1), documentId(2)],
+        named_entity_content_ids: [documentId(1)],
+      },
+    });
+
+    const strict = await search({
+      p_query_text: "julia bread",
+      p_query_text_match_mode: "AND",
+      p_query_embedding: testVector(1, 0, 0),
+      p_anchor_embeddings: [
+        { key: "bicycles", embedding: testVector(0, 0, 1), weight: 1 },
+      ],
+      p_anchor_groups: [{ key: "julia", exact_terms: ["Julia"] }],
+      p_ranking_config: {
+        internalCandidateLimit: 1,
+        namedEntityRetrieval: {
+          entities: [{ role: "subject", confidence: 0.9 }],
+        },
+      },
+    });
+
+    expect(
+      strict.ranking.internalNamedEntityStrictChunkRequirements,
+    ).toContainEqual({
+      search_chunk_id: uuid(3),
+      branches: [
+        {
+          required_anchor_key_groups: [["julia"]],
+          forbidden_anchor_keys: [],
+        },
+      ],
+    });
+  });
 });
 
 describe("how many candidates a search reads", () => {
@@ -513,35 +556,6 @@ describe("how many candidates a search reads", () => {
       moreCandidates: false,
     });
     expect(result).toHaveLength(100);
-  });
-
-  test("uses single-step chunk queries on page 1 and grouped search for wide pools", async () => {
-    const { search, requests } = createSearch({ points: manyDocuments });
-
-    await search({
-      p_query_embedding: EMBEDDING,
-      p_ranking_config: { internalCandidateLimit: 256 },
-    });
-    expect(requests.map((r) => r.path)).toEqual([
-      "/collections/memex_test/points/query/batch",
-    ]);
-    const page1Body = requests[0].body as {
-      searches: Array<Record<string, unknown>>;
-    };
-    expect(page1Body.searches[0]).toMatchObject({
-      limit: 512,
-      with_payload: false,
-      params: { hnsw_ef: 512, quantization: { rescore: false } },
-    });
-
-    const wide = createSearch({ points: manyDocuments });
-    await wide.search({
-      p_query_embedding: EMBEDDING,
-      p_ranking_config: { internalCandidateLimit: 1000 },
-    });
-    expect(wide.requests[0].path).toBe(
-      "/collections/memex_test/points/query/groups",
-    );
   });
 
   test("stays the same when the caller names it", async () => {

@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import { normalizeStringArray, record } from "./search-retrieval-helpers";
 import {
@@ -38,16 +39,9 @@ export function resolveNamedEntityChunkRequirements(params: {
   payload: Record<string, unknown>;
   ranking: Record<string, unknown>;
   namedEntityCandidateChunkIds: string[];
-  signal?: AbortSignal;
-}): Promise<StrictNamedEntityChunkRequirement[]> {
-  const {
-    qdrant,
-    matchMode,
-    payload,
-    ranking,
-    namedEntityCandidateChunkIds,
-    signal,
-  } = params;
+}): Effect.Effect<StrictNamedEntityChunkRequirement[], unknown> {
+  const { qdrant, matchMode, payload, ranking, namedEntityCandidateChunkIds } =
+    params;
   const rawAnchorGroups =
     Array.isArray(payload.p_anchor_groups) && payload.p_anchor_groups.length > 0
       ? payload.p_anchor_groups
@@ -73,6 +67,5 @@ export function resolveNamedEntityChunkRequirements(params: {
     matchMode,
     candidateChunkIds: namedEntityCandidateChunkIds,
     anchorGroups: strictAnchorGroups,
-    signal,
   });
 }

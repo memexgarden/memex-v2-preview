@@ -59,31 +59,35 @@ describe("queryDenseGroupsEffect", () => {
         seenGroupQueries.push(...queries);
         return [docIds.map((id) => ({ id, hits: [makeHit(id)] }))];
       },
-      queryChunkScoresBatch: async (
-        queries: QdrantSearchQuery[],
-      ): Promise<QdrantChunkScore[][]> => {
-        seenBatchQueries.push(...queries);
-        const currentBatch = batchCount;
-        batchCount += 1;
-        active += 1;
-        maxActive = Math.max(maxActive, active);
-        try {
-          // Earlier batches sleep longer so responses finish out of order.
-          await new Promise((resolve) =>
-            setTimeout(resolve, Math.max(1, (6 - currentBatch) * 4)),
-          );
-          return queries.map((query) => {
-            const condition = query.filter.must?.[0];
-            const docId =
-              condition && "match" in condition && "value" in condition.match
-                ? String(condition.match.value)
-                : "unknown";
-            return [makeChunkScore(docId)];
-          });
-        } finally {
-          active -= 1;
-        }
-      },
+      queryChunkScoresBatch: (queries: QdrantSearchQuery[]) =>
+        Effect.tryPromise({
+          try: async () => {
+            seenBatchQueries.push(...queries);
+            const currentBatch = batchCount;
+            batchCount += 1;
+            active += 1;
+            maxActive = Math.max(maxActive, active);
+            try {
+              // Earlier batches sleep longer so responses finish out of order.
+              await new Promise((resolve) =>
+                setTimeout(resolve, Math.max(1, (6 - currentBatch) * 4)),
+              );
+              return queries.map((query) => {
+                const condition = query.filter.must?.[0];
+                const docId =
+                  condition &&
+                  "match" in condition &&
+                  "value" in condition.match
+                    ? String(condition.match.value)
+                    : "unknown";
+                return [makeChunkScore(docId)];
+              });
+            } finally {
+              active -= 1;
+            }
+          },
+          catch: (error) => error,
+        }),
     };
 
     const [groups] = await Effect.runPromise(
@@ -115,28 +119,29 @@ describe("queryDenseGroupsEffect", () => {
       queryGroupsBatch: async (): Promise<QdrantSearchGroup[][]> => [
         docIds.map((id) => ({ id, hits: [makeHit(id)] })),
       ],
-      queryChunkScoresBatch: async (
-        _queries: QdrantSearchQuery[],
-        options?: { signal?: AbortSignal },
-      ): Promise<QdrantChunkScore[][]> => {
-        const current = batchIndex;
-        batchIndex += 1;
-        startedBatches.push(current);
-        if (current === 1) {
-          await new Promise((resolve) => setTimeout(resolve, 10));
-          throw failure;
-        }
-        return new Promise<QdrantChunkScore[][]>((_resolve, reject) => {
-          options?.signal?.addEventListener(
-            "abort",
-            () => {
-              abortedBatches.push(current);
-              reject(options.signal?.reason);
-            },
-            { once: true },
-          );
-        });
-      },
+      queryChunkScoresBatch: (_queries: QdrantSearchQuery[]) =>
+        Effect.tryPromise({
+          try: async (signal) => {
+            const current = batchIndex;
+            batchIndex += 1;
+            startedBatches.push(current);
+            if (current === 1) {
+              await new Promise((resolve) => setTimeout(resolve, 10));
+              throw failure;
+            }
+            return new Promise<QdrantChunkScore[][]>((_resolve, reject) => {
+              signal.addEventListener(
+                "abort",
+                () => {
+                  abortedBatches.push(current);
+                  reject(signal.reason);
+                },
+                { once: true },
+              );
+            });
+          },
+          catch: (error) => error,
+        }),
     };
 
     await expect(

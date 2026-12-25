@@ -349,9 +349,11 @@ describe("Qdrant queries", () => {
       { points: [{ id: uuid(1), score: 0.8 }] },
     ]);
     await expect(
-      storage.queryChunkScoresBatch([
-        { ...dense, hnswEf: 256, quantizationRescore: false },
-      ]),
+      Effect.runPromise(
+        storage.queryChunkScoresBatch([
+          { ...dense, hnswEf: 256, quantizationRescore: false },
+        ]),
+      ),
     ).resolves.toEqual([[{ id: uuid(1), score: 0.8 }]]);
     expect(requests).toEqual([
       {

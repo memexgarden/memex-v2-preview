@@ -91,11 +91,7 @@ export function queryDenseGroupsEffect(
     const chunkHits = (yield* mapReadsWithConcurrencyEffect({
       items: batches,
       concurrency: DENSE_CHUNK_BATCH_CONCURRENCY,
-      mapper: (batch) =>
-        Effect.tryPromise({
-          try: (signal) => qdrant.queryChunkScoresBatch(batch, { signal }),
-          catch: (error) => error,
-        }),
+      mapper: (batch) => qdrant.queryChunkScoresBatch(batch),
     })).flat();
     let next = 0;
     // A document deleted between the two steps has no chunks left.

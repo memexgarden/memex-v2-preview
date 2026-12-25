@@ -65,7 +65,7 @@ export function readSemanticAnchors(value: unknown): QdrantSemanticAnchor[] {
   });
 }
 
-/** The page of a search and the number of documents that its first round reads. */
+/** The page of a search and the target candidate pool size for its first round. */
 export function readCandidateLimits(params: {
   payload: Record<string, unknown>;
   ranking: Record<string, unknown>;
@@ -79,8 +79,11 @@ export function readCandidateLimits(params: {
   const offset = Math.max(0, Number(payload.p_offset ?? 0));
   if (!Number.isSafeInteger(limit) || !Number.isSafeInteger(offset))
     throw new Error("Invalid search pagination");
-  // A caller that ranks a whole result list names its candidate pool
-  // in unique content_id groups. That pool is never widened.
+  // A caller that ranks a whole result list names its candidate pool size.
+  // Pools up to MAX_SINGLE_STEP_DENSE_CANDIDATE_LIMIT convert that size into
+  // a chunk budget (SINGLE_STEP_DENSE_CHUNKS_PER_DOC chunks per target doc)
+  // for single-step dense search; wider pools query unique content_id groups.
+  // Fixed pools are never widened by the refill loop.
   const requestedCandidateLimit = Number(ranking.internalCandidateLimit);
   const fixedCandidateLimit =
     Number.isSafeInteger(requestedCandidateLimit) && requestedCandidateLimit > 0

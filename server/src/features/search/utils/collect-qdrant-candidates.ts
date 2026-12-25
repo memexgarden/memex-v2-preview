@@ -15,7 +15,9 @@ import {
   type QdrantDenseSearchGroup,
 } from "./qdrant-dense-groups";
 import { clampCosine } from "./search-retrieval-helpers";
-import type { QdrantChunkScore } from "../types";
+import type { QdrantChunkScore, QdrantSearchQuery } from "../types";
+
+const MAX_NAMED_ENTITY_MEMBERSHIP_IDS = 1_000;
 
 interface QdrantSemanticAnchorScore {
   search_chunk_id: string;
@@ -36,7 +38,7 @@ export interface QdrantCandidates {
   groupResults: QdrantDenseSearchGroup[][];
   /** The chunks with a score for the full query. */
   dense: QdrantChunkScore[];
-  /** Chunk IDs discovered by the named-entity-scoped dense query. */
+  /** Chunk IDs in `dense` that belong to a named-entity document. */
   namedEntityDenseIds: string[];
   anchorScores: QdrantSemanticAnchorScore[];
   anchorIds: string[];
@@ -51,12 +53,14 @@ export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
   queries: QdrantCandidateQueries;
   embedding?: number[];
   anchors: QdrantSemanticAnchor[];
+  strictNamedEntityContentIds?: string[];
   matchPlan?: SearchMatchPlan;
   getSearchChunkTexts: Parameters<
     typeof collectMatchEvidence
   >[0]["getSearchChunkTexts"];
 }): Effect.fn.Return<QdrantCandidates, unknown> {
-  const { qdrant, embedding, anchors, matchPlan } = params;
+  const { qdrant, embedding, anchors, strictNamedEntityContentIds, matchPlan } =
+    params;
   const {
     lexicalQuery,
     denseChunkQueries,
@@ -83,9 +87,8 @@ export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
   });
   const readDenseHits = Effect.gen(function* () {
     if (denseChunkQueries.length > 0) {
-      const denseChunkResults = yield* readEffect((signal) =>
-        qdrant.queryChunkScoresBatch(denseChunkQueries, { signal }),
-      );
+      const denseChunkResults =
+        yield* qdrant.queryChunkScoresBatch(denseChunkQueries);
       return {
         denseChunkResults,
         groupResults: [] as QdrantDenseSearchGroup[][],
@@ -116,16 +119,20 @@ export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
       }
     }
   }
-  const namedEntityDenseIds =
+  const namedEntityDenseSet = new Set<string>(
     namedEntityDenseIndex != null
-      ? [
-          ...new Set(
-            (denseResultChunks[namedEntityDenseIndex] ?? []).map(
-              (hit) => hit.id,
-            ),
-          ),
-        ]
-      : [];
+      ? (denseResultChunks[namedEntityDenseIndex] ?? []).map((hit) => hit.id)
+      : [],
+  );
+  if (strictNamedEntityContentIds?.length && groupResults.length > 0) {
+    const namedEntityContentIdSet = new Set(strictNamedEntityContentIds);
+    for (const groups of groupResults.slice(0, anchorStart)) {
+      for (const group of groups) {
+        if (!namedEntityContentIdSet.has(group.id)) continue;
+        for (const hit of group.hits) namedEntityDenseSet.add(hit.id);
+      }
+    }
+  }
 
   const semanticAnchorScores = new Map<string, QdrantSemanticAnchorScore>();
   for (const [index, anchorHits] of denseResultChunks
@@ -153,24 +160,61 @@ export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
     ...new Set(anchorScores.map((score) => score.search_chunk_id)),
   ];
   const anchorOnlyIds = anchorIds.filter((id) => !denseById.has(id));
+  const followUpQueries: QdrantSearchQuery[] = [];
+  let hasAnchorRescore = false;
   if (embedding && anchorOnlyIds.length) {
-    const [rescored] = yield* readEffect((signal) =>
-      qdrant.queryChunkScoresBatch(
-        [
-          {
-            kind: "dense",
-            vector: embedding,
-            // The anchor queries were scoped, so their
-            // chunk ids are in scope.
-            filter: { must: [{ has_id: anchorOnlyIds }] },
-            limit: anchorOnlyIds.length,
-            quantizationRescore: false,
-          },
-        ],
-        { signal },
-      ),
+    hasAnchorRescore = true;
+    followUpQueries.push({
+      kind: "dense",
+      vector: embedding,
+      // The anchor queries were scoped, so their
+      // chunk ids are in scope.
+      filter: { must: [{ has_id: anchorOnlyIds }] },
+      limit: anchorOnlyIds.length,
+      quantizationRescore: false,
+    });
+  }
+  if (embedding && strictNamedEntityContentIds?.length) {
+    // Check chunks from unscoped dense and anchor queries against the
+    // named-entity content_id filter without reading point payloads.
+    const uncheckedIds = [...denseById.keys(), ...anchorOnlyIds].filter(
+      (id) => !namedEntityDenseSet.has(id),
     );
-    for (const hit of rescored) denseById.set(hit.id, hit);
+    for (
+      let i = 0;
+      i < uncheckedIds.length;
+      i += MAX_NAMED_ENTITY_MEMBERSHIP_IDS
+    ) {
+      const batchIds = uncheckedIds.slice(
+        i,
+        i + MAX_NAMED_ENTITY_MEMBERSHIP_IDS,
+      );
+      followUpQueries.push({
+        kind: "dense",
+        vector: embedding,
+        filter: {
+          must: [
+            { has_id: batchIds },
+            {
+              key: "content_id",
+              match: { any: strictNamedEntityContentIds },
+            },
+          ],
+        },
+        limit: batchIds.length,
+        quantizationRescore: false,
+      });
+    }
+  }
+  if (followUpQueries.length > 0) {
+    const followUpResults =
+      yield* qdrant.queryChunkScoresBatch(followUpQueries);
+    if (hasAnchorRescore) {
+      for (const hit of followUpResults[0] ?? []) denseById.set(hit.id, hit);
+    }
+    for (const hits of followUpResults.slice(hasAnchorRescore ? 1 : 0)) {
+      for (const hit of hits) namedEntityDenseSet.add(hit.id);
+    }
   }
   const dense = [...denseById.values()];
   return {
@@ -179,7 +223,7 @@ export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
     denseChunkResults,
     groupResults,
     dense,
-    namedEntityDenseIds,
+    namedEntityDenseIds: [...namedEntityDenseSet],
     anchorScores,
     anchorIds,
   };

@@ -435,23 +435,30 @@ export class QdrantSearchStorage {
     return result.points.map(parseChunkScore);
   }
 
-  async queryChunkScoresBatch(
+  queryChunkScoresBatch(
     queries: QdrantSearchQuery[],
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantChunkScore[][]> {
-    if (!queries.length) return [];
-    const searches = queries.map((query) => ({
-      ...buildSearchQueryRequest(query),
-      with_payload: false,
-    }));
-    const results = await this.request(
-      "POST",
-      `${this.collectionPath}/points/query/batch`,
-      { searches },
-      false,
-      options,
+  ): Effect.Effect<QdrantChunkScore[][], unknown> {
+    if (!queries.length) return Effect.succeed([]);
+    return attemptSync(() =>
+      queries.map((query) => ({
+        ...buildSearchQueryRequest(query),
+        with_payload: false,
+      })),
+    ).pipe(
+      Effect.flatMap((searches) =>
+        requestQdrantEffect(
+          this.connection,
+          "POST",
+          `${this.collectionPath}/points/query/batch`,
+          { searches },
+        ),
+      ),
+      Effect.flatMap((results) =>
+        attemptSync(() =>
+          parseQueryBatchPoints(results, queries.length, parseChunkScore),
+        ),
+      ),
     );
-    return parseQueryBatchPoints(results, queries.length, parseChunkScore);
   }
 
   async queryGroups(
