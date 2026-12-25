@@ -304,31 +304,40 @@ export class GlobalUIAnnotationSaveQueueController {
           const result = yield* Effect.result(
             Effect.gen({ self: this }, function* () {
               if (!(yield* this.hasDraftOf(entry))) return false;
-              const saveResult = yield* Effect.tryPromise({
-                // oxlint-disable-next-line architecture/logic-signal -- Rule W: the submitted retry survives view cleanup.
-                try: () =>
-                  this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
-                    {
-                      expectedUserId: ownerId,
-                      retrySavedAt: entry.savedAt,
-                      annotationId: id,
-                      annotationMetadata: {
-                        content: entry.noteEntity.content,
-                        ...(entry.noteEntity.private === true
-                          ? { private: true }
-                          : {}),
+              const save = yield* Effect.result(
+                Effect.tryPromise({
+                  // oxlint-disable-next-line architecture/logic-signal -- Rule W: the submitted retry survives view cleanup.
+                  try: () =>
+                    this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
+                      {
+                        expectedUserId: ownerId,
+                        retrySavedAt: entry.savedAt,
+                        annotationId: id,
+                        annotationMetadata: {
+                          content: entry.noteEntity.content,
+                          ...(entry.noteEntity.private === true
+                            ? { private: true }
+                            : {}),
+                        },
+                        unsavedReferences: entry.unsavedReferences,
+                        relatedContentIds: entry.relatedContentIds,
+                        publicToken: entry.publicToken,
+                        sharedResourceId: entry.sharedResourceId,
+                        tag_ids: entry.tag_ids,
+                        isUpdate: entry.isUpdate,
+                        waitForPersistence: true,
                       },
-                      unsavedReferences: entry.unsavedReferences,
-                      relatedContentIds: entry.relatedContentIds,
-                      publicToken: entry.publicToken,
-                      sharedResourceId: entry.sharedResourceId,
-                      tag_ids: entry.tag_ids,
-                      isUpdate: entry.isUpdate,
-                      waitForPersistence: true,
-                    },
-                  ),
-                catch: (error) => error,
-              });
+                    ),
+                  catch: (error) => error,
+                }),
+              );
+              if (Result.isFailure(save)) {
+                // An automatic replay can save the note while this retry waits.
+                const draft = yield* Effect.result(this.hasDraftOf(entry));
+                if (Result.isSuccess(draft) && !draft.success) return false;
+                return yield* Effect.fail(save.failure);
+              }
+              const saveResult = save.success;
               if (saveResult && "processingRequestId" in saveResult)
                 return yield* Effect.fail(
                   new Error("The note save has not finished processing."),
@@ -349,9 +358,6 @@ export class GlobalUIAnnotationSaveQueueController {
             }).pipe(failOnThrow, Effect.ensuring(this.finishSave(key))),
           );
           if (Result.isFailure(result)) {
-            // An automatic replay can save the note while this retry waits.
-            const draft = yield* Effect.result(this.hasDraftOf(entry));
-            if (Result.isSuccess(draft) && !draft.success) continue;
             failed.push(id);
             this.reportRetryFailure(result.failure);
           } else if (result.success) succeeded.push(id);
