@@ -72,8 +72,8 @@ export class GlobalUIViewerController {
           });
           this.deps.events.emitDetached({
             type: "showError",
-            errorCategory: "yellow",
-            message: "Could not scroll to this highlight.",
+            errorCategory: "red",
+            message: "Could not scroll to this highlight. Please try again.",
           } as ExtUIEvent);
         });
     });
@@ -82,6 +82,8 @@ export class GlobalUIViewerController {
       if (this.readerDocument === document) this.readerDocument = null;
     };
   };
+
+  hasReaderDocument = (): boolean => this.readerDocument !== null;
 
   getReaderDocumentPagePart = (
     pageId: string,

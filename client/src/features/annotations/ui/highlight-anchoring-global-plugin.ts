@@ -472,7 +472,8 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
   async anchorAndScrollToSelector(contentId: string): Promise<void> {
     const { deps, signal } = this;
     if (signal.aborted) return;
-    const isViewer = () => deps.browser.hasViewerIntegration();
+    const isReaderJump = () =>
+      deps.browser.hasViewerIntegration() || deps.hasReaderDocument();
     await Effect.runPromiseExit(
       jumpToHighlight({
         deps,
@@ -482,8 +483,8 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
         isPlacingHighlights: () => this.stopUnanchoredHighlightRetries !== null,
         isHiddenByFilter: (selector) =>
           this.getVisibleSelectorsForCurrentMode([selector]).length === 0,
-        isScrolledElsewhere: () =>
-          isViewer() || this.shouldSkipMemexPageAnchoring(),
+        isReaderJump,
+        isMemexPage: () => this.shouldSkipMemexPageAnchoring(),
         render: (selector) =>
           this.renderHighlightsEffect([selector], {
             allowTextChunkSelectors: true,
@@ -492,7 +493,7 @@ export class HighlightAnchoringGlobalPlugin extends LogicPlugin<
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.sync(() => {
-            if (isViewer()) this.reportRenderFailure(Cause.squash(cause));
+            if (isReaderJump()) this.reportRenderFailure(Cause.squash(cause));
             else if (!signal.aborted) reportJumpFailure(deps, cause);
           }),
         ),

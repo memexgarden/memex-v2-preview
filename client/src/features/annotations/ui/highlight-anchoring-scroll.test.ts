@@ -52,7 +52,7 @@ describe("a scroll to a highlight that is not drawn", () => {
     incoming.emitDetached({ type: "scrollToHighlight", contentId: "note" });
 
     await vi.waitFor(() =>
-      expect(events).toEqual([jumpError("anchoring failed")]),
+      expect(events).toEqual([jumpError("Please try again.")]),
     );
     expect(reports).toEqual([
       expect.objectContaining({ type: "captureError", error }),
@@ -149,12 +149,12 @@ describe("a scroll to a highlight while the page still loads", () => {
     expect(events).toEqual([]);
   });
 
-  it("tells that the text did not come", async () => {
+  it("tells within some seconds that the text did not come", async () => {
     const { events, logic } = await setup();
     await logic.rerenderHighlightsForCurrentState();
 
     const jump = logic.anchorAndScrollToSelector("late");
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(5_500);
     await jump;
 
     expect(events).toEqual([NOT_ON_PAGE]);

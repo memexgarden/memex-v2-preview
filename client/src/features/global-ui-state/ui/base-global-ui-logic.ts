@@ -289,6 +289,7 @@ export abstract class BaseGlobalUILogic<
       isActionAllowed: (...args) => this.isActionAllowed(...args),
       checkExtensionValidity: this.checkExtensionValidity,
       deleteAnnotation: this.deleteAnnotation,
+      hasReaderDocument: this.parts.viewer.hasReaderDocument,
       getExternalCurrentPage: this.getExternalCurrentPage,
       applyTrackedOnboardingPath:
         this.parts.hostUpdates.applyTrackedOnboardingPath,

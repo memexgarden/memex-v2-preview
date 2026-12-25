@@ -52,7 +52,7 @@ const OPEN_PAGE_ERROR_CONTEXT = "annotations:open-page-and-scroll-to-selector";
 const OPEN_PAGE_ERROR_MESSAGE = "Could not open the page of the highlight.";
 
 /** A reason that the user can read. The error message shows it. */
-class HighlightPageError extends Error {}
+export class HighlightPageError extends Error {}
 
 /**
  * Opens the page of a selector that is not on the current page, and scrolls to

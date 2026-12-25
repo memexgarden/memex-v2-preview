@@ -137,7 +137,7 @@ function scrollEmbedPdfToTextChunk(params: {
     if (!regions) {
       context.events.emitDetached({
         type: "showError",
-        errorCategory: "yellow",
+        errorCategory: "red",
         message: "Could not find this passage in the PDF",
       });
       return;

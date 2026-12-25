@@ -98,4 +98,6 @@ export interface HighlightAnchoringGlobalLogicPluginDependencies {
   };
   updateContentEntity(entity: ContentEntity): void;
   isExtensionContextInvalid(): boolean;
+  /** An open reader document gets each jump too, and answers it. */
+  hasReaderDocument(): boolean;
 }

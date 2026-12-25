@@ -3,9 +3,11 @@ import type { SelectorEntity } from "@app/common/features/page-interactions/type
 import type { HighlightElement } from "../utils/highlighter";
 import { isSelectorOnCurrentPage } from "../utils/selector-context";
 import type { HighlightAnchoringGlobalLogicPluginDependencies } from "./highlight-anchoring-types";
-import { openSelectorPage } from "./open-selector-page";
+import { HighlightPageError, openSelectorPage } from "./open-selector-page";
 
 const PLACED_CHECK_INTERVAL_MS = 200;
+// The page can need longer, but the user must not wait longer for an answer.
+const PLACED_WAIT_MS = 5_000;
 const JUMP_SELECTOR_TYPES = new Set<SelectorEntity["selector_type"]>([
   "text_selector",
   "text_chunk",
@@ -21,8 +23,10 @@ interface HighlightJump {
   /** True while the page still gets the highlights that it did not show yet. */
   isPlacingHighlights: () => boolean;
   isHiddenByFilter: (selector: SelectorEntity) => boolean;
-  /** True when another part of the app scrolls to the highlights here. */
-  isScrolledElsewhere: () => boolean;
+  /** The reader answers its own jumps, so an error here would be a second one. */
+  isReaderJump: () => boolean;
+  /** The app's own pages draw no highlights, so a missing one is no failure. */
+  isMemexPage: () => boolean;
   render: (selector: SelectorEntity) => Effect.Effect<void, unknown>;
   scrollTo: (highlights: HighlightElement[]) => void;
 }
@@ -37,8 +41,10 @@ export function jumpToHighlight(
     const entity = contentEntities[contentId];
     if (entity?.type !== "selector") {
       deps.services.logger.error("Selector not found", { contentId });
-      if (entity || deps.browser.hasViewerIntegration()) return;
-      return yield* Effect.fail(new Error("The highlight is not available."));
+      if (entity || jump.isReaderJump()) return;
+      return yield* Effect.fail(
+        new HighlightPageError("The highlight is not available."),
+      );
     }
 
     const selector = entity as SelectorEntity;
@@ -61,11 +67,12 @@ export function jumpToHighlight(
     }
 
     const canReport =
-      !jump.isScrolledElsewhere() &&
+      !jump.isReaderJump() &&
+      !jump.isMemexPage() &&
       JUMP_SELECTOR_TYPES.has(selector.selector_type);
     if (canReport && !findPlaced() && jump.isHiddenByFilter(selector)) {
       return yield* Effect.fail(
-        new Error("Only your own notes are shown now."),
+        new HighlightPageError("Only your own notes are shown now."),
       );
     }
 
@@ -77,7 +84,12 @@ export function jumpToHighlight(
     );
     yield* place;
     if (!findPlaced() && jump.isPlacingHighlights()) {
-      while (!findPlaced() && jump.isPlacingHighlights()) {
+      const deadline = Date.now() + PLACED_WAIT_MS;
+      while (
+        !findPlaced() &&
+        jump.isPlacingHighlights() &&
+        Date.now() < deadline
+      ) {
         yield* Effect.sleep(PLACED_CHECK_INTERVAL_MS);
       }
       yield* place;
@@ -87,7 +99,9 @@ export function jumpToHighlight(
     if (highlights) return jump.scrollTo(highlights);
     if (canReport) {
       return yield* Effect.fail(
-        new Error("The page does not show the highlighted content."),
+        new HighlightPageError(
+          "The page does not show the highlighted content.",
+        ),
       );
     }
   });
@@ -113,6 +127,6 @@ export function reportJumpFailure(
   deps.events.emitDetached({
     type: "showError",
     errorCategory: "red",
-    message: `Could not scroll to this highlight. ${error instanceof Error ? error.message : String(error)}`,
+    message: `Could not scroll to this highlight. ${error instanceof HighlightPageError ? error.message : "Please try again."}`,
   });
 }

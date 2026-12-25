@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { Task, type PdfErrorReason, type Rect } from "@embedpdf/models";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { ErrorBoxLogic } from "@/features/in-page-ui/ui/error-box/error-box-logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { anchorAndScrollEmbedPdfToSelector } from "./embedpdf-selector-scroll";
 import {
@@ -109,4 +112,30 @@ it("shows no message when the document closes during the search", async () => {
 
   expect(pdf.emitted).toEqual([]);
   expect(pdf.capturedErrors).toEqual([]);
+});
+
+it("shows in the error box that the PDF does not have the passage", async () => {
+  const pdf = openPdf();
+  const events = new EventEmitter<ExtUIEvent>();
+  Object.assign(pdf.context, { events });
+  const errorBox = new ErrorBoxLogic({
+    services: pdf.context.services,
+    bgModules: pdf.context.bgModules,
+    storage: {} as never,
+    events,
+    initialInputs: { readUser: () => null } as never,
+  });
+  onTestFinished(() => errorBox.cleanup());
+  await errorBox.initialize();
+
+  const opening = pdf.open("older");
+  await vi.waitFor(() => expect(pdf.searches).toHaveLength(1));
+  pdf.searches[0]!.task.resolve({ results: [] });
+  await opening;
+
+  await vi.waitFor(() =>
+    expect(errorBox.state.errors.map(({ message }) => message)).toEqual([
+      "Could not find this passage in the PDF",
+    ]),
+  );
 });

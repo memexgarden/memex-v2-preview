@@ -248,7 +248,7 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
       {
         type: "showError",
         errorCategory: "red",
-        message: "Could not scroll to this highlight. anchoring failed",
+        message: "Could not scroll to this highlight. Please try again.",
       },
     ]);
   });
