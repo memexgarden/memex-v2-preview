@@ -72,7 +72,6 @@ async function openPage(
     isUnsaved?: boolean;
     credits?: number;
     save?: (request: Record<string, unknown>) => Promise<unknown>;
-    readJob?: (request: { jobId: string }) => Promise<unknown>;
     trackingError?: Error;
   } = {},
 ) {
@@ -115,12 +114,8 @@ async function openPage(
           request: Record<string, unknown>,
         ) => {
           saves.push(request);
-          return options.save
-            ? options.save(request)
-            : { processingRequestId: "job-1" };
+          return options.save?.(request);
         },
-        getContentProcessingJobStatus: async (request: { jobId: string }) =>
-          options.readJob?.(request) ?? { fetchStatus: "completed" },
       },
     },
   });
@@ -279,23 +274,6 @@ describe("the note save of a page", () => {
     );
   });
 
-  it("answers when the server has stored the note of a receipt", async () => {
-    const stored = createDeferred<unknown>();
-    const page = await openPage({ readJob: () => stored.promise });
-    const annotationId = await page.newId();
-    const answer = vi.fn();
-    const save = page.save({ annotationId }).catch(answer);
-    await settle();
-    expect(page.saves).toHaveLength(1);
-
-    stored.resolve({ fetchStatus: "failed", error: "disk full" });
-    await save;
-    expect(answer).toHaveBeenCalledWith(new Error("disk full"));
-    // The page can send the note again under the same ID.
-    await expect(page.save({ annotationId })).rejects.toThrow("disk full");
-    expect(page.saves).toHaveLength(2);
-  });
-
   it("looks the page up again after a save that adds it", async () => {
     const options = { isUnsaved: true };
     const page = await openPage(options);
@@ -341,7 +319,7 @@ describe("the note save of a page", () => {
     const page = await openPage({
       save: async () => {
         if (isOffline) throw new Error("Offline");
-        return { processingRequestId: "job-1" };
+        return undefined;
       },
     });
     const refusal = `${NOT_ALLOWED}a note id this page was not given`;
@@ -537,7 +515,7 @@ describe("the note save of a page", () => {
     expect(page.saves).toHaveLength(1);
     // The same document, so the app still relays the answer.
     page.app.openPage({ url: `${PAGE_URL}/2`, documentKey: "document-1" });
-    response.resolve({ processingRequestId: "job-1" });
+    response.resolve(undefined);
     await settle();
     expect(answer).toHaveBeenCalledWith(`${NOT_ALLOWED}the page changed`);
   });

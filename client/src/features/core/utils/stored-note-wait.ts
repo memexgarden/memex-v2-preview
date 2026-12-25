@@ -1,7 +1,11 @@
 import { Effect, Schedule } from "effect";
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 
 type JobReader = {
-  getContentProcessingJobStatus(params: { jobId: string }): Promise<{
+  getContentProcessingJobStatus(
+    params: { jobId: string },
+    options?: RpcCallOptions,
+  ): Promise<{
     fetchStatus: string;
     overallStatus: string;
     error?: string;
@@ -19,7 +23,8 @@ export function waitForStoredNote(
   jobId: string,
 ): Effect.Effect<void, unknown> {
   const read = Effect.tryPromise({
-    try: () => reader.getContentProcessingJobStatus({ jobId }),
+    try: () =>
+      reader.getContentProcessingJobStatus({ jobId }, { repeatable: true }),
     catch: (error) => error,
   }).pipe(
     Effect.retry({ times: 4, schedule: Schedule.exponential("1 second") }),

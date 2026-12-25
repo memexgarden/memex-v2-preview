@@ -6,6 +6,7 @@ import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/tra
 import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import { watchCloudCalls } from "./test-fixtures/cloud-call-watch";
 import {
+  answerOutside,
   runOnTestServer,
   seedOwnNote,
   setupSharedReadApp,
@@ -73,7 +74,7 @@ async function setup(
     "removeBeforeUnloadListener",
   );
   return {
-    storage: app.storage,
+    holdNext: app.holdNext,
     server,
     messages,
     highlight,
@@ -84,21 +85,20 @@ async function setup(
     save: (text: string, target: string, highlightId?: string) =>
       globalLogic.saveNoteToPage(buildNote(text, highlightId), target, noteId),
     isTabHeld: () => holdsTab.mock.calls.length > freesTab.mock.calls.length,
-    /** The database refuses the text, after the server took the request. */
-    refuse: (text: string) =>
-      sql.exec(`
-        create or replace function public.refuse_note() returns trigger language plpgsql as $$
-        begin
-          if new.metadata::text like '%${text}%' then raise exception 'disk full'; end if;
-          return new;
-        end $$;
-        create or replace trigger refuse_note before insert or update on public.content_entities
-          for each row execute function public.refuse_note();`),
+    refuse: server.refuseText,
     storedNote: async () =>
       JSON.stringify(
         (await server.saved(firstUser.id)).find(({ id }) => id === noteId)
           ?.metadata.content ?? null,
       ),
+    /** The state of the page read and the write of each save on the server. */
+    saveStages: async () => {
+      const { rows } = await sql.query<{ fetch_status: string }>(
+        "select fetch_status from public.content_processing_requests where user_id = $1",
+        [firstUser.id],
+      );
+      return rows.map(({ fetch_status }) => fetch_status);
+    },
     drafts: async () => {
       const stored =
         (await app.bgModules.globalUI.getUnsavedAnnotationSaves()) as UnsavedAnnotationSavesStorage | null;
@@ -151,46 +151,47 @@ it("frees the editor and the tab during a slow save and stores the last edit", a
   expect(app.messages).toEqual([]);
 }, 40_000);
 
-it("waits for a slow save longer than one request of the extension may take", async () => {
+it("waits for a slow save longer than one request may take, also when the extension connection breaks", async () => {
   const requestLimit = 1_000;
   const { connections } = installFakeChromeRuntime();
-  const app = await setup({
-    rpcTransport: new WebExtensionRpcTransport({
-      defaultTimeoutMs: requestLimit,
-    }),
+  let showError = (_message: string) => {};
+  // The options of the sidebar in a web page, with a shorter limit.
+  const rpcTransport = new WebExtensionRpcTransport({
+    defaultTimeoutMs: requestLimit,
+    enableFatalRuntimeChannelCircuitBreaker: true,
+    onError: (error) => showError((error as Error).message),
   });
-  // The job runs until the test ends it. The background stops at first.
-  let isRunning = true;
-  let stops = 0;
-  const { pageInteractions } = app.storage;
-  const readStatus =
-    pageInteractions.getContentProcessingWaitStatus.bind(pageInteractions);
-  vi.spyOn(
-    pageInteractions,
-    "getContentProcessingWaitStatus",
-  ).mockImplementation(async (params) => {
-    const status = await readStatus(params);
-    const open = connections.find(
-      ({ requests, isClosed }) =>
-        !isClosed() &&
-        (requests[0] as { methodName: string }).methodName ===
-          "getContentProcessingJobStatus",
-    );
-    if (open && stops++ === 0)
-      open.closeFromServer("The message port closed before a response");
-    return status && isRunning
-      ? { ...status, fetch_status: "running", overall_status: "running" }
-      : status;
-  });
+  // The background has its own end, which shows no message in the page.
+  const background = new WebExtensionRpcTransport({});
+  rpcTransport.register = (...module) => background.register(...module);
+  const app = await setup({ rpcTransport });
+  showError = (message) => app.messages.push(message);
+  // The server reads the page before it stores the note.
+  const address = app.newPage.url as string;
+  const body = "<html><body><p>A page about slow thinking</p></body></html>";
+  await answerOutside({ address, body, isHeld: true });
+  const statusRead = app.holdNext("get_content_processing_wait_status");
 
   await app.save("Slow text", app.newPage.id);
+  await statusRead.reached;
+  const open = connections.filter(
+    ({ requests, isClosed }) =>
+      !isClosed() &&
+      (requests[0] as { methodName: string }).methodName ===
+        "getContentProcessingJobStatus",
+  );
+  expect(open).toHaveLength(1);
+  open[0].closeFromServer("The message port closed before a response");
+  statusRead.release();
   await new Promise((resolve) => setTimeout(resolve, 3 * requestLimit));
 
-  expect(stops).toBeGreaterThan(0);
+  // The note and its page.
+  expect(await app.saveStages()).toEqual(["running", "running"]);
+  expect(await app.storedNote()).toBe("null");
   expect(app.messages).toEqual([]);
   expect(await app.drafts()).toEqual([expect.stringContaining("Slow text")]);
 
-  isRunning = false;
+  await answerOutside({ address, body });
   await expect.poll(app.drafts, { timeout: 15_000 }).toEqual([]);
   expect(app.messages).toEqual([]);
   expect(await app.storedNote()).toContain("Slow text");

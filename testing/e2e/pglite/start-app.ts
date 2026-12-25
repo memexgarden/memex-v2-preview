@@ -72,6 +72,12 @@ const outsideAnswers = new Map<
   string,
   { status: number; contentType: string; bodyBase64: string }
 >();
+/** Requests for these addresses wait until the test sets the answer again. */
+const heldAddresses = new Map<string, PromiseWithResolvers<void>>();
+function releaseAddress(address: string): void {
+  heldAddresses.get(address)?.resolve();
+  heldAddresses.delete(address);
+}
 /** The search index accepts what a save writes to it, and has no reads. */
 const isIndexWrite = ({ pathname }: URL) =>
   /^\/collections\/\w+\/points(\/(payload|delete|vectors|vectors\/delete))?$/.test(
@@ -91,11 +97,12 @@ globalThis.fetch = (input, init) => {
         Response.json({ status: "ok", result: { status: "completed" } }),
       );
     if (answer)
-      return Promise.resolve(
-        new Response(Buffer.from(answer.bodyBase64, "base64"), {
-          status: answer.status,
-          headers: { "content-type": answer.contentType },
-        }),
+      return Promise.resolve(heldAddresses.get(url.href)?.promise).then(
+        () =>
+          new Response(Buffer.from(answer.bodyBase64, "base64"), {
+            status: answer.status,
+            headers: { "content-type": answer.contentType },
+          }),
       );
     return Promise.reject(new Error(`External E2E request: ${url.origin}`));
   }
@@ -379,6 +386,7 @@ const server = createServer((request, response) => {
     if (request.method === "POST" && url.pathname === "/__e2e/reset") {
       // A save goes on after its answer and would write to the new database. Its
       // own requests wait for a reset, so the reset starts after them.
+      for (const address of heldAddresses.keys()) releaseAddress(address);
       await Promise.allSettled(activeRequests);
       await functions.waitForBackgroundTasks();
       const reset = resetQueue.then(async () => {
@@ -421,8 +429,11 @@ const server = createServer((request, response) => {
         url,
         maxBodyBytes: config.maxRequestBodyBytes,
       });
-      const { address, ...answer } = await webRequest.json();
-      outsideAnswers.set(new URL(address).href, answer);
+      const { address, isHeld, ...answer } = await webRequest.json();
+      const { href } = new URL(address);
+      releaseAddress(href);
+      if (isHeld) heldAddresses.set(href, Promise.withResolvers());
+      outsideAnswers.set(href, answer);
       response.writeHead(204).end();
       return;
     }
