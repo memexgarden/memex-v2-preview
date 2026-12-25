@@ -8,7 +8,7 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt } from "../../core/utils/attempt";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import {
   getLinkedInCompanyBannerAssetPath,
@@ -80,11 +80,13 @@ function stripStoredAssetFields(
 type LinkedInProfileEnrichmentLogicDeps = {
   storage: Pick<FunctionHandlerDeps["storage"], "linkedIn">;
   services: Pick<FunctionHandlerDeps["services"], "backendSentry">;
-  hasStoredImageAssetPath: (assetPath: string) => Promise<boolean>;
+  hasStoredImageAssetPath: (
+    assetPath: string,
+  ) => Effect.Effect<boolean, unknown>;
   uploadRemoteProfileImageAssetFromSources: (params: {
     sourceUrls: string[];
     assetPath: string;
-  }) => Promise<unknown>;
+  }) => Effect.Effect<unknown, unknown>;
 };
 
 export class LinkedInProfileEnrichmentLogic extends Logic<
@@ -110,15 +112,13 @@ export class LinkedInProfileEnrichmentLogic extends Logic<
       mediaType: entry.type,
     });
     return Effect.gen({ self: this }, function* () {
-      if (yield* attempt(() => this.deps.hasStoredImageAssetPath(assetPath))) {
+      if (yield* this.deps.hasStoredImageAssetPath(assetPath)) {
         return false;
       }
-      yield* attemptWrite(async () =>
-        this.deps.uploadRemoteProfileImageAssetFromSources({
-          sourceUrls: [sourceUrl],
-          assetPath,
-        }),
-      );
+      yield* this.deps.uploadRemoteProfileImageAssetFromSources({
+        sourceUrls: [sourceUrl],
+        assetPath,
+      });
       return true;
     }).pipe(
       Effect.catch((error) =>

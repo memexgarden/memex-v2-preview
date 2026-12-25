@@ -198,12 +198,11 @@ export function indexContentEffect(
 
     // Extractors and the summary fallback read the stored page HTML, legacy
     // full text and media transcripts; they are loaded once per entity.
-    const hydratedMetadata = yield* attempt(() =>
-      deps.storage.contentBodies.hydrateBodies(
+    const hydratedMetadata =
+      yield* deps.storage.contentBodies.hydrateBodiesEffect(
         (row.metadata ?? {}) as Record<string, unknown>,
         { html: true, transcripts: true },
-      ),
-    );
+      );
     row = {
       ...row,
       metadata: hydratedMetadata,

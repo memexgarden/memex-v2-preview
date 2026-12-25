@@ -1,5 +1,8 @@
-import { requestWorkerRun } from "../../core/utils/request-worker-run";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { Effect } from "effect";
+import {
+  requestWorkerRun,
+  type WorkerRunRequestError,
+} from "../../core/utils/request-worker-run";
 import type {
   SaveContentBulkImportRunnerServiceInterface,
   SaveContentBulkImportRunnerTriggerInput,
@@ -13,14 +16,14 @@ export class HttpSaveContentBulkImportRunnerService implements SaveContentBulkIm
     },
   ) {}
 
-  async trigger(input: SaveContentBulkImportRunnerTriggerInput): Promise<void> {
-    await runBoundaryEffect(
-      requestWorkerRun({
-        serviceUrl: this.deps.serviceUrl,
-        authToken: this.deps.authToken,
-        runnerName: "save-content-bulk-import",
-        payload: input,
-      }),
-    );
+  trigger(
+    input: SaveContentBulkImportRunnerTriggerInput,
+  ): Effect.Effect<void, WorkerRunRequestError> {
+    return requestWorkerRun({
+      serviceUrl: this.deps.serviceUrl,
+      authToken: this.deps.authToken,
+      runnerName: "save-content-bulk-import",
+      payload: input,
+    });
   }
 }

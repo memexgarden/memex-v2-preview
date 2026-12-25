@@ -220,7 +220,9 @@ describe("PageInteractionsBackgroundLogic", () => {
       expect(app.saveRequests()).toEqual([]);
       expect((await app.storedUrls()).second).toEqual([]);
       expect(app.events).toEqual([]);
-      await expect(saving).rejects.toThrow(/^Your account changed\.$/);
+      await expect(saving).rejects.toThrow(
+        /^Your account changed\. Check which account is signed in, then try again\.$/,
+      );
     },
   );
 
@@ -240,7 +242,9 @@ describe("PageInteractionsBackgroundLogic", () => {
         .toEqual({ first: urls(app).toSorted(), second: [] });
       expect(app.saveRequests()).toHaveLength(1);
       expect(app.events).toEqual([]);
-      await expect(saving).rejects.toThrow(/^Your account changed\.$/);
+      await expect(saving).rejects.toThrow(
+        /^Your account changed\. Check which account is signed in, then try again\.$/,
+      );
     },
   );
 });

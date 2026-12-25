@@ -12,6 +12,7 @@ import type { MemexInstanceDiscovery } from "@app/common/features/self-hosting/u
 import {
   MEMEX_COMPATIBILITY_STORAGE_KEY,
   createMemexBackendProfile,
+  type CompatibilityStore,
   type MemexBackendProfile,
   type MemexBackendProfileStore,
   type MemexStoredCompatibility,
@@ -23,7 +24,6 @@ import {
 import { createMemexWebRuntimeConfig } from "@app/common/features/self-hosting/utils/runtime-config";
 import { normalizeMemexInstanceOriginInput } from "@app/common/features/core/utils/public-endpoints";
 import {
-  HOSTED_MEMEX_PUBLIC_ORIGIN,
   MEMEX_RUNTIME_CONFIG_GLOBAL,
   type GlobalWithMemexWebRuntimeConfig,
 } from "@app/common/features/self-hosting/types";
@@ -56,11 +56,8 @@ import {
   withBackendProfileStoreLock,
 } from "./backend-profile-store";
 export { configureExtensionBackendProfiles } from "./backend-profile-store";
-import { holdSession } from "./hold-session";
-import {
-  checkProfileCompatibility,
-  type CompatibilityStore,
-} from "../profile-compatibility";
+import { checkProfileCompatibility } from "../profile-compatibility";
+import type { BackendProfilesBackgroundLogic } from "../../logic/backend-profiles-background-logic";
 
 /** Only the extension's own pages, never a content script in a web page. */
 function isExtensionPageSender(sender: chrome.runtime.MessageSender): boolean {
@@ -237,75 +234,6 @@ function switchBackendProfile(profileId: string): Effect.Effect<void, unknown> {
   );
 }
 
-function removeBackendProfile(profileId: string): Effect.Effect<void, unknown> {
-  return withBackendProfileStoreLock(
-    Effect.gen(function* () {
-      const store = yield* loadBackendProfileStore();
-      const target = store.profiles.find((profile) => profile.id === profileId);
-      const defaultOrigin =
-        store.defaultPublicOrigin || HOSTED_MEMEX_PUBLIC_ORIGIN;
-      if (
-        !target ||
-        target.kind === "hosted" ||
-        target.discovery.publicOrigin === defaultOrigin
-      ) {
-        return yield* Effect.fail(
-          new Error("The default Memex server cannot be removed"),
-        );
-      }
-      const profiles = store.profiles.filter(
-        (profile) => profile.id !== profileId,
-      );
-      const activeProfileId =
-        store.activeProfileId === profileId
-          ? profiles.find(
-              (profile) => profile.discovery.publicOrigin === defaultOrigin,
-            )?.id
-          : store.activeProfileId;
-      if (!activeProfileId) {
-        return yield* Effect.fail(
-          new Error("No fallback backend profile exists"),
-        );
-      }
-      // Without its session the background signs in again through the sign-in
-      // link of the browser, so nothing may write the session until the reload.
-      const releaseSession = yield* holdSession(target.authStorageKey);
-      // The session goes first. If the save then fails, the server stays in
-      // the list and a second removal ends the work. The other order can keep
-      // a session that comes back when the user adds the server again.
-      yield* attempt(() =>
-        chrome.storage.local.remove(target.authStorageKey),
-      ).pipe(
-        Effect.andThen(
-          saveBackendProfileStore({ ...store, profiles, activeProfileId }),
-        ),
-        Effect.tapError(() => Effect.sync(releaseSession)),
-      );
-      yield* releaseUnusedOrigins(target, profiles);
-    }),
-  );
-}
-
-/**
- * Chrome rejects this for each origin that the manifest requires, and
- * `<all_urls>` covers all of them. The server is removed in both cases.
- */
-function releaseUnusedOrigins(
-  removed: MemexBackendProfile,
-  profiles: MemexBackendProfile[],
-): Effect.Effect<void> {
-  const retained = new Set(
-    profiles.flatMap((profile) => profile.discovery.permissionOrigins),
-  );
-  const origins = removed.discovery.permissionOrigins.filter(
-    (origin) => !retained.has(origin),
-  );
-  if (origins.length === 0) return Effect.void;
-  return attempt(() => chrome.permissions.remove({ origins })).pipe(
-    Effect.ignore,
-  );
-}
-
 function refreshBackendProfileDiscovery(
   profileId: string,
 ): Effect.Effect<void, unknown> {
@@ -394,13 +322,24 @@ export function setupBackendProfileRuntime(params: {
     profile: MemexBackendProfile,
   ) => Pick<MemexAuthSessionClient, "restoreSession">;
   adminUpdate: AdminUpdateServiceInterface;
+  backendProfiles: BackendProfilesBackgroundLogic;
   backendProfileHttp: BackendProfileHttpServiceInterface;
   extensionUpdate: ExtensionUpdateServiceInterface;
 }) {
-  const { wakeEvents, auth, adminUpdate, backendProfileHttp, extensionUpdate } =
-    params;
+  const {
+    wakeEvents,
+    auth,
+    adminUpdate,
+    backendProfiles,
+    backendProfileHttp,
+    extensionUpdate,
+  } = params;
   const checkCompatibility = (profileId?: string) =>
-    checkProfileCompatibility({ backendProfileHttp, profileId });
+    checkProfileCompatibility({
+      backendProfileHttp,
+      backendProfiles,
+      profileId,
+    });
   const pairings = new LatestRequest(new AbortController().signal);
   const contextMenuId = "memex-backend-profile-settings";
   const ensureContextMenu = () => {
@@ -502,7 +441,7 @@ export function setupBackendProfileRuntime(params: {
         return { reloadRequired: true };
       }
       if (command.action === "remove") {
-        yield* removeBackendProfile(command.profileId);
+        yield* backendProfiles.removeServer(command.profileId);
         reloadSoon();
         return { reloadRequired: true };
       }

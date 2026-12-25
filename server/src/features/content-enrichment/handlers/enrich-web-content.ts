@@ -314,11 +314,9 @@ const enrichWebContentEffect = Effect.fnUntraced(function* (
   const contentType = row.type as PageLikeContentType;
   // The preview image fallback and the summary read the stored page HTML.
   const metadata = toPageMetadata(
-    yield* attempt(() =>
-      deps.storage.contentBodies.hydrateBodies(
-        toPageMetadata(row.metadata) as Record<string, unknown>,
-        { html: true },
-      ),
+    yield* deps.storage.contentBodies.hydrateBodiesEffect(
+      toPageMetadata(row.metadata) as Record<string, unknown>,
+      { html: true },
     ),
   );
   const pageUrl =

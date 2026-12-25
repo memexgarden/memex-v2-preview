@@ -36,7 +36,7 @@ export type PdfIngestionLogicDeps = BackendLogicProps<
     pdfDocumentRenderer: PdfDocumentRendererServiceInterface;
     safeOutboundRequests: Pick<
       SafeOutboundRequestServiceInterface,
-      "fetchBytes"
+      "fetchBytesEffect"
     >;
   };
   sourceFetchTimeoutMs?: number;

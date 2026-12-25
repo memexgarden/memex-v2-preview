@@ -23,7 +23,7 @@ import {
 } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { initializeExtensionBackendProfile } from "@/features/self-hosting/utils/extension/backend-profiles";
-import { setupExtensionBackendProfileConfig } from "@/features/core/live/setup-extension-backend-profiles";
+import { setupExtensionBackendProfileConfig } from "@/features/core/live/setup-extension-backend-profile-config";
 import { isConfiguredExternalOriginSync } from "@/features/self-hosting/utils/extension/configured-external-origins";
 import { installBlockedUrlRecovery } from "./content-script-blocked-url-recovery";
 import {

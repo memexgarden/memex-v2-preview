@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { MEMEX_SERVICES_MIN_BALANCE_MICROS } from "@app/common/features/memex-services/types";
@@ -20,6 +19,7 @@ import type { AiSearchSetupProps, FeatureSettingsReader } from "../../types";
 import { MemexGardenFramePlugin } from "../memex-account/memex-garden-frame-plugin";
 import { waitForRestartEffect } from "../wait-for-restart";
 import type { AiSearchPayment, AiSearchSetupState } from "./types";
+import { submitInstanceWrite } from "../submit-instance-write";
 
 export type { AiSearchPayment, AiSearchSetupState };
 
@@ -162,14 +162,7 @@ export class AiSearchSetupLogic extends Logic<
       this.releasePricesHold ??= this.deps.features.holdPrices(getApiUrl());
       const [settings] = yield* Effect.all(
         [
-          Effect.tryPromise({
-            try: (requestSignal) =>
-              this.deps.adminUpdate.getFeatures({
-                ...credentials,
-                signal: combineSignals(signal, requestSignal),
-              }),
-            catch: (error) => error,
-          }),
+          this.deps.adminUpdate.getFeatures(credentials),
           Effect.promise(() =>
             this.deps.features.ensurePrices(getApiUrl()).catch(() => undefined),
           ),
@@ -215,14 +208,8 @@ export class AiSearchSetupLogic extends Logic<
           this.setState({ step: "choose" });
           return;
         }
-        const { balanceMicros } = yield* Effect.tryPromise({
-          try: (requestSignal) =>
-            this.deps.adminUpdate.getMemexServices({
-              ...credentials,
-              signal: combineSignals(signal, requestSignal),
-            }),
-          catch: (error) => error,
-        });
+        const { balanceMicros } =
+          yield* this.deps.adminUpdate.getMemexServices(credentials);
         if (signal.aborted) return;
         if (balanceMicros === null) {
           // The account no longer knows this instance.
@@ -234,14 +221,8 @@ export class AiSearchSetupLogic extends Logic<
           return;
         }
       }
-      const backfill = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          this.deps.adminUpdate.getSearchBackfill({
-            ...credentials,
-            signal: combineSignals(signal, requestSignal),
-          }),
-        catch: (error) => error,
-      });
+      const backfill =
+        yield* this.deps.adminUpdate.getSearchBackfill(credentials);
       if (signal.aborted) return;
       this.setState({
         ...backfill,
@@ -306,17 +287,14 @@ export class AiSearchSetupLogic extends Logic<
       const signal = this.signal;
       this.setState({ saving: true, error: null, apiKeyError: null });
       yield* Effect.uninterruptible(
-        Effect.gen({ self: this }, function* () {
-          const credentials = yield* this.credentialsEffect();
-          yield* Effect.tryPromise({
-            try: () =>
-              // Rule W: a user's OpenRouter key save finishes after unmount.
-              this.deps.adminUpdate.saveFeature({
-                ...credentials,
-                payload: { setting: "openRouter", apiKey },
-              }),
-            catch: (error) => error,
-          });
+        // Rule W: a user's OpenRouter key save finishes after unmount.
+        submitInstanceWrite({
+          signIn: this.credentialsEffect(),
+          write: (credentials) =>
+            this.deps.adminUpdate.saveFeature({
+              ...credentials,
+              payload: { setting: "openRouter", apiKey },
+            }),
         }).pipe(
           Effect.tapError((error) =>
             Effect.sync(() => {
@@ -407,28 +385,20 @@ export class AiSearchSetupLogic extends Logic<
           ? { step: "restarting", error: null, backfill }
           : { saving: true, error: null },
       );
-      const credentials = yield* Effect.uninterruptible(
-        Effect.gen({ self: this }, function* () {
-          const nextCredentials = yield* this.credentialsEffect();
-          if (backfill) {
-            yield* Effect.tryPromise({
-              try: () =>
-                // Rule W: a chosen backfill is queued even when the page closes.
-                this.deps.adminUpdate.queueSearchBackfill(nextCredentials),
-              catch: (error) => error,
-            });
-          }
-          if (needsRestart) {
-            yield* Effect.tryPromise({
-              try: () =>
-                // Rule W: saved settings work only after the restart, also when the page closes.
-                this.deps.adminUpdate.restart(nextCredentials),
-              catch: (error) => error,
-            });
-          }
-          return nextCredentials;
-        }),
-      );
+      // Rule W: a chosen backfill is queued, and saved settings get the restart
+      // that they need, also when the page closes.
+      const credentials = yield* submitInstanceWrite({
+        signIn: this.credentialsEffect(),
+        write: (nextCredentials) =>
+          Effect.all([
+            backfill
+              ? this.deps.adminUpdate.queueSearchBackfill(nextCredentials)
+              : Effect.void,
+            needsRestart
+              ? this.deps.adminUpdate.restart(nextCredentials)
+              : Effect.void,
+          ]).pipe(Effect.as(nextCredentials)),
+      });
       if (!needsRestart) {
         if (!signal.aborted) this.showReady(backfill);
         return;

@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import {
@@ -10,14 +10,17 @@ import {
 } from "@app/common/features/self-hosting/utils/pairing";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
+import { submittedWrite } from "@/features/core/utils/submitted-write";
 import type { ExtensionPairingServiceInterface } from "../types";
+import { submitInstanceWrite } from "./submit-instance-write";
 
 const RESPONSE_TIMEOUT_MS = 10_000;
 
 type Dependencies = {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
   extensionPairing: ExtensionPairingServiceInterface;
-  errorHandling: ExtUIContextType["bgModules"]["errorHandling"];
+  bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling">;
+  globalLogic: Pick<ExtUIContextType["globalLogic"], "events" | "state">;
 };
 
 export class ExtensionPairingPageLogic extends Logic<
@@ -44,9 +47,14 @@ export class ExtensionPairingPageLogic extends Logic<
 
   /** Rule W: the user connects the extension, so this also finishes after the page closes. */
   private connectEffect(): Effect.Effect<void, unknown> {
-    return Effect.uninterruptible(
-      Effect.gen({ self: this }, function* () {
-        const { runtime, nonce, instanceId } = this.request;
+    const { signal, deps, request } = this;
+    return submittedWrite({
+      deps,
+      context: "self-hosting:extension-pairing",
+      message: "Could not connect the browser extension to this Memex server.",
+      isShownInline: () => !signal.aborted,
+      write: Effect.gen(function* () {
+        const { runtime, nonce, instanceId } = request;
         if (
           !runtime ||
           nonce.length < 32 ||
@@ -56,20 +64,19 @@ export class ExtensionPairingPageLogic extends Logic<
             new Error("This pairing link is invalid or expired"),
           );
         }
-        const session = yield* Effect.tryPromise({
-          try: () => this.deps.auth.refreshIdToken(),
-          catch: (error) => error,
-        });
-        const { code } = yield* Effect.tryPromise({
-          try: () =>
-            this.deps.extensionPairing.createCode({
+        const { code } = yield* submitInstanceWrite({
+          signIn: Effect.tryPromise({
+            try: () => deps.auth.refreshIdToken(),
+            catch: (error) => error,
+          }),
+          write: (session) =>
+            deps.extensionPairing.createCode({
               publicOrigin: runtime.publicOrigin,
               extensionId: runtime.extensionId,
               instanceId,
               nonce,
               session,
             }),
-          catch: (error) => error,
         });
         const response = yield* sendPairingRequestToExtension({
           type: MEMEX_EXTENSION_PAIRING_MESSAGE,
@@ -85,21 +92,12 @@ export class ExtensionPairingPageLogic extends Logic<
             ),
           );
         }
-      }).pipe(
-        Effect.tapError((error) => Effect.sync(() => this.report(error))),
+      }),
+    }).pipe(
+      Effect.flatMap((result) =>
+        Result.isFailure(result) ? Effect.fail(result.failure) : Effect.void,
       ),
     );
-  }
-
-  private report(error: unknown): void {
-    this.deps.errorHandling.events.emitDetached({
-      type: "captureError",
-      error,
-      options: {
-        context: "self-hosting:extension-pairing",
-        errorClass: "yellow",
-      },
-    });
   }
 }
 

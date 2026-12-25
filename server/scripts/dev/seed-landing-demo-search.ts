@@ -50,18 +50,22 @@ async function main() {
       contentEntityId: id,
     });
     if (!chunks.length) {
-      const row = await storage.contentBodies.hydrateBodies(
-        { id, type, ...(metadata as Record<string, unknown>) },
-        { html: true, transcripts: true },
+      const row = await runBoundaryEffect(
+        storage.contentBodies.hydrateBodiesEffect(
+          { id, type, ...(metadata as Record<string, unknown>) },
+          { html: true, transcripts: true },
+        ),
       );
-      const selectorChunks = await buildCanonicalChunkSpecsForIndexing({
-        deps,
-        contentEntityId: id,
-        contentType: type,
-        externalId: external_id,
-        row,
-        userId,
-      });
+      const selectorChunks = await runBoundaryEffect(
+        buildCanonicalChunkSpecsForIndexing({
+          deps,
+          contentEntityId: id,
+          contentType: type,
+          externalId: external_id,
+          row,
+          userId,
+        }),
+      );
       if (!selectorChunks.length) continue;
       // Preserve the seeded reader anchors and enqueue no AI jobs.
       await runBoundaryEffect(

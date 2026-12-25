@@ -211,9 +211,10 @@ export function createServerUpdateRuntime(deps: Dependencies) {
       lastStatusCheckAt = Date.now();
       const token = yield* accessToken();
       if (!token) return null;
-      const status = yield* attempt((signal) =>
-        adminUpdate.status({ publicOrigin, accessToken: token, signal }),
-      );
+      const status = yield* adminUpdate.status({
+        publicOrigin,
+        accessToken: token,
+      });
       const failedAt = lastFailedAt(status);
       if (!failedAt || failedAt === update.previousFailedAt) return null;
       const error = status?.operations?.lastUpdate?.error;
@@ -277,9 +278,7 @@ export function createServerUpdateRuntime(deps: Dependencies) {
       }
 
       const { publicOrigin } = profile.discovery;
-      const version = yield* attempt(() =>
-        adminUpdate.serverVersion(publicOrigin),
-      );
+      const version = yield* adminUpdate.serverVersion(publicOrigin);
       if (version === update.fromVersion) {
         const failure = yield* readFailure(update, publicOrigin);
         if (failure === null) return true;
@@ -388,13 +387,10 @@ export function createServerUpdateRuntime(deps: Dependencies) {
       }
       const token = yield* accessToken();
       if (!token) return { required, isAdmin: false, signedIn: false, update };
-      const status = yield* attempt((signal) =>
-        adminUpdate.status({
-          publicOrigin: profile.discovery.publicOrigin,
-          accessToken: token,
-          signal,
-        }),
-      );
+      const status = yield* adminUpdate.status({
+        publicOrigin: profile.discovery.publicOrigin,
+        accessToken: token,
+      });
       return { required, isAdmin: status != null, signedIn: true, update };
     });
 
@@ -450,15 +446,13 @@ export function createServerUpdateRuntime(deps: Dependencies) {
           publicOrigin: profile.discovery.publicOrigin,
           accessToken: token,
         };
-        const status = yield* attempt((signal) =>
-          adminUpdate.status({ ...auth, signal }),
-        );
+        const status = yield* adminUpdate.status(auth);
         if (!status) {
           return yield* Effect.fail(
             new Error("This account is not an instance administrator"),
           );
         }
-        const result = yield* attempt(() => adminUpdate.requestUpdate(auth));
+        const result = yield* adminUpdate.requestUpdate(auth);
         const update: MemexServerUpdate = {
           profileId: profile.id,
           fromVersion: result.state.installedVersion,

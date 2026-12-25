@@ -46,6 +46,27 @@ it("stops the source of an answer that a HEAD request does not read", async () =
   expect(sourceCancelled).toBe(true);
 });
 
+it("sends the headers of an event stream before its first event", async () => {
+  const port = await serve((_request, response) => {
+    void writeWebResponse({
+      requestMethod: "GET",
+      source: new Response(new ReadableStream(), {
+        headers: { "Content-Type": "text/event-stream; charset=utf-8" },
+      }),
+      target: response,
+    });
+  });
+  const client = new AbortController();
+
+  const answer = await fetch(`http://127.0.0.1:${port}/`, {
+    signal: client.signal,
+  });
+
+  expect(answer.status).toBe(200);
+  expect(answer.headers.get("content-type")).toContain("text/event-stream");
+  client.abort();
+});
+
 it("sends a large answer in order to a slow reader", async () => {
   const parts = Array.from({ length: 64 }, (_, index) =>
     Buffer.alloc(64 * 1024, index),

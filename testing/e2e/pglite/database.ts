@@ -66,6 +66,7 @@ export async function readDatabaseTemplate(file: string) {
   return new Blob([await readFile(file)]);
 }
 
-export function openTestDatabase(snapshot: Blob) {
+/** Without a snapshot the database is empty. */
+export function openTestDatabase(snapshot?: Blob) {
   return connect(snapshot);
 }

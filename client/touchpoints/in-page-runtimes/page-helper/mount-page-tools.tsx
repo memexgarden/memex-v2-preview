@@ -21,6 +21,7 @@ import {
   type LinkedInPostTagPickerBridgeComponent,
 } from "@/features/in-page-ui/ui/root";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { setupContentScriptServicesWithLazySiteLogic } from "@/features/core/live/services/content-script/lazy-site-services";
 
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
@@ -88,20 +89,40 @@ function setupPageTools(options: PageToolsOptions) {
     errorHandling: options.errorHandling,
     window,
   });
-  const services = setupContentScriptServicesWithLazySiteLogic({
-    window,
-    webExtAPIs: mockChrome,
-    document,
-    bgModules,
-    runtimeConfig: createAppRuntimeConfig(),
-    inlineIcons: options.inlineIcons,
-  });
-  return { bgModules, services };
+  // The site scripts start before the page state exists.
+  const pageState: { globalLogic?: ContentScriptGlobalUILogic } = {};
+  const attachSiteEvents = () => {
+    const events = pageState.globalLogic?.events;
+    if (!events) return;
+    services.youtubeShorts.attachEvents(events);
+    services.tiktok?.attachEvents(events);
+    services.linkedin?.attachEvents(events);
+  };
+  const services = setupContentScriptServicesWithLazySiteLogic(
+    {
+      window,
+      webExtAPIs: mockChrome,
+      document,
+      bgModules,
+      runtimeConfig: createAppRuntimeConfig(),
+      inlineIcons: options.inlineIcons,
+      readSaveAccount: createPageStateAccountReader(
+        () => pageState.globalLogic?.state.user,
+      ),
+    },
+    attachSiteEvents,
+  );
+  return { bgModules, services, pageState, attachSiteEvents };
 }
 
 function mountPageTools(
   options: PageToolsOptions,
-  { bgModules, services }: ReturnType<typeof setupPageTools>,
+  {
+    bgModules,
+    services,
+    pageState,
+    attachSiteEvents,
+  }: ReturnType<typeof setupPageTools>,
 ) {
   // Without UI capabilities, shared highlights show static avatars instead
   // of profile cards, which need the user's account.
@@ -115,7 +136,8 @@ function mountPageTools(
       unmountContentScript: options.unmountContentScript,
     },
   });
-  services.youtubeShorts.attachEvents(globalLogic.events);
+  pageState.globalLogic = globalLogic;
+  attachSiteEvents();
   const mount = options.createMount();
   globalLogic.attachShadowRoot(mount.shadow);
   const reportRuntimeError = (error: unknown) =>
@@ -210,6 +232,7 @@ function startPageTools(
           if (cleanupPromise) return;
           detachBridge = options.pageHelperHost.attachPageTools({
             globalLogic,
+            pageHost: mount.host,
           });
         }),
       ),

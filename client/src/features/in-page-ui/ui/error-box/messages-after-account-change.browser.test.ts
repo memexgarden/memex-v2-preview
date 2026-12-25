@@ -5,16 +5,14 @@ import {
   openMessagePage,
 } from "./test-message-page";
 
-declare const showMessage: (
-  message: string,
-  options?: { staysAfterAccountChange: true },
-) => void;
+declare const showMessage: (message: string) => void;
 declare const showNotice: (title: string) => void;
 declare const setAccount: (id: string | null) => void;
 
 const FAILURE = "Could not delete the page.";
 const NOTICE = "ChatGPT is disconnected";
-const KEPT_NOTE = "The note is stored on this device.";
+const STORED_NOTE =
+  "There was an issue saving your note. We saved it to local storage so you can retry";
 
 const CHANGES = DEVICES.flatMap((device) => [
   { ...device, change: "another account signs in", nextId: "second" },
@@ -22,20 +20,20 @@ const CHANGES = DEVICES.flatMap((device) => [
 ]);
 
 test.each(CHANGES)(
-  "keeps only the message about a stored note when $change at $width px",
+  "closes every message when $change at $width px",
   async ({ nextId, ...device }) => {
     const page = await openMessagePage(device);
     const message = (text: string) => page.getByText(text, { exact: true });
     await page.evaluate(
-      ([failure, notice, keptNote]) => {
+      ([failure, notice, storedNote]) => {
         setAccount("first");
         showMessage(failure);
         showNotice(notice);
-        showMessage(keptNote, { staysAfterAccountChange: true });
+        showMessage(storedNote);
       },
-      [FAILURE, NOTICE, KEPT_NOTE] as const,
+      [FAILURE, NOTICE, STORED_NOTE] as const,
     );
-    for (const text of [FAILURE, NOTICE, KEPT_NOTE])
+    for (const text of [FAILURE, NOTICE, STORED_NOTE])
       await message(text).waitFor();
 
     // The profile of the same account loads again.
@@ -44,11 +42,8 @@ test.each(CHANGES)(
     expect(await message(FAILURE).count()).toBe(1);
 
     await page.evaluate((id) => setAccount(id), nextId);
-    await message(FAILURE).waitFor({ state: "detached" });
-    await message(NOTICE).waitFor({ state: "detached" });
-    // The closing copy leaves, and the message stays.
-    await page.waitForTimeout(600);
-    expect(await message(KEPT_NOTE).count()).toBe(1);
+    for (const text of [FAILURE, NOTICE, STORED_NOTE])
+      await message(text).waitFor({ state: "detached" });
   },
   MESSAGE_TEST_TIMEOUT_MS,
 );

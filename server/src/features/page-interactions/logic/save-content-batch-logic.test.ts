@@ -23,9 +23,9 @@ function setUp(trigger: () => Promise<void>) {
     services: {
       backendSentry: { captureException },
       saveContentBulkImportRunner: {
-        trigger: async (input: unknown) => {
+        trigger: (input: unknown) => {
           triggers.push(input);
-          await trigger();
+          return Effect.tryPromise({ try: trigger, catch: (error) => error });
         },
       },
     },

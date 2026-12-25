@@ -2,6 +2,7 @@ import { Effect, Option } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AiExecutionEvent } from "@app/common/features/ai-runtime/services/types";
 import { waitForAbort } from "@/features/core/utils/cache-read";
+import type { ProviderRuntimeChatStarted } from "../logic/types";
 import { isAbortError } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 
 export type ChatStreamTermination = "explicit-stop" | "view-release";
@@ -15,8 +16,16 @@ export interface ActiveChatStreamSession {
   readonly isConversationRestart: boolean;
   streamStarted: boolean;
   providerIterator: AsyncIterator<AiExecutionEvent> | null;
+  /** The run that the background prepares, or starts, for this session. */
+  submittedExecutionId?: string;
   providerExecutionId?: string;
+  /** Its answer. Null when a Stop prevented the start of the run. */
+  startedChat?: Promise<ProviderRuntimeChatStarted | null>;
   cancelledExecutionId?: string;
+  /** The user pressed Stop, and the server may still have to answer. */
+  isStopRequested: boolean;
+  /** While one is open, a refused Stop shows no error: the server can still accept another. */
+  unansweredStops: number;
   termination: ChatStreamTermination | null;
   preservePartialResponse: boolean;
 }
@@ -42,6 +51,8 @@ export function createChatStreamSession(params: {
     providerIterator: null,
     providerExecutionId: undefined,
     cancelledExecutionId: undefined,
+    isStopRequested: false,
+    unansweredStops: 0,
     termination: null,
     preservePartialResponse: false,
   };

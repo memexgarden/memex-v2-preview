@@ -85,7 +85,9 @@ export function formatGithubOutputs({ plan, currentHashes }) {
   ];
 
   const lines = [`hashes=${JSON.stringify(currentHashes)}`];
-  lines.push(`backend_hash=${plan.workflows.backend.backend ?? ""}`);
+  lines.push(
+    `backend_target_ids=${Object.keys(plan.workflows.backend).join(",")}`,
+  );
 
   for (const [workflowKey, outputPrefix] of workflowOutputNames) {
     const targetMap = plan.workflows[workflowKey];

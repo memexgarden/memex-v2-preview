@@ -180,10 +180,7 @@ describe("KindleClippingsToolLandingLogic actions", () => {
   });
 
   it("saves the import with its start time and opens the dashboard", async () => {
-    const previous = new Date(2026, 0, 2).getTime();
-    const { persistence, saved } = createPersistence({
-      lastManualImportStartedAt: previous,
-    });
+    const { persistence, saved } = createPersistence();
     const { logic, redirectTo } = createLandingLogic({ persistence });
     await logic.processText(CLIPPINGS_TEXT);
     saved.length = 0;
@@ -191,10 +188,7 @@ describe("KindleClippingsToolLandingLogic actions", () => {
     await logic.onSaveAndSearchClick();
 
     expect(saved).toHaveLength(1);
-    expect(saved[0]).toMatchObject({
-      manualImportStartedAt: NOW_MS,
-      previousManualImportStartedAt: previous,
-    });
+    expect(saved[0]).toMatchObject({ manualImportStartedAt: NOW_MS });
     expect(redirectTo).toHaveBeenCalledWith("/dashboard?kindleImport=auth");
     expect(logic.state.saveAndSearchState).toBe("success");
   });
@@ -244,15 +238,15 @@ describe("KindleClippingsToolLandingLogic actions", () => {
 
   it("does not start over during a save and search", async () => {
     const { persistence } = createPersistence();
-    const read = deferred<number | null>();
-    persistence.getLastManualImportStartedAt.mockReturnValueOnce(read.promise);
+    const stored = deferred<void>();
     const { logic } = createLandingLogic({ persistence });
     await logic.processText(CLIPPINGS_TEXT);
+    persistence.saveLastImportState.mockReturnValueOnce(stored.promise);
 
     const saving = logic.onSaveAndSearchClick();
     logic.onNewClick();
     expect(logic.state.sourceText).toBe(CLIPPINGS_TEXT);
-    read.resolve(null);
+    stored.resolve();
     await saving;
 
     expect(persistence.deleteLastImportState).not.toHaveBeenCalled();

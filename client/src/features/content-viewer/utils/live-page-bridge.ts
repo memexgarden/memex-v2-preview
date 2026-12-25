@@ -12,7 +12,12 @@ import {
   VIEWER_CONTENT_BRIDGE_FRAME_ERROR_EVENT,
   type ViewerContentParentBridge,
 } from "./live-web-bridge";
-import { VIEWER_CONTENT_BRIDGE_SYNC_MODULE } from "../types";
+import {
+  VIEWER_CONTENT_BRIDGE_BOTTOM_SAFE_AREA_EVENT,
+  VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
+} from "../types";
+import { observeResize } from "@/features/core/logic/observe-resize";
+import { BOTTOM_SAFE_AREA } from "@/features/in-page-ui/ui/phone-shell/types";
 import type {
   MobileSidebarPageBridgeInterface,
   PageBridgeRuntime,
@@ -119,6 +124,10 @@ export class ViewerLivePageBridge {
         return;
       }
       this.isFrameReady = true;
+      yield* Effect.try({
+        try: () => this.shareBottomSafeArea(),
+        catch: (error) => error,
+      });
       yield* Effect.tryPromise({
         try: () => this.pageBridge.pushInitialState(),
         catch: (error) => error,
@@ -136,6 +145,29 @@ export class ViewerLivePageBridge {
       ),
     );
     void this.parentBridge.waitUntilLeaving.then(() => this.markDocumentLeft());
+  }
+
+  /**
+   * The frame's messages stay above the reader's bottom bar, which includes
+   * the safe area. The frame has another origin, so it does not get the
+   * value that the phone app sets on this page.
+   */
+  private shareBottomSafeArea(): void {
+    const probe = document.createElement("div");
+    probe.style.cssText = `position: fixed; visibility: hidden; height: ${BOTTOM_SAFE_AREA};`;
+    document.body.append(probe);
+    const stopObserving = observeResize(probe, ([entry]) => {
+      if (this.hasDocumentLeft) return;
+      void this.parentBridge.transport.emit(
+        VIEWER_CONTENT_BRIDGE_SYNC_MODULE,
+        VIEWER_CONTENT_BRIDGE_BOTTOM_SAFE_AREA_EVENT,
+        [entry.contentRect.height],
+      );
+    });
+    this.cleanups.push(() => {
+      stopObserving();
+      probe.remove();
+    });
   }
 
   /**

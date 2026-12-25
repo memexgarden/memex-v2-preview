@@ -82,11 +82,9 @@ function summarizeVideo<TMedia extends { type: string }>(
     const storedTranscript =
       videoEntry.transcript == null &&
       isTranscriptBodyRef(videoEntry.transcript_ref)
-        ? (yield* attempt(() =>
-            params.contentBodies.hydrateBodies(
-              { media: [videoEntry] },
-              { transcripts: true },
-            ),
+        ? (yield* params.contentBodies.hydrateBodiesEffect(
+            { media: [videoEntry] },
+            { transcripts: true },
           )).media[0].transcript
         : videoEntry.transcript;
     const transcript = selectPreferredLocalizedTranscriptValue(

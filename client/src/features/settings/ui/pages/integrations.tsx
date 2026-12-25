@@ -102,11 +102,13 @@ function SyncStatus({
   error,
   fallbackError,
   showSuccess = true,
+  successText = "Sync completed.",
 }: {
   taskState: string;
   error: string | null | undefined;
   fallbackError: string;
   showSuccess?: boolean;
+  successText?: string;
 }) {
   if (taskState === "error") {
     return (
@@ -115,7 +117,7 @@ function SyncStatus({
       </span>
     );
   }
-  return taskState === "success" && showSuccess ? <>Sync completed.</> : null;
+  return taskState === "success" && showSuccess ? <>{successText}</> : null;
 }
 export function IntegrationsPage({
   context,
@@ -146,8 +148,10 @@ export function IntegrationsPage({
   // their backend is unfinished.
   const isXFullSyncVisible = isXSyncEnabled;
   const xIntegrationSwitchId = useId();
+  // The first sync has no time yet while a highlight has no book.
   const hasKindleImportActivated =
-    settings.kindleImport.config.lastSyncAt != null;
+    settings.kindleImport.config.lastSyncAt != null ||
+    settings.kindleImport.config.status === "success";
   return (
     <>
       <CardFrame
@@ -446,8 +450,14 @@ export function IntegrationsPage({
                           error={state.kindleManualSyncError}
                           fallbackError="Failed to sync Kindle highlights."
                           showSuccess={hasKindleImportActivated}
+                          successText={
+                            state.kindleManualSyncNotice
+                              ? "Sync finished."
+                              : undefined
+                          }
                         />
-                      }
+                      }{" "}
+                      {state.kindleManualSyncNotice}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

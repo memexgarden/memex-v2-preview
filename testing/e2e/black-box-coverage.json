@@ -30,6 +30,18 @@
             "testing/e2e/scenarios/agent-chat/stop-generating.e2e.ts"
           ]
         },
+        "leave-chat-while-message-prepares": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/leave-chat-while-message-prepares.e2e.ts"
+          ]
+        },
+        "send-while-an-error-message-is-open": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/send-while-error-is-open.e2e.ts"
+          ]
+        },
         "queued-follow-ups-steer-and-stop": {
           "status": "covered",
           "scenarios": [
@@ -285,7 +297,7 @@
         "extension-session-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Extension sign-in with email, wrong password and unknown email covered by scenarios/extension/fresh-install/sign-in.e2e.ts, plus an account that finished onboarding moments before landing on the dashboard directly (not via /get-started); the onboarding tab moving on to the dashboard after the sign-in is covered there too (passes)"
+          "note": "Extension sign-in with email, wrong password and unknown email covered by scenarios/extension/fresh-install/sign-in.e2e.ts, an account deleted on another device by scenarios/extension/fresh-install/deleted-account.e2e.ts, plus an account that finished onboarding moments before landing on the dashboard directly (not via /get-started); the onboarding tab moving on to the dashboard after the sign-in is covered there too (passes). The sign-in with a provider in a window, with a local page for the provider: scenarios/extension/fresh-install/provider-sign-in-window.e2e.ts, also the address of that window in a normal tab. A sign-in on the web app that reaches the extension, also when the sign-in link is slow: sign-in.e2e.ts"
         },
         "mcp-connector-oauth-consent": {
           "status": "covered",
@@ -841,6 +853,13 @@
             "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
           ]
         },
+        "tab-key-skips-the-closed-sidebar": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/closed-sidebar-keyboard.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/logout-with-open-page.e2e.ts"
+          ]
+        },
         "reorder-ribbon-actions": {
           "status": "covered",
           "scenarios": [
@@ -857,6 +876,12 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/extension/signed-in/open-highlight-from-library.e2e.ts"
+          ]
+        },
+        "messages-over-open-sidebar": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/twitter/failed-save-messages.e2e.ts"
           ]
         },
         "save-page-from-ribbon": {
@@ -1124,7 +1149,7 @@
       "workflows": {
         "kindle-setup-without-extension": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "scenario kindle-import/kindle-on-the-web.e2e.ts written, marked fail: product bug, the web app's own extension mock id ('mock-extension-id') is not excluded by the installed-extension check ('memex-mock-extension-id'), so the install dialog never shows"
         },
         "kindle-entry-hidden-without-flag": {
@@ -1139,14 +1164,20 @@
             "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
           ]
         },
+        "kindle-sync-left-out-highlights": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
+          ]
+        },
         "kindle-first-sync": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "Needs an Amazon sign-in; parser replay and background integration tests instead."
         },
         "kindle-sync-frequency-and-pause": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "Runs on the Amazon Kindle Notebook page; background integration tests instead."
         }
       }
@@ -1768,6 +1799,12 @@
             "testing/e2e/scenarios/settings/connect-x-failure.e2e.ts"
           ]
         },
+        "connect-x-after-account-change": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/connect-x-account-change.e2e.ts"
+          ]
+        },
         "x-sync-and-developer-credentials": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
@@ -1809,9 +1846,10 @@
           "scenarios": ["testing/e2e/scenarios/sharing/share-view-link.e2e.ts"]
         },
         "keyless-view-access": {
-          "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/notes-tags-sharing.md",
-          "note": "owner switch covered in sharing/keyless-view-access.e2e.ts; the signed-out visit fails on a product bug (stream-search 500 \"User not authenticated\"), case marked fail"
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/sharing/keyless-view-access.e2e.ts"
+          ]
         },
         "claim-invite-link": {
           "status": "covered",
@@ -2028,6 +2066,13 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/user-profile/share-display-name-gate.e2e.ts"
+          ]
+        },
+        "x-account-in-name-form": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/user-profile/x-account-in-name-form.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/share-name-form-after-account-change.e2e.ts"
           ]
         }
       }

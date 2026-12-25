@@ -39,6 +39,7 @@ type GlobalUIContentCacheControllerDeps = Pick<
   | "bgModules"
   | "cachePublicUserProfiles"
   | "confirmAnnotationRead"
+  | "deletedContent"
   | "ensureValidContext"
   | "getRootReferencesFromContentReferences"
   | "getSignal"
@@ -141,14 +142,19 @@ export class GlobalUIContentCacheController {
     const isCurrent = () =>
       pending.get(annotationId) === read &&
       this.state.publicTokenByContentEntityId[annotationId] === token;
+    const startedAt = this.deps.deletedContent.startRead();
     const work = cacheRead(() =>
       this.deps.bgModules.pageInteractions.getReferencedContentForContentId({
         contentId: annotationId,
         publicToken: token,
       }),
     ).pipe(
-      Effect.map((references) => {
+      Effect.map((read) => {
         if (!isCurrent()) return;
+        const { references } = this.deps.deletedContent.removeFrom(
+          { references: read },
+          startedAt,
+        );
         const contentEntities: ExtGlobalUIState["contentEntities"] = {
           ...this.state.contentEntities,
           ...Object.fromEntries(
@@ -224,7 +230,9 @@ export class GlobalUIContentCacheController {
   replaceContentEntityCache = (
     contentEntities: ExtGlobalUIState["contentEntities"],
     referencesByContentEntityId?: ExtGlobalUIState["referencesByContentEntityId"],
+    deletedIds: Iterable<string> = [],
   ): void => {
+    this.deps.deletedContent.finishDelete(deletedIds);
     this.cancelPendingReads();
     this.deps.setSharedState({
       contentEntities,
@@ -294,7 +302,9 @@ export class GlobalUIContentCacheController {
     });
   };
 
-  mergeContentReferencesIntoCache(params: {
+  mergeContentReferencesIntoCache(read: {
+    /** From `deletedContent.startRead`, before the read. */
+    startedAt: number;
     references: ContentReferences;
     referenceCacheKey?: string;
     rootReferenceIds?: string[];
@@ -303,6 +313,7 @@ export class GlobalUIContentCacheController {
     mergeRootReferences?: boolean;
     preserveRootReferenceIds?: ReadonlySet<string>;
   }): AnnotationEntity["id"][] {
+    const params = this.deps.deletedContent.removeFrom(read, read.startedAt);
     const { references } = params;
     const contentEntities: ExtGlobalUIState["contentEntities"] = {
       ...this.state.contentEntities,
@@ -396,38 +407,24 @@ export class GlobalUIContentCacheController {
         contentEntityId === params.referenceCacheKey
       )
         continue;
-      const matchingAnnotation = references.contentEntities.find(
-        (entity) =>
-          entity.type === "annotation" && entity.id === contentEntityId,
-      ) as AnnotationEntity | undefined;
-
-      const entryKeys = new Set<string>([
-        matchingAnnotation?.id ?? contentEntityId,
-      ]);
-
       const normalizedReferences = normalizeContentEntityReferencesForCache(
         this.state,
         contentReferences.contentEntityIds,
         references.contentEntities,
       );
 
-      for (const entryKey of entryKeys) {
-        nextReferencesByContentEntityId[entryKey] = {
-          contentEntityIds:
-            mergeFetchedReferenceObjectsWithOptimisticLocalState(
-              this.state,
-              entryKey,
-              normalizedReferences,
-            ),
-          tagIds:
-            getCachedReferencesForEntity(this.state, entryKey)?.tagIds ??
-            contentReferences.tagIds,
-          relationshipCounts:
-            references.relationshipCountsByContentEntityId?.[entryKey] ??
-            getCachedReferencesForEntity(this.state, entryKey)
-              ?.relationshipCounts,
-        };
-      }
+      const cached = getCachedReferencesForEntity(this.state, contentEntityId);
+      nextReferencesByContentEntityId[contentEntityId] = {
+        contentEntityIds: mergeFetchedReferenceObjectsWithOptimisticLocalState(
+          this.state,
+          contentEntityId,
+          normalizedReferences,
+        ),
+        tagIds: cached?.tagIds ?? contentReferences.tagIds,
+        relationshipCounts:
+          references.relationshipCountsByContentEntityId?.[contentEntityId] ??
+          cached?.relationshipCounts,
+      };
     }
 
     for (const [contentEntityId, relationshipCounts] of Object.entries(

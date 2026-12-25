@@ -27,9 +27,9 @@ type EnrichmentFlow = {
   waitForIndexing?: boolean;
   deferIndexing?: boolean;
   skipMediaTranscription?: boolean;
-  resultPromise: Promise<EnrichContentOutput>;
-  /** Paid work that already runs. It never rejects. */
-  backgroundCompletionPromise?: Promise<EnrichContentOutput>;
+  required: Effect.Effect<EnrichContentOutput, unknown>;
+  /** Waits for paid work that already runs, and reports its failure. Run it one time. */
+  background?: Effect.Effect<EnrichContentOutput>;
   processingRequestId?: string;
 };
 
@@ -50,19 +50,17 @@ export function finalizeEnrichmentFlow(
 /** The background part also ends when a step of the required part failed. */
 function keepBackgroundWork(flow: EnrichmentFlow): Effect.Effect<void> {
   return Effect.sync(() => {
-    if (flow.backgroundCompletionPromise) {
-      scheduleBackgroundPart(flow, flow.backgroundCompletionPromise);
-    }
+    if (flow.background) scheduleBackgroundPart(flow, flow.background);
   });
 }
 
 function scheduleBackgroundPart(
   flow: EnrichmentFlow,
-  promise: Promise<unknown>,
+  work: Effect.Effect<unknown, unknown>,
 ): void {
   scheduleEnrichmentPromise({
     deps: flow.deps,
-    promise,
+    promise: runBoundaryEffect(work),
     contentType: flow.contentType,
     phase: "background",
     payload: {
@@ -82,7 +80,7 @@ function recordRequiredEnrichment(
 ): Effect.Effect<{ output: EnrichContentOutput; isVisible: boolean }, unknown> {
   const { deps, entityId, contentType, reason } = flow;
   return Effect.gen(function* () {
-    let output = yield* attempt(() => flow.resultPromise);
+    let output = yield* flow.required;
     if (flow.waitForEnrichment && !output.entity && output.success) {
       const entity = yield* loadContentEntityForEnrichmentOutput({
         deps,
@@ -185,17 +183,18 @@ const isPage = ({ contentType }: EnrichmentFlow) =>
 function startDownstreamWork(
   flow: EnrichmentFlow,
 ): Effect.Effect<void, unknown> {
-  const { backgroundCompletionPromise: background } = flow;
+  const { background } = flow;
   return Effect.gen(function* () {
     if (background && !isPage(flow)) {
       // Index the final persisted content without holding the required-media response.
-      const indexAfterBackground = attempt(() => background).pipe(
-        Effect.andThen(indexEnrichedContent(flow)),
+      const indexAfterBackground = Effect.andThen(
+        background,
+        indexEnrichedContent(flow),
       );
       if (flow.waitForIndexing) {
         yield* indexAfterBackground;
       } else {
-        scheduleBackgroundPart(flow, runBoundaryEffect(indexAfterBackground));
+        scheduleBackgroundPart(flow, indexAfterBackground);
       }
       return;
     }
@@ -217,7 +216,7 @@ function indexEnrichedContent(
     // The background part of a page is its summary. Without a user it cannot
     // ask for one, but indexing can ask for the owner of the page.
     hasSummaryInEnrichment:
-      isPage(flow) && Boolean(flow.backgroundCompletionPromise && deps.userId),
+      isPage(flow) && Boolean(flow.background && deps.userId),
   };
   return Effect.gen(function* () {
     if (flow.deferIndexing) return;
@@ -226,7 +225,7 @@ function indexEnrichedContent(
       return;
     }
     const indexing = scheduleIndexContentInvocation(target);
-    if (flow.backgroundCompletionPromise) yield* attempt(() => indexing);
+    if (flow.background) yield* attempt(() => indexing);
   });
 }
 

@@ -25,6 +25,7 @@ import type {
   AiRuntimeServiceInterface,
   AiRuntimeSubscriptionCeremony,
   AiRuntimeTaskPreference,
+  AiRuntimeWriteOptions,
   CreateAiRuntimeApiKeyConnectionInput,
   StartAiRuntimeSubscriptionInput,
   UpdateAiRuntimeTaskPreferenceInput,
@@ -80,6 +81,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
   private fetchAuthorizedEffect(
     input: RequestInfo | URL,
     init: RequestInit,
+    pinnedToken?: string,
   ): Effect.Effect<Response, unknown> {
     return Effect.gen({ self: this }, function* () {
       const request = (accessToken: string | undefined) =>
@@ -101,6 +103,8 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
           });
         });
 
+      // A new token could be the one of the next account.
+      if (pinnedToken !== undefined) return yield* request(pinnedToken);
       const accessToken = yield* Effect.tryPromise({
         try: () => this.deps.getAccessToken(),
         catch: (error) => error,
@@ -122,6 +126,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
   private requestEffect(
     path: string,
     init: RequestInit,
+    pinnedToken?: string,
   ): Effect.Effect<Response, unknown> {
     return Effect.gen({ self: this }, function* () {
       const baseUrl = yield* Effect.try({
@@ -131,6 +136,7 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
       const response = yield* this.fetchAuthorizedEffect(
         `${baseUrl}${path}`,
         init,
+        pinnedToken,
       );
       yield* assertOkEffect(response);
       return response;
@@ -140,8 +146,9 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
   private jsonRequestEffect<T>(
     path: string,
     init: RequestInit,
+    pinnedToken?: string,
   ): Effect.Effect<T, unknown> {
-    return this.requestEffect(path, init).pipe(
+    return this.requestEffect(path, init, pinnedToken).pipe(
       Effect.flatMap((response) =>
         Effect.tryPromise({
           try: () => response.json() as Promise<T>,
@@ -303,12 +310,13 @@ export class AiRuntimeClientService implements AiRuntimeServiceInterface {
 
   createApiKeyConnection(
     input: CreateAiRuntimeApiKeyConnectionInput,
-    options: AiRuntimeClientOptions = {},
+    options: AiRuntimeWriteOptions = {},
   ): Promise<AiRuntimeConnection> {
     return runAiRuntimeEffect(
       this.jsonRequestEffect<{ connection: AiRuntimeConnection }>(
         "/connections/api-key",
         jsonInit("POST", input, options.signal),
+        options.accessToken,
       ).pipe(Effect.map((body) => body.connection)),
       options.signal,
     );

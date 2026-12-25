@@ -138,13 +138,17 @@ export function setListMode(
 function showStoredTags(
   ctx: TagPickerAssignmentOperationsDeps,
   tagsByContentId: Record<string, ContentEntityTags>,
+  failedTagIds: string[],
 ): void {
-  ctx.deps.globalLogic.reconcileContentEntityTagCache(tagsByContentId);
+  ctx.deps.globalLogic.reconcileContentEntityTagCache(
+    tagsByContentId,
+    failedTagIds,
+  );
 }
 
 export function reconcileContentEntityTags(
   ctx: TagPickerAssignmentOperationsDeps,
-  contentIds: string[],
+  { contentIds, tagIds }: { contentIds: string[]; tagIds: string[] },
 ): Effect.Effect<void> {
   return Effect.suspend(() => {
     const { bgModules, globalLogic } = ctx.deps;
@@ -154,7 +158,7 @@ export function reconcileContentEntityTags(
     ).pipe(
       Effect.match({
         onSuccess: (tagsByContentId) => {
-          if (isSameAccount()) showStoredTags(ctx, tagsByContentId);
+          if (isSameAccount()) showStoredTags(ctx, tagsByContentId, tagIds);
         },
         onFailure: (error) => {
           if (isSameAccount())

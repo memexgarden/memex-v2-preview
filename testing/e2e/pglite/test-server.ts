@@ -137,11 +137,14 @@ export async function takeTestServer(pool: string) {
       body,
       contentType = "text/html; charset=utf-8",
       status = 200,
+      isHeld = false,
     }: {
       address: string;
       body: string | Uint8Array;
       contentType?: string;
       status?: number;
+      /** Holds the answer until the test sets one without this option. */
+      isHeld?: boolean;
     }) => {
       const response = await fetchFromServer(`${origin}/__e2e/outside`, {
         method: "POST",
@@ -149,6 +152,7 @@ export async function takeTestServer(pool: string) {
           address,
           contentType,
           status,
+          isHeld,
           bodyBase64: Buffer.from(body).toString("base64"),
         }),
       });

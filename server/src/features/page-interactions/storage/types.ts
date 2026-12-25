@@ -117,6 +117,12 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   listContentEntityLookupRows(
     contentEntityIds: string[],
   ): Effect.Effect<ContentEntityLookupRow[], unknown>;
+  /** The rows that a user owns for one item, the oldest first. */
+  listOwnedContentRows(params: {
+    type: ContentEntityRow["type"];
+    externalId: string;
+    userId: string;
+  }): Effect.Effect<{ id: string; isInLibrary: boolean }[], unknown>;
   getStoredContentEntity(params: {
     contentEntityId?: string;
     type?: ContentEntityRow["type"];
@@ -190,7 +196,23 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     threadId: string;
   }): Effect.Effect<string[], unknown>;
+  saveSelectorTarget(params: {
+    selectorId: string;
+    targetId: string;
+  }): Effect.Effect<void, unknown>;
+  listSelectorTargets(
+    selectorId: string,
+  ): Effect.Effect<SelectorTargetLink[], unknown>;
+  isInSeveralLibraries(
+    contentEntityId: string,
+  ): Effect.Effect<boolean, unknown>;
+  deleteSelectorTargets(params: {
+    linkIds: string[];
+    savedBefore: string;
+  }): Effect.Effect<void, unknown>;
 }
+
+type SelectorTargetLink = { id: string; created_at: string };
 
 export type ContentEntityLookupRow = Pick<
   ContentEntityRow,

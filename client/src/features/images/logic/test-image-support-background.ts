@@ -21,7 +21,10 @@ export async function createTestImageSupportBackground(
   return {
     logic: app.modules.imageSupport,
     captureError,
+    userId: app.first.user.id,
     files: () => server.storedFiles(app.first.user.id),
+    filesOfNextAccount: () => server.storedFiles(app.second.user.id),
+    signInNextAccount: () => app.switchTo(app.second),
     pathOf: (imageId: string) => `images/${app.first.user.id}/${imageId}`,
     /** An upload of only the file must not add content to the library. */
     savedTypes: () => server.savedTypes(app.first.user.id),

@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/types";
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
-import { CODEX_CAPABILITIES } from "../../provider-execution/utils/test-execution-coordinator-scenario";
+import { codexCapabilities } from "../../provider-adapters/adapters/codex-capabilities";
 import { createStoredRequest } from "../../provider-execution/utils/test-stored-execution";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { runRuntimeEffect } from "../utils/runtime-scope";
@@ -165,10 +166,11 @@ beforeAll(async () => {
   });
 }, 120_000);
 
-afterEach(() => {
+afterEach(async () => {
   held?.released.resolve();
   held = undefined;
   sent = [];
+  await database.query("delete from public.openrouter_models", []);
 });
 
 afterAll(async () => {
@@ -216,27 +218,121 @@ it.each([
   },
 );
 
-it("ends the read of the shared model catalog when the client leaves", async () => {
-  const { storage, userId } = await connect();
+/** A user whose OpenRouter key was just saved, and the start of a chat. */
+async function connectOpenRouter() {
+  const stored = await connect();
   const { id } = await runRuntimeEffect(
-    storage.saveOpenRouterCredential({
-      userId,
+    stored.storage.saveOpenRouterCredential({
+      userId: stored.userId,
       credential: "test-key",
-      capabilities: CODEX_CAPABILITIES,
+      capabilities: codexCapabilities,
       billing: { ciphertext: "text", iv: "iv", keyHint: "-key" },
     }),
   );
+  const startChat = () =>
+    call(stored.userId, "POST", "/executions", {
+      ...chatStart(stored),
+      connectionId: id,
+    });
+  return { ...stored, connectionId: id, startChat };
+}
+
+/** What the backend stores when it fills the shared model list. */
+async function fillModelList(modelId: string, supportsTools = true) {
+  await database.query(
+    "insert into public.openrouter_models (id, provider, name, supports_tools) values ($1, 'test', 'Test', $2)",
+    [modelId, supportsTools],
+  );
+}
+const modelReads = () =>
+  sent.filter((read) => read === "GET openrouter_models").length;
+
+it("ends the read of the shared model catalog when the client leaves", async () => {
+  const { userId, connectionId } = await connectOpenRouter();
   const pending = hold("GET openrouter_models");
   const client = call(
     userId,
     "GET",
-    `/preferences/chat/selection?connectionId=${id}`,
+    `/preferences/chat/selection?connectionId=${connectionId}`,
   );
   const { signal } = await pending.reached;
   client.leave();
 
   await eventually(() => signal.aborted).toBe(true);
   pending.release();
+});
+
+it("starts the first chat when the shared model list is filled a moment later", async () => {
+  const { userId, startChat } = await connectOpenRouter();
+  const { answer } = startChat();
+  await eventually(modelReads).toBeGreaterThan(2);
+  await fillModelList(AGENT_CHAT_DEFAULT_MODEL_ID);
+
+  expect((await answer).status).toBeLessThan(300);
+  expect(
+    await database.query(
+      "select input->'metadata'->>'model' as model from public.ai_runtime_executions where user_id = $1",
+      [userId],
+    ),
+  ).toEqual([{ model: AGENT_CHAT_DEFAULT_MODEL_ID }]);
+});
+
+it("waits for the shared model list when a chat asks for its model first", async () => {
+  const { userId, connectionId } = await connectOpenRouter();
+  const path = `/preferences/chat/selection?connectionId=${connectionId}`;
+  // A local seed fills the list with models that no chat can use.
+  await fillModelList("test/seeded-model", false);
+  const { answer } = call(userId, "GET", path);
+  await eventually(modelReads).toBeGreaterThan(2);
+  await fillModelList(AGENT_CHAT_DEFAULT_MODEL_ID);
+
+  expect(await answer).toMatchObject({
+    status: 200,
+    body: { selection: { modelId: AGENT_CHAT_DEFAULT_MODEL_ID } },
+  });
+});
+
+it("does not wait for the shared model list when a search asks for the model", async () => {
+  const { userId, connectionId } = await connectOpenRouter();
+  const path = `/preferences/chat/selection?connectionId=${connectionId}&waitForFirstFill=false`;
+  expect((await call(userId, "GET", path).answer).status).toBe(400);
+  expect(modelReads()).toBe(1);
+});
+
+it("asks to try again when the shared model list stays empty", async () => {
+  const { startChat, storedExecution } = await connectOpenRouter();
+  const startedAt = performance.now();
+  expect(await startChat().answer).toMatchObject({
+    status: 503,
+    body: { code: "model_catalog_refreshing" },
+  });
+  expect(performance.now() - startedAt).toBeLessThan(15_000);
+  expect(await storedExecution()).toBeUndefined();
+}, 30_000);
+
+it("refuses a chat at once when the filled list has no default model", async () => {
+  const { startChat } = await connectOpenRouter();
+  await fillModelList("test/other-model");
+  expect(await startChat().answer).toMatchObject({
+    status: 400,
+    body: { error: expect.stringContaining("default OpenRouter model") },
+  });
+  // The first read, the check of the list, and one read after the check.
+  expect(modelReads()).toBe(3);
+});
+
+it("stops the wait for the shared model list when the client leaves", async () => {
+  const { startChat, storedExecution } = await connectOpenRouter();
+  const client = startChat();
+  await eventually(modelReads).toBeGreaterThan(2);
+  client.leave();
+  await delay(200);
+  const reads = modelReads();
+  await fillModelList(AGENT_CHAT_DEFAULT_MODEL_ID);
+  await delay(1_500);
+
+  expect(modelReads()).toBe(reads);
+  expect(await storedExecution()).toBeUndefined();
 });
 
 it("saves a task preference when the client leaves", async () => {

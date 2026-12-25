@@ -10,6 +10,12 @@ export type KindleClippingsDateFilterToPreset = "today" | "custom";
 
 export const LAST_IMPORT_STATE_ID = "last-import";
 
+export type LastManualImport = {
+  startedAt: number;
+  /** Books that Memex could not save. The next import reads them whole. */
+  skippedBookKeys: string[];
+};
+
 export interface StoredKindleClippingsImportState {
   id: typeof LAST_IMPORT_STATE_ID;
   savedAt: number;
@@ -23,7 +29,6 @@ export interface StoredKindleClippingsImportState {
   dateFilterToTimestamp?: number;
   lastSuccessfulParseAt: number | null;
   manualImportStartedAt?: number;
-  previousManualImportStartedAt?: number | null;
   parsed: KindleClippingsParseResult;
   bookMetadata: KindleClippingBookMetadata[];
   bookMetadataEnrichmentStatus?: "not-requested" | "complete";

@@ -149,7 +149,8 @@ export function failPdfIngestion(
 
 /**
  * Ends a job whose end began but was cut off, so that its PDF can get a new
- * job. Waits while another process ends it.
+ * job. Waits while another process has it. That process can also stop before
+ * the end, so the job is read again afterwards.
  */
 export function finishPdfIngestionJobEnd(
   deps: Parameters<typeof failPdfIngestion>[0] &
@@ -165,6 +166,8 @@ export function finishPdfIngestionJobEnd(
   });
   return Effect.gen(function* () {
     const { acquired } = yield* deps.workOwnership.runIfFree(key, end);
-    if (!acquired) yield* deps.workOwnership.waitUntilFree(key);
+    if (acquired) return;
+    yield* deps.workOwnership.waitUntilFree(key);
+    yield* finishPdfIngestionJobEnd(deps, jobId);
   });
 }

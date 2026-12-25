@@ -1,15 +1,18 @@
 import type { WebApp } from "@e2e-dev/web";
 import type { Locator, Screen } from "e2e";
 
+type Queries = Pick<Screen, "getByRole" | "getByText">;
+
 /**
  * The views list of the dashboard sidebar and the "Share "<view>"" dialog
  * that a view's row menu opens.
  */
 export class ViewShareDialogPageObject {
   readonly #app: WebApp;
-  readonly #screen: Screen;
+  readonly #screen: Queries;
 
-  constructor(app: WebApp, screen: Screen) {
+  /** `screen` is the whole page, or the in-page UI of the extension. */
+  constructor(app: WebApp, screen: Queries) {
     this.#app = app;
     this.#screen = screen;
   }
@@ -22,6 +25,10 @@ export class ViewShareDialogPageObject {
   /** A message the opened view shows in place of its items. */
   viewMessage(text: RegExp): Locator {
     return this.#screen.getByText(text);
+  }
+
+  get openDialog(): Locator {
+    return this.#screen.getByRole("dialog");
   }
 
   get viewsTreeItem(): Locator {
@@ -93,6 +100,13 @@ export class ViewShareDialogPageObject {
     });
   }
 
+  async dialogEdges(): Promise<{ left: number; right: number } | null> {
+    const box = await this.#screen
+      .getByRole("dialog", { name: "Details", exact: true })
+      .boundingBox();
+    return box && { left: box.x, right: box.x + box.width };
+  }
+
   get permissionSelect(): Locator {
     return this.#screen.getByRole("combobox", {
       name: "Sharing permission",
@@ -126,6 +140,10 @@ export class ViewShareDialogPageObject {
     return this.#screen.getByText("No active sharing links for this view.", {
       exact: true,
     });
+  }
+
+  message(text: string): Locator {
+    return this.#screen.getByRole("status").filter({ hasText: text });
   }
 
   /** The address of each active sharing link, as the dialog lists it. */

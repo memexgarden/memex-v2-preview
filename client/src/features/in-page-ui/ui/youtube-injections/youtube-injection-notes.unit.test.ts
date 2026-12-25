@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import {
   mapSharedContentIdDeterministicSync,
   mapUserTimedSelectorContentIdDeterministic,
@@ -138,8 +139,7 @@ describe("YouTubeInjectionLogic notes", () => {
     const report = {
       type: "showError",
       errorCategory: "red",
-      message:
-        "Failed to add video timestamp: User must be authenticated to create video range selectors",
+      message: "Could not add the video timestamp. Try again.",
     };
     await logic.addNoteFromRange();
     expect(injection.eventsOfType("showError")).toEqual([report]);
@@ -187,6 +187,7 @@ describe("YouTubeInjectionLogic notes", () => {
     const injection = createInjection({ viewerActionBarMountPoint: actionBar });
     const { logic, events, player } = injection;
     await startWithPlayer(injection);
+    const shown = await openErrorBox(events);
 
     await logic.addNoteFromRange();
     events.emit({
@@ -195,13 +196,7 @@ describe("YouTubeInjectionLogic notes", () => {
     } as never);
 
     expect(injection.eventsOfType("sidebarOpen")).toEqual([]);
-    expect(injection.eventsOfType("showError")).toEqual([
-      {
-        type: "showError",
-        errorCategory: "yellow",
-        message: "Play the video to add your first note",
-      },
-    ]);
+    expect(shown()).toEqual(["Play the video first, then add the timestamp."]);
 
     player!.media.currentTime = 3;
     await logic.addNoteFromRange();

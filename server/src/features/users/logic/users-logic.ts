@@ -34,6 +34,12 @@ export class UsersLogic extends Logic<UsersDeps, Record<string, never>> {
     return this.deps.storage.user.updateUser(...args);
   }
 
+  changeOnboardingPath(
+    ...args: Parameters<UserStorage["changeOnboardingPath"]>
+  ): ReturnType<UserStorage["changeOnboardingPath"]> {
+    return this.deps.storage.user.changeOnboardingPath(...args);
+  }
+
   getEntitlement(
     ...args: Parameters<UserStorage["getEntitlement"]>
   ): ReturnType<UserStorage["getEntitlement"]> {
