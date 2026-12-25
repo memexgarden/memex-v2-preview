@@ -33,12 +33,12 @@ async function setupInvitePage() {
   const invite = await createInvite();
   /** Who accepted the invite, and who can open its resource. */
   const readAccess = async ({ inviteId, sharedResourceId }: typeof invite) => {
-    const invites = await sql.query(
+    const invites = await sql.query<{ accepted_by_user_id: string | null }>(
       `select accepted_by_user_id from public.shared_resource_invites
         where id = $1`,
       [inviteId],
     );
-    const grants = await sql.query(
+    const grants = await sql.query<{ grantee_user_id: string }>(
       `select grantee_user_id from public.shared_resource_grants
         where shared_resource_id = $1 and revoked_at is null`,
       [sharedResourceId],
