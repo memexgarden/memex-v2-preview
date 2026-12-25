@@ -82,7 +82,6 @@ function nextMessage(
   });
 }
 
-/** The earlier turns in the first request to the provider. */
 const sentHistory = ({ processes }: ReturnType<typeof nextMessage>) =>
   processes[0].context.execution.request.conversationHistory;
 

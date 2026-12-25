@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { AiExecution, AiExecutionSessionBinding } from "../../core/types";
+import { untilAborted } from "../../core/utils/attempt";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "../../core/utils/common-runtime-values";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
@@ -183,11 +184,12 @@ export function runExecutionAttempt(
           expectedGeneration: session.stateGeneration,
           leaseToken: resources.leaseToken,
         };
+        const stop = combineSignals(signal, params.stopSignal);
         const stored = yield* startWhenSessionIsFree(deps.storage, {
           userId: execution.userId,
           connectionId: execution.connectionId,
           ...lease,
-          signal: combineSignals(signal, params.stopSignal),
+          signal: stop,
         });
         resources.sessionLeased = true;
         yield* Effect.forkScoped(
@@ -203,7 +205,10 @@ export function runExecutionAttempt(
         });
         execution = {
           ...execution,
-          request: yield* addEarlierTurns(deps.storage, { execution, session }),
+          request: yield* untilAborted(
+            stop,
+            addEarlierTurns(deps.storage, { execution, session }),
+          ),
           status: "running",
         };
         const runningEvents = new ExecutionEventWriter(deps.events, execution);

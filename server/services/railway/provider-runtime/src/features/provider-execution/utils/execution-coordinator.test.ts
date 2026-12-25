@@ -102,12 +102,16 @@ async function runScenario<
 }) {
   const directory = await mkdtemp(path.join(tmpdir(), "coordinator-test-"));
   directories.push(directory);
-  const request: AiExecutionRequest = params.replay
-    ? {
-        ...capture.request,
-        input: { type: "text", text: params.replay.input },
-      }
-    : capture.request;
+  // The provider output does not depend on the chat, which is not stored here.
+  const { memexThreadId: _memexThreadId, ...metadata } =
+    capture.request.metadata!;
+  const request: AiExecutionRequest = {
+    ...capture.request,
+    metadata,
+    ...(params.replay && {
+      input: { type: "text", text: params.replay.input },
+    }),
+  };
   const statuses: { status: string; error?: { code: string } }[] = [];
   // What the publisher stores, in storage order.
   const persisted: AiExecutionEventPayload[] = [];
@@ -134,7 +138,6 @@ async function runScenario<
                   return new Map([[request.connectionId, request.userId]]);
                 }
                 if (name === "listCancelledExecutions") return [];
-                if (name === "listConversationTurns") return [];
                 if (name === "issueMcpToken") return "test-token";
                 if (name === "appendEvent") {
                   const payload = arg.payload as AiExecutionEventPayload;

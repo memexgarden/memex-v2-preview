@@ -208,24 +208,28 @@ export function startExecutionAttempt(
   db: SupabaseClient,
   params: StartExecutionAttemptParams,
 ): Effect.Effect<AiRuntimeEncryptedConnectionCredential, unknown> {
-  return attempt(async () => {
-    const { data, error } = await db
-      .rpc("start_ai_runtime_execution_attempt", {
-        p_user_id: params.userId,
-        p_connection_id: params.connectionId,
-        p_session_id: params.sessionId,
-        p_execution_id: params.executionId,
-        p_expected_generation: params.expectedGeneration,
-        p_lease_token: params.leaseToken,
-      })
-      .single<DatabaseRow>();
+  return Effect.gen(function* () {
+    const { data, error } = yield* attempt(() =>
+      db
+        .rpc("start_ai_runtime_execution_attempt", {
+          p_user_id: params.userId,
+          p_connection_id: params.connectionId,
+          p_session_id: params.sessionId,
+          p_execution_id: params.executionId,
+          p_expected_generation: params.expectedGeneration,
+          p_lease_token: params.leaseToken,
+        })
+        .single<DatabaseRow>(),
+    );
     if (
       error?.message.includes(LEASE_REFUSED) &&
-      (await canStartLater(db, params))
+      (yield* canStartLater(db, params))
     ) {
-      throw new SessionBusyError();
+      return yield* Effect.fail(new SessionBusyError());
     }
-    return mapEncryptedConnectionCredential(requiredData(data, error));
+    return yield* attempt(() =>
+      mapEncryptedConnectionCredential(requiredData(data, error)),
+    );
   });
 }
 
@@ -234,24 +238,27 @@ export function startExecutionAttempt(
  * its session are still valid, only another run can have held the session. That
  * run can give it back before this read, so the lease itself proves nothing.
  */
-async function canStartLater(
+function canStartLater(
   db: SupabaseClient,
   params: StartExecutionAttemptParams,
-): Promise<boolean> {
-  const { data, error } = await db
-    .from("ai_runtime_executions")
-    .select(
-      "id, ai_runtime_sessions!ai_runtime_executions_session_id_fkey!inner(id)",
-    )
-    .eq("id", params.executionId)
-    .eq("user_id", params.userId)
-    .in("status", LEASABLE_STATUSES)
-    .eq("ai_runtime_sessions.id", params.sessionId)
-    .eq("ai_runtime_sessions.state_generation", params.expectedGeneration)
-    .neq("ai_runtime_sessions.status", "closed")
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return data !== null;
+): Effect.Effect<boolean, unknown> {
+  return attempt(async (signal) => {
+    const { data, error } = await db
+      .from("ai_runtime_executions")
+      .select(
+        "id, ai_runtime_sessions!ai_runtime_executions_session_id_fkey!inner(id)",
+      )
+      .eq("id", params.executionId)
+      .eq("user_id", params.userId)
+      .in("status", LEASABLE_STATUSES)
+      .eq("ai_runtime_sessions.id", params.sessionId)
+      .eq("ai_runtime_sessions.state_generation", params.expectedGeneration)
+      .neq("ai_runtime_sessions.status", "closed")
+      .abortSignal(signal)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data !== null;
+  });
 }
 
 export function issueMcpToken(

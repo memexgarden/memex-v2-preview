@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   afterAll,
   afterEach,
@@ -115,6 +116,43 @@ describe("Stop of a provider run", () => {
     await expect(
       runRuntimeEffect(scenario.coordinator.cancel(userId, executionId)),
     ).rejects.toThrow("Execution is already terminal");
+  });
+
+  it("ends a run that reads the earlier messages, and frees the chat", async () => {
+    const reading = Promise.withResolvers<void>();
+    let isHeld = true;
+    const scenario = await setup({
+      send: async (request) => {
+        if (
+          isHeld &&
+          request.method === "GET" &&
+          request.url.includes("/chat_thread_messages")
+        ) {
+          isHeld = false;
+          reading.resolve();
+          await new Promise(() => undefined);
+        }
+        return database.answer(request);
+      },
+    });
+    const { userId, executionId } = scenario.request;
+    await scenario.create();
+    await reading.promise;
+
+    await runRuntimeEffect(scenario.coordinator.cancel(userId, executionId));
+    await scenario.settle();
+    expect(scenario.processes).toEqual([]);
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
+
+    const next = setupCoordinator({
+      request: { ...scenario.request, executionId: randomUUID() },
+      realStorage: scenario.storage,
+      turns: [(process) => process.answer(validAnswer)],
+    });
+    await next.run();
+    expect(
+      (await scenario.storedExecution(next.request.executionId)).status,
+    ).toBe("completed");
   });
 
   it("refuses a Stop that comes after the end, while the run cleans up", async () => {
