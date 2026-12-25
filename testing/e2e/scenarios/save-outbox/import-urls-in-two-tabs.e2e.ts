@@ -1,4 +1,4 @@
-import { type Browser, describe } from "@e2e-dev/web";
+import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
 import {
   signIn,
@@ -35,15 +35,6 @@ async function queuedLinks(backend: BackendProbe, account: TestAccount) {
   }));
 }
 
-/** The running imports in the storage of the browser, read without the app. */
-const storedImports = (browser: Browser): Promise<string> =>
-  browser.evaluate(() =>
-    Object.entries(localStorage)
-      .filter(([key]) => key.includes("BulkImportProgressJobs"))
-      .map(([, value]) => value)
-      .join(),
-  );
-
 describe("imports from two open tabs", () => {
   test("shows the running import of each tab after a reload, and then their results", async ({
     app,
@@ -67,7 +58,9 @@ describe("imports from two open tabs", () => {
     const progressReleased = new Promise<void>((resolve) => {
       releaseProgress = resolve;
     });
+    let progressReads = 0;
     await browser.route(IMPORT_PROGRESS_READ, async (route) => {
+      progressReads++;
       await progressReleased;
       await route.continue();
     });
@@ -78,19 +71,19 @@ describe("imports from two open tabs", () => {
       );
 
     // The server answers when its workers have the import, and a sleeping
-    // worker starts first. Only then does the tab store its import.
-    const importAndStore = async (tab: string) => {
+    // worker starts first. Then the tab stores its import, and after that it
+    // reads the progress.
+    const importAndReadProgress = async (tab: string) => {
+      const reads = progressReads;
       const answered = browser.waitForResponse(SAVE_FUNCTION);
       await addContent.importUrls(linksOf(tab).join("\n"));
       await answered;
-      await expect
-        .poll(() => storedImports(browser))
-        .toContain(linksOf(tab)[0]);
+      await expect.poll(() => progressReads).toBe(reads + 1);
     };
 
-    await importAndStore("second");
+    await importAndReadProgress("second");
     await firstTab!.activate();
-    await importAndStore("first");
+    await importAndReadProgress("first");
     await expect(addContent.urlsField).toBeHidden();
     await browser.reload();
 
