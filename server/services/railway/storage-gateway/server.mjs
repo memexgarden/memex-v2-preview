@@ -12,6 +12,7 @@ import { attemptSync } from "./effects.mjs";
 import { errors, GatewayError } from "./errors.mjs";
 import { ImageRenderLogic } from "./image-render-logic.mjs";
 import { ImageRenderService } from "./image-render-service.mjs";
+import { createServerClose } from "./server-close.mjs";
 import { StorageGatewayLogic } from "./storage-gateway-logic.mjs";
 import { StorageQuotaLogic } from "./storage-quota-logic.mjs";
 import { StorageQuotaService } from "./storage-quota-service.mjs";
@@ -210,10 +211,7 @@ export function createStorageGatewayHandler(env = process.env) {
       })
       .pipe(Effect.flatMap((object) => sendObject(res, object)));
 
-  /**
-   * Checks the address and the access of a request, and returns the work that
-   * answers it. A read stops when the client leaves. A write does not.
-   */
+  // A read stops when its client leaves. A write is uninterruptible.
   function route(req, res) {
     const url = new URL(req.url ?? "/", "http://storage.invalid");
     if (url.pathname !== prefix && !url.pathname.startsWith(prefix + "/")) {
@@ -505,20 +503,6 @@ export function createStorageGatewayServer(env = process.env) {
   return createGatewayServer(createStorageGatewayHandler(env));
 }
 
-/** Takes no new requests and waits for the accepted ones. */
-const stopServer = ({ server, handler }) => {
-  const closed = Effect.callback((resume) => {
-    server.close(() => resume(Effect.void));
-  });
-  // A connection that is busy now stays open for its next request.
-  const closeIdleConnections = Effect.sync(() =>
-    server.closeIdleConnections(),
-  ).pipe(Effect.delay(100), Effect.forever);
-  return Effect.raceFirst(closed, closeIdleConnections).pipe(
-    Effect.andThen(handler.drain),
-  );
-};
-
 const isEntrypoint =
   process.argv[1] &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -537,12 +521,14 @@ if (isEntrypoint) {
 
   const handler = createStorageGatewayHandler(process.env);
   const server = createGatewayServer(handler);
+  const closeServer = createServerClose(server);
   let stopping = false;
   function shutdown() {
     if (stopping) return;
     stopping = true;
     Effect.runFork(
-      stopServer({ server, handler }).pipe(
+      closeServer.pipe(
+        Effect.andThen(handler.drain),
         Effect.as(0),
         Effect.timeoutOrElse({
           duration: SHUTDOWN_TIMEOUT_MS,

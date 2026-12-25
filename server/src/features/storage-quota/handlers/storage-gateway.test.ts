@@ -359,6 +359,35 @@ describe("the gateway process", () => {
     expect(Date.now() - answered).toBeLessThan(2_000);
   });
 
+  it("closes a kept connection with its answer", async () => {
+    const gateway = await startGateway({
+      asProcess: true,
+      hold: ({ method }) => method === "GET",
+    });
+    if (!("stop" in gateway)) throw new Error("No process");
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    onTestFinished(() => agent.destroy());
+    const accepted = gateway.request("GET", `/object/${body}`, { agent });
+    accepted.end();
+    const next = once(accepted, "response").then(async ([response]) => {
+      await response.toArray();
+      // Directly on the same connection, before any timer of the gateway.
+      const request = gateway.request("GET", "/status", { agent });
+      const answered = once(request, "response").then(
+        () => "answered",
+        () => "refused",
+      );
+      request.end();
+      return answered;
+    });
+    const read = await gateway.store.next(({ method }) => method === "GET");
+    gateway.stop();
+    await settle();
+    read.response.writeHead(200, { "content-length": pdf.length }).end(pdf);
+    expect(await next).toBe("refused");
+    expect(await gateway.exited).toBe(0);
+  });
+
   it("stops inside the time that the launcher gives", async () => {
     const gateway = await startGateway({
       asProcess: true,
