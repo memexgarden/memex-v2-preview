@@ -136,7 +136,9 @@ it("shows and reports a failed removal of a connection one time", async () => {
   const { app, logic } = await openSettings();
   const view = new SettingsViewLogic({
     bgModules: app.bgModules,
-    initialInputs: { settingsLogic: logic } as SettingsViewLogicDependencies,
+    initialInputs: {
+      settingsLogic: logic,
+    } as Partial<SettingsViewLogicDependencies> as SettingsViewLogicDependencies,
   });
   view.removeAiProviderConnection({ provider: "codex", id: "c1" });
   await expect

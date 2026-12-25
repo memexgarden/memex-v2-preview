@@ -64,7 +64,9 @@ async function openSettings() {
   failures.length = 0;
   const viewLogic = new SettingsViewLogic({
     bgModules,
-    initialInputs: { settingsLogic: logic } as SettingsViewLogicDependencies,
+    initialInputs: {
+      settingsLogic: logic,
+    } as Partial<SettingsViewLogicDependencies> as SettingsViewLogicDependencies,
   });
   return {
     logic,
