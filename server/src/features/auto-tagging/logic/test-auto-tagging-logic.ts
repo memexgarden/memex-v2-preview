@@ -89,7 +89,10 @@ export function createAutoTaggingLogicKit(options: {
     getContentTagIds: async () => options.contentTagIds ?? [],
     removeTagsFromContentEntity: record("removeTags"),
     upsertRelevanceClassifications: record("upsertClassifications"),
-    addTagsToContentEntity: record("addTags"),
+    addTagsToContentEntity: (input: unknown) =>
+      Effect.sync(() => {
+        calls.push(["addTags", input]);
+      }),
   } as unknown as AutoTaggingStorageInterface;
   const aiService: AutoTaggingAiServiceInterface = {
     classifyTags: (input) =>

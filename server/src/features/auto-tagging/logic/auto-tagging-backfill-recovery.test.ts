@@ -21,8 +21,6 @@ let kit: ReturnType<typeof createAiPromptRulesKit>;
 beforeAll(async () => {
   backend = await createTestBackend();
   pointBackendCodeAtNamespace(backend);
-  // Recovery takes an item only with a database lock.
-  process.env.MEMEX_DIRECT_DATABASE_URL = backend.stack.databaseUrl;
   kit = createAiPromptRulesKit(backend);
   return () => backend.close();
 });

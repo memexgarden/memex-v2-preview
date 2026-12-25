@@ -9,7 +9,6 @@ import type {
 } from "@app/common/features/auto-tagging/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { readEffect } from "../../core/utils/read-effect";
-import type { AutoTaggingStorageInterface } from "../storage/types";
 import {
   clampPositiveInteger,
   getBatchId,
@@ -20,6 +19,7 @@ import {
   estimateUsageMicros,
   resolveBackfillSelection,
 } from "./backfill-selection";
+import { queueBackfillRows } from "./backfill-queue";
 import { startAutoTaggingBackfill } from "./backfill-start";
 
 function estimateSelection(
@@ -55,16 +55,6 @@ function estimateSelection(
       hasEnoughUsageBalance:
         remainingUsageMicros >= estimate.estimatedUsageMicros,
     };
-  });
-}
-
-function queueRows(
-  storage: AutoTaggingStorageInterface,
-  rows: Parameters<AutoTaggingStorageInterface["upsertBackfillQueueRows"]>[0],
-) {
-  return Effect.tryPromise({
-    try: () => storage.upsertBackfillQueueRows(rows),
-    catch: (error) => error,
   });
 }
 
@@ -110,12 +100,15 @@ export function enqueueAutoTaggingBackfill(
 
     const estimate = yield* estimateSelection(selection, userId, deps);
     const batchId = getBatchId();
-    const { queuedCount, updatedCount } = yield* queueRows(storage, {
-      userId,
-      ruleId: rule.id,
-      target: selection.target,
-      batchId,
-      candidates: selection.eligibleCandidates,
+    const { queuedCount, updatedCount } = yield* queueBackfillRows({
+      deps,
+      rows: {
+        userId,
+        ruleId: rule.id,
+        target: selection.target,
+        batchId,
+        candidates: selection.eligibleCandidates,
+      },
     });
     const isStarted =
       queuedCount + updatedCount === 0 ||
@@ -186,12 +179,15 @@ export function enqueueAutoTaggingBackfillForContentEntities(params: {
       result.eligibleCount += selection.eligibleCandidates.length;
       result.skippedAlreadyTaggedCount += selection.alreadyTaggedCount;
       const batchId = getBatchId();
-      const { queuedCount, updatedCount } = yield* queueRows(storage, {
-        userId,
-        ruleId: selection.rule.id,
-        target: selection.target,
-        batchId,
-        candidates: selection.eligibleCandidates,
+      const { queuedCount, updatedCount } = yield* queueBackfillRows({
+        deps,
+        rows: {
+          userId,
+          ruleId: selection.rule.id,
+          target: selection.target,
+          batchId,
+          candidates: selection.eligibleCandidates,
+        },
       });
       result.queuedCount += queuedCount;
       result.updatedCount += updatedCount;
