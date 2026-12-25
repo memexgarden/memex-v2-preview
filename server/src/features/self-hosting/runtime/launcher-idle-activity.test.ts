@@ -3,7 +3,15 @@
  * gateway access-log chatter filtering, and core HTTP request tracking.
  */
 import { once } from "node:events";
-import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -18,6 +26,7 @@ import {
   isCoreProbeRequest,
   isGatewayActivityLogLine,
   readStackActivityMsEffect,
+  recordStackActivityEffect,
   resolveLocalIdleShutdownMinutes,
   resolveLocalIdleShutdownMs,
   scanGatewayLogForActivityEffect,
@@ -275,5 +284,17 @@ describe("local idle auto-shutdown config and activity filtering", () => {
       server.close();
       await once(server, "close");
     }
+  });
+
+  it("leaves no temporary file when the activity cannot be stored", async () => {
+    const dir = await makeTempDir("memex-idle-activity-");
+    // A folder with the name of the file refuses the last step of the write.
+    const activityFile = path.join(dir, "idle-activity.json");
+    await mkdir(activityFile);
+
+    await expect(
+      Effect.runPromise(recordStackActivityEffect(activityFile)),
+    ).rejects.toMatchObject({ syscall: "rename" });
+    expect(await readdir(dir)).toEqual(["idle-activity.json"]);
   });
 });
