@@ -82,3 +82,30 @@ export async function holdFirstStop(browser: Browser) {
   });
   return { sent: () => sent, answers: () => answers, release };
 }
+
+/**
+ * The connection drops for the reads that find out what a saved link opens.
+ * After `hold` they wait, and drop when its result is called.
+ */
+export async function interruptLinkReads(browser: Browser) {
+  const linkReads =
+    /\/api\/v1\/(?:functions\/get-content-entities|rest\/user_content_entities)(?:\?|$)/;
+  let released = Promise.resolve();
+  let sent = 0;
+  await browser.route(linkReads, async (route) => {
+    sent++;
+    await released;
+    await route.abort();
+  });
+  return {
+    sent: () => sent,
+    hold: () => {
+      let drop: () => void = () => {};
+      released = new Promise<void>((resolve) => {
+        drop = resolve;
+      });
+      return drop;
+    },
+    restore: () => browser.unroute(linkReads),
+  };
+}

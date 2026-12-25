@@ -175,3 +175,9 @@ export function buildSaveMenuItems(
     },
   ];
 }
+
+export function getSaveMenuReference(
+  referenceRect: DOMRect | null,
+): { getBoundingClientRect: () => DOMRect } | null {
+  return referenceRect ? { getBoundingClientRect: () => referenceRect } : null;
+}

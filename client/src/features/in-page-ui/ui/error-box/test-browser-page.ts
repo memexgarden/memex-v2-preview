@@ -14,6 +14,9 @@ interface Device {
   isPhone: boolean;
   /** The size that the website sets on its root element. */
   rootFontSize?: string;
+  /** The website. Its content policy also applies to the page tools. */
+  url?: string;
+  contentSecurityPolicy?: string;
 }
 
 /** Bundles `contents` into a page of a real browser. It has no network. */
@@ -105,6 +108,8 @@ export function setupBrowserPage({
     height,
     isPhone,
     rootFontSize,
+    url = ORIGIN,
+    contentSecurityPolicy,
   }: Device) {
     const context = await browser.newContext({
       viewport: { width, height },
@@ -115,11 +120,17 @@ export function setupBrowserPage({
     context.setDefaultTimeout(5_000);
     await context.route("**/*", (route) =>
       route.request().isNavigationRequest()
-        ? route.fulfill({ contentType: "text/html", body: html })
+        ? route.fulfill({
+            contentType: "text/html",
+            body: html,
+            headers: contentSecurityPolicy
+              ? { "content-security-policy": contentSecurityPolicy }
+              : {},
+          })
         : route.abort(),
     );
     const page = await context.newPage();
-    await page.goto(ORIGIN);
+    await page.goto(url);
     if (rootFontSize)
       await page.addStyleTag({
         content: `html { font-size: ${rootFontSize} }`,
