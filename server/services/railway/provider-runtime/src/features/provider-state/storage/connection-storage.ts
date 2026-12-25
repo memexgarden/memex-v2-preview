@@ -17,6 +17,7 @@ import type {
   AiRuntimeConnectionCredential,
   AiRuntimeEncryptedConnectionCredential,
   CreateConnectionParams,
+  ReplaceConnectionCredentialParams,
   ReplaceModelCatalogParams,
   SaveOpenRouterCredentialParams,
   SetConnectionValidationParams,
@@ -232,6 +233,31 @@ export function getConnectionCredential(
       encryption,
       mapEncryptedConnectionCredential(requiredData(data, error)),
     );
+  });
+}
+
+export function replaceConnectionCredential(
+  database: EncryptedDatabase,
+  params: ReplaceConnectionCredentialParams,
+): Effect.Effect<boolean, unknown> {
+  return attempt(async () => {
+    const { db, encryption } = database;
+    const encrypted = encryption.encryptText(params.credential);
+    const { data, error } = await db
+      .from("ai_runtime_connections")
+      .update({
+        credential_ciphertext: encrypted.ciphertext,
+        credential_iv: encrypted.iv,
+      })
+      .eq("id", params.connectionId)
+      .eq("user_id", params.userId)
+      .eq("credential_iv", params.credentialIv)
+      .neq("status", "revoked")
+      .select("id")
+      .abortSignal(AbortSignal.timeout(10_000))
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data !== null;
   });
 }
 

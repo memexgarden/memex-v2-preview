@@ -10,6 +10,11 @@ export interface ProcessLaunchSpec {
   secretEnv?: Record<string, string>;
   initialMessages?: unknown[];
   signal?: AbortSignal;
+  /**
+   * A shutdown waits for the process instead of stopping it, so its signal must
+   * have a time limit.
+   */
+  finishesAtShutdown?: boolean;
 }
 
 export interface RuntimeOutputLine {

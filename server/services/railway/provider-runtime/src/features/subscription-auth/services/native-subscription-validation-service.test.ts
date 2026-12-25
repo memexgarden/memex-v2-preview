@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import {
   ScriptedProcessExecutor,
   type ProcessScript,
@@ -22,12 +23,14 @@ function setup(script: ProcessScript) {
     commands: { codex: "codex-bin", claude: "claude-bin", muse: "muse-bin" },
   });
   const validate = (provider: "codex" | "claude", signal?: AbortSignal) =>
-    service.validate({
-      provider,
-      credential: "bundle",
-      nativeHome: "/native/home",
-      signal,
-    });
+    runRuntimeEffect(
+      service.validate({
+        provider,
+        credential: "bundle",
+        nativeHome: "/native/home",
+        signal,
+      }),
+    );
   return { processes, validate };
 }
 
