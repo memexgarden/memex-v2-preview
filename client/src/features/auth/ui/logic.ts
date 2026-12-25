@@ -490,6 +490,7 @@ export class AuthPageLogic extends Logic<
       requestPasswordReset({
         authService: this.currentInputs.authService,
         email: this.state.email,
+        logger: this.deps.services.logger,
         setState: this.applyPatch,
       }),
     );
@@ -539,6 +540,7 @@ export class AuthPageLogic extends Logic<
       saveNewPassword({
         authService: this.currentInputs.authService,
         password: this.state.password,
+        logger: this.deps.services.logger,
         setState: this.applyPatch,
         onSaved: () => this.setSuccessAndClose(),
       }),
@@ -572,6 +574,7 @@ export class AuthPageLogic extends Logic<
   };
 
   private setSuccessAndClose(params?: AuthSuccessPayload) {
+    const isPageClosed = this.signal.aborted;
     if (this.state.success) {
       return;
     }
@@ -595,7 +598,7 @@ export class AuthPageLogic extends Logic<
     if (this.currentInputs.oauthMode === "mobile-bridge") {
       return;
     }
-    if (typeof window !== "undefined" && window.close) {
+    if (!isPageClosed && typeof window !== "undefined" && window.close) {
       window.close();
     }
   }
