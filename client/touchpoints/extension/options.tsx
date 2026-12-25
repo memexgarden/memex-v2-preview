@@ -264,6 +264,8 @@ const App = ({
           <ResponsiveToastProvider
             // The sign-in page has its theme switch at the bottom right.
             desktopPosition={route === "auth" ? "bottom-left" : undefined}
+            // The notes panel opens over the place of the toasts.
+            isAboveOverlays
           >
             <ErrorBox />
           </ResponsiveToastProvider>
