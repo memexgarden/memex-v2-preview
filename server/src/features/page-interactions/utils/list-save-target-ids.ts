@@ -5,10 +5,14 @@ import { extractAnnotationRelationshipIdsFromContent } from "./extract-annotatio
 import { getAnnotationSelectorUnsavedReferences } from "./get-annotation-selector-unsaved-references";
 import { getNonSelectorUnsavedReferences } from "./get-non-selector-unsaved-references";
 import { normalizeAnnotationReferenceIds } from "./normalize-annotation-reference-ids";
+import { remapSaveContentPayloadReferences } from "./remap-save-content-payload-references";
 import type {
   AnnotationEntity,
   ContentEntity,
 } from "./save-content-entity-shared";
+
+/** Stands for the ID that the save gives to an item that it stores. */
+const NEW_ID = "new";
 
 function getHighlightTargetIds(data: Partial<ContentEntity>): string[] {
   return data.type === "selector" && typeof data.target_id === "string"
@@ -19,40 +23,54 @@ function getHighlightTargetIds(data: Partial<ContentEntity>): string[] {
 /**
  * The stored items that a save links a note or a highlight to. An item that
  * the same save stores is not in the list, because it gets an ID of its own.
+ * The caller chooses the IDs of the references, so only the places where the
+ * save puts in the new ID may leave one out.
  */
 export function listSaveTargetIds(
   payload: SaveContentItemInput | SaveContentInputInternal,
 ): string[] {
   if (isSaveContentUrlInput(payload)) return [];
-  const { data, unsavedReferences } = payload;
-  const items = getNonSelectorUnsavedReferences({ unsavedReferences });
+  const { unsavedReferences } = payload;
   const highlights = getAnnotationSelectorUnsavedReferences({
     unsavedReferences,
   });
-  const savedHereIds = new Set([
-    ...items.flatMap(({ clientReferenceId, entity }) => [
-      clientReferenceId,
-      entity.id,
+  // The save stores these first, so a highlight can point to one of them. It
+  // cannot point to another highlight of the save.
+  const newItemIds = new Map(
+    getNonSelectorUnsavedReferences({ unsavedReferences }).flatMap(
+      ({ clientReferenceId, entity }) =>
+        [clientReferenceId, entity.id]
+          .filter((id) => id != null)
+          .map((id) => [id, NEW_ID] as const),
+    ),
+  );
+  const { data, relatedContentIds } = remapSaveContentPayloadReferences({
+    payload,
+    savedReferenceIdsByClientId: new Map([
+      ...newItemIds,
+      ...highlights.map(
+        ({ clientReferenceId }) => [clientReferenceId, NEW_ID] as const,
+      ),
     ]),
-    // The save replaces the ID in the data of a highlight.
-    ...highlights.map(({ clientReferenceId }) => clientReferenceId),
-  ]);
+  });
   const targetIds = [
     ...getHighlightTargetIds(data),
-    ...highlights.flatMap(({ entity }) => getHighlightTargetIds(entity)),
+    ...highlights.flatMap(({ entity }) =>
+      getHighlightTargetIds(entity).map((id) => newItemIds.get(id) ?? id),
+    ),
     ...(data.type === "annotation"
       ? normalizeAnnotationReferenceIds([
           ...extractAnnotationRelationshipIdsFromContent(
             (data as Partial<AnnotationEntity>).content,
           ),
-          ...(payload.relatedContentIds ?? []),
+          ...(relatedContentIds ?? []),
         ])
       : []),
   ];
   return [
     ...new Set(
       targetIds
-        .filter((id) => !savedHereIds.has(id))
+        .filter((id) => id !== NEW_ID)
         .map((id) => id.trim().toLowerCase()),
     ),
   ];

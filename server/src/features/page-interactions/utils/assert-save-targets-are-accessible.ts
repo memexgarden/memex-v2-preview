@@ -4,6 +4,7 @@ import { isSaveContentUrlInput } from "../../core/utils/is-save-content-url-inpu
 import { attempt } from "../../core/utils/attempt";
 import type { SaveContentInputInternal } from "../logic/types";
 import { ContentEntityNotSavableError } from "./content-entity-not-savable-error";
+import { isShownInSharedKeywordView } from "./is-shown-in-shared-keyword-view";
 import { listSaveTargetIds } from "./list-save-target-ids";
 import {
   isUuidString,
@@ -56,7 +57,15 @@ export function assertSaveTargetsAreAccessible(params: {
           ))) ||
         (yield* deps.storage.sharing.getPublicAnnotationById(targetId)) !=
           null ||
-        (yield* isHighlightOfSharePartner({ ...check, highlightId: targetId }));
+        (yield* isHighlightOfSharePartner({
+          ...check,
+          highlightId: targetId,
+        })) ||
+        (yield* isShownInSharedKeywordView({
+          deps,
+          userId,
+          contentEntityId: targetId,
+        }));
       if (!isAccessible) {
         return yield* Effect.fail(new ContentEntityNotSavableError());
       }

@@ -193,7 +193,8 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   /**
    * The items that the user can open: own items, items without an owner, the
    * library, shared items and items of shared views. A view with a text query
-   * gives no access here, because only the search index knows its items.
+   * gives no access here, because only the search index knows its items. See
+   * `isShownInSharedKeywordView`.
    */
   listAccessibleContentIds(params: {
     userId: string;
