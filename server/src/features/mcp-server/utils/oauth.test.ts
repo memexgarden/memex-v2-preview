@@ -1,14 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import {
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { InstanceAuthError } from "../../auth/types";
 import type { BackendDatabase } from "../../core/database/database";
@@ -26,7 +18,7 @@ import {
   resolveAuthenticatedRequestUser,
 } from "./oauth";
 
-const ORIGIN = "https://memex.example.com";
+const ORIGIN = process.env.MEMEX_PUBLIC_ORIGIN!;
 const SESSION_JWT = "header.payload.signature";
 const PAST = new Date(Date.now() - 60_000);
 const FUTURE = new Date(Date.now() + 10 * 60_000);
@@ -43,11 +35,13 @@ beforeAll(async () => {
 /** A new user on the real database. Only the auth service is a double. */
 async function createAuth(db = backend.serviceClient) {
   const user = await backend.createUser();
-  const logError = vi.fn();
+  const errors: [message: string, details: { error: unknown }][] = [];
   const deps = {
     storage: createMcpStorage(db),
     services: {
-      logger: { error: logError },
+      logger: {
+        error: (...entry: (typeof errors)[number]) => errors.push(entry),
+      },
       authAdmin: {
         getUserForAccessToken: async (token: string) =>
           token === SESSION_JWT
@@ -90,7 +84,7 @@ async function createAuth(db = backend.serviceClient) {
     });
   };
   const { authAdmin } = deps.services;
-  return { authAdmin, logError, resolve, user };
+  return { authAdmin, errors, resolve, user };
 }
 
 const mcpContext = () => buildMcpAuthContext(new Request(`${ORIGIN}/api/mcp`));
@@ -194,14 +188,6 @@ const refused = {
 };
 
 describe("request authentication", () => {
-  beforeEach(() => {
-    vi.stubEnv("MEMEX_PUBLIC_ORIGIN", "");
-    vi.stubEnv("MEMEX_MCP_AUTH_URL", "");
-    onTestFinished(() => {
-      vi.unstubAllEnvs();
-    });
-  });
-
   it("accepts a Memex session and returns the verified claims", async () => {
     const { resolve, user } = await createAuth();
     const session = {
@@ -400,7 +386,7 @@ describe("request authentication", () => {
         ),
       },
     });
-    const { logError, resolve, user } = await createAuth(db);
+    const { errors, resolve, user } = await createAuth(db);
     const { token } = await addAccessToken(user.id);
     const apiKey = await generateTestApiKey(user);
     const key = { "x-api-key": apiKey };
@@ -423,9 +409,9 @@ describe("request authentication", () => {
     ];
     for (const [path, headers, message] of outages) {
       failing = path;
-      logError.mockClear();
+      errors.length = 0;
       await expect(resolve(headers)).rejects.toMatchObject({ httpStatus: 503 });
-      expect(logError.mock.calls).toEqual([
+      expect(errors).toEqual([
         [
           message,
           {
@@ -437,39 +423,39 @@ describe("request authentication", () => {
   });
 
   it("reports an outage when the session check does not finish", async () => {
-    const { authAdmin, logError, resolve } = await createAuth();
+    const { authAdmin, errors, resolve } = await createAuth();
     const error = new Error("Connection reset");
     const account = { requireServerVerifiedAuth: true };
-    vi.spyOn(authAdmin, "verifyAccessTokenClaims").mockRejectedValue(error);
+    authAdmin.verifyAccessTokenClaims = () => Promise.reject(error);
     await expect(resolve(bearer(SESSION_JWT))).rejects.toMatchObject({
       httpStatus: 503,
       cause: error,
     });
 
-    const answers = vi.spyOn(authAdmin, "getUserForAccessToken");
+    const failWith = (failure: InstanceAuthError) => {
+      authAdmin.getUserForAccessToken = () =>
+        Promise.resolve({ user: null, error: failure });
+    };
     for (const status of [undefined, 408, 429, 500, 503]) {
       const failure = new InstanceAuthError("No answer", status);
-      answers.mockResolvedValueOnce({ user: null, error: failure });
+      failWith(failure);
       await expect(resolve(bearer(SESSION_JWT), account)).rejects.toMatchObject(
         { httpStatus: 503, cause: failure },
       );
     }
-    expect(logError).toHaveBeenCalledTimes(6);
+    expect(errors).toHaveLength(6);
 
-    answers.mockResolvedValueOnce({
-      user: null,
-      error: new InstanceAuthError("Session expired", 401),
-    });
+    failWith(new InstanceAuthError("Session expired", 401));
     expect(await resolve(bearer(SESSION_JWT), account)).toEqual(refused);
   });
 
   it("refuses a user ID that the database cannot read", async () => {
-    const { logError, resolve, user } = await createAuth();
+    const { errors, resolve, user } = await createAuth();
     const apiKey = await generateTestApiKey(user);
     expect(
       await resolve({ "x-api-key": apiKey, "x-user-id": "someone" }),
     ).toEqual(refused);
-    expect(logError).not.toHaveBeenCalled();
+    expect(errors).toEqual([]);
   });
 
   it("answers a refusal with the matching status and RFC 6750 challenge", async () => {
