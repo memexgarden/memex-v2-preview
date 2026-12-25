@@ -44,7 +44,6 @@ async function storeProfile(type: string, name: string, owner: TestUser) {
   return store({ id, type, externalId: name, inLibraryOf: owner });
 }
 
-/** Shares the content by a link that the guest opens. */
 async function share(contentId: string, owner: TestUser, guest: TestUser) {
   const link = await backend.callFunction<{
     sharedResourceId: string;
