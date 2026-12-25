@@ -3,7 +3,6 @@ import type {
   AuthSecondFactorVerification,
   AuthUser,
 } from "@app/common/features/auth/services/types";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import {
   getClientTimeZone,
@@ -83,9 +82,7 @@ export function signInWithPasswordOrChallenge(
     });
     return { user };
   });
-  return authenticationAction(context, "Email sign-in", () =>
-    runBoundaryEffect(signIn),
-  );
+  return authenticationAction(context, "Email sign-in", signIn);
 }
 
 export function signInWithSecondFactor(
@@ -93,7 +90,7 @@ export function signInWithSecondFactor(
     HydrationContext &
     Pick<AuthOperationContext, "cloudFunctions" | "errorHandling">,
   verification: AuthSecondFactorVerification,
-): Promise<SignedInUser> {
+): Effect.Effect<SignedInUser, unknown> {
   const signIn = Effect.gen(function* () {
     const requireAccountOf = watchSignIn(context.authSession);
     const { user: authUser, session } = yield* call(() =>
@@ -114,9 +111,7 @@ export function signInWithSecondFactor(
     });
     return { ...profile.user, isNewUser: profile.isNewUser };
   });
-  return authenticationAction(context, "Two-factor sign-in", () =>
-    runBoundaryEffect(signIn),
-  );
+  return authenticationAction(context, "Two-factor sign-in", signIn);
 }
 
 export function convertAnonymousUserWithEmailAndPassword(

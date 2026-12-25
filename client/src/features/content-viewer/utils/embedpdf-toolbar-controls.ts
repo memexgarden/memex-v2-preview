@@ -36,10 +36,8 @@ import {
   PDF_ANNOTATION_TOOL_IDS,
   PDF_SHAPE_TOOL_IDS,
 } from "./embedpdf-annotation-tools";
-import {
-  isLoggedDefect,
-  reportPdfViewerError,
-} from "./pdf-viewer-error-report";
+import { reportPdfViewerError } from "./pdf-viewer-error-report";
+import { isLoggedDefect } from "@/features/core/utils/selector-write-order";
 import {
   getPdfTextMarkupType,
   isTextMarkupAnnotation,

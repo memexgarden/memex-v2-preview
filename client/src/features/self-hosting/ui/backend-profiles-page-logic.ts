@@ -33,12 +33,37 @@ type CommandResponse = {
 
 type Dependencies = {
   bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling">;
+  globalLogic: Pick<ExtUIContextType["globalLogic"], "events">;
 };
 
 type ServerCommandInput = {
   action: "switch" | "remove" | "begin-pairing" | "check-compatibility";
   profileId: string;
 };
+
+const CHANGE_FAILURES = {
+  add: "Could not add the Memex server",
+  switch: "Could not switch the Memex server",
+  remove: "Could not remove the Memex server",
+  "begin-pairing": "Could not open the sign-in page of the Memex server",
+} as const;
+
+/**
+ * Shows the failure in the app after the page closed. The servers belong to
+ * the browser and a removal ends the session, so no account check applies.
+ */
+function showFailedChange(
+  { globalLogic }: Pick<Dependencies, "globalLogic">,
+  action: keyof typeof CHANGE_FAILURES,
+  error: unknown,
+): void {
+  const reason = error instanceof Error ? error.message : String(error);
+  globalLogic.events.emitDetached({
+    type: "showError",
+    errorCategory: "red",
+    message: `${CHANGE_FAILURES[action]}: ${reason}`,
+  });
+}
 
 function normalizeOrigin(value: string): string {
   const candidate = /^[a-z]+:\/\//i.test(value.trim())
@@ -288,15 +313,21 @@ export class BackendProfilesPageLogic extends Logic<
   }
 
   runCommand = (key: string, command: ServerCommandInput): Promise<void> =>
-    this.runProfileAction(key, () =>
+    this.runProfileAction(key, (signal) =>
       command.action === "check-compatibility"
         ? this.sendServerCommand(command)
-        : this.changeServers(this.sendServerCommand(command)),
+        : this.changeServers({
+            action: command.action,
+            change: this.sendServerCommand(command),
+            signal,
+          }),
     );
 
   addServer = (): Promise<void> => {
     const { origin } = this.state;
-    return this.runProfileAction("add", () => this.addServerEffect(origin));
+    return this.runProfileAction("add", (signal) =>
+      this.addServerEffect(origin, signal),
+    );
   };
 
   private sendServerCommand(
@@ -308,23 +339,36 @@ export class BackendProfilesPageLogic extends Logic<
     }).pipe(Effect.asVoid);
   }
 
-  /** Rule W: the user accepted this change, so it finishes and reports its failure after the page closes. */
-  private changeServers(
-    change: Effect.Effect<void, unknown>,
-  ): Effect.Effect<void, unknown> {
+  /**
+   * Rule W: the user accepted this change, so it finishes and reports its
+   * failure after the page closes.
+   */
+  private changeServers({
+    action,
+    change,
+    signal,
+  }: {
+    action: keyof typeof CHANGE_FAILURES;
+    change: Effect.Effect<void, unknown>;
+    signal: AbortSignal;
+  }): Effect.Effect<void, unknown> {
     return Effect.uninterruptible(
       change.pipe(
         Effect.tapError((error) =>
-          Effect.sync(() =>
+          Effect.sync(() => {
             // A wrong address also fails here.
-            this.captureError(error, "self-hosting:change-servers", "yellow"),
-          ),
+            this.captureError(error, "self-hosting:change-servers", "yellow");
+            if (signal.aborted) showFailedChange(this.deps, action, error);
+          }),
         ),
       ),
     );
   }
 
-  private addServerEffect(origin: string): Effect.Effect<void, unknown> {
+  private addServerEffect(
+    origin: string,
+    signal: AbortSignal,
+  ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const publicOrigin = yield* Effect.try({
         try: () => normalizeOrigin(origin),
@@ -349,8 +393,10 @@ export class BackendProfilesPageLogic extends Logic<
             action: "add",
             origin: publicOrigin,
           });
-          yield* this.changeServers(
-            wasGranted
+          yield* this.changeServers({
+            action: "add",
+            signal,
+            change: wasGranted
               ? add
               : add.pipe(
                   Effect.tapError(() =>
@@ -359,7 +405,7 @@ export class BackendProfilesPageLogic extends Logic<
                     ),
                   ),
                 ),
-          );
+          });
           this.setOrigin("");
         }),
       );
@@ -368,7 +414,7 @@ export class BackendProfilesPageLogic extends Logic<
 
   private runProfileAction(
     key: string,
-    action: () => Effect.Effect<void, unknown>,
+    action: (signal: AbortSignal) => Effect.Effect<void, unknown>,
   ): Promise<void> {
     const signal = this.signal;
     return runTask({
@@ -385,14 +431,14 @@ export class BackendProfilesPageLogic extends Logic<
     signal,
   }: {
     key: string;
-    action: () => Effect.Effect<void, unknown>;
+    action: (signal: AbortSignal) => Effect.Effect<void, unknown>;
     signal: AbortSignal;
   }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       this.stopServerUpdateRead();
       this.setBusy(key);
       this.setError(null);
-      yield* action();
+      yield* action(signal);
       if (signal.aborted) return;
       yield* this.refreshEffect(this.refreshRequest.start());
     }).pipe(

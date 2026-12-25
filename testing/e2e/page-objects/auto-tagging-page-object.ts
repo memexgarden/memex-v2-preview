@@ -134,6 +134,14 @@ export class AutoTaggingPageObject {
     });
   }
 
+  /** The heading in a narrow window. */
+  get editRulePhoneHeading(): Locator {
+    return this.#screen.getByRole("heading", {
+      name: "Edit Rule",
+      exact: true,
+    });
+  }
+
   /** The switch of each listed rule, in list order (newest first). */
   get ruleEnabledSwitches(): Locator {
     return this.#screen.getByRole("switch", {

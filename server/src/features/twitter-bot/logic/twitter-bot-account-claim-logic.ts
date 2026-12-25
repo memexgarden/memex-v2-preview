@@ -41,7 +41,7 @@ type TwitterBotClaimDeps = {
       Parameters<SearchWorkflow["syncDeletedUserSearchIndex"]>[0],
       "deps"
     >,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
 };
 
 type TwitterIdentity = {
@@ -358,7 +358,7 @@ export class TwitterBotAccountClaimLogic extends Logic<
       const tagIdMap = yield* this.copyData(accounts);
 
       const searchTargets = storage.searchQdrant
-        ? yield* call(() => collectUserSearchIndexTargets(placeholderUserId))
+        ? yield* collectUserSearchIndexTargets(placeholderUserId)
         : null;
       if (searchTargets) {
         yield* this.syncSearchIndex(accounts, {
@@ -587,7 +587,7 @@ export class TwitterBotAccountClaimLogic extends Logic<
     targets: { ownedContentIds: string[]; libraryContentIds: string[] },
   ): Effect.Effect<void, unknown> {
     const { services, syncDeletedUserSearchIndex } = this.deps;
-    return call(() => syncDeletedUserSearchIndex(targets)).pipe(
+    return syncDeletedUserSearchIndex(targets).pipe(
       Effect.tapError((error) =>
         Effect.sync(() =>
           services.backendSentry.captureException(error, {

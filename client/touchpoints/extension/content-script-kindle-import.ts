@@ -4,6 +4,7 @@ import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/back
 import type { ContentScriptGlobalUILogic } from "@/features/global-ui-state/ui/content-script-global-ui-logic";
 import { setupKindleImportLoginCompleteDetector } from "@/features/kindle-import/utils/login-complete-detector";
 import { setupKindleImportNotebookDomRpc } from "@/features/kindle-import/utils/notebook-dom-rpc";
+import { getKindleSyncNotice } from "@/features/kindle-import/utils/kindle-held-highlights";
 import { KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE } from "@/features/kindle-import/utils/messages";
 import { isKindleMarketplaceDomain } from "@/features/kindle-import/services/kindle-import-http-service";
 import type { ContentScriptServices } from "@/features/core/live/services/content-script/types";
@@ -149,10 +150,13 @@ export async function setupKindleImportInContentScript(params: {
         Effect.catch(() => Effect.succeed(null)),
       );
       const lastSyncAt = settings?.lastSyncAt ?? null;
-      if (lastSyncAt && displayMode !== "popup") {
+      // The first sync has no time yet while a highlight has no book.
+      const hasSynced = lastSyncAt || settings?.status === "success";
+      if (hasSynced && displayMode !== "popup") {
         globalLogic.showKindleImportNotebookSyncButton({
           marketplaceDomain,
           lastSyncAt,
+          notice: getKindleSyncNotice(settings),
           status: settings?.status,
           syncsPerDay: settings?.syncsPerDay ?? 4,
         });

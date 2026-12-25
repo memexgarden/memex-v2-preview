@@ -6,7 +6,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, onTestFinished } from "vitest";
-import { getFreePort } from "../../core/tests/test-free-port";
+import { getFreePort } from "../../../../../testing/e2e/pglite/free-port";
 import {
   callerKey,
   startOutsideServices,

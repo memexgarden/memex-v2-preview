@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
+import { createClient } from "@supabase/supabase-js";
 import { expect, it } from "vitest";
 import { watchProcess } from "../../../../../testing/e2e/pglite/watched-process";
 
@@ -49,9 +51,20 @@ it("fails the stop of a server that ended without a request", async () => {
   );
 });
 
-it("keeps the error of a request to a server that runs", async () => {
+it("names the cause of a failed request to a server that runs", async () => {
   const server = await startServer("request.socket.destroy()");
+  const cause = "fetch failed (UND_ERR_SOCKET: other side closed)";
 
-  await expect(server.fetch(server.address)).rejects.toThrow("fetch failed");
+  await expect(server.fetch(server.address)).rejects.toThrow(cause);
+
+  const { auth } = createClient(server.address, "key", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: server.fetch },
+  });
+  const { error } = await withExpectedConsoleCalls({
+    expectations: [{ id: "auth-js", method: "error", messageIncludes: cause }],
+    run: () => auth.signUp({ email: "a@example.com", password: "a" }),
+  });
+  expect(error?.message).toBe(cause);
   await server.stop();
 });

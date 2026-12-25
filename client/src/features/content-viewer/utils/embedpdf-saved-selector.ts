@@ -35,7 +35,7 @@ import {
 } from "./embedpdf-annotation-text";
 import { syncEmbedPdfAnnotationMemexSelectorIds } from "./embedpdf-annotation-updates";
 import { openPdfImageSelectorReference } from "./embedpdf-selector-reference";
-import { isLoggedDefect } from "./pdf-viewer-error-report";
+import { isLoggedDefect } from "@/features/core/utils/selector-write-order";
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });

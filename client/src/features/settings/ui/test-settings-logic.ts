@@ -185,7 +185,9 @@ export function createSettingsLogic(
       })),
     },
     kindleImport: {
-      forceSync: vi.fn(async (_params: unknown) => undefined),
+      forceSync: vi.fn(
+        async (_params: unknown): Promise<string | undefined> => undefined,
+      ),
       startLoginFlow: vi.fn(async (_params: unknown) => undefined),
     },
     entitlements: {

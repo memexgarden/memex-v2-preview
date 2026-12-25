@@ -246,7 +246,10 @@ export class SaveAnywherePromptLogic extends Logic<
     this.markedMobileAppSeenForUserId = userId;
     await this.executeTask("mobileUsage", () =>
       this.saveEffect({
-        save: () => this.deps.bgModules.settings.markMobileAppSeen(),
+        save: () =>
+          this.deps.bgModules.settings.markMobileAppSeen({
+            expectedUserId: userId,
+          }),
         logFailure: (error) =>
           this.deps.services.logger.error("Failed to record mobile app usage", {
             error,

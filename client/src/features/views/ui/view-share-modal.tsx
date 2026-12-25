@@ -94,12 +94,10 @@ export function ViewShareModal(props: {
         {...dialogBinding0.focusProps}
         aria-label="Details"
         showCloseButton={false}
-        className="w-fit max-w-full"
+        className="max-w-205"
       >
         <div
-          className={cn(
-            "flex flex-col w-205 max-w-full max-h-full min-h-105 overflow-hidden",
-          )}
+          className={cn("flex flex-col max-h-full min-h-105 overflow-hidden")}
         >
           <div
             className={cn(

@@ -1,6 +1,6 @@
 import { Effect } from "effect";
-import { io } from "./io.mjs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { io, writeSharedFile } from "./io.mjs";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 const SELF_HOSTED_MERGED_GLOBAL_OPTIONS = `{
@@ -127,12 +127,6 @@ export function applySelfHostedGatewayProxy(gateway, config, serverPort) {
       }
       yield* io(() => mkdir(caddyDataDir, { recursive: true, mode: 0o700 }));
       yield* io(() => mkdir(caddyConfigDir, { recursive: true, mode: 0o700 }));
-      yield* io(() =>
-        mkdir(path.dirname(mergedCaddyfile), {
-          recursive: true,
-          mode: 0o700,
-        }),
-      );
       const [gatewaySource, proxySource] = yield* Effect.all(
         [
           io((signal) =>
@@ -150,6 +144,61 @@ export function applySelfHostedGatewayProxy(gateway, config, serverPort) {
         stripLeadingGlobalOptions(proxySource).trimEnd(),
         "",
       ].join("\n\n");
-      yield* io(() => writeFile(mergedCaddyfile, merged, { mode: 0o600 }));
+      yield* writeSharedFile(mergedCaddyfile, merged, {
+        mode: 0o600,
+        directoryMode: 0o700,
+      });
+    });
+}
+
+const LOCAL_WORKERS_ACCESS_LOG_TAG_DIRECTIVES = [
+  "\t@workers_key {",
+  "\t\theader X-Memex-Key {$MEMEX_WORKERS_KEY}",
+  "\t}",
+  "\tlog_append @workers_key memex_internal_caller workers",
+].join("\n");
+
+export function injectLocalWorkersAccessLogTag(source) {
+  if (source.includes("memex_internal_caller")) {
+    return source;
+  }
+  const afterGlobal = stripLeadingGlobalOptions(source);
+  const globalEndOffset = source.length - afterGlobal.length;
+  const anchor = "\tlog {\n";
+  const index = source.indexOf(anchor, globalEndOffset);
+  if (index === -1) {
+    return source;
+  }
+  return `${source.slice(0, index)}${LOCAL_WORKERS_ACCESS_LOG_TAG_DIRECTIVES}\n\n${source.slice(index)}`;
+}
+
+export function applyLocalGatewayIdleTagging(gateway, config) {
+  const baseGatewayCaddyfile =
+    gateway.env.MEMEX_GATEWAY_CADDYFILE ||
+    path.join(
+      config.repoRoot,
+      "server/services/railway/rest-gateway/Caddyfile",
+    );
+  const localCaddyfile = path.join(config.stateDir, "caddy", "local.Caddyfile");
+
+  gateway.env = {
+    ...gateway.env,
+    MEMEX_GATEWAY_CADDYFILE: localCaddyfile,
+  };
+
+  const originalBeforeStart = gateway.beforeStart;
+  gateway.beforeStart = () =>
+    Effect.gen(function* () {
+      if (originalBeforeStart) {
+        yield* originalBeforeStart();
+      }
+      const source = yield* io((signal) =>
+        readFile(baseGatewayCaddyfile, { encoding: "utf8", signal }),
+      );
+      const tagged = injectLocalWorkersAccessLogTag(source);
+      yield* writeSharedFile(localCaddyfile, tagged, {
+        mode: 0o600,
+        directoryMode: 0o700,
+      });
     });
 }

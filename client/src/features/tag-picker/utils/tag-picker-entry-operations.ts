@@ -26,6 +26,7 @@ import {
 import type { TagPickerOperationContext } from "./tag-picker-operation-context";
 import type { TagPickerTreeNode } from "../ui/tag-picker-logic-types";
 import { trackAccount } from "@/features/core/utils/track-account";
+import { isFetchTransportError } from "@/features/core/utils/is-fetch-transport-error";
 
 type TagPickerEntryOperationsDeps = Pick<
   TagPickerOperationContext,
@@ -446,12 +447,16 @@ export async function confirmPendingDeleteItem(
         ? removeMemberFromFolder(ctx, { memberId: item.id, folderId })
         : deleteItem(ctx, item.id, item.type)
       ).pipe(
+        // The owner of the save has reported the original error.
+        Effect.mapError(
+          (error) =>
+            new Error(getFailureMessage(item, error), { cause: error }),
+        ),
         Effect.tapError((error) =>
           Effect.sync(() => {
             // The open dialog shows the failure.
             if (!signal.aborted || !isSameAccount()) return;
-            if (folderId != null) showMemberRemovalError(ctx);
-            else showDeletionError(ctx, error);
+            showFailure(ctx, error.message);
           }),
         ),
         Effect.andThen(
@@ -467,25 +472,34 @@ export async function confirmPendingDeleteItem(
   }
 }
 
-function showDeletionError(
-  ctx: Pick<TagPickerEntryOperationsDeps, "getInputs">,
+function getFailureMessage(
+  item: { type: "tag" | "folder"; folderId?: string },
   error: unknown,
+): string {
+  const failure =
+    item.folderId != null
+      ? `Could not remove the ${item.type} from the folder.`
+      : `Could not delete the ${item.type}.`;
+  return isFetchTransportError(error)
+    ? `${failure} Connection failed. Try again.`
+    : `${failure} Try again.`;
+}
+
+function showFailure(
+  ctx: Pick<TagPickerEntryOperationsDeps, "getInputs">,
+  message: string,
 ): void {
   ctx.getInputs().events.emitDetached({
     type: "showError",
     errorCategory: "red",
-    message: "Error deleting tag/folder: " + (error as Error).message,
+    message,
   });
 }
 
 export function showMemberRemovalError(
   ctx: Pick<TagPickerEntryOperationsDeps, "getInputs">,
 ): void {
-  ctx.getInputs().events.emitDetached({
-    type: "showError",
-    errorCategory: "red",
-    message: "Could not remove the item from favourites.",
-  });
+  showFailure(ctx, "Could not remove the item from favourites.");
 }
 
 export function removeMemberFromFolder(

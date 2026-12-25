@@ -41,6 +41,7 @@ import type {
   GetContentReferencesLogicInterface,
   GetPdfSearchSnippetsLogicInterface,
 } from "../../page-interactions/logic/types";
+import type { SaveContentReceiptOutput } from "@app/common/features/page-interactions/handlers/types";
 import type { TranscriptSegment } from "@app/common/features/transcript-display/types";
 import type {
   JevEvaluationLogicDeps,
@@ -133,7 +134,7 @@ export type PageInteractionsRuntimeWorkflow = {
     payload: Parameters<SaveBatchLogic["saveContentEntityReceipt"]>[0],
     deps: FunctionHandlerDeps,
     save: SaveContentPorts["saveContentEntityWithProcessingRequest"],
-  ) => ReturnType<SaveBatchLogic["saveContentEntityReceipt"]>;
+  ) => Promise<SaveContentReceiptOutput>;
   scheduleDirectIndexContentInvocation: (
     params: Omit<
       Parameters<

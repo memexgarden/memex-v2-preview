@@ -6,6 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { instanceAuthKey } from "../services/railway/auth/credential.mjs";
+import { isLauncherOnlyEnvKey } from "./socket-sleep.mjs";
 import { parseEnvFile } from "./storage-environment.mjs";
 import { resolveObjectStorageConfig } from "./object-storage-config.mjs";
 import { stateDirs } from "./state-dirs.mjs";
@@ -252,10 +253,7 @@ export const loadLauncherConfigEffect = Effect.fnUntraced(function* (
   const releaseVersion = yield* readReleaseVersion(repoRoot);
   const fileEnvForRuntime = Object.fromEntries(
     Object.entries(fileEnv).filter(
-      ([key, value]) =>
-        key !== "MEMEX_IDLE_SLEEP_MINUTES" &&
-        key !== "MEMEX_REALTIME_IDLE_SLEEP_MINUTES" &&
-        value !== "",
+      ([key, value]) => !isLauncherOnlyEnvKey(key) && value !== "",
     ),
   );
 

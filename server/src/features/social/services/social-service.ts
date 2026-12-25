@@ -1,4 +1,5 @@
-import type { FetchRasterImage } from "../../images/services/types";
+import type { Effect } from "effect";
+import type { FetchRasterImageEffect } from "../../images/services/types";
 
 import type { SocialRemoteImageAsset, SocialServiceInterface } from "../types";
 
@@ -12,11 +13,13 @@ function normalizeSourceUrl(value: string): string {
 }
 
 export class SocialService implements SocialServiceInterface {
-  constructor(private readonly deps: { fetchRasterImage: FetchRasterImage }) {}
+  constructor(
+    private readonly deps: { fetchRasterImage: FetchRasterImageEffect },
+  ) {}
 
-  async fetchRemoteImageAsset(
+  fetchRemoteImageAsset(
     sourceUrl: string,
-  ): Promise<SocialRemoteImageAsset> {
+  ): Effect.Effect<SocialRemoteImageAsset, unknown> {
     return this.deps.fetchRasterImage(normalizeSourceUrl(sourceUrl), {
       failureMessage: "Failed to fetch remote image asset",
       headers: REMOTE_IMAGE_REQUEST_HEADERS,

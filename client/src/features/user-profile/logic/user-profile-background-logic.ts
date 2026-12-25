@@ -16,7 +16,9 @@ import type {
 import type { UserDoc } from "@app/common/features/users/types";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
+import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type {
+  ExpectedAccount,
   UserProfileBackgroundEvent,
   UserProfileBackgroundRemoteInterface,
   UserProfileBackgroundState,
@@ -82,10 +84,14 @@ export class UserProfileBackgroundLogic extends LogicWithRPC<
    */
   private writeProfile<Output extends object>(
     change: (options?: AccountOptions) => Promise<Output>,
+    expected?: ExpectedAccount,
   ): Promise<Output & { user: UserDoc | null }> {
     return runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
         const account = yield* this.readAccount();
+        if (expected && (!account || account.uid !== expected.expectedUserId)) {
+          return yield* Effect.fail(new AccountChangedError());
+        }
         const result = yield* cacheRead(() => change(account ?? undefined));
         const user = account
           ? yield* cacheRead(() =>
@@ -149,27 +155,34 @@ export class UserProfileBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  syncXProfile(
-    input: Parameters<UserProfileBackgroundRemoteInterface["syncXProfile"]>[0],
-  ): ReturnType<UserProfileBackgroundRemoteInterface["syncXProfile"]> {
-    return this.writeProfile((account) =>
-      this.deps.services.cloudFunctions.call<SyncXProfileOutput>(
-        "sync-x-profile",
-        { ...input },
-        account && { accessToken: account.accessToken },
-      ),
+  syncXProfile({
+    expectedUserId,
+    ...input
+  }: Parameters<
+    UserProfileBackgroundRemoteInterface["syncXProfile"]
+  >[0]): ReturnType<UserProfileBackgroundRemoteInterface["syncXProfile"]> {
+    return this.writeProfile(
+      (account) =>
+        this.deps.services.cloudFunctions.call<SyncXProfileOutput>(
+          "sync-x-profile",
+          { ...input },
+          account && { accessToken: account.accessToken },
+        ),
+      { expectedUserId },
     );
   }
 
-  unlinkXProfile(): ReturnType<
-    UserProfileBackgroundRemoteInterface["unlinkXProfile"]
-  > {
-    return this.writeProfile((account) =>
-      this.deps.services.cloudFunctions.call<UnlinkXProfileOutput>(
-        "unlink-x-profile",
-        {},
-        account && { accessToken: account.accessToken },
-      ),
+  unlinkXProfile(
+    expected: ExpectedAccount,
+  ): ReturnType<UserProfileBackgroundRemoteInterface["unlinkXProfile"]> {
+    return this.writeProfile(
+      (account) =>
+        this.deps.services.cloudFunctions.call<UnlinkXProfileOutput>(
+          "unlink-x-profile",
+          {},
+          account && { accessToken: account.accessToken },
+        ),
+      expected,
     );
   }
 

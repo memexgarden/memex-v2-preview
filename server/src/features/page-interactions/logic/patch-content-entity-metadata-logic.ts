@@ -27,7 +27,9 @@ export class PatchContentEntityMetadataLogic extends Logic<
   execute(params: {
     input: PatchContentEntityMetadataInput;
     userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
   }): Effect.Effect<PatchContentEntityMetadataOutput, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { input, userId } = params;
@@ -71,7 +73,7 @@ export class PatchContentEntityMetadataLogic extends Logic<
         input.patch.private !== undefined &&
         JSON.stringify(previousPrivate) !== JSON.stringify(input.patch.private)
       ) {
-        yield* attempt(() => params.syncSearchContentUserIds(contentEntityId));
+        yield* params.syncSearchContentUserIds(contentEntityId);
       }
 
       return { success: true };

@@ -110,6 +110,16 @@ async function setUp() {
           startIngestion: () => {},
         }),
       ),
+    /** Whether a save waits for the process that has the job. */
+    async isAwaited(jobId: string) {
+      const { rows } = await backend.db.query(
+        `select 1 from pg_locks
+          where locktype = 'advisory' and not granted
+            and (classid::bigint << 32 | objid::bigint) = hashtextextended($1, 0)`,
+        [`pdf-ingestion:${jobId}`],
+      );
+      return rows.length > 0;
+    },
     /** The jobs of the PDF, the newest first. */
     async readJobs(entityId: string) {
       const { rows } = await backend.db.query<{ id: string; status: string }>(
@@ -312,14 +322,14 @@ test("a new save of a PDF gets its own job when a stop cut off the old end", asy
   });
 });
 
-test("a new save waits while a start ends the old job", async () => {
-  const { otherProcess, pdf, readJobs, saveAgain, start } =
+test("a new save ends the old job when the process that has it stops before the end", async () => {
+  const { isAwaited, otherProcess, pdf, readJobs, saveAgain, start } =
     await setUpMarkedJob();
-  let finishEnd = () => {};
-  const isHeld = new Promise<void>((resolve) => (finishEnd = resolve));
+  let stop = () => {};
+  const isHeld = new Promise<void>((resolve) => (stop = resolve));
   let isTaken = () => {};
   const taken = new Promise<void>((resolve) => (isTaken = resolve));
-  const ending = Effect.runPromise(
+  const stopping = Effect.runPromise(
     otherProcess.runIfFree(
       `pdf-ingestion:${pdf.jobId}`,
       Effect.promise(() => {
@@ -333,8 +343,9 @@ test("a new save waits while a start ends the old job", async () => {
   // The save cannot give the PDF a second job before the first one ended.
   await start();
   expect(await readJobs(pdf.entityId)).toHaveLength(1);
-  finishEnd();
-  await ending;
+  await expect.poll(() => isAwaited(pdf.jobId)).toBe(true);
+  stop();
+  await stopping;
 
   const { jobId } = await saving;
 

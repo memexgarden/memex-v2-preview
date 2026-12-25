@@ -64,7 +64,10 @@ describe("AuthBackgroundLogic provider sign-ins that end late", TIMEOUT, () => {
     await t.signIn(t.second);
     release();
     expect(await reply).toMatchObject({
-      error: { message: "Your account changed." },
+      error: {
+        message:
+          "Your account changed. Check which account is signed in, then try again.",
+      },
     });
     expect(pagesTold(t)).toEqual([]);
     await t.expectAccount(t.second.user.id);
@@ -75,7 +78,10 @@ describe("AuthBackgroundLogic provider sign-ins that end late", TIMEOUT, () => {
     await t.logic.signOut();
     release();
     expect(await reply).toMatchObject({
-      error: { message: "Your account changed." },
+      error: {
+        message:
+          "Your account changed. Check which account is signed in, then try again.",
+      },
     });
     await settle();
     expect(pagesTold(t)).toEqual([]);

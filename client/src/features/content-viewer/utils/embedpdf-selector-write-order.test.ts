@@ -90,7 +90,9 @@ it("does not put a new highlight into the account that signed in during its save
 
   await app.finishSave();
 
-  expect(await create).toBe("Your account changed.");
+  expect(await create).toBe(
+    "Your account changed. Check which account is signed in, then try again.",
+  );
   expect(app.shown()).toBeUndefined();
   expect(app.isReferenced()).toBe(false);
 }, 30_000);

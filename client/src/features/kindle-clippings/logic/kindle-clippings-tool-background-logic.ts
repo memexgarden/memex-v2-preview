@@ -3,6 +3,7 @@ import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import type { KindleClippingsToolStorageInterface } from "../storage/kindle-clippings-tool-storage";
+import type { LastManualImport } from "../storage/types";
 import type {
   KindleClippingsToolBackgroundEvent,
   KindleClippingsToolBackgroundRemoteInterface,
@@ -25,8 +26,8 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
       getLastImportState: this.getLastImportState,
       saveLastImportState: this.saveLastImportState,
       deleteLastImportState: this.deleteLastImportState,
-      getLastManualImportStartedAt: this.getLastManualImportStartedAt,
-      saveLastManualImportStartedAt: this.saveLastManualImportStartedAt,
+      getLastManualImport: this.getLastManualImport,
+      saveLastManualImport: this.saveLastManualImport,
       events: this.events,
     });
 
@@ -71,18 +72,18 @@ export class KindleClippingsToolBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  getLastManualImportStartedAt() {
+  getLastManualImport(userId: string) {
     return this.withRpcReadSignal((signal) =>
       runRpcRead(
-        this.deps.kindleClippingsStorage.getLastManualImportStartedAt(),
+        this.deps.kindleClippingsStorage.getLastManualImport(userId),
         signal,
       ),
     );
   }
 
-  saveLastManualImportStartedAt(startedAt: number) {
+  saveLastManualImport(params: LastManualImport & { userId: string }) {
     return runBoundaryEffect(
-      this.deps.kindleClippingsStorage.saveLastManualImportStartedAt(startedAt),
+      this.deps.kindleClippingsStorage.saveLastManualImport(params),
     );
   }
 }

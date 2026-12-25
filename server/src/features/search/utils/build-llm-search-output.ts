@@ -11,7 +11,6 @@ import type {
 import type { TranscriptSegment } from "@app/common/features/youtube/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
-import { readEffect } from "../../core/utils/read-effect";
 import { materializeCanonicalChunks } from "../indexing/shared/canonical-chunks";
 import { buildAnnotationYaml } from "./llm-output-annotation";
 import { buildTranscriptChunks } from "./llm-output-media";
@@ -36,17 +35,15 @@ const loadCanonicalChunks = (params: {
   userId: string;
   entity: MaybeContentEntity;
 }): Effect.Effect<CanonicalChunkSpec[], unknown> =>
-  readEffect(() =>
-    materializeCanonicalChunks({
-      deps: params.deps,
-      userId: params.userId,
-      parentContentEntityId: params.entity.id,
-      parentLibraryId: params.entity.id,
-      parentContentType: params.entity.type,
-      externalId: params.entity.external_id ?? null,
-      row: getEntityRecord(params.entity),
-    }),
-  );
+  materializeCanonicalChunks({
+    deps: params.deps,
+    userId: params.userId,
+    parentContentEntityId: params.entity.id,
+    parentLibraryId: params.entity.id,
+    parentContentType: params.entity.type,
+    externalId: params.entity.external_id ?? null,
+    row: getEntityRecord(params.entity),
+  });
 
 const fetchYoutubeTranscriptChunks = (
   deps: FunctionHandlerDeps,
@@ -61,9 +58,9 @@ const fetchYoutubeTranscriptChunks = (
     return Effect.succeed(undefined);
   }
   // A result without its transcript is still useful.
-  return readEffect(() =>
-    youtubeTranscripts.fetchTranscript(videoId, "en"),
-  ).pipe(Effect.catch(() => Effect.succeed(undefined)));
+  return youtubeTranscripts
+    .fetchTranscript(videoId, "en")
+    .pipe(Effect.catch(() => Effect.succeed(undefined)));
 };
 
 function buildLlmReadyReferences(params: {

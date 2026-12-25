@@ -97,7 +97,7 @@ describe.each(Object.keys(STOPS) as Array<keyof typeof STOPS>)(
             getPersonalPageStatus: unsavedStatus,
             generateContentId: () => imageId.promise,
           },
-          imageSupport: { uploadImage: async () => undefined },
+          imageSupport: { uploadImage: async () => ({ userId: "test-user" }) },
         },
       });
       logic.setSidebarOpen(true);

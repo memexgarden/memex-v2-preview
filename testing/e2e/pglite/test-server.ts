@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
-import { getFreePort } from "../../../server/src/features/core/tests/test-free-port";
+import { getFreePort } from "./free-port";
 import { fetchFromProcess, watchProcess } from "./watched-process";
 
 declare module "vitest" {
@@ -137,11 +137,14 @@ export async function takeTestServer(pool: string) {
       body,
       contentType = "text/html; charset=utf-8",
       status = 200,
+      isHeld = false,
     }: {
       address: string;
       body: string | Uint8Array;
       contentType?: string;
       status?: number;
+      /** Holds the answer until the test sets one without this option. */
+      isHeld?: boolean;
     }) => {
       const response = await fetchFromServer(`${origin}/__e2e/outside`, {
         method: "POST",
@@ -149,6 +152,7 @@ export async function takeTestServer(pool: string) {
           address,
           contentType,
           status,
+          isHeld,
           bodyBase64: Buffer.from(body).toString("base64"),
         }),
       });

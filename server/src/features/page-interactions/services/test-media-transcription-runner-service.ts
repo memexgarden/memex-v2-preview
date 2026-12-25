@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   MediaTranscriptionRunnerServiceInterface,
   MediaTranscriptionRunnerTriggerInput,
@@ -6,7 +7,9 @@ import type {
 export class TestMediaTranscriptionRunnerService implements MediaTranscriptionRunnerServiceInterface {
   readonly triggers: MediaTranscriptionRunnerTriggerInput[] = [];
 
-  async trigger(input: MediaTranscriptionRunnerTriggerInput): Promise<void> {
-    this.triggers.push(input);
+  trigger(input: MediaTranscriptionRunnerTriggerInput): Effect.Effect<void> {
+    return Effect.sync(() => {
+      this.triggers.push(input);
+    });
   }
 }

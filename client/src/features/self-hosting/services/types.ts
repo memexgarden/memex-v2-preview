@@ -83,92 +83,94 @@ export type AdminUpdateCredentials = {
 
 export interface AdminUpdateServiceInterface {
   check(
-    params: AdminUpdateCredentials & { signal: AbortSignal },
+    auth: AdminUpdateCredentials,
   ): Effect.Effect<AdminUpdatePrompt, unknown>;
   saveChoice(
     params: AdminUpdateCredentials & { choice: MemexUpdateChoice },
-  ): Promise<MemexUpdatePreferences>;
+  ): Effect.Effect<MemexUpdatePreferences, unknown>;
   requestUpdate(
     auth: AdminUpdateCredentials,
-  ): Promise<Pick<AdminUpdatePrompt, "state" | "release">>;
+  ): Effect.Effect<Pick<AdminUpdatePrompt, "state" | "release">, unknown>;
   getPerformance(
-    params: AdminUpdateCredentials & { signal?: AbortSignal },
-  ): Promise<MemexPerformanceStatusResponse>;
+    auth: AdminUpdateCredentials,
+  ): Effect.Effect<MemexPerformanceStatusResponse, unknown>;
   savePerformance(
     params: AdminUpdateCredentials & {
       payload: MemexPerformanceUpdatePayload;
     },
-  ): Promise<MemexPerformanceStatusResponse>;
+  ): Effect.Effect<MemexPerformanceStatusResponse, unknown>;
   getStorage(
-    params: AdminUpdateCredentials & { signal: AbortSignal },
-  ): Promise<InstanceStorageSettings>;
+    auth: AdminUpdateCredentials,
+  ): Effect.Effect<InstanceStorageSettings, unknown>;
   saveStorage(
     params: AdminUpdateCredentials & { payload: InstanceStorageUpdate },
-  ): Promise<InstanceStorageSettings>;
+  ): Effect.Effect<InstanceStorageSettings, unknown>;
   getBackups(
-    params: AdminUpdateCredentials & { signal: AbortSignal },
-  ): Promise<InstanceBackupsResponse>;
+    auth: AdminUpdateCredentials,
+  ): Effect.Effect<InstanceBackupsResponse, unknown>;
   saveBackups(
     params: AdminUpdateCredentials & { payload: InstanceBackupUpdate },
-  ): Promise<InstanceBackupSettings>;
+  ): Effect.Effect<InstanceBackupSettings, unknown>;
   getFeatures(
-    params: AdminUpdateCredentials & { signal: AbortSignal },
-  ): Promise<InstanceFeatureSettings>;
+    auth: AdminUpdateCredentials,
+  ): Effect.Effect<InstanceFeatureSettings, unknown>;
   saveFeature(
     params: AdminUpdateCredentials & { payload: InstanceFeatureUpdate },
-  ): Promise<InstanceFeatureSettings>;
+  ): Effect.Effect<InstanceFeatureSettings, unknown>;
   getSearchBackfill(
-    params: AdminUpdateCredentials & { signal: AbortSignal },
-  ): Promise<InstanceSearchBackfill>;
+    auth: AdminUpdateCredentials,
+  ): Effect.Effect<InstanceSearchBackfill, unknown>;
   queueSearchBackfill(
     auth: AdminUpdateCredentials,
-  ): Promise<InstanceSearchBackfill>;
+  ): Effect.Effect<InstanceSearchBackfill, unknown>;
   getMemexServices(
-    params: AdminUpdateCredentials & { signal: AbortSignal },
-  ): Promise<InstanceMemexServices>;
-  getPrices(params: {
-    publicOrigin: string;
-    signal: AbortSignal;
-  }): Effect.Effect<MemexPrices, unknown>;
+    auth: AdminUpdateCredentials,
+  ): Effect.Effect<InstanceMemexServices, unknown>;
+  getPrices(publicOrigin: string): Effect.Effect<MemexPrices, unknown>;
   requestMemexServices(
     auth: AdminUpdateCredentials,
-  ): Promise<{ connectUrl: string }>;
+  ): Effect.Effect<{ connectUrl: string }, unknown>;
   confirmMemexServices(
-    params: AdminUpdateCredentials & { signal: AbortSignal },
-  ): Promise<InstanceMemexServices>;
+    auth: AdminUpdateCredentials,
+  ): Effect.Effect<InstanceMemexServices, unknown>;
   saveMemexServicesApiKey(
     params: AdminUpdateCredentials & { apiKey: string },
-  ): Promise<InstanceMemexServices>;
+  ): Effect.Effect<InstanceMemexServices, unknown>;
   disconnectMemexServices(
     auth: AdminUpdateCredentials,
-  ): Promise<InstanceMemexServices>;
-  restart(auth: AdminUpdateCredentials): Promise<{ restarting: boolean }>;
+  ): Effect.Effect<InstanceMemexServices, unknown>;
+  restart(
+    auth: AdminUpdateCredentials,
+  ): Effect.Effect<{ restarting: boolean }, unknown>;
   status(
-    params: AdminUpdateCredentials & { signal?: AbortSignal },
-  ): Promise<AdminStatus | null>;
-  serverVersion(publicOrigin: string): Promise<string>;
-  setupState(params: {
-    publicOrigin: string;
-    signal?: AbortSignal;
-  }): Promise<InstanceSetupState>;
+    auth: AdminUpdateCredentials,
+  ): Effect.Effect<AdminStatus | null, unknown>;
+  serverVersion(publicOrigin: string): Effect.Effect<string, unknown>;
+  setupState(publicOrigin: string): Effect.Effect<InstanceSetupState, unknown>;
   startSetupProviderVerification(
     params: AdminUpdateCredentials & {
       input: { provider: string; clientId: string; clientSecret: string };
-      signal: AbortSignal;
     },
-  ): Promise<{ id: string; url: string }>;
+  ): Effect.Effect<{ id: string; url: string }, unknown>;
   setupProviderVerificationStatus(
-    params: AdminUpdateCredentials & { id: string; signal: AbortSignal },
-  ): Promise<{ status: "pending" | "checking" | "verified" | "failed" }>;
+    params: AdminUpdateCredentials & { id: string },
+  ): Effect.Effect<
+    { status: "pending" | "checking" | "verified" | "failed" },
+    unknown
+  >;
   saveSetupFeatures(
     params: AdminUpdateCredentials & { features: InstanceSetupFeatures },
-  ): Promise<{ restarting: boolean }>;
+  ): Effect.Effect<{ restarting: boolean }, unknown>;
   /** Creates the first admin account of an instance that has none. */
   createSetupAdmin(params: {
     publicOrigin: string;
     email: string;
     password: string;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
+}
+
+export interface ExtensionPermissionsServiceInterface {
+  removeOrigins(origins: string[]): Effect.Effect<void, unknown>;
 }
 
 export interface ExtensionUpdateServiceInterface {

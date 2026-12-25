@@ -156,3 +156,70 @@ it("reports a list mode that was not saved", async () => {
   picker.selectListMode("lastUsed");
   await expect.poll(reports).toEqual(["Failed to persist tag picker mode"]);
 });
+
+it("keeps the tag of a newer picker when an older failed save reads the tags late", async () => {
+  const app = await setup();
+  const [birds, nests, eggs] = app.tagIds;
+  await app.picker.selectTagIds([eggs]);
+  const write = app.holdNext(TAG_LINKS);
+  const saving = app.picker.selectTagIds([birds]);
+  await write.reached;
+  await app.picker.cleanup();
+  const read = app.holdNext("get_accessible_content_entity_tags");
+  await app.sql.query(`delete from public.${TAG_LINKS} where tag_id = $1`, [
+    birds,
+  ]);
+  write.fail(new Error("offline"));
+  await read.reached;
+  app.globalLogic.plugins.tags.applyTagToContentEntityCache({
+    contentId: app.page,
+    tagId: nests,
+  });
+  app.globalLogic.plugins.tags.removeTagFromContentEntityCache({
+    contentId: app.page,
+    tagId: eggs,
+  });
+  read.release();
+  await saving;
+  expect(app.shownTags()).toEqual([nests]);
+});
+
+it("attaches and shows the stored tag when another device has the new name", async () => {
+  const app = await setup();
+  const { rows } = await app.sql.query<{ id: string }>(
+    "insert into public.user_tags (user_id, name) values ($1, 'Owls') returning id",
+    [app.firstUser.id],
+  );
+  const owls = rows[0].id;
+  await app.picker.createTagByName("Owls");
+  expect(app.messages).toEqual([]);
+  expect(app.reports()).toEqual([]);
+  const stored = await app.sql.query<{ tag_id: string }>(
+    `select tag_id from public.${TAG_LINKS} where content_entity_id = $1`,
+    [app.page],
+  );
+  expect(stored.rows).toEqual([{ tag_id: owls }]);
+  expect(app.shownTags()).toEqual([owls]);
+  expect(
+    Object.values(app.globalLogic.plugins.tags.state.tagEntities)
+      .filter((tag) => tag.name === "Owls")
+      .map((tag) => tag.id),
+  ).toEqual([owls]);
+});
+
+it("shows the stored tag when a tag is added by a name that another device has", async () => {
+  const app = await setup();
+  const { rows } = await app.sql.query<{ id: string }>(
+    "insert into public.user_tags (user_id, name) values ($1, 'Owls') returning id",
+    [app.firstUser.id],
+  );
+  const { tags } = app.globalLogic.plugins;
+  await tags.addTagForContentEntity({ contentId: app.page, name: "Owls" });
+  expect(app.messages).toEqual([]);
+  expect(app.shownTags()).toEqual([rows[0].id]);
+  expect(
+    Object.values(tags.state.tagEntities)
+      .filter((tag) => tag.name === "Owls")
+      .map((tag) => tag.id),
+  ).toEqual([rows[0].id]);
+});

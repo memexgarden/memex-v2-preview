@@ -7,6 +7,7 @@ import type {
   TextSelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
+import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import type { HighlightElement } from "../utils/highlighter";
 import { AnnotationHighlightingTestService } from "../services/annotation-highlighting-test-service";
@@ -177,6 +178,10 @@ export function createHighlightAnchoringFixture(
         updateSelector: async () => undefined as never,
         openPageAndScrollToSelector: async () => undefined as never,
         getContentEntities: async () => [],
+      },
+      writeApp: {
+        state: { user: { id: "me" } as never },
+        plugins: { highlightSaves: new KeyedSavesPlugin() },
       },
       webExtension: {
         isCommandBridgeReady: () => true,

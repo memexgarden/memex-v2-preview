@@ -346,8 +346,8 @@ class RecordingAIChatStorage extends AIChatStorage {
   readonly persistStateEntered = Promise.withResolvers<void>();
   readonly persistStateGate = Promise.withResolvers<void>();
 
-  override async resolveContentEntityId(id: string): Promise<string | null> {
-    return id;
+  override resolveContentEntityId(id: string): Effect.Effect<string | null> {
+    return Effect.succeed(id);
   }
   override getContentEntitiesByAnyIds(): Effect.Effect<ContentEntity[]> {
     return Effect.succeed([steveJobsDConferenceLocalhostYoutubeEntity]);

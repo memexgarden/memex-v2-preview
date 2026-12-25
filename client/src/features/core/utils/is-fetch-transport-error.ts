@@ -20,3 +20,11 @@ export function isFetchTransportError(error: unknown): boolean {
     message.trim(),
   );
 }
+
+/** The reason of a failure in words that a person can read. */
+export function getFailureReason(error: unknown): string {
+  if (isFetchTransportError(error)) return "Connection failed. Try again.";
+  // A database error is not an Error, but it has a message.
+  const message = (error as { message?: unknown } | null | undefined)?.message;
+  return typeof message === "string" ? message : String(error);
+}
