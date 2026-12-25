@@ -1,4 +1,5 @@
-import { Effect, Result } from "effect";
+import { Effect } from "effect";
+import { DATABASE_RETRY } from "../../core/utils/attempt";
 import type {
   ContentEntity,
   FunctionHandlerDeps,
@@ -9,6 +10,16 @@ import { isSharedContentType } from "./save-content-entity-shared";
 const POLL_INTERVAL = "100 millis";
 /** The turn covers only database writes, so 15 seconds is far above normal. */
 const MAX_POLLS = 150;
+
+/** Nothing of the save is stored or charged yet, so the client can repeat it. */
+class SaveUnavailableError extends Error {
+  readonly httpStatus = 503;
+
+  constructor(options?: ErrorOptions) {
+    super("Saving is temporarily unavailable. Please try again.", options);
+    this.name = "SaveUnavailableError";
+  }
+}
 
 /** Names the stored row that all copies of this save must share. */
 function getSaveTurnKey(
@@ -46,23 +57,25 @@ export function runInSaveTurn<A>(params: {
   const { services, work } = params;
   const key = getSaveTurnKey(params.entityData, params.userId);
   if (!key) return work;
+  const refuse = (error: SaveUnavailableError) =>
+    Effect.suspend(() => {
+      services.backendSentry.captureException(error, {
+        context: "save-content:turn",
+      });
+      return Effect.fail(error);
+    });
   return Effect.gen(function* () {
     for (let poll = 0; poll < MAX_POLLS; poll += 1) {
-      const turn = yield* Effect.result(
-        services.workOwnership.runIfFree(key, Effect.result(work)),
-      );
-      if (Result.isFailure(turn)) {
-        services.backendSentry.captureException(turn.failure, {
-          context: "save-content:turn",
-        });
-        break;
-      }
-      if (turn.success.acquired) {
-        return yield* Effect.fromResult(turn.success.result);
-      }
+      // A failed save is a result here, so only the lock is tried again.
+      const turn = yield* services.workOwnership
+        .runIfFree(key, Effect.result(work))
+        .pipe(
+          Effect.retry(DATABASE_RETRY),
+          Effect.catch((cause) => refuse(new SaveUnavailableError({ cause }))),
+        );
+      if (turn.acquired) return yield* Effect.fromResult(turn.result);
       yield* Effect.sleep(POLL_INTERVAL);
     }
-    // The turn only prevents a duplicate. Losing it must not lose the save.
-    return yield* work;
+    return yield* refuse(new SaveUnavailableError());
   });
 }

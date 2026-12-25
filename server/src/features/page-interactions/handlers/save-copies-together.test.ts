@@ -38,10 +38,9 @@ beforeAll(async () => {
 });
 
 /** Each server process has a database session of its own for its locks. */
-function createServer() {
+function createServer(connectionString = backend.stack.databaseUrl) {
   return new PostgresWorkOwnershipService({
-    createClient: async () =>
-      new Client({ connectionString: backend.stack.databaseUrl }),
+    createClient: async () => new Client({ connectionString }),
     onError: () => {},
     idleCloseMs: 0,
   });
@@ -127,7 +126,7 @@ async function readAccount(user: TestUser) {
   return rows[0];
 }
 
-/** The stored content of the replies, and how many saves process it. */
+/** A copy that finds the processing of the first one skips its own. */
 async function readContent(replies: { entity: { id: string } }[]) {
   const ids = [...new Set(replies.map(({ entity }) => entity.id))];
   const { rows } = await backend.db.query(
@@ -206,5 +205,30 @@ it(
     for (const user of users) {
       expect(await readAccount(user)).toEqual(SAVED_ONE_TIME);
     }
+  },
+);
+
+it(
+  "refuses a save without its lock, and stores the repeated save one time",
+  { timeout: 60_000 },
+  async () => {
+    const user = await createPayingUser();
+    const chat = createChat("chatgpt");
+    // Nothing listens on this port.
+    const server = createServer("postgres://localhost:1/none");
+
+    await expect(saveTogether(chat, [{ user, server }])).rejects.toMatchObject({
+      httpStatus: 503,
+    });
+
+    expect(await readAccount(user)).toEqual({ entries: 0, credits: CREDITS });
+    const stored = await backend.db.query(
+      "select id from public.content_entities where external_id = $1",
+      [chat.external_id],
+    );
+    expect(stored.rows).toEqual([]);
+
+    await saveTogether(chat, [{ user, server: createServer() }]);
+    expect(await readAccount(user)).toEqual(SAVED_ONE_TIME);
   },
 );

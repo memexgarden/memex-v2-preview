@@ -41,16 +41,47 @@ function createServer(query: WorkOwnershipClient["query"]) {
 
 const freeLock = async () => ({ rows: [{ acquired: true }] });
 
-it("saves without a turn when the lock cannot be taken", async () => {
+const UNAVAILABLE = {
+  httpStatus: 503,
+  message: "Saving is temporarily unavailable. Please try again.",
+};
+
+it("refuses a save whose lock cannot be taken, and stores the repeated save", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
   const failure = new Error("The database refused the lock session");
+  let isDown = true;
   const { reports, save } = createServer(async () => {
-    throw failure;
+    if (isDown) throw failure;
+    return freeLock();
   });
-  let runs = 0;
+  const saved: string[] = [];
+  const copy = Effect.sync(() => `${saved.push("copy")}`);
 
-  await expect(save(Effect.sync(() => `run ${++runs}`))).resolves.toBe("run 1");
+  const refused = expect(save(copy)).rejects.toMatchObject(UNAVAILABLE);
+  await vi.advanceTimersByTimeAsync(5_000);
+  await refused;
 
-  expect(reports).toEqual([failure]);
+  expect(saved).toEqual([]);
+  expect(reports).toEqual([expect.objectContaining({ cause: failure })]);
+  isDown = false;
+  await save(copy);
+  expect(saved).toEqual(["copy"]);
+});
+
+it("takes the turn after a short failure of the lock", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const query = vi
+    .fn(freeLock)
+    .mockRejectedValueOnce(new Error("Connection lost"));
+  const { reports, save } = createServer(query);
+
+  const saving = save(Effect.succeed("saved"));
+  await vi.advanceTimersByTimeAsync(5_000);
+
+  await expect(saving).resolves.toBe("saved");
+  expect(reports).toEqual([]);
 });
 
 it("does not repeat a failed save, and frees its turn", async () => {
@@ -69,17 +100,22 @@ it("does not repeat a failed save, and frees its turn", async () => {
   await expect(save(Effect.succeed("next"))).resolves.toBe("next");
 });
 
-it("saves after a limited wait when another save keeps the turn", async () => {
+it("refuses a save after a limited wait when another save keeps the turn", async () => {
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());
-  const { save } = createServer(async () => ({ rows: [{ acquired: false }] }));
+  const { reports, save } = createServer(async () => ({
+    rows: [{ acquired: false }],
+  }));
   const saved: string[] = [];
 
-  const saving = save(Effect.sync(() => `${saved.push("copy")}`));
+  const refused = expect(
+    save(Effect.sync(() => `${saved.push("copy")}`)),
+  ).rejects.toMatchObject(UNAVAILABLE);
   await vi.advanceTimersByTimeAsync(10_000);
-  expect(saved).toEqual([]);
+  expect(reports).toEqual([]);
   await vi.advanceTimersByTimeAsync(10_000);
-  await saving;
+  await refused;
 
-  expect(saved).toEqual(["copy"]);
+  expect(saved).toEqual([]);
+  expect(reports).toEqual([expect.objectContaining(UNAVAILABLE)]);
 });
