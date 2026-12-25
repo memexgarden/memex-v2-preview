@@ -187,6 +187,7 @@ async function openLogin(params: {
     storage,
     { codex: "codex", claude: "claude", grok: "grok" } as never,
     {} as never,
+    () => undefined,
   );
   const env = {
     origin: "https://runtime.test",

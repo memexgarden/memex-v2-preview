@@ -86,6 +86,7 @@ async function connectClaude() {
       userId,
       provider: "claude",
       authMode: "subscription",
+      displayName: "Claude",
       credential: credential(Date.now() + 1_000).bundle,
       capabilities: {} as CreateConnectionParams["capabilities"],
     }),
