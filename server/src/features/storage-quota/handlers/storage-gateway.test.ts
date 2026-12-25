@@ -462,7 +462,9 @@ describe("the gateway process", () => {
       new Promise((resolve) => setTimeout(resolve, 10_000, "running")),
     ]);
     expect(stopped).toBe(1);
-    expect(gateway.readLog()).toContain("stopped before");
+    expect(gateway.readLog()).toBe(
+      "[storage-gateway] stopped before all accepted requests finished\n",
+    );
   }, 15_000);
 
   it("answers an address that is not a URL and goes on", async () => {

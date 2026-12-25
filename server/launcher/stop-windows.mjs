@@ -10,7 +10,6 @@ export const STOP_WINDOW_MS = {
 // Time to log what is cut and exit before the owner kills the process.
 const EXIT_MARGIN_MS = 1_000;
 
-/** The owner names its window in MEMEX_STOP_WINDOW_MS. */
 export function resolveStopLimitMs(env) {
   const windowMs = Number(env.MEMEX_STOP_WINDOW_MS);
   return (

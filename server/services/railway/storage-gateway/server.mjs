@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import { BUCKETS, imageProcessingError, VALID_KEY } from "./config.mjs";
-import { consoleLogger } from "./console-logger.mjs";
+import { ConsoleLogger } from "./console-logger.mjs";
 import { attempt, attemptSync } from "./effects.mjs";
 import { errors, GatewayError } from "./errors.mjs";
 import { ImageRenderLogic } from "./image-render-logic.mjs";
@@ -33,6 +33,7 @@ import { createServerClose } from "../../../launcher/server-close.mjs";
 const prefix = "/api/v1/storage";
 // The launcher's watchdog kills a service 10 seconds after its stop signal.
 const SHUTDOWN_TIMEOUT_MS = 9_000;
+const logger = new ConsoleLogger();
 const hash = (value) => createHash("sha256").update(value).digest();
 
 function parseIntegerParam(searchParams, name) {
@@ -105,7 +106,7 @@ export function createStorageGatewayHandler(env = process.env) {
         url: backgroundWorkersUrl,
         token: backgroundWorkerServiceToken,
       }),
-      logger: consoleLogger,
+      logger,
     }),
     imageRender,
     authJwtSecret,
@@ -483,7 +484,7 @@ function answerFailure({ req, res, cause }) {
     sendJson(res, error.httpStatus, error.body);
     return;
   }
-  consoleLogger.error("[storage-gateway] request failed", { error });
+  logger.error("[storage-gateway] request failed", { error });
   sendJson(res, 500, {
     statusCode: "500",
     error: "Internal",
@@ -513,12 +514,12 @@ const isEntrypoint =
 if (isEntrypoint) {
   applyBackendNetworkDefaults();
   process.on("unhandledRejection", (reason) => {
-    consoleLogger.error("[storage-gateway] unhandled promise rejection", {
+    logger.error("[storage-gateway] unhandled promise rejection", {
       error: reason,
     });
   });
   process.on("uncaughtExceptionMonitor", (error, origin) => {
-    consoleLogger.error("[storage-gateway] uncaught exception monitor", {
+    logger.error("[storage-gateway] uncaught exception monitor", {
       origin,
       error,
     });
@@ -541,7 +542,7 @@ if (isEntrypoint) {
           duration: SHUTDOWN_TIMEOUT_MS,
           orElse: () =>
             Effect.sync(() => {
-              consoleLogger.error(
+              logger.error(
                 "[storage-gateway] stopped before all accepted requests finished",
               );
               return 1;
