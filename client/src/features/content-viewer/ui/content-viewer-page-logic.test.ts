@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { ContentViewerPageLogic } from "./content-viewer-page-logic";
 import type { ContentViewerPageInputs } from "./page-model";
 import {
@@ -270,6 +271,17 @@ describe("the original PDF", () => {
       true,
     );
   });
+});
+
+it("shows an error for a PDF option that is chosen before the PDF has loaded", async () => {
+  const page = await setupContentViewerPage();
+  const shown = await openErrorBox(page.initialInputs.context.events);
+
+  page.logic.plugins.pdfToolbar.runPdfViewerOption("openPrintDialog");
+
+  expect(shown()).toEqual([
+    "This PDF option is not available now. Wait until the PDF has loaded, then try again.",
+  ]);
 });
 
 describe("the shown document", () => {

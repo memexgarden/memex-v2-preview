@@ -16,7 +16,8 @@ export function openYoutubeTranscriptInSidebar(
     events.emitDetached({
       type: "showError",
       errorCategory: "red",
-      message: "Could not find a YouTube video on this page.",
+      message:
+        "Could not find a YouTube video on this page. Open a video and try again.",
     });
     return;
   }

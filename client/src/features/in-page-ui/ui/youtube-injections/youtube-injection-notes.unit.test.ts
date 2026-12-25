@@ -137,8 +137,7 @@ describe("YouTubeInjectionLogic notes", () => {
     const report = {
       type: "showError",
       errorCategory: "red",
-      message:
-        "Failed to add video timestamp: User must be authenticated to create video range selectors",
+      message: "Sign in to Memex, then add the timestamp.",
     };
     await logic.addNoteFromRange();
     expect(injection.eventsOfType("showError")).toEqual([report]);
@@ -195,7 +194,7 @@ describe("YouTubeInjectionLogic notes", () => {
     } as never);
 
     expect(injection.eventsOfType("sidebarOpen")).toEqual([]);
-    expect(shown()).toEqual(["Play the video to add your first note"]);
+    expect(shown()).toEqual(["Play the video first, then add the timestamp."]);
 
     player!.media.currentTime = 3;
     await logic.addNoteFromRange();

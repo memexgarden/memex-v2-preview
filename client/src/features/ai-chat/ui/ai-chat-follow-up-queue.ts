@@ -330,7 +330,7 @@ function recoverQueuedFollowUpEdit(
       logger: ctx.deps.services.logger,
       events: ctx.getInputs().events,
       message:
-        "The queued message is being sent. Your changes to it were discarded.",
+        "The queued message is being sent. Your changes to it were discarded. Send them as a new message.",
       errorCategory: "red",
     });
   }
@@ -400,7 +400,7 @@ export function handleQueuedFollowUpSteeringError(
     logger: ctx.deps.services.logger,
     events: ctx.getInputs().events,
     message:
-      "Could not add the message to the running reply. It stays in the queue.",
+      "Could not add the message to the running reply. It will be sent after this reply.",
     errorCategory: "red",
   });
 }

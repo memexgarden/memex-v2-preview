@@ -131,17 +131,37 @@ it.each(imports)(
   30_000,
 );
 
-it("shows which books an import from the overlay skipped", async () => {
+const SKIPPED_TITLES = [
+  "The Life and Strange Surprizing Adventures of Robinson Crusoe, of York, Mariner",
+  "Walden",
+  "The Adventures of Tom Sawyer",
+  ...Array.from({ length: 40 }, (_, index) => `Collected Works ${index + 1}`),
+];
+
+it("counts all books that an import skipped and names the first ones", async () => {
   const app = await setup();
   const shown = await openErrorBox(app.globalLogic.events);
-  const { books } = STORED_IMPORT.parsed;
+  const { highlights } = STORED_IMPORT.parsed;
 
   await importFromOverlay(app, {
     ...STORED_IMPORT.parsed,
-    books: books.map((book) => ({ ...book, isbn_13: [] })),
+    books: SKIPPED_TITLES.map((title) => ({ clientBookKey: title, title })),
+    highlights: SKIPPED_TITLES.map((title) => ({
+      ...highlights[0]!,
+      id: title,
+      bookKey: title,
+      title,
+    })),
   });
 
+  // The error box cuts a longer message, so this is all that a person reads.
   expect(shown()).toEqual([
-    "1 Kindle import book was skipped because ISBN metadata is missing:\n- The Book",
+    [
+      "43 Kindle books were skipped because no ISBN was found:",
+      "- The Life and Strange Surprizing Adventures of Rob…",
+      "- Walden",
+      "- The Adventures of Tom Sawyer",
+      "and 40 more",
+    ].join("\n"),
   ]);
 }, 30_000);

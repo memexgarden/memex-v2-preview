@@ -403,8 +403,7 @@ it("shows why a note was not added", async () => {
     {
       type: "showError",
       errorCategory: "red",
-      message:
-        "Failed to add video timestamp: You need to be logged in to add notes",
+      message: "Sign in to Memex, then add the timestamp.",
     },
   ]);
 });
@@ -445,7 +444,9 @@ it("adds the time of the active video for a shortcut", async () => {
     "entityCreated",
     "sidebarOpen",
   ]);
-  expect(shown()).toEqual(["Could not find an X video on this page."]);
+  expect(shown()).toEqual([
+    "Could not find an X video on this page. Open a video and try again.",
+  ]);
   expect(emitted[6].selectorReferenceRouting).toBe("last-active-editor");
   expect(cached[1]).toMatchObject({ start_time: 5, color: 1 });
 });
@@ -464,7 +465,9 @@ it("shows an error for each action on a video without a post", async () => {
     const shown = await openErrorBox(events);
     events.emit(action);
     await settle();
-    expect(shown()).toEqual(["Could not find the X post for this video."]);
+    expect(shown()).toEqual([
+      "Could not find the X post for this video. Open the post and try again.",
+    ]);
   }
 });
 

@@ -174,8 +174,16 @@ describe("VideoTranscriptionLogic", () => {
   });
 
   it.each([
-    { action: "ask", context: "video-transcription:ask" },
-    { action: "note", context: "video-transcription:addTimestampNote" },
+    {
+      action: "ask",
+      context: "video-transcription:ask",
+      shown: "Could not open the video in the chat. Try again.",
+    },
+    {
+      action: "note",
+      context: "video-transcription:addTimestampNote",
+      shown: "Could not add the video timestamp. Try again.",
+    },
   ] as const)("shows and reports a failed $action once", async (testCase) => {
     const { answers, others, reports, request } = await setup();
     const message = "The database is offline.";
@@ -199,7 +207,7 @@ describe("VideoTranscriptionLogic", () => {
     expect(others()).toEqual([
       expect.objectContaining({
         type: "showError",
-        message: expect.stringContaining(message),
+        message: testCase.shown,
       }),
     ]);
   });
@@ -211,7 +219,9 @@ describe("VideoTranscriptionLogic", () => {
       const shown = await openErrorBox(events);
       request(action);
       await vi.waitFor(() =>
-        expect(shown()).toEqual(["Could not find the post for this video."]),
+        expect(shown()).toEqual([
+          "Could not find the post for this video. Open the post and try again.",
+        ]),
       );
     }
 
@@ -221,7 +231,9 @@ describe("VideoTranscriptionLogic", () => {
       routing: "new-note",
     });
     await vi.waitFor(() =>
-      expect(shown()).toEqual(["Could not find a video on this page."]),
+      expect(shown()).toEqual([
+        "Could not find a video on this page. Open a video and try again.",
+      ]),
     );
   });
 

@@ -504,6 +504,11 @@ export function prepareKindleDashboardImport({
   });
 }
 
+// Three clipped titles and the counts stay below the 240 characters that an
+// error message can show.
+const MAX_NAMED_SKIPPED_BOOKS = 3;
+const MAX_SKIPPED_TITLE_LENGTH = 50;
+
 export function formatSkippedKindleImportBooksMessage(
   skippedBooks: KindleImportSkippedBook[],
 ): string | null {
@@ -512,9 +517,17 @@ export function formatSkippedKindleImportBooksMessage(
   }
 
   const noun = skippedBooks.length === 1 ? "book was" : "books were";
+  const hiddenCount = skippedBooks.length - MAX_NAMED_SKIPPED_BOOKS;
   return [
-    `${skippedBooks.length} Kindle import ${noun} skipped because ISBN metadata is missing:`,
-    ...skippedBooks.map((book) => `- ${book.title}`),
+    `${skippedBooks.length} Kindle ${noun} skipped because no ISBN was found:`,
+    ...skippedBooks
+      .slice(0, MAX_NAMED_SKIPPED_BOOKS)
+      .map(({ title }) =>
+        title.length > MAX_SKIPPED_TITLE_LENGTH
+          ? `- ${title.slice(0, MAX_SKIPPED_TITLE_LENGTH - 1).trimEnd()}…`
+          : `- ${title}`,
+      ),
+    ...(hiddenCount > 0 ? [`and ${hiddenCount} more`] : []),
   ].join("\n");
 }
 

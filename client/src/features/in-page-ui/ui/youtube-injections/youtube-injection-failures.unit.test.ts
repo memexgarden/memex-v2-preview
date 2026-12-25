@@ -218,7 +218,7 @@ describe("YouTube notes and summaries", () => {
       name: "note",
       run: (logic: YouTubeInjectionLogic) => logic.addNoteFromRange(),
       context: "youtube-add-note",
-      message: "Failed to add video timestamp: The player is gone.",
+      message: "Could not add the video timestamp. Try again.",
     },
     {
       name: "summary",

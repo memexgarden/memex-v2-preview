@@ -70,7 +70,7 @@ function openOnboardingDemoSummary(
 function runVideoAction(
   ctx: VideoNoteContext,
   action: Effect.Effect<void, unknown>,
-  report: { context: string; message: (error: unknown) => string },
+  report: { context: string; message: string },
 ): Promise<void> {
   return runBoundaryEffect(
     action.pipe(
@@ -80,7 +80,7 @@ function runVideoAction(
           reportYoutubeError(ctx, {
             error,
             context: report.context,
-            message: report.message(error),
+            message: report.message,
           });
         }),
       ),
@@ -126,7 +126,7 @@ export function summarizeYoutubeVideo(
 ): Promise<void> {
   return runVideoAction(ctx, summarizeYoutubeVideoEffect(ctx, options), {
     context: "youtube-summarize-video",
-    message: () => "Could not open the video summary. Please try again.",
+    message: "Could not open the video summary. Please try again.",
   });
 }
 
@@ -225,9 +225,7 @@ export function addYoutubeNoteFromRange(
 ): Promise<void> {
   return runVideoAction(ctx, addYoutubeNoteFromRangeEffect(ctx, options), {
     context: "youtube-add-note",
-    message: (error) =>
-      "Failed to add video timestamp: " +
-      (error instanceof Error ? error.message : String(error)),
+    message: "Could not add the video timestamp. Try again.",
   });
 }
 
@@ -284,6 +282,15 @@ function addYoutubeNoteFromRangeEffect(
     const videoMetadata = ctx.videoCache.getVideoMetadata();
     let videoId = videoMetadata?.videoId;
     if (!videoId) return;
+
+    if (!ctx.deps.globalLogic.state.user) {
+      ctx.getInputs().events.emitDetached({
+        type: "showError",
+        errorCategory: "red",
+        message: "Sign in to Memex, then add the timestamp.",
+      });
+      return;
+    }
 
     const videoEntity = ctx.videoCache.cacheVideoLocally(videoId);
     const contentId = videoEntity.id;

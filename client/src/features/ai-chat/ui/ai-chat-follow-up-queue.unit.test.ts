@@ -214,7 +214,7 @@ describe("AIChatLogic follow-up queue", () => {
 
     expect(queue()).toEqual(["steer this"]);
     expect(shown()).toEqual([
-      "Could not add the message to the running reply. It stays in the queue.",
+      "Could not add the message to the running reply. It will be sent after this reply.",
     ]);
     expect(
       capturedErrors.map((event) =>
@@ -261,7 +261,7 @@ describe("AIChatLogic follow-up queue", () => {
 
     await vi.waitFor(() =>
       expect(shown()).toEqual([
-        "The queued message is being sent. Your changes to it were discarded.",
+        "The queued message is being sent. Your changes to it were discarded. Send them as a new message.",
       ]),
     );
     expect(editor.text()).toBe("thread draft");

@@ -307,7 +307,8 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       this.uiEvents?.emit({
         type: "showError",
         errorCategory: "red",
-        message: "Could not find the X post for this video.",
+        message:
+          "Could not find the X post for this video. Open the post and try again.",
       });
       return;
     }
@@ -337,7 +338,8 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       this.uiEvents?.emit({
         type: "showError",
         errorCategory: "red",
-        message: "Could not find an X video on this page.",
+        message:
+          "Could not find an X video on this page. Open a video and try again.",
       });
       return;
     }
@@ -375,6 +377,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     },
     uiEvents: EventEmitter<ExtUIEvent>,
   ): Effect.Effect<void> {
+    const { signal } = this;
     return Effect.gen({ self: this }, function* () {
       const article = params.button.closest("article");
       const tweetUrl = yield* Effect.try({
@@ -387,16 +390,20 @@ export class XVideoSummaryContentScriptLogic extends Logic<
         uiEvents.emitDetached({
           type: "showError",
           errorCategory: "red",
-          message: "Could not find the X post for this video.",
+          message:
+            "Could not find the X post for this video. Open the post and try again.",
         });
         return;
       }
 
       const { globalReader } = this;
       if (!globalReader?.getUserId()) {
-        return yield* Effect.fail(
-          new Error("You need to be logged in to add notes"),
-        );
+        uiEvents.emitDetached({
+          type: "showError",
+          errorCategory: "red",
+          message: "Sign in to Memex, then add the timestamp.",
+        });
+        return;
       }
 
       const tweetEntity = yield* resolveTweetEntityEffect(this.deps, {
@@ -428,14 +435,22 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       });
     }).pipe(
       Effect.catch((error) =>
-        Effect.sync(() =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "twitter-video-summary:add-timestamp-note",
+              errorClass: "red",
+            },
+          });
           uiEvents.emitDetached({
             type: "showError",
             errorCategory: "red",
-            message:
-              "Failed to add video timestamp: " + (error as Error).message,
-          }),
-        ),
+            message: "Could not add the video timestamp. Try again.",
+          });
+        }),
       ),
     );
   }
@@ -458,7 +473,8 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       uiEvents.emitDetached({
         type: "showError",
         errorCategory: "red",
-        message: "Could not find the X post for this video.",
+        message:
+          "Could not find the X post for this video. Open the post and try again.",
       });
       return;
     }

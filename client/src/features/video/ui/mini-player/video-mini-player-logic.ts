@@ -173,7 +173,7 @@ export class VideoMiniPlayerLogic extends Logic<
         this.currentInputs.events.emitDetached({
           type: "showError",
           errorCategory: "red",
-          message: "Could not read the current video timestamp.",
+          message: "Could not add the video timestamp. Try again.",
         });
         return;
       }
@@ -215,7 +215,7 @@ export class VideoMiniPlayerLogic extends Logic<
           this.currentInputs.events.emitDetached({
             type: "showError",
             errorCategory: "red",
-            message: "Could not add the video timestamp.",
+            message: "Could not add the video timestamp. Try again.",
           });
         }),
       ),

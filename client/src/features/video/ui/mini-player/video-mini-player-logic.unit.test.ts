@@ -121,7 +121,7 @@ describe("VideoMiniPlayerLogic", () => {
       }),
     ]);
     expect(logic.state.addTimestampState).toBe("error");
-    expect(errors()).toEqual(["Could not add the video timestamp."]);
+    expect(errors()).toEqual(["Could not add the video timestamp. Try again."]);
   });
 
   it("shows an error when the player gives no current time", async () => {
@@ -132,7 +132,7 @@ describe("VideoMiniPlayerLogic", () => {
 
     await logic.addCurrentTimestampToLastActiveEditorForPlayer();
 
-    expect(errors()).toEqual(["Could not read the current video timestamp."]);
+    expect(errors()).toEqual(["Could not add the video timestamp. Try again."]);
   });
 
   it("destroys a player that arrives after the mini player closes", async () => {

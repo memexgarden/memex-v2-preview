@@ -63,7 +63,9 @@ describe("YouTubeInjectionLogic transcript", () => {
 
     injection.logic.openTranscriptInSidebar();
 
-    expect(shown()).toEqual(["Could not find a YouTube video on this page."]);
+    expect(shown()).toEqual([
+      "Could not find a YouTube video on this page. Open a video and try again.",
+    ]);
     await injection.logic.cleanup();
   });
 
