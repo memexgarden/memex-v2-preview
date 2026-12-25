@@ -24,7 +24,7 @@ import { followStandbyPageInput } from "./standby-page-input";
 import type { StandbyRpcTransport } from "./standby-rpc-transport";
 
 /** Binds the shortcuts as the settings of the in-page UI do. */
-export interface StandbyShortcutBindings {
+interface StandbyShortcutBindings {
   /** Returns whether the page allows shortcuts, for the next call. */
   rebind(params: {
     deps: {

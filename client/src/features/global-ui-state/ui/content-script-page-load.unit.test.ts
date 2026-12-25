@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
+import type { InPageStandbyHandoff } from "@/features/in-page-ui/types";
 import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import {
   setCurrentPageUrl,
@@ -44,11 +45,13 @@ describe("ContentScriptGlobalUILogic page load", () => {
   });
 
   it("uses the status that the standby read, and does not ask again", async () => {
-    const takePageStatus = vi.fn(async () => ({
-      page: null,
-      unsaved: true,
-      noteCount: 0,
-    }));
+    const takePageStatus = vi.fn<InPageStandbyHandoff["takePageStatus"]>(
+      async () => ({
+        page: null,
+        unsaved: true,
+        noteCount: 0,
+      }),
+    );
     const { logic, user, callsTo } = await setupContentScriptLogicTest({
       url: "https://example.com/articles/one",
       initialInputs: { takePageStatus },

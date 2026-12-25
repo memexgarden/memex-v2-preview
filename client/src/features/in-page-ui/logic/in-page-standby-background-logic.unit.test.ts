@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { UserDoc, UserSettings } from "@app/common/features/users/types";
 import { backfillSettings } from "@/features/settings/utils/settings-backfill";
 import {
   InPageStandbyBackgroundLogic,
   type InPageStandbyBackgroundDeps,
 } from "./in-page-standby-background-logic";
+
+type ReadStatus = InPageStandbyBackgroundDeps["readPersonalPageStatus"];
 
 const url = "https://en.wikipedia.org/wiki/Hypertext";
 const USER = { id: "user-1" } as UserDoc;
@@ -146,8 +149,12 @@ describe("readPagePlan", () => {
 
 describe("readPageStatus", () => {
   it("reads the status of the page for the account", async () => {
-    const status = { page: null, unsaved: false, noteCount: 3 };
-    const readPersonalPageStatus = vi.fn(async () => status);
+    const status: Awaited<ReturnType<ReadStatus>> = {
+      page: { id: "page-1" } as ContentEntity,
+      unsaved: false,
+      noteCount: 3,
+    };
+    const readPersonalPageStatus = vi.fn<ReadStatus>(async () => status);
     const standby = setup({ readPersonalPageStatus });
     expect(await standby.readPageStatus({ url })).toMatchObject({
       userId: "user-1",
@@ -157,7 +164,7 @@ describe("readPageStatus", () => {
   });
 
   it("asks for nothing while nobody is signed in", async () => {
-    const readPersonalPageStatus = vi.fn();
+    const readPersonalPageStatus = vi.fn<ReadStatus>();
     const standby = setup({
       readCurrentUser: async () => null,
       readPersonalPageStatus,

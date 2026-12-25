@@ -12,7 +12,7 @@ import type {
 } from "./in-page-standby-logic";
 import STANDBY_STYLES from "./standby.css?inline";
 
-export const STANDBY_HOST_ID = "memex-in-page-standby-host";
+const STANDBY_HOST_ID = "memex-in-page-standby-host";
 
 /** From this distance the UI loads, so it is often ready at the first use. */
 const PREPARE_DISTANCE_PX = 48;

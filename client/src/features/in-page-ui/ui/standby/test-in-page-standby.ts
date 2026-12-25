@@ -38,7 +38,11 @@ export const STANDBY_PLAN: PageStandbyPlan = {
   },
 };
 
-const UNSAVED = { page: null, unsaved: true, noteCount: 0 };
+export const UNSAVED: PageStandbyStatus["status"] = {
+  page: null,
+  unsaved: true,
+  noteCount: 0,
+};
 
 /**
  * A standby Logic with the real transport, shortcuts and event emitter, and

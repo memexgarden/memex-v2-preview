@@ -13,7 +13,6 @@ import type {
   UserDoc,
   UserSettings,
 } from "@app/common/features/users/types";
-import type { InpageUiConfig } from "@app/common/features/users/utils/settings-config-types";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import type {
@@ -162,7 +161,7 @@ function resolvePageStandbySettings({
   theme: unknown;
   settings: UserSettings;
 }): PageStandbySettings {
-  const isOnFor = (config?: InpageUiConfig) =>
+  const isOnFor = (config: UserSettings["inpageUi"][number]["config"]) =>
     config?.enabled === true &&
     !config.blocklist?.some((item) => url.includes(item));
   const trigger = settings.inpageUi.find(({ id }) => id === "sidebarTrigger");

@@ -32,8 +32,8 @@ import {
   setupKindleImportInContentScript,
 } from "./content-script-kindle-import";
 import {
+  followPageErrors,
   formatRpcErrorContext,
-  serializeErrorEvent,
 } from "./content-script-error-reports";
 import {
   addInstalledMarker,
@@ -335,28 +335,7 @@ function* runContentScriptMain(
     }
   };
 
-  const handleError = (event: ErrorEvent) => {
-    reportErrorToBackground({
-      context: "cs-global-error",
-      errorClass: "green",
-      error: serializeErrorEvent(event),
-    });
-  };
-
-  const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-    reportErrorToBackground({
-      context: "cs-global-unhandled-rejection",
-      errorClass: "green",
-      error: event.reason,
-    });
-  };
-
-  window.addEventListener("error", handleError);
-  window.addEventListener("unhandledrejection", handleUnhandledRejection);
-  cleanups.push(() => {
-    window.removeEventListener("error", handleError);
-    window.removeEventListener("unhandledrejection", handleUnhandledRejection);
-  });
+  cleanups.push(followPageErrors(reportErrorToBackground));
 
   const cleanupCommandBridge = setupExtensionCommandContentBridge({
     runtime: chrome.runtime,

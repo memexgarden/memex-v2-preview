@@ -4,10 +4,7 @@ import type { RegisteredModule } from "@/features/web-extension-rpc/types";
 type UiModule = "contentExtraction" | "contextMenu" | "notes" | "ui";
 
 /** The standby answers these calls itself. */
-export type StandbyAnswers = Omit<
-  ContentScriptRemoteInterface,
-  "events" | UiModule
->;
+type StandbyAnswers = Omit<ContentScriptRemoteInterface, "events" | UiModule>;
 
 /** The calls of the background that only the in-page UI can answer. */
 const UI_CALLS: {

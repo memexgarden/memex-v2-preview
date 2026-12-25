@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options {"url": "https://en.wikipedia.org/wiki/Hypertext"}
 import { expect, it, vi } from "vitest";
+import type { RegisteredModule } from "@/features/web-extension-rpc/types";
+import type { PageStandbyStatus } from "../../types";
 import {
   ALT,
   pressKeys,
@@ -8,10 +10,11 @@ import {
   selectText,
   setupStandby,
   STANDBY_PLAN,
+  UNSAVED,
   USER_ID,
 } from "./test-in-page-standby";
 
-const SAVED = {
+const SAVED: PageStandbyStatus["status"] = {
   page: { id: "page-1" } as never,
   unsaved: false,
   noteCount: 2,
@@ -146,7 +149,9 @@ it("answers a call of the background with the UI that the call loads", async () 
   const answer = transport.callOwnModule("ui", "openSidebar", ["notes"]);
   await vi.waitFor(() => expect(starts).toHaveLength(1));
   const openSidebar = vi.fn(async () => "opened");
-  starts[0].handoff.rpcTransport.register("ui", { openSidebar });
+  starts[0].handoff.rpcTransport.register("ui", {
+    openSidebar,
+  } as unknown as RegisteredModule);
   expect(openSidebar).not.toHaveBeenCalled();
   showUi();
   expect(await answer).toBe("opened");
@@ -195,13 +200,7 @@ it("asks for a reload when an update replaced the extension", async () => {
 });
 
 it("checks each page of a single-page site", async () => {
-  let status = { page: null, unsaved: true, noteCount: 0 } as
-    | typeof SAVED
-    | {
-        page: null;
-        unsaved: boolean;
-        noteCount: number;
-      };
+  let status: PageStandbyStatus["status"] = UNSAVED;
   const { logic, starts, transport } = await setupStandby({
     readStatus: async () => status,
   });
