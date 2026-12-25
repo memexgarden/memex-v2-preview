@@ -1,9 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
 import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
+import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 import { createTestBackend } from "../../core/tests/api";
 import { AgentRuntimeActionsLogic } from "./agent-runtime-actions-logic";
 
@@ -24,7 +26,15 @@ async function setup() {
   const createLogic = (storage = user.client) =>
     new AgentRuntimeActionsLogic({
       userId: user.id,
-      storage: { aiChat: new AIChatStorage({ storage }) },
+      storage: {
+        aiChat: new AIChatStorage({ storage }),
+        contentBodies: new ContentBodyStorage({
+          objectStorage: {} as never,
+          openObjectReads: () => {
+            throw new Error("The test thread has no stored body");
+          },
+        }),
+      },
     } as unknown as FunctionHandlerDeps);
   return { stack: backend.stack, threadId, createLogic };
 }
@@ -51,7 +61,10 @@ it("reports a refused read and does not call it a missing thread", async () => {
   const refused = createClient<CommonDatabase>(
     stack.baseUrl,
     stack.publishableKey,
-    { accessToken: async () => "not-a-token" },
+    {
+      accessToken: async () => "not-a-token",
+      global: { fetch: withMemexApiRequests(fetch, [stack.baseUrl]) },
+    },
   );
   const actions = createLogic(refused);
 
