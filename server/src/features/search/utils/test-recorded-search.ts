@@ -76,7 +76,6 @@ export async function createRecordedSearch(
       ? "transcript"
       : url.pathname.split("/").at(-1)!;
     requests.push(target);
-    if (target === control.answer?.[0]) return control.answer[1]();
     if (target === control.hold) {
       held.push(init?.signal);
       await new Promise<void>((resolve, reject) => {
@@ -86,6 +85,7 @@ export async function createRecordedSearch(
         );
       });
     }
+    if (target === control.answer?.[0]) return control.answer[1]();
     openRequests += 1;
     return fetch(input, init).finally(() => {
       openRequests -= 1;
