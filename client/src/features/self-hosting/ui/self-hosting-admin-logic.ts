@@ -13,6 +13,7 @@ import type {
 import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/types";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AdminActionMessage, FeatureSettingsReader } from "../types";
+import { limitRequest } from "../utils/limit-request";
 import {
   cachedBackups,
   isBackupOperation,
@@ -309,28 +310,30 @@ export class SelfHostingAdminLogic extends Logic<
         try: () => auth.refreshIdToken(),
         catch: (error) => error,
       });
-      const response = yield* Effect.tryPromise({
+      const { response, body } = yield* Effect.tryPromise({
         try: (requestSignal) =>
-          fetch(`${runtime.publicOrigin}${pathname}`, {
-            ...init,
-            signal: readSignal && combineSignals(readSignal, requestSignal),
-            headers: {
-              accept: "application/json",
-              Authorization: `Bearer ${session.accessToken}`,
-              ...(init?.body ? { "Content-Type": "application/json" } : {}),
-              ...init?.headers,
+          limitRequest(
+            async (signal) => {
+              const answer = await fetch(`${runtime.publicOrigin}${pathname}`, {
+                ...init,
+                signal,
+                headers: {
+                  accept: "application/json",
+                  Authorization: `Bearer ${session.accessToken}`,
+                  ...(init?.body ? { "Content-Type": "application/json" } : {}),
+                  ...init?.headers,
+                },
+              });
+              const json = (await answer.json().catch(() => null)) as {
+                message?: string;
+              } | null;
+              signal.throwIfAborted();
+              return { response: answer, body: json };
             },
-          }),
+            readSignal && combineSignals(readSignal, requestSignal),
+          ),
         catch: (error) => error,
       });
-      const body = (yield* Effect.tryPromise({
-        try: () => response.json() as Promise<unknown>,
-        catch: (error) => error,
-      }).pipe(
-        Effect.catch((error) =>
-          readSignal?.aborted ? Effect.fail(error) : Effect.succeed(null),
-        ),
-      )) as { message?: string } | null;
       if (!response.ok) {
         return yield* Effect.fail(
           new Error(

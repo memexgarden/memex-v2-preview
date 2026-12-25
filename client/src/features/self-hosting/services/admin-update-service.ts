@@ -31,6 +31,7 @@ import {
 import type { MemexPrices } from "@app/common/features/memex-services/types";
 import { resolveMemexApiUrl } from "@app/common/features/core/utils/public-endpoints";
 import { AdminUpdateRequestError } from "../utils/admin-update-error";
+import { limitRequest } from "../utils/limit-request";
 import type {
   AdminStatus,
   AdminUpdateCredentials,
@@ -58,13 +59,16 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
     });
   }
 
-  private async readResponse<T>(response: Response): Promise<T> {
+  private async readResponse<T>(
+    response: Response,
+    describeStatus = (status: number) => `The server returned HTTP ${status}`,
+  ): Promise<T> {
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => null);
       throw new AdminUpdateRequestError(
         isResponseObject(body) && typeof body.message === "string"
           ? body.message
-          : `The server returned HTTP ${response.status}`,
+          : describeStatus(response.status),
         response.status,
       );
     }
@@ -75,12 +79,18 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
     return body as T;
   }
 
-  private async request<T>(
+  private request<T>(
     pathname: string,
     auth: AdminUpdateCredentials,
     init?: RequestInit,
   ): Promise<T> {
-    return this.readResponse<T>(await this.send(pathname, auth, init));
+    return limitRequest(
+      async (signal) =>
+        this.readResponse<T>(
+          await this.send(pathname, auth, { ...init, signal }),
+        ),
+      init?.signal,
+    );
   }
 
   check({
@@ -89,19 +99,13 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
   }: AdminUpdateCredentials & {
     signal: AbortSignal;
   }): Effect.Effect<AdminUpdatePrompt, unknown> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* Effect.tryPromise({
-        try: (effectSignal) =>
-          this.send("/api/admin/updates/check", auth, {
-            method: "POST",
-            signal: combineSignals(signal, effectSignal),
-          }),
-        catch: (error) => error,
-      });
-      return yield* Effect.tryPromise({
-        try: () => this.readResponse<AdminUpdatePrompt>(response),
-        catch: (error) => error,
-      });
+    return Effect.tryPromise({
+      try: (effectSignal) =>
+        this.request<AdminUpdatePrompt>("/api/admin/updates/check", auth, {
+          method: "POST",
+          signal: combineSignals(signal, effectSignal),
+        }),
+      catch: (error) => error,
     });
   }
 
@@ -263,37 +267,28 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
     publicOrigin: string;
     signal: AbortSignal;
   }): Effect.Effect<MemexPrices, unknown> {
-    return Effect.gen(function* () {
-      const response = yield* Effect.tryPromise({
-        try: (effectSignal) =>
-          fetch(resolveMemexApiUrl(publicOrigin, MEMEX_PRICES_FUNCTION), {
-            headers: { accept: "application/json" },
-            signal: combineSignals(signal, effectSignal),
-          }),
-        catch: (error) => error,
-      });
-      if (!response.ok) {
-        const body: unknown = yield* Effect.tryPromise({
-          try: () => response.json(),
-          catch: () => null,
-        }).pipe(Effect.catch(() => Effect.succeed(null)));
-        return yield* Effect.fail(
-          new AdminUpdateRequestError(
-            isResponseObject(body) && typeof body.message === "string"
-              ? body.message
-              : `The server could not read the prices of memex.garden (HTTP ${response.status})`,
-            response.status,
-          ),
-        );
-      }
-      const json: unknown = yield* Effect.tryPromise({
-        try: () => response.json(),
-        catch: (error) => error,
-      });
-      return yield* Effect.try({
-        try: () => parseMemexPrices(json),
-        catch: (error) => error,
-      });
+    return Effect.tryPromise({
+      try: (effectSignal) =>
+        limitRequest(
+          async (requestSignal) => {
+            const response = await fetch(
+              resolveMemexApiUrl(publicOrigin, MEMEX_PRICES_FUNCTION),
+              {
+                headers: { accept: "application/json" },
+                signal: requestSignal,
+              },
+            );
+            return parseMemexPrices(
+              await this.readResponse<unknown>(
+                response,
+                (status) =>
+                  `The server could not read the prices of memex.garden (HTTP ${status})`,
+              ),
+            );
+          },
+          combineSignals(signal, effectSignal),
+        ),
+      catch: (error) => error,
     });
   }
 
@@ -346,32 +341,35 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
   }
 
   /** Whether the instance still needs its admin account or its first-run features; it needs no session. */
-  async setupState({
+  setupState({
     publicOrigin,
-    signal,
+    signal: callerSignal,
   }: {
     publicOrigin: string;
     signal?: AbortSignal;
   }): Promise<InstanceSetupState> {
-    const response = await fetch(`${publicOrigin}/api/setup/state`, {
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal,
-    });
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok || !isResponseObject(body)) {
-      throw new AdminUpdateRequestError(
-        isResponseObject(body) && typeof body.message === "string"
-          ? body.message
-          : `The server returned HTTP ${response.status}`,
-        response.status,
-      );
-    }
-    return body as InstanceSetupState;
+    return limitRequest(async (signal) => {
+      const response = await fetch(`${publicOrigin}/api/setup/state`, {
+        cache: "no-store",
+        headers: { accept: "application/json" },
+        signal,
+      });
+      const body: unknown = await response.json().catch(() => null);
+      signal.throwIfAborted();
+      if (!response.ok || !isResponseObject(body)) {
+        throw new AdminUpdateRequestError(
+          isResponseObject(body) && typeof body.message === "string"
+            ? body.message
+            : `The server returned HTTP ${response.status}`,
+          response.status,
+        );
+      }
+      return body as InstanceSetupState;
+    }, callerSignal);
   }
 
   /** Creates the first admin account; it needs no session and works only once. */
-  async createSetupAdmin({
+  createSetupAdmin({
     publicOrigin,
     email,
     password,
@@ -380,23 +378,26 @@ export class AdminUpdateService implements AdminUpdateServiceInterface {
     email: string;
     password: string;
   }): Promise<void> {
-    const response = await fetch(`${publicOrigin}/api/setup/admin`, {
-      method: "POST",
-      headers: {
-        accept: "application/json",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ email, password }),
+    return limitRequest(async (signal) => {
+      const response = await fetch(`${publicOrigin}/api/setup/admin`, {
+        method: "POST",
+        headers: {
+          accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email, password }),
+        signal,
+      });
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => null);
+        throw new AdminUpdateRequestError(
+          isResponseObject(body) && typeof body.message === "string"
+            ? body.message
+            : `The server returned HTTP ${response.status}`,
+          response.status,
+        );
+      }
     });
-    if (!response.ok) {
-      const body: unknown = await response.json().catch(() => null);
-      throw new AdminUpdateRequestError(
-        isResponseObject(body) && typeof body.message === "string"
-          ? body.message
-          : `The server returned HTTP ${response.status}`,
-        response.status,
-      );
-    }
   }
 
   startSetupProviderVerification({
