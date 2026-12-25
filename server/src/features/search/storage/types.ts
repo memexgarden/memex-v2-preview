@@ -397,6 +397,9 @@ export interface QdrantSearchStorageInterface {
     query: QdrantSearchQuery,
     options?: { signal?: AbortSignal },
   ): Promise<QdrantChunkScore[]>;
+  queryChunkScoresBatch(
+    queries: QdrantSearchQuery[],
+  ): Effect.Effect<QdrantChunkScore[][], unknown>;
   queryGroups(
     query: QdrantGroupedSearchQuery,
     options?: { signal?: AbortSignal },

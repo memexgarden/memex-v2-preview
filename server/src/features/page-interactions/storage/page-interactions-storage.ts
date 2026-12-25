@@ -338,6 +338,19 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     if (error) throw error;
   }
 
+  getLibraryEntryById(
+    libraryEntryId: string,
+  ): Effect.Effect<{ user_id: string; content_id: string } | null, unknown> {
+    return readPostgrestEffect((signal) =>
+      this.deps.db
+        .from("user_content_entities")
+        .select("user_id, content_id")
+        .eq("id", libraryEntryId)
+        .abortSignal(signal)
+        .maybeSingle(),
+    );
+  }
+
   async findUserLibraryEntry(params: {
     userId: string;
     contentEntityId: string;

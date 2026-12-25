@@ -163,18 +163,52 @@ describe("Qdrant collection setup", () => {
   });
 
   test.each([
-    ["ram", true, false, false, undefined, "keyword"],
-    ["balanced", true, true, true, true, { type: "keyword", on_disk: true }],
-    ["disk", false, true, true, true, { type: "keyword", on_disk: true }],
+    ["ram", true, false, false, undefined, "keyword", "uuid"],
+    [
+      "tenant-ram",
+      true,
+      true,
+      false,
+      undefined,
+      { type: "keyword", on_disk: true },
+      { type: "uuid", is_tenant: true, on_disk: false },
+    ],
+    [
+      "balanced",
+      true,
+      true,
+      true,
+      true,
+      { type: "keyword", on_disk: true },
+      { type: "uuid", on_disk: true },
+    ],
+    [
+      "disk",
+      false,
+      true,
+      true,
+      true,
+      { type: "keyword", on_disk: true },
+      { type: "uuid", on_disk: true },
+    ],
   ])(
     "applies the %s memory mode to a new collection",
-    async (mode, alwaysRam, onDiskPayload, sparseOnDisk, hnsw, index) => {
+    async (
+      mode,
+      alwaysRam,
+      onDiskPayload,
+      sparseOnDisk,
+      hnsw,
+      index,
+      userIdsIndex,
+    ) => {
       vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", mode);
       const { storage, requests } = createTestQdrantHttp(
         createCollectionServer(),
       );
       await storage.ensureCollection();
       expect(requests[1].body).toMatchObject({
+        vectors: { dense: { on_disk: true } },
         sparse_vectors: { lexical: { index: { on_disk: sparseOnDisk } } },
         quantization_config: { scalar: { always_ram: alwaysRam } },
         on_disk_payload: onDiskPayload,
@@ -187,8 +221,55 @@ describe("Qdrant collection setup", () => {
         field_name: "content_id",
         field_schema: index,
       });
+      expect(requests[6].body).toEqual({
+        field_name: "user_ids",
+        field_schema: userIdsIndex,
+      });
     },
   );
+
+  test("upgrading tenant to tenant-ram only patches quantization_config", async () => {
+    vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", "tenant-ram");
+    const tenantExisting = existing({
+      config: {
+        params: {
+          vectors: { dense: { size: 1536, distance: "Cosine", on_disk: true } },
+          sparse_vectors: {
+            lexical: { modifier: "idf", index: { on_disk: false } },
+          },
+          on_disk_payload: true,
+        },
+        quantization_config: {
+          scalar: { type: "int8", quantile: 0.99, always_ram: false },
+        },
+        hnsw_config: { on_disk: false },
+      },
+      payload_schema: {
+        content_id: { data_type: "keyword", params: { on_disk: true } },
+        revision: { data_type: "integer", params: { on_disk: true } },
+        chunk_type: { data_type: "keyword", params: { on_disk: true } },
+        user_ids: {
+          data_type: "uuid",
+          params: { is_tenant: true, on_disk: false },
+        },
+      },
+    });
+    const { storage, requests } = createTestQdrantHttp(
+      createCollectionServer(tenantExisting),
+    );
+    await storage.ensureCollection();
+    expect(requests.map(describeRequest)).toEqual([
+      `GET ${COLLECTION}/exists`,
+      `GET ${COLLECTION}/cluster`,
+      `GET ${COLLECTION}`,
+      `PATCH ${COLLECTION}`,
+    ]);
+    expect(requests[3].body).toEqual({
+      quantization_config: {
+        scalar: { type: "int8", quantile: 0.99, always_ram: true },
+      },
+    });
+  });
 
   test("refuses an unknown memory mode before a request", async () => {
     vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", "fast");

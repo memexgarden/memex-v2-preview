@@ -166,6 +166,7 @@ export function createGlobalUIPluginFactories(
           } as Partial<ExtGlobalUIState>);
         },
         isExtensionContextInvalid: () => getHost().checkExtensionValidity(),
+        hasReaderDocument: () => getHost().hasReaderDocument(),
       }),
     highlightSaves: () => new KeyedSavesPlugin({ services: deps.services }),
     onboarding: () => {

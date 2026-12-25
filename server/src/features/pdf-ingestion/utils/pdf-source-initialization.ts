@@ -12,6 +12,7 @@ import {
   insertCanonicalPdfContentEntity,
   patchContentEntityMetadata,
 } from "./pdf-content-entity-operations";
+import { finishPdfIngestionJobEnd } from "./pdf-ingestion-completion";
 import { savePdfCoverImageBestEffort } from "./pdf-cover-saving";
 import type { PdfLoadedSource } from "./pdf-ingestion-helpers";
 import { isUniqueConstraintError } from "./pdf-ingestion-errors";
@@ -26,7 +27,11 @@ import {
   createPdfIngestionJobForInitialize,
   initializePdfIngestionJob,
 } from "./pdf-job-initialization";
-import { getPdfIngestionJobUpload, type PdfJobUpload } from "./pdf-job-options";
+import {
+  getPdfIngestionJobEndMessage,
+  getPdfIngestionJobUpload,
+  type PdfJobUpload,
+} from "./pdf-job-options";
 import { DEFAULT_PAGE_JOB_MAX_ATTEMPTS } from "./pdf-page-scheduling";
 import { mapPdfContentIdDeterministicForWorker } from "./pdf-source-identity";
 import {
@@ -52,6 +57,7 @@ type PdfSourceInitializationDeps = Pick<
   | "sourceFetchTimeoutMs"
   | "sourceStorageBucket"
   | "saveContentEntityDeps"
+  | "workOwnership"
 >;
 
 /** One start for one PDF whose source is loaded and open. */
@@ -216,9 +222,18 @@ function initializeStoredPdf(
   return Effect.gen(function* () {
     const isIndexed = entity.lifecycle_status === "indexing-done";
     // The status is set before the last indexing, so a job can remain.
-    const activeJob = yield* deps.storage
+    const findActiveJob = deps.storage
       .findActiveIngestionJob(entity.id)
       .pipe(Effect.retry(DATABASE_RETRY));
+    let activeJob = yield* findActiveJob;
+    // A run of this job only fails it, and a PDF can have one open job.
+    const hasEndedJob =
+      activeJob !== null &&
+      getPdfIngestionJobEndMessage(activeJob) !== undefined;
+    if (activeJob && hasEndedJob) {
+      yield* finishPdfIngestionJobEnd(deps, activeJob.id);
+      activeJob = yield* findActiveJob;
+    }
     if (!isIndexed && !activeJob) {
       if (loadedSource.sourceKind === "url") {
         yield* storePdfSource(deps, run, entity.id);
@@ -226,7 +241,7 @@ function initializeStoredPdf(
       return yield* startPdfJob(deps, run, {
         contentEntityId: entity.id,
         isNew: false,
-        hasFailed: entity.lifecycle_status === "failed",
+        hasFailed: hasEndedJob || entity.lifecycle_status === "failed",
       });
     }
     const isJobSource =

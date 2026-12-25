@@ -69,10 +69,13 @@ export class QdrantNamedEntitiesStorage {
     return Effect.gen({ self: this }, function* () {
       if (this.collectionEnsured && !options?.force) return;
       const rawMode = this.deps.memoryMode.trim().toLowerCase();
-      if (rawMode && !["disk", "tenant", "balanced", "ram"].includes(rawMode)) {
+      if (
+        rawMode &&
+        !["disk", "tenant", "tenant-ram", "balanced", "ram"].includes(rawMode)
+      ) {
         return yield* Effect.fail(
           new Error(
-            `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${rawMode}": expected disk, tenant, balanced, or ram`,
+            `Invalid MEMEX_PERF_QDRANT_MEMORY_MODE "${rawMode}": expected disk, tenant, tenant-ram, balanced, or ram`,
           ),
         );
       }

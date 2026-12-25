@@ -5,10 +5,24 @@ import { setTimeout as sleep } from "node:timers/promises";
 const LAST_OUTPUT_LENGTH = 4_000;
 const END_WAIT_MS = 1_000;
 
+type ReadEarlyEnd = () => Promise<Error | undefined>;
+
 /**
- * Watches the process of a test server. A test then fails with the reason when
- * the process ends too early, and not with a plain "fetch failed".
+ * A `fetch` for the server of a watched process. When the process ended too
+ * early, a request fails with the reason, and not with a plain "fetch failed".
  */
+export function fetchFromProcess(waitForEarlyEnd: ReadEarlyEnd): typeof fetch {
+  return async (input, init) => {
+    try {
+      return await fetch(input, init);
+    } catch (error) {
+      if (init?.signal?.aborted) throw error;
+      throw (await waitForEarlyEnd()) ?? error;
+    }
+  };
+}
+
+/** Keeps the last output of a test server and notices its end. */
 export function watchProcess(child: ChildProcess) {
   let output = "";
   let isStopping = false;
@@ -28,20 +42,16 @@ export function watchProcess(child: ChildProcess) {
   const failOnEarlyEnd = () => {
     if (earlyEnd) throw earlyEnd;
   };
+  /** The connection of a request breaks shortly before the process has ended. */
+  const waitForEarlyEnd: ReadEarlyEnd = async () => {
+    await Promise.race([ended, sleep(END_WAIT_MS)]);
+    return earlyEnd;
+  };
   return {
     failOnEarlyEnd,
+    waitForEarlyEnd,
     readOutput: () => output,
-    fetch: (async (input, init) => {
-      try {
-        return await fetch(input, init);
-      } catch (error) {
-        // The connection breaks shortly before the process has ended.
-        if (!init?.signal?.aborted)
-          await Promise.race([ended, sleep(END_WAIT_MS)]);
-        failOnEarlyEnd();
-        throw error;
-      }
-    }) satisfies typeof fetch as typeof fetch,
+    fetch: fetchFromProcess(waitForEarlyEnd),
     stop: async () => {
       // An exit before this call is an early end, also while the last output
       // is still on its way.

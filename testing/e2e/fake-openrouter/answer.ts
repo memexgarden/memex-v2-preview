@@ -7,7 +7,7 @@ import { answerCompletion } from "./completions.ts";
 import { answerDecisions } from "./decisions.ts";
 import { answerEmbeddings } from "./embeddings.ts";
 
-function recorded({ outcome }: ExternalHttpCapture): () => Response {
+export function recorded({ outcome }: ExternalHttpCapture): () => Response {
   if (outcome.type !== "response")
     throw new Error("the capture has no response");
   const { body, headers, status } = outcome;

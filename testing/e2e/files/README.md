@@ -15,3 +15,9 @@ upload this file, because the app must refuse a Markdown file.
 The paper "Attention Is All You Need" is not here, because its license does not
 let others publish copies. The script downloads it from
 [arXiv](https://arxiv.org/abs/1706.03762v7) and checks its SHA-256.
+
+`walden-tom-sawyer-my-clippings.txt` has four clippings of a real Kindle
+export, copied byte for byte from
+[`My Clippings.txt`](https://github.com/alokpndy/haskellKindleToBook/blob/65c305faf3baf67adcb54a92aff96dc1355bef97/My%20Clippings.txt)
+in a public repository with the BSD 3-Clause license. The highlighted texts, by
+Henry David Thoreau and Mark Twain, are in the public domain.

@@ -1,6 +1,7 @@
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { expect, test } from "vitest";
 import { answerOpenRouter } from "../../../../../testing/e2e/fake-openrouter/answer";
+import { answerOpenLibrary } from "../../../../../testing/e2e/fake-openrouter/open-library";
 import { FAKE_OPENROUTER_KEY } from "../../../../../testing/e2e/fake-openrouter/key";
 import { parseTypeSafeResponse } from "../../typesafe/services/evaluation/types";
 
@@ -43,6 +44,17 @@ test("a request without an answer fails and says so in the log", () =>
     run: async () => {
       expect((await chat("Write a poem.", "About tea")).status).toBe(400);
       expect((await ask("v1/unknown", {})).status).toBe(400);
+    },
+  }));
+
+test("a book search without a recording fails and says so in the log", () =>
+  withExpectedConsoleCalls({
+    expectations: [
+      { method: "error", messageMatches: /^\[fake-openrouter\] .*title=Emma/ },
+    ],
+    run: async () => {
+      const url = "https://openlibrary.org/search.json?title=Emma";
+      expect(answerOpenLibrary(new Request(url)).status).toBe(400);
     },
   }));
 

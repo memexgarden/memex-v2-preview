@@ -117,7 +117,7 @@ it.each(["color", "style", "move"])(
     expect(await Promise.all([blue, next])).toEqual(["failed", "failed"]);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(app.paths.slice(sent)).toEqual([]);
-    expect(app.saves.calls).toEqual([]);
+    expect(app.saves.requests).toEqual([]);
     expect(app.shown()).toEqual(textSelector({ id: app.id }));
   },
   30_000,
@@ -216,11 +216,11 @@ it("does not send a waiting color to the account that signed in", async () => {
 it("does not color a new highlight after its save failed", async () => {
   const app = await setupHighlightWrites({ isNew: true, isRectangle: true });
   const create = app.saveAnnotation().catch(() => "failed");
-  const { reply } = await app.saves.next();
+  const { fail } = await app.saves.next();
   const green = app.changeColor(GREEN);
   await vi.waitFor(() => expect(app.shown()?.color).toBe(COLOR_IDS.green));
 
-  reply.reject(new Error("offline"));
+  fail(new Error("offline"));
 
   expect(await Promise.all([create, green])).toEqual(["failed", "failed"]);
   expect(app.paths).not.toContain("content_entities_relationships");
@@ -230,13 +230,13 @@ it("does not color a new highlight after its save failed", async () => {
 it("does not save a moved highlight after its first save failed, but the next move", async () => {
   const app = await setupHighlightWrites({ isNew: true, isRectangle: true });
   const create = app.saveAnnotation().catch(() => "failed");
-  const { reply } = await app.saves.next();
+  const { fail } = await app.saves.next();
   const move = app.saveAnnotation(app.moved()).catch(() => "failed");
 
-  reply.reject(new Error("offline"));
+  fail(new Error("offline"));
 
   expect(await Promise.all([create, move])).toEqual(["failed", "failed"]);
-  expect(app.saves.calls).toHaveLength(1);
+  expect(app.saves.requests).toHaveLength(1);
   expect(app.shown()).toBeUndefined();
 
   const nextMove = app.saveAnnotation(app.moved());

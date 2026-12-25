@@ -212,7 +212,7 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     ]);
   });
 
-  it("deletes a tag from each folder, and frees the child folders of a deleted folder", async () => {
+  it("deletes a tag from each folder, and keeps the child folders of a deleted folder", async () => {
     const { plugin, folders, pageInteractions } = await setupLoaded();
     await plugin.deleteTagOrFolder({ id: "a", type: "tag" });
     expect(memberIds(plugin, ROOT)).toEqual(["b", "f1"]);
@@ -222,9 +222,9 @@ describe("TagsGlobalLogicPlugin tag tree writes", () => {
     });
 
     await plugin.deleteTagOrFolder({ id: "f1", type: "folder" });
-    expect(memberIds(plugin, ROOT)).toEqual(["b"]);
+    expect(memberIds(plugin, ROOT)).toEqual(["b", "f2"]);
     expect(plugin.state.tagFolders.f1).toBeUndefined();
-    expect(plugin.state.tagFolders.f2.parent_id).toBe("");
+    expect(plugin.state.tagFolders.f2.parent_id).toBe(ROOT);
     expect(plugin.state.tagEntities.c).toBeDefined();
     expect(folders.deleteFolder).toHaveBeenCalledExactlyOnceWith("f1");
   });

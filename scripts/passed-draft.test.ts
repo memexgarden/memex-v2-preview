@@ -19,12 +19,22 @@ const checks = {
   ...success,
   steps: [{ name: "Run checks on merge", ...success }],
 };
+const lintClient = {
+  name: "Lint (ci-client)",
+  ...success,
+  steps: [{ name: "Run lint on merge", ...success }],
+};
+const lintWorkspace = {
+  name: "Lint (ci-workspace)",
+  ...success,
+  steps: [{ name: "Run lint on merge", ...success }],
+};
 const benchmark = { name: "Rendering benchmark", ...success };
 const gate = { name: "CI passed", ...success };
 
 function reuse({
   runs = [draft],
-  jobs = [checks, benchmark, gate],
+  jobs = [checks, lintClient, lintWorkspace, benchmark, gate],
   merge = "merge",
   unavailable = false,
 } = {}) {
@@ -93,13 +103,30 @@ test("a later failed run or missing proof keeps both jobs enabled", () => {
     }),
     "",
   );
-  assert.equal(reuse({ jobs: [checks, gate] }), "");
+  assert.equal(reuse({ jobs: [checks, lintClient, lintWorkspace, gate] }), "");
+  assert.equal(reuse({ jobs: [checks, lintClient, benchmark, gate] }), "");
   assert.equal(
-    reuse({ jobs: [checks, benchmark, { ...gate, conclusion: "skipped" }] }),
+    reuse({
+      jobs: [
+        checks,
+        lintClient,
+        lintWorkspace,
+        benchmark,
+        { ...gate, conclusion: "skipped" },
+      ],
+    }),
     "",
   );
   assert.equal(
-    reuse({ jobs: [{ ...checks, conclusion: "failure" }, benchmark, gate] }),
+    reuse({
+      jobs: [
+        { ...checks, conclusion: "failure" },
+        lintClient,
+        lintWorkspace,
+        benchmark,
+        gate,
+      ],
+    }),
     "",
   );
   assert.equal(reuse({ unavailable: true }), "");

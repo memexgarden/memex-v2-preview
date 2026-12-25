@@ -224,7 +224,7 @@ const BookContent = ({
         data-testid="book-metadata-subtitle"
         className={cn("flex items-center gap-1.5 min-w-0")}
       >
-        <span className={cn("line-clamp-1 flex-initial min-w-0")}>
+        <span className={cn("line-clamp-1 flex-initial min-w-0 wrap-anywhere")}>
           <HighlightedText text={authors} query={query} />
         </span>
         {publishedYear != null && (
@@ -263,6 +263,8 @@ const BookContent = ({
       </div>
     ) : null);
   const coverUrl = normalizeBookCoverUrl(entity.cover_url, runtimeConfig);
+  const isTitleSectionAlwaysVisible =
+    titleSectionVisibility !== "hover" || !supportsHover;
   return (
     <div className={cn("h-full min-h-57.5")}>
       <div
@@ -290,10 +292,19 @@ const BookContent = ({
             <div
               className={cn(
                 "w-full h-full min-h-57.5 overflow-hidden bg-card @sm:min-h-47",
-                cn("flex items-center justify-center bg-muted", undefined),
+                "flex items-center justify-center bg-muted",
               )}
             >
-              {<BookOpenIcon size="26px" className="shrink-0" />}
+              <BookOpenIcon
+                size="26px"
+                className={cn(
+                  "shrink-0",
+                  // The title covers the lower part of the narrow card.
+                  isTitleSectionAlwaysVisible
+                    ? "-translate-y-10 @sm:translate-y-0"
+                    : "group-hover/result-card:-translate-y-10 group-focus-within/result-card:-translate-y-10 @sm:group-hover/result-card:translate-y-0 @sm:group-focus-within/result-card:translate-y-0",
+                )}
+              />
             </div>
           )}
         </div>
@@ -306,7 +317,7 @@ const BookContent = ({
             <div
               data-result-card-mobile-action-target="true"
               className={cn(
-                "text-base text-foreground min-w-0 line-clamp-3 w-full flex-initial whitespace-normal",
+                "text-base text-foreground min-w-0 line-clamp-3 w-full flex-initial whitespace-normal wrap-anywhere",
               )}
             >
               {
@@ -360,11 +371,10 @@ const BookContent = ({
         </div>
         <div
           className={cn(
-            "absolute inset-x-0 bottom-0 min-h-1/3 box-border flex flex-col justify-end gap-0.5",
+            "absolute inset-x-0 bottom-0 box-border flex flex-col gap-0.5 bg-card p-2",
             "z-2",
             "@sm:hidden",
-            titleSectionVisibility === "hover" &&
-              supportsHover &&
+            !isTitleSectionAlwaysVisible &&
               "invisible group-hover/result-card:visible group-focus-within/result-card:visible",
           )}
         >
@@ -372,7 +382,7 @@ const BookContent = ({
             <div
               data-result-card-mobile-action-target="true"
               className={cn(
-                "text-base text-foreground min-w-0 line-clamp-3 w-full flex-initial whitespace-normal",
+                "text-base text-foreground min-w-0 line-clamp-3 w-full flex-initial whitespace-normal wrap-anywhere",
               )}
             >
               {

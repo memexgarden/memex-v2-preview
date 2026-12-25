@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -18,6 +19,7 @@ import { buildParts } from "../testing/e2e/scripts/build-inputs.ts";
 import {
   DISTRIBUTIONS,
   inputPaths,
+  runDistributionSteps,
   selectDistributions,
 } from "./ci/build-distributions.mjs";
 import { shellClosure } from "./deploy/release/mobile-closure.mjs";
@@ -281,6 +283,75 @@ test("the build command rejects an empty or unknown selection", () => {
       { cwd: repoRoot },
     );
     assert.equal(status, 1, args.join(" "));
+  }
+});
+
+test("parallel distribution steps run concurrently with isolated temp dirs and ordered output", async () => {
+  assert.equal(DISTRIBUTIONS.mobile.parallelSteps, true);
+  assert.equal(DISTRIBUTIONS.mobile.steps.length, 2);
+  for (const step of DISTRIBUTIONS.mobile.steps) {
+    assert.equal(step.isolatedTmpDir, true);
+  }
+
+  const barrier = mkdtempSync(path.join(os.tmpdir(), "dist-parallel-"));
+  try {
+    const node = JSON.stringify(process.execPath);
+    const stepScript = (mine: string, peer: string) =>
+      `${node} -e ${JSON.stringify(
+        [
+          "const fs = require('node:fs');",
+          "const path = require('node:path');",
+          `const dir = ${JSON.stringify(barrier)};`,
+          `fs.writeFileSync(path.join(dir, ${JSON.stringify(mine)}), 'ok');`,
+          "const deadline = Date.now() + 5000;",
+          `while (!fs.existsSync(path.join(dir, ${JSON.stringify(peer)}))) {`,
+          "  if (Date.now() > deadline) process.exit(2);",
+          "  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);",
+          "}",
+          `console.log([${JSON.stringify(mine)}, process.env.TMPDIR, process.env.EXPO_METRO_CACHE_OUTPUT_DIR].join('|'));`,
+        ].join(" "),
+      )}`;
+    const output: (string | Buffer)[] = [];
+    const code = await runDistributionSteps(
+      {
+        parallelSteps: true,
+        steps: [
+          { command: stepScript("ios", "android"), isolatedTmpDir: true },
+          { command: stepScript("android", "ios"), isolatedTmpDir: true },
+        ],
+      },
+      output,
+    );
+    assert.equal(code, 0);
+    const lines = Buffer.concat(output.map((chunk) => Buffer.from(chunk)))
+      .toString("utf8")
+      .trim()
+      .split("\n")
+      .filter((line) => !line.startsWith("$ "));
+    assert.equal(lines.length, 2);
+    const [iosLabel, iosTmp, iosMetro] = lines[0]!.split("|");
+    const [androidLabel, androidTmp, androidMetro] = lines[1]!.split("|");
+    assert.equal(iosLabel, "ios");
+    assert.equal(androidLabel, "android");
+    assert.notEqual(iosTmp, androidTmp);
+    assert.notEqual(iosMetro, androidMetro);
+    assert.equal(existsSync(iosTmp!), false);
+    assert.equal(existsSync(androidTmp!), false);
+
+    const failOutput: (string | Buffer)[] = [];
+    const failCode = await runDistributionSteps(
+      {
+        parallelSteps: true,
+        steps: [
+          { command: `${node} -e "process.exit(0)"` },
+          { command: `${node} -e "process.exit(7)"` },
+        ],
+      },
+      failOutput,
+    );
+    assert.equal(failCode, 7);
+  } finally {
+    rmSync(barrier, { recursive: true, force: true });
   }
 });
 

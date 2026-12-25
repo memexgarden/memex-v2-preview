@@ -655,6 +655,8 @@ export class DashboardLogic extends Logic<
       }).pipe(
         Effect.andThen(
           Effect.sync(() => {
+            // The extension shows this menu on websites, which have no sign-in page.
+            if (!this.deps.services.runtimeConfig.isWebApp) return;
             // oxlint-disable-next-line architecture/logic-signal -- Rule W: sign-out finishes with the move to the sign-in page also after the dashboard closes.
             window.location.replace(buildAuthPath(window.location.search));
           }),
