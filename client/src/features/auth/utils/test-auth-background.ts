@@ -402,8 +402,10 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     }),
     contentScriptRpcClient: ({ tabId }: { tabId: number }) => ({
       auth: {
-        setCurrentUserEntitlements: (value: { status: string } | null) =>
-          call("content.entitlements", `${tabId} ${value?.status ?? null}`),
+        setCurrentUserEntitlements: (
+          _userId: string,
+          value: { status: string } | null,
+        ) => call("content.entitlements", `${tabId} ${value?.status ?? null}`),
       },
     }),
     optionsScriptRpcClient: ({ tabId }: { tabId: number }) => ({

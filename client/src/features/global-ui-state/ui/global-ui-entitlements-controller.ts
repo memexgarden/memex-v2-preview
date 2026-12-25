@@ -140,8 +140,13 @@ export class GlobalUIEntitlementsController {
   syncEntitlementsState = async (
     entitlements: UsageEntitlement | null,
   ): Promise<void> => {
+    const userId = this.state.user?.id;
+    if (!userId) return;
     this.setUserEntitlementsState(entitlements);
-    await this.deps.bgModules.auth.setCurrentUserEntitlements(entitlements);
+    await this.deps.bgModules.auth.setCurrentUserEntitlements(
+      userId,
+      entitlements,
+    );
   };
 
   private hasCreditsRemaining(entitlements: UsageEntitlement | null): boolean {
@@ -205,10 +210,11 @@ export class GlobalUIEntitlementsController {
       }
       const currentEntitlements = entitlements;
       this.setUserEntitlementsState(currentEntitlements);
-      if (signal.aborted) return currentEntitlements;
+      if (signal.aborted || !userId) return currentEntitlements;
       yield* Effect.tryPromise({
         try: () =>
           this.deps.bgModules.auth.setCurrentUserEntitlementsInMemory(
+            userId,
             currentEntitlements,
           ),
         catch: (error) => error,
@@ -254,9 +260,13 @@ export class GlobalUIEntitlementsController {
           !requireCredits || this.hasCreditsRemaining(entitlements);
 
         if (changeSatisfied && creditsSatisfied) {
+          if (!userId) return entitlements;
           yield* Effect.tryPromise({
             try: () =>
-              this.deps.bgModules.auth.setCurrentUserEntitlements(entitlements),
+              this.deps.bgModules.auth.setCurrentUserEntitlements(
+                userId,
+                entitlements,
+              ),
             catch: (error) => error,
           });
           return entitlements;
