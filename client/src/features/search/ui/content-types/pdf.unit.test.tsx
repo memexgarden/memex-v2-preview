@@ -31,12 +31,15 @@ async function setup(status: string) {
     globalState: globalLogic.state,
     uiCapabilities: createAppUICapabilities(),
   } as unknown as ExtUIContextType;
-  return (viewMode: "list" | "grid") =>
+  return (viewMode: "list" | "grid", matches: object[] = []) =>
     renderMarkup(
       <UniversalResultCard
-        entity={{ ...pdf, tag_ids: [TAG.id] } as never}
+        entity={
+          { ...pdf, tag_ids: [TAG.id], searchChunkMatches: matches } as never
+        }
         tagEntitiesById={{ [TAG.id]: TAG } as never}
         viewMode={viewMode}
+        query={matches.length > 0 ? "attention" : ""}
         disableActions
       />,
       runtime,
@@ -60,3 +63,24 @@ it.each([
     }
   },
 );
+
+it("keeps the failed indexing and the tags beside a matched passage", async () => {
+  const render = await setup("failed");
+  const id = crypto.randomUUID();
+  const passage = "Attention draws global dependencies.";
+
+  const markup = render("list", [
+    {
+      parentContentId: id,
+      matchedSourceContentId: id,
+      matchedChunkId: id,
+      chunks: [
+        { id, index: 0, type: "text_chunk", text: passage, metadata: {} },
+      ],
+    },
+  ]);
+
+  expect(count(markup, " draws global dependencies.")).toBeGreaterThan(0);
+  expect(count(markup, "Indexing failed")).toBe(1);
+  expect(count(markup, ">Transformers<")).toBe(1);
+});

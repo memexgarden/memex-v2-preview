@@ -95,7 +95,8 @@ describe("a saved page", () => {
       <span> - Wikipedia</span>
       </div>
       </div>
-      <div class="flex items-center gap-1.5 min-w-0 w-full box-border min-h-0 mb-3">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 w-full box-border min-h-0 mb-3">
+      <div class="flex items-center gap-1.5 min-w-0 max-w-full">
       <span class="inline-flex items-center justify-center w-4.5 h-4.5 shrink-0 overflow-hidden">
       <img src="https://memex.garden/media/images/favicons/en_wikipedia_org" decoding="async" loading="lazy" class="w-4.5 h-4.5 shrink-0 object-contain" style="opacity:1"/>
       </span>
@@ -112,7 +113,8 @@ describe("a saved page", () => {
       <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">Jan 02, 2020</span>
       </span>
       </span>
-      <div data-testid="list-metadata-tags" class="flex items-center shrink-0 min-w-min not-first:max-w-1/2 not-first:ml-1.5 result-card-header-tags">
+      </div>
+      <div data-testid="list-metadata-tags" class="flex items-center min-w-0 max-w-full result-card-header-tags">
       <b>tag</b>
       </div>
       </div>
@@ -171,7 +173,8 @@ describe("a saved page", () => {
       <span>https://en.wikipedia.org/wiki/Memex</span>
       </div>
       </div>
-      <div class="flex items-center gap-1.5 min-w-0 w-full box-border min-h-0">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 w-full box-border min-h-0">
+      <div class="flex items-center gap-1.5 min-w-0 max-w-full">
       <span class="inline-flex items-center justify-center w-4.5 h-4.5 shrink-0 overflow-hidden">
       <img src="https://memex.garden/media/images/favicons/en_wikipedia_org" decoding="async" loading="lazy" class="w-4.5 h-4.5 shrink-0 object-contain" style="opacity:1"/>
       </span>
@@ -180,6 +183,7 @@ describe("a saved page", () => {
       <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">en.wikipedia.org</span>
       </span>
       </span>
+      </div>
       </div>
       <div class="result-card-text-section">
       </div>"
@@ -373,7 +377,8 @@ describe("the options of a prompt", () => {
       <span>Memex - Wikipedia</span>
       </div>
       </div>
-      <div class="flex items-center gap-1.5 min-w-0 w-full box-border min-h-0 mb-3">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0 w-full box-border min-h-0 mb-3">
+      <div class="flex items-center gap-1.5 min-w-0 max-w-full">
       <span class="inline-flex items-center justify-center w-4.5 h-4.5 shrink-0 overflow-hidden">
       <img src="https://memex.garden/media/images/favicons/en_wikipedia_org" decoding="async" loading="lazy" class="w-4.5 h-4.5 shrink-0 object-contain" style="opacity:1"/>
       </span>
@@ -390,6 +395,7 @@ describe("the options of a prompt", () => {
       <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">Jan 02, 2020</span>
       </span>
       </span>
+      </div>
       </div>
       <div class="result-card-text-section">
       <div class="text-base text-muted-foreground block overflow-visible wrap-anywhere break-words" data-result-card-description="true">
