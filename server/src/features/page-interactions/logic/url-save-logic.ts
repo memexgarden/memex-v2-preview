@@ -4,6 +4,7 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import {
   detectContentType,
   getAbsoluteLinkedInPostUrlFromRelativeUrl,
+  getContentIdForUrl,
   isUuidString,
   normalizeUrl,
   normalizeWebContentEntityForResponse,
@@ -20,6 +21,7 @@ import { getReturnedContentEntityId } from "~/features/core/utils/get-returned-c
 import { getUserLibraryEntryForContentId } from "../utils/get-user-library-entry-for-content-id";
 import { isForcedRetryProcessingPayload } from "../utils/is-forced-retry-processing-payload";
 import { isImageUrl } from "../utils/is-image-url";
+import { buildSavedPageSavePayload } from "../utils/build-saved-page-save-payload";
 import { resolveSaveContentUrlInputRedirects } from "../utils/resolve-save-content-url-input-redirects";
 import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
 import type { PersonalCopyEvidence } from "../utils/page-content-retrieval-types";
@@ -113,8 +115,17 @@ export class UrlSaveLogic extends Logic<
         : detectContentType(absoluteResolvedPayload.data.url);
       const isInitialPageLike =
         initialInferredType === "web" || initialInferredType === "substack";
+      const canUseSavedPage =
+        isInitialPageLike && !isForcedRetryProcessingPayload(payload);
+      const savedPage = canUseSavedPage
+        ? yield* operations.findReusableSavedPage({
+            payload,
+            externalId: getContentIdForUrl(absoluteResolvedPayload.data.url),
+            browserHtml: absoluteResolvedPayload.data.html,
+          })
+        : null;
       const shouldFetchUrlContent =
-        isInitialPageLike ||
+        (isInitialPageLike && !savedPage) ||
         (initialInferredType === "image" && payload.waitForFetch === true);
       let fetchedContent: FetchedPublicUrlContent | undefined;
       let personalWebHtmlFallback: {
@@ -210,12 +221,14 @@ export class UrlSaveLogic extends Logic<
       const fetchedImageMimeType = getFetchedImageMimeType(
         fetchedContent?.contentType,
       );
-      const savePayload = yield* operations.buildSavePayloadFromUrlInput({
-        payload: absoluteResolvedPayload,
-        userId,
-        fetchedContent,
-        personalWebHtmlFallback: personalWebHtmlFallback ?? undefined,
-      });
+      const savePayload = savedPage
+        ? buildSavedPageSavePayload(payload, savedPage)
+        : yield* operations.buildSavePayloadFromUrlInput({
+            payload: absoluteResolvedPayload,
+            userId,
+            fetchedContent,
+            personalWebHtmlFallback: personalWebHtmlFallback ?? undefined,
+          });
       const savePayloadWithRequiredMedia =
         payload.waitForRequiredMediaEnrichment
           ? { ...savePayload, waitForRequiredMediaEnrichment: true }
@@ -225,7 +238,10 @@ export class UrlSaveLogic extends Logic<
       )
         ? withForcedRetryProcessing(savePayloadWithRequiredMedia)
         : savePayloadWithRequiredMedia;
-      const saveResult = yield* operations.save(savePayloadWithRetryProcessing);
+      const saveResult = yield* operations.save(
+        savePayloadWithRetryProcessing,
+        savedPage,
+      );
       const saveEntity = saveResult.entity as ContentEntity & {
         contentEntityId?: string;
       };

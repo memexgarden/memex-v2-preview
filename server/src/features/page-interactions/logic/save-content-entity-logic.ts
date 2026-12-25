@@ -262,12 +262,13 @@ function saveOwnedContentEntity(
         payload,
         deps,
         processingRequestId,
-        save: (input) =>
+        save: (input, savedPage) =>
           saveContentEntityCore({
             payload: input,
             deps,
             processingRequestId,
             pageContentValidated: true,
+            savedPage,
             saveContentEntity,
           }),
         fetchPublicUrlContent,

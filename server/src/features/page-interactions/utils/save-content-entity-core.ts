@@ -4,6 +4,7 @@ import { attempt } from "../../core/utils/attempt";
 import { assertNamedEntitiesCanBeSaved } from "./assert-named-entities-can-be-saved";
 import { dedupeFetchedEntities } from "./dedupe-fetched-entities";
 import { ensureRequestedSaveTags } from "./ensure-requested-save-tags";
+import type { SavedPage } from "./find-reusable-saved-page";
 import { finalizeSaveContentEntity } from "./finalize-save-content-entity";
 import { findExistingSaveContentEntity } from "./find-existing-save-content-entity";
 import { getContentEntityTagIds } from "./get-content-entity-tag-ids";
@@ -46,6 +47,8 @@ export function saveContentEntityCore(params: {
   deps: FunctionHandlerDeps;
   processingRequestId?: string;
   pageContentValidated?: boolean;
+  /** The stored copy that the caller found for this save. */
+  savedPage?: SavedPage | null;
   saveContentEntity: SaveContentEntityOperation;
 }): Effect.Effect<CoreSaveContentOutput, unknown> {
   return Effect.gen(function* () {
@@ -84,12 +87,14 @@ export function saveContentEntityCore(params: {
       authUserId,
       processingRequestId,
       pageContentValidated: params.pageContentValidated ?? false,
+      savedPage: params.savedPage ?? null,
     });
     const {
       externalId,
       bookAliasKeys,
       initializedPdfSave,
       pageContentValidated,
+      savedPage,
     } = prepared;
     let { contentType } = prepared;
     const isPdfContent = contentType === "pdf";
@@ -109,6 +114,7 @@ export function saveContentEntityCore(params: {
       entityData: prepared.entityData,
       externalId,
       bookAliasKeys,
+      savedPage,
       userId,
       authUserId,
       storage,
@@ -216,6 +222,7 @@ export function saveContentEntityCore(params: {
       initializedPdfSave,
       existingBookContentId,
       isPersonalWebHtmlFallback,
+      savedPage,
       userId,
       authUserId,
       storage,
@@ -322,6 +329,7 @@ export function saveContentEntityCore(params: {
             isNew: isNewLibraryEntry,
             isUpdate,
           },
+          ...(savedPage ? { reusedSavedPage: true } : {}),
         },
       }),
     );

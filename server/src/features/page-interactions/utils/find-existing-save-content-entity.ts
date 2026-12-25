@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
+import type { SavedPage } from "./find-reusable-saved-page";
 import type {
   ContentEntity,
   FunctionHandlerDeps,
@@ -27,6 +28,7 @@ export function findExistingSaveContentEntity(params: {
   entityData: Partial<ContentEntity>;
   externalId: SaveContentInputInternal["data"]["external_id"];
   bookAliasKeys: string[];
+  savedPage: SavedPage | null;
   userId: string | null | undefined;
   authUserId: string;
   storage: Pick<FunctionHandlerDeps["storage"], "books" | "pageInteractions">;
@@ -42,6 +44,15 @@ export function findExistingSaveContentEntity(params: {
     } = params;
     let { payload, entityData } = params;
     let { data } = payload;
+    if (params.savedPage) {
+      return {
+        payload,
+        entityData,
+        existingEntity: params.savedPage,
+        existingBookContentId: null,
+        isPersonalWebHtmlFallback: false,
+      };
+    }
     if (data.id != null && !isUuidString(data.id)) {
       return yield* Effect.fail(
         new Error("Content entity ID must be a valid UUID"),

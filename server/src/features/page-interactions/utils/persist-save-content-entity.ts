@@ -5,6 +5,7 @@ import { assertContentIdCanBeSaved } from "./assert-content-id-can-be-saved";
 import { ContentEntityIdTakenError } from "./content-entity-id-taken-error";
 import { ContentEntityNotSavableError } from "./content-entity-not-savable-error";
 import { getMissingWebMetadataRefresh } from "./get-missing-web-metadata-refresh";
+import type { SavedPage } from "./find-reusable-saved-page";
 import type { InitializedPdfSave } from "./initialize-pdf-save";
 import { isDeterministicSharedSegmentSelector } from "./is-deterministic-shared-segment-selector";
 import type {
@@ -39,6 +40,7 @@ export function persistSaveContentEntity(params: {
   initializedPdfSave: InitializedPdfSave | undefined;
   existingBookContentId: string | null | undefined;
   isPersonalWebHtmlFallback: boolean;
+  savedPage: SavedPage | null;
   userId: string | null | undefined;
   authUserId: string;
   storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
@@ -51,10 +53,22 @@ export function persistSaveContentEntity(params: {
       initializedPdfSave,
       existingBookContentId,
       isPersonalWebHtmlFallback,
+      savedPage,
       userId,
       authUserId,
       storage,
     } = params;
+    if (savedPage) {
+      return {
+        contentEntityId: savedPage.id,
+        insertedNewContentEntity: false,
+        deterministicSharedSelectorLibraryId: undefined,
+        missingWebMetadataToRefresh: getMissingWebMetadataRefresh(
+          savedPage,
+          entityData,
+        ),
+      };
+    }
     const { data } = payload;
     let contentEntityId: string;
     let insertedNewContentEntity = false;
