@@ -6,6 +6,7 @@ import {
   readBackupSettings,
 } from "./backup-location.mjs";
 import { cleanUpBackups, io } from "./backup-retention.mjs";
+import { acquireOperationsLock } from "./operations-lock.mjs";
 
 /**
  * Makes one encrypted backup and then removes the oldest ones. A backup that
@@ -152,3 +153,27 @@ export const createBackup = Effect.fnUntraced(function* ({
   });
   return metadata;
 }, Effect.uninterruptible);
+
+/**
+ * Makes a backup when no other operation runs. The cleanup of another backup
+ * would remove this one before it is complete. The lock of an operation that
+ * was killed expires, so the wait has an end.
+ */
+export function createBackupInTurn(options) {
+  const { stateRoot, log } = options;
+  const waitForTurn = Effect.gen(function* () {
+    yield* io(() => mkdir(stateRoot, { recursive: true }));
+    let endTurn = yield* io(() => acquireOperationsLock({ stateRoot, log }));
+    if (!endTurn) log("Waiting for another operation to end");
+    while (!endTurn) {
+      yield* Effect.sleep("1 second");
+      endTurn = yield* io(() => acquireOperationsLock({ stateRoot, log }));
+    }
+    return endTurn;
+  });
+  return Effect.acquireUseRelease(
+    waitForTurn,
+    () => createBackup(options),
+    (endTurn) => Effect.promise(endTurn),
+  );
+}

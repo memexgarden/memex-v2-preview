@@ -1,4 +1,4 @@
-/* global process, fetch, AbortSignal, URL, setTimeout, setInterval, clearInterval */
+/* global process, fetch, AbortSignal, URL, setTimeout, setInterval */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -6,7 +6,6 @@ import {
   chmod,
   cp,
   mkdir,
-  open,
   readdir,
   readFile,
   rename,
@@ -25,6 +24,7 @@ import {
   readBackupSettings,
 } from "./backup-location.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
+import { acquireOperationsLock } from "./operations-lock.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
 const installRoot = path.resolve(
@@ -46,8 +46,6 @@ const envPath = path.resolve(
 let operationsEnv = process.env;
 const pollIntervalMs = 10_000;
 const scheduledBackupIntervalHours = 24;
-const operationsLockHeartbeatMs = 5_000;
-const operationsLockStaleMs = 30_000;
 let running = false;
 
 const WRITER_SERVICES = [
@@ -115,73 +113,6 @@ async function atomicJson(filePath, value) {
     flag: "wx",
   });
   await rename(temporary, filePath);
-}
-
-async function acquireOperationsLock() {
-  const lockPath = path.join(stateRoot, "operations.lock");
-  const owner = `${process.env.RAILWAY_DEPLOYMENT_ID ?? "local"}:${randomUUID()}`;
-  let handle = null;
-  const writeLease = async () => {
-    const value = `${JSON.stringify({
-      owner,
-      updatedAt: new Date().toISOString(),
-    })}\n`;
-    // The timestamp has a fixed length. Keep the lease readable during heartbeats.
-    await handle.write(value, 0, "utf8");
-  };
-
-  try {
-    handle = await open(lockPath, "wx", 0o600);
-    await writeLease();
-  } catch (error) {
-    if (handle) {
-      await handle.close().catch(() => undefined);
-      await rm(lockPath, { force: true });
-      throw error;
-    }
-    if (
-      !error ||
-      typeof error !== "object" ||
-      !("code" in error) ||
-      error.code !== "EEXIST"
-    ) {
-      throw error;
-    }
-    let modifiedAt;
-    try {
-      modifiedAt = (await stat(lockPath)).mtimeMs;
-    } catch (statError) {
-      if (statError?.code === "ENOENT") return null;
-      throw statError;
-    }
-    if (modifiedAt + operationsLockStaleMs >= Date.now()) {
-      return null;
-    }
-    await rm(lockPath, { force: true });
-    return acquireOperationsLock();
-  }
-
-  const heartbeat = setInterval(
-    () =>
-      void writeLease().catch((error) =>
-        log(
-          `Operations lease heartbeat failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        ),
-      ),
-    operationsLockHeartbeatMs,
-  );
-  return async () => {
-    clearInterval(heartbeat);
-    await handle.close().catch(() => undefined);
-    try {
-      const existing = JSON.parse(await readFile(lockPath, "utf8"));
-      if (existing.owner === owner) await rm(lockPath, { force: true });
-    } catch {
-      /* ignore */
-    }
-  };
 }
 
 function sleep(milliseconds) {
@@ -372,14 +303,15 @@ async function waitForPublicReadiness(timeoutMs = 120_000, explicitUrl = null) {
   throw new Error(`Instance ${readinessError}`);
 }
 
-async function createBackup(reason) {
+async function createBackup(reason, { waitForTurn = false } = {}) {
   // Loaded here, so that a restore also starts while the packages are missing.
   const [{ Effect }, backup] = await Promise.all([
     import("effect"),
     import("./backup.mjs"),
   ]);
+  const create = waitForTurn ? backup.createBackupInTurn : backup.createBackup;
   return await Effect.runPromise(
-    backup.createBackup({
+    create({
       reason,
       stateRoot,
       installRoot,
@@ -1021,7 +953,7 @@ async function processRequests({ backupsOnly = false } = {}) {
   let releaseOperationsLock = null;
   try {
     await mkdir(stateRoot, { recursive: true });
-    releaseOperationsLock = await acquireOperationsLock();
+    releaseOperationsLock = await acquireOperationsLock({ stateRoot, log });
     if (!releaseOperationsLock) return;
     await mkdir(operationsDirectory, { recursive: true });
     await mkdir(backupsDirectory, { recursive: true });
@@ -1124,7 +1056,7 @@ async function main() {
   const opsEnabled = isSelfHostedOpsEnabled(operationsEnv);
 
   if (command === "backup") {
-    await createBackup("cli");
+    await createBackup("cli", { waitForTurn: true });
   } else if (command === "process-backup-requests") {
     await processRequests({ backupsOnly: true });
   } else if (command === "test-backup-location") {
