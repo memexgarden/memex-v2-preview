@@ -37,25 +37,21 @@ function showNotesExportCopiedFeedback(
   }, EXPORT_COPIED_FEEDBACK_DURATION_MS);
 }
 
-/**
- * Copies the text of the notes in the export format and shows the copy
- * feedback for a short time. The copy finishes also after the notes list
- * closes. Returns false when no note has text or the copy fails.
- */
-export async function exportNotesListNotes(
-  core: Pick<
-    NotesListOperationCore,
-    | "deps"
-    | "getSignal"
-    | "setState"
-    | "executeTask"
-    | "resolveContentEntity"
-    | "exportQueue"
-    | "exportFeedback"
-  >,
-  format: AnnotationExportFormat,
+type NotesExportCore = Pick<
+  NotesListOperationCore,
+  | "deps"
+  | "getSignal"
+  | "setState"
+  | "executeTask"
+  | "resolveContentEntity"
+  | "exportLock"
+  | "exportFeedback"
+>;
+
+function buildNotesExportText(
+  core: Pick<NotesListOperationCore, "deps" | "resolveContentEntity">,
   notes: AnnotationEntity[],
-): Promise<boolean> {
+): { markdown: string; html: string } | null {
   const contentEntitiesById = core.deps.globalLogic.state.contentEntities;
   const referencesByContentEntityId =
     core.deps.globalLogic.state.referencesByContentEntityId;
@@ -82,43 +78,65 @@ export async function exportNotesListNotes(
 
   const markdown = buildAnnotationsMarkdownExport(blocks);
   const html = buildAnnotationsHtmlExport(blocks);
-  if (markdown == null || html == null) {
-    return false;
-  }
+  return markdown == null || html == null ? null : { markdown, html };
+}
 
-  let copied = false;
-  await core.exportQueue.run(async () => {
-    const copy = Effect.uninterruptible(
-      Effect.gen(function* () {
-        const result = yield* Effect.result(
-          Effect.tryPromise({
-            try: () =>
-              copyAnnotationExportToClipboard({
-                format,
-                markdown,
-                html,
-                clipboardService: core.deps.services.clipboard,
-              }),
-            catch: (error) => error,
-          }),
+function copyNotesExport(
+  core: NotesExportCore,
+  format: AnnotationExportFormat,
+  text: { markdown: string; html: string },
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const signal = core.getSignal();
+    let copied = false;
+    const copy = Effect.gen(function* () {
+      const result = yield* Effect.result(
+        Effect.tryPromise({
+          try: () =>
+            copyAnnotationExportToClipboard({
+              format,
+              ...text,
+              clipboardService: core.deps.services.clipboard,
+            }),
+          catch: (error) => error,
+        }),
+      );
+      if (Result.isFailure(result)) {
+        const error = result.failure;
+        yield* Effect.promise(async () =>
+          core.deps.services.logger.error("Error exporting notes", { error }),
         );
-        if (Result.isFailure(result)) {
-          const error = result.failure;
-          yield* Effect.promise(async () =>
-            core.deps.services.logger.error("Error exporting notes", { error }),
-          );
-          return yield* Effect.fail(error);
-        }
-        copied = true;
-        if (core.getSignal().aborted) return;
-        showNotesExportCopiedFeedback(core);
-      }),
-    );
-    if (core.getSignal().aborted) {
-      await Effect.runPromise(Effect.ignore(copy));
-      return;
-    }
-    await core.executeTask("exportNotes", () => copy);
+        return yield* Effect.fail(error);
+      }
+      copied = true;
+      if (signal.aborted) return;
+      showNotesExportCopiedFeedback(core);
+    }).pipe(Effect.uninterruptible);
+    yield* signal.aborted
+      ? Effect.ignore(copy)
+      : Effect.tryPromise({
+          try: () => core.executeTask("exportNotes", () => copy),
+          catch: (error) => error,
+        });
+    return copied;
   });
-  return copied;
+}
+
+/**
+ * Copies the text of the notes in the export format and shows the copy
+ * feedback for a short time. The copy finishes also after the notes list
+ * closes. Returns false when no note has text or the copy fails.
+ */
+export function exportNotesListNotes(
+  core: NotesExportCore,
+  format: AnnotationExportFormat,
+  notes: AnnotationEntity[],
+): Effect.Effect<boolean, unknown> {
+  return Effect.gen(function* () {
+    const text = buildNotesExportText(core, notes);
+    if (!text) return false;
+    return yield* core.exportLock.withPermit(
+      copyNotesExport(core, format, text),
+    );
+  });
 }
