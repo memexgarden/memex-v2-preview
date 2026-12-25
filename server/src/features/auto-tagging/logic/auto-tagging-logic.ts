@@ -14,6 +14,7 @@ import type {
   AutoTaggingAiServiceInterface,
 } from "../types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
 import { needsRequiredMediaEnrichment } from "../../core/utils/required-media-ready";
 import {
   buildFullMatchText,
@@ -42,11 +43,6 @@ export type ApplyAutoTaggingForUsersInput = {
   contentEntityId: string;
   ruleIds?: string[];
 };
-
-/** The service and the writes take no signal: accepted tagging is not cancelled. */
-function attempt<A>(step: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: step, catch: (error) => error });
-}
 
 export class AutoTaggingLogic extends Logic<
   AutoTaggingLogicDeps,
@@ -163,6 +159,7 @@ export class AutoTaggingLogic extends Logic<
     });
   }
 
+  /** Only the AI call can be cut: its answer is paid, so its tags are stored. */
   private applyRulesForUser(params: {
     userId: string;
     contentEntityId: string;
@@ -252,18 +249,17 @@ export class AutoTaggingLogic extends Logic<
           ...task,
           context: contentContext,
         }));
-        const aiService = yield* Effect.try({
-          try: () =>
+        const aiService = yield* attemptSync(
+          () =>
             this.deps.getAiServiceForUser?.(params.userId) ??
             this.deps.aiService,
-          catch: (error) => error,
-        });
+        );
         if (!aiService) {
           return yield* Effect.fail(
             new Error("Auto-tagging AI service is not configured"),
           );
         }
-        const aiResults = yield* attempt(() =>
+        const aiResults = yield* Effect.interruptible(
           aiService.classifyTags({
             tags: runnableTasks.map((task) => ({
               taskId: task.taskId,
@@ -293,7 +289,7 @@ export class AutoTaggingLogic extends Logic<
 
         const billableAiResults: AutoTagClassificationResult = aiResults;
         const rulesById = new Map(aiRules.map((rule) => [rule.id, rule]));
-        yield* attempt(() =>
+        yield* databaseStep(() =>
           this.deps.storage.removeTagsFromContentEntity({
             userId: params.userId,
             contentEntityId: params.contentEntityId,
@@ -305,7 +301,7 @@ export class AutoTaggingLogic extends Logic<
             }),
           }),
         );
-        yield* attempt(() =>
+        yield* databaseStep(() =>
           this.deps.storage.upsertRelevanceClassifications({
             userId: params.userId,
             contentEntityId: params.contentEntityId,
@@ -416,7 +412,7 @@ export class AutoTaggingLogic extends Logic<
           ),
         ),
       ];
-      yield* attempt(() =>
+      yield* databaseStep(() =>
         this.deps.storage.addTagsToContentEntity({
           userId: params.userId,
           contentEntityId: params.contentEntityId,
@@ -450,6 +446,6 @@ export class AutoTaggingLogic extends Logic<
         appliedTagIds,
         aiEvaluations,
       };
-    });
+    }).pipe(Effect.uninterruptible);
   }
 }

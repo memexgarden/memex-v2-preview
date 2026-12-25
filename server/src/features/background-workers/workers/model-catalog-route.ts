@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { isWorkerStop } from "../../core/utils/direct-work";
 import type { ModelCatalogRefreshParams } from "../../ai-model-catalog/types";
 import type { CaptureBackgroundWorkerException } from "../types";
 import {
@@ -7,6 +8,7 @@ import {
   readJsonBody,
   resolveBackgroundWorkerAuthToken,
   sendJson,
+  sendStopping,
   type BackgroundWorkerRequest,
 } from "./runtime-helpers";
 
@@ -14,7 +16,7 @@ const LOCK_NAME = "memex-background-worker:model-catalog-refresh";
 
 type RefreshModelCatalogs = (
   params: ModelCatalogRefreshParams,
-) => Promise<{ acquired: boolean }>;
+) => Effect.Effect<{ acquired: boolean }, unknown>;
 
 /**
  * Two refreshes that overlap can mark each other's rows unavailable. Calls in
@@ -35,36 +37,36 @@ async function loadModelCatalogRefresh(
   });
   const lock = createWorkerLockService("memex-model-catalog-refresh-lock");
   return (params) =>
-    runBoundaryEffect(
-      lock.runExclusive({
-        lockName: LOCK_NAME,
-        onClientError: (error) =>
-          void captureException(error, {
-            context: "background-workers.model-catalog-refresh.lock",
-          }),
-        job: Effect.suspend(() =>
-          deps.aiModelCatalogWorkflow.refreshCatalogs({
-            ...params,
-            refreshedAt: new Date(deps.getServerTimestamp()).toISOString(),
-          }),
-        ),
-      }),
-    );
+    lock.runExclusive({
+      lockName: LOCK_NAME,
+      onClientError: (error) =>
+        void captureException(error, {
+          context: "background-workers.model-catalog-refresh.lock",
+        }),
+      job: Effect.suspend(() =>
+        deps.aiModelCatalogWorkflow.refreshCatalogs({
+          ...params,
+          refreshedAt: new Date(deps.getServerTimestamp()).toISOString(),
+        }),
+      ),
+    });
 }
 
 /** Answers `POST /internal/model-catalog/refresh` when the refresh has ended. */
 export function createModelCatalogRefreshRoute(deps: {
   captureException: CaptureBackgroundWorkerException;
+  /** Aborts when the workers stop. */
+  signal: AbortSignal;
   loadRefresh?: () => Promise<RefreshModelCatalogs>;
 }) {
   const loadRefresh =
     deps.loadRefresh ?? (() => loadModelCatalogRefresh(deps.captureException));
   let refresh: RefreshModelCatalogs | undefined;
-  const active = new Map<boolean, ReturnType<RefreshModelCatalogs>>();
+  const active = new Map<boolean, Promise<{ acquired: boolean }>>();
 
   async function start(params: ModelCatalogRefreshParams) {
     refresh ??= await loadRefresh();
-    return refresh(params);
+    return runBoundaryEffect(refresh(params), { signal: deps.signal });
   }
 
   return async ({ request, response, requestId }: BackgroundWorkerRequest) => {
@@ -110,6 +112,10 @@ export function createModelCatalogRefreshRoute(deps: {
           headers,
         );
     } catch (error) {
+      if (isWorkerStop(error)) {
+        sendStopping({ response, requestId });
+        return;
+      }
       void deps.captureException(error, {
         context: "background-workers.model-catalog-refresh",
       });

@@ -92,27 +92,28 @@ export function createAutoTaggingLogicKit(options: {
     addTagsToContentEntity: record("addTags"),
   } as unknown as AutoTaggingStorageInterface;
   const aiService: AutoTaggingAiServiceInterface = {
-    classifyTags: async (input) => {
-      classifyInputs.push(input);
-      const results = input.tags.flatMap<AutoTagClassificationResult[number]>(
-        (tag) => {
-          const answer = options.answers?.[tag.prompt];
-          return answer === null
-            ? []
-            : [
-                {
-                  taskId: tag.taskId,
-                  ruleId: tag.ruleId,
-                  shouldApply: false,
-                  confidence: -1,
-                  reason: "",
-                  ...answer,
-                },
-              ];
-        },
-      );
-      return options.repeatAnswers ? [...results, ...results] : results;
-    },
+    classifyTags: (input) =>
+      Effect.sync(() => {
+        classifyInputs.push(input);
+        const results = input.tags.flatMap<AutoTagClassificationResult[number]>(
+          (tag) => {
+            const answer = options.answers?.[tag.prompt];
+            return answer === null
+              ? []
+              : [
+                  {
+                    taskId: tag.taskId,
+                    ruleId: tag.ruleId,
+                    shouldApply: false,
+                    confidence: -1,
+                    reason: "",
+                    ...answer,
+                  },
+                ];
+          },
+        );
+        return options.repeatAnswers ? [...results, ...results] : results;
+      }),
   };
   const serviceUserIds: string[] = [];
   const logic = new AutoTaggingLogic({

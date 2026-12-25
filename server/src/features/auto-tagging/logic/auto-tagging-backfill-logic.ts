@@ -1,7 +1,17 @@
-import { Effect, Schedule, Semaphore } from "effect";
+import { Effect, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ContentProcessingRequestRow } from "../../content-processing/types";
+import {
+  attempt,
+  DATABASE_RETRY,
+  databaseStep,
+} from "../../core/utils/attempt";
 import { getContentProcessingOwnershipKey } from "../../core/utils/content-processing-ownership";
+import {
+  JOB_STOP_LIMIT,
+  onStop,
+  stopWithin,
+} from "../../core/utils/stop-within";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { BACKFILL_RECOVERY_WINDOW_MS } from "../utils/auto-tagging-storage-helpers";
 import { getPayloadRuleId } from "../utils/backfill-row-mappers";
@@ -9,10 +19,6 @@ import { runAutoTaggingForContentEntity } from "../utils/run-auto-tagging";
 
 // An item that takes the process down with it must not run at every start.
 const MAX_ITEM_RUNS = 3;
-const DATABASE_RETRY = {
-  times: 2,
-  schedule: Schedule.exponential("500 millis"),
-};
 
 export type AutoTaggingBackfillCall = {
   batchId: string;
@@ -33,10 +39,6 @@ interface AutoTaggingBackfillLogicDeps {
   /** Items in progress at one time, for all backfills together. */
   concurrency: number;
   runAutoTagging?: typeof runAutoTaggingForContentEntity;
-}
-
-function attempt<A>(work: () => Promise<A>): Effect.Effect<A, unknown> {
-  return Effect.tryPromise({ try: work, catch: (error) => error });
 }
 
 export class AutoTaggingBackfillLogic extends Logic<
@@ -94,7 +96,8 @@ export class AutoTaggingBackfillLogic extends Logic<
     requestId: string,
     call: AutoTaggingBackfillCall,
   ): Effect.Effect<ItemOutcome> {
-    const { workOwnership, backendSentry } = this.deps.functionDeps.services;
+    const { workOwnership, backendSentry, logger } =
+      this.deps.functionDeps.services;
     const key = getContentProcessingOwnershipKey(requestId);
     const work = this.runItem(requestId, call);
     const owned: Effect.Effect<ItemOutcome, unknown> = call.recovery
@@ -102,7 +105,15 @@ export class AutoTaggingBackfillLogic extends Logic<
           result.acquired ? result.result : "skipped",
         )
       : workOwnership.hold(key, work);
-    return owned.pipe(
+    // A slow write still needs its lock after the caller stops waiting.
+    return stopWithin(owned, {
+      limit: JOB_STOP_LIMIT,
+      onLimit: () =>
+        logger.warn(
+          "[auto-tagging-backfill] item still running at the stop limit",
+          { requestId },
+        ),
+    }).pipe(
       Effect.catch((error) =>
         Effect.sync((): ItemOutcome => {
           backendSentry.captureException(error, {
@@ -122,9 +133,9 @@ export class AutoTaggingBackfillLogic extends Logic<
     const deps = this.deps.functionDeps;
     const { contentProcessing } = deps.storage;
     return Effect.gen({ self: this }, function* () {
-      const row = yield* attempt(() =>
+      const row = yield* databaseStep(() =>
         contentProcessing.loadRequest(requestId),
-      ).pipe(Effect.retry(DATABASE_RETRY));
+      );
       // Only recovery may take over an item that an earlier run started.
       const canStart =
         row?.overall_status === "queued" ||
@@ -164,17 +175,41 @@ export class AutoTaggingBackfillLogic extends Logic<
 
       const runAutoTagging =
         this.deps.runAutoTagging ?? runAutoTaggingForContentEntity;
-      const result = yield* runAutoTagging({
-        deps,
-        userId: row.user_id,
-        contentEntityId,
-        contentType: row.content_type,
-        processingRequestId: requestId,
-        ruleIds: [ruleId],
-        stageAlreadyRunning: true,
-      });
+      const result = yield* onStop(
+        runAutoTagging({
+          deps,
+          userId: row.user_id,
+          contentEntityId,
+          contentType: row.content_type,
+          processingRequestId: requestId,
+          ruleIds: [ruleId],
+          stageAlreadyRunning: true,
+        }),
+        () => this.giveRunBack(row),
+      );
       return result.errorMessage ? "failed" : "completed";
-    });
+    }).pipe(Effect.uninterruptible);
+  }
+
+  /** The limit on runs is for an item that ends the process, not for a stop. */
+  private giveRunBack(
+    row: Pick<ContentProcessingRequestRow, "id" | "auto_tagging_attempts">,
+  ): Effect.Effect<void> {
+    const { storage, services } = this.deps.functionDeps;
+    return databaseStep(() =>
+      storage.contentProcessing.updateRequest(row.id, {
+        auto_tagging_attempts: row.auto_tagging_attempts,
+      }),
+    ).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() =>
+          services.logger.warn(
+            "[auto-tagging-backfill] could not give the run back",
+            { requestId: row.id, error },
+          ),
+        ),
+      ),
+    );
   }
 
   private failItem(

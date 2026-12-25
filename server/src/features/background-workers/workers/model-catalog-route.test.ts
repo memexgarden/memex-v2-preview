@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { HttpModelCatalogWorkerService } from "../../ai-model-catalog/services/http-model-catalog-worker-service";
 import type { ModelCatalogRefreshParams } from "../../ai-model-catalog/types";
+import { attempt } from "../../core/utils/attempt";
 import { createModelCatalogRefreshRoute } from "./model-catalog-route";
 import {
   listen,
@@ -21,7 +22,8 @@ async function setup(
   const captureException = vi.fn(async () => {});
   const route = createModelCatalogRefreshRoute({
     captureException,
-    loadRefresh: async () => refresh,
+    signal: new AbortController().signal,
+    loadRefresh: async () => (params) => attempt(() => refresh(params)),
   });
   let requests = 0;
   const origin = await listen(
