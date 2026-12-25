@@ -7,7 +7,6 @@ import {
 
 type ProfileRow = { metadata: { x_com?: { handle?: string | null } } };
 
-/** The X handle that the public profile of the account has stored. */
 export async function storedXHandle(
   account: TestAccount,
 ): Promise<string | null> {

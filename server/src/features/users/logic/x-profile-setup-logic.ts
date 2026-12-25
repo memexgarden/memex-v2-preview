@@ -24,6 +24,7 @@ import type {
   TwitterAuthenticatedUserProfile,
 } from "../../twitter/types";
 import { UserBannerPlugin } from "./user-banner-plugin";
+import { XProfileNotLinkedError } from "../utils/x-profile-not-linked-error";
 import {
   emptyXIdentityProfile,
   getHighQualityXProfileImageUrl,
@@ -439,9 +440,7 @@ export class XProfileSetupLogic extends Logic<
       );
 
       if (!result) {
-        return yield* Effect.fail(
-          new Error("Missing linked X profile metadata"),
-        );
+        return yield* Effect.fail(new XProfileNotLinkedError());
       }
 
       return {
@@ -473,9 +472,7 @@ export class XProfileSetupLogic extends Logic<
       );
       if (!profile?.twitterHandle && !profile?.twitterUserId && !profile?.bio) {
         if (input.requireProfileIdentifier) {
-          return yield* Effect.fail(
-            new Error("Missing linked X profile metadata"),
-          );
+          return yield* Effect.fail(new XProfileNotLinkedError());
         }
 
         return null;

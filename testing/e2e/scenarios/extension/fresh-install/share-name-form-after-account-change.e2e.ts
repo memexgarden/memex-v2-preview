@@ -25,7 +25,6 @@ const DRAFT_NAME = "Ada Baker";
 const SECOND_NAME = "Second Tester";
 // The request that starts a link between an X account and the signed-in account.
 const X_LINK = "**/api/v1/auth/user/identities/authorize?**";
-const X_PROFILE = "**/api/v1/functions/sync-x-profile";
 
 /** The name form of a first account in the sidebar, on a page of a website. */
 async function openNameForm({
@@ -127,14 +126,6 @@ test("the sidebar links X to no other account that the web app has", async ({
     extension,
   });
   await form.openSocialLinks();
-  // The form opens the X window only for this answer. The server of the test
-  // hides the reason behind "Internal server error".
-  await browser.route(X_PROFILE, (route) =>
-    route.fulfill({
-      status: 500,
-      json: { error: "Missing linked X profile metadata" },
-    }),
-  );
   let links = 0;
   await browser.route(X_LINK, (route) => {
     links += 1;

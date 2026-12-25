@@ -16,6 +16,8 @@ import { ViewShareDialogPageObject } from "../../page-objects/view-share-dialog-
 
 const VIEW_TITLE = "Bread reading";
 const X_HANDLE = "ada_bakes";
+// The request that starts a link between an X account and the signed-in account.
+const X_LINK = "**/api/v1/auth/user/identities/authorize?**";
 
 /** An account without a name gets the form before its first shared link. */
 async function openNameForm({
@@ -84,7 +86,7 @@ describe("the X account in the form for a display name", () => {
     expect(await storedXHandle(owner)).toBeNull();
   });
 
-  test("says that Fetch from failed for an account without X, and keeps the form", async ({
+  test("opens the window that links X for an account without X", async ({
     app,
     browser,
     screen,
@@ -92,12 +94,25 @@ describe("the X account in the form for a display name", () => {
   }) => {
     const owner = await createOwner(accounts);
     const form = await openNameForm({ app, browser, screen, owner });
+    await form.openSocialLinks();
+    // The next step is the website of X, which needs a real account.
+    let links = 0;
+    await browser.route(X_LINK, (route) => {
+      links += 1;
+      return route.abort();
+    });
+    const [formTab] = browser.tabs();
 
-    await form.fetchFromXButton.click();
-
-    await expect(form.message(/sync-x-profile failed/)).toBeVisible();
-    await expect(form.fetchFromXButton).toBeEnabled();
-    await expect(form.dialog).toBeVisible();
+    for (const button of [form.verifyXHandleButton, form.fetchFromXButton]) {
+      links = 0;
+      const window = await browser.waitForPopup(() => button.click());
+      await expect.poll(() => links, { timeout: 30_000 }).toBe(1);
+      await window.close();
+      await formTab!.activate();
+      await expect(
+        form.message("X account linking window was closed"),
+      ).toBeVisible();
+    }
     expect(await storedXHandle(owner)).toBeNull();
   });
 });

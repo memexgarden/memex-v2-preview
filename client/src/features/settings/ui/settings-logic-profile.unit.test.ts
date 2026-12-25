@@ -397,11 +397,14 @@ describe("SettingsLogic X profile", () => {
     expect(globalLogic.setCurrentUser).toHaveBeenCalled();
   });
 
-  it("links X in a popup when the account has no linked profile", async () => {
+  it.each([
+    ["error code", { errorCode: "X_PROFILE_NOT_LINKED", message: "Failed" }],
+    ["text", { message: "Missing linked X profile metadata" }],
+  ])("links X in a popup after a missing-profile %s", async (_, answer) => {
     const link = installLinkWindow();
     const { logic, bgModules } = createSettingsLogic();
     bgModules.userProfile.syncXProfile
-      .mockRejectedValueOnce(new Error("Missing linked X profile metadata"))
+      .mockRejectedValueOnce(Object.assign(new Error(), answer))
       .mockResolvedValueOnce({
         profile: { bio: null, twitterHandle: null },
         user: null,

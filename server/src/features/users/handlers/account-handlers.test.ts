@@ -51,6 +51,15 @@ it("serves the account functions from sign-up to deletion", async () => {
       profilesByUserId: { [user.id]: { userId: user.id, name: "Reader" } },
     },
   });
+  // Clients open the X window for the code, and older ones for the text.
+  expect(await call("sync-x-profile")).toEqual({
+    status: 409,
+    body: {
+      error: "Missing linked X profile metadata",
+      message: "Missing linked X profile metadata",
+      errorCode: "X_PROFILE_NOT_LINKED",
+    },
+  });
   expect(await call("unlink-x-profile")).toEqual({
     status: 200,
     body: { unlinkedIdentityIds: [] },
