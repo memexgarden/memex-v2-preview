@@ -14,7 +14,7 @@ type AIChatComposerActionProps = {
     request: ExternalReferenceSearchRequest | null,
   ) => void;
   onSearchToggle?: (isOpen: boolean) => void;
-  onStop?: () => void;
+  onStop?: () => Promise<void> | void;
   queuedFollowUpMessages?: QueuedFollowUpMessage[];
   steeringQueuedFollowUpId?: string | null;
   editingQueuedFollowUpId?: string | null;
@@ -197,11 +197,15 @@ export class AIChatComposerLogic extends Logic<
     }
   }
 
-  /** Stop: disabled until the reply ends, as in T3 Code. */
+  /** Stop: disabled until the server has answered, as in T3 Code. */
   stop(): void {
     if (this.state.stopPending) return;
     this.setStopPending(true);
-    this.currentInputs.composer.onStop?.();
+    const { signal } = this;
+    void Promise.resolve(this.currentInputs.composer.onStop?.()).then(() => {
+      // A reply that is still there after its stop can be stopped again.
+      if (!signal.aborted) this.setStopPending(false);
+    });
   }
 
   /**

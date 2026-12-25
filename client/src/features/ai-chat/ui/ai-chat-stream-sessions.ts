@@ -22,6 +22,11 @@ export type AIChatStreamSessionContext = Pick<
   "fields" | "getState" | "setState"
 >;
 
+type AIChatStopContext = Pick<
+  AIChatOperationContext,
+  "deps" | "fields" | "getInputs" | "getSignal" | "getState" | "setState"
+>;
+
 export const USER_STOPPED_RESPONSE_MESSAGE = "Response stopped";
 
 export function setActiveProviderExecution(
@@ -142,28 +147,34 @@ export function closeProviderIteratorForSession(
   });
 }
 
-/** The cancellation has no page signal: it finishes also after the page closes. */
+/**
+ * Gives false when the server did not accept the cancellation. It has no
+ * page signal: it finishes also after the page closes.
+ */
 function cancelExecutionDirect(
   ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
   executionId: string,
-): Effect.Effect<void> {
+  isStillShown: () => boolean = () => true,
+): Effect.Effect<boolean> {
   return Effect.tryPromise({
     try: () => ctx.deps.bgModules.aiExecutions.cancelExecution(executionId),
     catch: (error) => error,
   }).pipe(
+    Effect.as(true),
     Effect.catch((error) =>
       Effect.sync(() => {
         reportChatError(ctx, error, {
           context: "AI chat execution cancellation failed",
           errorClass: "red",
         });
-        if (ctx.getSignal().aborted) return;
+        if (ctx.getSignal().aborted || !isStillShown()) return false;
         emitErrorToContentScript({
           logger: ctx.deps.services.logger,
           events: ctx.getInputs().events,
-          message: "Could not stop the AI reply. It may still be running.",
+          message: "Could not stop the AI reply. Try again.",
           errorCategory: "red",
         });
+        return false;
       }),
     ),
   );
@@ -177,7 +188,33 @@ export function cancelExecutionForSession(
   return Effect.suspend(() => {
     if (session.cancelledExecutionId === executionId) return Effect.void;
     session.cancelledExecutionId = executionId;
-    return cancelExecutionDirect(ctx, executionId);
+    return Effect.asVoid(cancelExecutionDirect(ctx, executionId));
+  });
+}
+
+/**
+ * Stops a run that the server has, or is about to have. The reply stays open
+ * until the server accepts the stop, so a failed stop leaves the reply and
+ * its Stop button.
+ */
+function stopStartedReply(
+  ctx: AIChatStopContext,
+  session: ActiveChatStreamSession,
+  startedExecution: Promise<AiExecution>,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    session.isStopRequested = true;
+    const execution = yield* Effect.tryPromise(() => startedExecution).pipe(
+      // The reply shows that its start failed.
+      Effect.orElseSucceed(() => null),
+    );
+    if (!execution || session.cancelledExecutionId === execution.id) return;
+    session.cancelledExecutionId = execution.id;
+    const isAccepted = yield* cancelExecutionDirect(ctx, execution.id, () =>
+      isActiveStreamSession(ctx, session),
+    );
+    if (!isAccepted) session.cancelledExecutionId = undefined;
+    else if (isActiveStreamSession(ctx, session)) endStoppedStream(ctx);
   });
 }
 
@@ -223,15 +260,30 @@ export function detachActiveStream(
 }
 
 export function stopStream(
-  ctx: Pick<
-    AIChatOperationContext,
-    "deps" | "fields" | "getInputs" | "getSignal" | "getState" | "setState"
-  >,
+  ctx: AIChatStopContext,
   options?: { preservePartialResponse?: boolean },
 ): Promise<void> {
   const session = ctx.fields.activeStreamSession;
   const shouldPreservePartialResponse =
     options?.preservePartialResponse === true && ctx.getState().isStreaming;
+  if (shouldPreservePartialResponse && session?.startedExecution) {
+    return runBoundaryEffect(
+      stopStartedReply(ctx, session, session.startedExecution),
+    );
+  }
+  return endStream(ctx, shouldPreservePartialResponse);
+}
+
+/** The server has stopped the reply: keeps what came, and says so. */
+export function endStoppedStream(ctx: AIChatStopContext): void {
+  void endStream(ctx, true);
+}
+
+function endStream(
+  ctx: AIChatStopContext,
+  shouldPreservePartialResponse: boolean,
+): Promise<void> {
+  const session = ctx.fields.activeStreamSession;
 
   if (session == null && ctx.fields.stoppingStreamSession != null) {
     if (!shouldPreservePartialResponse) {
@@ -318,6 +370,6 @@ export function stopStream(
   return runBoundaryEffect(
     session
       ? cancelExecutionForSession(ctx, session, activeProviderExecutionId)
-      : cancelExecutionDirect(ctx, activeProviderExecutionId),
+      : Effect.asVoid(cancelExecutionDirect(ctx, activeProviderExecutionId)),
   );
 }

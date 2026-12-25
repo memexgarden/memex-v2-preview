@@ -1,6 +1,9 @@
 import { Effect, Option } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import type { AiExecutionEvent } from "@app/common/features/ai-runtime/services/types";
+import type {
+  AiExecution,
+  AiExecutionEvent,
+} from "@app/common/features/ai-runtime/services/types";
 import { waitForAbort } from "@/features/core/utils/cache-read";
 import { isAbortError } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 
@@ -16,7 +19,11 @@ export interface ActiveChatStreamSession {
   streamStarted: boolean;
   providerIterator: AsyncIterator<AiExecutionEvent> | null;
   providerExecutionId?: string;
+  /** The start of the run, while and after the server accepts it. */
+  startedExecution?: Promise<AiExecution>;
   cancelledExecutionId?: string;
+  /** The user pressed Stop, and the server may still have to answer. */
+  isStopRequested: boolean;
   termination: ChatStreamTermination | null;
   preservePartialResponse: boolean;
 }
@@ -42,6 +49,7 @@ export function createChatStreamSession(params: {
     providerIterator: null,
     providerExecutionId: undefined,
     cancelledExecutionId: undefined,
+    isStopRequested: false,
     termination: null,
     preservePartialResponse: false,
   };
