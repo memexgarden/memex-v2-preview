@@ -38,6 +38,7 @@ const requireWritingUserId = (ctx: OperationContext) =>
 /**
  * Reads a tag after its write. The write is accepted, so a failed read is
  * reported but does not fail the operation: a retry would write again.
+ * The storage gives no row for a failed request.
  */
 function readWrittenTag(
   ctx: OperationContext,
@@ -48,7 +49,11 @@ function readWrittenTag(
       user_id: userId,
     }),
   ).pipe(
-    Effect.map((tags): TagEntity | undefined => tags[0]),
+    Effect.flatMap(([tag]): Effect.Effect<TagEntity | undefined, unknown> =>
+      tag
+        ? Effect.succeed(tag)
+        : Effect.fail(new Error(`Written tag not found for id ${tagId}`)),
+    ),
     Effect.catch((error) =>
       Effect.sync(() => {
         ctx.deps.services.errorHandling.captureError(error, {

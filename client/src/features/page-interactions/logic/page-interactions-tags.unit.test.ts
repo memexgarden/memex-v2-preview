@@ -1,127 +1,167 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
+import { describe, expect, it, vi } from "vitest";
 import {
-  CONTENT_ID,
-  TAG_ID,
-  USER_ID,
-  cleanupLogics,
-  createLogic,
-} from "./test-page-interactions-background-logic";
+  seedOwnNote,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import type { PageInteractionsEvent } from "./types";
 
-afterEach(cleanupLogics);
+const TAGS = "user_tags";
 
-describe("PageInteractionsBackgroundLogic tags", () => {
+/** The real Logic, Storage and database, with a saved page and one tag. */
+async function setup() {
+  const app = await setupSharedReadApp();
+  const { firstUser, holdNext, modules, services, sql } = app;
+  const logic = modules.pageInteractions;
+  const { page } = await seedOwnNote(app);
+  const { tagId } = await logic.createNewTag({ tagName: "tag" });
+  const events: PageInteractionsEvent[] = [];
+  logic.events.listen((event) => void events.push(event));
+  return {
+    ...app,
+    logic,
+    events,
+    page,
+    tagId,
+    captureError: vi.spyOn(services.errorHandling, "captureError"),
+    tagNames: async () => {
+      const { rows } = await sql.query<{ name: string }>(
+        "select name from public.user_tags where user_id = $1 and tag_type is null order by name",
+        [firstUser.id],
+      );
+      return rows.map(({ name }) => name);
+    },
+    tagIdsOfPage: async () => {
+      const tags = await logic.getTagsForContentIds({ contentIds: [page] });
+      return tags[page].tagIds;
+    },
+    /** Loses the answer to the first read of the tags after their next write. */
+    async loseReadAfterWrite() {
+      let hold = holdNext(TAGS);
+      let isWritten = false;
+      while (!isWritten) {
+        const { method } = await hold.reached;
+        isWritten = method !== "GET";
+        const next = holdNext(TAGS);
+        hold.release();
+        hold = next;
+      }
+      await hold.reached;
+      hold.fail(new Error("offline"));
+    },
+  };
+}
+
+type TagApp = Awaited<ReturnType<typeof setup>>;
+
+describe("PageInteractionsBackgroundLogic tags", { timeout: 30_000 }, () => {
   it("deletes a tag for the current user and reports the deletion", async () => {
-    const { logic, pageInteractionsStorage, events } = createLogic();
+    const { logic, events, tagId, tagNames } = await setup();
 
-    await logic.deleteTag({ tagId: TAG_ID });
+    await logic.deleteTag({ tagId });
 
-    expect(pageInteractionsStorage.deleteTagEntity).toHaveBeenCalledWith(
-      TAG_ID,
-      USER_ID,
-    );
+    expect(await tagNames()).toEqual([]);
     expect(events).toEqual([
       {
         type: "tagsStorageChanges",
         changes: {
           created: [],
           updated: [],
-          deleted: [{ id: TAG_ID, data: undefined, writePending: false }],
+          deleted: [{ id: tagId, data: undefined, writePending: false }],
         },
       },
     ]);
   });
 
   it("refuses to rename a tag without a signed-in user", async () => {
-    const { logic, pageInteractionsStorage } = createLogic({ userId: null });
+    const { logic, services, tagId, tagNames } = await setup();
+    vi.spyOn(services.auth, "getCurrentUser").mockResolvedValue(null);
 
-    await expect(
-      logic.renameTag({ tagId: TAG_ID, name: "new" }),
-    ).rejects.toThrow("User ID is required");
-    expect(pageInteractionsStorage.updateTagEntity).not.toHaveBeenCalled();
+    await expect(logic.renameTag({ tagId, name: "new" })).rejects.toThrow(
+      "User ID is required",
+    );
+    expect(await tagNames()).toEqual(["tag"]);
   });
 
   it("attaches an existing tag to saved content and records its use", async () => {
-    const { logic, pageInteractionsStorage, setTagIds, events } = createLogic();
+    const { logic, events, page, tagId, tagIdsOfPage } = await setup();
+    await logic.createNewTag({ tagName: "newer" });
+    events.length = 0;
 
     await logic.addTagRelationship({
-      contentEntityId: CONTENT_ID,
-      tagId: TAG_ID,
+      contentEntityId: page,
+      tagId,
       startSaveIfMissing: false,
     });
 
-    expect(pageInteractionsStorage.addTagToContentEntity).toHaveBeenCalledWith(
-      CONTENT_ID,
-      TAG_ID,
-      { user_id: USER_ID },
-    );
-    expect(setTagIds).toHaveBeenCalledWith([TAG_ID, "older-tag"]);
+    expect(await tagIdsOfPage()).toEqual([tagId]);
+    expect((await logic.getAllTagsSorted())[0].id).toBe(tagId);
     expect(events.map((event) => event.type)).toEqual(["entityUpdated"]);
   });
 
   it.each([
     {
       name: "a created tag",
-      write: (logic: PageInteractionsBackgroundLogic) =>
-        logic.createNewTag({ id: TAG_ID, tagName: "tag" }),
-      result: { tagId: TAG_ID },
+      write: ({ logic }: TagApp) => logic.createNewTag({ tagName: "new" }),
+      names: ["new", "tag"],
     },
     {
       name: "a changed tag",
-      write: (logic: PageInteractionsBackgroundLogic) =>
-        logic.updateTag({ tagId: TAG_ID, data: { name: "new" } }),
-      result: undefined,
+      write: ({ logic, tagId }: TagApp) =>
+        logic.updateTag({ tagId, data: { name: "new" } }),
+      names: ["new"],
+    },
+    {
+      name: "a created and attached tag",
+      write: ({ logic, page }: TagApp) =>
+        logic.addTagRelationship({
+          contentEntityId: page,
+          tagId: crypto.randomUUID(),
+          name: "new",
+          startSaveIfMissing: false,
+        }),
+      names: ["new", "tag"],
+      attached: 1,
     },
   ])(
     "keeps $name when the read after the write fails",
-    async ({ write, result }) => {
-      const { logic, pageInteractionsStorage, captureError, events } =
-        createLogic();
-      const error = new Error("offline");
-      pageInteractionsStorage.getTagEntities.mockRejectedValueOnce(error);
+    async ({ write, names, attached = 0 }) => {
+      const app = await setup();
+      const lost = app.loseReadAfterWrite();
 
-      expect(await write(logic)).toEqual(result);
+      await write(app);
 
-      expect(captureError).toHaveBeenCalledExactlyOnceWith(error, {
-        context: "page-interactions:read-written-tag",
-        errorClass: "yellow",
-      });
-      expect(events).toEqual([]);
+      await lost;
+      expect(await app.tagNames()).toEqual(names);
+      expect(await app.tagIdsOfPage()).toHaveLength(attached);
+      expect(app.captureError).toHaveBeenCalledExactlyOnceWith(
+        expect.any(Error),
+        {
+          context: "page-interactions:read-written-tag",
+          errorClass: "yellow",
+        },
+      );
+      expect(app.events.map((event) => event.type)).toEqual(
+        attached ? ["entityUpdated"] : [],
+      );
     },
   );
 
-  it("attaches a new tag when the read after its creation fails", async () => {
-    const { logic, pageInteractionsStorage } = createLogic();
-    pageInteractionsStorage.getTagEntities
-      .mockResolvedValueOnce([])
-      .mockRejectedValueOnce(new Error("offline"));
-
-    await logic.addTagRelationship({
-      contentEntityId: CONTENT_ID,
-      tagId: TAG_ID,
-      name: "tag",
-      startSaveIfMissing: false,
-    });
-
-    expect(pageInteractionsStorage.addTagToContentEntity).toHaveBeenCalled();
-  });
-
   it("reports a refused tag creation as failed", async () => {
-    const { logic, pageInteractionsStorage } = createLogic();
-    pageInteractionsStorage.createTagEntity.mockRejectedValueOnce(
-      new Error("refused"),
-    );
+    const { logic, events, tagNames } = await setup();
 
-    await expect(logic.createNewTag({ tagName: "tag" })).rejects.toThrow(
-      "refused",
+    await expect(logic.createNewTag({ tagName: " " })).rejects.toThrow(
+      "Tag name is required",
     );
+    expect(await tagNames()).toEqual(["tag"]);
+    expect(events).toEqual([]);
   });
 
   it("gives no tags to a signed-out reader, but reports a session that cannot be read", async () => {
-    const { logic, deps } = createLogic();
-    const readSession = vi.mocked(deps.services.auth.getCurrentSession);
+    const { logic, services, tagId } = await setup();
+    const readSession = vi.spyOn(services.auth, "getCurrentSession");
 
-    expect(await logic.getAllTagsSorted()).toHaveLength(1);
+    const tags = await logic.getAllTagsSorted();
+    expect(tags.map(({ id }) => id)).toEqual([tagId]);
     readSession.mockResolvedValueOnce(null);
     expect(await logic.getAllTagsSorted()).toEqual([]);
     readSession.mockRejectedValueOnce(new Error("refresh failed"));
@@ -129,40 +169,38 @@ describe("PageInteractionsBackgroundLogic tags", () => {
   });
 
   it("keeps the use of each tag that is attached at the same time", async () => {
-    const { logic, deps, setTagIds } = createLogic();
-    let stored: string[] = [];
-    vi.mocked(deps.recentlyUsedTagsStorage.getTagIds).mockImplementation(
-      async () => stored,
-    );
-    setTagIds.mockImplementation(async (ids: string[]) => {
-      stored = ids;
-    });
+    const { logic, page, tagId } = await setup();
+    const { tagId: secondId } = await logic.createNewTag({ tagName: "second" });
+    const used = [tagId, secondId];
+    await logic.createNewTag({ tagName: "newest" });
 
     await Promise.all(
-      ["first", "second"].map((tagId) =>
+      used.map((id) =>
         logic.addTagRelationship({
-          contentEntityId: CONTENT_ID,
-          tagId,
+          contentEntityId: page,
+          tagId: id,
           startSaveIfMissing: false,
         }),
       ),
     );
 
-    expect(stored.toSorted()).toEqual(["first", "second"]);
+    const tags = await logic.getAllTagsSorted();
+    const lastUsed = tags.slice(0, 2).map(({ id }) => id);
+    expect(lastUsed.toSorted()).toEqual(used.toSorted());
   });
 
   it("reads the tags of the content with a valid ID only", async () => {
-    const { logic, pageInteractionsStorage } = createLogic();
-
-    const result = await logic.getTagsForContentIds({
-      contentIds: [CONTENT_ID, "not-a-uuid", CONTENT_ID],
+    const { logic, page, tagId } = await setup();
+    await logic.addTagRelationship({
+      contentEntityId: page,
+      tagId,
+      startSaveIfMissing: false,
     });
 
     expect(
-      pageInteractionsStorage.getCanonicalTagsForContentIds,
-    ).toHaveBeenCalledWith(USER_ID, [CONTENT_ID]);
-    expect(result).toEqual({
-      [CONTENT_ID]: { tagIds: [TAG_ID], tagRatings: {} },
-    });
+      await logic.getTagsForContentIds({
+        contentIds: [page, "not-a-uuid", page],
+      }),
+    ).toEqual({ [page]: { tagIds: [tagId], tagRatings: { [tagId]: null } } });
   });
 });

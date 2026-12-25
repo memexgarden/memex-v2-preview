@@ -63,7 +63,11 @@ export async function setupAuthAccounts(
       reached.resolve();
       return release.promise;
     });
-    return { reached: reached.promise, release: release.resolve };
+    return {
+      reached: reached.promise,
+      release: release.resolve,
+      fail: release.reject,
+    };
   };
   const answer = async (name: Requests) => holds.get(name)?.();
   const withCreationTime = (account: Session): Session => ({
@@ -181,11 +185,12 @@ export async function setupAuthAccounts(
   const profileCache = new AuthCurrentUserCacheStorage({
     storage: storageArea,
   });
+  const authService = new AuthService(deps);
   const logic = new AuthBackgroundLogic({
     ...outside.deps,
     services: {
       ...outside.deps.services,
-      auth: new AuthService(deps),
+      auth: authService,
       cloudFunctions: Object.assign(Object.create(cloudFunctions), { call }),
     },
     storage: { ...outside.deps.storage, user: app.storage.user },
@@ -246,6 +251,7 @@ export async function setupAuthAccounts(
     ...accounts,
     holdProfileRow,
     outside,
+    authService,
     server,
     accountUpdates,
     logic,
