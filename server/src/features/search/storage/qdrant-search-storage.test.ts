@@ -131,24 +131,13 @@ describe("Qdrant points", () => {
     });
   });
 
-  test("reads existing point IDs and dense vectors", async () => {
-    const { storage, requests } = createTestQdrantHttp(({ body }) =>
-      (body as { with_vector: unknown }).with_vector
-        ? [
-            { id: uuid(1), vector: { dense: vector(3) } },
-            { id: uuid(3), vector: {} },
-          ]
-        : [{ id: uuid(1) }],
-    );
+  test("reads existing point IDs", async () => {
+    const { storage, requests } = createTestQdrantHttp(() => [{ id: uuid(1) }]);
     await expect(
       storage.getExistingPointIds([uuid(1), uuid(3)]),
     ).resolves.toEqual(new Set([uuid(1)]));
-    await expect(storage.getDenseVectors([uuid(1), uuid(3)])).resolves.toEqual(
-      new Map([[uuid(1), vector(3)]]),
-    );
     expect(requests.map(({ body }) => body)).toEqual([
       { ids: [uuid(1), uuid(3)], with_payload: false, with_vector: false },
-      { ids: [uuid(1), uuid(3)], with_payload: false, with_vector: ["dense"] },
     ]);
   });
 
@@ -210,7 +199,6 @@ describe("Qdrant points", () => {
     await storage.updateDenseVectors([]);
     await storage.deletePoints([]);
     await storage.getExistingPointIds([]);
-    await storage.getDenseVectors([]);
     await storage.queryBatch([]);
     expect(requests).toEqual([]);
   });
