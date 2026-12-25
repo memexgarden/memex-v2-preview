@@ -1,4 +1,6 @@
+import fs from "node:fs";
 import http from "node:http";
+import { setTimeout } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildAudioFile,
@@ -241,6 +243,46 @@ describe("transcription sessions", () => {
     expect(calls).toHaveLength(1);
     expect(upload.writableEnded).toBe(false);
     await worker.post("/close-session", { sessionId });
+  });
+
+  // Vitest fails the run on an uncaught error, which would end the worker.
+  it("keeps running when a session closes during a write of its source", async () => {
+    const { worker } = await start();
+    const sessionId = await startSession(worker, {
+      streamSource: true,
+      forceTranscode: true,
+    });
+    const written = Promise.withResolvers<() => void>();
+    for (const method of ["write", "writev"] as const) {
+      const writeToDisk = fs[method];
+      vi.spyOn(fs, method).mockImplementation(((...args: unknown[]) => {
+        const onWritten = args.pop() as (...result: unknown[]) => void;
+        Reflect.apply(writeToDisk, fs, [
+          ...args,
+          (...result: unknown[]) => written.resolve(() => onWritten(...result)),
+        ]);
+      }) as never);
+    }
+    const upload = http.request(`${worker.origin}/upload-session-source`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${SERVICE_TOKEN}`,
+        "x-session-id": sessionId,
+        "x-source-format-hint": "mp3",
+      },
+    });
+    upload.on("error", () => undefined);
+    stops.push(async () => void upload.destroy());
+    upload.write(buildAudioFile(2, "mp3"));
+
+    const endWrite = await written.promise;
+    const closed = await worker.post("/close-session", { sessionId });
+    expect(closed.status).toBe(200);
+    endWrite();
+    await setTimeout(100);
+
+    const gone = await worker.post("/next-chunk", { sessionId });
+    expect(gone.status).toBe(404);
   });
 
   it("transcribes an HLS session with its waveform", async () => {

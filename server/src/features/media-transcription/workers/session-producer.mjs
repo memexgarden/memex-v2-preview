@@ -147,7 +147,13 @@ function copySourceToSession(session, inputStream, producerInput = null) {
         inputStream,
         outputs: producerInput ? [producerInput, sourceCopy] : [sourceCopy],
       }),
-    (sourceCopy) => Effect.sync(() => sourceCopy.destroy()),
+    (sourceCopy) =>
+      Effect.sync(() => {
+        // Node reports an open write of a destroyed file as an error, and an
+        // error without a listener ends the process.
+        sourceCopy.on("error", () => undefined);
+        sourceCopy.destroy();
+      }),
   );
 }
 
