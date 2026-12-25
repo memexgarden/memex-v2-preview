@@ -69,7 +69,7 @@ export interface AIChatInputProps {
   availableModelsError: string | null;
   onConfirm: (options?: EditorConfirmEditOptions) => void;
   onCancel: () => void;
-  onStop?: () => Promise<void> | void;
+  onStop?: () => Promise<void>;
   isRunning?: boolean;
   queuedFollowUpMessages?: AIChatState["queuedFollowUpMessages"];
   onSteerQueuedFollowUpMessage?: (messageId: string) => void;

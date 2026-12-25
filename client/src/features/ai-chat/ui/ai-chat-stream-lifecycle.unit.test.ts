@@ -363,11 +363,14 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     pushDelta(stream, 1, STEVE_JOBS_PARTIAL_BULLET);
     await ctx.waitForPartialMarkdown();
 
-    composer.stop();
-    expect(composer.state.stopPending).toBe(true);
-    await vi.waitFor(() => expect(composer.state.stopPending).toBe(false));
+    const stopping = composer.stop();
+    expect(composer.state.stopState).toBe("running");
+    await stopping;
+    expect(composer.state.stopState).toBe("success");
 
-    expect(shown()).toEqual(["Could not stop the AI reply. Try again."]);
+    // The chat shows it above the composer. The error box would cover Stop.
+    expect(ctx.logic.state.hasStopFailed).toBe(true);
+    expect(shown()).toEqual([]);
     expect(ctx.capturedErrors).toEqual([
       {
         type: "captureError",
@@ -389,7 +392,7 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     expect(ctx.logic.state.messages.some((m) => m.error)).toBe(false);
 
     isServerDown = false;
-    composer.stop();
+    await composer.stop();
     await sendPromise;
     expect(ctx.cancelledExecutionIds).toEqual([
       stream.executionId,
@@ -399,7 +402,7 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     expect(
       ctx.logic.state.messages.some((m) => m.error === "Response stopped"),
     ).toBe(true);
-    expect(shown()).toHaveLength(1);
+    expect(ctx.logic.state.hasStopFailed).toBe(false);
   });
 
   it("shows a stopped reply when the server ends it before it answers the stop", async () => {

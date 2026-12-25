@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import type { JSONContent } from "@tiptap/react";
 import { Logic } from "@app/common/features/core/logic/logic";
+import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExternalReferenceSearchRequest } from "@/features/editor/types";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
@@ -14,7 +16,7 @@ type AIChatComposerActionProps = {
     request: ExternalReferenceSearchRequest | null,
   ) => void;
   onSearchToggle?: (isOpen: boolean) => void;
-  onStop?: () => Promise<void> | void;
+  onStop?: () => Promise<void>;
   queuedFollowUpMessages?: QueuedFollowUpMessage[];
   steeringQueuedFollowUpId?: string | null;
   editingQueuedFollowUpId?: string | null;
@@ -55,8 +57,9 @@ export type AIChatComposerState = {
   hasOpenedOpenRouterKeyManager: boolean;
   /** Mod is held: the send button shows the alternate action. */
   alternateModifierHeld: boolean;
-  /** Stop was pressed and the reply has not ended yet. */
-  stopPending: boolean;
+  /** Runs from the press on Stop until the server has answered. */
+  stopState: TaskState;
+  stopError: string | null;
   alternateModifierLabel: string;
   /** The alternate send shortcut T3 Code names: Mod+Enter. */
   alternateShortcutLabel: string;
@@ -77,8 +80,6 @@ export class AIChatComposerLogic extends Logic<
   AIChatComposerDependencies,
   AIChatComposerState
 > {
-  private stopPendingTimer: ReturnType<typeof setTimeout> | null = null;
-
   constructor(deps: AIChatComposerDependencies) {
     const isMac = isMacPlatform(globalThis.navigator?.platform ?? "");
     super({
@@ -88,7 +89,8 @@ export class AIChatComposerLogic extends Logic<
         modelSelectorButtonElement: null,
         hasOpenedOpenRouterKeyManager: false,
         alternateModifierHeld: false,
-        stopPending: false,
+        stopState: "pristine",
+        stopError: null,
         alternateModifierLabel: isMac ? "⌘" : "Ctrl",
         alternateShortcutLabel: isMac ? "⌘Enter" : "Ctrl+Enter",
       },
@@ -117,7 +119,6 @@ export class AIChatComposerLogic extends Logic<
     });
     this.updateComposer();
     this.observeAlternateModifier();
-    this.registerCleanup(() => this.clearStopPendingTimer());
     if (this.currentInputs.isOpenRouterKeyManagerOpen) {
       this.noteOpenRouterKeyManagerOpened();
     }
@@ -144,7 +145,7 @@ export class AIChatComposerLogic extends Logic<
       previous.composer.isRunning === true &&
       this.currentInputs.composer.isRunning !== true
     ) {
-      this.setStopPending(false);
+      this.setState({ stopState: "pristine", stopError: null });
     }
   }
 
@@ -176,36 +177,19 @@ export class AIChatComposerLogic extends Logic<
     });
   }
 
-  private clearStopPendingTimer(): void {
-    if (this.stopPendingTimer != null) {
-      clearTimeout(this.stopPendingTimer);
-      this.stopPendingTimer = null;
-    }
-  }
-
-  private setStopPending(pending: boolean): void {
-    this.clearStopPendingTimer();
-    if (pending) {
-      // An unsettled stop enables the button again after a while.
-      this.stopPendingTimer = setTimeout(
-        () => this.setStopPending(false),
-        STOP_PENDING_MAX_MS,
-      );
-    }
-    if (pending !== this.state.stopPending) {
-      this.setState({ stopPending: pending });
-    }
-  }
-
   /** Stop: disabled until the server has answered, as in T3 Code. */
-  stop(): void {
-    if (this.state.stopPending) return;
-    this.setStopPending(true);
-    const { signal } = this;
-    void Promise.resolve(this.currentInputs.composer.onStop?.()).then(() => {
-      // A reply that is still there after its stop can be stopped again.
-      if (!signal.aborted) this.setStopPending(false);
-    });
+  stop(): Promise<void> {
+    return this.executeTask("stop", () => this.stopEffect());
+  }
+
+  private stopEffect(): Effect.Effect<void> {
+    const { onStop } = this.currentInputs.composer;
+    if (!onStop) return Effect.void;
+    // An unsettled stop enables the button again after a while.
+    return Effect.promise(onStop).pipe(
+      Effect.timeoutOption(STOP_PENDING_MAX_MS),
+      Effect.asVoid,
+    );
   }
 
   /**
