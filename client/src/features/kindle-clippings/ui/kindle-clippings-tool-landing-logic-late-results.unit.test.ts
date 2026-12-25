@@ -3,7 +3,6 @@ import type { EnrichKindleClippingsBooksInput } from "@app/common/features/kindl
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-script/types";
-import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import {
   holdCloudCalls,
   setupSharedReadApp,
@@ -72,9 +71,7 @@ async function setup() {
       initialInputs: {
         ...createWebsiteKindleClippingsToolLandingLogicDependencies({
           kindleImport: app.bgModules.kindleImport,
-          imageSupport: app.bgModules.imageSupport,
           persistence: kindleClippingsTool,
-          uiCapabilities: createAppUICapabilities(),
           browserFile: app.uiServices.browserFile,
         }),
         redirectTo: (url) => openedUrls.push(url),

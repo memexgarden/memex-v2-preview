@@ -5,7 +5,6 @@ import type {
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
 import type { ErrorHandlingBackgroundEvent } from "@/features/error-handling/logic/types";
-import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import type { StoredKindleClippingsImportState } from "../storage/types";
 import { KindleClippingsToolLandingLogic } from "./kindle-clippings-tool-landing-logic";
 import type { KindleClippingsToolLandingLogicDependencies } from "./kindle-clippings-tool-landing-types";
@@ -33,7 +32,6 @@ export const ATOMIC_KEY = "atomic habits::james clear";
 export const NOW = new Date(2026, 0, 20, 9, 30, 0);
 export const NOW_MS = NOW.getTime();
 export const END_OF_NOW_DAY = new Date(2026, 0, 20, 23, 59, 59, 999).getTime();
-export const UI_CAPABILITIES = {} as ExtUICapabilities;
 
 export function settled(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -122,7 +120,6 @@ export function createLandingLogic(
     enrichedMetadata(parsed),
   );
   const inputs: KindleClippingsToolLandingLogicDependencies = {
-    uiCapabilities: UI_CAPABILITIES,
     persistence: options.persistence ?? null,
     now: () => NOW,
     enrichBooks,

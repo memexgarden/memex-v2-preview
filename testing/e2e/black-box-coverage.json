@@ -620,7 +620,7 @@
         "import-kindle-clippings-drop": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Not written: needs a real Kindle clippings export."
+          "note": "Not written: the e2e runner cannot drop OS files. The upload by file picker is in kindle-import/import-clippings-file.e2e.ts."
         },
         "save-anywhere-prompt": {
           "status": "unstable",
@@ -1087,12 +1087,12 @@
         "import-clippings-file": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/imports-and-social.md",
-          "note": "not written: waiting for a real My Clippings.txt from Oliver (no synthetic file)"
+          "note": "kindle-import/import-clippings-file.e2e.ts covers the upload, the books and their highlights. The Import step is not covered: a book that another account on the server already imported fails to save (User library ID conflicts with another entry)"
         },
         "filter-and-export-clippings": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/imports-and-social.md",
-          "note": "not written: needs the real clippings file"
+          "note": "not written; files/walden-tom-sawyer-my-clippings.txt is a real clippings file"
         },
         "resume-unsaved-import": {
           "status": "unstable",

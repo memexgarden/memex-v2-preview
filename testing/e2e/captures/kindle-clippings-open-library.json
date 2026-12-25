@@ -1,0 +1,88 @@
+{
+  "provenance": {
+    "source": "enrich-kindle-clippings-books of a Memex test backend, which asked https://openlibrary.org/search.json",
+    "provider": "Open Library",
+    "capturedAt": "2026-12-25T07:47:09.000Z",
+    "redactions": [
+      "response.body.books.isbn_10 after the second",
+      "response.body.books.isbn_13 after the second",
+      "response.body.books.cover_url, so that no test loads a cover from Open Library"
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "body": {
+      "books": [
+        {
+          "clientBookKey": "walden::thoreau henry david",
+          "title": "Walden",
+          "authors": ["Thoreau, Henry David"]
+        },
+        {
+          "clientBookKey": "the adventures of tom sawyer::mark twain",
+          "title": "The Adventures of Tom Sawyer",
+          "authors": ["Mark Twain"]
+        }
+      ],
+      "enrich": true
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "books": [
+        {
+          "clientBookKey": "walden::thoreau henry david",
+          "title": "Walden",
+          "authors": ["Henry David Thoreau"],
+          "subtitle": "or, Life in the woods",
+          "publisher": "Houghton Mifflin",
+          "published_date": "1854-01-01",
+          "page_count": 271,
+          "language": "eng",
+          "categories": [
+            "Biography",
+            "Homes and haunts",
+            "American Authors",
+            "Social life and customs",
+            "Solitude"
+          ],
+          "isbn_10": ["1517347238", "1454929146"],
+          "isbn_13": ["9781535364072", "9798506876090"],
+          "open_library": {
+            "work_key": "/works/OL55649W",
+            "edition_key": "OL57473150M",
+            "cover_id": 14836231,
+            "match_confidence": "high",
+            "match_reason": "title_author_edition"
+          }
+        },
+        {
+          "clientBookKey": "the adventures of tom sawyer::mark twain",
+          "title": "The Adventures of Tom Sawyer",
+          "authors": ["Mark Twain"],
+          "publisher": "Standard Ebooks",
+          "published_date": "1817-01-01",
+          "page_count": 253,
+          "language": "eng",
+          "categories": [
+            "The Adventures of Tom Sawyer",
+            "Mark Twain",
+            "1835-1910",
+            "19th Century",
+            "Historical"
+          ],
+          "isbn_10": ["0756990637", "0448060027"],
+          "isbn_13": ["9780756990633", "9780448060026"],
+          "open_library": {
+            "work_key": "/works/OL53919W",
+            "edition_key": "OL37044611M",
+            "cover_id": 12621885,
+            "match_confidence": "high",
+            "match_reason": "title_author_edition"
+          }
+        }
+      ]
+    }
+  }
+}

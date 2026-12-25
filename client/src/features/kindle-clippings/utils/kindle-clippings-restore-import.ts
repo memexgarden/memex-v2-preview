@@ -68,7 +68,6 @@ export function restoreImportEffect(
       try: () =>
         getRestoredKindleClippingsToolLandingState({
           storedImportState,
-          inputs: ctx.inputs,
         }),
       catch: (error) => error,
     });
