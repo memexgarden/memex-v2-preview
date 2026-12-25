@@ -4,7 +4,6 @@ import {
   READ_PAGE_SIZE,
   readAllRowsEffect,
 } from "../../core/storage/backend-read-query";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   ContentProcessingRequestRow,
   MediaTranscriptionRequestStorageRow,
@@ -14,21 +13,20 @@ export function listBulkImportChildStatuses(
   db: BackendDatabaseClient,
   parentRequestId: string,
   source: string,
-): Promise<
-  Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>
+): Effect.Effect<
+  Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>,
+  unknown
 > {
-  return runBoundaryEffect(
-    readAllRowsEffect(({ afterId, signal }) =>
-      db
-        .from("content_processing_requests")
-        .select("id,fetch_status,overall_status")
-        .eq("parent_request_id", parentRequestId)
-        .eq("source", source)
-        .gt("id", afterId)
-        .order("id")
-        .limit(READ_PAGE_SIZE)
-        .abortSignal(signal),
-    ),
+  return readAllRowsEffect(({ afterId, signal }) =>
+    db
+      .from("content_processing_requests")
+      .select("id,fetch_status,overall_status")
+      .eq("parent_request_id", parentRequestId)
+      .eq("source", source)
+      .gt("id", afterId)
+      .order("id")
+      .limit(READ_PAGE_SIZE)
+      .abortSignal(signal),
   );
 }
 

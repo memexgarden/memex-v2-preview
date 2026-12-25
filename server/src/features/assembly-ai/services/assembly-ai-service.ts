@@ -1,15 +1,11 @@
 import type { Transcript, TranscriptParams, UploadedFile } from "assemblyai";
 import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   AssemblyAIServiceInterface,
+  AssemblyAITranscription,
   AssemblyAITranscriptionLimit,
 } from "../types";
-
-type AssemblyAITranscription = Awaited<
-  ReturnType<AssemblyAIServiceInterface["transcribeAudioFile"]>
->;
 
 const ASSEMBLY_AI_URL = "https://api.assemblyai.com/v2";
 const POLLING_INTERVAL_MS = 3_000;
@@ -17,13 +13,14 @@ const POLLING_INTERVAL_MS = 3_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 
 function getErrorMessage(response: Response, body: string): string {
+  const fallback =
+    body || `HTTP Error: ${response.status} ${response.statusText}`;
   try {
     const { error } = JSON.parse(body) as { error?: string };
-    if (error) return error;
+    return error || fallback;
   } catch {
-    // The body is not JSON.
+    return fallback;
   }
-  return body || `HTTP Error: ${response.status} ${response.statusText}`;
 }
 
 export class AssemblyAIService implements AssemblyAIServiceInterface {
@@ -31,24 +28,18 @@ export class AssemblyAIService implements AssemblyAIServiceInterface {
     private readonly deps: { apiKey: string; requestTimeoutMs?: number },
   ) {}
 
-  /**
-   * Transcribe audio from a URL using AssemblyAI's batch transcription API
-   */
   transcribeAudioFile(
     audioUrl: string,
     options: AssemblyAITranscriptionLimit,
-  ): Promise<AssemblyAITranscription> {
-    return runBoundaryEffect(this.transcribe(audioUrl, options));
+  ): Effect.Effect<AssemblyAITranscription, unknown> {
+    return this.transcribe(audioUrl, options);
   }
 
-  /**
-   * Transcribe audio from a Buffer using AssemblyAI's batch transcription API
-   */
   transcribeAudioBuffer(
     audioBuffer: Buffer,
     options: AssemblyAITranscriptionLimit,
-  ): Promise<AssemblyAITranscription> {
-    return runBoundaryEffect(this.transcribe(audioBuffer, options));
+  ): Effect.Effect<AssemblyAITranscription, unknown> {
+    return this.transcribe(audioBuffer, options);
   }
 
   private transcribe(
@@ -81,7 +72,6 @@ export class AssemblyAIService implements AssemblyAIServiceInterface {
         ),
       );
 
-      // Convert AssemblyAI format to our internal format
       const segments =
         transcript.words?.map((word) => ({
           offset: this.formatTime(word.start / 1000), // start/end are in ms
@@ -98,7 +88,8 @@ export class AssemblyAIService implements AssemblyAIServiceInterface {
 
   /**
    * The total wait has no limit: the user paid before the start, and a long
-   * recording can take long. Only an unanswered request ends it.
+   * recording can take long. Only an unanswered request or a
+   * stop of the caller ends it.
    */
   private runTranscription(
     params: TranscriptParams,
@@ -135,7 +126,7 @@ export class AssemblyAIService implements AssemblyAIServiceInterface {
     );
   }
 
-  /** One request. Its limit covers the headers and the body of the answer. */
+  /** The limit covers the headers and the body of the answer. */
   private request<A>(
     path: string,
     init: RequestInit = {},
@@ -156,9 +147,6 @@ export class AssemblyAIService implements AssemblyAIServiceInterface {
     });
   }
 
-  /**
-   * Format time in seconds to HH:MM:SS format
-   */
   private formatTime(seconds: number): string {
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
@@ -171,12 +159,9 @@ export class AssemblyAIService implements AssemblyAIServiceInterface {
     }
   }
 
-  /**
-   * Get transcription status by ID
-   */
-  getTranscriptStatus(transcriptId: string): Promise<Transcript> {
-    return runBoundaryEffect(
-      this.request<Transcript>(`transcript/${transcriptId}`),
-    );
+  getTranscriptStatus(
+    transcriptId: string,
+  ): Effect.Effect<Transcript, unknown> {
+    return this.request<Transcript>(`transcript/${transcriptId}`);
   }
 }

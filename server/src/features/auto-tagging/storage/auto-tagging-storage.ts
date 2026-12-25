@@ -261,7 +261,6 @@ export class AutoTaggingStorage {
     return listFailedAutoTaggingRows(this.deps.db, params);
   }
 
-  /** Reads the user's auto-tagging outcomes in ID batches. */
   listAutoTaggingOutcomeRows(params: {
     userId: string;
     contentEntityIds: string[];

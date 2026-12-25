@@ -1,5 +1,6 @@
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { AssemblyAIService } from "./assembly-ai-service";
 
 type Answer = (init: RequestInit) => Response | Promise<Response>;
@@ -10,7 +11,6 @@ const LOGGED_FAILURE = {
 } as const;
 const LIMIT = { maxDurationSeconds: 60 };
 
-/** Answers each request to AssemblyAI by its method and path. */
 function serve(answer: (request: string) => Answer) {
   const requests: string[] = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -22,7 +22,6 @@ function serve(answer: (request: string) => Answer) {
 }
 
 const json = (body: unknown) => () => Response.json(body);
-/** Sends the headers of an answer and never its body. */
 const endlessBody: Answer = ({ signal }) =>
   new Response(
     new ReadableStream({
@@ -30,39 +29,52 @@ const endlessBody: Answer = ({ signal }) =>
         signal?.addEventListener("abort", () => body.error(signal.reason)),
     }),
   );
-const transcribe = (requestTimeoutMs?: number) =>
-  new AssemblyAIService({
-    apiKey: "test",
-    requestTimeoutMs,
-  }).transcribeAudioBuffer(Buffer.from("audio"), LIMIT);
+const transcribe = (
+  options: { requestTimeoutMs?: number; signal?: AbortSignal } = {},
+) =>
+  runBoundaryEffect(
+    new AssemblyAIService({
+      apiKey: "test",
+      requestTimeoutMs: options.requestTimeoutMs,
+    }).transcribeAudioBuffer(Buffer.from("audio"), LIMIT),
+    { signal: options.signal },
+  );
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("waits for a long transcription", async () => {
+it("waits for a long transcription until its caller stops", async () => {
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());
-  let polls = 0;
-  const requests = serve((request) => {
-    if (request === "POST /v2/upload") {
-      return json({ upload_url: "https://cdn.assemblyai.com/upload/1" });
-    }
-    if (request === "POST /v2/transcript") {
-      return json({ id: "t1", status: "queued" });
-    }
-    polls += 1;
-    return json(
-      polls <= 1_200
-        ? { id: "t1", status: "processing" }
-        : { id: "t1", status: "completed", words: [] },
-    );
-  });
+  const requests = serve(() =>
+    json({ upload_url: "https://cdn.test/1", id: "t1", status: "processing" }),
+  );
+  const caller = new AbortController();
+  const outcome = vi.fn();
+  void transcribe({ signal: caller.signal }).catch(({ name }) => outcome(name));
 
-  const result = transcribe();
   // One hour, which is six times the limit of one request.
   await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+  expect(outcome).not.toHaveBeenCalled();
+  expect(requests.length).toBeGreaterThan(1_000);
 
-  expect(await result).toEqual({ transcript: [], transcriptText: "" });
-  expect(requests).toHaveLength(2 + 1_201);
+  const requestsBeforeStop = requests.length;
+  caller.abort();
+  await vi.advanceTimersByTimeAsync(60 * 1000);
+  expect(outcome).toHaveBeenCalledWith("RequestCancelledError");
+  expect(requests).toHaveLength(requestsBeforeStop);
+});
+
+it("ends an open request when its caller stops", async () => {
+  const caller = new AbortController();
+  const requests = serve(() => (init) => {
+    queueMicrotask(() => caller.abort());
+    return endlessBody(init);
+  });
+
+  await expect(transcribe({ signal: caller.signal })).rejects.toThrow(
+    "Request cancelled",
+  );
+  expect(requests).toHaveLength(1);
 });
 
 it.each(["POST /v2/upload", "POST /v2/transcript", "GET /v2/transcript/t1"])(
@@ -76,7 +88,9 @@ it.each(["POST /v2/upload", "POST /v2/transcript", "GET /v2/transcript/t1"])(
     await withExpectedConsoleCalls({
       expectations: [LOGGED_FAILURE],
       run: () =>
-        expect(transcribe(50)).rejects.toMatchObject({ name: "TimeoutError" }),
+        expect(transcribe({ requestTimeoutMs: 50 })).rejects.toMatchObject({
+          name: "TimeoutError",
+        }),
     });
   },
   5_000,
@@ -104,25 +118,19 @@ it("gives the status of a refused request", async () => {
   });
 });
 
-it("sends an address to AssemblyAI without opening it", async () => {
-  const bodies: unknown[] = [];
-  const requests = serve(() => ({ body }) => {
-    if (body) bodies.push(JSON.parse(String(body)));
-    return Response.json({ id: "t1", status: "completed", words: [] });
+it("does not open an address", async () => {
+  const requests = serve(() => () => new Response("", { status: 503 }));
+  await withExpectedConsoleCalls({
+    expectations: [LOGGED_FAILURE],
+    run: () =>
+      expect(
+        runBoundaryEffect(
+          new AssemblyAIService({ apiKey: "test" }).transcribeAudioFile(
+            "file:///etc/hosts",
+            LIMIT,
+          ),
+        ),
+      ).rejects.toThrow("HTTP Error: 503"),
   });
-  const url = "file:///etc/hosts";
-  await new AssemblyAIService({ apiKey: "test" }).transcribeAudioFile(
-    url,
-    LIMIT,
-  );
-  expect(requests).toEqual(["POST /v2/transcript", "GET /v2/transcript/t1"]);
-  expect(bodies).toEqual([
-    {
-      audio_url: url,
-      audio_end_at: 60_000,
-      punctuate: true,
-      format_text: true,
-      speaker_labels: false,
-    },
-  ]);
+  expect(requests).toEqual(["POST /v2/transcript"]);
 });

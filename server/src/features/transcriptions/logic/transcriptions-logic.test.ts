@@ -48,11 +48,11 @@ async function setUp(transcribeAudioFile: () => Promise<never>) {
   });
   const identifier = `transcription-${randomUUID()}`;
   return {
-    transcribe: () =>
+    transcribe: (audioUrl = recorded.transcriptionVideoUrl) =>
       runBoundaryEffect(
         transcriptionsWorkflow.transcribeMedia(
           {
-            audioUrl: recorded.transcriptionVideoUrl,
+            audioUrl,
             metadata: { duration: DURATION } as never,
             identifiers: [identifier],
           },
@@ -110,3 +110,20 @@ it("reports a provider that fails", async () => {
   // The stated duration is paid before the provider is asked.
   expect(await stored()).toEqual({ transcriptions: [], spent: price });
 });
+
+it.each(["file:///tmp/recording.mp3", "recording.mp3"])(
+  "refuses the address %s before the payment",
+  async (audioUrl) => {
+    let calls = 0;
+    const { transcribe, stored } = await setUp(async () => {
+      calls += 1;
+      throw new Error("The provider was asked");
+    });
+
+    await expect(transcribe(audioUrl)).rejects.toThrow(
+      "Invalid audioUrl format",
+    );
+    expect(calls).toBe(0);
+    expect(await stored()).toEqual({ transcriptions: [], spent: 0 });
+  },
+);

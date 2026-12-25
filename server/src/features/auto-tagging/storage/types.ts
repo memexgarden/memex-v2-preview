@@ -203,7 +203,6 @@ export interface AutoTaggingStorageInterface {
   listFailedAutoTaggingRows(params: {
     userId: string;
   }): Promise<AutoTaggingFailedStageRow[]>;
-  /** Reads the user's auto-tagging outcomes in ID batches. */
   listAutoTaggingOutcomeRows(params: {
     userId: string;
     contentEntityIds: string[];

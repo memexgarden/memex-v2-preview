@@ -137,8 +137,9 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
   listBulkImportChildStatuses(
     parentRequestId: string,
     source: string,
-  ): Promise<
-    Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>
+  ): Effect.Effect<
+    Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>,
+    unknown
   >;
   failQueuedBulkImportItems(params: {
     parentRequestId: string;

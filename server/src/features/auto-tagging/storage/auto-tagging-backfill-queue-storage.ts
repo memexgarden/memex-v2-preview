@@ -307,7 +307,6 @@ export async function listFailedAutoTaggingRows(
   return rows;
 }
 
-/** Reads the user's auto-tagging outcomes in ID batches. */
 export function listAutoTaggingOutcomeRows(
   db: BackendDatabaseClient,
   params: {
