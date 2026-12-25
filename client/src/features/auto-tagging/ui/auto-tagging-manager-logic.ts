@@ -484,7 +484,7 @@ export class AutoTaggingManagerLogic extends Logic<
     await this.executeTask("fullLibraryApply", () =>
       Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
-          const ruleId = yield* this.saveCurrentRuleEffect();
+          const ruleId = yield* Effect.promise(() => this.saveCurrentRule());
           if (!ruleId) {
             if (signal.aborted) return;
             // The save showed its own error at the top of the overlay.
@@ -584,22 +584,18 @@ export class AutoTaggingManagerLogic extends Logic<
     if (!ruleId) return;
     const { editorId: editor, signal } = this;
     const isSameAccount = trackAccount(() => this.deps.globalLogic.state);
-    await Effect.runPromise(
-      Effect.gen({ self: this }, function* () {
-        const confirmed = yield* Effect.promise(() =>
-          this.plugins.confirmation.request(DELETE_RULE_QUESTION),
-        );
-        if (!confirmed || signal.aborted || !isSameAccount()) return;
-        const deletion = deleteRule(this.deps, {
-          ruleId,
-          onError: (errorMessage) => {
-            if (!signal.aborted) this.setState({ errorMessage });
-          },
-          onDeleted: () => {
-            if (!signal.aborted && editor === this.editorId) this.showList();
-          },
-        });
-        yield* Effect.promise(() => this.executeTask("save", () => deletion));
+    const confirmed =
+      await this.plugins.confirmation.request(DELETE_RULE_QUESTION);
+    if (!confirmed || signal.aborted || !isSameAccount()) return;
+    await this.executeTask("save", () =>
+      deleteRule(this.deps, {
+        ruleId,
+        onError: (errorMessage) => {
+          if (!signal.aborted) this.setState({ errorMessage });
+        },
+        onDeleted: () => {
+          if (!signal.aborted && editor === this.editorId) this.showList();
+        },
       }),
     );
   };
@@ -621,16 +617,11 @@ export class AutoTaggingManagerLogic extends Logic<
     return ruleId;
   }
 
-  saveCurrentRule = (): Promise<string | null> =>
-    Effect.runPromise(this.saveCurrentRuleEffect());
-
-  private saveCurrentRuleEffect(): Effect.Effect<string | null> {
-    return Effect.gen({ self: this }, function* () {
-      let savedRuleId: string | null = null;
-      const editor = this.editorId;
-      const saved = this.state;
-      const signal = this.signal;
-      const save = saveRuleDraft(this.deps, {
+  saveCurrentRule = async (): Promise<string | null> => {
+    let savedRuleId: string | null = null;
+    const { editorId: editor, state: saved, signal } = this;
+    await this.executeTask("save", () =>
+      saveRuleDraft(this.deps, {
         state: saved,
         onError: (errorMessage) => {
           if (!signal.aborted) this.setState({ errorMessage });
@@ -649,9 +640,8 @@ export class AutoTaggingManagerLogic extends Logic<
             editSnapshot: getEditSnapshot(saved),
           });
         },
-      });
-      yield* Effect.promise(() => this.executeTask("save", () => save));
-      return savedRuleId;
-    });
-  }
+      }),
+    );
+    return savedRuleId;
+  };
 }
