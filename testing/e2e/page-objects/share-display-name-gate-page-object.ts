@@ -35,7 +35,6 @@ export class ShareDisplayNameGatePageObject {
   /** Opens the part of the form that has the X account. */
   async openSocialLinks(): Promise<void> {
     await this.dialog.getByRole("button", { name: /Social Link Tree/ }).click();
-    await this.verifyXHandleButton.waitFor({ state: "visible" });
   }
 
   get verifyXHandleButton(): Locator {
@@ -43,6 +42,19 @@ export class ShareDisplayNameGatePageObject {
       name: "Verify X.com handle",
       exact: true,
     });
+  }
+
+  get fetchFromXButton(): Locator {
+    return this.dialog.getByRole("button", { name: "Fetch from", exact: true });
+  }
+
+  /** The verified X handle. The button "Verify X.com handle" is not there then. */
+  get xHandleField(): Locator {
+    return this.dialog.getByRole("textbox", { name: "X.com", exact: true });
+  }
+
+  get unlinkXButton(): Locator {
+    return this.dialog.getByRole("button", { name: "Unlink", exact: true });
   }
 
   message(text: string): Locator {

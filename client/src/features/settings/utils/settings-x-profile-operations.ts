@@ -8,9 +8,15 @@ import { getMemexUserAvatarUrl } from "@app/common/features/core/utils/settings/
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
+  accessTokenUserId,
   buildXLinkAuthRelayUrl,
+  X_LINK_ACCOUNT_QUERY_PARAM,
   X_LINK_START_QUERY_PARAM,
 } from "@/features/auth/types";
+import {
+  AccountChangedError,
+  requireSessionUserId,
+} from "@/features/core/utils/require-current-account";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
 import {
   getProfileFromXErrorMessage,
@@ -31,7 +37,7 @@ interface XLinkPopup {
   requestId: string;
 }
 
-function openXLinkPopup(): XLinkPopup {
+function openXLinkPopup(userId: string | undefined): XLinkPopup {
   const requestId = generateUUID();
   const popupUrl = buildXLinkAuthRelayUrl(getMemexUrl("/dashboard"), requestId);
   if (typeof window === "undefined") {
@@ -41,6 +47,7 @@ function openXLinkPopup(): XLinkPopup {
   // auth client started can return a session to it.
   const startUrl = new URL(getMemexUrl("/dashboard"));
   startUrl.searchParams.set(X_LINK_START_QUERY_PARAM, requestId);
+  if (userId) startUrl.searchParams.set(X_LINK_ACCOUNT_QUERY_PARAM, userId);
   const popup = window.open(
     startUrl.href,
     "memex-auth",
@@ -117,14 +124,32 @@ function waitForXLinkPopup({
   });
 }
 
+/** The window can have another account than the page that opened it. */
+function signInWithLinkedSession(
+  auth: SettingsOperationContext["deps"]["bgModules"]["auth"],
+  { session, userId }: { session: AuthSessionPayload; userId?: string },
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const linkedUserId = yield* Effect.try({
+      try: () => accessTokenUserId(session.accessToken),
+      catch: (error) => error,
+    });
+    if (linkedUserId !== userId)
+      return yield* Effect.fail(new AccountChangedError());
+    yield* requireSessionUserId(auth, userId);
+    yield* request(() => auth.loginWithToken(session));
+  });
+}
+
 function requestLinkedXSessionEffect(
   ctx: Pick<SettingsOperationContext, "deps" | "getInputs">,
+  userId: string | undefined,
 ): Effect.Effect<AuthSessionPayload, unknown> {
   const { auth } = ctx.deps.bgModules;
   return Effect.gen(function* () {
     const { link, relayTokensLoad } = yield* Effect.try({
       try: () => {
-        const openedLink = openXLinkPopup();
+        const openedLink = openXLinkPopup(userId);
         const load = ctx
           .getInputs()
           .uiCapabilities.auth.loadRelayProviderTokens();
@@ -136,7 +161,7 @@ function requestLinkedXSessionEffect(
     });
     const linkedSession = yield* waitForXLinkPopup(link);
     if (linkedSession) {
-      yield* request(() => auth.loginWithToken(linkedSession));
+      yield* signInWithLinkedSession(auth, { session: linkedSession, userId });
       return linkedSession;
     }
     const [session, relayTokens] = yield* Effect.all(
@@ -159,9 +184,10 @@ function requestLinkedXSessionEffect(
 
 function linkedXProviderTokenEffect(
   ctx: Pick<SettingsOperationContext, "deps" | "getInputs">,
+  userId: string | undefined,
 ): Effect.Effect<string | null, unknown> {
   return Effect.gen(function* () {
-    const { providerToken } = yield* requestLinkedXSessionEffect(ctx);
+    const { providerToken } = yield* requestLinkedXSessionEffect(ctx, userId);
     if (providerToken) return providerToken;
     const refreshed = yield* request(() =>
       ctx.deps.bgModules.auth.refreshIdToken(),
@@ -210,7 +236,9 @@ function syncXProfileEffect(
         : sync(null).pipe(
             Effect.catch((error) =>
               isMissingLinkedXProfileMetadataError(error)
-                ? linkedXProviderTokenEffect(ctx).pipe(Effect.flatMap(sync))
+                ? linkedXProviderTokenEffect(ctx, userId).pipe(
+                    Effect.flatMap(sync),
+                  )
                 : Effect.fail(error),
             ),
           ),
