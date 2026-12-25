@@ -121,15 +121,18 @@ async function createProject() {
   });
   const { applyRailwayRelease } = await import(adapter);
   const { clock, minutes } = createClock();
+  const logs: string[] = [];
   return {
     writes,
     faults,
     minutes,
+    logs,
     update: () =>
       Effect.runPromise(
-        applyRailwayRelease({ release: { version: "9.9.9" }, log() {} }).pipe(
-          Effect.provideService(Clock.Clock, clock),
-        ),
+        applyRailwayRelease({
+          release: { version: "9.9.9" },
+          log: (line: string) => logs.push(line),
+        }).pipe(Effect.provideService(Clock.Clock, clock)),
       ),
   };
 }
@@ -162,6 +165,21 @@ it("finishes an update after a failed read of the variables", async () => {
   await update();
 
   expect(writes).toEqual(ALL_WRITES);
+});
+
+it("keeps the values of a broken answer out of the log and the error", async () => {
+  const { faults, logs, update } = await createProject();
+  const secret = randomUUID();
+  faults.operation = "MemexRailwayVariables";
+  faults.answers = Array(1_000).fill(answer(200, `${secret} is no JSON`));
+
+  const failure = await update().then(String, String);
+
+  expect(failure).toContain("cannot be read");
+  expect(logs).toContain(
+    "Railway did not answer (no usable answer), asking again",
+  );
+  expect([failure, ...logs].join()).not.toContain(secret.slice(0, 8));
 });
 
 it("starts no deployment while it cannot read the status", async () => {

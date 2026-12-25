@@ -130,11 +130,17 @@ function createRailwayClient() {
       if (!response.ok) {
         const isRefusal =
           response.status < 500 && ![408, 429].includes(response.status);
-        throw new (isRefusal ? RailwayRefusal : Error)(
-          `Railway API returned ${response.status} ${response.statusText}`,
+        throw Object.assign(
+          new (isRefusal ? RailwayRefusal : Error)(
+            `Railway API returned ${response.status} ${response.statusText}`,
+          ),
+          { status: response.status },
         );
       }
-      const result = await response.json();
+      const result = await response.json().catch(() => {
+        // The parser quotes the answer, which can hold secret variables.
+        throw new Error("Railway API sent an answer that cannot be read");
+      });
       if (result.errors?.length) {
         throw new RailwayRefusal(
           `Railway API rejected the operation: ${result.errors
@@ -169,7 +175,7 @@ const repeatRead = Effect.fnUntraced(function* (read, params) {
           if (error instanceof RailwayRefusal || now >= deadline) return false;
           if (isFirst) {
             params.log(
-              `Railway did not answer, asking again: ${error.message}`,
+              `Railway did not answer (${error.status ? `HTTP ${error.status}` : "no usable answer"}), asking again`,
             );
           }
           isFirst = false;
