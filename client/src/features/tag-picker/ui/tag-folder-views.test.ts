@@ -4,6 +4,7 @@ import {
   setupTagFoldersApp,
 } from "../logic/test-tag-folders-app";
 import { TagPickerLogic } from "./tag-picker-logic";
+import { dragEvent } from "./test-tag-picker-logic";
 
 async function setup() {
   const app = await setupTagFoldersApp();
@@ -193,4 +194,34 @@ it("shows why a folder does not move into its child, and keeps the tree", async 
   ]);
   expect(app.tags.state.tagFolders).toBe(before);
   expect(await app.placesOf(from)).toEqual([root]);
+});
+
+it("adds a tag at the end of the open folder above the row that it is dropped on", async () => {
+  const app = await setup();
+  const { root, from, to, child, tag } = app.ids;
+  await app.tags.moveTagOrFolder({
+    itemId: tag,
+    itemType: "tag",
+    oldparent_id: from,
+    newparent_id: root,
+    newPosition: 500,
+  });
+  const nodes = app.picker.getVisibleNodes();
+  expect(nodes.map(({ id }) => id)).toEqual([tag, from, child, to]);
+
+  app.picker.handleDragStart(nodes[0]);
+  app.picker.handleDragOver(nodes[3].rowId, dragEvent({ y: 2, x: 27 }));
+  await app.picker.handleDrop(nodes[3].rowId);
+
+  expect(app.picker.getVisibleNodes().map(({ id }) => id)).toEqual([
+    from,
+    child,
+    tag,
+    to,
+  ]);
+  const members = (await app.folder(from))?.members ?? [];
+  expect(
+    members.toSorted((a, b) => a.position - b.position).map(({ id }) => id),
+  ).toEqual([child, tag]);
+  expect(await app.placesOf(tag)).toEqual([from]);
 });

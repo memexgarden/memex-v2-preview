@@ -154,45 +154,6 @@ describe("TagPickerLogic", () => {
     );
   });
 
-  it("adds a tag at the end of the open folder above the row that it is dropped on", async () => {
-    const root = {
-      ...tag(ROOT, "root"),
-      parent_id: "",
-      members: [
-        { id: "a", type: "tag" as const, position: 1000 },
-        { id: "f1", type: "folder" as const, position: 2000 },
-        { id: "b", type: "tag" as const, position: 3000 },
-      ],
-    };
-    const folder = {
-      ...tag("f1", "Folder"),
-      parent_id: ROOT,
-      members: [{ id: "c", type: "tag" as const, position: 1000 }],
-    };
-    const { logic, tags } = createPicker({
-      libraryResources: {
-        views: [],
-        tags: [tag("a", "Alpha"), tag("b", "Beta"), tag("c", "Gamma")],
-        tagFolders: [root, folder],
-      },
-    });
-    await logic.initialize();
-    logic.toggleFolderExpansion("f1");
-    const nodes = logic.getVisibleNodes();
-    expect(nodes.map((node) => node.id)).toEqual(["a", "f1", "c", "b"]);
-
-    logic.handleDragStart(nodes[0]);
-    logic.handleDragOver(nodes[3].rowId, dragEvent({ y: 2, x: 27 }));
-    expect(logic.state).toMatchObject({ dropPosition: "before", dropDepth: 1 });
-    await logic.handleDrop(nodes[3].rowId);
-
-    const [[move]] = tags.moveTagOrFolder.mock.calls as unknown as [
-      [{ newPosition: number }],
-    ];
-    expect(move).toMatchObject({ itemId: "a", newparent_id: "f1" });
-    expect(move.newPosition).toBeGreaterThan(1000);
-  });
-
   it("clears the drop target on drag leave and end", async () => {
     const { logic } = createPicker();
     await logic.initialize();

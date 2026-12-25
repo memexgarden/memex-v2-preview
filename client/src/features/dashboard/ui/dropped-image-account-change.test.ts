@@ -1,25 +1,32 @@
-import { expect, it, vi } from "vitest";
+import { readFile } from "node:fs/promises";
+import { expect, it } from "vitest";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
-  holdCloudCalls,
+  runOnTestServer,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { uploadDashboardDroppedFiles } from "./dashboard-dropped-files-upload";
 
-/** The real app while it reads a dropped image. Only the cloud is a double. */
+runOnTestServer();
+
+const PICTURE = new URL("../../../files/icons/logo-16.png", import.meta.url);
+
+/** The real app while it reads a dropped image. The server saves the image. */
 async function dropImage() {
-  // The background takes the network when it starts.
-  vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }));
   const app = await setupSharedReadApp();
-  const { cloud, globalLogic } = app;
+  const { globalLogic } = app;
   // Node cannot compress an image, so the upload uses this function.
-  const uploads = holdCloudCalls<{ id: string }>(cloud, "upload-image");
+  const cloud = watchCloudCalls(app);
+  const upload = cloud.holdAnswer("upload-image");
   const emitted: ExtUIEvent["type"][] = [];
   globalLogic.events.listen((event) => {
     emitted.push(event.type);
   });
-  const file = new File(["image"], "photo.png", { type: "image/png" });
+  const file = new File([await readFile(PICTURE)], "photo.png", {
+    type: "image/png",
+  });
   const reading = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   const read = file.arrayBuffer.bind(file);
@@ -51,15 +58,18 @@ async function dropImage() {
     async finishRead() {
       release.resolve();
       // A wrong upload would wait for its reply.
-      await Promise.race([done, uploads.next()]);
+      await Promise.race([done, upload.reached]);
     },
     async finishUpload() {
-      const { input, reply } = await uploads.next();
-      const entity = { type: "image", contentEntityId: input.id };
-      reply.resolve({ success: true, entity });
+      await upload.reached;
+      upload.release();
       await done;
     },
-    uploaded: () => uploads.calls,
+    uploads: () => cloud.calls.filter((name) => name === "upload-image"),
+    savedTypes: async () => ({
+      first: await cloud.savedTypes(app.first.user.id),
+      second: await cloud.savedTypes(app.second.user.id),
+    }),
     results: () =>
       emitted.filter(
         (type) =>
@@ -73,7 +83,8 @@ it("does not show or upload a dropped image after another account signs in", asy
   await drop.signInOtherAccount();
   await drop.finishRead();
 
-  expect(drop.uploaded()).toEqual([]);
+  expect(drop.uploads()).toEqual([]);
+  expect(await drop.savedTypes()).toEqual({ first: [], second: [] });
   expect(drop.results()).toEqual([]);
 }, 30_000);
 
@@ -82,7 +93,8 @@ it("removes the card of a dropped image when the upload refuses the new account 
   await drop.signInInOtherTab();
   await drop.finishRead();
 
-  expect(drop.uploaded()).toEqual([]);
+  expect(drop.uploads()).toEqual([]);
+  expect(await drop.savedTypes()).toEqual({ first: [], second: [] });
   expect(drop.results()).toEqual([
     "dashboardImageUploadStarted",
     "dashboardImageUploadCancelled",
@@ -95,7 +107,7 @@ it("does not show an image that was uploaded for the previous account", async ()
   await drop.signInOtherAccount();
   await drop.finishUpload();
 
-  expect(drop.uploaded()).toHaveLength(1);
+  expect(await drop.savedTypes()).toEqual({ first: ["image"], second: [] });
   expect(drop.results()).not.toContain("dashboardImageUploadCompleted");
   expect(drop.results().at(-1)).toBe("dashboardImageUploadCancelled");
 }, 30_000);
