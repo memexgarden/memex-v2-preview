@@ -102,12 +102,10 @@ function attachQuotedContentSelectorsToRoot(params: {
         relationshipType: "reference",
       }),
     );
-    yield* attempt(() =>
-      deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
-        deps,
-        contentId: quotedContentEntityId,
-      }),
-    );
+    yield* deps.pageInteractionsRuntimeWorkflow.syncSearchContentUserIds({
+      deps,
+      contentId: quotedContentEntityId,
+    });
 
     const sourceIds = new Set(
       (yield* attempt(() =>

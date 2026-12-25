@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { readEffect } from "../../core/utils/read-effect";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import type {
   QdrantCandidateQueries,
@@ -70,9 +69,7 @@ export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
   } = params.queries;
   const readKeywordHits = Effect.gen(function* () {
     const lexical = lexicalQuery
-      ? yield* readEffect((signal) =>
-          qdrant.queryChunkScores(lexicalQuery, { signal }),
-        )
+      ? yield* qdrant.queryChunkScores(lexicalQuery)
       : [];
     // As ids only. Postgres maps them to their documents.
     const matchEvidence = matchPlan

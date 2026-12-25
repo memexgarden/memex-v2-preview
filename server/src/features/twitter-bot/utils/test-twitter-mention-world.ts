@@ -12,6 +12,7 @@ import type {
 import type { TwitterBotMentionRow } from "../types";
 import { call } from "./bot-effects";
 import type { DetectedMentionCommand } from "./detect-mention-intent";
+import { attemptSync } from "../../core/utils/attempt";
 
 type MentionStorage = TwitterBotMentionLogicDeps["storage"];
 type TwitterBotStorageInterface = MentionStorage["twitterBot"];
@@ -473,12 +474,13 @@ export function createTestMentionWorld() {
     } as never,
     mentionWorkflows,
     bindContentWorkflows: () => contentWorkflows,
-    syncSearchContentUserIds: async (contentId) => {
-      if (options.failSearchSync) {
-        throw new Error("search sync failed");
-      }
-      writes.push(`search-sync:${contentId}`);
-    },
+    syncSearchContentUserIds: (contentId) =>
+      attemptSync(() => {
+        if (options.failSearchSync) {
+          throw new Error("search sync failed");
+        }
+        writes.push(`search-sync:${contentId}`);
+      }),
     mentionConfig: {
       botHandle: BOT_HANDLE,
       replyAuthorName: "Memex Garden",
