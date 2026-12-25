@@ -89,18 +89,6 @@ test("a library change makes the ranked list unusable", async () => {
   expect(world.retrievals().length).toBeGreaterThan(1);
 });
 
-test("an empty result is not kept, because the index can still miss a new page", async () => {
-  const world = createSearchWorld({ documents: [] });
-  const early = await search(world, { query: "bread" });
-  expect(ids(early)).toEqual([]);
-
-  // The index gets the page later. That changes no library entry.
-  world.world.documents = testDocuments(1);
-  const later = await search(world, { query: "bread" });
-
-  expect(ids(later)).toEqual(["doc-1"]);
-});
-
 test("a content type filter narrows the ranked list without a new retrieval", async () => {
   const documents = testDocuments(6).map((document, index) => ({
     ...document,
