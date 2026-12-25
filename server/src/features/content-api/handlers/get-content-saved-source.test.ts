@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, it, onTestFinished } from "vitest";
 import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
@@ -6,7 +9,17 @@ import { invokeDirectFunction } from "../../core/live/direct-invoke";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
-import { TestPdfIngestionRunnerService } from "../../pdf-ingestion/services/test-pdf-ingestion-runner-service";
+import { createObjectStorageAccess } from "../../core/live/object-storage";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { PdfIngestionLogic } from "../../pdf-ingestion/logic/pdf-ingestion-logic";
+import { PdfNativeDocumentService } from "../../pdf-ingestion/services/pdf-native-document-service";
+import type { PdfIngestionInitializeInput } from "../../pdf-ingestion/types";
+import { PdfIngestionStorage } from "../../pdf-ingestion/storage/pdf-ingestion-storage";
+import { TestPdfIngestionStorage } from "../../pdf-ingestion/storage/test-pdf-ingestion-storage";
+import {
+  createLogRecorder,
+  createTestPdfIngestionDeps,
+} from "../../pdf-ingestion/utils/test-pdf-ingestion-deps";
 import { loadRedditFixture } from "../../reddit/testing/fixtures";
 import {
   mapReddit3PostToEntity,
@@ -14,9 +27,16 @@ import {
 } from "../../reddit/utils/reddit-post-mapping";
 
 const recorded = loadRedditFixture();
+/** A paper of the demo library. Its file has an empty title. */
+const untitledPdf = readFileSync(
+  path.resolve(
+    __dirname,
+    "../../../../database/seed/object-storage/pdf-assets/5cba60e9-fe94-54cb-8008-9b82b6f23311/source.pdf",
+  ),
+);
 const shareUrl = "https://www.reddit.com/r/Supplements/s/abc123";
 
-/** The real functions and database. Only Reddit, the model and the PDF worker are replaced. */
+/** The real functions and database. Only Reddit, the model and the reading of PDF pages are replaced. */
 async function setup() {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
@@ -40,8 +60,6 @@ async function setup() {
     },
   });
   services.logger = logger;
-  const pdfIngestionRunner = new TestPdfIngestionRunnerService();
-  services.pdfIngestionRunner = pdfIngestionRunner;
 
   const connect = (send: typeof fetch): FunctionHandlerDeps => ({
     ...setupDatabaseDeps({ services, fetch: send }),
@@ -59,7 +77,8 @@ async function setup() {
   let readDeps = deps;
   return {
     backend,
-    pdfIngestionRunner,
+    user,
+    services,
     refuseReadsAfterSave: () => {
       readDeps = connect(async () =>
         Response.json({ message: "The database is away" }, { status: 500 }),
@@ -90,48 +109,66 @@ it("fails when the content of a saved link cannot be read", async () => {
 
 it("still accepts an image without a description", async () => {
   const { save } = await setup();
-  const url = `https://example.com/${crypto.randomUUID()}.png`;
+  const url = `https://example.com/${randomUUID()}.png`;
 
   expect(await save(url)).toMatchObject({ mode: "save", sources: [{ url }] });
 }, 60_000);
 
 it("returns a saved PDF without a title and text as empty", async () => {
-  const { backend, pdfIngestionRunner, save } = await setup();
-  const id = crypto.randomUUID();
-  const fingerprint = crypto.randomUUID();
-  pdfIngestionRunner.setInitializePdfSourceHandler(async ({ metadata }) => {
-    const { title: _title, ...untitled } = metadata ?? {};
-    await backend.db.query(
-      `insert into public.content_entities (id, type, external_id, metadata)
-       values ($1, 'pdf', $2, $3)`,
-      [id, fingerprint, untitled],
+  const { backend, user, services, save } = await setup();
+  const logger = createLogRecorder();
+  const { deps, sourceResponses } = createTestPdfIngestionDeps({
+    storage: new TestPdfIngestionStorage(),
+    logger,
+    nativeDocuments: new PdfNativeDocumentService({ logger }),
+  });
+  const { db } = setupDatabaseDeps({ services });
+  deps.storage = {
+    pdfIngestion: new PdfIngestionStorage({
+      db,
+      objectStorage: createObjectStorageAccess({ logger, fetch }).objectStorage,
+    }),
+  };
+  const pdfIngestion = new PdfIngestionLogic(deps);
+  const initialize = (payload: PdfIngestionInitializeInput) =>
+    runBoundaryEffect(
+      pdfIngestion.initializePdfSource({
+        payload,
+        // The worker that reads the pages is outside this test.
+        startIngestion: () => {},
+      }),
     );
-    onTestFinished(async () => {
-      await backend.db.query(
-        "delete from public.content_entities where id = $1",
-        [id],
-      );
-    });
-    return {
-      entity: {
-        ...untitled,
-        id,
-        contentEntityId: id,
-        type: "pdf",
-        external_id: fingerprint,
-        user_id: undefined,
-        created_at: Date.now(),
-        updated_at: Date.now(),
-      },
-      contentEntityId: id,
-      fingerprint,
-      isNew: true,
-    };
+  services.pdfIngestionRunner.initializePdfSource = initialize;
+  // Bytes after the end of the file make this PDF new to the database.
+  const bytes = Buffer.concat([
+    untitledPdf,
+    Buffer.from(`\n% ${randomUUID()}`),
+  ]);
+  const url = "https://example.com/source.pdf";
+  sourceResponses.set(url, {
+    status: 200,
+    contentType: "application/pdf",
+    bytes,
   });
 
-  expect(await save(`https://example.com/${id}.pdf`)).toEqual({
+  // A save by address takes the title from the address, an upload may give none.
+  const { contentEntityId } = await initialize({
+    userId: user.id,
+    sourceUrl: url,
+    metadata: {},
+  });
+  onTestFinished(async () => {
+    await backend.db.query(
+      "delete from public.content_entities where id = $1",
+      [contentEntityId],
+    );
+  });
+
+  const saved = await save(url);
+
+  expect(saved).toEqual({
     mode: "save",
-    contentEntityId: id,
+    contentEntityId,
     sources: [],
     annotations: [],
   });
