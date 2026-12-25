@@ -17,10 +17,16 @@ import {
 } from "../utils/memex-auth-response";
 import type { MemexAuthClientServiceInterface } from "./types";
 import {
-  createInstanceAuthRequest,
-  InstanceAuthRequestError,
+  type createInstanceAuthRequest,
   readSecondFactorChallenge,
 } from "../utils/instance-api";
+import {
+  PASSWORD_SIGN_IN_PATH,
+  requestPasswordSignIn,
+  requestRefresh,
+  requestSignOut,
+  requestUser,
+} from "../utils/session-requests";
 import { requestAuthSessionLock } from "@/features/core/utils/auth-session-lock";
 import {
   OAuthTwoFactorRequired,
@@ -330,14 +336,8 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
   private refresh(
     refreshToken: string,
   ): Effect.Effect<MemexAuthSession, unknown> {
-    const { request } = this.deps;
     return Effect.gen({ self: this }, function* () {
-      const result = yield* call(() =>
-        request("token?grant_type=refresh_token", {
-          body: { refresh_token: refreshToken },
-          legacyClientHeaders: true,
-        }),
-      );
+      const result = yield* requestRefresh(this.deps.request, refreshToken);
       const session = yield* attempt(() => readSession(result));
       yield* this.publish(session);
       return session;
@@ -366,13 +366,8 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
     );
   }
 
-  async getUser(accessToken: string): Promise<MemexAuthUser> {
-    return readUser(
-      await this.deps.request("user", {
-        accessToken,
-        legacyClientHeaders: true,
-      }),
-    );
+  getUser(accessToken: string): Promise<MemexAuthUser> {
+    return runBoundaryEffect(requestUser(this.deps.request, accessToken));
   }
 
   private restore(
@@ -392,7 +387,7 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
         token_type: "bearer",
         expires_at: expiresAt,
         expires_in: expiresIn,
-        user: yield* call(() => this.getUser(tokens.access_token)),
+        user: yield* requestUser(this.deps.request, tokens.access_token),
       };
       yield* this.publish(session);
       return session;
@@ -448,9 +443,11 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
   signIn(path: string, body: object, requireSession: boolean) {
     return this.run(
       Effect.gen({ self: this }, function* () {
-        const result = yield* call(() =>
-          this.deps.request(path, { body, legacyClientHeaders: true }),
-        );
+        const { request } = this.deps;
+        const options = { body, legacyClientHeaders: true };
+        const result = yield* path === PASSWORD_SIGN_IN_PATH
+          ? requestPasswordSignIn(request, options)
+          : call(() => request(path, options));
         if (
           !requireSession &&
           isResponseObject(result) &&
@@ -543,21 +540,7 @@ export class MemexAuthClientService implements MemexAuthClientServiceInterface {
     session: MemexAuthSession | null,
   ): Effect.Effect<void, unknown> {
     const logOut = session
-      ? call(() =>
-          this.deps.request("logout?scope=local", {
-            method: "POST",
-            accessToken: session.access_token,
-            legacyClientHeaders: true,
-          }),
-        ).pipe(
-          // A missing or already-revoked server session can be removed locally.
-          Effect.catch((error) =>
-            error instanceof InstanceAuthRequestError &&
-            [401, 403, 404].includes(error.status)
-              ? Effect.void
-              : Effect.fail(error),
-          ),
-        )
+      ? requestSignOut(this.deps.request, session.access_token)
       : Effect.void;
     return logOut.pipe(Effect.andThen(this.publish(null)));
   }

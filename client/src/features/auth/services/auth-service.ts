@@ -29,6 +29,10 @@ import {
 } from "@app/common/features/auth/utils/extension-session-link";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { resolveMemexPublicEndpoints } from "@app/common/features/core/utils/public-endpoints";
+import {
+  PASSWORD_SIGN_IN_PATH,
+  requestPasswordSignIn,
+} from "../utils/session-requests";
 import { withAuthTimeoutEffect } from "../utils/with-auth-timeout";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { completeOAuthCallback } from "@app/common/features/core/utils/instance/oauth-callback";
@@ -40,7 +44,7 @@ import {
 } from "../utils/instance-api";
 import type { MemexAuthSession } from "../types";
 type Deps = InstanceAuthDeps & { db: CommonDataClient };
-const call = <A>(work: () => Promise<A>) =>
+const call = <A>(work: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (error) => error });
 const readTokens = (result: unknown) => call(() => parseSessionTokens(result));
 /** The account of a session that the instance gave outside a data client. */
@@ -103,9 +107,10 @@ export class AuthService implements AppAuthServiceInterface {
         const session = yield* this.readSession("Auth state bootstrap");
         if (!session) return;
         yield* withAuthTimeoutEffect(
-          call(() =>
+          call((signal) =>
             this.requestInstanceAuth("user", {
               accessToken: session.access_token,
+              signal,
             }),
           ),
           "Auth session validation",
@@ -169,7 +174,7 @@ export class AuthService implements AppAuthServiceInterface {
     async (email, password, method, context) => {
       const signup = method === "signup";
       const { user, session } = await this.auth.signIn(
-        signup ? "signup" : "token?grant_type=password",
+        signup ? "signup" : PASSWORD_SIGN_IN_PATH,
         {
           email,
           password,
@@ -197,12 +202,10 @@ export class AuthService implements AppAuthServiceInterface {
           let challenge: string | undefined;
           // The request adapter preserves a 401 with a second-factor challenge.
           // The extension returns that challenge across its RPC.
-          const request = call(() =>
-            this.requestInstanceAuth("token?grant_type=password", {
-              body: { email, password },
-              allowSecondFactor: true,
-            }),
-          ).pipe(
+          const request = requestPasswordSignIn(this.requestInstanceAuth, {
+            body: { email, password },
+            allowSecondFactor: true,
+          }).pipe(
             Effect.flatMap((result) => {
               challenge = readSecondFactorChallenge(result)?.challenge;
               return challenge ? Effect.succeed(null) : readTokens(result);

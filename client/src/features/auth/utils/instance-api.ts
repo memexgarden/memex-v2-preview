@@ -72,6 +72,7 @@ export function createInstanceAuthRequest(deps: InstanceAuthDeps) {
       allowSecondFactor?: boolean;
       /** Send and store the instance's cookies (only the extension sign-in link uses one). */
       includeCookies?: boolean;
+      signal?: AbortSignal;
     } = {},
   ) => {
     ensureSelected();
@@ -96,6 +97,7 @@ export function createInstanceAuthRequest(deps: InstanceAuthDeps) {
       method,
       body: options.body ? JSON.stringify(options.body) : undefined,
       headers,
+      signal: options.signal,
       ...(!options.legacyClientHeaders && {
         credentials: options.includeCookies ? "include" : "omit",
         cache: "no-store",
