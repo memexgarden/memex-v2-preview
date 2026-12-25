@@ -3,14 +3,20 @@ import type {
   KindleImportAnnotation,
   KindleImportSettings,
 } from "@app/common/features/books/types";
-import type { KindleHeldHighlights } from "../storage/types";
+import type {
+  KindleHeldHighlights,
+  KindleSavedVersions,
+} from "../storage/types";
+import { buildAnnotationDeterministicIdInput } from "./kindle-annotation-helpers";
 
 type FingerprintedHighlight = {
   annotation: KindleImportAnnotation;
+  /** The same for each version of a highlight. */
+  identity: string;
+  /** Another one when the highlight changed on Amazon. */
   fingerprint: string;
 };
 
-/** A highlight that changed on Amazon gets another fingerprint. */
 export function fingerprintKindleHighlights(
   annotations: KindleImportAnnotation[],
 ): Effect.Effect<FingerprintedHighlight[], unknown> {
@@ -18,36 +24,82 @@ export function fingerprintKindleHighlights(
     annotations,
     (annotation) =>
       Effect.tryPromise({
-        try: async () => {
-          const digest = await crypto.subtle.digest(
-            "SHA-256",
-            new TextEncoder().encode(JSON.stringify(annotation)),
-          );
-          return {
-            annotation,
-            fingerprint: btoa(String.fromCharCode(...new Uint8Array(digest))),
-          };
-        },
+        try: async () => ({
+          annotation,
+          identity: await digest([
+            annotation.marketplaceDomain,
+            annotation.bookTitle,
+            buildAnnotationDeterministicIdInput({ annotation }),
+          ]),
+          fingerprint: await digest(annotation),
+        }),
         catch: (error) => error,
       }),
     { concurrency: "unbounded" },
   );
 }
 
-/** The highlights that were saved while the sync time stayed at `lastSyncAt`. */
-export function getSavedHighlights(
-  held: KindleHeldHighlights | null,
-  lastSyncAt: string | null,
-): string[] {
-  return held?.lastSyncAt === lastSyncAt ? held.savedHighlights : [];
+async function digest(value: unknown): Promise<string> {
+  const bytes = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(value)),
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
 }
 
-export function isSameHighlightSet(first: string[], second: string[]): boolean {
-  const firstSet = new Set(first);
-  const secondSet = new Set(second);
+/** What was saved before counts only while the sync time stays at `lastSyncAt`. */
+function getSavedVersions(
+  held: KindleHeldHighlights | null,
+  lastSyncAt: string | null,
+): KindleSavedVersions {
+  return held?.lastSyncAt === lastSyncAt ? held.savedVersions : {};
+}
+
+/** Leaves out each highlight whose latest saved version is the same. */
+export function selectUnsavedAnnotations(params: {
+  highlights: FingerprintedHighlight[];
+  held: KindleHeldHighlights | null;
+  lastSyncAt: string | null;
+}): KindleImportAnnotation[] {
+  const saved = getSavedVersions(params.held, params.lastSyncAt);
+  return params.highlights
+    .filter(
+      ({ identity, fingerprint }) => !saved[identity]?.includes(fingerprint),
+    )
+    .map(({ annotation }) => annotation);
+}
+
+/** A saved version of a highlight replaces the earlier one, as it does in Memex. */
+export function getNextHeldHighlights(params: {
+  highlights: FingerprintedHighlight[];
+  unmatched: Set<KindleImportAnnotation>;
+  held: KindleHeldHighlights | null;
+  lastSyncAt: string | null;
+}): KindleHeldHighlights {
+  const { highlights, unmatched, held, lastSyncAt } = params;
+  const latest: KindleSavedVersions = {};
+  const unmatchedHighlights: string[] = [];
+  for (const { annotation, identity, fingerprint } of highlights) {
+    if (unmatched.has(annotation)) unmatchedHighlights.push(fingerprint);
+    else (latest[identity] ??= []).push(fingerprint);
+  }
+  return {
+    lastSyncAt,
+    savedVersions: { ...getSavedVersions(held, lastSyncAt), ...latest },
+    unmatchedHighlights,
+  };
+}
+
+/** False when the highlights without a book are the ones of the last message. */
+export function hasNewUnmatchedSet(
+  held: KindleHeldHighlights | null,
+  next: KindleHeldHighlights,
+): boolean {
+  const before = new Set(held?.unmatchedHighlights);
+  const now = new Set(next.unmatchedHighlights);
   return (
-    firstSet.size === secondSet.size &&
-    [...firstSet].every((fingerprint) => secondSet.has(fingerprint))
+    before.size !== now.size ||
+    [...now].some((fingerprint) => !before.has(fingerprint))
   );
 }
 

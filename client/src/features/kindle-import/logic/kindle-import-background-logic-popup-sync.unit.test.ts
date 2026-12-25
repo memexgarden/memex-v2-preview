@@ -361,15 +361,15 @@ describe("KindleImportBackgroundLogic popup sync", () => {
     expect(harness.logic.state.needsReauth).toBe(false);
   });
 
-  it("a second sync request during a running sync returns the running state", async () => {
+  it("a second sync request during a running sync gets the result of that sync", async () => {
     const harness = popupSync();
     await harness.logic.initialize();
 
     const first = harness.logic.manualSync();
-    const second = await harness.logic.manualSync();
-    await first;
+    const second = harness.logic.manualSync();
 
-    expect(second.isSyncing).toBe(true);
+    expect(await second).toEqual(await first);
+    expect((await second).isSyncing).toBe(false);
     expect(harness.browser.service.createSyncPopup).toHaveBeenCalledTimes(1);
   });
 });

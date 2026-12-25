@@ -15,13 +15,10 @@ import type {
   KindleMessageListener,
   RuntimeMessageListener,
 } from "../services/types";
-import { KindleHeldHighlightsStorage } from "../storage/kindle-held-highlights-storage";
-import { KindleImportAlarmStorage } from "../storage/kindle-import-alarm-storage";
+import { KindleImportStorage } from "../storage/kindle-import-storage";
 import { KindleImportHttpService } from "../services/kindle-import-http-service";
-import {
-  KindleImportBackgroundLogic,
-  type Deps,
-} from "./kindle-import-background-logic";
+import { KindleImportBackgroundLogic } from "./kindle-import-background-logic";
+import type { Deps } from "./base-kindle-import-background-logic";
 import type { KindleImportBackgroundEvent } from "./types";
 
 export const ALARM_NAME = "memex-kindle-import-sync";
@@ -329,8 +326,7 @@ export function createKindleImportBackgroundLogic(
         updateUserSettings,
       },
     },
-    alarmStorage: new KindleImportAlarmStorage({ storage: localStorageArea }),
-    heldHighlightsStorage: new KindleHeldHighlightsStorage({
+    kindleImportStorage: new KindleImportStorage({
       storage: localStorageArea,
     }),
     isCommandBridgeSender:

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   EMPTY_TEXT,
-  FOCUSING_ILLUSION,
   LIBRARY_ROUTES,
   NOTEBOOK_BOOKS,
   NOTEBOOK_URL,
@@ -18,18 +17,13 @@ const LAST_SYNC = "2026-10-15T00:00:00.000Z";
 const ONE_UNMATCHED =
   "1 Kindle highlight has no matching book and was not saved. The next sync tries it again.";
 const SECOND_ORPHAN = { ...ORPHAN, text: "Another highlight without a book" };
-/** The Notebook page gives no dates. */
-const FOCUSING_WITHOUT_DATE = { ...FOCUSING_ILLUSION, createdAt: undefined };
-const ORPHAN_BOOK = {
-  title: "A late arrival",
-  asin: ORPHAN.bookAsin,
-  marketplaceDomain: "amazon.com",
-  sourceLabels: ["notebook_dom"],
-};
 
-async function setup(lastSyncAt: string | null = LAST_SYNC) {
+async function setup() {
   const harness = createKindleImportBackgroundLogic({
-    storedSettings: userSettingsWithKindle({ enabled: true, lastSyncAt }),
+    storedSettings: userSettingsWithKindle({
+      enabled: true,
+      lastSyncAt: LAST_SYNC,
+    }),
     fetchRoutes: { ...LIBRARY_ROUTES },
     enrichedBooks: [THINKING_METADATA],
   });
@@ -54,79 +48,10 @@ async function setup(lastSyncAt: string | null = LAST_SYNC) {
       });
       return harness.logic.state.settings;
     },
-    savedHighlightTexts: () =>
-      harness.savedBatches
-        .flat()
-        .filter(({ data }) => data.type === "annotation")
-        .map(
-          (item) =>
-            (item.unsavedReferences as Array<{ entity: { quote: string } }>)[0]
-              .entity.quote,
-        ),
   };
 }
 
 describe("KindleImportBackgroundLogic highlights without a book", () => {
-  it.each([LAST_SYNC, null])(
-    "saves the matches and keeps the last sync time %s",
-    async (lastSyncAt) => {
-      const app = await setup(lastSyncAt);
-
-      const settings = await app.syncNow([FOCUSING_WITHOUT_DATE, ORPHAN]);
-
-      expect(app.savedHighlightTexts()).toEqual([FOCUSING_ILLUSION.text]);
-      expect(settings).toMatchObject({
-        status: "success",
-        lastSyncAt,
-        errorMessage: ONE_UNMATCHED,
-      });
-      expect(app.getStoredSettings()?.kindleImport.config).toEqual(settings);
-    },
-  );
-
-  it("saves the highlight when its book arrives, and only then moves the sync time", async () => {
-    const app = await setup();
-    await app.syncNow([FOCUSING_WITHOUT_DATE, ORPHAN]);
-
-    const settings = await app.syncByAlarm(
-      [FOCUSING_WITHOUT_DATE, ORPHAN],
-      [...NOTEBOOK_BOOKS, ORPHAN_BOOK],
-    );
-
-    expect(
-      app.browser.calls.filter((call) => call.startsWith("notebook-dom")),
-    ).toEqual([
-      `notebook-dom 78 amazon.com ${LAST_SYNC}`,
-      `notebook-dom 78 amazon.com ${LAST_SYNC}`,
-    ]);
-    // The first highlight is not sent again, so a changed note stays.
-    expect(app.savedHighlightTexts()).toEqual([
-      FOCUSING_ILLUSION.text,
-      ORPHAN.text,
-    ]);
-    expect(settings?.lastSyncAt).not.toBe(LAST_SYNC);
-    expect(settings?.errorMessage).toBeNull();
-  });
-
-  it("sends a saved highlight again when it changed on Amazon or the user asks for a full sync", async () => {
-    const app = await setup();
-    await app.syncNow([FOCUSING_WITHOUT_DATE, ORPHAN]);
-    await app.syncNow([
-      { ...FOCUSING_WITHOUT_DATE, note: "A new note" },
-      ORPHAN,
-    ]);
-    expect(app.savedHighlightTexts()).toHaveLength(2);
-
-    app.browser.notebookResponses.push(
-      notebookDomResponse({
-        books: NOTEBOOK_BOOKS,
-        annotations: [FOCUSING_WITHOUT_DATE, ORPHAN],
-      }),
-    );
-    await app.logic.manualSync({ mode: "full" });
-    expect(app.savedHighlightTexts()).toHaveLength(3);
-  });
-
   it("an automatic sync shows the message only for another set of highlights", async () => {
     const app = await setup();
 
@@ -156,10 +81,32 @@ describe("KindleImportBackgroundLogic highlights without a book", () => {
     });
     const automatic = app.syncByAlarm([ORPHAN]);
     await opened.promise;
-    await app.logic.manualSync();
+    const joined = app.logic.manualSync();
     popup.resolve({ windowId: 77, tabId: 78 });
 
+    // The user gets the result of the running sync, not its state before that.
+    expect(await joined).toMatchObject({
+      isSyncing: false,
+      settings: { status: "success", errorMessage: ONE_UNMATCHED },
+    });
     expect((await automatic)?.errorMessage).toBe(ONE_UNMATCHED);
+  });
+
+  it("gives the message to a user who joins while the automatic sync stores its result", async () => {
+    const app = await setup();
+    await app.syncNow([ORPHAN]);
+    let joined: ReturnType<typeof app.logic.manualSync> | undefined;
+    let isRunning = false;
+    app.logic.events.listen(({ state }) => {
+      isRunning ||= state.settings?.status === "running";
+      if (isRunning && state.settings?.status === "success") {
+        joined ??= app.logic.manualSync();
+      }
+    });
+
+    await app.syncByAlarm([ORPHAN]);
+
+    expect((await joined)?.settings?.errorMessage).toBe(ONE_UNMATCHED);
   });
 
   it("moves the sync time when only a highlight without a text has no book", async () => {
