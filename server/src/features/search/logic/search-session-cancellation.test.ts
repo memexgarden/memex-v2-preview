@@ -39,14 +39,19 @@ async function setup(rerankModel?: OpenRouterServiceInterface["chat"]) {
   );
   const readPage = async (input: object) =>
     parseEvents(await (await world.stream(input)).text());
+  /** A new process rebuilds the first session of a library that has content. */
+  const warmUp = async () => {
+    await readPage({ query: "OpenClaw" });
+    await readPage({ query: "OpenClaw" });
+    await settled();
+  };
   return {
     ...world,
     readPage,
+    warmUp,
     /** The session of a search whose ranked list is ready. */
     openSession: async () => {
-      // A new process rebuilds the first session of a library that has content.
-      await readPage({ query: "OpenClaw" });
-      await readPage({ query: "OpenClaw" });
+      await warmUp();
       const [{ meta }] = await readPage({});
       await settled();
       world.requests.length = 0;
@@ -84,6 +89,7 @@ test.each([
 
 test("a reader gets its page when the reader that rebuilds the session leaves", async () => {
   const world = await setup();
+  await world.warmUp();
   world.control.hold = ranking;
   const searchSessionId = crypto.randomUUID();
   const first = await world.stream({ offset: 1, searchSessionId });
@@ -106,6 +112,7 @@ test("a reader gets its page when the reader that rebuilds the session leaves", 
 test("a reader gets its page when the reader that rebuilds a ranked block leaves", async () => {
   const { signals, chat, answer } = holdRerank();
   const world = await setup(chat);
+  await world.warmUp();
   const input = {
     ...reranked,
     searchSessionId: crypto.randomUUID(),
@@ -125,6 +132,82 @@ test("a reader gets its page when the reader that rebuilds a ranked block leaves
   expect(world.library).toContain(page.results[0].id);
   expect(signals).toHaveLength(1);
   expect(world.reported).toEqual([]);
+});
+
+test.each([
+  { last: "waited for it", order: [0, 1] },
+  { last: "started it", order: [1, 0] },
+])(
+  "the rebuild of a session stops when the last reader, who $last, leaves",
+  async ({ order }) => {
+    const world = await setup();
+    world.control.hold = ranking;
+    const searchSessionId = crypto.randomUUID();
+    const first = await world.stream({ offset: 1, searchSessionId });
+    await vi.waitFor(() => expect(world.held.length).toBeGreaterThan(0));
+    const second = await world.stream({ offset: 2, searchSessionId });
+    await settled();
+    const readers = [first, second];
+    const before = world.requests.length;
+
+    await readers[order[0]].body?.cancel();
+    await settled();
+    expect(world.held.some((signal) => signal?.aborted)).toBe(false);
+    await readers[order[1]].body?.cancel();
+
+    await vi.waitFor(() =>
+      expect(world.held.every((signal) => signal?.aborted)).toBe(true),
+    );
+    await settled();
+    expect(world.requests.slice(before)).toEqual([]);
+    expect(world.reported).toEqual([]);
+
+    // The stopped build leaves nothing behind that a later reader waits for.
+    world.control.hold = undefined;
+    const [page] = await world.readPage({ offset: 1, searchSessionId });
+    expect(world.library).toContain(page.results[0].id);
+  },
+);
+
+test("the rebuild of a ranked block stops its model call when no reader is left", async () => {
+  const { signals, chat } = holdRerank();
+  const world = await setup(chat);
+  const input = { ...reranked, searchSessionId: crypto.randomUUID() };
+  const first = await world.stream({ ...input, offset: 1 });
+  await vi.waitFor(() => expect(signals).toHaveLength(1));
+  const second = await world.stream({ ...input, offset: 2 });
+  await settled();
+
+  await first.body?.cancel();
+  await settled();
+  expect(signals[0]?.aborted).toBe(false);
+  await second.body?.cancel();
+
+  await vi.waitFor(() => expect(signals[0]?.aborted).toBe(true));
+  expect(signals).toHaveLength(1);
+  expect(world.reported).toEqual([]);
+  const [page] = await world.readPage({ ...input, offset: 1 });
+  expect(world.library).toContain(page.results[0].id);
+});
+
+test("a rebuild that fails after its first reader left is reported once", async () => {
+  const world = await setup();
+  world.control.hold = ranking;
+  const searchSessionId = crypto.randomUUID();
+  const first = await world.stream({ offset: 1, searchSessionId });
+  await vi.waitFor(() => expect(world.held.length).toBeGreaterThan(0));
+  const second = await world.stream({ offset: 2, searchSessionId });
+  await settled();
+  world.control.answer = [
+    ranking,
+    () => Response.json({ message: "retrieval is down" }, { status: 400 }),
+  ];
+
+  await first.body?.cancel();
+  world.release();
+
+  expect(await second.text()).toContain("retrieval is down");
+  expect(world.reported).toHaveLength(1);
 });
 
 test("a closed stream stops the model call that reranks its page", async () => {
