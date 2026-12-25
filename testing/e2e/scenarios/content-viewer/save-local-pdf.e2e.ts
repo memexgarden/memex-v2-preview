@@ -63,7 +63,7 @@ describe("open a PDF from the disk in the Memex reader", () => {
   }) => {
     const account = await accounts.create();
     await signIn(app, browser, account);
-    const viewer = new ViewerPageObject(app, screen);
+    const viewer = new ViewerPageObject(app, screen, browser);
     const savedIds = async () => {
       const rows = await backend.rows<{ content_id: string }>(
         account,
@@ -90,6 +90,7 @@ describe("open a PDF from the disk in the Memex reader", () => {
     );
     expect(saved?.type).toBe("pdf");
 
+    await expect.poll(() => viewer.canLeave()).toBe(true);
     await viewer.open(savedId!);
     await expect(viewer.pageCount(PAPER_PAGES)).toBeVisible({
       timeout: 30_000,
@@ -163,6 +164,7 @@ describe("open a PDF from the disk in the Memex reader", () => {
     );
     expect(pdf?.type).toBe("pdf");
 
+    await expect.poll(() => viewer.canLeave()).toBe(true);
     await viewer.open(pdfId!);
     await expect(viewer.pageCount(PAPER_PAGES)).toBeVisible({
       timeout: 30_000,
