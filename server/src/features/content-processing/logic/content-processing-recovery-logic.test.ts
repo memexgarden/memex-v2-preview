@@ -89,6 +89,7 @@ function setUp(
               )
               .map(({ id, updated_at }) => ({ id, updated_at })),
           ),
+        listOldRequests: () => Effect.succeed([]),
         loadRequest: async (id: string) => ({ ...byId.get(id)! }),
         updateRequestIfUnchanged: async (input: {
           requestId: string;
@@ -191,25 +192,6 @@ describe("the recovery of interrupted saves", () => {
 
     expect(resumed).toEqual([]);
     expect(failed).toEqual([]);
-  });
-
-  test("never starts a request that did not change for 24 hours", async () => {
-    const { recover, resumed, failed, rows } = setUp([
-      save("old", {
-        indexing_status: "running",
-        updated_at: ago(24 * HOUR + 1),
-      }),
-      save("recent", {
-        indexing_status: "running",
-        updated_at: ago(24 * HOUR - 1000),
-      }),
-    ]);
-
-    await recover();
-
-    expect(resumed).toEqual(["recent:indexing"]);
-    expect(failed).toEqual([]);
-    expect(rows.get("old")!.indexing_status).toBe("running");
   });
 
   test("gives a save that only starts the time to mark its request", async () => {

@@ -1,3 +1,8 @@
+import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { Effect } from "effect";
+import type { XVideoSummaryContentScriptLogic } from "./x-video-summary-content-script-logic";
+
 export const icon = `<svg viewBox="0 0 9 9"><circle/><path/></svg>`;
 export const player = (label = "Play") =>
   `<div class="player"><video></video><div><button id="play" data-testid="x" aria-label="${label}">${icon}</button></div></div>`;
@@ -35,3 +40,60 @@ export const settle = async () => {
   }
 };
 export const page = { id: "row-1", type: "twitter", external_id: "11" };
+
+export function createTestDeps({
+  loadLogo = () => Promise.resolve(LOGO),
+  storedPage,
+  findPage = () => Promise.resolve({ page: storedPage }),
+  trackStart = () => Promise.resolve(),
+  target = document,
+  supportsCss = () => true,
+}: {
+  loadLogo?: (signal?: AbortSignal) => Promise<string>;
+  storedPage?: object;
+  findPage?: () => Promise<unknown>;
+  trackStart?: () => Promise<void>;
+  target?: Document;
+  supportsCss?: () => boolean;
+} = {}) {
+  const emitted: Record<string, unknown>[] = [];
+  const reported: unknown[] = [];
+  const tracked: unknown[] = [];
+  const logoLoads: string[] = [];
+  const events = new EventEmitter<ExtUIEvent>();
+  events.listen((event) => {
+    emitted.push(event as unknown as Record<string, unknown>);
+  });
+  const deps = {
+    document: target,
+    supportsCss,
+    webExtAPIs: {
+      runtime: { getURL: (path: string) => `extension:/${path}` },
+    },
+    bgModules: {
+      pageInteractions: { getContentInfoByExternalId: findPage },
+      onboarding: {
+        trackSummarizeStart: (input: unknown) => {
+          tracked.push(input);
+          return trackStart();
+        },
+      },
+      errorHandling: {
+        events: { emitDetached: (event: unknown) => reported.push(event) },
+      },
+    },
+    assetService: {
+      fetchSvg: (url: string) =>
+        Effect.tryPromise({
+          try: (signal) => {
+            logoLoads.push(url);
+            return loadLogo(signal);
+          },
+          catch: (error) => error as Error,
+        }),
+    },
+  } as unknown as ConstructorParameters<
+    typeof XVideoSummaryContentScriptLogic
+  >[0];
+  return { deps, events, emitted, reported, tracked, logoLoads };
+}

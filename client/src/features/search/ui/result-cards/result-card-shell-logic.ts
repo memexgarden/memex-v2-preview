@@ -59,7 +59,6 @@ export class ResultCardShellLogic extends Logic<
   syncTagRowLayout = this.parts.tags.syncTagRowLayout;
   closeTagPicker = this.parts.tags.closeTagPicker;
   setTagPickerSurfaceElement = this.parts.tags.setTagPickerSurfaceElement;
-  handleOpenTagPickerFromFooter = this.parts.tags.handleOpenTagPickerFromFooter;
   handleOpenMobileTagPicker = this.parts.tags.handleOpenMobileTagPicker;
   handleTagMenuClick = this.parts.tags.handleTagMenuClick;
   runTagAction = this.parts.tags.runTagAction;

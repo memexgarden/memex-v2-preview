@@ -1,5 +1,6 @@
 import { Effect } from "effect";
-import type { WakeEvents } from "@/features/web-extension-api/utils/wake-event";
+import { listenForMessages } from "@/features/web-extension-api/utils/wake-event";
+import type { WakeEvents } from "@/features/core/live/background-worker/wake-events";
 import {
   KINDLE_IMPORT_NOTEBOOK_DOM_REQUEST_MESSAGE_TYPE,
   type KindleImportNotebookDomResponse,
@@ -7,7 +8,7 @@ import {
 import type {
   KindleImportBrowserServiceInterface,
   NotebookDomRequest,
-  RuntimeMessageListener,
+  KindleMessageListener,
 } from "./types";
 import { waitForTabLoad } from "@/features/web-extension-api/utils/tab-load";
 
@@ -17,12 +18,13 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
   constructor(
     private readonly deps: {
       webExtAPIs: typeof chrome;
-      alarmEvent?: WakeEvents["alarm"];
+      wakeEvents?: Partial<Pick<WakeEvents, "alarm" | "messages">>;
     },
   ) {}
 
   onAlarm(name: string, listener: () => void): () => void {
-    const event = this.deps.alarmEvent ?? this.deps.webExtAPIs.alarms?.onAlarm;
+    const event =
+      this.deps.wakeEvents?.alarm ?? this.deps.webExtAPIs.alarms?.onAlarm;
     const onAlarm = (alarm: chrome.alarms.Alarm) => {
       if (alarm.name === name) {
         listener();
@@ -32,10 +34,12 @@ export class KindleImportBrowserService implements KindleImportBrowserServiceInt
     return () => event?.removeListener(onAlarm);
   }
 
-  onRuntimeMessage(listener: RuntimeMessageListener): () => void {
-    const event = this.deps.webExtAPIs.runtime.onMessage;
-    event?.addListener(listener);
-    return () => event?.removeListener(listener);
+  onRuntimeMessage(listener: KindleMessageListener): () => void {
+    return listenForMessages({
+      ...listener,
+      runtime: this.deps.webExtAPIs.runtime,
+      held: this.deps.wakeEvents?.messages,
+    });
   }
 
   getRuntimeId(): string {

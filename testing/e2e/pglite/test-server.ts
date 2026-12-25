@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -40,6 +41,7 @@ async function sendToServer(input: RequestInfo | URL, init?: RequestInit) {
 export async function startTestServer() {
   const port = await findFreePort();
   const origin = `http://127.0.0.1:${port}`;
+  const secretKey = `sb_secret_${randomUUID().replaceAll("-", "")}`;
   const output: string[] = [];
   const child = spawn(
     `${REPO_ROOT}node_modules/.bin/tsx`,
@@ -56,6 +58,9 @@ export async function startTestServer() {
         HOME: process.env.HOME,
         // The types of the phone app require it.
         NODE_ENV: "development",
+        MEMEX_E2E_SECRET_KEY: secretKey,
+        QDRANT_URL: "http://qdrant.internal",
+        QDRANT_API_KEY: "test",
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
@@ -92,12 +97,37 @@ export async function startTestServer() {
   };
   return {
     origin,
+    /** The key with all rights on the database, for the setup of a test. */
+    secretKey,
     fetch: sendToServer,
     /** Reads and writes the database of the server without Storage code. */
     sql: {
       query: (sql: string, params: unknown[] = []) => runSql(sql, params),
       exec: (sql: string) => runSql(sql),
     } as Pick<PGlite, "query" | "exec">,
+    /** Sets what the server gets from an address outside Memex. */
+    answerOutside: async ({
+      address,
+      body,
+      contentType = "text/html; charset=utf-8",
+      status = 200,
+    }: {
+      address: string;
+      body: string | Uint8Array;
+      contentType?: string;
+      status?: number;
+    }) => {
+      const response = await fetch(`${origin}/__e2e/outside`, {
+        method: "POST",
+        body: JSON.stringify({
+          address,
+          contentType,
+          status,
+          bodyBase64: Buffer.from(body).toString("base64"),
+        }),
+      });
+      if (!response.ok) throw new Error(`No answer is set for ${address}`);
+    },
     stop,
   };
 }

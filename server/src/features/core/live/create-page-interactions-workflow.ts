@@ -27,6 +27,7 @@ import {
   markContentProcessingStageSkipped,
   patchContentProcessingResult,
 } from "~/features/content-processing/utils/processing-requests";
+import { endOldContentProcessingRequests } from "~/features/content-processing/utils/end-old-requests";
 import { waitForContentProcessingStage } from "~/features/content-processing/utils/wait-for-content-processing-stage";
 import {
   createContentProcessingRequest,
@@ -125,6 +126,7 @@ export function createPageInteractionsWorkflow({
     contentProcessing: {
       createContentProcessingRequest,
       createQueuedContentProcessingChild,
+      endOldContentProcessingRequests,
       failCurrentContentProcessingStage,
       findActiveContentProcessingRequestForContentEntity,
       loadContentProcessingRequest,

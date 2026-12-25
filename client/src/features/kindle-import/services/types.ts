@@ -1,9 +1,15 @@
 import type { Effect } from "effect";
+import type { TypedMessageListener } from "@/features/web-extension-api/utils/wake-event";
 import type { KindleImportNotebookDomResponse } from "../utils/messages";
 
 export type RuntimeMessageListener = Parameters<
   typeof chrome.runtime.onMessage.addListener
 >[0];
+
+export type KindleMessageListener = TypedMessageListener<
+  string,
+  RuntimeMessageListener
+>;
 
 export interface NotebookDomRequest {
   tabId: number;
@@ -13,7 +19,7 @@ export interface NotebookDomRequest {
 
 export interface KindleImportBrowserServiceInterface {
   onAlarm(name: string, listener: () => void): () => void;
-  onRuntimeMessage(listener: RuntimeMessageListener): () => void;
+  onRuntimeMessage(listener: KindleMessageListener): () => void;
   getRuntimeId(): string;
   canScheduleAlarm(): boolean;
   hasAlarm(name: string): Promise<boolean>;

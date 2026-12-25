@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readByIdsEffect } from "../../core/storage/read-by-ids";
+import { attempt } from "../../core/utils/attempt";
 
 export type MediaTranscriptionProcessingRequest = {
   id: string;
@@ -34,6 +35,12 @@ export interface MediaTranscriptionStorageInterface {
     source: string;
     updatedSince: string;
   }): Effect.Effect<UnfinishedMediaTranscriptionRequest[], unknown>;
+  /** The unfinished requests that did not change since then, oldest first. */
+  listOldProcessingRequests(params: {
+    source: string;
+    updatedBefore: string;
+    limit: number;
+  }): Effect.Effect<string[], unknown>;
 }
 
 export class MediaTranscriptionStorage implements MediaTranscriptionStorageInterface {
@@ -51,6 +58,27 @@ export class MediaTranscriptionStorage implements MediaTranscriptionStorageInter
         .in("id", batch)
         .abortSignal(signal),
     );
+  }
+
+  listOldProcessingRequests(params: {
+    source: string;
+    updatedBefore: string;
+    limit: number;
+  }): Effect.Effect<string[], unknown> {
+    return attempt(async (signal) => {
+      const { data, error } = await this.deps.db
+        .from("content_processing_requests")
+        .select("id")
+        .eq("source", params.source)
+        .in("overall_status", ["queued", "running"])
+        .lt("updated_at", params.updatedBefore)
+        .order("updated_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(params.limit)
+        .abortSignal(signal);
+      if (error) throw error;
+      return data.map(({ id }) => id);
+    });
   }
 
   listUnfinishedProcessingRequests(params: {

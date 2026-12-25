@@ -1,0 +1,98 @@
+import { onTestFinished, vi } from "vitest";
+import type { setupSharedReadApp } from "./shared-read-app";
+
+type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
+export type CloudInput = Record<string, unknown>;
+export type CloudCall = (
+  name: string,
+  input: CloudInput,
+  options?: { accessToken?: string; signal?: AbortSignal },
+) => Promise<unknown>;
+type Stage = "request" | "answer";
+
+/**
+ * Records the calls of the cloud functions and holds them for a test. The saves
+ * go on to the real server when the test file calls `runOnTestServer`. A
+ * request without a token gets the one of the session that is active when it is
+ * sent.
+ */
+export function watchCloudCalls({
+  cloud,
+  sql,
+  services,
+}: Pick<SharedReadApp, "cloud" | "sql" | "services">) {
+  const calls: string[] = [];
+  const holds: {
+    stage: Stage;
+    name: string;
+    index: number;
+    run: (input: CloudInput) => Promise<void>;
+  }[] = [];
+
+  const callServer = cloud.call as CloudCall;
+  const callFunction: CloudCall = async (name, input, options) => {
+    calls.push(name);
+    const index = calls.filter((call) => call === name).length;
+    const wait = (stage: Stage) =>
+      holds
+        .find(
+          (hold) =>
+            hold.stage === stage && hold.name === name && hold.index === index,
+        )
+        ?.run(input);
+    const accessToken =
+      options?.accessToken ??
+      (await services.auth.getCurrentSession())?.accessToken;
+    await wait("request");
+    options?.signal?.throwIfAborted();
+    const answer = await callServer(name, input, { ...options, accessToken });
+    await wait("answer");
+    return answer;
+  };
+  vi.spyOn(cloud, "callFunction").mockImplementation(callFunction as never);
+  vi.spyOn(cloud, "call").mockImplementation(callFunction as never);
+
+  const hold = (stage: Stage, name: string, index: number) => {
+    const reached = Promise.withResolvers<CloudInput>();
+    const release = Promise.withResolvers<void>();
+    onTestFinished(() => release.resolve());
+    holds.push({
+      stage,
+      name,
+      index,
+      run: (input) => {
+        reached.resolve(input);
+        return release.promise;
+      },
+    });
+    return {
+      reached: reached.promise,
+      release: release.resolve,
+      fail: release.reject,
+    };
+  };
+  /** The content that the database has for the account. */
+  const saved = async (userId: string) => {
+    const { rows } = await sql.query<{
+      entryId: string;
+      id: string;
+      type: string;
+      metadata: Record<string, unknown>;
+    }>(
+      'select u.id as "entryId", c.id, c.type, c.metadata from public.user_content_entities u join public.content_entities c on c.id = u.content_id where u.user_id = $1 order by c.type::text',
+      [userId],
+    );
+    return rows;
+  };
+
+  return {
+    calls,
+    /** Holds a request before the server handles it. */
+    holdRequest: (name: string, index = 1) => hold("request", name, index),
+    /** Holds the answer of a request that the server has already handled. */
+    holdAnswer: (name: string, index = 1) => hold("answer", name, index),
+    saved,
+    savedTypes: async (userId: string) =>
+      (await saved(userId)).map(({ type }) => type),
+  };
+}

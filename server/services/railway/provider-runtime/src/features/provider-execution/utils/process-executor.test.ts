@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { NodeProcessExecutor } from "./process-executor";
 
 const executor = () => new NodeProcessExecutor(process.env);
@@ -77,7 +78,7 @@ describe("NodeProcessExecutor", () => {
   it("waits at shutdown until each process ended, and starts no other", async () => {
     const processes = executor();
     const { pid } = await processes.start(node("setInterval(() => {}, 1000)"));
-    await processes.shutdown();
+    await runRuntimeEffect(processes.shutdown());
     expect(isAlive(pid!)).toBe(false);
     await expect(processes.start(node(""))).rejects.toThrow(
       "Provider runtime is shutting down",

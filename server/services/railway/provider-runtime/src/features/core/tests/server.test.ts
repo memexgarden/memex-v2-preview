@@ -35,6 +35,7 @@ const signalListeners = signalNames.map((name) => process.listeners(name));
 let tables: Record<string, Rows | Promise<Rows>> = {};
 let requests: string[] = [];
 let authStatus = 200;
+let databaseStatus = 200;
 
 async function answerRequest(
   input: string | URL | Request,
@@ -46,6 +47,9 @@ async function answerRequest(
   }
   if (url.pathname === "/api/v1/auth/user") {
     return Response.json({ id: "user-1" }, { status: authStatus });
+  }
+  if (databaseStatus !== 200) {
+    return new Response(null, { status: databaseStatus });
   }
   const table = url.pathname.split("/").at(-1)!;
   requests.push(`${init?.method ?? "GET"} ${table}`);
@@ -149,6 +153,7 @@ beforeEach(() => {
   tables = {};
   requests = [];
   authStatus = 200;
+  databaseStatus = 200;
 });
 
 it("answers preflight and health requests without a login", async () => {
@@ -548,6 +553,16 @@ it("starts an execution, and refuses one above the capacity", async () => {
     body: { code: "execution_capacity_full" },
   });
   expect(refused.headers["retry-after"]).toMatchInlineSnapshot(`"5"`);
+});
+
+it("gives a readable text when the database fails without a message", async () => {
+  databaseStatus = 503;
+  await expect(
+    call("GET", "/preferences/chat", { headers: asService() }),
+  ).resolves.toMatchObject({
+    status: 400,
+    body: { error: "The request failed. Try again." },
+  });
 });
 
 it("answers other paths with 404", async () => {

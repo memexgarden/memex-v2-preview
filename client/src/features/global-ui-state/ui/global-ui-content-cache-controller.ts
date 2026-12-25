@@ -43,6 +43,7 @@ type GlobalUIContentCacheControllerDeps = Pick<
   | "getRootReferencesFromContentReferences"
   | "getSignal"
   | "getState"
+  | "loadUnsavedAnnotationSavesFromLocalStorage"
   | "plugins"
   | "reportContentProcessingError"
   | "setSharedState"
@@ -457,6 +458,7 @@ export class GlobalUIContentCacheController {
       nextReferences.changed ||
       hasLoadStateChanges
     ) {
+      const previousEntities = this.state.contentEntities;
       this.deps.setSharedState({
         ...(hasContentEntityChanges ? { contentEntities } : {}),
         ...(nextReferences.changed
@@ -476,6 +478,7 @@ export class GlobalUIContentCacheController {
             }
           : {}),
       });
+      this.restoreReplacedEdits(previousEntities);
     }
 
     return references.contentEntities
@@ -485,7 +488,7 @@ export class GlobalUIContentCacheController {
       .map((entity) => entity.id);
   }
 
-  clearAnnotationsConfirmedByOwnReferences(params: {
+  confirmReadAnnotations(params: {
     references: ContentReferences;
     contentId: ContentEntity["id"];
   }): void {
@@ -494,6 +497,24 @@ export class GlobalUIContentCacheController {
     )) {
       this.deps.confirmAnnotationRead(reference.id);
     }
+  }
+
+  /**
+   * The server can have an older text of a note that waits for a retry. The
+   * stored drafts decide, because another tab can have saved the note.
+   */
+  private restoreReplacedEdits(
+    previous: ExtGlobalUIState["contentEntities"],
+  ): void {
+    const waitsForRetry = (entity: CachedContentEntity | undefined) =>
+      entity != null && "localSaveFailed" in entity;
+    const current = this.state.contentEntities;
+    if (
+      Object.entries(previous).some(
+        ([id, entity]) => waitsForRetry(entity) && !waitsForRetry(current[id]),
+      )
+    )
+      void this.deps.loadUnsavedAnnotationSavesFromLocalStorage();
   }
 
   addContentEntitiesToCache = (entities: ContentEntity[]) => {
@@ -517,6 +538,7 @@ export class GlobalUIContentCacheController {
 
     if (hasChanges) {
       this.deps.setSharedState({ contentEntities: updatedContentEntities });
+      this.restoreReplacedEdits(existingContentEntities);
     }
   };
 
@@ -562,5 +584,6 @@ export class GlobalUIContentCacheController {
         ? { contentEntities: updatedContentEntities }
         : {}),
     });
+    this.restoreReplacedEdits(existingContentEntities);
   };
 }

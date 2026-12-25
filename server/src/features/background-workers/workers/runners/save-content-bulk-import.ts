@@ -66,7 +66,7 @@ export function createSaveContentBulkImportRunner({
     concurrency: number,
   ) => Pick<
     SaveContentBulkImportWorkerLogic,
-    "listUnfinishedImports" | "processImport"
+    "endOldImports" | "listUnfinishedImports" | "processImport"
   >;
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
@@ -75,7 +75,7 @@ export function createSaveContentBulkImportRunner({
     DEFAULT_CONCURRENCY,
   );
   const logic = createLogic(concurrency);
-  let stopped = false;
+  const stopping = new AbortController();
 
   const work = createDirectWork<
     SaveContentBulkImportCall,
@@ -99,7 +99,7 @@ export function createSaveContentBulkImportRunner({
   }
 
   async function reportRecoveryFailure(error: unknown): Promise<void> {
-    if (stopped) return;
+    if (stopping.signal.aborted) return;
     logger.error("[save-content-bulk-import-runner] recovery failed", {
       error,
     });
@@ -122,9 +122,12 @@ export function createSaveContentBulkImportRunner({
   return {
     async start() {
       await resumeUnfinishedImports().catch(reportRecoveryFailure);
+      await runBoundaryEffect(logic.endOldImports(), {
+        signal: stopping.signal,
+      }).catch(reportRecoveryFailure);
     },
     async stop() {
-      stopped = true;
+      stopping.abort();
       await work.stop();
     },
     async run(payload: unknown = {}) {

@@ -244,8 +244,10 @@ function endDeletedAccountSession(
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     yield* storeSessionProfile(currentUser, null, null);
-    const { authUser } = authSession;
-    if (authUser && authUser.uid !== deletedUser.uid) return;
+    const { authUser, isSignedOut } = authSession;
+    // The auth listener announces the sign-out when it hears of it first.
+    if (isSignedOut || (authUser && authUser.uid !== deletedUser.uid)) return;
+    if (authUser !== undefined) authSession.setAuthUser(null);
     events.emitDetached({
       type: "authStateChanged",
       user: null,

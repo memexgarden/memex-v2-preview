@@ -19,8 +19,6 @@ import {
   ContentEntity,
   TranscribedMediaContentEntity,
 } from "@app/common/features/page-interactions/types";
-import { deductUsageBalance } from "@/features/media-transcription/utils/deduct-usage-balance";
-import { getTranscriptionUsageMicrosForDurationSeconds } from "@app/common/features/core/utils/billing/transcription-billing";
 
 export type Deps = BackgroundModuleDeps;
 
@@ -39,7 +37,6 @@ export class MediaTranscriptionBackgroundLogic extends LogicWithRPC<
       // The module owns submitted commands after the caller disconnects.
       transcribeMedia: (...args) => this.transcribeMedia(...args),
       processVoiceInput: (input) => this.processVoiceInput(input),
-      findExistingTranscription: this.findExistingTranscription,
     });
 
   constructor(deps: Deps) {
@@ -67,11 +64,7 @@ export class MediaTranscriptionBackgroundLogic extends LogicWithRPC<
           ),
         );
 
-        // The transcribe-media handler charged for this result.
-        yield* this.ensureContentEntity({
-          transcription: result,
-          chargeForExistingTranscript: false,
-        });
+        yield* this.ensureContentEntity(result);
 
         return result;
       }).pipe(
@@ -95,53 +88,9 @@ export class MediaTranscriptionBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  findExistingTranscription(
-    identifiers: string[],
-  ): Promise<MediaTranscription | null> {
-    return this.withRpcReadEffect((signal) =>
-      Effect.gen({ self: this }, function* () {
-        const results = yield* transcriptionStep(() =>
-          this.deps.storage.mediaTranscription.findTranscriptionByIdentifiers(
-            identifiers,
-            { signal },
-          ),
-        ).pipe(
-          Effect.catch((error) => {
-            if (signal.aborted) return Effect.fail(signal.reason);
-            this.deps.services.errorHandling.captureError(error, {
-              context: "MediaTranscriptionBackground.findExistingTranscription",
-              errorClass: "red",
-            });
-            return Effect.fail(error);
-          }),
-        );
-        if (signal.aborted) {
-          return yield* Effect.fail(signal.reason);
-        }
-
-        const transcription = results[0];
-        if (!transcription) {
-          return null;
-        }
-
-        // From here the signal has no effect. The save must finish.
-        yield* this.ensureContentEntity({
-          transcription,
-          chargeForExistingTranscript: true,
-        });
-
-        return transcription;
-      }),
-    );
-  }
-
-  private ensureContentEntity({
-    transcription,
-    chargeForExistingTranscript,
-  }: {
-    transcription: MediaTranscription;
-    chargeForExistingTranscript: boolean;
-  }): Effect.Effect<void, unknown> {
+  private ensureContentEntity(
+    transcription: MediaTranscription,
+  ): Effect.Effect<void, unknown> {
     const { services, storage } = this.deps;
     return Effect.gen(function* () {
       const user = yield* transcriptionStep(() =>
@@ -160,34 +109,6 @@ export class MediaTranscriptionBackgroundLogic extends LogicWithRPC<
 
       if (existingInUserStore) {
         return;
-      }
-
-      const duration = transcription.metadata.duration || 0;
-      const usageMicros =
-        getTranscriptionUsageMicrosForDurationSeconds(duration);
-
-      if (chargeForExistingTranscript && usageMicros > 0) {
-        const usageResult = yield* transcriptionStep(() =>
-          deductUsageBalance(storage.user, {
-            userId,
-            usageMicros,
-            now: Date.now(),
-            metadata: {
-              action: "media_transcription",
-              details: {
-                transcriptionId: transcription.id,
-                duration,
-                identifiers: transcription.identifiers,
-              },
-            },
-          }),
-        );
-
-        if (!usageResult.success) {
-          return yield* Effect.fail(
-            new Error("Insufficient Usage balance for transcription"),
-          );
-        }
       }
 
       const data: Omit<

@@ -610,7 +610,14 @@
         "change-account-with-open-dashboard": {
           "status": "covered",
           "scenarios": [
+            "testing/e2e/scenarios/auth/switch-account-with-open-reader.e2e.ts",
             "testing/e2e/scenarios/auth/switch-account-with-open-dashboard.e2e.ts"
+          ]
+        },
+        "change-account-with-open-web-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/fresh-install/account-change-with-open-page.e2e.ts"
           ]
         },
         "open-view-deep-link": {
@@ -1298,6 +1305,12 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/annotations/edit-note-after-failed-save.e2e.ts"
+          ]
+        },
+        "keep-note-edit-after-account-change": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/auth/keep-note-edit-after-account-change.e2e.ts"
           ]
         },
         "shared-note-sources": {

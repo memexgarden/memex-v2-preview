@@ -218,9 +218,10 @@ export const INDEXING_DONE_STATUS = "indexing-done";
 
 export const SAVE_CONTENT_BULK_IMPORT_THRESHOLD = 5;
 
-export const SAVE_CONTENT_BULK_IMPORT_SOURCE = "save-content-bulk-import";
-
-export { SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE } from "../types";
+export {
+  SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
+  SAVE_CONTENT_BULK_IMPORT_SOURCE,
+} from "../types";
 
 export const SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY = 25;
 

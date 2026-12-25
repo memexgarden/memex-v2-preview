@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { hasCachedConnectedAIProvider } from "@/features/ai-runtime/types";
 import { reportChatError } from "./ai-chat-error-report";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
+import { trackAccount } from "./ai-chat-read-scope";
 import { isDebugAskAIEnabled } from "./ai-chat-view-source";
 
 export interface SendGateOptions {
@@ -91,6 +92,7 @@ export function canSendMessageEffect(
     }
 
     const signal = ctx.getSignal();
+    const accountChanged = trackAccount(ctx);
     // Each send without a connected AI provider shows the setup again.
     // The client holds the provider connections and keeps them live, so a
     // connected one sends at once; a failed request still shows its error.
@@ -106,7 +108,7 @@ export function canSendMessageEffect(
               ),
           catch: (error) => error,
         });
-    if (signal.aborted) return false;
+    if (signal.aborted || accountChanged()) return false;
     if (providerCheck.status === "setup-shown") {
       return false;
     }

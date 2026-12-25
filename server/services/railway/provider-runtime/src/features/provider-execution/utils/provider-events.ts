@@ -114,10 +114,7 @@ export function publishProviderEvents(
         catch: (error) => error,
       });
       if (unsaved) {
-        yield* Effect.tryPromise({
-          try: () => context.events.append(unsaved),
-          catch: (error) => error,
-        });
+        yield* context.events.append(unsaved);
       }
     }
   });
@@ -133,11 +130,7 @@ function saveWaitingForApproval(
       executionId: execution.id,
       status: "waiting_for_approval",
     });
-    yield* Effect.tryPromise({
-      try: () =>
-        events.append({ type: "status", status: "waiting_for_approval" }),
-      catch: (error) => error,
-    });
+    yield* events.append({ type: "status", status: "waiting_for_approval" });
   });
 }
 

@@ -156,11 +156,7 @@ export class FetchSocialContentLogic extends Logic<
       case "linkedin":
         return this.fetchLinkedInPost(url);
       case "linkedinProfile":
-        return this.only(
-          this.fromPromise(() =>
-            this.deps.providers.getLinkedInProfileSaveData(url),
-          ),
-        );
+        return this.only(this.deps.providers.getLinkedInProfileSaveData(url));
       case "linkedinCompany":
         return this.only(
           this.fromPromise(() =>
@@ -351,9 +347,7 @@ export class FetchSocialContentLogic extends Logic<
         [...authorUrls],
         (authorUrl) =>
           this.related(relatedEntities, "author", () =>
-            this.fromPromise(() =>
-              this.deps.providers.getLinkedInProfileSaveData(authorUrl),
-            ),
+            this.deps.providers.getLinkedInProfileSaveData(authorUrl),
           ),
         { concurrency: "unbounded" },
       );

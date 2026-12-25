@@ -14,7 +14,6 @@ import type {
   SubscriptionCredentialLease,
   SubscriptionCredentialOwner,
 } from "../../subscription-auth/types";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import { saveOutcome } from "./save-outcome";
 import type { ExecutionMcpProxy } from "./mcp-proxy";
@@ -120,17 +119,13 @@ export function prepareProvider(
         );
     const prepareCredentialAndHome = Effect.gen(function* () {
       if (subscriptionProvider && connection.authMode === "subscription") {
-        resources.subscriptionLease = yield* attempt(() =>
-          deps.credentials.acquire({
-            userId: execution.userId,
-            connectionId: execution.connectionId,
-            connectionCredential: connectionSecret,
-            prepare: async (path) => {
-              await runRuntimeEffect(prepareNativeHome(path));
-            },
-            forValidation: params.authenticationRetry,
-          }),
-        );
+        resources.subscriptionLease = yield* deps.credentials.acquire({
+          userId: execution.userId,
+          connectionId: execution.connectionId,
+          connectionCredential: connectionSecret,
+          prepare: prepareNativeHome,
+          forValidation: params.authenticationRetry,
+        });
         return;
       }
       const home = yield* prepareNativeHome();
@@ -220,7 +215,6 @@ export function releaseExecutionResources(
         saveOutcome(
           storage.releaseSessionLease({
             sessionId: params.sessionId,
-            executionId,
             leaseToken: resources.leaseToken,
           }),
         ),
@@ -243,7 +237,7 @@ export function releaseExecutionResources(
         )
       : Effect.void;
     const revoked = yield* Effect.exit(revokeTokens);
-    yield* attempt(() => resources.subscriptionLease?.close()).pipe(
+    yield* (resources.subscriptionLease?.close ?? Effect.void).pipe(
       // Credential capture was already attempted before classifying
       // the outcome. Do not replace that outcome (or its retry).
       Effect.catchIf(

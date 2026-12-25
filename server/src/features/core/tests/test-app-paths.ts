@@ -8,6 +8,7 @@ import { UsersStorage } from "@app/common/features/users/storage/users-storage";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
+import { runBoundaryEffect } from "../utils/boundary-effect";
 import type { TestUser } from "./api";
 
 function storageDeps(user: TestUser): { storage: CommonDataClient } {
@@ -26,9 +27,11 @@ export async function generateTestApiKey(user: TestUser): Promise<string> {
   const settings = structuredClone(stored ?? SETTINGS_CONFIG);
   const apiKey = generateUUID();
   settings.mcpServer.config = { ...settings.mcpServer.config, apiKey };
-  await users.setUserSettings(user.id, settings, {
-    preserveSensitiveSettings: true,
-  });
+  await runBoundaryEffect(
+    users.setUserSettings(user.id, settings, {
+      preserveSensitiveSettings: true,
+    }),
+  );
   return apiKey;
 }
 

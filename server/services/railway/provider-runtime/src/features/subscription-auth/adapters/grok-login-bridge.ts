@@ -5,7 +5,6 @@ import type { SubscriptionAuthCeremony } from "../utils/subscription-auth-coordi
 import type { GrokIdentity, GrokIdentityServiceInterface } from "../types";
 import type { EncryptedValue } from "../../core/utils/encryption";
 import { getBearerToken, writeJson } from "../../core/utils/http";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { makeRoomForUnstartedLogin } from "../utils/login-capacity";
 import {
   PendingLoginBridge,
@@ -78,43 +77,50 @@ export class GrokLoginBridge {
       throw new Error("Invalid Grok login bridge configuration");
   }
 
-  async claimForUser(userId: string): Promise<void> {
-    this.prune();
-    await runRuntimeEffect(this.pending.claimForUser(userId, this.deps));
+  claimForUser(userId: string): Effect.Effect<void, unknown> {
+    return Effect.suspend(() => {
+      this.prune();
+      return this.pending.claimForUser(userId, this.deps);
+    });
   }
 
-  async handle(
+  handle(
     request: IncomingMessage,
     response: ServerResponse,
-  ): Promise<boolean> {
-    const url = new URL(request.url ?? "/", this.deps.origin);
-    if (!url.pathname.startsWith("/identity/grok/")) return false;
-    this.prune();
-    response.setHeader("Cache-Control", "no-store");
-    response.setHeader("Referrer-Policy", "no-referrer");
-    response.setHeader("X-Content-Type-Options", "nosniff");
-    response.setHeader(
-      "Content-Security-Policy",
-      "default-src 'none'; frame-ancestors 'none'",
-    );
-    const activeLogin = this.logins.get(url.searchParams.get("id") ?? "");
-    const uiOrigin = new URL(activeLogin?.uiUrl ?? this.deps.uiUrl).origin;
-    if (request.headers.origin === uiOrigin) {
-      response.setHeader("Access-Control-Allow-Origin", uiOrigin);
-      response.setHeader("Vary", "Origin");
+  ): Effect.Effect<boolean> {
+    return Effect.gen({ self: this }, function* () {
+      const url = new URL(request.url ?? "/", this.deps.origin);
+      if (!url.pathname.startsWith("/identity/grok/")) return false;
+      this.prune();
+      response.setHeader("Cache-Control", "no-store");
+      response.setHeader("Referrer-Policy", "no-referrer");
+      response.setHeader("X-Content-Type-Options", "nosniff");
       response.setHeader(
-        "Access-Control-Allow-Headers",
-        "Authorization, Content-Type",
+        "Content-Security-Policy",
+        "default-src 'none'; frame-ancestors 'none'",
       );
-      response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    }
-    if (request.method === "OPTIONS") {
-      response.writeHead(request.headers.origin === uiOrigin ? 204 : 403);
-      response.end();
+      const activeLogin = this.logins.get(url.searchParams.get("id") ?? "");
+      const uiOrigin = new URL(activeLogin?.uiUrl ?? this.deps.uiUrl).origin;
+      if (request.headers.origin === uiOrigin) {
+        response.setHeader("Access-Control-Allow-Origin", uiOrigin);
+        response.setHeader("Vary", "Origin");
+        response.setHeader(
+          "Access-Control-Allow-Headers",
+          "Authorization, Content-Type",
+        );
+        response.setHeader(
+          "Access-Control-Allow-Methods",
+          "GET, POST, OPTIONS",
+        );
+      }
+      if (request.method === "OPTIONS") {
+        response.writeHead(request.headers.origin === uiOrigin ? 204 : 403);
+        response.end();
+        return true;
+      }
+      yield* this.answer({ request, response, url, uiOrigin });
       return true;
-    }
-    await runRuntimeEffect(this.answer({ request, response, url, uiOrigin }));
-    return true;
+    });
   }
 
   private answer({

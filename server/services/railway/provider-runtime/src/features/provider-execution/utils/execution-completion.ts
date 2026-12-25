@@ -61,10 +61,7 @@ export function publishFinalAnswer(params: {
 
 /** Saves the native state of the provider, and gives the session back. */
 export function saveExecutionCheckpoint(
-  storage: Pick<
-    AiRuntimeStorageInterface,
-    "commitCheckpoint" | "updateExecution"
-  >,
+  storage: Pick<AiRuntimeStorageInterface, "commitCheckpoint">,
   params: {
     execution: AiExecution;
     session: AiExecutionSessionBinding;
@@ -93,14 +90,9 @@ export function saveExecutionCheckpoint(
 
     const checkpointStartedAt = performance.now();
     yield* attempt(() => signal.throwIfAborted());
-    yield* storage.updateExecution({
-      userId: execution.userId,
-      executionId: execution.id,
-      status: "checkpointing",
-    });
-    yield* attempt(() => resources.subscriptionLease?.flush());
+    if (resources.subscriptionLease) yield* resources.subscriptionLease.flush;
     if (params.authenticationRetry)
-      yield* attempt(() => resources.subscriptionLease?.confirmValidation());
+      yield* resources.subscriptionLease?.confirmValidation ?? Effect.void;
     const { nativeSessionId } = params.turn;
     if (session.capabilities.supportsSessionResume && !nativeSessionId) {
       return yield* Effect.fail(
@@ -138,14 +130,12 @@ export function saveExecutionCheckpoint(
         }),
         Effect.uninterruptible,
       );
-    yield* attempt(() =>
-      events.append({
-        type: "checkpoint_created",
-        stateGeneration: checkpoint.generation,
-        stateBundleId: checkpoint.objectPath,
-        nativeSessionId,
-      }),
-    );
+    yield* events.append({
+      type: "checkpoint_created",
+      stateGeneration: checkpoint.generation,
+      stateBundleId: checkpoint.objectPath,
+      nativeSessionId,
+    });
     params.latency.record(
       "checkpoint_saved",
       performance.now() - checkpointStartedAt,

@@ -49,6 +49,7 @@ describe("WebsiteToolLandingLogic", () => {
           const { bgModules } = await page.loadWebPlatform();
           return {
             bgModules: {
+              errorHandling: bgModules.errorHandling,
               pageInteractions: bgModules.pageInteractions,
               auth: {
                 ensureAnonymousUser: async () => {
@@ -65,6 +66,12 @@ describe("WebsiteToolLandingLogic", () => {
 
     await logic.initialize();
 
+    expect(page.capturedErrors).toMatchObject([
+      {
+        type: "captureError",
+        options: { context: "Failed to open a link in the website tool" },
+      },
+    ]);
     expect(await page.library()).toEqual([]);
     expect(page.window.location.pathname).toBe(TOOL_PATH);
     expect(logic.state.isAutoOpening).toBe(false);

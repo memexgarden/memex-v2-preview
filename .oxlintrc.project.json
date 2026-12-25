@@ -46,9 +46,6 @@
           "client/src/features/auth/logic/auth-background-logic.ts",
           "client/src/features/auth/ui/auth-page-logic.ts",
           "client/src/features/auth/ui/auth-page-route-logic.ts",
-          "client/src/features/auth/utils/get-current-user.ts",
-          "client/src/features/auto-tagging/ui/auto-tagging-global-plugin.ts",
-          "client/src/features/auto-tagging/ui/auto-tagging-manager-logic.ts",
           "client/src/features/entitlements/logic/entitlements-background-logic.ts",
           "client/src/features/global-ui-state/logic/global-ui-background-logic.ts",
           "client/src/features/global-ui-state/ui/dashboard-url-import-controller.ts",
@@ -103,8 +100,6 @@
           "common/src/features/core/utils/runtime-idle-sleep.ts",
           "client/touchpoints/in-page-runtimes/sidebar-runtime/load-page-tools.ts",
           "server/services/railway/auth/provider-requests.mjs",
-          // To convert: a Promise operation runs one Effect in its middle. Make the
-          // full operation an Effect, then remove the entry.
           // Process entry points and the servers and workers that they start.
           "client/touchpoints/extension/content-script-shared.ts",
           "client/touchpoints/web/app-shell-cache.ts",

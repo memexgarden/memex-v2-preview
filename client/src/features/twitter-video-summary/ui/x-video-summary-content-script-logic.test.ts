@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://x.com/home"}
-import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { setupLogicTest } from "@/features/core/tests/full-application";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import { Effect } from "effect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { XVideoSummaryContentScriptLogic } from "./x-video-summary-content-script-logic";
 
@@ -15,6 +13,7 @@ import {
   post,
   buttons,
   click,
+  createTestDeps,
   listening,
   LOGO,
   page,
@@ -33,65 +32,16 @@ afterEach(() => {
 
 async function start({
   attachOnStart = true,
-  loadLogo = () => Promise.resolve(LOGO),
-  storedPage,
   userId = "reader",
   color,
-  findPage = () => Promise.resolve({ page: storedPage }),
-  trackStart = () => Promise.resolve(),
-  target = document,
-  supportsCss = () => true,
+  ...options
 }: {
   attachOnStart?: boolean;
-  loadLogo?: (signal?: AbortSignal) => Promise<string>;
-  storedPage?: object;
   userId?: string | null;
   color?: number;
-  findPage?: () => Promise<unknown>;
-  trackStart?: () => Promise<void>;
-  target?: Document;
-  supportsCss?: () => boolean;
-} = {}) {
-  const emitted: Record<string, unknown>[] = [];
-  const reported: unknown[] = [];
+} & Parameters<typeof createTestDeps>[0] = {}) {
   const cached: unknown[] = [];
-  const tracked: unknown[] = [];
-  const logoLoads: string[] = [];
-  const events = new EventEmitter<ExtUIEvent>();
-  events.listen((event) => {
-    emitted.push(event as unknown as Record<string, unknown>);
-  });
-  const deps = {
-    document: target,
-    supportsCss,
-    webExtAPIs: {
-      runtime: { getURL: (path: string) => `extension:/${path}` },
-    },
-    bgModules: {
-      pageInteractions: { getContentInfoByExternalId: findPage },
-      onboarding: {
-        trackSummarizeStart: (input: unknown) => {
-          tracked.push(input);
-          return trackStart();
-        },
-      },
-      errorHandling: {
-        events: { emitDetached: (event: unknown) => reported.push(event) },
-      },
-    },
-    assetService: {
-      fetchSvg: (url: string) =>
-        Effect.tryPromise({
-          try: (signal) => {
-            logoLoads.push(url);
-            return loadLogo(signal);
-          },
-          catch: (error) => error as Error,
-        }),
-    },
-  } as unknown as ConstructorParameters<
-    typeof XVideoSummaryContentScriptLogic
-  >[0];
+  const { deps, events, ...recorded } = createTestDeps(options);
   const attach = (created: XVideoSummaryContentScriptLogic) =>
     created.attachEvents(events, {
       getUserId: () => userId ?? undefined,
@@ -106,16 +56,7 @@ async function start({
     }
     return created;
   });
-  return {
-    logic,
-    events,
-    emitted,
-    reported,
-    cached,
-    tracked,
-    logoLoads,
-    attach,
-  };
+  return { logic, events, cached, attach, ...recorded };
 }
 
 const types = (events: Record<string, unknown>[]) =>
@@ -405,7 +346,7 @@ it("adds a note at a time of the video", async () => {
 });
 
 it("shows why a note was not added", async () => {
-  const { events, emitted } = await start({ userId: null });
+  const { events, emitted, reported } = await start({ userId: null });
   const root = post(11);
   await settle();
 
@@ -427,6 +368,7 @@ it("shows why a note was not added", async () => {
       message: "Could not find the X post for this video.",
     },
   ]);
+  expect(reported).toEqual([]);
 });
 
 it("adds the time of the active video for a shortcut", async () => {

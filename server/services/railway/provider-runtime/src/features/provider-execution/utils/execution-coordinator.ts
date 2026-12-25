@@ -12,10 +12,10 @@ import type {
 import {
   ExecutionAlreadyTerminalError,
   ExecutionNotFoundError,
-  ExecutionStatusChangedError,
 } from "../../core/utils/execution-state-errors";
 import {
   addSyncRuntimeFinalizer,
+  forkInRuntimeScope,
   runRuntimeEffect,
 } from "../../core/utils/runtime-scope";
 import {
@@ -46,6 +46,7 @@ import {
 } from "./persist-initial-chat";
 import type { ChatIndexingServiceInterface } from "../services/types";
 import { ExecutionWatcher } from "./execution-watcher";
+import { endStoppedExecution, saveStop } from "./stopped-execution";
 import {
   ExecutionScopeRegistry,
   type AdmittedExecution,
@@ -71,8 +72,14 @@ export class ExecutionCoordinator {
   private readonly providerStops = new ProviderStops();
   private readonly pendingCancellations = new Set<string>();
   private readonly earlyCancellations = new EarlyCancellations();
-  /** Aborted when a run must not wait for its next attempt. */
-  private readonly runStops = new Map<string, AbortController>();
+  /**
+   * Of each run here until its last attempt ends. Aborted when the run must not
+   * wait for its next attempt.
+   */
+  private readonly runStops = new Map<
+    string,
+    { userId: string; stop: AbortController }
+  >();
   private readonly conversationAdmissions = new ConversationAdmissions();
   private readonly scopes: ExecutionScopeRegistry;
   private readonly watcher: ExecutionWatcher;
@@ -279,7 +286,7 @@ export class ExecutionCoordinator {
     return Effect.gen({ self: this }, function* () {
       this.stopping = true;
       this.credentials.shutdown();
-      for (const stop of this.runStops.values()) {
+      for (const { stop } of this.runStops.values()) {
         stop.abort(new Error("Provider runtime is shutting down"));
       }
       for (const active of this.active.values()) active.process.cancel();
@@ -369,7 +376,9 @@ export class ExecutionCoordinator {
 
   private requestStop(executionId: string): void {
     this.pendingCancellations.add(executionId);
-    this.runStops.get(executionId)?.abort(new Error("Execution cancelled"));
+    this.runStops
+      .get(executionId)
+      ?.stop.abort(new Error("Execution cancelled"));
   }
 
   approve(
@@ -416,49 +425,32 @@ export class ExecutionCoordinator {
    */
   cancel(userId: string, executionId: string): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const isOwn = (run?: { execution: AiExecution }) =>
-        run?.execution.userId === userId;
       const isRunningHere = () =>
-        isOwn(this.active.get(executionId)) ||
-        isOwn(this.scopes.getExecution(executionId));
-      let isSaved = true;
-      if (!isOwn(this.active.get(executionId))) {
-        const execution = yield* this.storage
-          .getExecution(userId, executionId)
-          .pipe(
-            Effect.catchIf(
-              (error) => error instanceof ExecutionNotFoundError,
-              () => Effect.succeed(undefined),
-            ),
-          );
-        if (execution && !STOPPABLE_STATUSES.includes(execution.status)) {
-          return yield* Effect.fail(new ExecutionAlreadyTerminalError());
-        }
-        isSaved = Boolean(execution);
+        this.runStops.get(executionId)?.userId === userId;
+      // Without a read, so that a slow database cannot delay the Stop.
+      if (isRunningHere()) return this.stop(executionId);
+      const execution = yield* this.storage
+        .getExecution(userId, executionId)
+        .pipe(
+          Effect.catchIf(
+            (error) => error instanceof ExecutionNotFoundError,
+            () => Effect.succeed(undefined),
+          ),
+        );
+      if (execution && !STOPPABLE_STATUSES.includes(execution.status)) {
+        return yield* Effect.fail(new ExecutionAlreadyTerminalError());
       }
       // The run can start here during the read above.
       if (isRunningHere()) return this.stop(executionId);
-      if (!isSaved) return this.earlyCancellations.add(userId, executionId);
-      yield* this.storage
-        .updateExecution({
-          userId,
-          executionId,
-          status: "cancelled",
-          error: {
-            code: "cancelled",
-            message: "Execution cancelled",
-            retryable: false,
-          },
-          expectedStatuses: STOPPABLE_STATUSES,
-        })
-        .pipe(
-          // The run ended after the read above.
-          Effect.mapError((error) =>
-            error instanceof ExecutionStatusChangedError
-              ? new ExecutionAlreadyTerminalError()
-              : error,
-          ),
+      if (!execution) return this.earlyCancellations.add(userId, executionId);
+      yield* saveStop(this.storage, { userId, executionId });
+      const { sessionBindingId: sessionId } = execution;
+      if (sessionId && !this.scopes.isClosed()) {
+        forkInRuntimeScope(
+          this.scopes.coordinatorScope,
+          endStoppedExecution(this.storage, { userId, sessionId }),
         );
+      }
     });
   }
 
@@ -519,6 +511,7 @@ export class ExecutionCoordinator {
       verifyConnection: () => this.watcher.verifyConnections([admission]),
       findStop: () => this.watcher.findStops([admission]),
       onProviderStarted: (active) => this.active.set(execution.id, active),
+      onLeaseLost: (error) => authority.abort(error),
       onAttemptEnded: ({ retrying }) => {
         const active = this.active.get(execution.id);
         if (active) {
@@ -526,13 +519,15 @@ export class ExecutionCoordinator {
           this.providerStops.end(active);
           this.active.delete(execution.id);
         }
-        if (!retrying) this.pendingCancellations.delete(execution.id);
+        if (retrying) return;
+        this.runStops.delete(execution.id);
+        this.pendingCancellations.delete(execution.id);
       },
     };
     return Effect.acquireUseRelease(
       Effect.sync(() => {
         const stop = new AbortController();
-        this.runStops.set(execution.id, stop);
+        this.runStops.set(execution.id, { userId: execution.userId, stop });
         return stop.signal;
       }),
       (stopSignal) =>

@@ -10,7 +10,7 @@ it("runs the sync of the alarm that started the service worker, once", async () 
   const onAlarm = createBrowserEvent();
   const service = new KindleImportBrowserService({
     webExtAPIs: { alarms: { onAlarm } } as unknown as typeof chrome,
-    alarmEvent: holdWakeEvent(onAlarm),
+    wakeEvents: { alarm: holdWakeEvent(onAlarm) },
   });
   await onAlarm.emit({ name: "memex-kindle-import-sync" });
   await onAlarm.emit({ name: "memex-save-outbox-retry" });

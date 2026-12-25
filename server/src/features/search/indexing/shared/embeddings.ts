@@ -265,15 +265,16 @@ export function storeEmbeddings(
     );
   return Effect.gen(function* () {
     if (rows.length === 0) return false;
-    yield* attempt(async () =>
-      requireQdrantSearchStorage(params).updateDenseVectors(
-        rows.map((row) => ({ id: row.searchChunkId, dense: row.embedding })),
-      ),
+    const qdrant = yield* attemptSync(() => requireQdrantSearchStorage(params));
+    const missingIds = yield* qdrant.updateDenseVectors(
+      rows.map((row) => ({ id: row.searchChunkId, dense: row.embedding })),
     );
 
     let updated = false;
     const errors: unknown[] = [];
     for (const row of rows) {
+      // Without its vector, a chunk that still exists must stay pending.
+      if (missingIds.includes(row.searchChunkId)) continue;
       const stored = yield* Effect.result(store(row));
       if (Result.isSuccess(stored)) {
         updated = stored.success || updated;
@@ -285,6 +286,19 @@ export function storeEmbeddings(
         context: "content-embedding-chunk-persistence",
         extras: { entityId, searchChunkId: row.searchChunkId },
       });
+    }
+    if (missingIds.length > 0) {
+      const existing = yield* attempt(() =>
+        deps.storage.search.getSearchChunks({
+          contentEntityId: entityId,
+          searchChunkIds: missingIds,
+        }),
+      );
+      // The indexing must not end as complete, or no later run embeds these.
+      if (existing.length > 0)
+        errors.push(
+          new Error("A passage lost its search point during the embedding"),
+        );
     }
     return errors.length > 0 ? yield* Effect.fail(errors[0]) : updated;
   });

@@ -86,11 +86,8 @@ export const useResultCardInteractionHandlers = ({
   });
   // Effect: resolves which DOM element anchors the tag picker after the tag pills render.
   useLayoutEffect(() => {
-    logic.updateResolvedTagPickerTarget(
-      state.isTagPickerOpen,
-      state.tagPickerAnchor,
-    );
-  }, [logic, state.isTagPickerOpen, state.tagPickerAnchor]);
+    logic.updateResolvedTagPickerTarget(state.isTagPickerOpen);
+  }, [logic, state.isTagPickerOpen]);
   const {
     publishedAt,
     shouldUsePublishedDate,

@@ -50,11 +50,10 @@ export function handlePreferenceRequest(
           request,
         ),
       );
-      const preference = yield* deps.taskPreferences.put({
-        userId,
-        taskKind,
-        body,
-      });
+      // The client can leave directly after it sent its choice.
+      const preference = yield* Effect.uninterruptible(
+        deps.taskPreferences.put({ userId, taskKind, body }),
+      );
       writeJson(response, 200, { preference }, corsHeaders());
       return true;
     }

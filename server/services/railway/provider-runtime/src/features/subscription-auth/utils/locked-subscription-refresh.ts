@@ -59,6 +59,15 @@ export function runLockedSubscriptionRefresh(
   });
 }
 
+function checkRunning(
+  shutdownSignal: AbortSignal,
+): Effect.Effect<void, unknown> {
+  return Effect.try({
+    try: () => shutdownSignal.throwIfAborted(),
+    catch: (error) => error,
+  });
+}
+
 /** Waits for the claim, or adopts the refresh of the runtime that holds it. */
 function claimRefresh(
   params: LockedRefreshParams,
@@ -70,10 +79,7 @@ function claimRefresh(
   return Effect.gen(function* () {
     const deadline = Date.now() + REFRESH_CLAIM_WAIT_TIMEOUT_MS;
     while (true) {
-      yield* Effect.try({
-        try: () => params.shutdownSignal.throwIfAborted(),
-        catch: (error) => error,
-      });
+      yield* checkRunning(params.shutdownSignal);
       const leaseEndsAt = Date.now() + REFRESH_CLAIM_LEASE_SECONDS * 1_000;
       const { claimed } = yield* params.storage.claimSubscriptionRefresh({
         userId: params.userId,
@@ -219,6 +225,8 @@ function refreshClaimedCredential(
       return { credential: latest, refreshed: false };
     }
 
+    // From here on the refresh ends with its save, also during a shutdown.
+    yield* checkRunning(params.shutdownSignal);
     console.warn("[provider-runtime] subscription_credential_refresh_started", {
       connectionId: params.connectionId,
       provider,
@@ -234,7 +242,6 @@ function refreshClaimedCredential(
         params.refresher.refresh({
           provider,
           credential,
-          signal: params.shutdownSignal,
         }),
       ).pipe(
         Effect.catch((error) =>

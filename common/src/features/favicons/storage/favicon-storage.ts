@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { getFaviconAssetPathForHost } from "@app/common/features/core/utils/content/favicon-asset-path";
 
 export class FaviconStorage {
@@ -9,29 +10,38 @@ export class FaviconStorage {
         body: Uint8Array;
         contentType: string;
         upsert: true;
-      }) => Promise<unknown>;
+      }) => Promise<{ error: Error | null }>;
     },
   ) {}
 
-  async saveFavicon(
+  saveFavicon(
     domain: string,
     data: {
       favicon_url: string;
       mimeType: string;
       data: Uint8Array;
     },
-  ): Promise<void> {
-    const assetPath = getFaviconAssetPathForHost(domain);
-    if (!assetPath) {
-      throw new Error(`Invalid favicon domain: ${domain}`);
-    }
+  ): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const assetPath = getFaviconAssetPathForHost(domain);
+      if (!assetPath) {
+        return yield* Effect.fail(
+          new Error(`Invalid favicon domain: ${domain}`),
+        );
+      }
 
-    await this.deps.uploadObject({
-      bucket: "images",
-      path: assetPath,
-      body: data.data,
-      contentType: data.mimeType,
-      upsert: true,
+      const { error } = yield* Effect.tryPromise({
+        try: () =>
+          this.deps.uploadObject({
+            bucket: "images",
+            path: assetPath,
+            body: data.data,
+            contentType: data.mimeType,
+            upsert: true,
+          }),
+        catch: (cause) => cause,
+      });
+      if (error) return yield* Effect.fail(error);
     });
   }
 }
