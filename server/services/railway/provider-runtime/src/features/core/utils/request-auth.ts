@@ -166,7 +166,8 @@ export async function authenticateRuntimeRequest(params: {
   } catch {
     throw new AuthServiceUnavailableError();
   }
-  if (response.status >= 500) {
+  // Only an answer about the token itself can say that it is invalid.
+  if (response.status >= 500 || [408, 429].includes(response.status)) {
     throw new AuthServiceUnavailableError(
       `Authentication service failed (${response.status})`,
     );
