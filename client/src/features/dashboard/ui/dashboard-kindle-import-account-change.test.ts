@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { parseKindleClippingsText } from "@/features/kindle-clippings/utils/kindle-clippings";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { DashboardBootLogic } from "./dashboard-boot-logic";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
@@ -12,6 +14,16 @@ import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/sha
 runOnTestServer();
 
 const SAVE = "save-content-entity";
+/** Two books of a real Kindle export. The README of the folder names its source. */
+const REAL_CLIPPINGS = parseKindleClippingsText(
+  readFileSync(
+    new URL(
+      "../../../../../testing/e2e/files/walden-tom-sawyer-my-clippings.txt",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
 
 /** One book with one highlight. The real import and background save them. */
 async function setup() {
@@ -46,7 +58,7 @@ async function importFromOverlay(
   const logic = new DashboardKindleClippingsImportOverlayLogic({
     initialInputs: {
       sourceText: "clippings",
-      manualImportStartedAt: STORED_IMPORT.manualImportStartedAt,
+      manualImportStartedAt: storedImport.manualImportStartedAt,
       previousManualImport,
       uiContext,
       onClose: () => {},
@@ -194,24 +206,36 @@ it.each(imports)(
 it.each(imports)(
   "imports a skipped book whole once it has an ISBN and keeps a deleted note away %s",
   async (_name, start) => {
-    const app = await setup();
-    const { parsed } = structuredClone(app.storedImport);
-    const [book] = parsed.books;
-    const highlight = {
-      ...parsed.highlights[0],
-      // Before the time of the first import.
-      addedOn: new Date(1_000).toISOString(),
+    const startedAt = Date.parse("2026-01-01T00:00:00.000Z");
+    const loaded = await setup();
+    const app = {
+      ...loaded,
+      storedImport: {
+        ...loaded.storedImport,
+        manualImportStartedAt: startedAt,
+      },
     };
-    const lateHighlight = {
+    const [walden, tomSawyer] = REAL_CLIPPINGS.books;
+    const savedBook = { ...walden, isbn_13: [newIsbn()] };
+    // The tests share a database, so each run has its own clipping IDs.
+    const highlights = REAL_CLIPPINGS.highlights.map((highlight) => ({
       ...highlight,
       id: crypto.randomUUID(),
-      bookKey: "late",
-      content: "A highlight of the skipped book",
-    };
+      // The parser does not read the date format of a Kindle in the United States.
+      addedOn: new Date(
+        highlight.rawMetadata.split("Added on ")[1],
+      ).toISOString(),
+    }));
+    const highlightsOf = ({ clientBookKey }: typeof walden) =>
+      highlights.filter(({ bookKey }) => bookKey === clientBookKey);
+    const quotesOf = (book: typeof walden) =>
+      highlightsOf(book)
+        .map(({ content }) => content)
+        .sort();
     const file = {
-      ...parsed,
-      books: [book, { ...book, clientBookKey: "late", isbn_13: [] }],
-      highlights: [highlight, lateHighlight],
+      ...REAL_CLIPPINGS,
+      books: [savedBook, tomSawyer],
+      highlights,
     };
     const readQuotes = async () => {
       const { rows } = await app.sql.query<{ quote: string }>(
@@ -224,17 +248,16 @@ it.each(imports)(
             and s.type = 'selector'`,
         [app.first.user.id],
       );
-      return rows.map(({ quote }) => quote);
+      return rows.map(({ quote }) => quote).sort();
     };
     const readLastImport = () =>
       app.bgModules.kindleClippingsTool.getLastManualImport(app.first.user.id);
-    const startedAt = STORED_IMPORT.manualImportStartedAt;
 
     await importFromOverlay(app, file);
-    expect(await readQuotes()).toEqual([highlight.content]);
+    expect(await readQuotes()).toEqual(quotesOf(walden));
     expect(await readLastImport()).toEqual({
       startedAt,
-      skippedBookKeys: ["late"],
+      skippedBookKeys: [tomSawyer.clientBookKey],
     });
 
     await app.sql.query(
@@ -247,16 +270,18 @@ it.each(imports)(
     // A file without the skipped book does not forget it.
     await importFromOverlay(app, {
       ...file,
-      books: [book],
-      highlights: [highlight],
+      books: [savedBook],
+      highlights: highlightsOf(walden),
     });
-    expect(await readLastImport()).toMatchObject({ skippedBookKeys: ["late"] });
+    expect(await readLastImport()).toMatchObject({
+      skippedBookKeys: [tomSawyer.clientBookKey],
+    });
 
     await start(app, {
       ...file,
-      books: [book, { ...file.books[1], isbn_13: [newIsbn()] }],
+      books: [savedBook, { ...tomSawyer, isbn_13: [newIsbn()] }],
     });
-    expect(await readQuotes()).toEqual([lateHighlight.content]);
+    expect(await readQuotes()).toEqual(quotesOf(tomSawyer));
     expect(await readLastImport()).toEqual({ startedAt, skippedBookKeys: [] });
   },
   60_000,
@@ -266,7 +291,7 @@ it("imports another highlight at the position of an earlier one", async () => {
   const app = await setup();
   const { parsed } = structuredClone(app.storedImport);
   await importFromOverlay(app, parsed);
-  parsed.highlights[0].content = "A highlight of a new file";
+  parsed.highlights[0].content = REAL_CLIPPINGS.highlights[0].content;
   await importFromOverlay(app, parsed);
 
   expect(app.calls.filter((name) => name === SAVE)).toHaveLength(4);
