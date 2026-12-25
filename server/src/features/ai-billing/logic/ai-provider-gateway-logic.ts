@@ -64,6 +64,7 @@ export class AiProviderGatewayLogic extends Logic<
       });
       // A 403 is a content-filter block, so it passes through like other errors.
       if (credential && userId && [401, 402].includes(response.status)) {
+        void response.body?.cancel().catch(() => undefined);
         if (response.status !== 402) {
           yield* Effect.tryPromise({
             try: () =>

@@ -41,8 +41,11 @@ export class ContentBillingLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async getTotalRemainingUsageBalanceMicros(userId: string): Promise<number> {
-    const entitlement = await this.deps.users.getEntitlement(userId);
+  async getTotalRemainingUsageBalanceMicros(
+    userId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<number> {
+    const entitlement = await this.deps.users.getEntitlement(userId, options);
     return getTotalUsageBalanceMicros(entitlement);
   }
 

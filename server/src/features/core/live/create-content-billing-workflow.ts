@@ -35,8 +35,8 @@ export function createContentBillingWorkflow(
 ): ContentBillingWorkflow {
   return {
     chargeUsageBalance: (params) => contentBilling.chargeUsageBalance(params),
-    getTotalRemainingUsageBalanceMicros: (userId) =>
-      contentBilling.getTotalRemainingUsageBalanceMicros(userId),
+    getTotalRemainingUsageBalanceMicros: (userId, options) =>
+      contentBilling.getTotalRemainingUsageBalanceMicros(userId, options),
     assertCanStartSaveStep: (userId, requiredUsageMicros) =>
       contentBilling.assertCanStartSaveStep(userId, requiredUsageMicros),
     getMaxBillablePdfPages: (userId) =>

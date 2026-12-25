@@ -208,9 +208,12 @@ export function wrapLinkedInService(params: {
         await params.acquire("linkedin-company", { url }),
         url,
       ),
-    fetchPublicPostHtml: async (url) => {
+    fetchPublicPostHtml: async (url, options) => {
       if (params.currentProviderMode(params.config.mode) !== "memex") {
-        return runBoundaryEffect(params.direct.fetchPublicPostHtmlEffect(url));
+        return runBoundaryEffect(
+          params.direct.fetchPublicPostHtmlEffect(url),
+          options,
+        );
       }
       const result = asRecord(
         await params.acquire("linkedin-profile", { url }),

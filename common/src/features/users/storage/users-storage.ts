@@ -573,8 +573,14 @@ export class UsersStorage {
     );
   }
 
-  async getEntitlement(userId: string): Promise<UsageEntitlement | null> {
-    return runBoundaryEffect(readEntitlement(this.deps.storage, userId));
+  async getEntitlement(
+    userId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<UsageEntitlement | null> {
+    return runBoundaryEffect(
+      readEntitlement(this.deps.storage, userId),
+      options,
+    );
   }
 
   async getEntitlementResolution(

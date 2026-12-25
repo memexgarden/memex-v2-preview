@@ -86,7 +86,9 @@ export class FetchSocialContentLogic extends Logic<
     });
   }
 
-  private fromPromise<T>(work: () => Promise<T>): Effect.Effect<T, unknown> {
+  private fromPromise<T>(
+    work: (signal: AbortSignal) => Promise<T>,
+  ): Effect.Effect<T, unknown> {
     return Effect.tryPromise({
       try: work,
       catch: (error) => error,
@@ -157,8 +159,8 @@ export class FetchSocialContentLogic extends Logic<
         return this.fetchLinkedInPost(url);
       case "linkedinProfile":
         return this.only(
-          this.fromPromise(() =>
-            this.deps.providers.getLinkedInProfileSaveData(url),
+          this.fromPromise((signal) =>
+            this.deps.providers.getLinkedInProfileSaveData(url, { signal }),
           ),
         );
       case "linkedinCompany":
@@ -351,8 +353,10 @@ export class FetchSocialContentLogic extends Logic<
         [...authorUrls],
         (authorUrl) =>
           this.related(relatedEntities, "author", () =>
-            this.fromPromise(() =>
-              this.deps.providers.getLinkedInProfileSaveData(authorUrl),
+            this.fromPromise((signal) =>
+              this.deps.providers.getLinkedInProfileSaveData(authorUrl, {
+                signal,
+              }),
             ),
           ),
         { concurrency: "unbounded" },

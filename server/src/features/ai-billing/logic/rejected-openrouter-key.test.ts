@@ -213,6 +213,40 @@ it.each([
   },
 );
 
+it("closes the answer to a rejected key that it does not read", async () => {
+  const closed = Promise.withResolvers<void>();
+  const server = createServer((_request, response) => {
+    response.once("close", closed.resolve);
+    response.writeHead(401).write(REJECTED_KEY_ANSWER);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  onTestFinished(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const { port } = server.address() as AddressInfo;
+  const db = backend.serviceClient;
+  const openRouter = new OpenRouterService({
+    apiKey: "server-key",
+    chatCompletionsUrl: `http://127.0.0.1:${port}/chat/completions`,
+  });
+
+  const response = await callGateway({
+    model: MODEL_ID,
+    logic: new AiProviderGatewayLogic({
+      storage: { openRouterCredentials: createCredentials(db) },
+      services: { openRouter: createChat(db, openRouter) as never },
+    }),
+  });
+
+  expect(response.status).toBe(402);
+  // Without the cancel, only garbage collection closes it, after many seconds.
+  const late = new Promise((resolve) => setTimeout(resolve, 3_000, "open"));
+  await expect(
+    Promise.race([closed.promise.then(() => "closed"), late]),
+  ).resolves.toBe("closed");
+});
+
 async function callGateway({
   model,
   logic,

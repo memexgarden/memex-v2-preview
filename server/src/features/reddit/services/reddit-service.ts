@@ -42,14 +42,16 @@ function requestShareUrl(
   url: string,
   redirect: "follow" | "manual",
 ): Effect.Effect<Response, unknown> {
-  return readEffect((signal) =>
-    fetch(url, {
+  return readEffect(async (signal) => {
+    const response = await fetch(url, {
       method: "GET",
       redirect,
       headers: REDDIT_SHARE_URL_FETCH_HEADERS,
       signal,
-    }),
-  ).pipe(
+    });
+    void response.body?.cancel().catch(() => undefined);
+    return response;
+  }).pipe(
     Effect.timeoutOrElse({
       duration: REDDIT_SHARE_URL_FETCH_TIMEOUT_MS,
       orElse: () => Effect.fail(new Error("This operation was aborted")),

@@ -352,8 +352,9 @@ export async function getLinkedInCompanySaveData(
 export async function getLinkedInProfileSaveData(
   inputUrl: string,
   service: LinkedInServiceInterface,
+  options?: { signal?: AbortSignal },
 ): Promise<LinkedInProfileSaveData> {
   const url = normalizeLinkedInPostUrl(inputUrl);
-  const html = await service.fetchPublicPostHtml(url);
+  const html = await service.fetchPublicPostHtml(url, options);
   return extractLinkedInProfileSaveDataFromHtml({ url, html });
 }

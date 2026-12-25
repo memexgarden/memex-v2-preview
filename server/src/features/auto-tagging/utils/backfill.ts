@@ -36,9 +36,10 @@ function estimateSelection(
           rule: selection.rule,
           candidates: selection.eligibleCandidates,
         }),
-        readEffect(() =>
+        readEffect((signal) =>
           deps.contentBillingWorkflow.getTotalRemainingUsageBalanceMicros(
             userId,
+            { signal },
           ),
         ),
       ],
