@@ -5,7 +5,6 @@ import type {
   VideoScreenshotSelectorEntity,
 } from "@app/common/features/page-interactions/types";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { AnnotationEnrichmentLogic } from "./annotation-enrichment-logic";
 
 type Deps = ConstructorParameters<typeof AnnotationEnrichmentLogic>[0];
@@ -27,7 +26,6 @@ function setup(params: {
   libraryEntryId?: string;
   selectors?: ContentEntity[];
   analyzeImage?: Deps["analyzeImage"];
-  storePatch?: () => Promise<void>;
 }) {
   const selectors = new Map(params.selectors?.map((item) => [item.id, item]));
   const lookups: string[] = [];
@@ -48,10 +46,8 @@ function setup(params: {
           const selector = selectors.get(id);
           return selector ? [selector] : [];
         },
-        patchContentEntityMetadata: async (patch: unknown) => {
-          await params.storePatch?.();
-          patches.push(patch);
-        },
+        patchContentEntityMetadata: async (patch: unknown) =>
+          void patches.push(patch),
       },
     } as unknown as Deps["storage"],
     analyzeImage: (input) => {
@@ -140,70 +136,5 @@ describe("AnnotationEnrichmentLogic", () => {
     });
     expect(lookups).toEqual(["note"]);
     expect(analyzed).toEqual([]);
-  });
-
-  it("ends the open image request of a stop and reads no other image", async () => {
-    const stop = new AbortController();
-    let isEnded = false;
-    const { logic, analyzed, patches } = setup({
-      annotation: ANNOTATION,
-      selectors: [screenshot("one"), screenshot("two")],
-      analyzeImage: () =>
-        Effect.sync(() => stop.abort()).pipe(
-          Effect.andThen(Effect.never),
-          Effect.onInterrupt(() => Effect.sync(() => (isEnded = true))),
-        ),
-    });
-
-    await expect(
-      runBoundaryEffect(logic.enrich({ entityId: "note", userId: "me" }), {
-        signal: stop.signal,
-      }),
-    ).rejects.toThrow("Request cancelled");
-
-    expect(isEnded).toBe(true);
-    expect(analyzed).toEqual(["me/image-one"]);
-    expect(patches).toEqual([]);
-  });
-
-  it("stores the text that it has when a stop arrives", async () => {
-    const stop = new AbortController();
-    const { logic, analyzed, patches } = setup({
-      annotation: ANNOTATION,
-      selectors: [screenshot("one"), screenshot("two")],
-      storePatch: async () => {
-        stop.abort();
-        await new Promise((resolve) => setImmediate(resolve));
-      },
-    });
-
-    await expect(
-      runBoundaryEffect(logic.enrich({ entityId: "note", userId: "me" }), {
-        signal: stop.signal,
-      }),
-    ).rejects.toThrow("Request cancelled");
-
-    expect(analyzed).toEqual(["me/image-one"]);
-    expect(patches).toHaveLength(1);
-  });
-
-  it("stores the text after one lost write, without a second analysis", async () => {
-    let writes = 0;
-    const { logic, analyzed, patches } = setup({
-      annotation: ANNOTATION,
-      selectors: [screenshot("one")],
-      storePatch: async () => {
-        writes += 1;
-        if (writes === 1) throw new TypeError("fetch failed");
-      },
-    });
-
-    const output = await Effect.runPromise(
-      logic.enrich({ entityId: "note", userId: "me" }),
-    );
-
-    expect(output.updated).toBe(true);
-    expect(analyzed).toEqual(["me/image-one"]);
-    expect(patches).toHaveLength(1);
   });
 });

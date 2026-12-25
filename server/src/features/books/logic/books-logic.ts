@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BookContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeBookIsbns } from "@app/common/features/core/utils/content/book-identity";
-import { attempt } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { EnrichmentStopOptions } from "../../core/utils/deferred-enrichment";
 import type { BookMetadataProviderServiceInterface } from "../types";
@@ -62,16 +61,6 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
     }).pipe(Effect.catchDefect((error) => Effect.fail(error)));
   }
 
-  private search(
-    params: Parameters<
-      BookMetadataProviderServiceInterface["searchOpenLibrary"]
-    >[0],
-  ) {
-    return attempt((signal) =>
-      this.deps.books.searchOpenLibrary({ ...params, signal }),
-    );
-  }
-
   private lookupByIsbn(
     entity: Partial<BookContentEntity>,
   ): Effect.Effect<BookMetadataPatch | null, unknown> {
@@ -85,7 +74,7 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
       }
 
       for (const isbn of isbns) {
-        const docs = yield* this.search({
+        const docs = yield* this.deps.books.searchOpenLibrary({
           query: { q: `isbn:${isbn}` },
           limit: 10,
         });
@@ -130,7 +119,7 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
         title,
         incomingAuthors,
         resolvedAuthorKeys: new Set(),
-        docs: yield* this.search({
+        docs: yield* this.deps.books.searchOpenLibrary({
           query: {
             title: getOpenLibrarySearchText(title),
             author: getOpenLibrarySearchText(author),
@@ -172,7 +161,7 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
               title,
               incomingAuthors,
               resolvedAuthorKeys: resolvedAuthorKeySet,
-              docs: yield* this.search({
+              docs: yield* this.deps.books.searchOpenLibrary({
                 query: {
                   q: titleSearchQuery,
                   authorKey: resolvedAuthorKey,
@@ -187,7 +176,7 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
             title,
             incomingAuthors,
             resolvedAuthorKeys: resolvedAuthorKeySet,
-            docs: yield* this.search({
+            docs: yield* this.deps.books.searchOpenLibrary({
               query: { q: titleSearchQuery },
               limit: 10,
             }),
@@ -216,13 +205,10 @@ export class BooksLogic extends Logic<BooksLogicProps, Record<string, never>> {
         return [];
       }
 
-      const docs = yield* attempt((signal) =>
-        this.deps.books.searchOpenLibraryAuthors({
-          signal,
-          author: params.author,
-          limit: 20,
-        }),
-      );
+      const docs = yield* this.deps.books.searchOpenLibraryAuthors({
+        author: params.author,
+        limit: 20,
+      });
       const scoredDocs = docs
         .map((doc) => {
           const key = normalizeOpenLibraryAuthorKey(doc.key ?? "");

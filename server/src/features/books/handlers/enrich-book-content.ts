@@ -143,9 +143,8 @@ function persistBookCover(params: {
   }
 
   return Effect.gen(function* () {
-    const { bytes, contentType } = yield* attempt(async (signal) =>
-      deps.services.books.fetchBookCover(coverUrl, { signal }),
-    );
+    const { bytes, contentType } =
+      yield* deps.services.books.fetchBookCover(coverUrl);
     const storagePath = getBookCoverStoragePath(contentEntityId);
     yield* Effect.uninterruptible(
       attempt(async () =>

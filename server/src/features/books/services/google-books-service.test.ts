@@ -1,14 +1,18 @@
 import { expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { GoogleBooksService } from "./google-books-service";
 
 type Fetch = (url: URL, init: RequestInit) => Promise<Response>;
 
 const search = (fetch: Fetch, signal?: AbortSignal) =>
-  new GoogleBooksService({
-    fetch: fetch as typeof globalThis.fetch,
-    outbound: {} as never,
-    requestTimeoutMs: 1_000,
-  }).searchOpenLibrary({ query: { q: "isbn:1" }, limit: 10, signal });
+  runBoundaryEffect(
+    new GoogleBooksService({
+      fetch: fetch as typeof globalThis.fetch,
+      outbound: {} as never,
+      requestTimeoutMs: 1_000,
+    }).searchOpenLibrary({ query: { q: "isbn:1" }, limit: 10 }),
+    { signal },
+  );
 
 it("gives the books of an answer and the status of a refusal", async () => {
   expect(

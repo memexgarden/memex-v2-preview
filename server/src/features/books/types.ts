@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { BookContentEntity } from "@app/common/features/page-interactions/types";
 
 export type BookProviderMatchConfidence = "high" | "medium" | "low";
@@ -52,20 +53,15 @@ export interface BookMetadataProviderServiceInterface {
   searchOpenLibrary(params: {
     query: OpenLibrarySearchQuery;
     limit: number;
-    signal?: AbortSignal;
-  }): Promise<OpenLibraryDoc[]>;
+  }): Effect.Effect<OpenLibraryDoc[], unknown>;
   searchOpenLibraryAuthors(params: {
     author: string;
     limit: number;
-    signal?: AbortSignal;
-  }): Promise<OpenLibraryAuthorDoc[]>;
+  }): Effect.Effect<OpenLibraryAuthorDoc[], unknown>;
 }
 
 export type BookCover = { bytes: Uint8Array; contentType: string };
 
 export interface BooksServiceInterface extends BookMetadataProviderServiceInterface {
-  fetchBookCover(
-    sourceUrl: string,
-    options?: { signal?: AbortSignal },
-  ): Promise<BookCover>;
+  fetchBookCover(sourceUrl: string): Effect.Effect<BookCover, unknown>;
 }

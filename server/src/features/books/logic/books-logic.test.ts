@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import type { BookContentEntity } from "@app/common/features/page-interactions/types";
 import type { OpenLibraryAuthorDoc, OpenLibraryDoc } from "../types";
+import { attempt } from "../../core/utils/attempt";
 import { BooksLogic } from "./books-logic";
 
 type Book = Partial<BookContentEntity>;
@@ -29,9 +31,9 @@ async function enrich(book: Book, fixtures: string[]) {
   };
   const patch = await new BooksLogic({
     books: {
-      searchOpenLibrary: ({ query }) => answer(query),
+      searchOpenLibrary: ({ query }) => attempt(() => answer(query)),
       searchOpenLibraryAuthors: ({ author }) =>
-        answer({ searchAuthor: author }),
+        attempt(() => answer({ searchAuthor: author })),
     },
   }).enrichBook(book);
   return {
@@ -290,11 +292,12 @@ async function enrichFrom(params: {
   const authorKeys: string[] = [];
   const patch = await new BooksLogic({
     books: {
-      searchOpenLibrary: async ({ query }) => {
-        if ("q" in query && query.authorKey) authorKeys.push(query.authorKey);
-        return params.docs ?? [];
-      },
-      searchOpenLibraryAuthors: async () => params.authors ?? [],
+      searchOpenLibrary: ({ query }) =>
+        Effect.sync(() => {
+          if ("q" in query && query.authorKey) authorKeys.push(query.authorKey);
+          return params.docs ?? [];
+        }),
+      searchOpenLibraryAuthors: () => Effect.succeed(params.authors ?? []),
     },
   }).enrichBook(params.book);
   return { patch, authorKeys };
@@ -358,15 +361,16 @@ test.each([
 
 test("a stop ends the open search and starts no other", async () => {
   const stop = new AbortController();
-  const signals: (AbortSignal | undefined)[] = [];
+  const signals: AbortSignal[] = [];
   const logic = new BooksLogic({
     books: {
-      searchOpenLibrary: async ({ signal }) => {
-        signals.push(signal);
-        stop.abort();
-        return [];
-      },
-      searchOpenLibraryAuthors: async () => rowlings,
+      searchOpenLibrary: () =>
+        attempt(async (signal) => {
+          signals.push(signal);
+          stop.abort();
+          return [];
+        }),
+      searchOpenLibraryAuthors: () => Effect.succeed(rowlings),
     },
   });
 
@@ -377,5 +381,5 @@ test("a stop ends the open search and starts no other", async () => {
     ),
   ).rejects.toThrow("Request cancelled");
 
-  expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+  expect(signals.map((signal) => signal.aborted)).toEqual([true]);
 });

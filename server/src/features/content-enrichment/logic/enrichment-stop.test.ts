@@ -189,8 +189,7 @@ const lateSources: Record<
       metadata,
       services: {
         books: Object.assign(books, {
-          searchOpenLibrary: ({ signal }: { signal?: AbortSignal }) =>
-            request([], signal),
+          searchOpenLibrary: () => attempt((signal) => request([], signal)),
         }),
       },
     };
