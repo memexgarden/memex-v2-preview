@@ -7,7 +7,6 @@ import { Effect, Fiber } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { FaviconDiscoveryService } from "./favicon-discovery-service";
 
-/** A local site, and the service that asks it. */
 async function startSite(answer: RequestListener) {
   const server = createServer(answer);
   onTestFinished(() => {

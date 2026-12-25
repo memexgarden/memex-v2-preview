@@ -11,6 +11,7 @@ import type { ClientStorageModuleDeps } from "@app/common/features/core/database
 import type { AIChatRelationshipRow, AIChatStorageInterface } from "../types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
+import { readDatabaseRow } from "../../core/storage/database-row-read";
 import { readDatabase } from "../../core/storage/storage-read";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import {
@@ -190,10 +191,7 @@ export class AIChatStorage implements AIChatStorageInterface {
     return Effect.gen({ self: this }, function* () {
       const thread = yield* this.getThreadEntityForUser(userId, threadId);
       if (!thread) return [];
-      const contentId = yield* Effect.tryPromise({
-        try: () => this.resolveContentEntityId(threadId),
-        catch: (error) => error,
-      });
+      const contentId = yield* this.resolveContentEntityId(threadId);
       if (!contentId) return [];
 
       const rows = yield* readDatabase(() =>
@@ -585,17 +583,14 @@ export class AIChatStorage implements AIChatStorageInterface {
     );
   }
 
-  async resolveContentEntityId(id: string): Promise<string | null> {
-    const { data: contentRow, error: contentRowError } = await this.deps.storage
-      .from("content_entities")
-      .select("id")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (contentRowError) {
-      throw contentRowError;
-    }
-
-    return contentRow?.id ?? null;
+  resolveContentEntityId(id: string): Effect.Effect<string | null> {
+    return readDatabaseRow((signal) =>
+      this.deps.storage
+        .from("content_entities")
+        .select("id")
+        .eq("id", id)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(Effect.map((row) => row?.id ?? null));
   }
 }

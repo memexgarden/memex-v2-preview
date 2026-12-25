@@ -123,7 +123,6 @@ export class FaviconDiscoveryService implements FaviconDiscoveryServiceInterface
     );
   }
 
-  /** Tries a failed request one more time. A second failure gives null. */
   private retry<Value>(
     request: Effect.Effect<Value, unknown>,
     options: { logFailures?: boolean } = {},

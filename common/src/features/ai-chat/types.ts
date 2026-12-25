@@ -317,7 +317,7 @@ export interface AIChatStorageInterface {
     userId: string,
     ids: string[],
   ): Effect.Effect<ContentEntity[]>;
-  resolveContentEntityId(id: string): Promise<string | null>;
+  resolveContentEntityId(id: string): Effect.Effect<string | null>;
   getThreads(
     query: string,
     options?: ChatThreadQueryOptions | null,
