@@ -460,6 +460,7 @@ export function createPageHelperScopedModules(deps: {
           return answer(scope, {
             success: result.success,
             entity: { id: result.entity?.id, type: "image" },
+            userId: result.userId,
           });
         },
       }),

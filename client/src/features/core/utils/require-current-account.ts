@@ -22,7 +22,7 @@ export function isAccountChangedError(error: unknown): boolean {
   );
 }
 
-export function requireCurrentAccountAccessToken(
+function requireCurrentAccountAccessToken(
   session: AuthSessionPayload | null,
 ): string {
   if (!session?.accessToken) throw new AccountChangedError();
