@@ -222,9 +222,8 @@ export const loadRankingEvidence = Effect.fnUntraced(function* (params: {
           .filter((searchChunkId) => !textByChunkId.has(searchChunkId)),
       ),
     ];
-    const rows = yield* readEffect(() =>
-      params.deps.storage.search.getSearchChunkTexts(unreadChunkIds),
-    );
+    const rows =
+      yield* params.deps.storage.search.getSearchChunkTexts(unreadChunkIds);
     for (const searchChunkId of unreadChunkIds)
       textByChunkId.set(searchChunkId, "");
     for (const row of rows) textByChunkId.set(row.id, row.text.trim());

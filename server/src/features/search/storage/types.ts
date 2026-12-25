@@ -271,7 +271,7 @@ export interface SearchStorageInterface {
   ): Promise<Array<{ id: string; metadata: CommonJson | null }>>;
   getSearchChunkTexts(
     searchChunkIds: string[],
-  ): Promise<Array<{ id: string; text: string }>>;
+  ): Effect.Effect<Array<{ id: string; text: string }>, unknown>;
   deleteSearchChunks(searchChunkIds: string[]): Promise<void>;
   upsertManualSelectorSearchChunk(params: {
     searchChunk: TablesInsert<"content_search_chunks">;

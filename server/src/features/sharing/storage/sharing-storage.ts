@@ -462,15 +462,6 @@ export class SharingStorage {
     );
   }
 
-  listActiveWriterGrantsForResources(
-    sharedResourceIds: string[],
-  ): Promise<SharedResourceGrantRow[]> {
-    return grants.listActiveWriterGrantsForResources(
-      this.deps.db,
-      sharedResourceIds,
-    );
-  }
-
   listActiveGrantsForResources(
     sharedResourceIds: string[],
   ): Effect.Effect<SharedResourceGrantRow[], unknown> {

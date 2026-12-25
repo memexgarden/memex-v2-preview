@@ -220,62 +220,33 @@ export class AIChatStorage implements AIChatStorageInterface {
     });
   }
 
-  async getReferencingThreadIds(
+  getReferencingThreadIds(
     userId: string,
     referenceContentEntityId: string,
-    requestOptions?: { signal?: AbortSignal },
-  ): Promise<string[]> {
-    const signal = requestOptions?.signal;
-    signal?.throwIfAborted();
-    assertAuthenticatedUserId(userId);
-
-    const relationshipQuery = this.deps.storage
-      .from("content_entities_relationships")
-      .select("source_id")
-      .eq("target_id", referenceContentEntityId)
-      .eq("relationship_type", "reference");
-    const { data: relationshipRows, error: relationshipError } = await (signal
-      ? relationshipQuery.abortSignal(signal)
-      : relationshipQuery);
-
-    signal?.throwIfAborted();
-    if (relationshipError) {
-      throw relationshipError;
-    }
-
-    const candidateThreadIds = Array.from(
-      new Set(
-        (relationshipRows ?? [])
-          .map((row) => row.source_id)
-          .filter((id): id is string => typeof id === "string"),
-      ),
-    );
-    if (candidateThreadIds.length === 0) {
-      return [];
-    }
-
-    const threadQuery = this.deps.storage
-      .from("content_entities")
-      .select("id")
-      .in("id", candidateThreadIds)
-      .eq("type", "chatThread")
-      .eq("user_id", userId);
-    const { data: threadRows, error: threadError } = await (signal
-      ? threadQuery.abortSignal(signal)
-      : threadQuery);
-
-    signal?.throwIfAborted();
-    if (threadError) {
-      throw threadError;
-    }
-
-    return Array.from(
-      new Set(
-        (threadRows ?? [])
-          .map((row) => row.id)
-          .filter((id): id is string => typeof id === "string"),
-      ),
-    );
+  ): Effect.Effect<string[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* Effect.try({
+        try: () => assertAuthenticatedUserId(userId),
+        catch: (error) => error,
+      });
+      // The answer has no row for other items, which can be above its row limit.
+      const { data, error } = yield* Effect.tryPromise({
+        try: (signal) =>
+          this.deps.storage
+            .from("content_entities")
+            .select(
+              "id, links:content_entities_relationships!content_entities_relationships_source_id_fkey!inner(target_id)",
+            )
+            .eq("type", "chatThread")
+            .eq("user_id", userId)
+            .eq("links.target_id", referenceContentEntityId)
+            .eq("links.relationship_type", "reference")
+            .abortSignal(signal),
+        catch: (cause) => cause,
+      });
+      if (error) return yield* Effect.fail(error);
+      return data.map((row) => row.id);
+    });
   }
 
   mapSearchResultsToThreadHistory(results: unknown[]): ChatThreadHistoryItem[] {

@@ -400,7 +400,10 @@ test("a failed database request rejects each kind of call", async () => {
     ["content_entities", (s) => s.getContentEntityId("page")],
     ["content_entities", (s) => s.listUserSearchIndexTargets("user-1")],
     ["content_entities_relationships", (s) => s.getRelationshipSources("a")],
-    ["content_search_chunks", (s) => s.getSearchChunkTexts(["a"])],
+    [
+      "content_search_chunks",
+      (s) => Effect.runPromise(s.getSearchChunkTexts(["a"])),
+    ],
     ["content_search_chunks", (s) => s.deleteSearchChunks(["a"])],
     ["pdf_embedding_jobs", (s) => s.deletePdfEmbeddingJobs("a")],
     ["pdf_document_pages", (s) => s.getPdfDocumentPages("a")],

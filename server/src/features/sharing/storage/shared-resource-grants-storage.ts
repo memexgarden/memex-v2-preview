@@ -20,35 +20,6 @@ export function listActiveWriterGrantsForResource(
   );
 }
 
-export async function listActiveWriterGrantsForResources(
-  db: BackendDatabaseClient,
-  sharedResourceIds: string[],
-): Promise<SharedResourceGrantRow[]> {
-  const ids = [
-    ...new Set(
-      sharedResourceIds.map((id) => id.trim()).filter((id) => id.length > 0),
-    ),
-  ];
-
-  if (ids.length === 0) {
-    return [];
-  }
-
-  const { data, error } = await db
-    .from("shared_resource_grants")
-    .select("*")
-    .in("shared_resource_id", ids)
-    .eq("role", "writer")
-    .is("revoked_at", null)
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    throw error;
-  }
-
-  return data;
-}
-
 export function listActiveGrantsForResources(
   db: BackendDatabaseClient,
   sharedResourceIds: string[],

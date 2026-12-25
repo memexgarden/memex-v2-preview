@@ -6,6 +6,7 @@
 import { Effect } from "effect";
 import { expect, onTestFinished, test } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import { AutoTaggingStorage } from "../../auto-tagging/storage/auto-tagging-storage";
 import { MediaTranscriptionStorage } from "../../media-transcription/storage/media-transcription-storage";
 import { deleteStaleReferences } from "../../memex-v1-migration/utils/annotation-import";
 import { loadUserOwnedContentIds } from "../../memex-v1-migration/utils/user-owned-content-ids";
@@ -98,7 +99,20 @@ test("reads the content, notes and selectors of a large page", async () => {
     COUNT,
   );
 
-  const { pageInteractions, search, sharing } = storage;
+  // Each selector and each chat also has a link to one saved page.
+  const [pageId] = await addContent("web", {}, 1);
+  const chatIds = await addContent("chatThread", {});
+  await insert(
+    `insert into public.content_entities_relationships
+       (source_id, target_id, relationship_type)
+     select id, $2, 'reference' from unnest($3::uuid[]) id
+      where $1::uuid is not null returning id`,
+    pageId,
+    [...selectorIds, ...chatIds],
+  );
+
+  const { aiChat, pageInteractions, search, sharing } = storage;
+  const autoTagging = new AutoTaggingStorage({ db });
   const rowIds = Effect.map((rows: { id: string }[]) =>
     rows.map(({ id }) => id),
   );
@@ -128,6 +142,12 @@ test("reads the content, notes and selectors of a large page", async () => {
     imported: await idsOf(
       loadUserOwnedContentIds({ db }, { userId: user.id, contentIds: noteIds }),
     ),
+    chunkTexts: await idsOf(search.getSearchChunkTexts(chunkIds).pipe(rowIds)),
+    selectors: await idsOf(autoTagging.listSelectorIds(selectorIds)),
+    selectorTargets: await idsOf(
+      autoTagging.listRelationshipTargetIds(selectorIds),
+    ),
+    chats: await idsOf(aiChat!.getReferencingThreadIds(user.id, pageId!)),
     transcriptions: await idsOf(
       new MediaTranscriptionStorage({ db })
         .listProcessingRequestsByIds({
@@ -143,6 +163,10 @@ test("reads the content, notes and selectors of a large page", async () => {
     metadata: selectorIds.toSorted(),
     privateNotes: noteIds.toSorted(),
     imported: noteIds.toSorted(),
+    chunkTexts: chunkIds.toSorted(),
+    selectors: selectorIds.toSorted(),
+    selectorTargets: [pageId],
+    chats: chatIds.toSorted(),
     transcriptions: requestIds.toSorted(),
   });
 }, 60_000);
@@ -182,6 +206,11 @@ test("reads many views, tags, connected clients and people", async () => {
      select gen_random_uuid(), $1, 'tag', 'Tag ' || part
        from generate_series(1, $2::int) part returning id`,
     COUNT,
+  );
+  const ruleIds = await insert(
+    `insert into public.user_auto_tagging_rules (user_id, tag_id, enabled, text_queries)
+     select $1, id, true, '{memex}' from unnest($2::uuid[]) id returning id`,
+    tagIds,
   );
   const [taggedId] = await addContent("web", {}, 1);
   await insert(
@@ -243,6 +272,11 @@ test("reads many views, tags, connected clients and people", async () => {
         .sharing!.getOwnerTagEntitiesByIds({ ownerUserId: user.id, tagIds })
         .pipe(Effect.map((tags) => tags.map(({ id }) => id))),
     ),
+    rules: await idsOf(
+      new AutoTaggingStorage({ db: backend.serviceClient })
+        .getEnabledRulesByIds({ userId: user.id, ruleIds })
+        .pipe(Effect.map((rules) => rules.map(({ id }) => id))),
+    ),
     clients: await idsOf(
       storage
         .mcpServer!.listActiveClientsForUser(user.id)
@@ -261,6 +295,7 @@ test("reads many views, tags, connected clients and people", async () => {
     writers: [guest.id],
     isTagged: ["true"],
     tags: tagIds.toSorted(),
+    rules: ruleIds.toSorted(),
     clients: clientNames.toSorted(),
     people: personIds.toSorted(),
   });
