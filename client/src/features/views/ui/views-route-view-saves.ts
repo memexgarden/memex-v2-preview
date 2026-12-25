@@ -150,6 +150,19 @@ export async function saveViewsRouteEditor(
   );
 }
 
+function removeDeletedViewFromLists(
+  core: Pick<ViewsRouteOperationCore, "deps" | "getState" | "setState">,
+  { viewId, signal }: { viewId: string; signal: AbortSignal },
+): void {
+  const withoutView = (views: ViewListItem[]) =>
+    views.filter((view) => view.id !== viewId);
+  const cache = core.deps.viewsReader;
+  if (cache?.state.loadState === "success")
+    cache.setCachedViews(withoutView(cache.state.views));
+  if (!signal.aborted)
+    core.setState({ views: withoutView(core.getState().views) });
+}
+
 /** Runs for the account that asked, with one report of its failure. */
 function viewDeletion({
   core,
@@ -159,7 +172,7 @@ function viewDeletion({
 }: {
   core: Pick<
     ViewsRouteOperationCore,
-    "deps" | "setState" | "discardCreateModal"
+    "deps" | "getState" | "setState" | "discardCreateModal"
   >;
   view: ViewListItem;
   signal: AbortSignal;
@@ -174,7 +187,10 @@ function viewDeletion({
       : Effect.void,
   ).pipe(
     Effect.map(() => {
-      if (!signal.aborted && isSameAccount()) core.discardCreateModal();
+      if (!isSameAccount()) return;
+      // The next load can keep the shown views when they change meanwhile.
+      removeDeletedViewFromLists(core, { viewId: view.id, signal });
+      if (!signal.aborted) core.discardCreateModal();
     }),
     Effect.catch((error) =>
       Effect.suspend(() => {

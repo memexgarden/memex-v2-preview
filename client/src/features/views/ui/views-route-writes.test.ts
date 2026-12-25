@@ -123,6 +123,51 @@ it("replaces a library read that started before the deletion", async () => {
   expect(cachedTitles()).toEqual([]);
 });
 
+it("keeps a deleted view out when other views change during both reads after it", async () => {
+  const { logic, globalLogic, storage, firstUser, cachedTitles, ...page } =
+    await setupViewsPage({ savedTitle: "Plants" });
+  await storage.views.createView(firstUser.id, {
+    title: "Animals",
+    scope: libraryScope,
+  });
+  await logic.loadViews({ force: true });
+  const findView = (title: string) =>
+    logic.state.views.find((view) => view.title === title)!;
+  const firstList = page.holdNext(LIST);
+  const deletion = logic.deleteView(findView("Plants"));
+  await page.confirm();
+  await firstList.reached;
+  logic.openCreateModal({ titleDraft: "Reading" });
+  await logic.createView();
+  const secondList = page.holdNext(LIST);
+  firstList.release();
+  await secondList.reached;
+  logic.openEditModal(findView("Animals"));
+  logic.setTitleDraft("Birds");
+  await logic.createView();
+  secondList.release();
+  await deletion;
+  const expected = ["Birds", "Reading"];
+  expect(await page.titles()).toEqual(expected);
+  expect(cachedTitles().sort()).toEqual(expected);
+  expect(logic.state.views.map((view) => view.title).sort()).toEqual(expected);
+});
+
+it("keeps showing a view that the server did not delete", async () => {
+  const { logic, holdNext, cachedTitles, confirm } = await setupViewsPage({
+    savedTitle: "Plants",
+  });
+  const write = holdNext("delete_view_with_ai");
+  const deletion = logic.deleteView(logic.state.views[0]!);
+  await confirm();
+  await write.reached;
+  write.fail(new Error("Connection closed"));
+  await deletion;
+  expect(cachedTitles()).toEqual(["Plants"]);
+  expect(logic.state.views.map((view) => view.title)).toEqual(["Plants"]);
+  expect(logic.state.createError).toBe("Something went wrong");
+});
+
 it("reads the views only for the stored write when an earlier one fails", async () => {
   const { logic, globalLogic, paths, confirm, link, ...page } =
     await setupLinkedViewPage();
