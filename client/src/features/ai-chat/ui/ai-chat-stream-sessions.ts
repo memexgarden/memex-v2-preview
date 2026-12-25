@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
 import {
   getAgentChatState,
   type AgentChatState,
@@ -24,7 +23,7 @@ export type AIChatStreamSessionContext = Pick<
 
 type AIChatStopContext = Pick<
   AIChatOperationContext,
-  "deps" | "fields" | "getInputs" | "getSignal" | "getState" | "setState"
+  "deps" | "fields" | "getSignal" | "getState" | "setState"
 >;
 
 export const USER_STOPPED_RESPONSE_MESSAGE = "Response stopped";
@@ -173,34 +172,15 @@ function cancelExecutionDirect(
   );
 }
 
-/** For a reply that the view no longer shows, so it has no Stop button. */
-function cancelEndedExecution(
-  ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
-  executionId: string,
-): Effect.Effect<void> {
-  return cancelExecutionDirect(ctx, executionId).pipe(
-    Effect.map((isAccepted) => {
-      if (isAccepted || ctx.getSignal().aborted) return;
-      emitErrorToContentScript({
-        logger: ctx.deps.services.logger,
-        events: ctx.getInputs().events,
-        message:
-          "Could not stop the AI reply. It may still be running. Reload the page later to see its answer.",
-        errorCategory: "red",
-      });
-    }),
-  );
-}
-
 export function cancelExecutionForSession(
-  ctx: Pick<AIChatOperationContext, "deps" | "getInputs" | "getSignal">,
+  ctx: Pick<AIChatOperationContext, "deps">,
   session: ActiveChatStreamSession,
   executionId: string,
 ): Effect.Effect<void> {
   return Effect.suspend(() => {
     if (session.cancelledExecutionId === executionId) return Effect.void;
     session.cancelledExecutionId = executionId;
-    return cancelEndedExecution(ctx, executionId);
+    return Effect.asVoid(cancelExecutionDirect(ctx, executionId));
   });
 }
 
@@ -392,5 +372,5 @@ function endStream(
   if (!activeProviderExecutionId) return Effect.void;
   return session
     ? cancelExecutionForSession(ctx, session, activeProviderExecutionId)
-    : cancelEndedExecution(ctx, activeProviderExecutionId);
+    : Effect.asVoid(cancelExecutionDirect(ctx, activeProviderExecutionId));
 }

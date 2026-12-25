@@ -146,7 +146,7 @@ function summarizeYoutubeVideoEffect(
     if (hasSelectedRange && !isResolvedDuration(videoDuration)) {
       ctx.getInputs().events.emitDetached({
         type: "showError",
-        errorCategory: "red",
+        errorCategory: "yellow",
         message: "Video duration is still loading. Please try again.",
       });
       return;
@@ -259,7 +259,7 @@ function addYoutubeNoteFromRangeEffect(
     if (hasSelectedRange && !isResolvedDuration(videoDuration)) {
       ctx.getInputs().events.emitDetached({
         type: "showError",
-        errorCategory: "red",
+        errorCategory: "yellow",
         message: "Video duration is still loading. Please try again.",
       });
       return;
@@ -282,15 +282,6 @@ function addYoutubeNoteFromRangeEffect(
     const videoMetadata = ctx.videoCache.getVideoMetadata();
     let videoId = videoMetadata?.videoId;
     if (!videoId) return;
-
-    if (!ctx.deps.globalLogic.state.user) {
-      ctx.getInputs().events.emitDetached({
-        type: "showError",
-        errorCategory: "red",
-        message: "Sign in to Memex, then add the timestamp.",
-      });
-      return;
-    }
 
     const videoEntity = ctx.videoCache.cacheVideoLocally(videoId);
     const contentId = videoEntity.id;

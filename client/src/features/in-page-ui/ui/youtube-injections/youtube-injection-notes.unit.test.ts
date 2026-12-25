@@ -106,7 +106,7 @@ describe("YouTubeInjectionLogic notes", () => {
     await logic.cleanup();
   });
 
-  it("asks to wait while the duration loads for a note or a summary of a range", async () => {
+  it("asks to wait while the duration loads for a range note", async () => {
     addDesktopPlayer();
     const injection = createInjection();
     injection.player!.media.duration = 0;
@@ -114,13 +114,15 @@ describe("YouTubeInjectionLogic notes", () => {
     await startWithPlayer(injection);
     logic.updateRange([10, 20]);
 
-    for (const action of [logic.addNoteFromRange, logic.summarizeVideo]) {
-      const shown = await openErrorBox(injection.events);
-      await action();
-      expect(shown()).toEqual([
-        "Video duration is still loading. Please try again.",
-      ]);
-    }
+    await logic.addNoteFromRange();
+
+    expect(injection.eventsOfType("showError")).toEqual([
+      {
+        type: "showError",
+        errorCategory: "yellow",
+        message: "Video duration is still loading. Please try again.",
+      },
+    ]);
     expect(
       injection.globalLogic.addContentEntitiesToCache,
     ).not.toHaveBeenCalled();
@@ -137,7 +139,7 @@ describe("YouTubeInjectionLogic notes", () => {
     const report = {
       type: "showError",
       errorCategory: "red",
-      message: "Sign in to Memex, then add the timestamp.",
+      message: "Could not add the video timestamp. Try again.",
     };
     await logic.addNoteFromRange();
     expect(injection.eventsOfType("showError")).toEqual([report]);

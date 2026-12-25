@@ -396,9 +396,8 @@ export class PdfToolbarPlugin extends LogicPlugin<
     }
     this.deps.getContext().events.emitDetached({
       type: "showError",
-      errorCategory: "red",
-      message:
-        "This PDF option is not available now. Wait until the PDF has loaded, then try again.",
+      errorCategory: "yellow",
+      message: "This PDF option is unavailable for this document",
     });
   }
 
