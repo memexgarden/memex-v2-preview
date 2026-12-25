@@ -156,6 +156,19 @@ export async function queueLibrary(params: {
       ),
     );
   return {
+    urls,
+    /** The addresses of the content in the library of the new account. */
+    async storedUrls() {
+      const { rows } = await db.query<{ url: string }>(
+        `select content.metadata->>'url' as url
+           from public.user_content_entities library
+           join public.content_entities content on content.id = library.content_id
+          where library.user_id = $1
+          order by url`,
+        [user.id],
+      );
+      return rows.map(({ url }) => url);
+    },
     run: (recovering = false) =>
       Effect.suspend(() => {
         hangingUrl = undefined;
