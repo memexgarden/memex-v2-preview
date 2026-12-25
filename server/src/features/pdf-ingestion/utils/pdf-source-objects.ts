@@ -1,3 +1,4 @@
+import { ObjectStorageError } from "@app/common/features/object-storage/types";
 import { throwIfDatabaseError } from "./pdf-ingestion-errors";
 import type { PdfIngestionOperationContext } from "./pdf-ingestion-logic-types";
 import { hasPdfMagicBytes } from "./pdf-source-identity";
@@ -6,6 +7,10 @@ type PdfSourceObjectsDeps = Pick<
   PdfIngestionOperationContext,
   "storage" | "logger" | "sourceStorageBucket"
 >;
+
+/** The first account that stores a PDF owns its file. All other saves share it. */
+const belongsToOtherSave = (error: unknown) =>
+  error instanceof ObjectStorageError && error.code === "StorageConflict";
 
 export async function uploadPdfSourceBytes(
   deps: PdfSourceObjectsDeps,
@@ -19,14 +24,23 @@ export async function uploadPdfSourceBytes(
     bytes: Uint8Array;
   },
 ) {
-  await deps.storage.uploadObject({
-    bucket: deps.sourceStorageBucket,
-    path: sourceStoragePath,
-    ownerUserId: userId,
-    bytes,
-    contentType: "application/pdf",
-    context: "Failed to upload source PDF",
-  });
+  try {
+    await deps.storage.uploadObject({
+      bucket: deps.sourceStorageBucket,
+      path: sourceStoragePath,
+      ownerUserId: userId,
+      bytes,
+      contentType: "application/pdf",
+      context: "Failed to upload source PDF",
+    });
+  } catch (error) {
+    if (!belongsToOtherSave(error)) throw error;
+    // A job that finds no file at this path reads its URL again.
+    deps.logger.info(
+      "[pdf-ingestion-runner] Another save stores this source PDF",
+      { sourceStoragePath },
+    );
+  }
 }
 
 export async function downloadPdfSourceStorageBytes(
@@ -138,8 +152,14 @@ export async function canonicalizePdfSourceObjectBestEffort(
   } catch (error) {
     uploadError = error;
   }
-  if (!uploadError) {
-    if (pendingSourcePath) return toPath;
+  const isStored =
+    !uploadError ||
+    // The other save can still fail, so the file has to be there.
+    (belongsToOtherSave(uploadError) &&
+      !(await storage.downloadObject({ bucket: sourceBucket, path: toPath }))
+        .error);
+  if (isStored) {
+    if (pendingSourcePath && !uploadError) return toPath;
     const removeError = await storage.removeObjects({
       bucket: sourceBucket,
       paths: [fromPath],
