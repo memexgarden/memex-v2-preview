@@ -2,7 +2,7 @@
  * A save of indexed content while the search service is down. The database, its
  * triggers and Qdrant are real. Only the address of Qdrant changes.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mapSharedContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
 import { expect, onTestFinished, test } from "vitest";
 import type { AutoTagContentInput } from "../../auto-tagging/types";
@@ -12,15 +12,73 @@ import {
   pointBackendCodeAtNamespace,
 } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { createObjectStorageAccess } from "../../core/live/object-storage";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { PdfIngestionLogic } from "../../pdf-ingestion/logic/pdf-ingestion-logic";
+import { PdfNativeDocumentService } from "../../pdf-ingestion/services/pdf-native-document-service";
+import { PdfIngestionStorage } from "../../pdf-ingestion/storage/pdf-ingestion-storage";
+import { TestPdfIngestionStorage } from "../../pdf-ingestion/storage/test-pdf-ingestion-storage";
+import type { PdfIngestionInitializeInput } from "../../pdf-ingestion/types";
+import {
+  createLogRecorder,
+  createTestPdfIngestionDeps,
+  paperBytes,
+} from "../../pdf-ingestion/utils/test-pdf-ingestion-deps";
 import { QdrantSearchStorage } from "../../search/storage/qdrant-search-storage";
 import { saveContentEntity } from "./save-content-entity-logic";
 
 const CLOSED_PORT = "http://127.0.0.1:1";
 
 type SavedType = "instagram" | "pdf";
+
+/** An uploaded PDF, with the real start of its ingestion. */
+async function uploadPdf(userId: string) {
+  const logger = createLogRecorder();
+  const { db } = setupDatabaseDeps({ services: createTestBackendServices() });
+  const storage = new PdfIngestionStorage({
+    db,
+    objectStorage: createObjectStorageAccess({ logger, fetch }).objectStorage,
+  });
+  const { deps } = createTestPdfIngestionDeps({
+    storage: new TestPdfIngestionStorage(),
+    logger,
+    nativeDocuments: new PdfNativeDocumentService({ logger }),
+  });
+  deps.storage = { pdfIngestion: storage };
+  const logic = new PdfIngestionLogic(deps);
+  // Bytes after the end of the file give each test its own PDF.
+  const bytes = new Uint8Array([
+    ...paperBytes,
+    ...new TextEncoder().encode(`\n% ${randomUUID()}\n`),
+  ]);
+  const sourceStorage = {
+    bucket: "pdf-assets" as const,
+    storagePath: `pending/${userId}/${randomUUID()}/paper.pdf`,
+  };
+  await storage.uploadObject({
+    bucket: sourceStorage.bucket,
+    path: sourceStorage.storagePath,
+    bytes,
+    contentType: "application/pdf",
+    ownerUserId: userId,
+  });
+  return {
+    fingerprint: createHash("sha256").update(bytes).digest("hex"),
+    sourceStorage,
+    initialize: (payload: PdfIngestionInitializeInput) =>
+      runBoundaryEffect(
+        logic.initializePdfSource({
+          payload,
+          startIngestion: () => {
+            throw new Error("The PDF is indexed already");
+          },
+        }),
+      ),
+  };
+}
 
 /** Content without a text, so that its tagging is one of the last steps. */
 async function setUpIndexedContent(type: SavedType) {
@@ -36,16 +94,16 @@ async function setUpIndexedContent(type: SavedType) {
   });
   await search.ensureCollection();
 
-  const externalId = randomUUID();
-  const url =
-    type === "pdf"
-      ? `https://example.com/${externalId}.pdf`
-      : `https://www.instagram.com/p/${externalId}/`;
-  const content = { type, external_id: externalId, url };
-  const contentId =
-    type === "pdf"
-      ? randomUUID()
-      : mapSharedContentIdDeterministicSync({ type, externalId });
+  const pdf = type === "pdf" ? await uploadPdf(reader.id) : undefined;
+  const externalId = pdf?.fingerprint ?? randomUUID();
+  const content = {
+    type,
+    external_id: externalId,
+    ...(pdf ? {} : { url: `https://www.instagram.com/p/${externalId}/` }),
+  };
+  const contentId = pdf
+    ? randomUUID()
+    : mapSharedContentIdDeterministicSync({ type, externalId });
   onTestFinished(async () => {
     await search.deleteContentPoints(contentId);
     await backend.db.query(
@@ -80,21 +138,9 @@ async function setUpIndexedContent(type: SavedType) {
   const save = (qdrantUrl: string) => {
     process.env.QDRANT_URL = qdrantUrl;
     const services = createTestBackendServices();
-    services.pdfIngestionRunner.initializePdfSource = async () => ({
-      entity: {
-        ...content,
-        type: "pdf",
-        id: contentId,
-        contentEntityId: contentId,
-        user_id: undefined,
-        created_at: Date.now(),
-        updated_at: Date.now(),
-        status: "indexing-done",
-      },
-      contentEntityId: contentId,
-      fingerprint: externalId,
-      isNew: false,
-    });
+    if (pdf) {
+      services.pdfIngestionRunner.initializePdfSource = pdf.initialize;
+    }
     const deps = {
       ...setupDatabaseDeps({ services }),
       userId: reader.id,
@@ -106,7 +152,8 @@ async function setUpIndexedContent(type: SavedType) {
     return saveContentEntity(
       {
         data: content,
-        skipFetchHydration: type !== "pdf",
+        skipFetchHydration: !pdf,
+        pdfSourceStorage: pdf?.sourceStorage,
         skipBilling: true,
       } as never,
       deps,
