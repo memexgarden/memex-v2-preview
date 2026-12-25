@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
@@ -141,39 +142,47 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
     ctx.getInputs().onFiltersToggle?.(isFiltersOpen);
   };
 
-  const applySearchFilterUpdates = async (
+  const applySearchFilterUpdatesEffect = (
     updates: SearchFilterCommitStateUpdates,
     options: {
       resetSelectionView?: boolean;
       runSearch?: () => Promise<void>;
       searchMode?: SearchFilterSearchMode;
     } = {},
-  ): Promise<void> => {
-    // Search-affecting filter controls should pass through this path so
-    // the control state can paint before result-list work starts.
-    applySearchFilterStateUpdates(updates, {
-      resetSelectionView: options.resetSelectionView,
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      // Search-affecting filter controls should pass through this path so
+      // the control state can paint before result-list work starts.
+      applySearchFilterStateUpdates(updates, {
+        resetSelectionView: options.resetSelectionView,
+      });
+
+      const searchMode = options.searchMode ?? "deferred";
+      if (searchMode === "none") {
+        return;
+      }
+      ctx.searchPerformance.noteFilterChange();
+
+      if (searchMode === "debounced") {
+        void runLatestFilterSidebarSearchAfterUiPaint(
+          () => ctx.loadContent({ reuseSearchSession: true }),
+          { delayMs: TIME_RANGE_SEARCH_DEBOUNCE_MS },
+        );
+        return;
+      }
+
+      yield* cacheRead(() =>
+        runLatestFilterSidebarSearchAfterUiPaint(
+          options.runSearch ??
+            (() => ctx.loadContent({ reuseSearchSession: true })),
+        ),
+      );
     });
 
-    const searchMode = options.searchMode ?? "deferred";
-    if (searchMode === "none") {
-      return;
-    }
-    ctx.searchPerformance.noteFilterChange();
-
-    if (searchMode === "debounced") {
-      void runLatestFilterSidebarSearchAfterUiPaint(
-        () => ctx.loadContent({ reuseSearchSession: true }),
-        { delayMs: TIME_RANGE_SEARCH_DEBOUNCE_MS },
-      );
-      return;
-    }
-
-    await runLatestFilterSidebarSearchAfterUiPaint(
-      options.runSearch ??
-        (() => ctx.loadContent({ reuseSearchSession: true })),
-    );
-  };
+  const applySearchFilterUpdates = (
+    ...args: Parameters<typeof applySearchFilterUpdatesEffect>
+  ): Promise<void> =>
+    runBoundaryEffect(applySearchFilterUpdatesEffect(...args));
 
   const isDateOutsideSelectedViewBounds = (params: {
     startDate?: number;
@@ -315,58 +324,61 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
     });
   };
 
-  const resetSearchFilters = async () => {
-    ctx.filterOptions().cancelFilterOptionReads();
+  const resetSearchFilters = (): Promise<void> =>
+    runBoundaryEffect(
+      Effect.gen(function* () {
+        ctx.filterOptions().cancelFilterOptionReads();
 
-    const sharedState = getInitialSharedSearchState({
-      ...ctx.deps,
-      ...ctx.getInputs(),
-    });
-    ctx.topBar().setDashboardMobileSearchState("vanilla");
+        const sharedState = getInitialSharedSearchState({
+          ...ctx.deps,
+          ...ctx.getInputs(),
+        });
+        ctx.topBar().setDashboardMobileSearchState("vanilla");
 
-    await applySearchFilterUpdates(
-      {
-        query: sharedState?.query ?? "",
-        draftQuery: sharedState?.query ?? "",
-        selectedIndex: undefined,
-        isVectorSearchRequired: false,
-        relevanceThreshold: DEFAULT_SEARCH_RELEVANCE_THRESHOLD,
-        startDate: sharedState?.startDate,
-        endDate: sharedState?.endDate,
-        relativeTimeRange: "all-time",
-        contentTypes: sharedState?.contentTypes ?? [],
-        excludedContentTypes: sharedState
-          ? []
-          : getDefaultDashboardExcludedContentTypes(),
-        selectedTagIds: sharedState?.selectedTagIds ?? [],
-        selectedNamedEntityIds: [],
-        selectedDomains: [],
-        domainFilterQuery: "",
-        domainFilterOptions: [],
-        domainFilterHasMore: false,
-        domainFiltersLoadState: ctx.getInputs().sharedSearchScope
-          ? "success"
-          : "pristine",
-        domainFiltersLoadError: null,
-        namedEntityFilterQuery: "",
-        namedEntityFilterOptions: [],
-        namedEntityFilterHasMore: false,
-        namedEntityFilterCursor: undefined,
-        loadMoreNamedEntityFiltersState: "pristine",
-        loadMoreNamedEntityFiltersError: null,
-        tagFilterMode:
-          sharedState?.tagFilterMode ?? DEFAULT_TAG_FILTER_MATCH_MODE,
-        sortBy: sharedState?.sortBy,
-        selectedViewId: undefined,
-        selectedContentScope: "library",
-        selectedViewScope: undefined,
-        viewTimeRangeErrorMessage: null,
-      },
-      { resetSelectionView: true },
+        yield* applySearchFilterUpdatesEffect(
+          {
+            query: sharedState?.query ?? "",
+            draftQuery: sharedState?.query ?? "",
+            selectedIndex: undefined,
+            isVectorSearchRequired: false,
+            relevanceThreshold: DEFAULT_SEARCH_RELEVANCE_THRESHOLD,
+            startDate: sharedState?.startDate,
+            endDate: sharedState?.endDate,
+            relativeTimeRange: "all-time",
+            contentTypes: sharedState?.contentTypes ?? [],
+            excludedContentTypes: sharedState
+              ? []
+              : getDefaultDashboardExcludedContentTypes(),
+            selectedTagIds: sharedState?.selectedTagIds ?? [],
+            selectedNamedEntityIds: [],
+            selectedDomains: [],
+            domainFilterQuery: "",
+            domainFilterOptions: [],
+            domainFilterHasMore: false,
+            domainFiltersLoadState: ctx.getInputs().sharedSearchScope
+              ? "success"
+              : "pristine",
+            domainFiltersLoadError: null,
+            namedEntityFilterQuery: "",
+            namedEntityFilterOptions: [],
+            namedEntityFilterHasMore: false,
+            namedEntityFilterCursor: undefined,
+            loadMoreNamedEntityFiltersState: "pristine",
+            loadMoreNamedEntityFiltersError: null,
+            tagFilterMode:
+              sharedState?.tagFilterMode ?? DEFAULT_TAG_FILTER_MATCH_MODE,
+            sortBy: sharedState?.sortBy,
+            selectedViewId: undefined,
+            selectedContentScope: "library",
+            selectedViewScope: undefined,
+            viewTimeRangeErrorMessage: null,
+          },
+          { resetSelectionView: true },
+        );
+        void ctx.filterOptions().loadWebDomainFilterOptions();
+        ctx.filterOptions().requestNamedEntityFilterOptions();
+      }),
     );
-    void ctx.filterOptions().loadWebDomainFilterOptions();
-    ctx.filterOptions().requestNamedEntityFilterOptions();
-  };
 
   return {
     runLatestFilterSidebarSearchAfterUiPaint,

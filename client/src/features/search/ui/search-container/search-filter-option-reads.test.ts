@@ -118,9 +118,6 @@ async function startSearch() {
   app.cloud.setMockResponse(ENTITY_READ, (request: EntityRequest) =>
     readEntityPage(app, { ...request, limit: pageSize }),
   );
-  app.cloud.setMockResponse("stream-search", [
-    { type: "complete", meta: { returnedCount: 0, hasMore: false } },
-  ]);
   const { calls, holdAnswer } = watchCloudCalls(app);
   const entityReads = () => calls.filter((name) => name === ENTITY_READ).length;
   const { logic } = app;
