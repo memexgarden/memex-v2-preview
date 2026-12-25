@@ -52,6 +52,7 @@ async function acquire(
       userId,
       provider,
       authMode: "subscription",
+      displayName: provider,
       credential,
       capabilities: {} as CreateConnectionParams["capabilities"],
     }),

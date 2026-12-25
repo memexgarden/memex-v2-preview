@@ -47,10 +47,14 @@ export type ImageAnalysisResult = {
 };
 
 export interface ImageAnalysisWorkflow {
-  analyzeImage(input: ImageAnalysisInput): Promise<ImageAnalysisResult>;
-  analyzeRemoteImageForIndexing(params: {
-    sourceUrl: string;
-  }): Promise<string | undefined>;
+  analyzeImage(
+    input: ImageAnalysisInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<ImageAnalysisResult>;
+  analyzeRemoteImageForIndexing(
+    params: { sourceUrl: string },
+    options?: { signal?: AbortSignal },
+  ): Promise<string | undefined>;
   analyzeTransformedStorageImage(params: {
     path: string;
     profile?: ImageRenderProfileId;

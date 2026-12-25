@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { MediaTranscription } from "@app/common/features/media-transcription/types";
 import type {
   FunctionHandlerDeps,
@@ -5,10 +6,10 @@ import type {
 } from "../../core/handlers/types";
 import type { TranscribeMediaInput } from "../types";
 
-export async function transcribeMedia(
+export function transcribeMedia(
   payload: TranscribeMediaInput,
   deps: FunctionHandlerDeps,
-): Promise<MediaTranscription> {
+): Effect.Effect<MediaTranscription, unknown> {
   return deps.transcriptionsWorkflow.transcribeMedia(payload, deps.userId);
 }
 

@@ -57,9 +57,7 @@ it("lists an account's models without the shared catalogs, and prices them after
     } as unknown as ConstructorParameters<
       typeof ModelCatalogRefreshLogic
     >[0]["storage"],
-    discover: async () => {
-      throw new Error("The cached list is enough");
-    },
+    discover: () => Effect.die(new Error("The cached list is enough")),
   });
   const list = () =>
     logic.list({ userId: "user-1", connectionId: "connection-1" });

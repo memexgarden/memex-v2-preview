@@ -36,6 +36,15 @@ export class MobileWebViewsPageObject extends ViewerPageObject {
       }),
     );
   }
+  /** The sheet that Ask opens: the chat, or the AI setup without an AI. */
+  get askSheet() {
+    return this.phoneRouteSheet.or(
+      this.sidebar.getByRole("dialog", {
+        name: "Connect your AI to ask questions",
+        exact: true,
+      }),
+    );
+  }
   get connectAiMessage() {
     return this.sidebar.getByText("Connect your AI to ask questions", {
       exact: true,

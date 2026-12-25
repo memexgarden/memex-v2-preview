@@ -109,7 +109,7 @@ export function handleMobileOAuthResult({
   >;
   pendingRequest: PendingRequest;
   getSignal: () => AbortSignal;
-  syncSession: () => Promise<void>;
+  syncSession: () => Effect.Effect<void, unknown>;
   onSuccess: (params: AuthSuccessPayload) => void;
   onResumeFailure: (cause: unknown) => void;
 }): void {
@@ -137,7 +137,7 @@ export function handleMobileOAuthResult({
           resolveMobileOAuthResult({ detail, auth }),
         );
         if (signal.aborted) return;
-        yield* call(syncSession);
+        yield* syncSession();
         if (signal.aborted) return;
         onSuccess({ isNewUser: result.isNewUser });
       }),
@@ -163,8 +163,12 @@ export function handleMobileOAuthResult({
       const result = yield* call(() =>
         resolveMobileOAuthResult({ detail, auth }),
       );
-      yield* call(syncSession);
+      yield* syncSession();
       request.resolve({ isNewUser: result.isNewUser });
-    }).pipe(Effect.catch((error) => Effect.sync(() => request.reject(error)))),
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => request.reject(toError(error))),
+      ),
+    ),
   );
 }

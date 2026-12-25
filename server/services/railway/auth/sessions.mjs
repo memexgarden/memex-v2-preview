@@ -1,6 +1,9 @@
 import { createPrivateKey, createPublicKey } from "node:crypto";
+import { Effect } from "effect";
 import jwt from "jsonwebtoken";
 import { makeSignature } from "better-auth/crypto";
+import { signUpMetadata } from "./identity.mjs";
+import { attempt, check } from "./operation.mjs";
 import { createAccounts } from "./session-account.mjs";
 import { createFactors } from "./session-factors.mjs";
 import {
@@ -16,7 +19,6 @@ import {
   isUuid,
   nativeError,
   readOnlyDemoError,
-  userReader,
 } from "./session-wire.mjs";
 
 const audience = "authenticated";
@@ -42,13 +44,17 @@ export function createSessionTransport({
   // TEMPORARY: also accept tokens issued before the API moved to /api/v1.
   // They expire within accessTokenLifetime; remove after the switch.
   const acceptedIssuers = [issuer, new URL("/auth/v1", publicOrigin).href];
-  const { getWireUser, listWireUsers } = userReader(pool);
+  const getWireUser = (userId, provider) =>
+    accountStorage.getWireUser(userId, provider);
 
   // Explicitly supply credentials to each Better Auth request. Ambient
   // cookies, public API keys and earlier Memex sessions have no authority
   // to change which user a password or MFA request signs in.
-  async function native(path, { request, body, bearer, cookie } = {}) {
-    const ctx = await auth.$context;
+  const native = Effect.fnUntraced(function* (
+    path,
+    { request, body, bearer, cookie, userMetadata } = {},
+  ) {
+    const ctx = yield* attempt(() => auth.$context);
     const headers = new Headers();
     for (const name of ["origin", "user-agent", "x-forwarded-for"]) {
       const value = request?.headers.get(name);
@@ -62,16 +68,20 @@ export function createSessionTransport({
       if (!headers.has("origin")) headers.set("origin", publicOrigin);
     }
     if (body !== undefined) headers.set("content-type", "application/json");
-    return auth.handler(
-      new Request(ctx.baseURL + path, {
-        method: body === undefined ? "GET" : "POST",
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
+    return yield* attempt(() =>
+      signUpMetadata.run(userMetadata, () =>
+        auth.handler(
+          new Request(ctx.baseURL + path, {
+            method: body === undefined ? "GET" : "POST",
+            headers,
+            body: body === undefined ? undefined : JSON.stringify(body),
+          }),
+        ),
+      ),
     );
-  }
+  });
 
-  async function readBearer(bearer, disableRefresh) {
+  const readBearer = Effect.fnUntraced(function* (bearer, disableRefresh) {
     if (
       typeof bearer !== "string" ||
       bearer.length > 2048 ||
@@ -79,20 +89,26 @@ export function createSessionTransport({
       /\s/.test(bearer)
     )
       return null;
-    return auth.api.getSession({
-      headers: new Headers({ authorization: `Bearer ${bearer}` }),
-      query: { disableCookieCache: true, disableRefresh },
-    });
-  }
+    return yield* attempt(() =>
+      auth.api.getSession({
+        headers: new Headers({ authorization: `Bearer ${bearer}` }),
+        query: { disableCookieCache: true, disableRefresh },
+      }),
+    );
+  });
 
-  async function sessionResponse(bearer, provider, verifiedFactor = false) {
-    const active = await readBearer(bearer, false);
+  const sessionResponse = Effect.fnUntraced(function* (
+    bearer,
+    provider,
+    verifiedFactor = false,
+  ) {
+    const active = yield* readBearer(bearer, false);
     if (!active || !isUuid(active.session.id)) return invalidSession();
     const { session, user: identity } = active;
     const hadFactor = session.memexMfaVerified === true;
     if (identity.twoFactorEnabled && !hadFactor && !verifiedFactor)
       return invalidSession();
-    const user = await getWireUser(
+    const user = yield* getWireUser(
       identity.id,
       provider ?? session.memexProvider,
     );
@@ -105,23 +121,27 @@ export function createSessionTransport({
       // is not a login.
       const {
         rows: [record],
-      } = await pool.query(
-        'UPDATE memex_auth."user" SET last_sign_in_at = greatest(last_sign_in_at, $2::timestamptz) WHERE id = $1 RETURNING last_sign_in_at',
-        [identity.id, session.createdAt],
+      } = yield* attempt(() =>
+        pool.query(
+          'UPDATE memex_auth."user" SET last_sign_in_at = greatest(last_sign_in_at, $2::timestamptz) WHERE id = $1 RETURNING last_sign_in_at',
+          [identity.id, session.createdAt],
+        ),
       );
       if (!record) return invalidSession();
       user.last_sign_in_at = record.last_sign_in_at;
     }
     if (activeProvider !== session.memexProvider || hadFactor !== hasFactor) {
-      const ctx = await auth.$context;
-      const updated = await ctx.internalAdapter.updateSession(session.token, {
-        memexProvider: activeProvider,
-        memexMfaVerified: hasFactor,
-      });
+      const ctx = yield* attempt(() => auth.$context);
+      const updated = yield* attempt(() =>
+        ctx.internalAdapter.updateSession(session.token, {
+          memexProvider: activeProvider,
+          memexMfaVerified: hasFactor,
+        }),
+      );
       if (!updated) return invalidSession();
     }
     return encodeSession(user, session, bearer, hasFactor);
-  }
+  });
 
   function encodeSession(user, session, bearer, hasFactor) {
     const activeProvider = user.app_metadata.provider;
@@ -169,23 +189,25 @@ export function createSessionTransport({
     });
   }
 
-  async function accessSession(request) {
+  const accessSession = Effect.fnUntraced(function* (request) {
     const authz = request.headers.get("authorization") || "";
     const match = /^Bearer ([^\s]+)$/i.exec(authz);
     if (!match || match[1].length > 32768) return null;
-    let claims;
-    try {
-      claims = jwt.verify(match[1], publicKey, {
-        algorithms: ["ES256"],
-        issuer: acceptedIssuers,
-        audience,
-      });
-    } catch {
-      // The key is valid here, so the fault is in the token. The library
-      // throws other error classes for some malformed tokens.
-      return null;
-    }
+    // The key is valid here, so each error comes from the token. The library
+    // throws other error classes for some malformed tokens.
+    const claims = yield* check(() => {
+      try {
+        return jwt.verify(match[1], publicKey, {
+          algorithms: ["ES256"],
+          issuer: acceptedIssuers,
+          audience,
+        });
+      } catch {
+        return null;
+      }
+    });
     if (
+      !claims ||
       claims.role !== "authenticated" ||
       !Number.isInteger(claims.exp) ||
       !isUuid(claims.sub) ||
@@ -197,15 +219,17 @@ export function createSessionTransport({
     // signature and both subject/session claims.
     const {
       rows: [row],
-    } = await pool.query(
-      `SELECT token, memex_auth.is_demo_readonly("userId") AS read_only_demo FROM memex_auth.session
+    } = yield* attempt(() =>
+      pool.query(
+        `SELECT token, memex_auth.is_demo_readonly("userId") AS read_only_demo FROM memex_auth.session
              WHERE id = $1 AND "userId" = $2 AND "expiresAt" > now()`,
-      [claims.session_id, claims.sub],
+        [claims.session_id, claims.sub],
+      ),
     );
     if (!row) return null;
-    const ctx = await auth.$context;
-    const bearer = `${row.token}.${await makeSignature(row.token, ctx.secret)}`;
-    const active = await readBearer(bearer, true);
+    const ctx = yield* attempt(() => auth.$context);
+    const bearer = `${row.token}.${yield* attempt(() => makeSignature(row.token, ctx.secret))}`;
+    const active = yield* readBearer(bearer, true);
     if (
       !active ||
       active.user.id !== claims.sub ||
@@ -213,7 +237,7 @@ export function createSessionTransport({
       (active.user.twoFactorEnabled && !active.session.memexMfaVerified)
     )
       return null;
-    const user = await getWireUser(
+    const user = yield* getWireUser(
       active.user.id,
       active.session.memexProvider,
     );
@@ -226,7 +250,7 @@ export function createSessionTransport({
           twoFactorEnabled: active.user.twoFactorEnabled === true,
         }
       : null;
-  }
+  });
 
   const factors = createFactors({
     auth,
@@ -251,8 +275,8 @@ export function createSessionTransport({
     sessionResponse,
   });
 
-  async function logout(request, scope) {
-    const active = await accessSession(request);
+  const logout = Effect.fnUntraced(function* (request, scope) {
+    const active = yield* accessSession(request);
     if (!active) return invalidSession();
     const route = new Map([
       ["local", "/sign-out"],
@@ -265,12 +289,14 @@ export function createSessionTransport({
     if (active.user.is_anonymous && scope !== "local") {
       // An unexchanged guest device also counts as another signed-in
       // session. Invalidate its proof before revoking issued sessions.
-      await pool.query(
-        "update memex_auth.guest_session_handoff set proof_digest=null where user_id=$1 and proof_digest is not null",
-        [active.user.id],
+      yield* attempt(() =>
+        pool.query(
+          "update memex_auth.guest_session_handoff set proof_digest=null where user_id=$1 and proof_digest is not null",
+          [active.user.id],
+        ),
       );
     }
-    const response = await native(route, {
+    const response = yield* native(route, {
       request,
       bearer: active.bearer,
       body: {},
@@ -280,10 +306,10 @@ export function createSessionTransport({
           status: 204,
           headers: { "cache-control": "no-store" },
         })
-      : nativeError(response);
-  }
+      : yield* nativeError(response);
+  });
 
-  async function handle(request) {
+  const handle = Effect.fnUntraced(function* (request) {
     const url = new URL(request.url);
     const path = url.pathname.slice("/api/v1/auth".length);
     if (!url.pathname.startsWith("/api/v1/auth/")) return null;
@@ -298,16 +324,16 @@ export function createSessionTransport({
       );
     }
     if (path === "/mfa/status" && request.method === "GET") {
-      return factors.status(request);
+      return yield* factors.status(request);
     }
     if (path === "/user" && request.method === "GET") {
-      const active = await accessSession(request);
+      const active = yield* accessSession(request);
       return active ? authJson(active.user) : invalidSession();
     }
     if (path === "/logout" && request.method === "POST")
-      return logout(request, url.searchParams.get("scope") || "global");
+      return yield* logout(request, url.searchParams.get("scope") || "global");
     if (path === signInLinkPath && request.method === "POST")
-      return signInLinks.issue(request);
+      return yield* signInLinks.issue(request);
     const grant = url.searchParams.get("grant_type");
     const isUpdate = path === "/user" && request.method === "PUT";
     const isPost =
@@ -325,36 +351,37 @@ export function createSessionTransport({
             grant,
           )));
     if (!isPost && !isUpdate) return null;
-    let input;
-    try {
-      input = await request.json();
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
-    }
+    const input = yield* attempt(() => request.json()).pipe(
+      Effect.catch((error) =>
+        error instanceof SyntaxError ? Effect.void : Effect.fail(error),
+      ),
+    );
     if (!input || typeof input !== "object" || Array.isArray(input)) {
       return authError(400, "validation_failed", "A JSON object is required.");
     }
-    if (isUpdate) return accounts.update(request, input);
-    if (path === "/signup") return accounts.signIn("signup", request, input);
+    if (isUpdate) return yield* accounts.update(request, input);
+    if (path === "/signup")
+      return yield* accounts.signIn("signup", request, input);
     if (path === "/token") {
-      if (grant === "password") return accounts.signIn("login", request, input);
-      if (grant === "mfa") return factors.verify(request, input);
+      if (grant === "password")
+        return yield* accounts.signIn("login", request, input);
+      if (grant === "mfa") return yield* factors.verify(request, input);
       if (grant === signInLinkGrant)
-        return signInLinks.exchange(request, input);
+        return yield* signInLinks.exchange(request, input);
       if (isLegacyGuestProof(input.refresh_token)) {
-        return exchangeGuestProof({
+        return yield* exchangeGuestProof({
           accountStorage,
           auth,
           proof: input.refresh_token,
           encodeSession,
         });
       }
-      return sessionResponse(input.refresh_token);
+      return yield* sessionResponse(input.refresh_token);
     }
     if (path.startsWith("/mfa/"))
-      return factors.manage(path.slice("/mfa/".length), request, input);
+      return yield* factors.manage(path.slice("/mfa/".length), request, input);
     const isRecovery = path === "/recover";
-    const ctx = await auth.$context;
+    const ctx = yield* attempt(() => auth.$context);
     if (isRecovery && !ctx.options.emailAndPassword?.sendResetPassword) {
       return authError(
         422,
@@ -371,16 +398,16 @@ export function createSessionTransport({
             `${publicOrigin}/auth?mode=recovery`,
         }
       : { token: input.token, newPassword: input.password };
-    const response = await native(route, { request, body });
-    return response.ok ? authJson({ status: true }) : nativeError(response);
-  }
+    const response = yield* native(route, { request, body });
+    return response.ok
+      ? authJson({ status: true })
+      : yield* nativeError(response);
+  });
 
   return {
     handle,
     sessionResponse,
     accessSession,
-    getWireUser,
-    listWireUsers,
     challengeResponse: factors.challengeResponse,
   };
 }

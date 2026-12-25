@@ -14,6 +14,7 @@ import { appendFileSync } from "node:fs";
 const RUNS_PER_MONTH = 365 / 12;
 const dollars = (value) => `$${value.toFixed(2)}`;
 
+/** @param {{ limit: number | null, limit_remaining?: number | null }} key */
 export function keyProblem({ limit, limit_remaining: left }) {
   if (typeof limit !== "number") {
     return "The OpenRouter key has no spending limit. Set one before the suite runs.";

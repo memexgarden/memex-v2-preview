@@ -15,12 +15,12 @@ import type {
 } from "../../core/utils/deferred-enrichment";
 import { createDeferredEnrichContentResult } from "../../core/utils/deferred-enrichment";
 import { transcribeMediaUrlCandidatesWithBilling } from "../utils/transcribe-media-url-candidates-with-billing";
-import { identifyTranscriptSpeakerIds } from "../utils/speaker-identification";
 import { reportAsyncEnrichmentIssue } from "../utils/error-reporting";
 import {
   enrichVideoMediaSummaries,
-  hasMissingVideoMediaSummaries,
-} from "../utils/enrich-video-media-summaries";
+  identifyTranscriptSpeakerIds,
+} from "../handlers/video-enrichment-operations";
+import { hasMissingVideoMediaSummaries } from "../utils/enrich-video-media-summaries";
 import { loadWebEnricher } from "../utils/content-enrichment-helpers";
 import type { EnricherHandler } from "../utils/content-enrichment-helpers";
 
@@ -74,6 +74,20 @@ export class ContentEnrichmentLogic extends Logic<
   enrichContent(
     payload: EnrichContentInput,
   ): Effect.Effect<EnrichContentOutput, unknown> {
+    // The enrichers return Promises, so a stop reaches them by this signal. Work
+    // that goes on after the response belongs to the process, not to the job.
+    return Effect.suspend(() => {
+      const stop = new AbortController();
+      return this.runEnrichers(payload, stop.signal).pipe(
+        Effect.onInterrupt(() => Effect.sync(() => stop.abort())),
+      );
+    });
+  }
+
+  private runEnrichers(
+    payload: EnrichContentInput,
+    signal: AbortSignal,
+  ): Effect.Effect<EnrichContentOutput, unknown> {
     const deps = this.deps;
     return Effect.gen({ self: this }, function* () {
       const entityId = payload.entity_id?.trim();
@@ -103,21 +117,29 @@ export class ContentEnrichmentLogic extends Logic<
       const enrichableType = contentType as EnrichableContentType;
 
       const { requiredResult, backgroundResult, hasBackgroundWork } =
-        normalizeEnrichContentResult(
-          yield* attempt(() =>
-            this.enrichByType(enrichableType, {
-              entity_id: entityId,
-              reason: payload.reason,
-              // Request the required/background split even for asynchronous saves.
-              waitForEnrichment: true,
-              waitForIndexing: payload.waitForIndexing,
-              skipMediaTranscription: payload.skipMediaTranscription,
-              skipBilling: payload.skipBilling,
-              provider: payload.provider,
-              processingRequestId: payload.processingRequestId,
-              takeId: payload.takeId,
-            }),
-          ),
+        yield* this.enrichByType(
+          enrichableType,
+          {
+            entity_id: entityId,
+            reason: payload.reason,
+            // Request the required/background split even for asynchronous saves.
+            waitForEnrichment: true,
+            waitForIndexing: payload.waitForIndexing,
+            skipMediaTranscription: payload.skipMediaTranscription,
+            skipBilling: payload.skipBilling,
+            provider: payload.provider,
+            processingRequestId: payload.processingRequestId,
+            takeId: payload.takeId,
+          },
+          signal,
+        ).pipe(
+          Effect.map((result) => {
+            const parts = normalizeEnrichContentResult(result);
+            // After a stop nobody waits for these parts.
+            void parts.requiredResult.catch(() => undefined);
+            void parts.backgroundResult.catch(() => undefined);
+            return parts;
+          }),
         );
       return yield* finalizeEnrichmentFlow({
         deps,
@@ -131,6 +153,9 @@ export class ContentEnrichmentLogic extends Logic<
         resultPromise: requiredResult,
         backgroundCompletionPromise: hasBackgroundWork
           ? backgroundResult.catch((error) => {
+              if (signal.aborted) {
+                return { success: false, updated: false, message: "Stopped" };
+              }
               reportAsyncEnrichmentIssue({
                 backendSentry: deps.services.backendSentry,
                 error,
@@ -153,10 +178,11 @@ export class ContentEnrichmentLogic extends Logic<
   }
 
   /** Each enricher starts its paid work and returns it as Promises. */
-  private async enrichByType(
+  private enrichByType(
     contentType: EnrichableContentType,
     nextPayload: EnrichContentInput & { entity_id: string },
-  ): Promise<EnrichContentResult> {
+    signal: AbortSignal,
+  ): Effect.Effect<EnrichContentResult, unknown> {
     const deps = this.deps;
     switch (contentType) {
       case "chatThread":
@@ -165,154 +191,184 @@ export class ContentEnrichmentLogic extends Logic<
       case "pdf":
       case "substackPublication":
       case "transcribedMedia":
-        return {
+        return Effect.succeed({
           success: true,
           updated: false,
           message: `No-op: ${contentType} indexing bootstrap only`,
-        };
+        });
       case "web":
       case "substack": {
-        const enrichWebContent = await loadWebEnricher();
-        return enrichWebContent(nextPayload, deps);
+        return attempt(loadWebEnricher).pipe(
+          Effect.flatMap((enrich) =>
+            attempt(() => enrich(nextPayload, deps, { signal })),
+          ),
+        );
       }
       case "selector": {
-        const enrichSelectorContent = await loadSelectorEnricher();
-        return enrichSelectorContent(nextPayload, deps);
+        return attempt(loadSelectorEnricher).pipe(
+          Effect.flatMap((enrich) =>
+            attempt(() => enrich(nextPayload, deps, { signal })),
+          ),
+        );
       }
       case "annotation": {
-        return deps.contentEnrichmentWorkflow.enrichAnnotationContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichAnnotationContent(
+            nextPayload,
+            deps,
+          ),
         );
       }
       case "youtube":
       case "youtubeShorts": {
-        return deps.contentEnrichmentWorkflow.enrichYoutubeContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichYoutubeContent(
+            nextPayload,
+            deps,
+            { signal },
+          ),
         );
       }
       case "twitter": {
-        return deps.contentEnrichmentWorkflow.enrichTwitterContent(
-          nextPayload,
-          deps,
-          {
-            transcribeMediaUrlCandidatesWithBilling,
-            identifyTranscriptSpeakerIds,
-            reportAsyncEnrichmentIssue,
-            enrichVideoMediaSummaries,
-            hasMissingVideoMediaSummaries,
-            createDeferredEnrichContentResult,
-            analyzeRemoteImageForIndexing:
-              deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing,
-            analyzeTransformedStorageImage:
-              deps.imageAnalysisWorkflow.analyzeTransformedStorageImage,
-            analyzeImage: deps.imageAnalysisWorkflow.analyzeImage,
-          },
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichTwitterContent(
+            nextPayload,
+            deps,
+            {
+              transcribeMediaUrlCandidatesWithBilling,
+              identifyTranscriptSpeakerIds,
+              reportAsyncEnrichmentIssue,
+              enrichVideoMediaSummaries,
+              hasMissingVideoMediaSummaries,
+              createDeferredEnrichContentResult,
+              analyzeRemoteImageForIndexing:
+                deps.imageAnalysisWorkflow.analyzeRemoteImageForIndexing,
+              analyzeTransformedStorageImage:
+                deps.imageAnalysisWorkflow.analyzeTransformedStorageImage,
+              analyzeImage: deps.imageAnalysisWorkflow.analyzeImage,
+            },
+          ),
         );
       }
       case "twitterProfile": {
-        return deps.contentEnrichmentWorkflow.enrichTwitterProfileContent(
-          nextPayload,
-          deps.userId,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichTwitterProfileContent(
+            nextPayload,
+            deps.userId,
+          ),
         );
       }
       case "linkedin": {
-        return deps.contentEnrichmentWorkflow.enrichLinkedInContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichLinkedInContent(
+            nextPayload,
+            deps,
+          ),
         );
       }
       case "linkedinCompany":
       case "linkedinProfile": {
-        return deps.contentEnrichmentWorkflow.enrichLinkedInProfileContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichLinkedInProfileContent(
+            nextPayload,
+            deps,
+          ),
         );
       }
       case "youtubeChannel": {
-        return deps.contentEnrichmentWorkflow.enrichYoutubeChannelContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichYoutubeChannelContent(
+            nextPayload,
+            deps,
+          ),
         );
       }
       case "tiktok": {
-        return deps.tiktokEnrichmentWorkflow.enrichTiktokContent(
-          nextPayload,
-          deps.userId,
+        return attempt(() =>
+          deps.tiktokEnrichmentWorkflow.enrichTiktokContent(
+            nextPayload,
+            deps.userId,
+          ),
         );
       }
       case "rumble": {
-        return deps.contentEnrichmentWorkflow.enrichRumbleContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichRumbleContent(nextPayload, deps),
         );
       }
       case "rumbleChannel": {
-        return deps.contentEnrichmentWorkflow.enrichRumbleChannelContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichRumbleChannelContent(
+            nextPayload,
+            deps,
+          ),
         );
       }
       case "facebook": {
-        return deps.contentEnrichmentWorkflow.enrichFacebookContent(
-          nextPayload,
-          deps,
-          {
-            transcribeMediaUrlCandidatesWithBilling,
-            identifyTranscriptSpeakerIds,
-            reportAsyncEnrichmentIssue,
-            enrichVideoMediaSummaries,
-            hasMissingVideoMediaSummaries,
-            createDeferredEnrichContentResult,
-          },
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichFacebookContent(
+            nextPayload,
+            deps,
+            {
+              transcribeMediaUrlCandidatesWithBilling,
+              identifyTranscriptSpeakerIds,
+              reportAsyncEnrichmentIssue,
+              enrichVideoMediaSummaries,
+              hasMissingVideoMediaSummaries,
+              createDeferredEnrichContentResult,
+            },
+          ),
         );
       }
       case "instagram":
       case "instagramProfile": {
-        return deps.contentEnrichmentWorkflow.enrichInstagramContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichInstagramContent(
+            nextPayload,
+            deps,
+          ),
         );
       }
       case "image": {
-        return deps.contentEnrichmentWorkflow.enrichImageContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichImageContent(nextPayload, deps),
         );
       }
       case "reddit": {
-        return deps.contentEnrichmentWorkflow.enrichRedditContent(
-          nextPayload,
-          deps,
-          {
-            transcribeMediaUrlCandidatesWithBilling,
-            identifyTranscriptSpeakerIds,
-            reportAsyncEnrichmentIssue,
-            enrichVideoMediaSummaries,
-            hasMissingVideoMediaSummaries,
-            createDeferredEnrichContentResult,
-          },
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichRedditContent(
+            nextPayload,
+            deps,
+            {
+              transcribeMediaUrlCandidatesWithBilling,
+              identifyTranscriptSpeakerIds,
+              reportAsyncEnrichmentIssue,
+              enrichVideoMediaSummaries,
+              hasMissingVideoMediaSummaries,
+              createDeferredEnrichContentResult,
+            },
+          ),
         );
       }
       case "subreddit": {
-        return deps.contentEnrichmentWorkflow.enrichSubredditContent(
-          nextPayload,
-          deps,
-          {
-            transcribeMediaUrlCandidatesWithBilling,
-            identifyTranscriptSpeakerIds,
-            reportAsyncEnrichmentIssue,
-            enrichVideoMediaSummaries,
-            hasMissingVideoMediaSummaries,
-            createDeferredEnrichContentResult,
-          },
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichSubredditContent(
+            nextPayload,
+            deps,
+            {
+              transcribeMediaUrlCandidatesWithBilling,
+              identifyTranscriptSpeakerIds,
+              reportAsyncEnrichmentIssue,
+              enrichVideoMediaSummaries,
+              hasMissingVideoMediaSummaries,
+              createDeferredEnrichContentResult,
+            },
+          ),
         );
       }
       case "book": {
-        return deps.contentEnrichmentWorkflow.enrichBookContent(
-          nextPayload,
-          deps,
+        return attempt(() =>
+          deps.contentEnrichmentWorkflow.enrichBookContent(nextPayload, deps),
         );
       }
     }

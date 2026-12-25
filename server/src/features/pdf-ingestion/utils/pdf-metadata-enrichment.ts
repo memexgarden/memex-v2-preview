@@ -229,9 +229,7 @@ export function enrichPdfMetadataFromFirstPages(
     const metadataPatch = yield* attemptSync(() =>
       buildMetadataPatch(response.content, request),
     );
-    yield* databaseStep(() =>
-      patchContentEntityMetadata(deps, { contentEntityId, metadataPatch }),
-    );
+    yield* patchContentEntityMetadata(deps, { contentEntityId, metadataPatch });
     return { usage: response.usage, extracted: true };
   }).pipe(Effect.uninterruptible);
 }
@@ -262,12 +260,10 @@ export function enrichPdfMetadataFromFirstPagesBestEffort(
         contentEntityId,
         error,
       });
-      return databaseStep(() =>
-        patchContentEntityMetadata(deps, {
-          contentEntityId,
-          metadataPatch: { pdf_metadata_extraction_error: message },
-        }),
-      ).pipe(
+      return patchContentEntityMetadata(deps, {
+        contentEntityId,
+        metadataPatch: { pdf_metadata_extraction_error: message },
+      }).pipe(
         Effect.catch((patchError) =>
           Effect.sync(() =>
             deps.logger.error(

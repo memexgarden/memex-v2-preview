@@ -388,6 +388,17 @@ function terminateManagedChild(child, signal, detached) {
   }
 }
 
+/**
+ * @param {{
+ *   label?: string,
+ *   onCleanup?: () => void,
+ *   env?: NodeJS.ProcessEnv,
+ *   checkIntervalMs?: number,
+ *   findOwner?: () => { pid: number, startTime: string | null, command: string } | null,
+ *   isPidAlive?: (pid: number) => boolean,
+ *   readStartTime?: (pid: number) => Promise<string | null>,
+ * }} [options]
+ */
 export function createDevProcessLifecycle({
   label = "dev",
   onCleanup,

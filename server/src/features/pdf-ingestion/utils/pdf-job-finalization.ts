@@ -108,16 +108,14 @@ export function recordPdfIngestionProgress(
       };
     }
 
-    yield* databaseStep(() =>
-      patchContentEntityMetadata(deps, {
-        contentEntityId,
-        metadataPatch: {
-          status: "indexing-done",
-          last_ingested_at: new Date().toISOString(),
-          ingestion_error: null,
-        },
-      }),
-    );
+    yield* patchContentEntityMetadata(deps, {
+      contentEntityId,
+      metadataPatch: {
+        status: "indexing-done",
+        last_ingested_at: new Date().toISOString(),
+        ingestion_error: null,
+      },
+    });
     return { success: true, status: "pages-done" };
   }).pipe(Effect.uninterruptible);
 }

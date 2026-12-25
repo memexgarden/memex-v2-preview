@@ -20,7 +20,6 @@ import type {
   PdfOpenedJobDocument,
   PdfJobDocumentRow,
 } from "../types";
-import type { PdfSavedCover } from "./pdf-ingestion-helpers";
 
 type PdfOpenRouterChat = Pick<OpenRouterServiceInterface, "chat">;
 type PdfSaveContentEntity = (
@@ -58,7 +57,6 @@ export type PdfSaveCoverOptions = {
 };
 export type PdfSaveRenderedCoverOptions = PdfUploadCoverOptions & {
   jobId?: string;
-  uploadCoverImage?: (input: PdfUploadCoverOptions) => Promise<PdfSavedCover>;
 };
 export type PdfSinglePageOptions = {
   renderer: PdfRenderedDocument;
@@ -69,9 +67,6 @@ export type PdfSinglePageOptions = {
   contentEntityId: string;
   pageNumber: number;
   jobId?: string;
-  saveRenderedCoverImageBestEffort?: (
-    input: PdfSaveRenderedCoverOptions,
-  ) => Promise<PdfSavedCover | null>;
 };
 export type PdfOpenJobOptions = {
   jobRow: PdfJobDocumentRow;
