@@ -257,9 +257,13 @@ test("preserves strict AND named-entity results when the qualifying chunk is dis
     retrieve,
   } = await setupCapturedLibrary();
 
-  const watchChunkText = "Biotech CRISPR funding watch";
-  const watchChunkId = chunkIdsByText.get(watchChunkText);
-  expect(watchChunkId).toEqual(expect.any(String));
+  const titleChunkText = "Iran conflict briefing";
+  const watchpointsChunkText =
+    "Regional escalation watchpoints matter for a tweet draft.";
+  const titleChunkId = chunkIdsByText.get(titleChunkText);
+  const watchpointsChunkId = chunkIdsByText.get(watchpointsChunkText);
+  expect(titleChunkId).toEqual(expect.any(String));
+  expect(watchpointsChunkId).toEqual(expect.any(String));
 
   const { rows: namedEntityRows } = await backend.db.query<{ id: string }>(
     `insert into public.named_entities (canonical_name, kind)
@@ -269,38 +273,39 @@ test("preserves strict AND named-entity results when the qualifying chunk is dis
   const namedEntityId = namedEntityRows[0]!.id;
   createdNamedEntityIds.push(namedEntityId);
 
+  // "Iran" is mentioned in iranBriefing's title chunk ("Iran conflict briefing")
+  // and associated at the document level, so iranBriefing's note chunk inherits
+  // page-level named-entity evidence.
   await backend.db.query(
     `insert into public.content_entity_named_entities
        (content_entity_id, named_entity_id, extraction_certainty, evidence_count)
      values ($1, $2, 'likely', 1)`,
-    [entityIds.biotechCrispr, namedEntityId],
+    [entityIds.iranBriefing, namedEntityId],
   );
   await backend.db.query(
     `insert into public.content_search_chunk_named_entities
        (content_entity_id, search_chunk_id, named_entity_id, mention_text, normalized_mention, extraction_certainty)
      values ($1, $2, $3, 'Iran', 'iran', 'likely')`,
-    [entityIds.biotechCrispr, watchChunkId, namedEntityId],
+    [entityIds.iranBriefing, titleChunkId, namedEntityId],
   );
 
-  // For the captured query "saved things about Iran tweet", with
+  // For the captured query "Iran conflict briefing" with
   // internalCandidateLimit = 1 (primary chunk limit = 2), the named-entity
-  // dense query selects only the body and note chunks of biotechCrispr
-  // (cos 0.52 and 0.47) and misses the title chunk "Biotech CRISPR funding
-  // watch" (cos 0.46), which is discovered only via the semantic anchor. Under
-  // strict AND mode ("iran watch"), SQL preserves direct named-entity evidence
-  // for that anchor-found chunk only when strict named-entity requirements
-  // cover it.
+  // dense query selects only iranBriefing's title and body chunks (cos 1.00
+  // and 0.76), neither of which contains "watchpoints". The note chunk
+  // "Regional escalation watchpoints matter for a tweet draft." (cos 0.56) is
+  // discovered only through the semantic anchor; under strict AND mode
+  // ("iran watchpoints"), SQL preserves page-level named-entity evidence for
+  // that chunk only when strict named-entity requirements cover it.
   const rows = (await retrieve({
-    p_query_text: "iran watch",
+    p_query_text: "iran watchpoints",
     p_query_text_match_mode: "AND",
-    p_query_embedding: toPgVector(
-      capturedVector("saved things about Iran tweet"),
-    ),
+    p_query_embedding: toPgVector(capturedVector(titleChunkText)),
     p_anchor_groups: [{ key: "iran", exact_terms: ["iran"] }],
     p_anchor_embeddings: [
       {
-        key: "watch",
-        embedding: capturedVector(watchChunkText),
+        key: "watchpoints",
+        embedding: capturedVector(watchpointsChunkText),
         weight: 1,
       },
     ],
@@ -321,14 +326,14 @@ test("preserves strict AND named-entity results when the qualifying chunk is dis
     },
   })) as SearchRow[];
 
-  const crisprRow = rows.find(
-    (row) => row.payload?.id === entityIds.biotechCrispr,
+  const iranRow = rows.find(
+    (row) => row.payload?.id === entityIds.iranBriefing,
   );
-  expect(crisprRow?.payload?.namedEntityEvidence).toContainEqual(
+  expect(iranRow?.payload?.namedEntityEvidence).toContainEqual(
     expect.objectContaining({
       namedEntityId,
-      chunkId: watchChunkId,
-      association: "direct",
+      chunkId: watchpointsChunkId,
+      association: "page",
     }),
   );
 });
