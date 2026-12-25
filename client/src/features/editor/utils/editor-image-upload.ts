@@ -71,9 +71,8 @@ function reportImageInsertFailure(
 
 function publicImageUrl(
   context: Pick<EditorContext, "deps">,
-  imageId: string,
+  { imageId, userId }: { imageId: string; userId: string | undefined },
 ): string | null {
-  const userId = context.deps.globalLogic.state.user?.id;
   return userId
     ? getPublicImageUrl(
         { userId, imageId },
@@ -241,6 +240,7 @@ function insertAndUploadImageEffect(
         return;
       }
 
+      const userId = context.deps.globalLogic.state.user?.id;
       const isUploaded = yield* uploadImageFile(context, imageId, params);
       if (!isCurrentLiveEditor(context, editor)) {
         return;
@@ -250,7 +250,7 @@ function insertAndUploadImageEffect(
         imageId,
         isUploaded
           ? {
-              imageUrl: publicImageUrl(context, imageId),
+              imageUrl: publicImageUrl(context, { imageId, userId }),
               referenceType: "image",
               renderType: "big",
             }

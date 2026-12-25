@@ -69,6 +69,7 @@ export class GlobalUIImageUploadController {
   ): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
       const isSameAccount = trackAccount(() => this.state);
+      const userId = this.state.user?.id;
       yield* failOnThrow(
         Effect.gen({ self: this }, function* () {
           const { file } = params;
@@ -109,6 +110,7 @@ export class GlobalUIImageUploadController {
               sourceUrl: params.sourceUrl,
               sourceTitle: params.sourceTitle,
               progressEventId: params.progressEventId,
+              ...(userId !== undefined && { expectedUserId: userId }),
             }),
           ).pipe(
             Effect.tapError(() =>
