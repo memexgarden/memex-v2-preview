@@ -81,6 +81,7 @@ export function createNativeServiceController(spec, ctx) {
       clientSocket.destroy();
       return;
     }
+    ctx.recordActivity?.(spec.name);
 
     if (!child) {
       const currentServer = server;

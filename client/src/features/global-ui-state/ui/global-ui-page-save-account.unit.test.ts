@@ -1,35 +1,49 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
+import { watchCloudCalls } from "./test-fixtures/cloud-call-watch";
 import { buildPageEntity } from "./test-fixtures/global-ui-harness";
-import { setupSharedContentScriptApp } from "./test-fixtures/shared-read-app";
+import {
+  answerOutside,
+  runOnTestServer,
+  setupSharedContentScriptApp,
+} from "./test-fixtures/shared-read-app";
 
-const PAGE_URL = "https://example.com/articles/save";
+runOnTestServer();
+
+const SAVE = "save-content-entity";
 const SECOND_TITLE = "Page of the second account";
 
 async function setup() {
-  const app = await setupSharedContentScriptApp({ url: PAGE_URL });
-  const { cloud, logic, secondUser, second, switchTo } = app;
+  const url = `https://example.com/articles/${crypto.randomUUID()}`;
+  await answerOutside({
+    address: url,
+    body: "<html><head><title>First account</title></head><body><main><p>Page body</p></main></body></html>",
+  });
+  const app = await setupSharedContentScriptApp({ url });
+  const { logic, secondUser, second, switchTo } = app;
   app.contentExtraction.setPageContent({
     cleanedHtml: "<html><body><p>Page body</p></body></html>",
     innerText: "Page body",
   });
   const pageId = logic.state.currentContentEntity;
   if (!pageId) throw new Error("The page did not load");
-  const answer = Promise.withResolvers<unknown>();
-  const save = vi.fn(() => answer.promise);
-  cloud.setMockResponse("save-content-entity", save as never);
+  const { holdRequest, saved } = watchCloudCalls(app);
+  const save = holdRequest(SAVE);
   const page = () => logic.state.contentEntities[pageId];
   return {
     ...app,
-    answer,
+    save,
+    url,
+    storedUrls: async (userId: string) =>
+      (await saved(userId)).map(({ metadata }) => metadata.url),
     page,
     pageId,
     /** The page of the second account has the same ID as the page of the first. */
     changeAccount: async () => {
-      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+      await save.reached;
       await switchTo(second);
       logic.acceptAuthenticatedUser(secondUser);
       logic.addContentEntitiesToCache([
-        buildPageEntity(pageId, { title: SECOND_TITLE, url: PAGE_URL }),
+        buildPageEntity(pageId, { title: SECOND_TITLE, url }),
       ]);
     },
   };
@@ -39,11 +53,13 @@ it("does not show a saved page of an earlier account", async () => {
   const f = await setup();
   const page = f.page();
   if (!page) throw new Error("The page did not load");
-  const saving = f.logic.saveUnsavedContentEntity(page);
+  const saving = f.logic.saveUnsavedContentEntity({ ...page, url: f.url });
   await f.changeAccount();
-  const entity = buildPageEntity(f.pageId, { title: "First account" });
-  f.answer.resolve({ entity, entities: [entity], isNew: true });
-  await expect(saving).resolves.toMatchObject({ title: "First account" });
+  f.save.release();
+  const { id } = (await saving)!;
+  expect(await f.storedUrls(f.firstUser.id)).toEqual([f.url]);
+  expect(await f.storedUrls(f.secondUser.id)).toEqual([]);
+  expect(id).toBe(f.pageId);
   expect(f.page()).toMatchObject({ title: SECOND_TITLE });
 });
 
@@ -54,7 +70,7 @@ it("does not track a receipt of an earlier account", async () => {
     "running",
   );
   await f.changeAccount();
-  f.answer.resolve({ ok: true, processingRequestId: "request-1" });
+  f.save.release();
   await saving;
   expect(f.page()).toMatchObject({ title: SECOND_TITLE });
   expect(f.page()).not.toHaveProperty("jobId");
@@ -65,7 +81,7 @@ it("reports a failed save of an earlier account and leaves the page alone", asyn
   const f = await setup();
   const saving = f.logic.saveUnsavedContentEntity(f.page()!);
   await f.changeAccount();
-  f.answer.reject(new Error("Save refused"));
+  f.save.fail(new Error("Save refused"));
   await expect(saving).rejects.toThrow("Save refused");
   expect(f.capturedErrors).toMatchObject([
     { options: { context: "global-ui-state:content-save" } },
@@ -76,9 +92,13 @@ it("reports a failed save of an earlier account and leaves the page alone", asyn
 
 it("puts the unsaved page back when a step throws after the save", async () => {
   const f = await setup();
-  const saving = f.logic.saveUnsavedContentEntity(f.page()!);
   const entity = buildPageEntity(f.pageId);
-  f.answer.resolve({ entity, entities: [null], isNew: true });
+  f.cloud.callFunction = (async () => ({
+    entity,
+    entities: [null],
+    isNew: true,
+  })) as never;
+  const saving = f.logic.saveUnsavedContentEntity(f.page()!);
   await expect(saving).rejects.toThrow();
   expect(f.page()?.unsaved).toBe(true);
 });

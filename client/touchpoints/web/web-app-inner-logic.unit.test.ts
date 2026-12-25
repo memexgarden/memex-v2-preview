@@ -18,6 +18,7 @@ import {
   OnboardingBackgroundLogic,
   type Deps as OnboardingDeps,
 } from "@/features/onboarding/logic/onboarding-background-logic";
+import { getWebAppInnerBootState } from "./web-app-boot-state";
 import {
   WebAppInnerLogic,
   type WebAppInnerLogicInputs,
@@ -85,6 +86,7 @@ async function openPage(
     twitterBotDashboardViewer: globalLogic.state.twitterBotDashboardViewer,
     navigate: () => {},
     renderBeforeLoad: false,
+    hasAccountLeft: false,
     ...inputs,
   };
   const { logic } = await setupLogicTest(
@@ -405,6 +407,33 @@ it("gives no session to the opener or the native app after a sign-out", async ()
   expect(sessions()).toEqual([]);
 });
 
+it.each([
+  ["the account that asked", true],
+  ["another account", false],
+])("handles an X link that %s started", async (_name, isSameAccount) => {
+  const replace = vi
+    .spyOn(window.location, "replace")
+    .mockImplementation(() => {});
+  onTestFinished(() => replace.mockRestore());
+  const accountId = isSameAccount ? buildTestUser().id : "other-account";
+  const page = await openPage({
+    search: `?startXLink=request-1&xLinkAccount=${accountId}`,
+  });
+  await page.logic.initialize();
+  await settle();
+
+  const links = page.background.trace.filter((entry) =>
+    entry.startsWith("auth.linkOAuthIdentity"),
+  );
+  expect(links).toHaveLength(isSameAccount ? 1 : 0);
+  // The return page gives the settings page the session, which it refuses.
+  expect(replace.mock.calls).toEqual(
+    isSameAccount
+      ? []
+      : [[`${window.location.origin}/dashboard?mode=auth&requestId=request-1`]],
+  );
+});
+
 it("reports a session that the opener cannot get", async () => {
   watchWindow();
   const page = await openPage({ pathname: "/auth", search: RELAY_SEARCH });
@@ -474,3 +503,29 @@ it("stops the wait for a missing profile when the page closes", async () => {
 
   expect(page.background.trace).not.toContain("auth.signOut");
 });
+
+it.each([
+  ["/dashboard/ask", "?agentSessionId=thread-1", "/auth"],
+  ["/read", "?url=https%3A%2F%2Fexample.com", "/auth"],
+  [
+    "/auth/extension-pairing",
+    "?nonce=1",
+    "/auth?next=%2Fauth%2Fextension-pairing%3Fnonce%3D1",
+  ],
+])(
+  "sends a person who signs out on %s to the sign-in page",
+  async (pathname, search, authPath) => {
+    const { initialInputs, logic } = await openPage({
+      pathname,
+      search,
+      user: null,
+      hasAuthSession: false,
+      hasAccountLeft: true,
+    });
+
+    expect(getWebAppInnerBootState(initialInputs, logic.state)).toMatchObject({
+      redirectToAuth: true,
+      authPath,
+    });
+  },
+);

@@ -3,13 +3,19 @@ import { expect, it, vi } from "vitest";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { AnnotationHighlightingService } from "@/features/annotations/services/annotation-highlighting-service";
 import { HighlightDom } from "@/features/annotations/utils/highlight-dom";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import {
+  ONE_PIXEL_PNG,
+  watchCloudCalls,
+} from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
   buildSavedPage,
   seedOwnNote,
   setupSharedReadApp,
+  runOnTestServer,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { HighlightingTooltipLogic } from "./logic";
+
+runOnTestServer();
 
 /** A saved page with the real tooltip, highlight service, background and database. */
 async function setup() {
@@ -17,7 +23,7 @@ async function setup() {
   for (const name of ["Selection", "Range", "Node", "NodeFilter"] as const)
     vi.stubGlobal(name, window[name]);
   const { globalLogic, uiServices, bgModules } = app;
-  const { files } = serveContentSaves(app);
+  const { storedFiles } = watchCloudCalls(app);
   const { page, externalId, note } = await seedOwnNote(app);
   const highlights = new AnnotationHighlightingService({
     dom: new HighlightDom({ document }, new CryptoService(crypto)),
@@ -44,7 +50,7 @@ async function setup() {
     services: uiServices,
     page,
     errors,
-    files,
+    files: () => storedFiles(app.first.user.id),
     /** What the database got after the saved page and its note. */
     stored: async () => {
       const { rows } = await app.sql.query<{
@@ -86,19 +92,21 @@ it("stores the highlight, its image and its note after the tooltip closes", asyn
   await requested.promise;
   await tooltip.cleanup();
   expect(await stored()).toEqual([]);
-  picture.resolve({ bytesBase64: "aW1hZ2U=", mimeType: "image/png" });
+  picture.resolve({
+    bytesBase64: ONE_PIXEL_PNG.bytes,
+    mimeType: ONE_PIXEL_PNG.mimeType,
+  });
   await saving;
 
-  await vi.waitFor(async () => expect(await stored()).toHaveLength(3));
+  await vi.waitFor(async () => expect(await stored()).toHaveLength(4));
   const rows = await stored();
   const find = (type: string) => rows.find((row) => row.type === type)!;
   const image = find("image");
-  const selector = find("selector");
+  // The server adds a selector for the description of the image.
+  const selector = rows.find((row) => row.metadata.target_id === page)!;
   expect(image.metadata).toMatchObject({ description: "Chart" });
-  expect([...files.values()]).toEqual([
-    { bytes: "aW1hZ2U=", mimeType: "image/png" },
-  ]);
-  expect(selector.metadata).toMatchObject({ target_id: page });
+  expect(await files()).toMatchObject([ONE_PIXEL_PNG]);
+  expect(selector.type).toBe("selector");
   expect(JSON.stringify(selector.metadata.content)).toContain(image.id);
   expect(find("annotation").metadata).toMatchObject({
     content: {

@@ -1,6 +1,6 @@
 import { expect } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import {
-  providerApiKey,
   readChatThreads,
   savePage,
   serviceRows,
@@ -25,7 +25,7 @@ test(
     const settings = new SettingsAiPageObject(app, screen);
     await settings.goto();
     await expect(settings.noLinkedAccountsMessage).toBeVisible();
-    await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+    await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
     await expect(settings.addProviderDialog).toBeHidden();
     await expect
       .poll(async () =>

@@ -1,26 +1,36 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
-  holdCloudCalls,
+  runOnTestServer,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { newPdf } from "@/features/global-ui-state/ui/test-fixtures/test-pdf";
 import { uploadDashboardDroppedFiles } from "./dashboard-dropped-files-upload";
 
-const UPLOAD_URL = "https://storage.example/pdf-upload";
+runOnTestServer();
 
-/** The real app during the import of a dropped PDF. Only the cloud and the file server are doubles. */
-async function dropPdf() {
-  // The background takes the network when it starts.
-  vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }));
+const SAVE = "save-content-entity";
+const UPLOAD = "prepare-pdf-source-upload";
+
+/** The real app with its server during the import of a dropped PDF. */
+async function dropPdf(options?: { isOtherAccountSignedIn?: boolean }) {
   const app = await setupSharedReadApp();
-  const { cloud, globalLogic } = app;
-  const uploads = holdCloudCalls(cloud, "prepare-pdf-source-upload");
-  const saves = holdCloudCalls<{ data: object }>(cloud, "save-content-entity");
+  const { globalLogic } = app;
+  const server = watchCloudCalls(app);
+  const upload = server.holdRequest(UPLOAD);
+  const save = server.holdAnswer(SAVE);
+  const file = new File([await newPdf()], "paper.pdf", {
+    type: "application/pdf",
+  });
   const emitted: ExtUIEvent[] = [];
   globalLogic.events.listen((event) => {
     emitted.push(event);
   });
+  /** The dashboard does not know the new account yet. */
+  const signInInOtherTab = () => app.switchTo(app.second);
+  if (options?.isOtherAccountSignedIn) await signInInOtherTab();
   const done = runBoundaryEffect(
     uploadDashboardDroppedFiles(
       {
@@ -30,22 +40,18 @@ async function dropPdf() {
         addActiveImageUploads: () => undefined,
         removeActiveImageUploads: () => undefined,
       },
-      [new File(["%PDF-1.7"], "paper.pdf", { type: "application/pdf" })],
+      [file],
     ),
   );
-  const upload = await uploads.next();
   return {
-    saves,
+    upload,
+    save,
     done,
-    allowUpload: () =>
-      upload.reply.resolve({
-        bucket: "pdf-assets",
-        temporaryUploadId: crypto.randomUUID(),
-        storagePath: "pending/paper.pdf",
-        signedUploadUrl: UPLOAD_URL,
-      }),
-    /** The dashboard does not know the new account yet. */
-    signInInOtherTab: () => app.switchTo(app.second),
+    saveRequests: () => server.calls.filter((name) => name === SAVE),
+    uploadRequests: () => server.calls.filter((name) => name === UPLOAD),
+    storedByFirst: () => server.savedTypes(app.first.user.id),
+    storedBySecond: () => server.savedTypes(app.second.user.id),
+    signInInOtherTab,
     signInOtherAccount: async () => {
       await app.switchTo(app.second);
       globalLogic.acceptAuthenticatedUser(app.secondUser);
@@ -72,35 +78,51 @@ const REMOVED_CARD = {
 
 it("does not save a dropped PDF for the account that signs in during the upload", async () => {
   const drop = await dropPdf();
+  await drop.upload.reached;
   await drop.signInOtherAccount();
-  drop.allowUpload();
-  // A wrong save would wait for its reply.
-  await Promise.race([drop.done, drop.saves.next()]);
+  drop.upload.release();
+  // A wrong save would wait for its answer.
+  await Promise.race([drop.done, drop.save.reached]);
 
-  expect(drop.saves.calls).toEqual([]);
+  expect(drop.saveRequests()).toEqual([]);
+  expect(await drop.storedBySecond()).toEqual([]);
   expect(drop.results()).toEqual([REMOVED_CARD]);
 }, 30_000);
 
 it("does not show a PDF that was saved for the previous account", async () => {
   const drop = await dropPdf();
-  drop.allowUpload();
-  const { input, reply } = await drop.saves.next();
+  await drop.upload.reached;
+  drop.upload.release();
+  await drop.save.reached;
   await drop.signInOtherAccount();
-  const entity = { ...input.data, id: crypto.randomUUID() };
-  reply.resolve({ entity, entities: [entity], isNew: true });
+  drop.save.release();
   await drop.done;
 
+  expect(await drop.storedByFirst()).toEqual(["pdf"]);
+  expect(await drop.storedBySecond()).toEqual([]);
   expect(drop.cachedPdfs()).toEqual([]);
   expect(drop.results()).toEqual([REMOVED_CARD]);
 }, 30_000);
 
 it("shows no failure when the save refuses the new account first", async () => {
   const drop = await dropPdf();
+  await drop.upload.reached;
   await drop.signInInOtherTab();
-  drop.allowUpload();
-  // A wrong save would wait for its reply.
-  await Promise.race([drop.done, drop.saves.next()]);
+  drop.upload.release();
+  // A wrong save would wait for its answer.
+  await Promise.race([drop.done, drop.save.reached]);
 
-  expect(drop.saves.calls).toEqual([]);
+  expect(drop.saveRequests()).toEqual([]);
+  expect(await drop.storedBySecond()).toEqual([]);
+  expect(drop.results()).toEqual([REMOVED_CARD]);
+}, 30_000);
+
+it("does not upload a dropped PDF to the account of another tab", async () => {
+  const drop = await dropPdf({ isOtherAccountSignedIn: true });
+  // A wrong upload would wait for its release.
+  await Promise.race([drop.done, drop.upload.reached]);
+
+  expect(drop.uploadRequests()).toEqual([]);
+  expect(await drop.storedBySecond()).toEqual([]);
   expect(drop.results()).toEqual([REMOVED_CARD]);
 }, 30_000);

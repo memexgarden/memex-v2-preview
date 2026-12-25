@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import type { CloudFunctionName } from "@app/common/features/cloud-functions/services/types";
 import {
   AI_RUNTIME_PROVIDERS,
   type AiRuntimeProvider,
@@ -107,6 +106,15 @@ export function readResponseErrorEffect(
   );
 }
 
+/** People can read this. The error report has the name of the function. */
+export function getFailedRequestMessage(
+  { status, statusText }: Response,
+  reason: string | null,
+): string {
+  const failed = `Memex could not complete the request (${`${status} ${statusText}`.trim()})`;
+  return reason ? `${failed}: ${reason}` : `${failed}. Try again.`;
+}
+
 function isDnsResolutionFailure(responseMessage: string | null): boolean {
   if (!responseMessage) {
     return false;
@@ -121,22 +129,19 @@ function isDnsResolutionFailure(responseMessage: string | null): boolean {
 
 export function normalizeFunctionInvokeErrorEffect(
   error: unknown,
-  functionName: CloudFunctionName,
   deps: FunctionResponseErrorDeps & { isLocalRuntime: () => boolean },
 ): Effect.Effect<unknown> {
   return Effect.gen(function* () {
     if (!error || typeof error !== "object") return error;
     const { context: response } = error as { context?: unknown };
     if (!(response instanceof Response)) {
-      return normalizeReachabilityError(error, functionName);
+      return normalizeReachabilityError(error);
     }
 
     const { message, errorCode, provider } = yield* readResponseErrorEffect(
       response,
       deps,
     );
-    const statusText = response.statusText ? ` ${response.statusText}` : "";
-    const failed = `[CloudFunctionsService] ${functionName} failed (${response.status}${statusText})`;
     const isLocalOutage =
       response.status === 503 &&
       deps.isLocalRuntime() &&
@@ -144,8 +149,11 @@ export function normalizeFunctionInvokeErrorEffect(
     return Object.assign(
       new Error(
         isLocalOutage
-          ? `${failed}: Local Memex services are unavailable right now. Restart the local Memex backend and try again.`
-          : `${failed}${message ? `: ${message}` : ""}`,
+          ? getFailedRequestMessage(
+              response,
+              "Local Memex services are unavailable right now. Restart the local Memex backend and try again.",
+            )
+          : getFailedRequestMessage(response, message),
         { cause: error },
       ),
       errorCode ? { errorCode } : {},
@@ -155,13 +163,10 @@ export function normalizeFunctionInvokeErrorEffect(
 }
 
 /** Explains an error of the connection. Another error stays as it is. */
-export function normalizeReachabilityError(
-  error: unknown,
-  functionName: string,
-): unknown {
+export function normalizeReachabilityError(error: unknown): unknown {
   return isCloudFunctionReachabilityError(error)
     ? new Error(
-        `[CloudFunctionsService] ${functionName} could not reach Memex. Check your internet connection and try again.`,
+        "Could not reach Memex. Check your internet connection and try again.",
         { cause: error },
       )
     : error;

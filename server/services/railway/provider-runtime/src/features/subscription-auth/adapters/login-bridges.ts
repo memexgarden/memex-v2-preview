@@ -89,8 +89,8 @@ export function createLoginBridges(params: {
           identities.chatgpt.verifyLogin(credential, startedAt),
         getSubjects: (userId) =>
           getLoginSubjects(authAdmin, userId, CHATGPT_IDENTITY_PROVIDER),
-        connect: (userId, credential) =>
-          connectChatgptLogin(accounts, { userId, credential }),
+        connect: (userId, credential, save) =>
+          connectChatgptLogin(accounts, { userId, credential, save }),
       }),
     );
   }
@@ -104,10 +104,11 @@ export function createLoginBridges(params: {
         verify: (credential) => identities.claude.verifyLogin(credential),
         getSubjects: (userId) =>
           getLoginSubjects(authAdmin, userId, CLAUDE_IDENTITY_PROVIDER),
-        connect: (userId, credential) =>
+        connect: (userId, credential, save) =>
           connectSubscriptionLogin(accounts, {
             userId,
             credential,
+            save,
             provider: "claude",
             displayName: "Claude",
           }),
@@ -122,10 +123,11 @@ export function createLoginBridges(params: {
         verify: (credential) => identities.grok.verifyLogin(credential),
         getSubjects: (userId) =>
           getLoginSubjects(authAdmin, userId, GROK_IDENTITY_PROVIDER),
-        connect: (userId, credential) =>
+        connect: (userId, credential, save) =>
           connectSubscriptionLogin(accounts, {
             userId,
             credential,
+            save,
             provider: "grok",
             displayName: "Grok",
           }),

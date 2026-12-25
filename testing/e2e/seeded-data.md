@@ -1,7 +1,6 @@
 # Seeded test accounts
 
-When `STRIPE_SECRET_KEY` and `OPENROUTER_API_KEY` are present in
-`provider-keys.env`, `e2e:ns up` seeds a small set of reusable accounts once
+When `STRIPE_SECRET_KEY` is present in `provider-keys.env`, `e2e:ns up` seeds a small set of reusable accounts once
 per namespace (`testing/e2e/seed-catalog.json` via
 `testing/e2e/scripts/seed-namespace.mjs`), saving real public pages through the
 app's own APIs and writing credentials and IDs to `.cache/e2e/<ns>/seed.json`
@@ -25,10 +24,10 @@ worktrees start from an APFS clone of it, so they skip migrations and seeding
 and use disk space only for what they change.
 
 - `up` saves the data after all pages are summarized and embedded, so a
-  namespace does not pay for that again. When that fails, for example because
-  the OpenRouter account has no credits, `up` prints why and saves nothing.
+  namespace does not do that again. When that fails, `up` prints why and saves
+  nothing.
 - The key covers `server/database`, the program versions, the preparation
-  script, the seed catalog and the Stripe test account. A change to one of them
+  script, the seed catalog, the fake OpenRouter and the Stripe test account. A change to one of them
   makes new data. Data older than 7 days is deleted, because the seeded pages
   are live pages.
 - The key does not cover product code. After a change to how pages are saved or

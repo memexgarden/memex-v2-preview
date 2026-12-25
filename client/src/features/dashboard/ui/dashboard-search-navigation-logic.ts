@@ -21,6 +21,7 @@ import { isPersistedContentEntity } from "../utils/dashboard-entity-guards";
 import { getDashboardActionModeColumn } from "../utils/dashboard-initial-layout";
 import type { DashboardActionMode } from "../utils/dashboard-overlay-meta";
 import {
+  getDashboardRouteFromCurrentUrl,
   getDashboardUrlPathForRoute,
   isDashboardRoutePathname,
 } from "../utils/dashboard-route-url";
@@ -297,6 +298,14 @@ export class DashboardSearchNavigationLogic extends Logic<
         pathname: window.location.pathname,
         routePathPrefix,
       })
+    ) {
+      return;
+    }
+    // A chat that ends behind another route leaves the address of that route.
+    if (
+      !agentSessionId &&
+      getDashboardRouteFromCurrentUrl(dashboardContext, routePathPrefix) !==
+        "agent-chat"
     ) {
       return;
     }

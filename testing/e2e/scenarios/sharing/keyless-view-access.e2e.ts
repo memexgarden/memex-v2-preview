@@ -92,7 +92,9 @@ describe("open a view without a key", () => {
       await sharing.openView(view.id);
 
       await expect(library.card(PAGE_TITLE)).toBeVisible();
-      await expect(sharing.viewMessage(/Stream function failed/)).toBeHidden();
+      await expect(
+        sharing.viewMessage(/Memex could not complete the request/),
+      ).toBeHidden();
     } finally {
       await deleteView(owner, view.id);
     }

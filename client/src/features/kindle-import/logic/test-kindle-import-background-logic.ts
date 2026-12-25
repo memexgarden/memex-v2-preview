@@ -15,12 +15,10 @@ import type {
   KindleMessageListener,
   RuntimeMessageListener,
 } from "../services/types";
-import { KindleImportAlarmStorage } from "../storage/kindle-import-alarm-storage";
+import { KindleImportStorage } from "../storage/kindle-import-storage";
 import { KindleImportHttpService } from "../services/kindle-import-http-service";
-import {
-  KindleImportBackgroundLogic,
-  type Deps,
-} from "./kindle-import-background-logic";
+import { KindleImportBackgroundLogic } from "./kindle-import-background-logic";
+import type { Deps } from "./base-kindle-import-background-logic";
 import type { KindleImportBackgroundEvent } from "./types";
 
 export const ALARM_NAME = "memex-kindle-import-sync";
@@ -232,10 +230,12 @@ export function createKindleImportBackgroundLogic(
     /** Results for successive save-content-entity calls; default: all ok. */
     saveFailures?: string[][];
     isCommandBridgeSender?: (sender: chrome.runtime.MessageSender) => boolean;
+    /** The real Storage, for a sync that looks for its highlights in Memex. */
+    aiChat?: Deps["storage"]["aiChat"];
     /** Runs the sync with the real accounts, server double and database. */
     app?: {
       services: Pick<Deps["services"], "auth" | "cloudFunctions">;
-      storage: Pick<Deps["storage"], "user">;
+      storage: Pick<Deps["storage"], "user" | "aiChat">;
     };
   } = {},
 ) {
@@ -300,6 +300,14 @@ export function createKindleImportBackgroundLogic(
         return true;
       }),
   );
+  const localStorageArea = {
+    get: async (key: string) => ({ [key]: alarmStorageItems.get(key) }),
+    set: async (values: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(values)) {
+        alarmStorageItems.set(key, value);
+      }
+    },
+  } as unknown as typeof chrome.storage.local;
   const deps = {
     services: {
       auth: {
@@ -319,16 +327,10 @@ export function createKindleImportBackgroundLogic(
         getUserSettings: vi.fn(async () => structuredClone(storedSettings)),
         updateUserSettings,
       },
+      aiChat: options.aiChat,
     },
-    alarmStorage: new KindleImportAlarmStorage({
-      storage: {
-        get: async (key: string) => ({ [key]: alarmStorageItems.get(key) }),
-        set: async (values: Record<string, unknown>) => {
-          for (const [key, value] of Object.entries(values)) {
-            alarmStorageItems.set(key, value);
-          }
-        },
-      } as unknown as typeof chrome.storage.local,
+    kindleImportStorage: new KindleImportStorage({
+      storage: localStorageArea,
     }),
     isCommandBridgeSender:
       options.isCommandBridgeSender ??

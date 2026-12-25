@@ -137,28 +137,25 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  protected async onInitialize(): Promise<void> {
-    try {
-      await this.deps.qdrant.ensureCollection();
-    } catch (error) {
-      this.captureError(error, "named-entities.qdrant-alias-sync.initialize");
-      throw error;
-    }
-  }
-
-  // The runner still uses Promises. Remove these two methods with its change.
-  drainQueue(input?: DrainInput): Promise<DrainNamedEntityAliasesResult> {
-    return runBoundaryEffect(this.drainQueueEffect(input));
-  }
-
-  backfill(
-    input?: NamedEntityAliasesBackfillInput,
-  ): Promise<NamedEntityAliasesBackfillResult> {
-    return runBoundaryEffect(this.backfillEffect(input));
+  protected onInitialize(): Promise<void> {
+    return runBoundaryEffect(
+      this.deps.qdrant
+        .ensureCollection()
+        .pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              this.captureError(
+                error,
+                "named-entities.qdrant-alias-sync.initialize",
+              ),
+            ),
+          ),
+        ),
+    );
   }
 
   /** A stop waits for the running batch. The other rows stay in the queue. */
-  drainQueueEffect(
+  drainQueue(
     input: DrainInput = {},
   ): Effect.Effect<DrainNamedEntityAliasesResult, unknown> {
     const { storage, qdrant } = this.deps;
@@ -180,10 +177,10 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
         const missingIds = aliasIds.filter((id) => !existingIds.has(id));
 
         if (existingAliases.length > 0) {
-          yield* attempt(() => qdrant.upsertAliases(existingAliases));
+          yield* qdrant.upsertAliases(existingAliases);
         }
         if (missingIds.length > 0) {
-          yield* attempt(() => qdrant.deleteByAliasIds(missingIds));
+          yield* qdrant.deleteByAliasIds(missingIds);
         }
         yield* attempt(() => storage.ackQueueBatch(batch));
 
@@ -218,7 +215,7 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
   }
 
   /** A stop waits for the running page. The next run continues after it. */
-  backfillEffect(
+  backfill(
     input: NamedEntityAliasesBackfillInput = {},
   ): Effect.Effect<NamedEntityAliasesBackfillResult, unknown> {
     const { storage, qdrant } = this.deps;
@@ -237,7 +234,7 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
 
     return Effect.gen({ self: this }, function* () {
       const pageSize = yield* attemptSync(() => validateBackfillInput(input));
-      yield* attemptWrite(() => qdrant.ensureCollection({ force: true }));
+      yield* Effect.uninterruptible(qdrant.ensureCollection({ force: true }));
       if (input.restart) {
         yield* saveState({ backfillCursor: null, backfillCompletedAt: null });
       } else if (input.cursor !== undefined) {
@@ -279,7 +276,7 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
           input.shouldStop,
         );
         if (staleIds.length > 0 && !input.shouldStop?.()) {
-          yield* attemptWrite(() => qdrant.deleteByAliasIds(staleIds));
+          yield* Effect.uninterruptible(qdrant.deleteByAliasIds(staleIds));
           progress.stalePointsDeleted = staleIds.length;
         }
       }
@@ -293,8 +290,9 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
         });
       }
 
-      const [postgresAliasCount, qdrantPointCount] = yield* attempt(() =>
-        Promise.all([storage.countAllAliases(), qdrant.countPoints()]),
+      const [postgresAliasCount, qdrantPointCount] = yield* Effect.all(
+        [attempt(() => storage.countAllAliases()), qdrant.countPoints()],
+        { concurrency: "unbounded" },
       );
       return { done, ...progress, postgresAliasCount, qdrantPointCount };
     }).pipe(
@@ -323,15 +321,15 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
     return Effect.gen(function* () {
       let toUpsert = page;
       if (!force) {
-        const existing = yield* attempt(() =>
-          qdrant.retrieveAliasPayloads(page.map((record) => record.id)),
+        const existing = yield* qdrant.retrieveAliasPayloads(
+          page.map((record) => record.id),
         );
         toUpsert = page.filter(
           (record) => !payloadMatchesAlias(existing.get(record.id), record),
         );
       }
       if (toUpsert.length > 0) {
-        yield* attemptWrite(() => qdrant.upsertAliases(toUpsert));
+        yield* Effect.uninterruptible(qdrant.upsertAliases(toUpsert));
       }
       return toUpsert.length;
     });
@@ -348,8 +346,8 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
       let offset: string | number | null = null;
       while (true) {
         if (shouldStop?.()) break;
-        const page: Awaited<ReturnType<typeof qdrant.scrollAliasIds>> =
-          yield* attempt(() => qdrant.scrollAliasIds({ offset, limit }));
+        const page: Effect.Success<ReturnType<typeof qdrant.scrollAliasIds>> =
+          yield* qdrant.scrollAliasIds({ offset, limit });
         const { ids, nextOffset } = page;
         if (ids.length > 0) {
           progress.stalePointsScanned += ids.length;
@@ -365,27 +363,24 @@ export class QdrantNamedEntitiesSyncLogic extends Logic<
     });
   }
 
-  async status(): Promise<NamedEntityAliasesSyncStatus> {
-    const [
-      pendingQueueCount,
-      postgresAliasCount,
-      qdrantPointCount,
-      backfillState,
-    ] = await Promise.all([
-      this.deps.storage.countQueue(),
-      this.deps.storage.countAllAliases(),
-      this.deps.qdrant.countPoints(),
-      this.deps.storage.getBackfillState(),
-    ]);
-
-    return {
-      collection: this.deps.qdrant.getCollectionName(),
-      pendingQueueCount,
-      postgresAliasCount,
-      qdrantPointCount,
-      backfillCursor: backfillState.backfillCursor,
-      backfillCompletedAt: backfillState.backfillCompletedAt,
-    };
+  status(): Effect.Effect<NamedEntityAliasesSyncStatus, unknown> {
+    const { storage, qdrant } = this.deps;
+    return Effect.all(
+      {
+        pendingQueueCount: attempt(() => storage.countQueue()),
+        postgresAliasCount: attempt(() => storage.countAllAliases()),
+        qdrantPointCount: qdrant.countPoints(),
+        backfillState: attempt(() => storage.getBackfillState()),
+      },
+      { concurrency: "unbounded" },
+    ).pipe(
+      Effect.map(({ backfillState, ...counts }) => ({
+        collection: qdrant.getCollectionName(),
+        ...counts,
+        backfillCursor: backfillState.backfillCursor,
+        backfillCompletedAt: backfillState.backfillCompletedAt,
+      })),
+    );
   }
 
   private captureError(

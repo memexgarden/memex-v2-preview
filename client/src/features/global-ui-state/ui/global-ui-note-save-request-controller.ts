@@ -7,6 +7,8 @@ import type {
 } from "./annotation-save-types";
 import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { applySavedNoteSource } from "./annotation-save-source";
+import { waitForStoredNote } from "@/features/core/utils/stored-note-wait";
+import { hasSlowReference } from "@app/common/features/page-interactions/handlers/types";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { failOnThrow } from "../utils/fail-on-throw";
@@ -37,6 +39,7 @@ type GlobalUINoteSaveRequestControllerDeps = Pick<
   | "getState"
   | "hasInFlightSourceContentSave"
   | "incrementInFlightSourceContentSave"
+  | "keepDraftOfSlowSave"
   | "markOptimisticNotePersisted"
   | "removeUnsavedAnnotationSaveEntries"
   | "resolveOnboardingSubstepIdsForNoteSave"
@@ -46,7 +49,7 @@ type GlobalUINoteSaveRequestControllerDeps = Pick<
   | "showReadOnlyDemoAccountOverlay"
   | "trackContentProcessing"
   | "upsertUnsavedAnnotationSaveEntry"
-  | "withTabBlockingEffect"
+  | "withReleasableTab"
 >;
 
 /**
@@ -87,7 +90,7 @@ export class GlobalUINoteSaveRequestController {
       request;
 
     const sameAccount = () => this.state.user?.id === request.ownerId;
-    return this.deps.withTabBlockingEffect(
+    return this.deps.withReleasableTab((releaseTab) =>
       Effect.gen({ self: this }, function* () {
         const attempt = <T>(run: () => Promise<T>) =>
           Effect.tryPromise({ try: run, catch: (error) => error });
@@ -215,6 +218,14 @@ export class GlobalUINoteSaveRequestController {
             }
 
             const entry = unsavedAnnotationSaveEntry;
+            // Without a local copy, the editor and the tab wait for the save.
+            if (
+              hasSlowReference(unsavedReferences) &&
+              (yield* this.deps.keepDraftOfSlowSave(entry))
+            ) {
+              releaseTab();
+              yield* request.onDraftKept(noteId);
+            }
             const saveResult = yield* attempt(() =>
               // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user saves this note, so the save must finish after cleanup.
               this.deps.bgModules.pageInteractions.saveAnnotationWithRelationships(
@@ -235,6 +246,11 @@ export class GlobalUINoteSaveRequestController {
                 },
               ),
             );
+            if (saveResult && "processingRequestId" in saveResult)
+              yield* waitForStoredNote(
+                this.deps.bgModules.pageInteractions,
+                saveResult.processingRequestId,
+              );
             const cleared = yield* Effect.result(
               this.deps.removeUnsavedAnnotationSaveEntries(entry),
             );
@@ -378,6 +394,12 @@ export class GlobalUINoteSaveRequestController {
             });
           }
           if (readOnly) {
+            if (unsavedAnnotationSaveEntry)
+              yield* Effect.ignore(
+                this.deps.removeUnsavedAnnotationSaveEntries(
+                  unsavedAnnotationSaveEntry,
+                ),
+              );
             if (request.isCurrent()) this.deps.showReadOnlyDemoAccountOverlay();
             return;
           }
@@ -421,6 +443,7 @@ export class GlobalUINoteSaveRequestController {
               errorCategory: "red",
               message:
                 "There was an issue saving your note. We saved it to local storage so you can retry",
+              staysAfterAccountChange: true,
             } as ExtUIEvent);
             return noteId;
           }

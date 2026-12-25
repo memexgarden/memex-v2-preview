@@ -68,9 +68,23 @@ async function openSettings() {
       settingsLogic: logic,
     } as Partial<SettingsViewLogicDependencies> as SettingsViewLogicDependencies,
   });
+  /** What a deletion does to the extension and the open page. */
+  const leftBehind: string[] = [];
+  app.webExtAPIs.management.uninstallSelf = async () => {
+    leftBehind.push("extension removed");
+  };
+  // Each app has its own window.
+  window.location.assign = (url) => void leftBehind.push(`opened ${url}`);
   return {
     logic,
     viewLogic,
+    leftBehind,
+    startDeletion: () => {
+      const calls = holdCloudCalls(cloud, "delete-user-account");
+      logic.showDeleteAccountConfirmation();
+      logic.setDeleteAccountConfirmationText("Delete");
+      return { calls, deletion: logic.confirmDeleteAccount() };
+    },
     failures,
     uiCapabilities,
     holdCalls: (name: string) =>
@@ -475,4 +489,61 @@ it("shows and reports a failed removal of the OpenRouter key one time", async ()
     .poll(() => page.logic.state.updateOpenRouterKeyState)
     .toBe("success");
   expect(page.logic.state.aiConnectionErrors).toEqual({});
+}, 30000);
+
+it("removes the extension and opens the sign-in page after a deletion", async () => {
+  const page = await openSettings();
+  const { calls, deletion } = page.startDeletion();
+  (await calls.next()).reply.resolve({});
+  await deletion;
+
+  expect(page.leftBehind).toEqual([
+    "extension removed",
+    expect.stringMatching(/^opened .*\/auth$/),
+  ]);
+}, 30000);
+
+it("keeps the extension and the page of an account that signs in during a deletion", async () => {
+  const page = await openSettings();
+  const { calls, deletion } = page.startDeletion();
+  const { reply } = await calls.next();
+
+  await page.signInSecond();
+  expect(page.logic.state).toMatchObject({
+    showDeleteAccountConfirmation: false,
+    deleteAccountConfirmationText: "",
+    deleteAccountState: "pristine",
+  });
+  reply.resolve({});
+  await deletion;
+
+  expect(page.leftBehind).toEqual([]);
+  expect(page.failures).toEqual([]);
+}, 30000);
+
+it("reports a failed deletion and does not show it to the next account", async () => {
+  const page = await openSettings();
+  const { calls, deletion } = page.startDeletion();
+  const { reply } = await calls.next();
+
+  await page.signInSecond();
+  reply.reject(new Error("offline"));
+  await deletion;
+
+  expect(page.logic.state.deleteAccountError).toBeNull();
+  expect(page.leftBehind).toEqual([]);
+  expect(page.failures).toEqual(["settings-delete-account"]);
+}, 30000);
+
+it("does not delete an account whose session starts before the page shows it", async () => {
+  const page = await openSettings();
+  await page.switchSession();
+  const { calls, deletion } = page.startDeletion();
+  await deletion;
+
+  expect(calls.calls).toEqual([]);
+  expect(page.leftBehind).toEqual([]);
+  expect(page.logic.state.deleteAccountError).toBe(
+    "Your account changed. Check which account is signed in, then try again.",
+  );
 }, 30000);

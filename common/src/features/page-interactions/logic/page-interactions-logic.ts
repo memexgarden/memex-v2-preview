@@ -25,6 +25,7 @@ import type {
 import { assertAuthenticatedUserId } from "@app/common/features/core/database/auth-assertion";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cleanObject } from "@app/common/features/core/utils/clean-object";
+import { ContentEntityMissingError } from "@app/common/features/core/utils/content/content-entity-missing-error";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
 import {
@@ -38,7 +39,7 @@ import {
   normalizePdfFingerprint,
 } from "@app/common/features/core/utils/content/content-id-policy";
 import { isGloballySharedUserSelector } from "@app/common/features/page-interactions/utils/is-globally-shared-user-selector";
-import { preserveGeneratedMedia } from "../utils/preserve-generated-media";
+import { pickChangedMetadata } from "../utils/pick-changed-metadata";
 
 type WorkflowStorage = PageInteractionsStorage;
 
@@ -442,43 +443,43 @@ export class PageInteractionsLogic extends Logic<
     });
   };
 
-  patchContentEntityMetadata = async (params: {
+  patchContentEntityMetadata = (params: {
     contentEntityId: string;
     patch: Record<string, unknown>;
-  }): Promise<void> => {
-    const entity = await this.deps.storage.getContentEntityMetadataForPatch(
-      params.contentEntityId,
-    );
-    if (!entity) {
-      throw new Error(
-        `Content entity not found for id ${params.contentEntityId}`,
-      );
-    }
+  }): Promise<void> =>
+    runBoundaryEffect(this.patchContentEntityMetadataEffect(params));
 
-    const currentMetadata =
-      entity.metadata &&
-      typeof entity.metadata === "object" &&
-      !Array.isArray(entity.metadata)
-        ? { ...(entity.metadata as Record<string, unknown>) }
-        : {};
-    const metadataPatch: Record<string, unknown> = {};
-    for (const [key, patchValue] of Object.entries(params.patch ?? {})) {
-      if (patchValue === undefined) continue;
-      const existingValue = currentMetadata[key];
-      const nextValue =
-        key === "media"
-          ? preserveGeneratedMedia(existingValue, patchValue)
-          : patchValue;
-      if (JSON.stringify(existingValue) !== JSON.stringify(nextValue)) {
-        metadataPatch[key] = nextValue;
+  private patchContentEntityMetadataEffect({
+    contentEntityId,
+    patch,
+  }: {
+    contentEntityId: string;
+    patch: Record<string, unknown>;
+  }): Effect.Effect<void, unknown> {
+    const { storage } = this.deps;
+    return Effect.gen(function* () {
+      const entity = yield* Effect.tryPromise({
+        try: () => storage.getContentEntityMetadataForPatch(contentEntityId),
+        catch: (error) => error,
+      });
+      if (!entity) {
+        return yield* Effect.fail(
+          new ContentEntityMissingError(contentEntityId),
+        );
       }
-    }
-    if (Object.keys(metadataPatch).length === 0) return;
-    await this.deps.storage.updateContentEntityMetadataPatch({
-      contentEntityId: params.contentEntityId,
-      patch: metadataPatch,
+
+      const metadataPatch = pickChangedMetadata(entity.metadata, patch);
+      if (Object.keys(metadataPatch).length === 0) return;
+      yield* Effect.tryPromise({
+        try: () =>
+          storage.updateContentEntityMetadataPatch({
+            contentEntityId,
+            patch: metadataPatch,
+          }),
+        catch: (error) => error,
+      });
     });
-  };
+  }
 
   deleteAnnotationsForPage = (
     pageId: string,

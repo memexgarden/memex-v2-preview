@@ -51,6 +51,7 @@ export const WebAppInner: FC<{
     twitterBotDashboardViewer,
     navigate,
     renderBeforeLoad: renderBeforeLoad === true,
+    hasAccountLeft: globalState.accountChangeCount > 0,
   };
   const { state: webAppInnerState } = useLogic({
     LogicClass: WebAppInnerLogic,
@@ -118,7 +119,7 @@ export const WebAppInner: FC<{
       <Navigate
         to={bootState.authPath!}
         replace={true}
-        state={{ from: location }}
+        state={webAppInnerInputs.hasAccountLeft ? null : { from: location }}
       />
     );
   }

@@ -12,12 +12,12 @@ import {
 } from "vitest";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
+import type { CodexProcess } from "./test-codex-process";
 import {
-  chatCapture,
+  type CoordinatorOptions,
   setupCoordinator,
-  type ScriptedProcess,
 } from "./test-execution-coordinator-scenario";
-import { createStoredRequest } from "./test-stored-execution";
+import { chatCapture, createStoredRequest } from "./test-stored-execution";
 
 // Each test uses a real database, which is slow on a loaded machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -40,22 +40,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const answer = (process: ScriptedProcess) =>
+const answer = (process: CodexProcess) =>
   process.answer(chatCapture.validAnswer);
 
 /** A run that streamed a part of its answer, in a process of its own. */
-async function startRun(stored: StoredRequest) {
-  const owner = setupCoordinator({
-    request: stored.request,
-    realStorage: stored.storage,
-    turns: [
-      (process) =>
-        process.events({
-          type: "message_delta",
-          messageId: "answer",
-          text: PARTIAL_ANSWER,
-        }),
-    ],
+async function startRun(
+  stored: StoredRequest,
+  send?: CoordinatorOptions["send"],
+) {
+  const owner = await setupCoordinator(database, {
+    stored,
+    send,
+    turns: [(process) => process.delta(PARTIAL_ANSWER)],
   });
   await owner.create();
   await vi.waitFor(
@@ -73,17 +69,13 @@ async function startRun(stored: StoredRequest) {
 function nextMessage(
   stored: StoredRequest,
   changes: Partial<StoredRequest["request"]> = {},
-  turn: (process: ScriptedProcess) => void = answer,
+  turn: (process: CodexProcess) => void = answer,
 ) {
-  return setupCoordinator({
-    request: { ...stored.request, executionId: randomUUID(), ...changes },
-    realStorage: stored.storage,
+  return setupCoordinator(database, {
+    stored: { ...stored, request: stored.nextRequest(changes) },
     turns: [turn],
   });
 }
-
-const sentHistory = ({ processes }: ReturnType<typeof nextMessage>) =>
-  processes[0].context.execution.request.conversationHistory;
 
 async function leaseSeconds({ userId }: StoredRequest) {
   const [row] = await database.query<{ seconds: number }>(
@@ -147,7 +139,7 @@ describe("the next message after a killed runtime", () => {
     const stored = await createStoredRequest(database);
     await startRun(stored);
     await setLeaseEnd(stored, "-1 second");
-    const next = nextMessage(stored);
+    const next = await nextMessage(stored);
     await next.run();
     await expect(
       stored.storedExecution(next.request.executionId),
@@ -162,7 +154,7 @@ describe("the next message after a killed runtime", () => {
       { run: "next", role: "assistant", text: expect.any(String) },
     ]);
     // The new provider session gets the earlier turns, with the partial answer.
-    expect(sentHistory(next)).toEqual([
+    expect(next.processes[0].earlierTurns()).toEqual([
       question,
       { role: "assistant", text: PARTIAL_ANSWER },
       { role: "assistant", text: STOPPED },
@@ -173,7 +165,10 @@ describe("the next message after a killed runtime", () => {
     const stored = await createStoredRequest(database);
     await startRun(stored);
     await setLeaseEnd(stored, "-1 second");
-    await nextMessage(stored, { connectionId: await stored.connect() }).run();
+    const next = await nextMessage(stored, {
+      connectionId: await stored.connect(),
+    });
+    await next.run();
     expect((await readConversation(stored)).slice(0, 3)).toEqual(abandonedTurn);
   });
 
@@ -189,7 +184,7 @@ describe("the next message after a killed runtime", () => {
     await runRuntimeEffect(
       storage.createExecution({ request, connection, session }),
     );
-    await expect(nextMessage(stored).run()).rejects.toThrow(BUSY);
+    await expect((await nextMessage(stored)).run()).rejects.toThrow(BUSY);
     // Triggers would set the time of the last change to now.
     await database.query("set session_replication_role = replica", []);
     for (const table of ["ai_runtime_sessions", "ai_runtime_executions"])
@@ -198,7 +193,7 @@ describe("the next message after a killed runtime", () => {
         [userId],
       );
     await database.query("set session_replication_role = origin", []);
-    await nextMessage(stored).run();
+    await (await nextMessage(stored)).run();
     expect((await readConversation(stored)).slice(0, 2)).toEqual([
       abandonedTurn[0],
       abandonedTurn[2],
@@ -233,8 +228,8 @@ describe("the next message after a killed runtime", () => {
       }),
     );
     await setLeaseEnd(stored, "-1 second");
-    await nextMessage(stored).run();
-    await expect(stored.storedExecution()).resolves.toEqual({
+    await (await nextMessage(stored)).run();
+    await expect(stored.storedExecution()).resolves.toMatchObject({
       status: "completed",
       error: null,
     });
@@ -247,7 +242,7 @@ describe("the next message after a killed runtime", () => {
     const stored = await createStoredRequest(database);
     await startRun(stored);
     await setLeaseEnd(stored, "-1 second");
-    const messages = [nextMessage(stored), nextMessage(stored)];
+    const messages = [await nextMessage(stored), await nextMessage(stored)];
     const results = await Promise.allSettled(messages.map((m) => m.run()));
     const refused = results.filter(({ status }) => status === "rejected");
     expect(refused).toMatchObject([{ reason: { message: BUSY } }]);
@@ -270,14 +265,10 @@ describe("the owner of a run", () => {
     const stored = await createStoredRequest(database);
     const owner = await startRun(stored);
     if (leaseEnd) await setLeaseEnd(stored, leaseEnd);
-    await expect(nextMessage(stored).run()).rejects.toThrow(BUSY);
-    owner.processes[0].events({
-      type: "message_reset",
-      messageId: "answer",
-    });
+    await expect((await nextMessage(stored)).run()).rejects.toThrow(BUSY);
     answer(owner.processes[0]);
     await owner.settle();
-    await expect(stored.storedExecution()).resolves.toEqual({
+    await expect(stored.storedExecution()).resolves.toMatchObject({
       status: "completed",
       error: null,
     });
@@ -294,7 +285,7 @@ describe("the owner of a run", () => {
       async () => expect(await leaseSeconds(stored)).toBeGreaterThan(20),
       { timeout: 10_000 },
     );
-    await expect(nextMessage(stored).run()).rejects.toThrow(BUSY);
+    await expect((await nextMessage(stored)).run()).rejects.toThrow(BUSY);
     owner.processes[0].end(1);
     await owner.settle();
   });
@@ -303,12 +294,7 @@ describe("the owner of a run", () => {
     ["finishes its answer", answer],
     [
       "writes more text",
-      (process: ScriptedProcess) =>
-        process.events({
-          type: "message_delta",
-          messageId: "answer",
-          text: " and a late part",
-        }),
+      (process: CodexProcess) => process.delta(" and a late part"),
     ],
   ])(
     "changes nothing in the next run when it wakes up and %s",
@@ -317,7 +303,7 @@ describe("the owner of a run", () => {
       const stored = await createStoredRequest(database);
       const owner = await startRun(stored);
       await setLeaseEnd(stored, "-1 second");
-      const next = nextMessage(stored);
+      const next = await nextMessage(stored);
       await next.run();
       const read = async () => ({
         session: await readSession(stored),
@@ -347,7 +333,7 @@ describe("the owner of a run", () => {
     const stored = await createStoredRequest(database);
     const owner = await startRun(stored);
     await setLeaseEnd(stored, "-1 second");
-    const next = nextMessage(stored, {}, () => undefined);
+    const next = await nextMessage(stored, {}, () => undefined);
     await next.create();
     await vi.waitFor(() => expect(next.processes).toHaveLength(1), {
       timeout: 10_000,
@@ -363,7 +349,7 @@ describe("the owner of a run", () => {
     await next.settle();
     await expect(
       stored.storedExecution(next.request.executionId),
-    ).resolves.toEqual({ status: "completed", error: null });
+    ).resolves.toMatchObject({ status: "completed", error: null });
     expect(await readThreadState(stored)).toMatchObject([
       {
         state: {
@@ -376,7 +362,10 @@ describe("the owner of a run", () => {
 
   it("completes when the chat changes during the save of its state", async () => {
     let renamed = false;
-    const stored = await createStoredRequest(database, {
+    const stored = await createStoredRequest(database);
+    const run = await setupCoordinator(database, {
+      stored,
+      turns: [answer],
       send: async (request) => {
         if (
           !renamed &&
@@ -395,7 +384,7 @@ describe("the owner of a run", () => {
         return database.answer(request);
       },
     });
-    await nextMessage(stored).run();
+    await run.run();
     const [chat] = await database.query(
       "select metadata ->> 'title' as title, metadata #> '{agent_state,provider_runtime,state_generation}' as generation from public.content_entities where type = 'chatThread' and id = $1",
       [stored.request.metadata?.memexThreadId],
@@ -406,21 +395,19 @@ describe("the owner of a run", () => {
   it("stops itself when it cannot renew, before another run may start", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let connected = true;
-    const stored = await createStoredRequest(database, {
-      send: async (request) => {
-        if (!connected && request.url.includes(RENEWAL)) {
-          throw new TypeError("fetch failed");
-        }
-        return database.answer(request);
-      },
+    const stored = await createStoredRequest(database);
+    const owner = await startRun(stored, async (request) => {
+      if (!connected && request.url.includes(RENEWAL)) {
+        throw new TypeError("fetch failed");
+      }
+      return database.answer(request);
     });
-    const owner = await startRun(stored);
     connected = false;
     const now = Date.now;
     // More than the time to give up, and less than the lease.
     vi.spyOn(Date, "now").mockImplementation(() => now() + 15_000);
     await owner.settle();
-    expect(owner.signals[0].aborted).toBe(true);
+    expect(owner.log).toContain("process.cancel");
     expect(await stored.storedExecution()).toMatchObject({
       status: "failed",
       error: { message: STOPPED },
@@ -433,33 +420,25 @@ describe("a Stop of a run whose process is dead", () => {
   /** The process of the run sends nothing more, also not its renewals. */
   async function stopDeadRun(send = database.answer) {
     let isDead = false;
-    const stored = await createStoredRequest(database, {
-      send: (request) =>
-        isDead ? new Promise<never>(() => undefined) : database.answer(request),
-    });
-    await startRun(stored);
+    const stored = await createStoredRequest(database);
+    await startRun(stored, (request) =>
+      isDead ? new Promise<never>(() => undefined) : database.answer(request),
+    );
     isDead = true;
-    const { storage } = await createStoredRequest(database, { send });
-    const living = { ...stored, storage };
-    const { coordinator } = setupCoordinator({
-      request: stored.request,
-      realStorage: storage,
-    });
-    const { userId, executionId } = stored.request;
-    await runRuntimeEffect(coordinator.cancel(userId, executionId));
-    onTestFinished(() => runRuntimeEffect(coordinator.shutdown()));
-    return living;
+    const living = await setupCoordinator(database, { stored, send });
+    await living.stop();
+    onTestFinished(() => runRuntimeEffect(living.coordinator.shutdown()));
+    return stored;
   }
   const stoppedTurn = abandonedTurn.slice(0, 2);
 
   it("lets the next message start as soon as the lease ends", async () => {
     const stored = await stopDeadRun();
-    const next = nextMessage(stored);
+    const next = await nextMessage(stored);
     await next.create();
-    await vi.waitFor(
-      () => expect(next.log).toContain("storage.claimAbandonedExecution"),
-      { timeout: 10_000 },
-    );
+    await vi.waitFor(() => expect(next.log).toContain("session claim"), {
+      timeout: 10_000,
+    });
     expect(next.processes).toEqual([]);
     expect(await readConversation(stored)).toEqual([
       stoppedTurn[0],
@@ -470,13 +449,13 @@ describe("a Stop of a run whose process is dead", () => {
     await next.settle();
     await expect(
       stored.storedExecution(next.request.executionId),
-    ).resolves.toEqual({ status: "completed", error: null });
+    ).resolves.toMatchObject({ status: "completed", error: null });
     expect(await readConversation(stored)).toEqual([
       ...stoppedTurn,
       { run: "next", ...question },
       { run: "next", role: "assistant", text: expect.any(String) },
     ]);
-    expect(sentHistory(next)).toEqual([
+    expect(next.processes[0].earlierTurns()).toEqual([
       question,
       { role: "assistant", text: PARTIAL_ANSWER },
     ]);
@@ -527,13 +506,12 @@ describe("a Stop of a run whose process is dead", () => {
 
   it("does not hold a next message that is stopped too", async () => {
     const stored = await stopDeadRun();
-    const next = nextMessage(stored);
-    const { id, userId } = await next.create();
-    await vi.waitFor(
-      () => expect(next.log).toContain("storage.claimAbandonedExecution"),
-      { timeout: 10_000 },
-    );
-    await runRuntimeEffect(next.coordinator.cancel(userId, id));
+    const next = await nextMessage(stored);
+    const { id } = await next.create();
+    await vi.waitFor(() => expect(next.log).toContain("session claim"), {
+      timeout: 10_000,
+    });
+    await next.stop();
     await next.settle();
     expect(next.processes).toEqual([]);
     await expect(stored.storedExecution(id)).resolves.toMatchObject({

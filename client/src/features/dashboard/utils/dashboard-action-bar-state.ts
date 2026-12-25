@@ -27,7 +27,7 @@ export interface DashboardActionBarState {
   accountAvatarSettledSrc: string | null;
   kindleImportNeedsAttention: boolean;
   kindleImportAttentionMessage: string | null;
-  kindleImportAttentionKind: "reauth" | "unreachable" | null;
+  kindleImportAttentionKind: "reauth" | "unreachable" | "unmatched" | null;
   kindleImportAlertDismissed: boolean;
   kindleImportAlertKey: string | null;
   isKindleInstallOverlayOpen: boolean;

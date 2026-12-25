@@ -52,6 +52,29 @@ export async function sharePeerNote(
   return note.entity.id;
 }
 
+/** A view of the account that lists its whole library. */
+export async function createLibraryView(
+  namespace: ExtensionNamespace,
+  user: ExtensionTestUser,
+  title: string,
+): Promise<void> {
+  const env = await namespaceEnvironment(namespace);
+  const token = await signInExtensionTestAccountToken(namespace, env, user);
+  await gatewayJson(namespace, "/api/v1/functions/create-view", {
+    method: "POST",
+    headers: {
+      "x-memex-key": env.MEMEX_PUBLISHABLE_KEY,
+      authorization: "Bearer " + token,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      title,
+      scope: { version: 1, expression: { type: "library" } },
+    }),
+    operation: "View creation",
+  });
+}
+
 /** Restore the shared browser's account settings after exercising the opted-in state. */
 export async function enableViewSharing(
   namespace: ExtensionNamespace,

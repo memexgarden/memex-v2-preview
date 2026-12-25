@@ -4,11 +4,10 @@ import type {
 } from "@app/common/features/youtube/types";
 import type {
   YoutubeChannelInfo,
-  YoutubeChannelVideo,
-  YoutubeChannelVideosFetchOptions,
   YoutubeChannelServiceInterface,
   YoutubeTranscriptServiceInterface,
 } from "../../youtube/types";
+import { attempt } from "../utils/attempt";
 import { ONE_PIXEL_GIF_DATA_URL } from "./test-service-images";
 
 export type TestYoutubeTranscriptServiceOptions = {
@@ -23,14 +22,7 @@ export type TestYoutubeTranscriptServiceOptions = {
 
 export type TestYoutubeChannelServiceOptions = {
   channelInfoById?: Record<string, YoutubeChannelInfo>;
-  channelVideosById?: Record<string, YoutubeChannelVideo[]>;
-  searchChannels?: (query: string) => Promise<YoutubeChannelInfo[]>;
   fetchChannelInfo?: (channelId: string) => Promise<YoutubeChannelInfo>;
-  fetchChannelVideos?: (
-    channelId: string,
-    options?: YoutubeChannelVideosFetchOptions,
-  ) => Promise<YoutubeChannelVideo[]>;
-  fetchChannelVideoPage?: YoutubeChannelServiceInterface["fetchChannelVideoPage"];
 };
 
 function buildDefaultYoutubeTranscript(
@@ -87,7 +79,11 @@ export class TestYoutubeTranscriptService implements YoutubeTranscriptServiceInt
     this.videoInfoById.set(params.videoId, params.videoInfo);
   }
 
-  async fetchTranscript(
+  fetchTranscript(videoId: string, language: string) {
+    return attempt(() => this.readTranscript(videoId, language));
+  }
+
+  private async readTranscript(
     videoId: string,
     language: string,
   ): Promise<TranscriptSegment[]> {
@@ -101,7 +97,11 @@ export class TestYoutubeTranscriptService implements YoutubeTranscriptServiceInt
     );
   }
 
-  async fetchVideoInfo(videoId: string): Promise<YoutubeVideoInfo> {
+  fetchVideoInfo(videoId: string) {
+    return attempt(() => this.readVideoInfo(videoId));
+  }
+
+  private async readVideoInfo(videoId: string): Promise<YoutubeVideoInfo> {
     if (this.options.fetchVideoInfo) {
       return this.options.fetchVideoInfo(videoId);
     }
@@ -139,7 +139,6 @@ function buildDefaultYoutubeChannelInfo(channelId: string): YoutubeChannelInfo {
 
 export class TestYoutubeChannelService implements YoutubeChannelServiceInterface {
   private channelInfoById = new Map<string, YoutubeChannelInfo>();
-  private channelVideosById = new Map<string, YoutubeChannelVideo[]>();
 
   constructor(private options: TestYoutubeChannelServiceOptions = {}) {
     for (const [channelId, channelInfo] of Object.entries(
@@ -147,15 +146,6 @@ export class TestYoutubeChannelService implements YoutubeChannelServiceInterface
     )) {
       this.channelInfoById.set(channelId, channelInfo);
     }
-    for (const [channelId, channelVideos] of Object.entries(
-      options.channelVideosById ?? {},
-    )) {
-      this.channelVideosById.set(channelId, channelVideos);
-    }
-  }
-
-  async searchChannels(query: string): Promise<YoutubeChannelInfo[]> {
-    return this.options.searchChannels?.(query) ?? [];
   }
 
   setChannelInfo(params: {
@@ -165,7 +155,13 @@ export class TestYoutubeChannelService implements YoutubeChannelServiceInterface
     this.channelInfoById.set(params.channelId, params.channelInfo);
   }
 
-  async fetchChannelInfo(channelId: string): Promise<YoutubeChannelInfo> {
+  fetchChannelInfo(channelId: string) {
+    return attempt(() => this.readChannelInfo(channelId));
+  }
+
+  private async readChannelInfo(
+    channelId: string,
+  ): Promise<YoutubeChannelInfo> {
     if (this.options.fetchChannelInfo) {
       return this.options.fetchChannelInfo(channelId);
     }
@@ -174,66 +170,5 @@ export class TestYoutubeChannelService implements YoutubeChannelServiceInterface
       this.channelInfoById.get(channelId) ??
       buildDefaultYoutubeChannelInfo(channelId)
     );
-  }
-
-  setChannelVideos(params: {
-    channelId: string;
-    videos: YoutubeChannelVideo[];
-  }) {
-    this.channelVideosById.set(params.channelId, params.videos);
-  }
-
-  async fetchChannelVideoPage(
-    channelId: string,
-    options?: Parameters<
-      NonNullable<YoutubeChannelServiceInterface["fetchChannelVideoPage"]>
-    >[1],
-  ) {
-    if (this.options.fetchChannelVideoPage) {
-      return this.options.fetchChannelVideoPage(channelId, options);
-    }
-    if (options?.pageToken) {
-      throw new Error(
-        `Unexpected YouTube history page token: ${options.pageToken}`,
-      );
-    }
-    return { videos: await this.fetchChannelVideos(channelId) };
-  }
-
-  async fetchChannelVideos(
-    channelId: string,
-    options: YoutubeChannelVideosFetchOptions = {},
-  ): Promise<YoutubeChannelVideo[]> {
-    if (this.options.fetchChannelVideos) {
-      return this.options.fetchChannelVideos(channelId, options);
-    }
-
-    const videos = this.channelVideosById.get(channelId) ?? [
-      {
-        videoId: `test-video-${channelId}`,
-        title: `Test video for ${channelId}`,
-        description: `Test video description for ${channelId}`,
-        thumbnailUrl: ONE_PIXEL_GIF_DATA_URL,
-        publishedText: "1 day ago",
-      },
-    ];
-    const publishedAfterTime = options.publishedAfter
-      ? Date.parse(options.publishedAfter)
-      : Number.NaN;
-    const filteredVideos = Number.isFinite(publishedAfterTime)
-      ? videos.filter((video) => {
-          const publishedAtTime = video.publishedAt
-            ? Date.parse(video.publishedAt)
-            : Number.NaN;
-          return (
-            !Number.isFinite(publishedAtTime) ||
-            publishedAtTime >= publishedAfterTime
-          );
-        })
-      : videos;
-
-    return options.limit === undefined
-      ? filteredVideos
-      : filteredVideos.slice(0, options.limit);
   }
 }

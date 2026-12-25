@@ -4,7 +4,6 @@ import type {
   YoutubeVideoLikeContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { YoutubeVideoInfo } from "@app/common/features/youtube/types";
-import { readEffect } from "../../core/utils/read-effect";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   getYoutubeChannelAvatarAssetPath,
@@ -89,26 +88,26 @@ export function resolveYoutubeChannelMetadata(
 
     if (!channelId || !channelTitle) {
       if (!videoInfo) {
-        videoInfo = yield* readEffect(() =>
-          deps.services.youtubeTranscripts.fetchVideoInfo(params.youtubeId),
-        ).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              deps.services.logger.error(
-                "Failed to fetch YouTube video metadata for channel enrichment",
-                { error },
-              );
-              reportYoutubeEnrichmentIssue({
-                backendSentry: deps.services.backendSentry,
-                error,
-                stage: "fetch-video-info",
-                youtubeId: params.youtubeId,
-                userId: params.userId,
-              });
-              return null;
-            }),
-          ),
-        );
+        videoInfo = yield* deps.services.youtubeTranscripts
+          .fetchVideoInfo(params.youtubeId)
+          .pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                deps.services.logger.error(
+                  "Failed to fetch YouTube video metadata for channel enrichment",
+                  { error },
+                );
+                reportYoutubeEnrichmentIssue({
+                  backendSentry: deps.services.backendSentry,
+                  error,
+                  stage: "fetch-video-info",
+                  youtubeId: params.youtubeId,
+                  userId: params.userId,
+                });
+                return null;
+              }),
+            ),
+          );
       }
 
       channelId ??= normalizeNonEmptyString(videoInfo?.channel_id);
@@ -120,8 +119,8 @@ export function resolveYoutubeChannelMetadata(
       yield* Effect.gen(function* () {
         const channelInfo =
           initialChannelInfo ??
-          (yield* readEffect(() =>
-            deps.services.youtubeChannels.fetchChannelInfo(requestedChannelId),
+          (yield* deps.services.youtubeChannels.fetchChannelInfo(
+            requestedChannelId,
           ));
 
         channelTitle ??= normalizeNonEmptyString(channelInfo.title);

@@ -164,26 +164,33 @@ export interface QdrantChunkIndexingLogicPluginInterface {
   prepare(params: {
     entityId: string;
     chunks: QdrantChunkInput[];
-  }): Promise<number | null>;
+  }): Effect.Effect<number | null, unknown>;
   syncEntity(params: {
     entityId: string;
     chunks: QdrantChunkInput[];
     deleteStaleWhenEmpty?: boolean;
-  }): Promise<number | null>;
+  }): Effect.Effect<number | null, unknown>;
   /**
    * Writes the content's current library users to its existing Qdrant
    * points. Library writes bump the content's sync revision, so the update
    * is fenced against older point writes the same way indexing is.
    */
-  syncSearchContentUserIds(params: { contentId: string }): Promise<void>;
-  deleteSearchContentPoints(params: { contentId: string }): Promise<void>;
+  syncSearchContentUserIds(params: {
+    contentId: string;
+  }): Effect.Effect<void, unknown>;
+  deleteSearchContentPoints(params: {
+    contentId: string;
+  }): Effect.Effect<void, unknown>;
   collectUserSearchIndexTargets(params: {
     userId: string;
-  }): Promise<{ ownedContentIds: string[]; libraryContentIds: string[] }>;
+  }): Effect.Effect<
+    { ownedContentIds: string[]; libraryContentIds: string[] },
+    unknown
+  >;
   syncDeletedUserSearchIndex(params: {
     ownedContentIds: string[];
     libraryContentIds: string[];
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }
 
 export type QdrantChunkInput = {

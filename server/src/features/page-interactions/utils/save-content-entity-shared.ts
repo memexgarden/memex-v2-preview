@@ -187,7 +187,6 @@ import { normalizeTwitterMediaEntries } from "@app/common/features/core/utils/so
 export { extractTwitterVideoMediaEntries, normalizeTwitterMediaEntries };
 import { normalizeRedditMediaEntries } from "@app/common/features/core/utils/social-media/reddit-media";
 export { normalizeRedditMediaEntries };
-export type { FetchSubredditByNameResult } from "~/features/reddit/types";
 import {
   extractPrimaryYoutubeVideoEntry,
   getYoutubePrimarySummaryMap,

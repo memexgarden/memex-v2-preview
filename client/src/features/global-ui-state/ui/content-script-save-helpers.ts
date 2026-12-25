@@ -46,7 +46,7 @@ export function getImageFileName(params: {
   return `saved-image.${extension}`;
 }
 
-/** The message shown when a page save fails, without the cloud functions prefix. */
+/** The message shown when a page save fails, without the text before the reason of the server. */
 export function formatSavePageErrorMessage(error: unknown): string {
   const rawMessage =
     error instanceof Error
@@ -71,8 +71,7 @@ export function formatSavePageErrorMessage(error: unknown): string {
     return "Error saving page: Could not reach Memex.";
   }
   const cleanedMessage = rawMessage
-    .replace(/^\[CloudFunctionsService\]\s+\S+\s+failed\s*\([^)]*\):\s*/i, "")
-    .replace(/^\[CloudFunctionsService\]\s+/i, "")
+    .replace(/^Memex could not complete the request \([^)]*\)(?:: |\. )/, "")
     .trim();
   return `Error saving page: ${cleanedMessage || "Please try again."}`;
 }

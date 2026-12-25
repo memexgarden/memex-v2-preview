@@ -1,15 +1,11 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import {
-  providerApiKey,
-  readChatMessages,
-  signIn,
-  test,
-} from "../../fixtures.ts";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
+import { readChatMessages, signIn, test } from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 
-// Live provider (OpenRouter, Memex's default chat model). The answer's
+// The fake OpenRouter of the test backend answers. The answer's
 // wording is never asserted: expectations come from the stored answer.
 const QUESTION =
   "Without searching my library, list the three primary colors of light as a Markdown bullet list, with each color name in bold. Reply with only the list.";
@@ -26,7 +22,7 @@ describe("copy an AI chat answer", () => {
       // Prerequisite, not under test here: the user's AI account.
       await settings.goto();
       await expect(settings.noLinkedAccountsMessage).toBeVisible();
-      await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+      await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
       await expect(settings.addProviderDialog).toBeHidden();
       await ask.goto();
       await expect(ask.messageField).toBeVisible();

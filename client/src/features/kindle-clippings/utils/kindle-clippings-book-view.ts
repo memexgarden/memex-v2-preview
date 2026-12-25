@@ -10,17 +10,8 @@ import type {
   KindleClippingsOutputFormat,
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
-import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/images/logic/types";
-import type {
-  KindleClippingsToolLandingLogicState,
-  KindleResultEntities,
-} from "../ui/kindle-clippings-tool-landing-types";
-import {
-  EMPTY_RESULT_ENTITIES,
-  buildKindleResultCardContext,
-  buildKindleResultEntities,
-} from "./kindle-clippings-result-entities";
+import type { KindleClippingsToolLandingLogicState } from "../ui/kindle-clippings-tool-landing-types";
+import { buildBookCardEntity } from "./kindle-clippings-book-card-entity";
 
 export function getPlainBookMetadata(
   parsed: KindleClippingsParseResult,
@@ -119,15 +110,11 @@ function bookMatchesQuery(
 
 export function getSelectedBookView(input: {
   books: KindleClippingsBookExport[];
-  resultEntities: KindleResultEntities;
   selectedBookKey: string | null;
   query: string;
 }): Pick<
   KindleClippingsToolLandingLogicState,
-  | "visibleBooks"
-  | "selectedBook"
-  | "selectedBookKey"
-  | "visibleClippingEntities"
+  "visibleBooks" | "selectedBook" | "selectedBookKey" | "visibleClippings"
 > {
   const visibleBooks = input.books.filter((book) =>
     bookMatchesQuery(book, input.query),
@@ -136,7 +123,6 @@ export function getSelectedBookView(input: {
     visibleBooks.find((book) => book.clientBookKey === input.selectedBookKey) ??
     visibleBooks[0] ??
     null;
-  const resolvedBookKey = selectedBook?.clientBookKey ?? null;
   const selectedBookMatchesMetadata =
     selectedBook != null
       ? bookMetadataMatchesQuery(selectedBook, input.query)
@@ -145,12 +131,9 @@ export function getSelectedBookView(input: {
   return {
     visibleBooks,
     selectedBook,
-    selectedBookKey: resolvedBookKey,
-    visibleClippingEntities: (resolvedBookKey != null
-      ? input.resultEntities.clippingEntitiesByBookKey[resolvedBookKey]
-      : []
-    ).filter(
-      ({ clipping }) =>
+    selectedBookKey: selectedBook?.clientBookKey ?? null,
+    visibleClippings: (selectedBook?.highlights ?? []).filter(
+      (clipping) =>
         selectedBookMatchesMetadata ||
         highlightMatchesQuery(clipping, input.query),
     ),
@@ -162,67 +145,52 @@ export function buildCompiledResultState(input: {
   books: KindleClippingBookMetadata[];
   selectedBookKey: string | null;
   query: string;
-  imageSupport: Pick<
-    ImageSupportBackgroundRemoteInterface,
-    "fetchImage"
-  > | null;
-  uiCapabilities: ExtUICapabilities;
 }): Pick<
   KindleClippingsToolLandingLogicState,
   | "books"
   | "visibleBooks"
   | "canExport"
-  | "resultEntities"
-  | "resultCardContext"
+  | "bookEntities"
   | "selectedBook"
   | "selectedBookKey"
-  | "visibleClippingEntities"
+  | "visibleClippings"
 > {
   const books = buildExport({
     parsed: input.parsed,
     books: input.books,
   });
-  const resultEntities = buildKindleResultEntities(books);
 
   return {
     books,
     canExport: books.length > 0,
-    resultEntities,
-    resultCardContext: buildKindleResultCardContext(
-      resultEntities.contentEntitiesById,
-      input.imageSupport,
-      input.uiCapabilities,
+    bookEntities: Object.fromEntries(
+      books.map((book) => [book.clientBookKey, buildBookCardEntity(book)]),
     ),
     ...getSelectedBookView({
       books,
-      resultEntities,
       selectedBookKey: input.selectedBookKey,
       query: input.query,
     }),
   };
 }
 
-export function getEmptyCompiledResultState(
-  uiCapabilities: ExtUICapabilities,
-): Pick<
+export function getEmptyCompiledResultState(): Pick<
   KindleClippingsToolLandingLogicState,
   | "books"
   | "visibleBooks"
   | "canExport"
-  | "resultEntities"
-  | "resultCardContext"
+  | "bookEntities"
   | "selectedBook"
   | "selectedBookKey"
-  | "visibleClippingEntities"
+  | "visibleClippings"
 > {
   return {
     books: [],
     visibleBooks: [],
     canExport: false,
-    resultEntities: EMPTY_RESULT_ENTITIES,
-    resultCardContext: buildKindleResultCardContext({}, null, uiCapabilities),
+    bookEntities: {},
     selectedBook: null,
     selectedBookKey: null,
-    visibleClippingEntities: [],
+    visibleClippings: [],
   };
 }

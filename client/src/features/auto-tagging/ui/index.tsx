@@ -464,6 +464,7 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
         confirmLabel="Apply to full library"
         pending={state.fullLibraryApplyState === "running"}
         pendingLabel="Applying…"
+        hasField
         onConfirm={logic.confirmAiBackfill}
         onCancel={logic.cancelAiBackfill}
       >

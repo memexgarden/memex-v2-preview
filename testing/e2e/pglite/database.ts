@@ -61,6 +61,12 @@ export async function createDatabaseTemplate() {
   }
 }
 
-export function openTestDatabase(snapshot: Blob) {
+/** Reads a template that `build-template.ts` wrote. */
+export async function readDatabaseTemplate(file: string) {
+  return new Blob([await readFile(file)]);
+}
+
+/** Without a snapshot the database is empty. */
+export function openTestDatabase(snapshot?: Blob) {
   return connect(snapshot);
 }

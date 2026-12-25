@@ -6,32 +6,37 @@ import {
   memexStoredCompatibilitySchema,
   type MemexStoredCompatibility,
 } from "@/features/self-hosting/utils/profiles";
-import {
-  applyActiveProfileCompatibility,
-  getActiveBackendProfileEffect,
-} from "./backend-profiles";
+import { applyActiveProfileCompatibility } from "./backend-profiles";
 import { MEMEX_BLOCKED_UPDATE_STORAGE_KEY } from "./compatibility-signal";
 import type { ExtensionUpdateServiceInterface } from "../../services/types";
 import { attempt } from "../attempt";
 import { readExtensionStorage } from "../extension-storage";
-import { storeCompatibility } from "../profile-compatibility";
+import type { BackendProfilesBackgroundLogic } from "../../logic/backend-profiles-background-logic";
 
 const COMPATIBILITY_ALARM = "memex-self-hosting:compatibility-check";
 
+/**
+ * Stores the refusal for the server that sent it. The active server can already
+ * be another one: a change of servers is stored before the extension reloads.
+ */
 export function handleCompatibilityError({
   envelope,
+  profileId,
+  backendProfiles,
   extensionUpdate,
 }: {
   envelope: MemexCompatibilityErrorEnvelope;
+  /** The server that this background runs on until its reload. */
+  profileId: string;
+  backendProfiles: Pick<BackendProfilesBackgroundLogic, "storeCompatibility">;
   extensionUpdate: ExtensionUpdateServiceInterface;
 }): Promise<void> {
   return runBoundaryEffect(
     Effect.gen(function* () {
-      const profile = yield* getActiveBackendProfileEffect();
       const compatibility = yield* Effect.try({
         try: () =>
           memexStoredCompatibilitySchema.parse({
-            profileId: profile.id,
+            profileId,
             status: envelope.errorCode,
             blocked: envelope.blocked,
             componentToUpdate: envelope.componentToUpdate,
@@ -43,7 +48,7 @@ export function handleCompatibilityError({
           }),
         catch: (error) => error,
       });
-      yield* storeCompatibility(compatibility);
+      yield* backendProfiles.storeCompatibility(compatibility);
       yield* applyActiveProfileCompatibility({
         compatibility,
         extensionUpdate,

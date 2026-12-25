@@ -56,11 +56,12 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      # Omit registry-url so setup-node does not write a NODE_AUTH_TOKEN placeholder into .npmrc.
-      - name: Set up pinned Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      # setup-ci-deps omits registry-url so setup-node does not write a
+      # NODE_AUTH_TOKEN placeholder into .npmrc (required for OIDC publishing).
+      - name: Set up Node, pnpm, and dependencies
+        uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: .nvmrc
+          save-cache: "false"
 
       # npm trusted publishing (OIDC) requires npm CLI >= 11.5.1.
       - name: Check that npm supports trusted publishing
@@ -81,12 +82,6 @@ jobs:
             exit 1
           fi
           echo "Using npm $(npm --version)"
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
 
       - name: Set SDK release version
         run: |

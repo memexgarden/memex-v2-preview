@@ -221,6 +221,7 @@ export const MemexMenuOverlay: FC<MemexMenuOverlayProps> = ({
               onValueChange={onSelectTheme}
               size={"sm"}
               className={"w-full"}
+              isInMenu
             />
           </div>
         </div>

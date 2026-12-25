@@ -1,8 +1,8 @@
 import type { Browser, WebApp } from "@e2e-dev/web";
 import { describe } from "@e2e-dev/web";
 import { expect, type Screen } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import {
-  providerApiKey,
   readAiRunErrors,
   readAiRunUserMessages,
   readAiRuns,
@@ -15,9 +15,8 @@ import {
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 
-// Live provider (OpenRouter, Memex's default chat model). A long essay keeps
-// the first reply streaming long enough to queue, edit, steer or stop during
-// it; the follow-ups ask for one sentence so their own replies end quickly.
+// The fake OpenRouter answers. An essay streams long enough to queue, edit,
+// steer or stop during it; the reply to a follow-up ends quickly.
 const LONG_QUESTION =
   "Write a 1500-word essay about the life cycle of tardigrades, with headings.";
 const LONGER_QUESTION =
@@ -52,7 +51,7 @@ async function signedInWithOpenRouter(
   await settings.goto();
   // Settings has finished loading the (still empty) account list.
   await expect(settings.noLinkedAccountsMessage).toBeVisible();
-  await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+  await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
   await expect(settings.addProviderDialog).toBeHidden();
   await ask.goto();
   return { account, ask };

@@ -47,7 +47,18 @@ async function setup() {
   } as unknown as CoreBackgroundModules;
   const openView = async (initialUser: typeof owner) =>
     (await setupGlobalUILogicTest({ initialUser, modules })).globalLogic;
-  const globalLogic = await openView(owner);
+  const { globalLogic, services } = await setupGlobalUILogicTest({
+    initialUser: owner,
+    modules,
+  });
+  const holdsTab = vi.spyOn(
+    services.globalUIBrowser,
+    "addBeforeUnloadListener",
+  );
+  const freesTab = vi.spyOn(
+    services.globalUIBrowser,
+    "removeBeforeUnloadListener",
+  );
   globalLogic.addContentEntitiesToCache([PAGE as never]);
   const drafts = async () => {
     const stored = await background.outbox.localEntry(DRAFTS_ENTRY);
@@ -76,6 +87,7 @@ async function setup() {
     drafts,
     editTwice,
     globalLogic,
+    isTabHeld: () => holdsTab.mock.calls.length > freesTab.mock.calls.length,
     openView,
     reports,
   };
@@ -96,7 +108,7 @@ it("keeps a waiting edit for its account when the first save fails after an acco
   answers[0]!.reject(new Error("offline"));
   await Promise.all([first, second]);
 
-  expect(await drafts()).toEqual([SECOND_EDIT]);
+  await vi.waitFor(async () => expect(await drafts()).toEqual([SECOND_EDIT]));
   const nextView = await openView(nextUser);
   await nextView.loadUnsavedAnnotationSavesFromLocalStorage();
   expect(nextView.state.contentEntities["note-1"]).toBeUndefined();
@@ -152,6 +164,35 @@ it("keeps the later text when the first save sends a PDF that took long to uploa
   expect(await drafts()).toEqual(laterText);
 });
 
+it("ends an edit that waited before the first save became slow", async () => {
+  const { answers, drafts, globalLogic, isTabHeld } = await setup();
+  const pdf = { ...PAGE, id: "pdf-1", type: "pdf" };
+  globalLogic.addContentEntitiesToCache([pdf as never]);
+  globalLogic.setCurrentContentEntity("pdf-1");
+  const upload = Promise.withResolvers<void>();
+  globalLogic.setCurrentPdfUnsavedReference(
+    Effect.promise(() => upload.promise).pipe(
+      Effect.as({ clientReferenceId: "pdf-1", entity: pdf as never }),
+    ),
+  );
+  const save = (text: string, isUpdate: boolean) =>
+    globalLogic.saveNoteToPage(buildNote(text), "pdf-1", "note-1", isUpdate);
+  const first = save("First text", false);
+  const second = save("Second text", true);
+  upload.resolve();
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+  // The server has not answered the first save.
+  expect(await Promise.all([first, second])).toEqual(["note-1", "note-1"]);
+  expect(isTabHeld()).toBe(false);
+  expect(await drafts()).toEqual([{ ...SECOND_EDIT, pages: ["pdf-1"] }]);
+
+  answers[0]!.resolve({ entities: [] });
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+  answers[1]!.resolve({ entities: [] });
+  await vi.waitFor(async () => expect(await drafts()).toEqual([]));
+});
+
 it("keeps a waiting edit when the first save succeeds after an account change", async () => {
   const { answers, drafts, editTwice, globalLogic } = await setup();
   const { first, second } = await editTwice();
@@ -162,6 +203,19 @@ it("keeps a waiting edit when the first save succeeds after an account change", 
 
   expect(answers).toHaveLength(1);
   expect(await drafts()).toEqual([SECOND_EDIT]);
+});
+
+it("keeps a waiting edit when the account signs out", async () => {
+  const { answers, drafts, editTwice, globalLogic } = await setup();
+  const { first, second } = await editTwice();
+
+  globalLogic.clearWebsiteAuthentication();
+  answers[0]!.reject(new Error("offline"));
+  await Promise.all([first, second]);
+
+  expect(answers).toHaveLength(1);
+  expect(await drafts()).toEqual([SECOND_EDIT]);
+  expect(globalLogic.state.contentEntities["note-1"]).toBeUndefined();
 });
 
 it("keeps a new note when the account changes before the note has an ID", async () => {
@@ -177,13 +231,23 @@ it("keeps a new note when the account changes before the note has an ID", async 
 });
 
 it("reports a waiting edit that the device cannot store", async () => {
-  const { answers, background, editTwice, globalLogic, reports } =
-    await setup();
-  const { first, second } = await editTwice();
-  const refused = expect(second).rejects.toThrow("exceeded the quota");
-
-  globalLogic.acceptAuthenticatedUser(nextUser);
+  const { answers, background, globalLogic, reports } = await setup();
+  const first = globalLogic.saveNoteToPage(
+    buildNote("First text"),
+    "page-1",
+    "note-1",
+  );
+  await vi.waitFor(() => expect(answers).toHaveLength(1));
   await background.outbox.fillLocalStorage();
+  // The draft replaces the one of the first text, so it must need more space.
+  const second = globalLogic.saveNoteToPage(
+    buildNote("Second text ".repeat(10_000)),
+    "page-1",
+    "note-1",
+    true,
+  );
+  const refused = expect(second).rejects.toThrow("exceeded the quota");
+  globalLogic.acceptAuthenticatedUser(nextUser);
   answers[0]!.resolve({ entities: [] });
   await Promise.all([first, refused]);
 

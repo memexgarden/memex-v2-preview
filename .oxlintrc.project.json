@@ -110,6 +110,7 @@
           "server/launcher/config.mjs",
           "server/launcher/core.mjs",
           "server/launcher/functions-watch.mjs",
+          "server/launcher/idle-shutdown.mjs",
           "server/launcher/installer.mjs",
           "server/launcher/migration-process.mjs",
           "server/launcher/native-controller.mjs",

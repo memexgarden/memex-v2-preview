@@ -9,10 +9,7 @@ import {
   answerFromPhoneApp,
   openInPhoneApp,
 } from "@/features/entitlements/utils/test-phone-app-bridge";
-import {
-  accountOf,
-  serveContentSaves,
-} from "./test-fixtures/content-save-server";
+import { accountOf, watchCloudCalls } from "./test-fixtures/cloud-call-watch";
 import { setupSharedReadApp } from "./test-fixtures/shared-read-app";
 
 afterEach(() => {
@@ -48,7 +45,7 @@ const SYNC = "sync-mobile-purchase";
 async function setup() {
   const app = await setupSharedReadApp({ entitlements: EMPTY });
   const { globalLogic, modules, sql, first, second, switchTo } = app;
-  const { calls, holdRequest } = serveContentSaves(app);
+  const { calls, holdRequest } = watchCloudCalls(app);
   const secondUser = {
     ...app.secondUser,
     entitlements: SECOND_ACCOUNT_CREDITS,
@@ -208,6 +205,29 @@ describe("global UI entitlements after an account change", () => {
 
     await expect(upgrade).resolves.toEqual(PURCHASED);
     await t.expectSecondAccountUntouched();
+  });
+
+  it("closes the purchase result and allows nothing when the account changes", async () => {
+    const t = await setup();
+    t.buyNatively();
+    t.setSync("up_to_date", FIRST_ACCOUNT_CREDITS);
+
+    const check = t.globalLogic.ensureCreditsOrPromptUpgrade({
+      source: "action-gate",
+    });
+    await vi.waitFor(() =>
+      expect(t.globalLogic.fullScreenOverlayStore.getSnapshot()).toMatchObject({
+        props: { mode: "success", usageBalanceMicrosTotal: 5_000_000 },
+      }),
+    );
+    await t.switchAccount();
+
+    await t.expectSecondAccountUntouched();
+    await expect(check).resolves.toEqual({
+      allowed: false,
+      reason: "cancelled",
+      upgradeResult: PURCHASED,
+    });
   });
 
   it("keeps the purchase overlay of the next account open", async () => {

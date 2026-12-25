@@ -94,38 +94,41 @@ export function readPostgrestOrDieEffect<
  * The connection returns to the pool only after its statement settles.
  */
 export function readDirectPgEffect<T>(params: {
-  getPool: () => Promise<DirectPgPool>;
+  getPool: () => Effect.Effect<DirectPgPool, unknown>;
   run: (client: DirectPgClient, signal: AbortSignal) => Promise<T>;
   onError?: (error: unknown) => void;
 }): Effect.Effect<T, unknown> {
-  return Effect.tryPromise({
-    try: async (signal) => {
-      let client: DirectPgClient | undefined;
-      let discard = false;
-      try {
-        signal.throwIfAborted();
-        const pool = await params.getPool();
-        signal.throwIfAborted();
-        client = await pool.connect();
-        signal.throwIfAborted();
-        const result = await params.run(client, signal);
-        signal.throwIfAborted();
-        return result;
-      } catch (error) {
-        const isCallerAbort = signal.aborted && error === signal.reason;
-        if (!isCallerAbort) {
-          discard = true;
-          if (!signal.aborted) {
-            params.onError?.(error);
+  const read = (pool: DirectPgPool) =>
+    Effect.tryPromise({
+      try: async (signal) => {
+        let client: DirectPgClient | undefined;
+        let discard = false;
+        try {
+          signal.throwIfAborted();
+          client = await pool.connect();
+          signal.throwIfAborted();
+          const result = await params.run(client, signal);
+          signal.throwIfAborted();
+          return result;
+        } catch (error) {
+          const isCallerAbort = signal.aborted && error === signal.reason;
+          if (!isCallerAbort) {
+            discard = true;
+            if (!signal.aborted) {
+              params.onError?.(error);
+            }
           }
+          throw error;
+        } finally {
+          client?.release(discard);
         }
-        throw error;
-      } finally {
-        client?.release(discard);
-      }
-    },
-    catch: (error) => error,
-  });
+      },
+      catch: (error) => error,
+    });
+  return Effect.suspend(params.getPool).pipe(
+    Effect.tapError((error) => Effect.sync(() => params.onError?.(error))),
+    Effect.flatMap(read),
+  );
 }
 
 /**
@@ -156,10 +159,11 @@ export async function runDirectPgReadTransaction<T>(params: {
     try {
       await client.query("ROLLBACK");
     } catch (rollbackError) {
-      params.onRollbackError?.(rollbackError);
       // Rethrow rollback failure on caller abort so the outer release discards
-      // a connection left in an unknown transaction state.
+      // a connection left in an unknown transaction state. In other cases the
+      // caller reports the first failure and discards the connection.
       if (signal.aborted && error === signal.reason) {
+        params.onRollbackError?.(rollbackError);
         throw rollbackError;
       }
     }

@@ -53,6 +53,33 @@ export const STORED_IMPORT: Omit<StoredKindleClippingsImportState, "id"> = {
   notice: null,
 };
 
+export function newIsbn(): string {
+  const digits = `978${String(crypto.getRandomValues(new Uint32Array(1))[0])
+    .padStart(9, "0")
+    .slice(-9)}`;
+  const sum = [...digits].reduce(
+    (total, digit, index) => total + Number(digit) * (index % 2 ? 3 : 1),
+    0,
+  );
+  return `${digits}${(10 - (sum % 10)) % 10}`;
+}
+
+/** The import with a book and a highlight that no other test uses. */
+function buildStoredImport(): typeof STORED_IMPORT {
+  const { parsed } = STORED_IMPORT;
+  return {
+    ...STORED_IMPORT,
+    parsed: {
+      ...parsed,
+      books: parsed.books.map((book) => ({ ...book, isbn_13: [newIsbn()] })),
+      highlights: parsed.highlights.map((highlight) => ({
+        ...highlight,
+        id: crypto.randomUUID(),
+      })),
+    },
+  };
+}
+
 /** The app with a Kindle import in the browser storage. */
 export async function setupKindleImportApp() {
   const app = await setupSharedReadApp();
@@ -81,7 +108,8 @@ export async function setupKindleImportApp() {
   });
   const { kindleClippingsTool } =
     createRpcClient<BackgroundModuleRemoteInterfaces>(transport);
-  await kindleClippingsTool.saveLastImportState(STORED_IMPORT);
+  const storedImport = buildStoredImport();
+  await kindleClippingsTool.saveLastImportState(storedImport);
 
   const messages: ExtUIEvent[] = [];
   globalLogic.events.listen((event) => {
@@ -91,6 +119,7 @@ export async function setupKindleImportApp() {
   const { errorHandling, pageInteractions } = app.bgModules;
   return {
     ...app,
+    storedImport,
     uiCapabilities,
     // A spread of the RPC client copies no modules, so the used ones are named.
     bgModules: {
@@ -100,6 +129,7 @@ export async function setupKindleImportApp() {
       kindleClippingsTool,
     },
     messages,
+    clippingsStorage: clippings.storage,
     storedRows: clippings.rows,
     reports: () =>
       capturedErrors.filter(

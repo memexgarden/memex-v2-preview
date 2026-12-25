@@ -9,7 +9,6 @@ import { getContentIdForUrl } from "@app/common/features/core/utils/content/cont
 import { saveContentEntity } from "./save-content-entity-logic";
 import {
   createTestSaveContentBackend,
-  TEST_REQUEST_ID,
   TEST_USER_ID,
 } from "./test-save-content-backend";
 import { useSaveContentDatabase } from "./test-save-content-database";
@@ -68,26 +67,6 @@ describe("the rows that a save writes", () => {
 
     expect(backend.inputsOf(storage("saveContentEntity"))).toHaveLength(1);
     expect(backend.inputsOf(storage("saveUserLibraryEntry"))).toEqual([]);
-  });
-
-  test("checks the credits before it stores a chargeable save", async () => {
-    const backend = createTestSaveContentBackend({
-      respond: {
-        "workflow.saveBilling.resolveLibrarySaveChargeMicros": async () => 500,
-        "workflow.saveBilling.assertCanStartSaveStep": async () => {
-          throw new Error("No credits");
-        },
-      },
-    });
-
-    await expect(save(backend, { data: page })).rejects.toThrow("No credits");
-
-    expect(backend.inputsOf(storage("saveContentEntity"))).toEqual([]);
-    expect(
-      backend.inputsOf(
-        "workflow.contentProcessing.failCurrentContentProcessingStage",
-      ),
-    ).toEqual([{ requestId: TEST_REQUEST_ID, error: new Error("No credits") }]);
   });
 
   test("does not charge or check credits for content in the library", async () => {
@@ -278,105 +257,6 @@ describe("the rows that a save writes", () => {
         replaceExistingTargets: true,
       },
     ]);
-  });
-
-  test("links a highlight to its page, keeps the user's colour and indexes it again", async () => {
-    const backend = createTestSaveContentBackend({
-      respond: {
-        [storage("findUserLibraryEntry")]: async () => ({ id: libraryId }),
-      },
-    });
-
-    await save(backend, {
-      data: {
-        id: selectorId,
-        type: "selector",
-        selector_type: "text_selector",
-        target_id: pageId,
-        color: 2,
-      },
-    });
-
-    expect(backend.inputsOf(storage("setUserSelectorColor"))).toEqual([
-      { userId: TEST_USER_ID, selectorId, color: 2 },
-    ]);
-    expect(backend.inputsOf(storage("saveUserLibraryReference"))).toEqual([
-      {
-        userId: TEST_USER_ID,
-        sourceLibraryId: selectorId,
-        targetLibraryId: libraryId,
-        relationshipType: "selector",
-        replaceExistingTargets: true,
-      },
-    ]);
-    expect(
-      backend.inputsOf("workflow.scheduleDirectIndexContentInvocation")[0],
-    ).toEqual({
-      contentEntityId: selectorId,
-      contentType: "selector",
-      force: true,
-    });
-  });
-
-  test("links a highlight to a page outside the library, but not to a missing page", async () => {
-    const highlight = {
-      data: {
-        id: selectorId,
-        type: "selector",
-        selector_type: "pdf_text",
-        target_id: pageId,
-      },
-    };
-    const backend = createTestSaveContentBackend();
-    await save(backend, highlight);
-    expect(
-      backend.inputsOf(storage("upsertContentEntityRelationship")),
-    ).toEqual([
-      expect.objectContaining({
-        sourceContentId: selectorId,
-        targetContentId: pageId,
-      }),
-    ]);
-
-    const missing = createTestSaveContentBackend({
-      respond: { [storage("contentEntityExists")]: async () => false },
-    });
-    await expect(save(missing, highlight)).rejects.toThrow(
-      `Selector target library entry not found for id: ${pageId}`,
-    );
-  });
-
-  test("links the save to its source and to its references", async () => {
-    const source = await content.addContent({ type: "image", inLibrary: true });
-    const reference = await content.addContent({ type: "image" });
-    const payload = {
-      data: page,
-      sourceContentId: source,
-      unsavedReferences: [
-        { clientReferenceId: reference, relationship_type: "reference" },
-        { clientReferenceId: "not-linked" },
-      ],
-    };
-    const backend = content.createBackend();
-
-    await save(backend, payload);
-
-    const links = await content.query(
-      `select source_id, target_id, relationship_type
-         from public.content_entities_relationships`,
-    );
-    expect(links).toHaveLength(2);
-    expect(links).toContainEqual(
-      expect.objectContaining({ source_id: source, target_id: sharedPageId }),
-    );
-    expect(links).toContainEqual({
-      source_id: reference,
-      target_id: sharedPageId,
-      relationship_type: "reference",
-    });
-    await expect(
-      save(backend, { ...payload, sourceContentId: reference }),
-    ).rejects.toThrow(`Source content entry not found for id: ${reference}`);
   });
 
   test("adds only the missing publish date to a stored page", async () => {

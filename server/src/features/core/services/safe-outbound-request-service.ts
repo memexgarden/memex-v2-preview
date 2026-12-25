@@ -1,6 +1,5 @@
 import { lookup } from "node:dns/promises";
 import { Effect, Exit } from "effect";
-import { runBoundaryEffect } from "../utils/boundary-effect";
 import {
   OutboundRequestBlockedError,
   OutboundResponseTooLargeError,
@@ -370,13 +369,6 @@ export class SafeOutboundRequestService implements SafeOutboundRequestServiceInt
     options: OutboundRequestOptions = {},
   ): Effect.Effect<Response, unknown> {
     return this.fetchResponseWithScopeEffect(rawUrl, options);
-  }
-
-  fetchBytes(
-    rawUrl: string | URL,
-    options: OutboundRequestOptions = {},
-  ): Promise<SafeOutboundBytesResponse> {
-    return runBoundaryEffect(this.fetchBytesEffect(rawUrl, options));
   }
 
   readResponseEffect<T>(

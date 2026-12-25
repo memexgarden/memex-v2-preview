@@ -447,9 +447,7 @@ export class SaveContentPreparationLogic extends Logic<
           typeof content.html === "string"
             ? content.html
             : isContentBodyRef(htmlRef)
-              ? yield* attempt(() =>
-                  this.deps.storage.contentBodies.readBody(htmlRef),
-                )
+              ? yield* this.deps.storage.contentBodies.readBodyEffect(htmlRef)
               : undefined;
         const htmlText = html
           ? yield* attempt(() => extractHtmlText(html))

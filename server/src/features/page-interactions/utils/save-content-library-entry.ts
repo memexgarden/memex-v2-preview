@@ -1,8 +1,10 @@
 import { Effect } from "effect";
 import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { getContentEntityCreatedAt } from "@app/common/features/page-interactions/utils/content-entity-created-at";
+import { assertRelationshipSourceCanBeSaved } from "./assert-relationship-source-can-be-saved";
 import { getUserLibraryEntryIdForContentId } from "./get-user-library-entry-id-for-content-id";
 import { isGloballySharedUserSelector } from "./is-globally-shared-user-selector";
+import { linkSharedSelector } from "./link-shared-selector";
 import type {
   ContentEntity,
   FunctionHandlerDeps,
@@ -115,6 +117,11 @@ export function saveContentLibraryEntry(params: {
           ),
         );
       }
+      yield* assertRelationshipSourceCanBeSaved({
+        storage,
+        userId: authUserId,
+        sourceContentId,
+      });
       yield* attemptWrite(() =>
         storage.pageInteractions.saveUserLibraryReference({
           userId: authUserId,
@@ -224,6 +231,9 @@ function linkSelectorToTarget(params: {
     )
       ? "chunks"
       : "selector";
+    const storedSelector = yield* attempt(() =>
+      storage.pageInteractions.getStoredContentEntity({ contentEntityId }),
+    );
     const resolvedTargetLibraryId = yield* attempt(() =>
       getUserLibraryEntryIdForContentId({
         deps,
@@ -231,35 +241,48 @@ function linkSelectorToTarget(params: {
         contentEntityId: targetId,
       }),
     );
-    if (resolvedTargetLibraryId) {
+    if (
+      !resolvedTargetLibraryId &&
+      !(yield* attempt(() =>
+        storage.pageInteractions.contentEntityExists(targetId),
+      ))
+    ) {
+      return yield* Effect.fail(
+        new Error(
+          `Selector target library entry not found for id: ${targetId}`,
+        ),
+      );
+    }
+
+    // Accounts can share one selector. Only its owner may move it.
+    const replaceExistingTargets =
+      storedSelector?.user_id == null || storedSelector.user_id === authUserId;
+    if (
+      storedSelector?.user_id == null &&
+      selectorRelationshipType === "selector"
+    ) {
+      yield* linkSharedSelector({
+        storage,
+        selectorId: contentEntityId,
+        targetId,
+      });
+    } else if (resolvedTargetLibraryId) {
       yield* attemptWrite(() =>
         storage.pageInteractions.saveUserLibraryReference({
           userId: authUserId,
           sourceLibraryId: libraryId,
           targetLibraryId: resolvedTargetLibraryId,
           relationshipType: selectorRelationshipType,
-          replaceExistingTargets: true,
+          replaceExistingTargets,
         }),
       );
     } else {
-      if (
-        !(yield* attempt(() =>
-          storage.pageInteractions.contentEntityExists(targetId),
-        ))
-      ) {
-        return yield* Effect.fail(
-          new Error(
-            `Selector target library entry not found for id: ${targetId}`,
-          ),
-        );
-      }
-
       yield* attemptWrite(() =>
         storage.pageInteractions.upsertContentEntityRelationship({
           sourceContentId: contentEntityId,
           targetContentId: targetId,
           relationshipType: selectorRelationshipType,
-          replaceExistingTargets: true,
+          replaceExistingTargets,
         }),
       );
     }

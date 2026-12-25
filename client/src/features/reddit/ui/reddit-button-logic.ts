@@ -6,6 +6,7 @@ import { isOnboardingRedditUrl } from "@app/common/features/core/utils/onboardin
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { isMemexTutorialPage } from "@/features/core/utils/memex-url-utils";
+import { trackAccount } from "@/features/core/utils/track-account";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { hasSiteContentScriptServices } from "@/features/core/live/services/content-script/site-services";
 
@@ -59,6 +60,8 @@ export class RedditButtonLogic extends Logic<
     );
     const saveRequest = { id: generateUUID(), url: permalink };
     const { signal } = this;
+    const { globalLogic } = this.deps;
+    const isSameAccount = trackAccount(() => globalLogic.state);
     await this.executeTask("load", () =>
       Effect.gen({ self: this }, function* () {
         yield* saveRedditPostEffect({
@@ -66,9 +69,11 @@ export class RedditButtonLogic extends Logic<
           saveRequest,
           deps: this.deps,
           events: this.currentInputs.events,
+          isSameAccount,
         });
         if (
           !signal.aborted &&
+          isSameAccount() &&
           typeof window !== "undefined" &&
           (window.location.hostname.includes("memex.garden") ||
             window.location.pathname.includes("/dashboard") ||
@@ -90,6 +95,7 @@ interface SaveRedditPostParams {
   saveRequest: { id: string; url: string };
   deps: RedditButtonLogicDeps;
   events: RedditButtonLogicProps["events"];
+  isSameAccount: () => boolean;
 }
 
 /**
@@ -101,6 +107,7 @@ function saveRedditPostEffect({
   saveRequest,
   deps,
   events,
+  isSameAccount,
 }: SaveRedditPostParams): Effect.Effect<void, unknown> {
   return Effect.uninterruptible(
     Effect.gen(function* () {
@@ -113,14 +120,16 @@ function saveRedditPostEffect({
       const entity = yield* savePostEntityEffect(deps, permalink);
       yield* Effect.try({
         try: () => {
-          deps.globalLogic.addContentEntitiesToCache([entity]);
+          if (isSameAccount()) {
+            deps.globalLogic.addContentEntitiesToCache([entity]);
+          }
           events.emitDetached({
             type: "showSaveNotification",
             notificationType: "reddit",
             status: "success",
             saveRequest: { ...saveRequest, entity },
           });
-          if (isOnboardingRedditUrl(permalink)) {
+          if (isSameAccount() && isOnboardingRedditUrl(permalink)) {
             events.emitDetached({
               type: "onboarding_completeSubsteps",
               substepIds: ["save-reddit-feed-post"],
@@ -152,11 +161,13 @@ function saveRedditPostEffect({
 function savePostEntityEffect(
   {
     bgModules,
+    globalLogic,
     services,
-  }: Pick<RedditButtonLogicDeps, "bgModules" | "services">,
+  }: Pick<RedditButtonLogicDeps, "bgModules" | "globalLogic" | "services">,
   permalink: string,
 ): Effect.Effect<ContentEntity, unknown> {
   const { pageInteractions } = bgModules;
+  const userId = globalLogic.state.user?.id;
   const readSavedPost = () =>
     Effect.tryPromise({
       try: () =>
@@ -189,6 +200,7 @@ function savePostEntityEffect(
       try: () =>
         pageInteractions.createPageFromData({
           data: { ...(post as ContentEntity), url: permalink },
+          ...(userId !== undefined && { expectedUserId: userId }),
         }),
       catch: (error) => error,
     });

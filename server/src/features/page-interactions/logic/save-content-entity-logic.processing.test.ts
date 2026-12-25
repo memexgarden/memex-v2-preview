@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import {
   mapPublicWebContentIdDeterministic,
@@ -129,13 +130,14 @@ describe("the processing after a save", () => {
   });
 
   test("fails when the required media is not complete after the enrichment", async () => {
-    const image = { type: "image", id: pageId };
-    const backend = createTestSaveContentBackend({
-      respond: { [ENRICH]: async () => ({ entity: { title: "Photo" } }) },
+    const photo = { type: "image", url: `${page.url}/bread.jpg` };
+    const data = { ...page, media: [photo] };
+    const backend = content.createBackend({
+      respond: { [ENRICH]: async () => ({ entity: data }) },
     });
 
     await expect(
-      save(backend, { data: image, waitForRequiredMediaEnrichment: true }),
+      save(backend, { data, waitForRequiredMediaEnrichment: true }),
     ).rejects.toThrow("Required media enrichment is incomplete");
   });
 
@@ -239,7 +241,7 @@ describe("the processing after a save", () => {
     ).toMatchObject([{ requestId: "active-1", stage: "enrichment" }]);
 
     finishEnrichment();
-    await settle();
+    await backend.backgroundWork();
 
     expect(tagging()).toHaveLength(1);
     expect(JSON.stringify(tagging()[0])).toContain(TEST_REQUEST_ID);
@@ -359,6 +361,7 @@ describe("the processing after a save", () => {
     });
 
     const { entity } = await save(backend, { data: pdf });
+    await backend.backgroundWork();
 
     expect(entity).toMatchObject({ contentEntityId: pageId, page_count: 12 });
     expect(
@@ -392,6 +395,8 @@ describe("the processing after a save", () => {
 
     await save(tagged, { data: page });
     await save(untagged, { data: page });
+    await tagged.backgroundWork();
+    await untagged.backgroundWork();
 
     expect(tagged.inputsOf("invokeRegisteredFunction")).toEqual([
       [
@@ -448,6 +453,7 @@ describe("a save with a video to transcribe", () => {
     expect(backend.inputsOf(SCHEDULE_INDEX)).toEqual([]);
 
     await afterEnrichment();
+    await backend.backgroundWork();
 
     expect(
       backend.inputsOf("services.mediaTranscriptionRunner.trigger"),
@@ -520,9 +526,7 @@ describe("a save with a video to transcribe", () => {
     const backend = content.createBackend({
       respond: {
         ...queuedTranscription,
-        "services.mediaTranscriptionRunner.trigger": async () => {
-          throw failure;
-        },
+        "services.mediaTranscriptionRunner.trigger": () => Effect.fail(failure),
         "workflow.contentProcessing.loadContentProcessingRequest": async ({
           requestId,
         }) => ({

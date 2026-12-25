@@ -44,7 +44,9 @@ export interface AutoTaggingAiServiceInterface {
 export type AutoTaggingBackfillRunnerTriggerInput = { batchId: string };
 
 export interface AutoTaggingBackfillRunnerServiceInterface {
-  trigger(input: AutoTaggingBackfillRunnerTriggerInput): Promise<void>;
+  trigger(
+    input: AutoTaggingBackfillRunnerTriggerInput,
+  ): Effect.Effect<void, unknown>;
 }
 
 export type AutoTagContentInput = {

@@ -1,7 +1,7 @@
 import { Effect, Fiber, Result } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { BackendLogicProps } from "../../core/logic/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { QdrantSyncClaim, QdrantBackfillProgress } from "../storage/types";
 
@@ -104,20 +104,21 @@ export class QdrantSearchSyncLogic extends Logic<QdrantSearchSyncDeps, object> {
     const { searchQdrant, searchQdrantSync } = this.deps.storage;
     return attemptWrite(() =>
       searchQdrantSync.bindTarget(searchQdrant.getSyncTarget()),
-    ).pipe(Effect.andThen(attemptWrite(() => searchQdrant.ensureCollection())));
+    ).pipe(
+      Effect.andThen(searchQdrant.ensureCollection()),
+      Effect.uninterruptible,
+    );
   }
 
   healthEffect(): Effect.Effect<Record<string, unknown>> {
     const { searchQdrant, searchQdrantSync } = this.deps.storage;
-    const check = (read: () => Promise<unknown>) =>
-      Effect.result(attempt(read));
     return Effect.gen(function* () {
-      const checks = yield* Effect.all(
+      const checks: Result.Result<unknown, unknown>[] = yield* Effect.all(
         [
-          check(() => searchQdrantSync.status()),
-          check(() => searchQdrant.getCollectionInfo()),
-          check(() => searchQdrant.countPoints()),
-          check(() => searchQdrant.getMemoryMetrics()),
+          Effect.result(attempt(() => searchQdrantSync.status())),
+          Effect.result(searchQdrant.getCollectionInfo()),
+          Effect.result(searchQdrant.countPoints()),
+          Effect.result(searchQdrant.getMemoryMetrics()),
         ],
         { concurrency: "unbounded" },
       );
@@ -170,18 +171,22 @@ export class QdrantSearchSyncLogic extends Logic<QdrantSearchSyncDeps, object> {
     const retention = input.retention ?? 7;
     const intervalMs = input.intervalMs ?? 86_400_000;
     const { searchQdrant } = this.deps.storage;
-    const listNewestFirst = attempt(async () => {
-      const dated = (await searchQdrant.listSnapshots()).map((snapshot) => {
-        const createdAt = Date.parse(snapshot.creationTime ?? "");
-        if (!Number.isFinite(createdAt)) {
-          throw new Error(
-            "Qdrant snapshot has no valid creation time; refusing unsafe retention cleanup",
-          );
-        }
-        return { ...snapshot, createdAt };
-      });
-      return dated.sort((a, b) => b.createdAt - a.createdAt);
-    });
+    const listNewestFirst = searchQdrant.listSnapshots().pipe(
+      Effect.flatMap((listed) =>
+        attemptSync(() => {
+          const dated = listed.map((snapshot) => {
+            const createdAt = Date.parse(snapshot.creationTime ?? "");
+            if (!Number.isFinite(createdAt)) {
+              throw new Error(
+                "Qdrant snapshot has no valid creation time; refusing unsafe retention cleanup",
+              );
+            }
+            return { ...snapshot, createdAt };
+          });
+          return dated.sort((a, b) => b.createdAt - a.createdAt);
+        }),
+      ),
+    );
     return Effect.gen(function* () {
       if (
         !Number.isInteger(retention) ||
@@ -200,13 +205,12 @@ export class QdrantSearchSyncLogic extends Logic<QdrantSearchSyncDeps, object> {
         !snapshots.length ||
         Date.now() - snapshots[0].createdAt >= intervalMs
       ) {
-        created = (yield* attemptWrite(() => searchQdrant.createSnapshot()))
-          .name;
+        created = (yield* searchQdrant.createSnapshot()).name;
         snapshots = yield* listNewestFirst;
       }
       const removed: string[] = [];
       for (const { name } of snapshots.slice(retention, retention + 8)) {
-        yield* attemptWrite(() => searchQdrant.deleteSnapshot(name));
+        yield* searchQdrant.deleteSnapshot(name);
         removed.push(name);
       }
       return {
@@ -340,12 +344,10 @@ export class QdrantSearchSyncLogic extends Logic<QdrantSearchSyncDeps, object> {
       // replacement and cleanup finish before its next revision runs.
       const { contentId, syncMode, userIds } = source;
       if (syncMode === "payload_only") {
-        yield* attempt(() =>
-          searchQdrant.setPayloadByContentId(
-            contentId,
-            { user_ids: userIds, revision: claim.revision },
-            { maxRevision: claim.revision },
-          ),
+        yield* searchQdrant.setPayloadByContentId(
+          contentId,
+          { user_ids: userIds, revision: claim.revision },
+          { maxRevision: claim.revision },
         );
         yield* attempt(() => searchQdrantSync.finish(claimId, true));
         return "completed";
@@ -353,7 +355,7 @@ export class QdrantSearchSyncLogic extends Logic<QdrantSearchSyncDeps, object> {
       const keepPointIds: string[] = [];
       while (source) {
         const { chunks, hasMore } = source;
-        yield* attempt(() => searchQdrant.syncPoints(chunks));
+        yield* searchQdrant.syncPoints(chunks);
         keepPointIds.push(...chunks.map((chunk) => chunk.id));
         if (!hasMore) break;
         source = yield* attempt(() =>
@@ -361,12 +363,10 @@ export class QdrantSearchSyncLogic extends Logic<QdrantSearchSyncDeps, object> {
         );
       }
       if (source) {
-        yield* attempt(() =>
-          searchQdrant.deleteContentPoints(
-            contentId,
-            keepPointIds,
-            claim.revision,
-          ),
+        yield* searchQdrant.deleteContentPoints(
+          contentId,
+          keepPointIds,
+          claim.revision,
         );
       }
       // A source change between pages leaves a newer revision pending.

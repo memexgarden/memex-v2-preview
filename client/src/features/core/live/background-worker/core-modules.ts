@@ -370,8 +370,8 @@ export function setupCoreBackgroundModules(
         getLastImportState: "call",
         saveLastImportState: "call",
         deleteLastImportState: "call",
-        getLastManualImportStartedAt: "call",
-        saveLastManualImportStartedAt: "call",
+        getLastManualImport: "call",
+        saveLastManualImport: "call",
       },
     ).module,
     tutorial: lazyBackgroundModule(
@@ -477,7 +477,8 @@ export function setupCoreBackgroundModules(
         getThreads: "call",
         deleteThread: "call",
         isDebugAskAIEnabled: "call",
-        prepareProviderRuntimeReferences: "call",
+        startProviderRuntimeChat: "call",
+        stopProviderRuntimeChat: "call",
       },
     ).module,
   };

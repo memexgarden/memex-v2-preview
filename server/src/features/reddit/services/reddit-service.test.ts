@@ -299,11 +299,14 @@ it("reads the rate limit headers", () => {
   `);
 });
 
+const resolveShareUrl = (url: string) =>
+  Effect.runPromise(createService().resolveShareUrl(url));
+
 it("follows a share link to its post", async () => {
   responses[shareUrl] = () => redirected(postUrl);
 
-  expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
-  expect(await createService().resolveShareUrl(postUrl)).toBe(postUrl);
+  expect(await resolveShareUrl(shareUrl)).toBe(postUrl);
+  expect(await resolveShareUrl(postUrl)).toBe(postUrl);
   expect(requests).toEqual([{ url: shareUrl, redirect: "follow" }]);
 });
 
@@ -315,7 +318,7 @@ it("reads the redirect header when the followed share link stays a share link", 
       headers: { location: "/r/videos/comments/1r46b4r/title/" },
     });
 
-  expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
+  expect(await resolveShareUrl(shareUrl)).toBe(postUrl);
 });
 
 it("closes the pages of a share link, also when a close hangs or fails", async () => {
@@ -341,18 +344,18 @@ it("closes the pages of a share link, also when a close hangs or fails", async (
   responses[`manual ${shareUrl}`] = () =>
     openPage("manual", shareUrl, { location: postUrl });
 
-  expect(await createService().resolveShareUrl(shareUrl)).toBe(postUrl);
+  expect(await resolveShareUrl(shareUrl)).toBe(postUrl);
   expect(closed).toEqual(["follow", "manual"]);
 });
 
 it("reports a share link that does not lead to a post", async () => {
   responses[shareUrl] = () => redirected("https://www.reddit.com/login", 200);
 
-  await expect(createService().resolveShareUrl(shareUrl)).rejects.toThrow(
+  await expect(resolveShareUrl(shareUrl)).rejects.toThrow(
     `Reddit share URL did not resolve to a post URL: ${shareUrl}`,
   );
   responses = {};
-  await expect(createService().resolveShareUrl(shareUrl)).rejects.toThrow(
+  await expect(resolveShareUrl(shareUrl)).rejects.toThrow(
     `Failed to resolve Reddit share URL: refused ${shareUrl}`,
   );
 });
@@ -369,9 +372,7 @@ it("stops a share link that does not answer", async () => {
         ),
       );
     });
-    const expected = expect(
-      createService().resolveShareUrl(shareUrl),
-    ).rejects.toThrow(
+    const expected = expect(resolveShareUrl(shareUrl)).rejects.toThrow(
       "Failed to resolve Reddit share URL: This operation was aborted",
     );
     await vi.advanceTimersByTimeAsync(15_000);
@@ -403,9 +404,7 @@ it("takes the audio with the highest bitrate from the video manifests", async ()
         "https://v.redd.it/three/DASH_720.mp4",
         "https://example.com/one.mp4",
         undefined,
-      ].map((url) =>
-        Effect.runPromise(service.resolveVideoAudioFileUrlEffect(url)),
-      ),
+      ].map((url) => Effect.runPromise(service.resolveVideoAudioFileUrl(url))),
     ),
   ).toEqual([
     "https://v.redd.it/one/CMAF_AUDIO_128.mp4",
@@ -419,7 +418,7 @@ it("takes the audio with the highest bitrate from the video manifests", async ()
 it("takes the type of a remote asset from its bytes", async () => {
   const service = createService();
   const fetchAsset = (sourceUrl: string) =>
-    Effect.runPromise(service.fetchRemoteAssetEffect(sourceUrl));
+    Effect.runPromise(service.fetchRemoteAsset(sourceUrl));
   const url = "https://i.redd.it/file";
   const mp4 = new Uint8Array([0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 1]);
   responses[url] = () => new Response(mp4);

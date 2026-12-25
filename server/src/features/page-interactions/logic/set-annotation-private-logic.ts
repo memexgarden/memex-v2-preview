@@ -23,7 +23,9 @@ export class SetAnnotationPrivateLogic extends Logic<
   execute(params: {
     input: SetAnnotationPrivateInput;
     userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
   }): Effect.Effect<SetAnnotationPrivateOutput, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { input, userId } = params;
@@ -74,9 +76,7 @@ export class SetAnnotationPrivateLogic extends Logic<
           isPrivate: input.isPrivate,
         }),
       );
-      yield* attempt(() =>
-        params.syncSearchContentUserIds(resolvedAnnotationId),
-      );
+      yield* params.syncSearchContentUserIds(resolvedAnnotationId);
 
       return { success: true };
     });

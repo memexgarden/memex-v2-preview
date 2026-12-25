@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, onTestFinished } from "vitest";
-import {
-  STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
-  steveJobsDConferenceLocalhostAssistantContent,
-  steveJobsDConferenceLocalhostYoutubeEntity,
-} from "./test-fixtures/steve-jobs-d-conference-localhost-copy";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
+import { AIChatComposerLogic } from "./ai-chat-composer-logic";
+import { steveJobsDConferenceLocalhostAssistantContent } from "./test-fixtures/steve-jobs-d-conference-localhost-copy";
 import {
   CAPTURED_EXECUTION_IDS,
   CAPTURED_MESSAGE_ID_A,
@@ -13,7 +11,6 @@ import {
   STEVE_JOBS_PARTIAL_BULLET,
   STEVE_JOBS_SECOND_BULLET,
   buildExecution,
-  createRecordingThreadPersistence,
   makeExecutionEvent,
 } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import { setupChatStreamLifecycleTest } from "./test-fixtures/ai-chat-stream-lifecycle-harness";
@@ -57,6 +54,21 @@ const pushCompleted = (
       text,
     }),
   );
+
+/** The Stop button of the composer that the chat shows during a reply. */
+function openStopButton(
+  logic: Awaited<ReturnType<typeof setupChatTest>>["logic"],
+): AIChatComposerLogic {
+  const composer = new AIChatComposerLogic({
+    initialInputs: {
+      composer: {
+        onStop: () => logic.stopStream({ preservePartialResponse: true }),
+      },
+    },
+  } as unknown as ConstructorParameters<typeof AIChatComposerLogic>[0]);
+  onTestFinished(() => composer.cleanup());
+  return composer;
+}
 
 describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
   it.each<{ label: string; streamShape: StreamResponseShape }>([
@@ -139,29 +151,33 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     const pendingStart = await ctx.pendingStarts.next();
 
     expect(pendingStart.argCount).toBe(1);
-    expect(pendingStart.rpcOptions?.signal).toBeUndefined();
     expect(pendingStart.actualExecutionId).not.toBe(
       pendingStart.request.executionId,
     );
 
-    if (mode === "explicit-stop") {
-      await ctx.logic.stopStream({ preservePartialResponse: true });
-      await ctx.logic.stopStream({ preservePartialResponse: true });
-    } else {
-      await ctx.logic.cleanup();
-    }
+    const stops =
+      mode === "explicit-stop"
+        ? [
+            ctx.logic.stopStream({ preservePartialResponse: true }),
+            ctx.logic.stopStream({ preservePartialResponse: true }),
+          ]
+        : [ctx.logic.cleanup()];
     expect(ctx.cancelledExecutionIds).toEqual([]);
+    // The server can still start the reply, so nothing says that it stopped.
+    expect(ctx.logic.state.messages.some((m) => m.error)).toBe(false);
 
     pendingStart.resolve(
       buildExecution(pendingStart.request, pendingStart.actualExecutionId),
     );
+    await Promise.all(stops);
     await expect(sendPromise).resolves.toBeUndefined();
 
-    expect(ctx.streams.items).toHaveLength(0);
     expect(ctx.cancelledExecutionIds).toEqual(
       mode === "explicit-stop" ? [pendingStart.actualExecutionId] : [],
     );
-    if (mode === "explicit-stop") {
+    if (mode === "view-cleanup") {
+      expect(ctx.streams.items).toHaveLength(0);
+    } else {
       expect(ctx.logic.state.isStreaming).toBe(false);
       expect(
         ctx.logic.state.messages.some((m) => m.error === "Response stopped"),
@@ -325,102 +341,116 @@ describe("AIChatLogic stream lifecycle (stop vs view cleanup)", () => {
     ]);
   });
 
-  it("captures cancelExecution and stream shutdown errors on explicit stopStream without unhandled rejections", async () => {
+  it("keeps the reply and its Stop button when the server refuses the stop", async () => {
     const cancelError = new Error("Provider cancel endpoint returned 503");
-    const shutdownError = new Error("Stream iterator shutdown failed");
+    let isServerDown = true;
     const ctx = await setupChatTest({
-      cancelExecutionError: cancelError,
-      streamReturnError: shutdownError,
+      cancelExecution: async () => {
+        if (isServerDown) throw cancelError;
+      },
     });
+    const shown = await openErrorBox(ctx.globalLogic.events);
+    const composer = openStopButton(ctx.logic);
 
     const sendPromise = ctx.sendSteveJobsPrompt(1);
-    const start = await ctx.pendingStarts.next();
     const stream = await ctx.streams.next();
     pushDelta(stream, 1, STEVE_JOBS_PARTIAL_BULLET);
     await ctx.waitForPartialMarkdown();
 
-    await expect(
-      ctx.logic.stopStream({ preservePartialResponse: true }),
-    ).resolves.toBeUndefined();
-    await expect(sendPromise).resolves.toBeUndefined();
-    await ctx.waitForCapturedErrors(2);
+    const stopping = composer.stop();
+    expect(composer.state.stopState).toBe("running");
+    await stopping;
+    expect(composer.state.stopState).toBe("success");
 
-    expect(ctx.cancelledExecutionIds).toEqual([start.actualExecutionId]);
-    expect(ctx.capturedErrors).toHaveLength(2);
-    expect(ctx.capturedErrors).toEqual(
-      expect.arrayContaining([
-        {
-          type: "captureError",
-          error: shutdownError,
-          options: {
-            context: "AI chat stream shutdown failed",
-            errorClass: "yellow",
-          },
+    // The chat shows it above the composer. The error box would cover Stop.
+    expect(ctx.logic.state.hasStopFailed).toBe(true);
+    expect(shown()).toEqual([]);
+    expect(ctx.capturedErrors).toEqual([
+      {
+        type: "captureError",
+        error: cancelError,
+        options: {
+          context: "AI chat execution cancellation failed",
+          errorClass: "red",
         },
-        {
-          type: "captureError",
-          error: cancelError,
-          options: {
-            context: "AI chat execution cancellation failed",
-            errorClass: "red",
-          },
-        },
-      ]),
+      },
+    ]);
+    // The reply still comes in, and nothing says that it stopped.
+    pushDelta(stream, 2, STEVE_JOBS_SECOND_BULLET);
+    await vi.waitFor(() =>
+      expect(ctx.logic.state.streamingMarkdown).toContain(
+        STEVE_JOBS_SECOND_BULLET,
+      ),
     );
-    expect(ctx.uiErrors).toContain(
-      "Failed to stop AI chat response: Provider cancel endpoint returned 503",
-    );
+    expect(ctx.logic.state.isStreaming).toBe(true);
+    expect(ctx.logic.state.messages.some((m) => m.error)).toBe(false);
+
+    isServerDown = false;
+    await composer.stop();
+    await sendPromise;
+    expect(ctx.cancelledExecutionIds).toEqual([
+      stream.executionId,
+      stream.executionId,
+    ]);
+    expect(ctx.logic.state.isStreaming).toBe(false);
+    expect(
+      ctx.logic.state.messages.some((m) => m.error === "Response stopped"),
+    ).toBe(true);
+    expect(ctx.logic.state.hasStopFailed).toBe(false);
   });
 
-  it("never attaches the view signal to durable reference preparation and keeps saveThread durable across view cleanup", async () => {
-    const ctx = await setupChatTest({ deferPrepareReferences: true });
+  it("shows a stopped reply when the server ends it before it answers the stop", async () => {
+    const answer = Promise.withResolvers<void>();
+    const ctx = await setupChatTest({ cancelExecution: () => answer.promise });
     const sendPromise = ctx.sendSteveJobsPrompt(1);
-    const pendingPreparation = await ctx.pendingPreparations.next();
-    expect(pendingPreparation.rpcOptions?.signal).toBeUndefined();
+    const stream = await ctx.streams.next();
+    pushDelta(stream, 1, STEVE_JOBS_PARTIAL_BULLET);
+    await ctx.waitForPartialMarkdown();
 
-    const persistence = createRecordingThreadPersistence();
-    const savePromise = persistence.plugin.saveThread(
-      persistence.threadToSave,
-      false,
+    const stopping = ctx.logic.stopStream({ preservePartialResponse: true });
+    stream.push(
+      makeExecutionEvent(stream.executionId, 2, {
+        type: "error",
+        error: {
+          code: "cancelled",
+          message: "Execution cancelled",
+          retryable: false,
+        },
+      }),
     );
-    await persistence.persistStateEntered.promise;
+    await sendPromise;
+    expect(ctx.logic.state.isStreaming).toBe(false);
+    expect(
+      ctx.logic.state.messages.flatMap((m) => (m.error ? [m.error] : [])),
+    ).toEqual(["Response stopped"]);
 
-    await ctx.logic.cleanup();
-    expect(pendingPreparation.rpcContextSignal?.aborted).toBe(false);
+    // The reply is gone, so a late refusal is not for the user.
+    answer.reject(new Error("Provider cancel endpoint returned 409"));
+    await stopping;
+    expect(ctx.uiErrors).toEqual([]);
+  });
 
-    pendingPreparation.resolve(ctx.defaultPreparationOutput);
-    await expect(sendPromise).resolves.toBeUndefined();
-    expect(ctx.startRequests).toHaveLength(0);
-    expect(ctx.cancelledExecutionIds).toEqual([]);
+  it("reports a failed shutdown of a stopped reply", async () => {
+    const shutdownError = new Error("Stream iterator shutdown failed");
+    const ctx = await setupChatTest({ streamReturnError: shutdownError });
+    const sendPromise = ctx.sendSteveJobsPrompt(1);
+    const stream = await ctx.streams.next();
+    pushDelta(stream, 1, STEVE_JOBS_PARTIAL_BULLET);
+    await ctx.waitForPartialMarkdown();
 
-    persistence.persistStateGate.resolve();
-    const saved = await savePromise;
-    expect(saved).toEqual({
-      id: STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
-    });
-    expect(saved.selectorContentId).toBeUndefined();
-    expect(persistence.operations).toEqual([
-      "save-chat-thread",
-      "clearThreadRelationships",
-      "upsertRelationships",
+    await ctx.logic.stopStream({ preservePartialResponse: true });
+    await sendPromise;
+    await ctx.waitForCapturedErrors(1);
+
+    expect(ctx.capturedErrors).toEqual([
+      {
+        type: "captureError",
+        error: shutdownError,
+        options: {
+          context: "AI chat stream shutdown failed",
+          errorClass: "yellow",
+        },
+      },
     ]);
-    expect(persistence.relationships).toEqual(
-      [
-        steveJobsDConferenceLocalhostYoutubeEntity.id,
-        "c800081d-1aad-5503-aad2-4b5f82bcd7a9",
-        "8aef5012-ce21-5ce7-855b-d361345b5657",
-        "40b0655a-e112-57fd-9b13-cbd4b7032cdd",
-        "f9b12e4c-298f-5fb6-983f-a97a8a6807ed",
-        "eaae1137-c2a7-53c4-af41-b412772c7a92",
-        "8df6def7-cce4-5de6-8401-9b1554a66b7a",
-        "461d95aa-8ac0-52a6-8cd3-e30fa3ac1d42",
-        "58c755e9-3910-5676-97e2-95c31be1ecbc",
-      ].map((targetId) => ({
-        source_id: STEVE_JOBS_D_CONFERENCE_LOCALHOST_THREAD_ID,
-        target_id: targetId,
-        relationship_type: "reference",
-      })),
-    );
-    expect(ctx.capturedErrors).toEqual([]);
   });
 });

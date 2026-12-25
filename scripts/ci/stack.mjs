@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { unansweredRequests } from "../../testing/e2e/scripts/unanswered-requests.mjs";
 
 export const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -78,6 +79,15 @@ function printLogs() {
   }
 }
 
+/** A test that needs an answer which the fake OpenRouter lacks must fail. */
+function checkAnswers(logsDir) {
+  const requests = unansweredRequests(logsDir);
+  if (requests.length === 0) return;
+  throw new Error(
+    `The fake OpenRouter had no answer for ${requests.length} request(s):\n${[...new Set(requests)].join("\n")}`,
+  );
+}
+
 /**
  * Builds what changed, starts the backend, runs `use`, and deletes it. With
  * `providerKeys`, the lines of its provider-keys.env, it also gets the seeded
@@ -110,10 +120,11 @@ export async function withStack(use, { providerKeys } = {}) {
       portOffset,
       ...(providerKeys === undefined ? ["--no-seed", "--no-optional"] : []),
     );
-    const { baseUrl } = JSON.parse(
+    const { baseUrl, logsDir } = JSON.parse(
       readFileSync(path.join(home, "namespace.json"), "utf8"),
     );
     await use({ namespace, home, baseUrl, portOffset });
+    checkAnswers(logsDir);
   } catch (error) {
     // The cleanup deletes the logs, and nobody can look at a CI runner.
     if (process.env.CI) printLogs();

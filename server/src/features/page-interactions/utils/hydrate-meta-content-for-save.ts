@@ -43,14 +43,11 @@ export function hydrateFacebookPostForSave(
         url?: string;
       },
     );
-    const facebookData = yield* attempt(() =>
-      deps.socialSaveWorkflow.getFacebookPostData({
-        deps,
-        sourceUrl,
-        sourceExternalId:
-          typeof externalId === "string" ? externalId : undefined,
-      }),
-    );
+    const facebookData = yield* deps.socialSaveWorkflow.getFacebookPostData({
+      deps,
+      sourceUrl,
+      sourceExternalId: typeof externalId === "string" ? externalId : undefined,
+    });
     const storedEntity = yield* attempt(() =>
       deps.storage.pageInteractions.getContentEntityByExternalId(
         facebookData.external_id as string,
@@ -79,14 +76,12 @@ export function hydrateInstagramPostForSave(
 
     const incomingInstagramEntity =
       payload.data as Partial<InstagramContentEntity>;
-    const instagramData = yield* attempt(() =>
-      deps.socialSaveWorkflow.getInstagramPostData({
-        sourceUrl: incomingInstagramEntity.url,
-        shortcode: typeof externalId === "string" ? externalId : undefined,
-        kind: incomingInstagramEntity.instagram_kind,
-        existingEntity: incomingInstagramEntity,
-      }),
-    );
+    const instagramData = yield* deps.socialSaveWorkflow.getInstagramPostData({
+      sourceUrl: incomingInstagramEntity.url,
+      shortcode: typeof externalId === "string" ? externalId : undefined,
+      kind: incomingInstagramEntity.instagram_kind,
+      existingEntity: incomingInstagramEntity,
+    });
     const storedEntity = yield* attempt(() =>
       deps.storage.pageInteractions.getContentEntityByExternalId(
         instagramData.external_id as string,
@@ -122,8 +117,8 @@ export function hydrateInstagramProfileForSave(
       return { entityData: existingInstagramProfileEntity };
     }
 
-    const instagramProfileData = yield* attempt(() =>
-      deps.socialSaveWorkflow.getInstagramProfileData({
+    const instagramProfileData =
+      yield* deps.socialSaveWorkflow.getInstagramProfileData({
         sourceUrl:
           typeof incomingInstagramProfileEntity.url === "string"
             ? incomingInstagramProfileEntity.url
@@ -131,8 +126,7 @@ export function hydrateInstagramProfileForSave(
         handle: externalId,
         existingEntity:
           existingInstagramProfileEntity ?? incomingInstagramProfileEntity,
-      }),
-    );
+      });
     if (!existingInstagramProfileEntity) {
       return { entityData: instagramProfileData };
     }

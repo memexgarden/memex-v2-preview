@@ -6,19 +6,29 @@ import {
 
 type App = Awaited<ReturnType<typeof setupSharedReadApp>>;
 type Module = App["modules"]["userProfile"];
+type Change = (module: Module, expectedUserId: string) => Promise<unknown>;
 
 const image = { bytesBase64: "aW1hZ2U=", mimeType: "image/webp" };
+
+const xChanges = [
+  [
+    "sync-x-profile",
+    (module: Module, expectedUserId: string) =>
+      module.syncXProfile({ providerToken: "x-token", expectedUserId }),
+  ],
+  [
+    "unlink-x-profile",
+    (module: Module, expectedUserId: string) =>
+      module.unlinkXProfile({ expectedUserId }),
+  ],
+] as const satisfies (readonly [string, Change])[];
 
 const profileChanges = [
   [
     "update-user-profile",
     (module: Module) => module.updateUserProfile({ displayName: "Ada" }),
   ],
-  [
-    "sync-x-profile",
-    (module: Module) => module.syncXProfile({ providerToken: "x-token" }),
-  ],
-  ["unlink-x-profile", (module: Module) => module.unlinkXProfile()],
+  ...xChanges,
 ] as const;
 
 const uploads = [
@@ -46,7 +56,7 @@ it.each(profileChanges)(
   async (name, change) => {
     const app = await openApp();
     const requests = holdCloudCalls(app.cloud, name);
-    const changed = change(app.module);
+    const changed = change(app.module, app.firstUser.id);
     const { reply } = await requests.next();
     await app.sql.query(
       "update public.user_public_profiles set display_name = 'Ada' where user_id = $1",
@@ -68,7 +78,7 @@ it.each(profileChanges)(
   async (name, change) => {
     const app = await openApp();
     const requests = holdCloudCalls(app.cloud, name);
-    const changed = change(app.module);
+    const changed = change(app.module, app.firstUser.id);
     const { reply } = await requests.next();
 
     await app.switchTo(app.second);
@@ -85,7 +95,7 @@ it.each(profileChanges)(
   async (name, change) => {
     const app = await openApp();
     const requests = holdCloudCalls(app.cloud, name);
-    const changed = change(app.module);
+    const changed = change(app.module, app.firstUser.id);
     const { reply } = await requests.next();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const read = app.holdNext("user_profiles");
@@ -104,6 +114,21 @@ it.each(profileChanges)(
   30000,
 );
 
+it.each(xChanges)(
+  "sends no change of an earlier account for the account now signed in (%s)",
+  async (name, change) => {
+    const app = await openApp();
+    const requests = holdCloudCalls(app.cloud, name);
+    await app.switchTo(app.second);
+
+    await expect(change(app.module, app.firstUser.id)).rejects.toThrow(
+      "Your account changed.",
+    );
+    expect(requests.calls).toEqual([]);
+  },
+  30000,
+);
+
 it.each([...profileChanges, ...uploads])(
   "reports a refused change to the caller (%s)",
   async (name, change) => {
@@ -113,7 +138,7 @@ it.each([...profileChanges, ...uploads])(
       throw refused;
     });
 
-    await expect(change(app.module)).rejects.toBe(refused);
+    await expect(change(app.module, app.firstUser.id)).rejects.toBe(refused);
     expect(app.report).not.toHaveBeenCalled();
   },
   30000,

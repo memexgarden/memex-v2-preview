@@ -93,7 +93,7 @@ async function saveProfile() {
       backend.db.query("delete from public.content_entities where id = $1", [
         id,
       ]),
-    enrich: (waitForEnrichment = false) =>
+    enrich: (waitForEnrichment = false, signal?: AbortSignal) =>
       runEnrichment(
         createTwitterProfileEnrichmentLogic({
           storage,
@@ -104,7 +104,7 @@ async function saveProfile() {
           }),
           twitter: createTwitterLogic({ storage, services }),
         }).enrich({ entity_id: id, waitForEnrichment }, null),
-        { waitForEnrichment },
+        { waitForEnrichment, signal },
       ),
     readMedia: async () => {
       const { rows } = await backend.db.query(
@@ -144,9 +144,8 @@ it("reports a profile image that cannot be stored and keeps the rest", async () 
   profile.services.openRouter!.chat = async () => ({
     content: "a person in a suit",
   });
-  profile.services.twitter.fetchRemoteImageAsset = async () => {
-    throw new Error("The image server refused the banner");
-  };
+  profile.services.twitter.fetchRemoteImageAsset = () =>
+    Effect.fail(new Error("The image server refused the banner"));
 
   const result = await withExpectedConsoleCalls({
     expectations: [
@@ -178,6 +177,28 @@ it("reports a profile image that cannot be stored and keeps the rest", async () 
       context: "async-enrichment:twitterProfile:upload-image",
     },
   ]);
+});
+
+it("stops the request of an image with the enrichment", async () => {
+  const profile = await saveProfile();
+  profile.services.openRouter!.chat = async () => ({
+    content: "a person in a suit",
+  });
+  const requested = Promise.withResolvers<void>();
+  const closed = Promise.withResolvers<void>();
+  profile.services.twitter.fetchRemoteImageAsset = () =>
+    Effect.callback(() => {
+      requested.resolve();
+      return Effect.sync(() => closed.resolve());
+    });
+  const caller = new AbortController();
+  const enrichment = profile.enrich(false, caller.signal);
+  await Promise.race([requested.promise, enrichment]);
+  caller.abort();
+
+  await expect(enrichment).rejects.toThrow("Request cancelled");
+  await closed.promise;
+  expect((await profile.storedImages())[1]).toBe(false);
 });
 
 it("gives a waiting caller the described profile and stores its images after that", async () => {

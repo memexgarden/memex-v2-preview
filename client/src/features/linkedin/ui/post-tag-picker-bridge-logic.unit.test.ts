@@ -1,16 +1,29 @@
+import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  setupSharedReadApp,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { PostTagPickerBridgeLogic } from "./post-tag-picker-bridge-logic";
 
-const POST_URL = "https://www.linkedin.com/feed/update/urn:li:activity:1";
+runOnTestServer();
 
-/** The picker with the real background and database. Only the server function is a double. */
+const POST_URL =
+  "https://www.linkedin.com/feed/update/urn:li:share:7475148172114284544/";
+const POST_PAGE = readFileSync(
+  "../server/src/features/linkedIn/testing/linkedin-7475148172114284544-no-quote.html",
+  "utf8",
+);
+
+/** The picker with the real background and database. Only LinkedIn is a double. */
 async function setup() {
   const app = await setupSharedReadApp();
+  await answerOutside({ address: POST_URL, body: POST_PAGE });
   const { sql, bgModules } = app;
   const userId = app.first.user.id;
   const { rows: tags } = await sql.query<{ id: string }>(
@@ -19,7 +32,7 @@ async function setup() {
   );
   const tag = { id: tags[0].id } as TagEntity;
 
-  const server = serveContentSaves(app);
+  const server = watchCloudCalls(app);
   const request = server.holdRequest("save-content-entity");
 
   const logError = vi.fn();
@@ -77,7 +90,8 @@ it("stores the post with the tag one time and closes the picker", async () => {
   await request.reached;
   request.release();
   await save;
-  expect(await taggedPosts()).toEqual([POST_URL]);
+  // The server answers first, and then stores the post.
+  await expect.poll(taggedPosts).toEqual([POST_URL]);
   expect(pill.textContent).toBe("Tagged");
   expect(logic.state.request).toBeNull();
   expect(errors).toEqual([]);
@@ -104,7 +118,8 @@ it("stores the post after the picker leaves the page", async () => {
   await logic.cleanup();
   request.release();
   await save;
-  expect(await taggedPosts()).toEqual([POST_URL]);
+  // The server answers first, and then stores the post.
+  await expect.poll(taggedPosts).toEqual([POST_URL]);
   expect(errors).toEqual([]);
 }, 30000);
 

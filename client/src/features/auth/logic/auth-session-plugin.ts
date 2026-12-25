@@ -13,6 +13,7 @@ export class AuthSessionPlugin extends LogicPlugin<
   private signOut = new AbortController();
   private currentAuthUser: AuthUser | null | undefined = undefined;
   private isInitialReadCompleted = false;
+  private isInitialReadFailed = false;
   private linkRun: Promise<void> | null = null;
 
   constructor() {
@@ -75,18 +76,24 @@ export class AuthSessionPlugin extends LogicPlugin<
   }
 
   setAuthUser(authUser: AuthUser | null): void {
-    if (
-      this.currentAuthUser === undefined ||
-      this.currentAuthUser?.uid !== authUser?.uid
-    ) {
+    const previous = this.currentAuthUser;
+    // First, because an aborted read continues at once and reads the user.
+    this.currentAuthUser = authUser;
+    this.isInitialReadFailed = false;
+    if (previous === undefined || previous?.uid !== authUser?.uid) {
       this.invalidateReads(authUser?.uid ?? null);
     }
-    this.currentAuthUser = authUser;
+  }
+
+  /** Whether the session told that nobody is signed in; a failed read does not. */
+  get isSignedOut(): boolean {
+    return this.currentAuthUser === null && !this.isInitialReadFailed;
   }
 
   /** A failed read is no account change, so profile reads continue. */
   failInitialRead(): void {
     this.currentAuthUser = null;
+    this.isInitialReadFailed = true;
   }
 
   get hasCompletedInitialRead(): boolean {
@@ -110,6 +117,7 @@ export class AuthSessionPlugin extends LogicPlugin<
     this.invalidateReads();
     this.currentAuthUser = undefined;
     this.isInitialReadCompleted = false;
+    this.isInitialReadFailed = false;
     this.linkRun = null;
   }
 }

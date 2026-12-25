@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { attempt } from "../utils/attempt";
+import { attempt, attemptSync } from "../utils/attempt";
 import type { BackendServicesModules } from "../types";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
@@ -24,7 +24,6 @@ import type {
   RevenueCatCustomerState,
   RevenueCatServiceInterface,
 } from "../../entitlements/services/types";
-import type { ScraperServiceInterface } from "../../scrapers/types";
 import type {
   BookMetadataPatch,
   BooksServiceInterface,
@@ -101,7 +100,6 @@ export type TestBackendServiceOverrides = {
   instagram?: TestInstagramServiceOptions;
   tiktok?: TestTiktokServiceOptions;
   reddit?: TestRedditServiceOptions;
-  scrapers?: TestScraperServiceOptions;
   airtable?: TestAirtableServiceOptions;
   featurebase?: TestFeaturebaseServiceOptions;
   assemblyAI?: TestAssemblyAIServiceOptions;
@@ -149,11 +147,6 @@ export type TestRevenueCatServiceOptions = {
   getCustomerState?: (appUserId: string) => Promise<RevenueCatCustomerState>;
 };
 
-export type TestScraperServiceOptions = {
-  jsonByUrl?: Record<string, unknown>;
-  fetchJSON?: <T>(urlToScrape: string) => Promise<T>;
-};
-
 export type TestAirtableServiceOptions = {
   usersByEmail?: Record<string, AirtableUser>;
   createOrUpdateUser?: (user: AirtableUser) => Promise<void>;
@@ -182,15 +175,18 @@ export class TestLinkedInService
   extends LinkedInService
   implements LinkedInServiceInterface
 {
-  async fetchPublicCompany(): Promise<never> {
-    throw new Error("LinkedIn companies require the Memex Social API");
+  fetchPublicCompany() {
+    return Effect.fail(
+      new Error("LinkedIn companies require the Memex Social API"),
+    );
   }
 
-  async fetchPublicPost(url: string) {
-    return extractLinkedInPostSaveDataFromHtml({
-      url,
-      html: await runBoundaryEffect(this.fetchPublicPostHtmlEffect(url)),
-    });
+  fetchPublicPost(url: string) {
+    return this.fetchPublicPostHtmlEffect(url).pipe(
+      Effect.flatMap((html) =>
+        attemptSync(() => extractLinkedInPostSaveDataFromHtml({ url, html })),
+      ),
+    );
   }
 }
 
@@ -203,32 +199,6 @@ function buildDefaultRevenueCatCustomerState(
     hasActiveMobileEntitlement: false,
     activeMobileProductIds: [],
   };
-}
-
-export class TestScraperService implements ScraperServiceInterface {
-  private jsonByUrl = new Map<string, unknown>();
-
-  constructor(private options: TestScraperServiceOptions = {}) {
-    for (const [url, value] of Object.entries(options.jsonByUrl ?? {})) {
-      this.jsonByUrl.set(url, value);
-    }
-  }
-
-  setJSON(params: { url: string; payload: unknown }) {
-    this.jsonByUrl.set(params.url, params.payload);
-  }
-
-  async fetchJSON<T>(urlToScrape: string): Promise<T> {
-    if (this.options.fetchJSON) {
-      return this.options.fetchJSON<T>(urlToScrape);
-    }
-
-    if (!this.jsonByUrl.has(urlToScrape)) {
-      throw new Error(`No test scraper payload configured for ${urlToScrape}`);
-    }
-
-    return this.jsonByUrl.get(urlToScrape) as T;
-  }
 }
 
 export class TestAirtableService implements AirtableServiceInterface {
@@ -335,7 +305,6 @@ export function createRemainingTestServices(
   overrides: TestBackendServiceOverrides = {},
 ) {
   return {
-    scrapers: new TestScraperService(overrides.scrapers),
     airtable: new TestAirtableService(overrides.airtable),
     featurebase: new TestFeaturebaseService(overrides.featurebase),
     assemblyAI: new TestAssemblyAIService(overrides.assemblyAI),
@@ -414,7 +383,6 @@ export function createTestBackendServices(options?: {
     reddit: highPriorityServices.reddit,
     stripe: highPriorityServices.stripe,
     revenueCat: highPriorityServices.revenueCat,
-    scrapers: remainingServices.scrapers,
     airtable: remainingServices.airtable,
     featurebase: remainingServices.featurebase,
     assemblyAI: remainingServices.assemblyAI,

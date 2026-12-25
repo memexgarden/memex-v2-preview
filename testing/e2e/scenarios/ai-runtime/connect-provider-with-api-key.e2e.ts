@@ -1,19 +1,14 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import {
-  providerApiKey,
-  serviceRows,
-  signIn,
-  test,
-  type TestAccount,
-} from "../../fixtures.ts";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
+import { serviceRows, signIn, test, type TestAccount } from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 
-// Live provider: the key is a real OpenRouter key (see providerApiKey), and
-// the wrong key is refused by OpenRouter itself, not by Memex.
+// The fake OpenRouter of the test backend accepts one key. It refuses any
+// other key with the recorded answer of OpenRouter.
 const PROVIDER = "OpenRouter";
-// OpenRouter's key endpoint refuses this well-formed key that nobody owns.
+// A well-formed key that nobody owns.
 const UNKNOWN_KEY = `sk-or-v1-${"0".repeat(64)}`;
 // The user-facing message when OpenRouter refuses a key.
 const REFUSED_KEY =
@@ -38,7 +33,7 @@ function connections(account: TestAccount): Promise<ConnectionRow[]> {
 }
 
 describe("connect an AI provider with an API key", () => {
-  test("connects a real OpenRouter key from Settings, and Ask can use it", async ({
+  test("connects an OpenRouter key from Settings, and Ask can use it", async ({
     app,
     browser,
     screen,
@@ -48,7 +43,7 @@ describe("connect an AI provider with an API key", () => {
     await signIn(app, browser, account);
     const settings = new SettingsAiPageObject(app, screen);
     const ask = new AskChatPageObject(app, screen, browser);
-    const apiKey = providerApiKey("openrouter");
+    const apiKey = FAKE_OPENROUTER_KEY;
     await settings.goto();
     await expect(settings.noLinkedAccountsMessage).toBeVisible();
     expect(await connections(account)).toEqual([]);
@@ -90,7 +85,7 @@ describe("connect an AI provider with an API key", () => {
     await settings.goto();
     await expect(settings.noLinkedAccountsMessage).toBeVisible();
 
-    await settings.connectApiKey(PROVIDER, providerApiKey("openrouter"));
+    await settings.connectApiKey(PROVIDER, FAKE_OPENROUTER_KEY);
 
     await expect(settings.addProviderDialog).toBeHidden();
     expect(await connections(account)).toHaveLength(1);
