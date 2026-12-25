@@ -5,6 +5,7 @@ import type {
   Database,
 } from "@app/common/features/core/database/database.types";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import type { McpActiveClient, McpActiveClientStorage } from "../types";
 import type {
   OAuthClientRow,
@@ -313,19 +314,15 @@ export class McpServerStorage
           .gte("expires_at", new Date().toISOString())
           .abortSignal(signal),
       );
-      const clientIds = [...new Set((tokens ?? []).map((t) => t.client_id))];
-      if (clientIds.length === 0) {
-        return [];
-      }
-
-      const clients = yield* readPostgrestEffect((signal) =>
-        this.deps.db
-          .from("mcp_oauth_clients")
-          .select("client_name, redirect_uris, metadata")
-          .in("client_id", clientIds)
-          .abortSignal(signal),
+      return yield* readByIdsEffect(
+        tokens.map((token) => token.client_id),
+        (batch, signal) =>
+          this.deps.db
+            .from("mcp_oauth_clients")
+            .select("client_name, redirect_uris, metadata")
+            .in("client_id", batch)
+            .abortSignal(signal),
       );
-      return clients ?? [];
     });
   }
 
