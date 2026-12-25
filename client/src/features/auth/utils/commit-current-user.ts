@@ -23,7 +23,8 @@ export function commitCurrentUserEffect(
   return Effect.gen(function* () {
     if (signal.aborted) return;
     currentUser.setUser(user);
-    currentUser.setHydratedAuthUserId(authUserId);
+    // Without a profile, the next read must ask the server again.
+    currentUser.setHydratedAuthUserId(user ? authUserId : undefined);
     yield* Effect.tryPromise({
       try: () => currentUser.persist(),
       catch: (error) => error,
