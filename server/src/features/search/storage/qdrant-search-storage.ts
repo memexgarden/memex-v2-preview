@@ -15,7 +15,7 @@ import {
   QDRANT_DENSE_VECTOR,
   QDRANT_LEXICAL_VECTOR,
 } from "../utils/qdrant-search-types";
-import { attempt, attemptSync } from "../../core/utils/attempt";
+import { attemptSync } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import * as collections from "./qdrant-collection-storage";
@@ -264,23 +264,27 @@ export class QdrantSearchStorage {
   private readExistingPointIds(
     ids: string[],
   ): Effect.Effect<Set<string>, unknown> {
-    return attempt(async () => {
-      const result = await this.request(
-        "POST",
-        `${this.collectionPath}/points`,
-        { ids, with_payload: false, with_vector: false },
-      );
-      if (!Array.isArray(result))
-        throw new Error("Invalid Qdrant point retrieval response");
-      return new Set(
-        result.map((value) => {
-          const { id } = record(value, "retrieved point");
-          if (typeof id !== "string")
-            throw new Error("Invalid Qdrant retrieved point ID");
-          return id;
+    return requestQdrantEffect(
+      this.connection,
+      "POST",
+      `${this.collectionPath}/points`,
+      { ids, with_payload: false, with_vector: false },
+    ).pipe(
+      Effect.flatMap((result) =>
+        attemptSync(() => {
+          if (!Array.isArray(result))
+            throw new Error("Invalid Qdrant point retrieval response");
+          return new Set(
+            result.map((value) => {
+              const { id } = record(value, "retrieved point");
+              if (typeof id !== "string")
+                throw new Error("Invalid Qdrant retrieved point ID");
+              return id;
+            }),
+          );
         }),
-      );
-    });
+      ),
+    );
   }
 
   /** Keeps the point, so the search still finds it by its words. */

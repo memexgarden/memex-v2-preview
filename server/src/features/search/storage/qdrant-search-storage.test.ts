@@ -229,6 +229,24 @@ describe("Qdrant points", () => {
     ]);
   });
 
+  test("a stop ends the read of the points after a refused vector update", async () => {
+    const { storage, requests, signals } = createTestQdrantHttp(({ method }) =>
+      method === "PUT"
+        ? new Response(null, { status: 404 })
+        : new Promise<never>(() => undefined),
+    );
+    const controller = new AbortController();
+    const update = runBoundaryEffect(
+      storage.updateDenseVectors([{ id: uuid(1), dense: vector() }]),
+      { signal: controller.signal },
+    );
+    const ended = expect(update).rejects.toThrow("Request cancelled");
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    controller.abort();
+    await ended;
+    expect(signals[1].aborted).toBe(true);
+  });
+
   test("sends no request for empty input", async () => {
     const { storage, requests } = createTestQdrantHttp();
     await storage.upsertPoints([]);
