@@ -31,7 +31,7 @@ export class MobileWebViewsPageObject extends ViewerPageObject {
   }
   get chat() {
     return this.sidebar.getByRole("textbox", { name: "Chat message" }).or(
-      this.sidebar.getByText("Connect your AI to continue", {
+      this.sidebar.getByText("Connect your AI to ask questions", {
         exact: true,
       }),
     );

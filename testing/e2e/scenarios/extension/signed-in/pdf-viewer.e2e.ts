@@ -14,8 +14,12 @@ test("a PDF opened through the extension viewer link shows in the Memex reader",
   await browser.waitForURL(
     new RegExp(`^${extension.namespace.serverOrigin}/read/`),
   );
-  // The paper's own title, from the PDF.
+  // The reader draws the pages as images, so the paper's own title shows only
+  // as the title of the tab.
+  await expect(browser).toHaveTitle("Attention Is All You Need", {
+    timeout: 30_000,
+  });
   await expect(
-    screen.getByText("Attention Is All You Need").first(),
-  ).toBeVisible({ timeout: 30_000 });
+    screen.getByRole("button", { name: "Open PDF zoom controls", exact: true }),
+  ).toBeVisible();
 });
