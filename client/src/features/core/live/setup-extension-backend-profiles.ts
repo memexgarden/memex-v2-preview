@@ -60,6 +60,7 @@ export function setupExtensionBackendProfileBackground({
     extensionUpdate,
     backendProfiles,
     backendProfileHttp: new BackendProfileHttpService(),
+    errorHandling,
   });
   setupExtensionUpdateCoordinator({
     checkCompatibility,

@@ -12,6 +12,7 @@ import {
   type MemexBackendProfileStore,
   type MemexStoredCompatibility,
 } from "../utils/profiles";
+import { SERVER_NOT_IN_LIST } from "../utils/server-error";
 
 type Dependencies = {
   storage: { backendProfiles: BackendProfilesStorage };
@@ -70,11 +71,9 @@ function planRemoval(
   profileId: string,
 ): ServerRemoval {
   const removed = store?.profiles.find(({ id }) => id === profileId);
-  const defaultOrigin =
-    store?.defaultPublicOrigin || HOSTED_MEMEX_PUBLIC_ORIGIN;
+  if (!store || !removed) throw new Error(SERVER_NOT_IN_LIST);
+  const defaultOrigin = store.defaultPublicOrigin || HOSTED_MEMEX_PUBLIC_ORIGIN;
   if (
-    !store ||
-    !removed ||
     removed.kind === "hosted" ||
     removed.discovery.publicOrigin === defaultOrigin
   ) {
@@ -88,7 +87,7 @@ function planRemoval(
         )?.id
       : store.activeProfileId;
   if (!activeProfileId) {
-    throw new Error("No fallback backend profile exists");
+    throw new Error("There is no other Memex server to switch to.");
   }
   return { removed, store: { ...store, profiles, activeProfileId } };
 }

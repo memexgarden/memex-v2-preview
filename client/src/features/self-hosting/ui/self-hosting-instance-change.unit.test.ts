@@ -149,7 +149,7 @@ describe("BackendProfilesPageLogic", () => {
     await logic.cleanup();
   });
 
-  it("reports a removal that fails after the page closes one time", async () => {
+  it("reports a removal that gets no answer after the page closes one time", async () => {
     const { logic, page, captureError } = setup();
     const removal = Promise.withResolvers<unknown>();
     page.changeServers.mockReturnValue(removal.promise);
@@ -160,12 +160,27 @@ describe("BackendProfilesPageLogic", () => {
     });
     await vi.advanceTimersByTimeAsync(0);
     await logic.cleanup();
-    removal.resolve({ ok: false, error: "Removal failed" });
+    removal.reject(new Error("Removal failed"));
     await removing;
 
     expect(captureError).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ error: new Error("Removal failed") }),
     );
+  });
+
+  it("reads the list again when a server is no longer in it", async () => {
+    const { logic, page } = setup();
+    await logic.initialize();
+    await vi.advanceTimersByTimeAsync(0);
+    page.activeProfileId = "p3";
+    page.changeServers.mockResolvedValue({ ok: false, error: "Not in list" });
+    await logic.runCommand("remove:p2", { action: "remove", profileId: "p2" });
+
+    expect(logic.state).toMatchObject({
+      error: "Not in list",
+      store: { activeProfileId: "p3" },
+    });
+    await logic.cleanup();
   });
 
   it("takes back a new access when the server is refused after the page closes", async () => {
@@ -183,9 +198,8 @@ describe("BackendProfilesPageLogic", () => {
     expect(permissions.remove).toHaveBeenCalledExactlyOnceWith({
       origins: [`${ORIGIN_B}/*`],
     });
-    expect(captureError).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ error: new Error("Not a Memex server") }),
-    );
+    // The background reports its own refusal.
+    expect(captureError).not.toHaveBeenCalled();
   });
 
   it("shows why a server was refused when the browser keeps the access", async () => {

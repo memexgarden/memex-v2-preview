@@ -7,6 +7,7 @@ import {
 } from "./profiles";
 import type { BackendProfilesBackgroundLogic } from "../logic/backend-profiles-background-logic";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
+import { SERVER_NOT_IN_LIST } from "./server-error";
 import { loadBackendProfileStore } from "./extension/backend-profile-store";
 
 /** Asks the server of a profile, by default the active one, and keeps its answer. */
@@ -27,7 +28,7 @@ export function checkProfileCompatibility({
     const id = profileId || store.activeProfileId;
     const profile = store.profiles.find((entry) => entry.id === id);
     if (!profile) {
-      return yield* Effect.fail(new Error("Backend profile does not exist"));
+      return yield* Effect.fail(new Error(SERVER_NOT_IN_LIST));
     }
     const extensionVersion = chrome.runtime.getManifest().version;
     if (profile.kind === "hosted") {

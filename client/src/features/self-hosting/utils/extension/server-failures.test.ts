@@ -1,0 +1,118 @@
+/** What the background tells the person, and what it puts in the error report. */
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  LAB_ID,
+  LAB_ORIGIN,
+  TEAM_ID,
+  TEAM_ORIGIN,
+  createBackendProfileRuntime,
+  disposeBackendProfileRuntime,
+  endExtensionLocks,
+} from "./test-backend-profile-runtime";
+import { instanceDiscovery } from "./test-extension-browser";
+
+let runtime: ReturnType<typeof createBackendProfileRuntime>;
+
+beforeEach(() => {
+  runtime = createBackendProfileRuntime();
+  runtime.startBackground();
+  runtime.addServer(TEAM_ORIGIN, TEAM_ID);
+});
+
+afterEach(async () => {
+  await endExtensionLocks();
+  disposeBackendProfileRuntime();
+});
+
+const answer = (body: string | object, status = 200) =>
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(typeof body === "string" ? body : JSON.stringify(body), {
+        status,
+      }),
+  );
+
+const NOT_MEMEX = "team.example is not a Memex server.";
+
+it.each([
+  {
+    site: "a website without the page",
+    body: "Not found",
+    status: 404,
+    error: NOT_MEMEX,
+    report: { code: "DISCOVERY_REFUSED", status: 404 },
+  },
+  {
+    site: "a website that answers every address with a page",
+    body: "<!doctype html><title>Shop</title>",
+    error: NOT_MEMEX,
+    report: {
+      code: "DISCOVERY_NOT_JSON",
+      cause: expect.objectContaining({ name: "SyntaxError" }),
+    },
+  },
+  {
+    site: "a website that answers with other data",
+    body: { name: "Shop" },
+    error: NOT_MEMEX,
+    report: {
+      code: "DISCOVERY_OTHER_JSON",
+      cause: expect.objectContaining({ issues: expect.any(Array) }),
+    },
+  },
+  {
+    site: "a server with a problem",
+    body: "Bad gateway",
+    status: 502,
+    error: "team.example has a problem at the moment. Try again later.",
+    report: { code: "DISCOVERY_SERVER_PROBLEM", status: 502 },
+  },
+  {
+    site: "a server with an unknown format",
+    body: { ...instanceDiscovery(TEAM_ORIGIN, TEAM_ID), schemaVersion: 3 },
+    error:
+      "team.example is a Memex server, but this version of Memex cannot connect to it. Update Memex and the server, then try again.",
+    report: { code: "DISCOVERY_UNKNOWN_FORMAT" },
+  },
+  {
+    site: "a server that uses another address",
+    body: instanceDiscovery(LAB_ORIGIN, LAB_ID),
+    error:
+      "The Memex server at team.example uses another address: https://lab.example. Enter that address.",
+    report: { code: "DISCOVERY_OTHER_ADDRESS" },
+  },
+  {
+    site: "a server with a wrong setup",
+    body: instanceDiscovery(TEAM_ORIGIN, TEAM_ID, {
+      realtimeUrl: "wss://live.example/realtime",
+    }),
+    error:
+      "The Memex server at team.example is not set up correctly. Ask the person who runs it for help.",
+    report: { code: "DISCOVERY_OTHER_ENDPOINTS" },
+  },
+])("explains and reports $site", async ({ body, status, error, report }) => {
+  answer(body, status);
+  expect(await runtime.command({ action: "add", origin: TEAM_ORIGIN })).toEqual(
+    { ok: false, error },
+  );
+  expect(runtime.captureError).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ message: error, ...report }),
+    { context: "self-hosting:change-servers", errorClass: "yellow" },
+  );
+});
+
+it("says that a server is no longer in the list", async () => {
+  for (const action of ["switch", "remove", "begin-pairing"]) {
+    expect(await runtime.command({ action, profileId: LAB_ID })).toEqual({
+      ok: false,
+      error: "This Memex server is no longer in the list.",
+    });
+  }
+  expect(runtime.captureError).toHaveBeenCalledTimes(3);
+});
+
+it("does not report a failed check as a failed change", async () => {
+  await runtime.command({ action: "check-compatibility", profileId: LAB_ID });
+  expect(runtime.captureError).not.toHaveBeenCalled();
+});

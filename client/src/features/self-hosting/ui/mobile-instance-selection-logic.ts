@@ -1,12 +1,10 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
-import {
-  getMemexInstanceDisplayName,
-  normalizeMemexInstanceOriginInput,
-} from "@app/common/features/core/utils/public-endpoints";
+import { getMemexInstanceDisplayName } from "@app/common/features/core/utils/public-endpoints";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { getNativeHostEnvironment } from "@/features/core/utils/host-environment";
 import type { MobileInstanceBridgeServiceInterface } from "../types";
+import { parseServerAddress } from "../utils/server-address";
 import {
   MOBILE_SELECT_INSTANCE_REQUEST_MESSAGE_TYPE,
   MOBILE_SELECT_INSTANCE_RESULT_EVENT_TYPE,
@@ -31,9 +29,6 @@ export interface MobileInstanceSelectionLogicState {
   pendingRequestId: string | null;
   error: string | null;
 }
-
-const INVALID_ORIGIN_INPUT_ERROR =
-  "Enter a valid address, for example memex.example.com.";
 
 const resolveOffer = (): {
   offer: MobileInstanceSelectionOffer | null;
@@ -131,15 +126,10 @@ export class MobileInstanceSelectionLogic extends Logic<
     if (this.state.pendingRequestId) return;
     const origin = this.state.originInput.trim();
     try {
-      normalizeMemexInstanceOriginInput(origin);
+      parseServerAddress(origin);
     } catch (error) {
       this.setState({
-        error:
-          error instanceof TypeError
-            ? INVALID_ORIGIN_INPUT_ERROR
-            : error instanceof Error
-              ? error.message
-              : String(error),
+        error: error instanceof Error ? error.message : String(error),
       });
       return;
     }

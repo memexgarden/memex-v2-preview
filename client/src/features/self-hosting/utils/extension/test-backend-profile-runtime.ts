@@ -98,6 +98,7 @@ export function createBackendProfileRuntime() {
     status: vi.fn<Runtime["adminUpdate"]["status"]>(async () => ({})),
     requestUpdate: vi.fn<Runtime["adminUpdate"]["requestUpdate"]>(),
   };
+  const captureError = vi.fn<Runtime["errorHandling"]["captureError"]>();
   const logError = vi.fn<Runtime["logger"]["error"]>();
   const command = (
     fields: Record<string, unknown>,
@@ -134,6 +135,7 @@ export function createBackendProfileRuntime() {
     http,
     adminUpdate,
     logError,
+    captureError,
     command,
     pair,
     beginPairing,
@@ -184,6 +186,7 @@ export function createBackendProfileRuntime() {
         backendProfiles,
         backendProfileHttp: http,
         extensionUpdate: browser.extensionUpdate,
+        errorHandling: { captureError },
       });
     },
   };

@@ -1,4 +1,5 @@
 import { memexCreatePairingCodeResponseSchema } from "@app/common/features/self-hosting/utils/pairing";
+import { createServerError } from "../utils/server-error";
 import type { ExtensionPairingServiceInterface } from "../types";
 
 export class ExtensionPairingService implements ExtensionPairingServiceInterface {
@@ -32,7 +33,10 @@ export class ExtensionPairingService implements ExtensionPairingServiceInterface
       },
     );
     if (!response.ok) {
-      throw new Error(`The server rejected pairing (HTTP ${response.status})`);
+      throw createServerError(
+        "The Memex server could not connect the extension. Try again.",
+        { code: "PAIRING_CODE_REFUSED", status: response.status },
+      );
     }
     return memexCreatePairingCodeResponseSchema.parse(await response.json());
   }
