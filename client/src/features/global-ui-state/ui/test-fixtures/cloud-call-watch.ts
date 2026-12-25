@@ -1,4 +1,4 @@
-import { onTestFinished, vi } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 import { createServerClient, type setupSharedReadApp } from "./shared-read-app";
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
@@ -36,6 +36,14 @@ export function watchCloudCalls({
     run: (input: CloudInput) => Promise<void>;
   }[] = [];
 
+  type HeldRequest = {
+    input: CloudInput;
+    accessToken?: string;
+    release: () => void;
+    fail: (error: Error) => void;
+  };
+  const queues = new Map<string, HeldRequest[]>();
+
   const callServer = cloud.call as CloudCall;
   const callFunction: CloudCall = async (name, input, options) => {
     calls.push(name);
@@ -51,6 +59,18 @@ export function watchCloudCalls({
       options?.accessToken ??
       (await services.auth.getCurrentSession())?.accessToken;
     await wait("request");
+    const queue = queues.get(name);
+    if (queue) {
+      const sent = Promise.withResolvers<void>();
+      onTestFinished(() => sent.reject(new Error("The test ended")));
+      queue.push({
+        input,
+        accessToken,
+        release: sent.resolve,
+        fail: sent.reject,
+      });
+      await sent.promise;
+    }
     options?.signal?.throwIfAborted();
     const answer = await callServer(name, input, { ...options, accessToken });
     await wait("answer");
@@ -76,6 +96,22 @@ export function watchCloudCalls({
       reached: reached.promise,
       release: release.resolve,
       fail: release.reject,
+    };
+  };
+  /** Holds each request of a function until the test sends it or fails it. */
+  const holdEach = (name: string) => {
+    const requests: HeldRequest[] = [];
+    queues.set(name, requests);
+    return {
+      requests,
+      async next(index = 0) {
+        await expect
+          .poll(() => requests.length, { timeout: 10_000 })
+          .toBeGreaterThan(index);
+        return requests[index];
+      },
+      /** Later requests go to the server at once. */
+      stop: () => queues.delete(name),
     };
   };
   /** The content that the database has for the account. */
@@ -112,6 +148,7 @@ export function watchCloudCalls({
   return {
     calls,
     storedFiles,
+    holdEach,
     /** Holds a request before the server handles it. */
     holdRequest: (name: string, index = 1) => hold("request", name, index),
     /** Holds the answer of a request that the server has already handled. */
