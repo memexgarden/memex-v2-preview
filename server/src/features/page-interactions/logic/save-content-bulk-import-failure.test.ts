@@ -12,16 +12,19 @@ import { createTestBackendServices } from "../../core/tests/test-services";
 import { TestSaveContentBulkImportRunnerService } from "../services/test-save-content-bulk-import-runner-service";
 import { saveContentBatch } from "./save-content-entity-logic";
 
-const LOST = "The connection is lost";
+const LOST = "The import request is lost";
+const LOST_RECORD = "The failure record is lost";
 const isInsert = (request: string) =>
   /^POST \S+\/content_processing_requests\b/.test(request);
 const isUpdate = (request: string) =>
   request.includes("/rpc/memex_update_content_processing_request") ||
   /^PATCH \S+\/content_processing_requests\b/.test(request);
 
-/** Starts an import of six pages, and loses the requests that `isLost` names. */
 async function startImport(
-  isLost: (request: string, counts: { inserts: number }) => boolean,
+  getLoss: (
+    request: string,
+    counts: { inserts: number },
+  ) => string | false | undefined,
 ) {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
@@ -47,7 +50,8 @@ async function startImport(
       fetch: async (input, init) => {
         const request = describeRequest(input, init);
         if (isInsert(request)) counts.inserts += 1;
-        if (isLost(request, counts)) throw new TypeError(LOST);
+        const loss = getLoss(request, counts);
+        if (loss) throw new TypeError(loss);
         return fetch(input, init);
       },
     }),
@@ -95,7 +99,7 @@ const failed = {
 test("an import ends as failed with its queued items when an item cannot be queued", async () => {
   // The first insert is the import.
   const { imports, items, triggers } = await startImport(
-    (request, { inserts }) => isInsert(request) && inserts === 4,
+    (request, { inserts }) => isInsert(request) && inserts === 4 && LOST,
   );
 
   expect(imports).toEqual([{ isItem: false, ...failed }]);
@@ -105,8 +109,8 @@ test("an import ends as failed with its queued items when an item cannot be queu
 }, 60_000);
 
 test("an import ends as failed with its items when they cannot be counted", async () => {
-  const { imports, items, triggers } = await startImport((request) =>
-    request.includes('"queuedItems":6'),
+  const { imports, items, triggers } = await startImport(
+    (request) => request.includes('"queuedItems":6') && LOST,
   );
 
   expect(imports).toEqual([{ isItem: false, ...failed }]);
@@ -116,14 +120,16 @@ test("an import ends as failed with its items when they cannot be counted", asyn
   expect(triggers).toEqual([]);
 }, 60_000);
 
-test("an import reports a failure that it cannot store", async () => {
-  const { reports, triggers } = await startImport(
-    (request, { inserts }) =>
-      isUpdate(request) || (isInsert(request) && inserts === 4),
-  );
+test("an import reports a failure that it cannot store, and fails with the first error", async () => {
+  const { reports, triggers } = await startImport((request, { inserts }) => {
+    if (isInsert(request) && inserts === 4) return LOST;
+    return isUpdate(request) && LOST_RECORD;
+  });
 
   expect(reports).toContainEqual({
-    error: expect.objectContaining({ message: expect.stringContaining(LOST) }),
+    error: expect.objectContaining({
+      message: expect.stringContaining(LOST_RECORD),
+    }),
     context: "save-content-bulk-import:record-failure",
   });
   expect(triggers).toEqual([]);
