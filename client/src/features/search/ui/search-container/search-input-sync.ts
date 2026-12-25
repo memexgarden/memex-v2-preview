@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchLogicRuntime } from "./search-logic-runtime";
 import type { SearchLoadTriggers } from "./search-load-triggers";
@@ -185,38 +188,39 @@ export function createSearchInputSync(ctx: SearchInputSyncContext) {
   };
 
   const triggerDashboardSearchWarmUp = async (): Promise<void> => {
-    const signal = ctx.getSignal();
     if (
-      signal.aborted ||
       ctx.runtime.warmUpSearchInFlight ||
-      ctx.getInputs().displayContext !== "dashboard"
+      ctx.getInputs().displayContext !== "dashboard" ||
+      typeof ctx.deps.bgModules.search.warmUpSearch !== "function"
     ) {
       return;
     }
-    if (typeof ctx.deps.bgModules.search.warmUpSearch !== "function") {
-      return;
-    }
-    ctx.runtime.warmUpSearchInFlight = true;
-    try {
-      await ctx.deps.bgModules.search.warmUpSearch();
-      if (signal.aborted) {
-        return;
-      }
-    } catch (error) {
-      if (signal.aborted) {
-        return;
-      }
-      ctx.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: {
-          context: "search-dashboard-warm-up-failed",
-          errorClass: "yellow",
-        },
-      });
-    } finally {
-      ctx.runtime.warmUpSearchInFlight = false;
-    }
+    await runSearch(
+      Effect.suspend(() => {
+        ctx.runtime.warmUpSearchInFlight = true;
+        return cacheRead(() => ctx.deps.bgModules.search.warmUpSearch());
+      }).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            ctx.deps.bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "search-dashboard-warm-up-failed",
+                errorClass: "yellow",
+              },
+            }),
+          ),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            ctx.runtime.warmUpSearchInFlight = false;
+          }),
+        ),
+      ),
+      ctx.getSignal(),
+      undefined,
+    );
   };
 
   const reactToChangedInputs = (previous: Readonly<SearchLogicProps>): void => {
