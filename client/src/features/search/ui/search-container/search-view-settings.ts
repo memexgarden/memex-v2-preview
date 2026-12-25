@@ -67,7 +67,8 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
   };
 
   const setSortBy = async (sortBy?: "date-asc" | "date-desc") => {
-    if (ctx.getState().isSharedSortLocked) {
+    const state = ctx.getState();
+    if (state.isSharedSortLocked || state.sortBy === sortBy) {
       return;
     }
 

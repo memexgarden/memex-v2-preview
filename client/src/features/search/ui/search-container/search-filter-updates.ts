@@ -57,7 +57,9 @@ export interface SearchFilterUpdatesContext extends Pick<
   readonly topBar: () => Pick<SearchTopBar, "setDashboardMobileSearchState">;
   readonly filterOptions: () => Pick<
     SearchFilterOptions,
-    "cancelFilterOptionReads" | "loadWebDomainFilterOptions"
+    | "cancelFilterOptionReads"
+    | "loadWebDomainFilterOptions"
+    | "requestNamedEntityFilterOptions"
   >;
 }
 
@@ -362,6 +364,7 @@ export function createSearchFilterUpdates(ctx: SearchFilterUpdatesContext) {
       },
       { resetSelectionView: true },
     );
+    ctx.filterOptions().requestNamedEntityFilterOptions();
     void ctx.filterOptions().loadWebDomainFilterOptions();
   };
 

@@ -2,17 +2,16 @@ import { normalizeErrorMessage } from "../utils/normalize-error-message";
 import type { getDashboardSearchBarState } from "./dashboard-search-bar-state";
 import type { getDashboardLayoutFlags } from "./search-dashboard-layout-flags";
 import { SearchSelectionPrimaryAction } from "./search-selection-controls";
-import type {
-  DropdownItem,
-  getSearchToolbarDropdownOptions,
-} from "./search-toolbar-dropdown-options";
+import type { SearchLogicState } from "./search-logic-types";
+import type { getSearchToolbarDropdownOptions } from "./search-toolbar-dropdown-options";
 import type { useSearchComponentInnerCore } from "./use-search-component-inner-core";
 import type { useSearchToolbarPopovers } from "./use-search-toolbar-popovers";
 import { LazyTooltip } from "@/features/core/ui/components/lazy-tooltip";
 import {
   Menu,
-  MenuItem,
   MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
 } from "@/features/core/ui/components/responsive-menu";
 import { Badge } from "@/features/core/ui/coss/badge";
 import { Button } from "@/features/core/ui/coss/button";
@@ -28,7 +27,6 @@ import {
 } from "@/features/core/ui/mobile-glass";
 import { GlassButton } from "@/features/core/ui/project-registry/overlay-button/glass";
 import { ArrowDownUpIcon, CircleAlertIcon } from "@/features/icons/ui";
-import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { InlineErrorBox } from "@/features/core/ui/components/inline-error-box/index";
 
 type SelectionCountControlProps = Pick<
@@ -298,32 +296,19 @@ export const SortControl = ({
             {...searchOverlay17.menuPopupProps}
             className="w-40"
           >
-            {searchSortOptions
-              .map((option) => ({
-                id: option.label,
-                label: option.label,
-                selected: state.sortBy === option.value,
-                action: () => {
-                  innerViewLogic.setIsSortDropdownOpen(false);
-                  if (state.sortBy !== option.value) {
-                    void logic.setSortBy(option.value);
-                  }
-                },
-              }))
-              .map((item: DropdownItem, index) => (
-                <MenuItem
-                  aria-current={item.selected ? true : undefined}
-                  key={item.id ?? index}
-                  closeOnClick={false}
-                  disabled={item.disabled}
-                  data-testid={item.testId}
-                  onClick={item.action}
-                >
-                  {item.icon && <SourceIcon icon={item.icon} />}
-                  {item.label}
-                  {item.endAdornment}
-                </MenuItem>
+            <MenuRadioGroup
+              value={state.sortBy ?? null}
+              onValueChange={(value: SearchLogicState["sortBy"] | null) => {
+                innerViewLogic.setIsSortDropdownOpen(false);
+                void logic.setSortBy(value ?? undefined);
+              }}
+            >
+              {searchSortOptions.map((option) => (
+                <MenuRadioItem key={option.label} value={option.value ?? null}>
+                  {option.label}
+                </MenuRadioItem>
               ))}
+            </MenuRadioGroup>
           </MenuPopup>
         </Menu>
       )}
