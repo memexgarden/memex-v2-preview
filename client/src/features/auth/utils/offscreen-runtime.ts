@@ -123,15 +123,16 @@ export function startOffscreenAuth({
   window.addEventListener("message", handleMessage);
   timeoutHandle = setTimeout(() => {
     cleanup();
+    logger.warn("The page of the sign-in provider did not answer in time", {
+      provider,
+    });
     sendToBackground(
       webExtension,
       {
         type: "MEMEX_OFFSCREEN_AUTH_ERROR",
         requestId,
         provider,
-        error: {
-          message: "OAuth timeout - popup may have been blocked",
-        },
+        error: {},
       },
       logger,
     );
