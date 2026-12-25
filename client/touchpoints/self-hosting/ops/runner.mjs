@@ -24,7 +24,8 @@ import {
   readBackupSettings,
 } from "./backup-location.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
-import { acquireOperationsLock } from "./operations-lock.mjs";
+import { createBackupBeforeMigration } from "./backup-before-migration.mjs";
+import { acquireOperationsLock, runInTurn } from "./operations-lock.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
 const installRoot = path.resolve(
@@ -303,15 +304,14 @@ async function waitForPublicReadiness(timeoutMs = 120_000, explicitUrl = null) {
   throw new Error(`Instance ${readinessError}`);
 }
 
-async function createBackup(reason, { waitForTurn = false } = {}) {
+async function createBackup(reason) {
   // Loaded here, so that a restore also starts while the packages are missing.
   const [{ Effect }, backup] = await Promise.all([
     import("effect"),
     import("./backup.mjs"),
   ]);
-  const create = waitForTurn ? backup.createBackupInTurn : backup.createBackup;
   return await Effect.runPromise(
-    create({
+    backup.createBackup({
       reason,
       stateRoot,
       installRoot,
@@ -333,50 +333,6 @@ async function createBackup(reason, { waitForTurn = false } = {}) {
       postgresEnvironment,
       backupPassphrase,
     }),
-  );
-}
-
-async function createBackupBeforeMigration() {
-  try {
-    const updateStatus = JSON.parse(
-      await readFile(path.join(stateRoot, "last-update.json"), "utf8"),
-    );
-    if (
-      updateStatus.state === "running" &&
-      updateStatus.backupId &&
-      updateStatus.backupCompletedAt
-    ) {
-      log(
-        `Reusing pre-update backup ${updateStatus.backupId} for migration rollback`,
-      );
-      return JSON.parse(
-        await readFile(
-          path.join(backupsDirectory, updateStatus.backupId, "metadata.json"),
-          "utf8",
-        ),
-      );
-    }
-  } catch {
-    /* ignore */
-  }
-
-  let lastError = null;
-  for (let attempt = 1; attempt <= 60; attempt += 1) {
-    try {
-      return await createBackup("before-migration");
-    } catch (error) {
-      lastError = error;
-      if (attempt === 60) break;
-      log(
-        `Pre-migration backup is waiting for the database (attempt ${attempt}/60)`,
-      );
-      await sleep(5_000);
-    }
-  }
-  throw new Error(
-    `Pre-migration backup could not complete: ${
-      lastError instanceof Error ? lastError.message : String(lastError)
-    }`,
   );
 }
 
@@ -1054,9 +1010,10 @@ async function main() {
     };
   }
   const opsEnabled = isSelfHostedOpsEnabled(operationsEnv);
+  const inTurn = (operation) => runInTurn({ stateRoot, log }, operation);
 
   if (command === "backup") {
-    await createBackup("cli", { waitForTurn: true });
+    await inTurn(() => createBackup("cli"));
   } else if (command === "process-backup-requests") {
     await processRequests({ backupsOnly: true });
   } else if (command === "test-backup-location") {
@@ -1077,10 +1034,10 @@ async function main() {
       log("Skipping pre-migration backup (self-hosted operations disabled)");
       return;
     }
-    await createBackupBeforeMigration();
+    await createBackupBeforeMigration({ stateRoot, log, sleep, createBackup });
   } else if (command === "restore") {
     if (!argument) throw new Error("Usage: runner.mjs restore <backup-id>");
-    await restoreBackup(argument);
+    await inTurn(() => restoreBackup(argument));
   } else if (command === "restore-latest") {
     if (!opsEnabled) {
       log(
@@ -1088,19 +1045,21 @@ async function main() {
       );
       return;
     }
-    const backup = JSON.parse(
-      await readFile(path.join(stateRoot, "last-backup.json"), "utf8"),
-    );
-    if (typeof backup.backupId !== "string") {
-      throw new Error("Latest backup metadata is invalid");
-    }
-    await restoreBackup(backup.backupId);
+    await inTurn(async () => {
+      const backup = JSON.parse(
+        await readFile(path.join(stateRoot, "last-backup.json"), "utf8"),
+      );
+      if (typeof backup.backupId !== "string") {
+        throw new Error("Latest backup metadata is invalid");
+      }
+      await restoreBackup(backup.backupId);
+    });
   } else if (command === "update") {
     if (!argument) {
       throw new Error("Usage: runner.mjs update <release-manifest-json>");
     }
     const release = JSON.parse(await readFile(argument, "utf8"));
-    await applyUpdate({ release });
+    await inTurn(() => applyUpdate({ release }));
   } else {
     if (!opsEnabled) {
       log("Self-hosted operations loop disabled; exiting cleanly");
