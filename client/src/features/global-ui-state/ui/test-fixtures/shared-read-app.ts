@@ -320,6 +320,7 @@ async function setupSharedBackground(options?: {
     for (const name of [
       "save-content-entity",
       "upload-image",
+      "enqueue-auto-tagging-backfill",
       "prepare-pdf-source-upload",
       "delete-content-entity",
       "save-user-library-entry",
@@ -327,7 +328,6 @@ async function setupSharedBackground(options?: {
       "upload-user-avatar",
       "upload-user-banner",
       "sync-x-profile",
-      "enqueue-auto-tagging-backfill",
     ] as const)
       cloud.setMockResponse(name, ((
         input: never,
