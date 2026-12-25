@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { VerifySignInLogic, providerCheck } from "./verify-sign-in";
 
@@ -8,11 +9,15 @@ function createCheck({ accessToken = "token" as string | null } = {}) {
     accessToken,
     provider: "google",
     service: {
-      verify: () => {
-        const check = Promise.withResolvers<void>();
-        checks.push(check);
-        return check.promise;
-      },
+      verify: () =>
+        Effect.tryPromise({
+          try: () => {
+            const check = Promise.withResolvers<void>();
+            checks.push(check);
+            return check.promise;
+          },
+          catch: (error) => error,
+        }),
     },
     errorHandling: { captureError },
   });
@@ -87,7 +92,8 @@ describe("providerCheck", () => {
     onTestFinished(() => void vi.unstubAllGlobals());
     return request;
   }
-  const verify = () => providerCheck.verify("google", "token");
+  const verify = () =>
+    Effect.runPromise(providerCheck.verify("google", "token"));
 
   it("names the wrong provider also when the logout fails", async () => {
     stubAuth("github", async () => new Response(null, { status: 500 }));

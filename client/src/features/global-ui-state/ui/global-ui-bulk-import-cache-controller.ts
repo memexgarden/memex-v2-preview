@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import {
   getCachedSaveContentBulkImportProgressJobs,
   isSaveContentBulkImportItemCloudBacked,
@@ -86,60 +86,66 @@ export class GlobalUIBulkImportCacheController {
       version: SAVE_CONTENT_BULK_IMPORT_PROGRESS_CACHE_VERSION,
       userId,
     } as const;
-    let store: () => Promise<void>;
-    const storeJobs = async (
+    let store: Effect.Effect<void, unknown>;
+    const storeJobs = (
       jobs: CachedSaveContentBulkImportProgressJob[],
       knownJobIds: string[],
-    ) => {
-      const jobIds = jobs.map((job) => job.id);
-      await globalUI.setSaveContentBulkImportProgressCache({
-        ...state,
-        jobs,
-        change: {
-          knownJobIds,
-          newJobIds: jobIds.filter((id) => !this.storedJobIds.has(id)),
-        },
+    ) =>
+      Effect.gen({ self: this }, function* () {
+        const jobIds = jobs.map((job) => job.id);
+        const newJobIds = jobIds.filter((id) => !this.storedJobIds.has(id));
+        yield* tryAsync(() =>
+          globalUI.setSaveContentBulkImportProgressCache({
+            ...state,
+            jobs,
+            change: { knownJobIds, newJobIds },
+          }),
+        );
+        for (const id of jobIds) this.storedJobIds.add(id);
       });
-      for (const id of jobIds) this.storedJobIds.add(id);
-    };
     if (change && "job" in change) {
       const { job } = change;
-      store = () => storeJobs([job], [job.id]);
+      store = storeJobs([job], [job.id]);
     } else if (change) {
       // A closed page or another account cannot update the live state of
       // this account. Patch only the saved requests that finished.
       const fetchedRequestIds = [...change.requestIds];
-      store = () =>
+      store = tryAsync(() =>
         globalUI.setSaveContentBulkImportProgressCache({
           ...state,
           jobs: [],
           change: { fetchedRequestIds },
-        });
+        }),
+      );
     } else {
       const progress = this.state.saveContentBulkImportProgress;
       const jobs = getCachedSaveContentBulkImportProgressJobs(progress);
       for (const { id } of progress?.jobs ?? []) this.knownJobIds.add(id);
       const knownJobIds = [...this.knownJobIds];
-      store = () =>
-        jobs.length
-          ? storeJobs(jobs, knownJobIds)
-          : globalUI.clearSaveContentBulkImportProgressCache(
+      store = jobs.length
+        ? storeJobs(jobs, knownJobIds)
+        : tryAsync(() =>
+            globalUI.clearSaveContentBulkImportProgressCache(
               userId,
               knownJobIds,
-            );
+            ),
+          );
     }
     const previous = this.writes.get(userId);
     const write = Effect.gen(function* () {
       if (previous) yield* Effect.promise(() => previous);
-      yield* tryAsync(store);
-    });
-    const pending = Effect.runPromise(write).catch((error) => {
-      this.deps.services.logger.error(
-        "Failed to persist save-content bulk import progress",
-        { error },
-      );
-    });
-    this.writes.set(userId, pending);
+      yield* store;
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          this.deps.services.logger.error(
+            "Failed to persist save-content bulk import progress",
+            { error: Cause.squash(cause) },
+          );
+        }),
+      ),
+    );
+    this.writes.set(userId, Effect.runPromise(write));
   }
 
   hydrateSaveContentBulkImportProgressFromCache = async (): Promise<void> => {

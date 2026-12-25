@@ -137,17 +137,22 @@ export class GlobalUIEntitlementsController {
     });
   };
 
-  syncEntitlementsState = async (
+  syncEntitlementsState = (
     entitlements: UsageEntitlement | null,
-  ): Promise<void> => {
-    const userId = this.state.user?.id;
-    if (!userId) return;
-    this.setUserEntitlementsState(entitlements);
-    await this.deps.bgModules.auth.setCurrentUserEntitlements(
-      userId,
-      entitlements,
-    );
-  };
+  ): Effect.Effect<void, unknown> =>
+    Effect.gen({ self: this }, function* () {
+      const userId = this.state.user?.id;
+      if (!userId) return;
+      this.setUserEntitlementsState(entitlements);
+      yield* Effect.tryPromise({
+        try: () =>
+          this.deps.bgModules.auth.setCurrentUserEntitlements(
+            userId,
+            entitlements,
+          ),
+        catch: (error) => error,
+      });
+    });
 
   private hasCreditsRemaining(entitlements: UsageEntitlement | null): boolean {
     return Boolean(
