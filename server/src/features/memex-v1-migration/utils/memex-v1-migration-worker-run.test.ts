@@ -102,10 +102,9 @@ it("continues after the saved pages and imports tags, annotations and images", a
 
   expect(savedPages(backend)).toHaveLength(3);
   expect(run).toMatchObject({ status: "completed", consecutive_failures: 0 });
-  const tagIds = new Map(
-    backend.rows("user_tags").map(({ name, id }) => [name, id]),
-  );
-  expect([...tagIds.keys()].sort()).toEqual(["Reading", "Research"]);
+  const tags = backend.rows("user_tags");
+  expect(tags.map((tag) => tag.name).sort()).toEqual(["Reading", "Research"]);
+  const tagIds = new Map(tags.map(({ name, id }) => [name, id]));
   const tagged = backend
     .rows("user_content_entity_tags")
     .map((row) => [row.content_entity_id, row.tag_id]);
