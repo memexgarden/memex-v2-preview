@@ -85,3 +85,25 @@ it("says that the browser did not copy the skill", async () => {
     copySkillError: "Clipboard write failed",
   });
 });
+
+it("does not say that a skill is copied when the copy was of an earlier skill", async () => {
+  const written = Promise.withResolvers<void>();
+  const { logic, inputs } = await setupSkillPage("article-writing");
+  logic.receiveInputs({
+    ...inputs,
+    clipboardService: new ClipboardService({
+      clipboard: { write: async () => {}, writeText: () => written.promise },
+    }),
+  });
+  logic.copySkill();
+  logic.receiveInputs({ ...inputs, skillId: "book-writing" });
+  await expect.poll(() => logic.state.loadState).toBe("success");
+  written.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  expect(logic.state.detail?.metadata.id).toBe("book-writing");
+  expect(logic.state).toMatchObject({
+    copyState: "idle",
+    copySkillState: "pristine",
+  });
+});

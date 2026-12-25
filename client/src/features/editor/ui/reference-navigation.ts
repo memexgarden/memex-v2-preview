@@ -1,3 +1,6 @@
+import { Cause, Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import type { MemexEditorContextValue } from "./contexts";
 import type { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import type {
   ExtUIContextType,
@@ -13,7 +16,7 @@ import type {
   ImageContentEntity,
   SelectorEntity,
 } from "@app/common/features/page-interactions/types";
-import type { VideoPlayer, VideoService } from "../../video/types";
+import type { VideoService } from "../../video/types";
 import { getViewerUrlForContentEntity } from "@/features/core/utils/open-in-viewer";
 import { getCanonicalContentEntityId } from "@/features/core/utils/content-entity-cache";
 
@@ -78,7 +81,7 @@ export { buildInlineYoutubeEmbedUrl } from "@app/common/features/social-media/ut
 
 // Reference navigation helpers shared by the editor pill components and their
 // UI Logic classes.
-export function closeMobileSidebarBeforeReferenceNavigation(
+function closeMobileSidebarBeforeReferenceNavigation(
   globalLogic: ReferenceNavigation,
 ) {
   if (globalLogic.state.isMobile) {
@@ -293,66 +296,111 @@ export const getAnnotationScrollTargetId = (params: {
   }
   return params.contentId?.trim() || null;
 };
-type TranscriptSeekParams = {
+interface TranscriptSeek {
+  /** Names the caller in the error report. */
+  reportContext: string;
+  startTime: number;
+  youtubeId?: string;
+  videoPosterUrl?: string;
   currentContentId?: string | null;
-  globalLogic: {
-    openVideoMiniPlayer(youtubeId: string, startTime?: number): Promise<void>;
-  };
+  targetContentId?: string | null;
+  editorContext: MemexEditorContextValue["editorContext"];
+  navigation: ReferenceMediaNavigation;
   services: {
     video: Pick<
       VideoService,
       "findFirstVideoPlayer" | "findNativeVideoPlayerByPosterUrl"
     >;
   };
-  shouldForceMiniPlayer: boolean;
-  startTime: number;
-  targetContentId?: string | null;
-  videoPosterUrl?: string | null;
-  youtubeId?: string;
-};
-export async function seekTranscriptReferenceOnCurrentPage(
-  params: TranscriptSeekParams,
-): Promise<VideoPlayer | "youtube-mini-player" | null> {
-  const timestamp = Math.floor(Number(params.startTime));
-  if (Number.isNaN(timestamp)) {
-    return null;
-  }
-  if (params.shouldForceMiniPlayer) {
-    if (params.youtubeId) {
-      await params.globalLogic.openVideoMiniPlayer(params.youtubeId, timestamp);
-      return "youtube-mini-player";
+  bgModules: {
+    errorHandling: {
+      events: Pick<
+        ExtUIContextType["bgModules"]["errorHandling"]["events"],
+        "emitDetached"
+      >;
+    };
+  };
+}
+
+function seekStep<A>(run: () => A | Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({
+    try: async () => run(),
+    catch: (error) => error,
+  });
+}
+
+function seekTranscriptEffect({
+  startTime,
+  youtubeId,
+  videoPosterUrl,
+  currentContentId,
+  targetContentId,
+  editorContext,
+  navigation,
+  services,
+}: TranscriptSeek): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const timestamp = Math.floor(startTime);
+    if (Number.isNaN(timestamp)) return;
+    const isDashboardChat =
+      editorContext === "agent-chat" &&
+      window.location.pathname.startsWith("/dashboard");
+    if (isDashboardChat) {
+      if (youtubeId) {
+        yield* seekStep(() =>
+          navigation.openVideoMiniPlayer(youtubeId, timestamp),
+        );
+      }
+      return;
     }
-    return null;
-  }
-  const normalizedPosterUrl =
-    typeof params.videoPosterUrl === "string"
-      ? params.videoPosterUrl.trim()
-      : "";
-  const posterMatchedPlayer =
-    normalizedPosterUrl.length > 0
-      ? await params.services.video.findNativeVideoPlayerByPosterUrl(
-          normalizedPosterUrl,
+    const posterUrl = videoPosterUrl?.trim();
+    const posterPlayer = posterUrl
+      ? yield* seekStep(() =>
+          services.video.findNativeVideoPlayerByPosterUrl(posterUrl),
         )
       : null;
-  if (posterMatchedPlayer) {
-    posterMatchedPlayer.setCurrentTime(timestamp);
-    return posterMatchedPlayer;
-  }
-  const player = await params.services.video.findFirstVideoPlayer();
-  if (params.youtubeId) {
-    const playerYoutubeId = extractYoutubeIdFromUrl(
-      player?.getVideoUrl() ?? "",
-    );
-    if (playerYoutubeId === params.youtubeId) {
-      player?.setCurrentTime(timestamp);
-      return player;
+    if (posterPlayer) {
+      yield* seekStep(() => posterPlayer.setCurrentTime(timestamp));
+      return;
     }
-    await params.globalLogic.openVideoMiniPlayer(params.youtubeId, timestamp);
-    return "youtube-mini-player";
-  }
-  if (params.targetContentId !== params.currentContentId) {
-    return null;
-  }
-  player?.setCurrentTime(timestamp);
-  return player;
+    const player = yield* seekStep(() => services.video.findFirstVideoPlayer());
+    if (youtubeId) {
+      const playerYoutubeId = yield* seekStep(() =>
+        extractYoutubeIdFromUrl(player?.getVideoUrl() ?? ""),
+      );
+      if (playerYoutubeId !== youtubeId) {
+        yield* seekStep(() =>
+          navigation.openVideoMiniPlayer(youtubeId, timestamp),
+        );
+        return;
+      }
+    } else if (targetContentId !== currentContentId) {
+      return;
+    }
+    yield* seekStep(() => player?.setCurrentTime(timestamp));
+  });
+}
+
+export function seekTranscriptReference(seek: TranscriptSeek): Promise<void> {
+  return runBoundaryEffect(
+    seekStep(() =>
+      closeMobileSidebarBeforeReferenceNavigation(seek.navigation),
+    ).pipe(
+      Effect.andThen(seekTranscriptEffect(seek)),
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          seek.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error: Cause.squash(cause),
+            options: { context: seek.reportContext, errorClass: "red" },
+          });
+          seek.navigation.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: "Could not open this video segment.",
+          });
+        }),
+      ),
+    ),
+  );
 }

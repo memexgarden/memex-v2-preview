@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { BackgroundModuleRemoteInterface } from "@/features/core/live/background-worker/common";
 import type { ResultTemplateMetadata } from "@app/common/features/result-templates/types";
 
@@ -16,8 +17,8 @@ export type ComposerContext = {
 };
 
 export interface ComposerServiceInterface {
-  getContext(): Promise<ComposerContext>;
-  updateContext(content: ComposerAttachment[]): Promise<void>;
+  getContext(): Effect.Effect<ComposerContext, unknown>;
+  updateContext(content: ComposerAttachment[]): Effect.Effect<void, unknown>;
 }
 
 export type ComposerReference = {
