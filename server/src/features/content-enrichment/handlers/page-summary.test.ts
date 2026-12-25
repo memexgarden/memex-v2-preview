@@ -156,17 +156,16 @@ it.each(["web", "substack"] as const)(
       } as Parameters<typeof saveContentEntity>[0],
       page.deps,
     );
-    const id = (entity as { contentEntityId: string }).contentEntityId;
     await asked.promise;
 
-    expect(await page.readPage(id)).toMatchObject({
+    expect(await page.readPage(entity.id)).toMatchObject({
       isSearchable: true,
       summary: null,
     });
     answer.resolve();
     await page.finishBackgroundWork();
 
-    expect(await page.readPage(id)).toMatchObject({ summary: SUMMARY });
+    expect(await page.readPage(entity.id)).toMatchObject({ summary: SUMMARY });
     expect(page.requests).toHaveLength(1);
     for (const text of [TITLE, DESCRIPTION, BODY_TEXT]) {
       expect(page.requests[0]).toContain(text);
