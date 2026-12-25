@@ -13,7 +13,7 @@ import { ExtensionSignInPageObject } from "../../../page-objects/extension-sign-
 import { ProviderPageObject } from "../../../page-objects/provider-page-object.ts";
 
 const CLOSED =
-  "The sign-in did not finish. Finish it in the sign-in window if that is still open, or try again.";
+  "The sign-in did not finish. Finish it in its window, or try again.";
 
 async function openSignInPage(
   browser: Browser,
@@ -86,6 +86,7 @@ test("a person can finish in a window that the provider separated from the exten
   const provider = new ProviderPageObject(screen);
   await expect(provider.heading).toBeVisible();
   await provider.allow.tap();
+  await expect(provider.signingIn).toBeVisible();
 
   // The web app is signed in then, and its sign-in link reaches the extension.
   await page.activate();
@@ -140,7 +141,7 @@ test("a person sees that the browser blocked the window", async ({
   await signIn.continueWithProvider.tap();
 
   await expect(signIn.error).toHaveText(
-    "The browser blocked the sign-in window. Allow pop-ups for Memex, then try again.",
+    "The browser blocked the sign-in window. Allow popups for Memex, then try again.",
   );
   await evidence.capture("window-blocked", signIn.error, { layout: true });
 });

@@ -137,9 +137,14 @@ export function requestHostedPopupOAuth({
       hostedOrigin: endpoints.publicOrigin,
     }).pipe(
       Effect.mapError((error) =>
-        // The extension can still get the session through its sign-in link.
+        // Only the extension can still get the session, through its sign-in link.
         isExtensionPage
-          ? Object.assign(error, { code: SIGN_IN_WINDOW_CLOSED })
+          ? Object.assign(
+              new Error(
+                "The sign-in did not finish. Finish it in its window, or try again.",
+              ),
+              { code: SIGN_IN_WINDOW_CLOSED },
+            )
           : error,
       ),
       Effect.ensuring(
@@ -192,7 +197,7 @@ function openHostedPopup({
   );
   if (!popup) {
     throw new Error(
-      "The browser blocked the sign-in window. Allow pop-ups for Memex, then try again.",
+      "The browser blocked the sign-in window. Allow popups for Memex, then try again.",
     );
   }
   return popup;
@@ -234,11 +239,7 @@ function waitForPopupSession({
       if (!popup.closed) return;
       stop();
       resume(
-        Effect.fail(
-          new Error(
-            "The sign-in did not finish. Finish it in the sign-in window if that is still open, or try again.",
-          ),
-        ),
+        Effect.fail(new Error("The sign-in did not finish. Please try again.")),
       );
     }, HOSTED_OAUTH_POPUP_POLL_INTERVAL_MS);
     return Effect.sync(stop);

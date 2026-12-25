@@ -36,9 +36,9 @@ import { closeAuthPages, createAuthPageLogic } from "./test-auth-page-logic";
 
 const PUBLIC_ORIGIN = "https://memex.example";
 const CLOSED =
-  "The sign-in did not finish. Finish it in the sign-in window if that is still open, or try again.";
+  "The sign-in did not finish. Finish it in its window, or try again.";
 const BLOCKED =
-  "The browser blocked the sign-in window. Allow pop-ups for Memex, then try again.";
+  "The browser blocked the sign-in window. Allow popups for Memex, then try again.";
 const cleanups: (() => void)[] = [];
 
 let testServer: TestServer;

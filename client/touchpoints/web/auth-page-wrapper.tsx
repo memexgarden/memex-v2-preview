@@ -224,7 +224,7 @@ export const AuthPageWrapper: FC<{
     );
   }
   if (isAuthRelay && hasUser) {
-    return null;
+    return <FullPageLoadingFallback label="Signing you in to Memex…" />;
   }
   const authPage = (
     <AuthComponent
