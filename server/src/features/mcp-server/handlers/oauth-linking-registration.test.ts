@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createTestBackend, type TestBackend } from "../../core/tests/api";
 import {
   clearMcpOAuthEnvForEachTest,
   SELF_HOSTED_ORIGIN,
@@ -6,12 +7,21 @@ import {
   registerClient,
 } from "./test-oauth-linking-harness";
 
+let backend: TestBackend;
+
+beforeAll(async () => {
+  backend = await createTestBackend();
+  return () => backend.close();
+});
+
 describe("MCP OAuth 2.1 linking flows (black-box)", () => {
   clearMcpOAuthEnvForEachTest();
 
   describe("Workflow 2: Dynamic Client Registration (RFC 7591)", () => {
     it("registers HTTPS, loopback, and custom-scheme clients and tolerates empty optional metadata strings", async () => {
-      const { dispatchSelfHostedGateway } = createTestHarness();
+      const { dispatchSelfHostedGateway } = createTestHarness({
+        db: backend.serviceClient,
+      });
 
       const httpsClient = await registerClient(
         dispatchSelfHostedGateway,
@@ -66,7 +76,9 @@ describe("MCP OAuth 2.1 linking flows (black-box)", () => {
     });
 
     it("returns RFC 7591 400 errors (never 500) for malformed JSON, unsupported auth methods, and disallowed redirect URIs", async () => {
-      const { dispatchSelfHostedGateway } = createTestHarness();
+      const { dispatchSelfHostedGateway } = createTestHarness({
+        db: backend.serviceClient,
+      });
 
       const malformedJson = await dispatchSelfHostedGateway(
         new Request(`${SELF_HOSTED_ORIGIN}/api/oauth/register`, {
