@@ -17,6 +17,7 @@ import {
 import * as contentProcessingRequests from "./content-processing-request-storage";
 import * as failureInbox from "./failure-inbox-storage";
 import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
+import * as tags from "./ordinary-tag-storage";
 import * as storedEntities from "./stored-content-entity-storage";
 import type { ContentEntityRow } from "../types";
 import type {
@@ -72,9 +73,8 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   patchContentEntityMetadata: CommonPageOperations["patchContentEntityMetadata"] =
     (...args) => this.deps.common.patchContentEntityMetadata(...args);
 
-  findOrdinaryTagsByNames: CommonPageOperations["findOrdinaryTagsByNames"] = (
-    ...args
-  ) => this.deps.common.findOrdinaryTagsByNames(...args);
+  findOrdinaryTagsByNames = (userId: string, names: string[]) =>
+    tags.findOrdinaryTagsByNames(this.deps.db, userId, names);
 
   getUserLibraryEntryIdForContentId: CommonPageOperations["getUserLibraryEntryIdForContentId"] =
     (...args) => this.deps.common.getUserLibraryEntryIdForContentId(...args);
@@ -122,8 +122,9 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   findContentInUserLibraryByExternalId: CommonPageOperations["findContentInUserLibraryByExternalId"] =
     (...args) => this.deps.common.findContentInUserLibraryByExternalId(...args);
 
-  createTagEntity: CommonPageOperations["createTagEntity"] = (...args) =>
-    this.deps.common.createTagEntity(...args);
+  createTagEntity: PageInteractionsStorageInterface["createTagEntity"] = (
+    ...args
+  ) => tags.createTagEntity(this.deps, ...args);
 
   upsertExternalTagEntity: CommonPageOperations["upsertExternalTagEntity"] = (
     ...args

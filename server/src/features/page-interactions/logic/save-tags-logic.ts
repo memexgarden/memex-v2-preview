@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt } from "../../core/utils/attempt";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
@@ -54,12 +54,11 @@ export class SaveTagsLogic extends Logic<
         return [];
       }
 
-      const existingByLookupKey = yield* attempt(() =>
-        this.deps.storage.pageInteractions.findOrdinaryTagsByNames(
+      const existingByLookupKey =
+        yield* this.deps.storage.pageInteractions.findOrdinaryTagsByNames(
           userId,
           tagNames,
-        ),
-      );
+        );
 
       const now = Date.now();
       for (const tagName of tagNames) {
@@ -74,9 +73,11 @@ export class SaveTagsLogic extends Logic<
           created_at: now,
           updated_at: now,
         };
-        const { id } = yield* attemptWrite(() =>
-          this.deps.storage.pageInteractions.createTagEntity(tag, userId),
-        );
+        const { id } =
+          yield* this.deps.storage.pageInteractions.createTagEntity(
+            tag,
+            userId,
+          );
 
         const resolvedTag =
           id === tag.id
