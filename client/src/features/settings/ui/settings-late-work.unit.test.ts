@@ -52,7 +52,7 @@ async function openSettings() {
   let releaseStoredKey = Promise.resolve();
   storage.user.getUserSettingsForSettingsRoute = async (userId) => {
     readsOfFullSettings++;
-    const isStoredKey = readsOfFullSettings === 2;
+    const isStoredKey = readsOfFullSettings === 1;
     const settings = await getUserSettingsForSettingsRoute.call(
       storage.user,
       userId,
@@ -202,8 +202,8 @@ it("stores the new MCP key after the page closes and starts no read for it", asy
   // A read for the closed page would start in this time.
   await new Promise((resolve) => setTimeout(resolve, 100));
 
-  // The write reads the settings before and after it stores them.
-  expect(page.readsOfFullSettings()).toBe(2);
+  // The page reads the settings back after the write.
+  expect(page.readsOfFullSettings()).toBe(1);
   expect(page.failures).toEqual([]);
 }, 30000);
 

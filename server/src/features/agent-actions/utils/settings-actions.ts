@@ -218,16 +218,13 @@ export function updateSafeSettings(
     }
 
     const userId = yield* attemptSync(() => requireUserId(deps));
-    const current = yield* attempt(() =>
-      deps.storage.user.getUserSettingsForSettingsRoute(userId),
+    const isStored = yield* deps.storage.user.updateUserSettings(
+      userId,
+      (current) => applySettingsUpdates(current, updates),
     );
-    if (!current) {
+    if (!isStored) {
       return yield* Effect.fail(new Error("User settings are unavailable"));
     }
-    const next = yield* attemptSync(() =>
-      applySettingsUpdates(current, updates),
-    );
-    yield* attempt(() => deps.storage.user.setUserSettings(userId, next));
     return yield* getSafeSettings(deps);
   });
 }

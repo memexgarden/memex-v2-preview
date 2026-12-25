@@ -285,10 +285,19 @@ export function createKindleImportBackgroundLogic(
     canScheduleAlarm: options.canScheduleAlarm ?? true,
     canUsePopupDomSync: options.canUsePopupDomSync ?? true,
   });
-  const setUserSettings = vi.fn(
-    async (_userId: string, settings: UserSettings) => {
-      storedSettings = structuredClone(settings);
-    },
+  const updateUserSettings = vi.fn(
+    (
+      _userId: string,
+      getChanges: (current: UserSettings) => Partial<UserSettings>,
+    ): Effect.Effect<boolean, unknown> =>
+      Effect.sync(() => {
+        const current = structuredClone(storedSettings ?? SETTINGS_CONFIG);
+        storedSettings = structuredClone({
+          ...current,
+          ...getChanges(current),
+        });
+        return true;
+      }),
   );
   const deps = {
     services: {
@@ -307,7 +316,7 @@ export function createKindleImportBackgroundLogic(
     storage: {
       user: {
         getUserSettings: vi.fn(async () => structuredClone(storedSettings)),
-        setUserSettings,
+        updateUserSettings,
       },
     },
     alarmStorage: new KindleImportAlarmStorage({
@@ -362,7 +371,7 @@ export function createKindleImportBackgroundLogic(
     enrichRequests,
     captureError,
     warn,
-    setUserSettings,
+    updateUserSettings,
     alarmStorageItems,
     getStoredSettings: () => storedSettings,
   };

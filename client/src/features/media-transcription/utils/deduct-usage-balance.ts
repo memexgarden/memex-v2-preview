@@ -7,10 +7,6 @@ import { normalizeUsageMicros } from "@app/common/features/core/utils/billing/us
 
 export interface UsageBalanceStorageInterface {
   getEntitlement(userId: string): Promise<UsageEntitlement | null>;
-  updateEntitlement(
-    userId: string,
-    data: Partial<UsageEntitlement>,
-  ): Promise<void>;
 }
 
 export async function deductUsageBalance(
