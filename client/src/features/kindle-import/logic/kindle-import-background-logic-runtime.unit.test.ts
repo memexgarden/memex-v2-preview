@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ALARM_ENABLED_KEY,
   ALARM_NAME,
@@ -9,6 +9,8 @@ import {
   settled,
   userSettingsWithKindle,
 } from "./test-kindle-import-background-logic";
+
+type Kindle = ReturnType<typeof createKindleImportBackgroundLogic>;
 
 const BRIDGE_SENDER = { url: "https://memex.garden/dashboard" };
 const FORCE_SYNC = "FORCE_KINDLE_IMPORT_SYNC";
@@ -255,7 +257,7 @@ describe("KindleImportBackgroundLogic startup and alarm", () => {
     expect(disabled.deps.storage.user.getUserSettings).not.toHaveBeenCalled();
   });
 
-  it("refreshForCurrentUser ignores a settings failure during the alarm check", async () => {
+  it("refreshForCurrentUser leaves a signed-out user without a schedule", async () => {
     const { logic, events } = createKindleImportBackgroundLogic({
       featureEnabled: true,
       userId: null,
@@ -266,6 +268,65 @@ describe("KindleImportBackgroundLogic startup and alarm", () => {
 
     expect(logic.state.lastError).toBeNull();
     expect(events).toEqual([]);
+  });
+
+  it.each([
+    [
+      "the settings read",
+      (kindle: Kindle, error: Error) =>
+        kindle.deps.storage.user.getUserSettings.mockRejectedValueOnce(error),
+    ],
+    [
+      "the alarm",
+      (kindle: Kindle, error: Error) =>
+        kindle.browser.service.scheduleAlarm.mockImplementationOnce(() => {
+          throw error;
+        }),
+    ],
+  ])(
+    "reports a start that fails at %s and schedules on the next start",
+    async (_name, failNext) => {
+      const kindle = createKindleImportBackgroundLogic({
+        featureEnabled: true,
+        storedSettings: userSettingsWithKindle({ enabled: true }),
+      });
+      const { logic, browser, captureError, events } = kindle;
+      const error = new Error("Start failed");
+      failNext(kindle, error);
+      await logic.initialize();
+
+      await logic.refreshForCurrentUser();
+
+      expect(captureError).toHaveBeenCalledExactlyOnceWith(error, {
+        context: "kindle-import:start-schedule",
+        errorClass: "yellow",
+      });
+      expect(events.at(-1)?.state.lastError).toBe("Start failed");
+      expect(browser.alarms.size).toBe(0);
+
+      await logic.refreshForCurrentUser();
+      expect(browser.alarms.has(ALARM_NAME)).toBe(true);
+      expect(captureError).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("reports an alarm that cannot store its disabled flag", async () => {
+    const { logic, browser, captureError, deps } =
+      createKindleImportBackgroundLogic({
+        storedSettings: userSettingsWithKindle({ enabled: false }),
+      });
+    const error = new Error("Storage is full");
+    vi.spyOn(deps.alarmStorage, "setEnabled").mockRejectedValueOnce(error);
+    await logic.initialize();
+
+    browser.fireAlarm(ALARM_NAME);
+    await settled();
+
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(error, {
+      context: "kindle-import:alarm",
+      errorClass: "yellow",
+    });
+    expect(logic.state.lastError).toBe("Storage is full");
   });
 
   it("refreshForCurrentUser records a failed profile read as the last error", async () => {
@@ -300,14 +361,14 @@ describe("KindleImportBackgroundLogic startup and alarm", () => {
   });
 
   it("the alarm records a settings failure as the last error", async () => {
-    const { logic, browser, events } = createKindleImportBackgroundLogic({
-      userId: null,
-    });
+    const { logic, browser, captureError, events } =
+      createKindleImportBackgroundLogic({ userId: null });
     await logic.initialize();
 
     browser.fireAlarm(ALARM_NAME);
     await settled();
 
+    expect(captureError).not.toHaveBeenCalled();
     expect(logic.state.lastError).toBe("No current user");
     expect(events.at(-1)?.state.lastError).toBe("No current user");
   });

@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
@@ -89,4 +89,27 @@ it("stores the books, then their highlights, and the result of a sync", async ()
   expect(await app.storedSettings(first.user.id)).toMatchObject({
     kindleImport: { status: "success", lastSyncAt: expect.any(String) },
   });
+});
+
+it("does not schedule the next account with the settings of the last one", async () => {
+  const app = await setup();
+  const { logic, browser, captureError, deps } = app.kindle;
+  deps.getCurrentUserProfile.mockResolvedValue({
+    isAdmin: true,
+    settings: { featureFlags: { config: { kindleImport: true } } },
+  });
+  const readSettings = app.storage.user.getUserSettings.bind(app.storage.user);
+  vi.spyOn(app.storage.user, "getUserSettings").mockImplementationOnce(
+    async (userId) => {
+      const settings = await readSettings(userId);
+      await app.switchTo(app.second);
+      return settings;
+    },
+  );
+
+  await logic.refreshForCurrentUser();
+
+  expect(browser.alarms.size).toBe(0);
+  expect(logic.state.settings).toBeNull();
+  expect(captureError).not.toHaveBeenCalled();
 });
