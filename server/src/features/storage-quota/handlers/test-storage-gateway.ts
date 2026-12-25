@@ -21,7 +21,7 @@ const coreEntryPoint = fileURLToPath(
   new URL("../../../../launcher/core.mjs", import.meta.url),
 );
 const gatewaySecret = randomUUID();
-const callerKey = randomUUID();
+export const callerKey = randomUUID();
 const bucket = "memex-test";
 
 export type Received = {
@@ -69,7 +69,6 @@ async function startDouble(answer: Answer) {
   return {
     origin: await listen(server),
     received,
-    /** The first request that matches, also when it still has to come. */
     async next(matches: (entry: Received) => boolean): Promise<Received> {
       for (;;) {
         const entry = received.find(matches);
@@ -94,18 +93,16 @@ async function readBytes(request: IncomingMessage): Promise<Buffer> {
 
 export type StoredObject = { body: Buffer; type: string };
 
-/** `hold` keeps a request open: the test answers it, or nobody does. */
-export async function startGateway(
-  options: {
-    hold?: (entry: Pick<Received, "method" | "path">) => boolean;
-    answerWorker?: (payload: Record<string, unknown>) => {
-      status: number;
-      body: unknown;
-    };
-    /** `core` is the process of a self-hosted server that has the gateway. */
-    asProcess?: true | "core";
-  } = {},
-) {
+type OutsideServiceOptions = {
+  /** Keeps a request open: the test answers it, or nobody does. */
+  hold?: (entry: Pick<Received, "method" | "path">) => boolean;
+  answerWorker?: (payload: Record<string, unknown>) => {
+    status: number;
+    body: unknown;
+  };
+};
+
+export async function startOutsideServices(options: OutsideServiceOptions) {
   const objects = new Map<string, StoredObject>();
   const quota: Record<string, unknown>[] = [];
 
@@ -166,13 +163,22 @@ export async function startGateway(
     BACKGROUND_WORKERS_URL: worker.origin,
     MEMEX_STORAGE_WORKER_TOKEN: randomUUID(),
   };
+  return { env, objects, quota, store, worker };
+}
+
+export async function startGateway(
+  options: OutsideServiceOptions & {
+    /** `core` is the process of a self-hosted server that has the gateway. */
+    asProcess?: true | "core";
+  } = {},
+) {
+  const { env, ...services } = await startOutsideServices(options);
   const started = options.asProcess
     ? await startProcess(env, options.asProcess === "core")
     : { origin: await listen(createStorageGatewayServer(env)) };
 
   return {
     ...started,
-    /** One connection whose requests do not wait for the answers before them. */
     openPipeline() {
       const { hostname, port } = new URL(started.origin);
       const socket = connect(Number(port), hostname);
@@ -192,14 +198,10 @@ export async function startGateway(
             ].join("\r\n"),
           );
         },
-        /** Everything that the gateway sent until the connection closed. */
         closed: once(socket, "close").then(() => answers),
       };
     },
-    objects,
-    quota,
-    store,
-    worker,
+    ...services,
     request(
       method: string,
       path: string,

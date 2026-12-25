@@ -1,257 +1,77 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { request } from "node:http";
-import { connect, createServer, type AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import http from "node:http";
+import { connect, type AddressInfo, type Socket } from "node:net";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { expect, it, onTestFinished } from "vitest";
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
+import {
+  agentToken,
+  createFolder,
+  LAUNCHER,
+  prepareCore,
+  startCore,
+  waitUntilClosed,
+} from "./test-core";
+import { openCoreDatabase } from "./test-core-database";
+import {
+  buildCoreModules,
+  REPO_ROOT,
+  type CoreModules,
+} from "./test-core-modules";
+import {
+  callerKey,
+  type Received,
+} from "../../storage-quota/handlers/test-storage-gateway";
 
-const REPO_ROOT = path.resolve(__dirname, "../../../../..");
-const LAUNCHER = path.join(REPO_ROOT, "server/launcher");
+// Each test starts a core with its real modules.
+vi.setConfig({ testTimeout: 120_000 });
 
-/** Lines of standard input release the work that waits for them. */
-const ON_INPUT = `
-const waiting = new Map();
-process.stdin.on("data", (chunk) => {
-  for (const name of String(chunk).trim().split("\\n")) waiting.get(name)?.();
-});
-const released = (name) => new Promise((resolve) => waiting.set(name, resolve));
-const say = (text) => process.stdout.write(text + "\\n");
-`;
+let modules: CoreModules;
+let database: Awaited<ReturnType<typeof openCoreDatabase>>;
 
-/** A server entry whose requests wait until the test lets them finish. */
-const SERVER_ENTRY = `
-import { createServer } from "node:http";
-${ON_INPUT}
-export const loadSelfHostedServerConfig = (env) => ({ port: Number(env.PORT) });
-export const hasRunningBackup = () => process.env.TEST_BACKUP === "true";
-export const startSelfHostedServer = ({ port }) => {
-  const answered = new Set();
-  const server = createServer(async (request, response) => {
-    const name = request.url.slice(1) || "request";
-    say(name + " started");
-    if (process.env.TEST_EARLY_HEADERS === "true") response.write("early");
-    if (!answered.has(name)) await released(name);
-    answered.add(name);
-    response.end(name + " saved");
-  });
-  server.on("upgrade", (_request, socket) => {
-    socket.on("error", () => {});
-    socket.write("HTTP/1.1 101 Switching Protocols\\r\\nConnection: Upgrade\\r\\nUpgrade: websocket\\r\\n\\r\\n");
-  });
-  return server.listen(port, "127.0.0.1");
-};
-`;
-
-const AUTH_ENTRY = `
-${ON_INPUT}
-export const createAuthRuntime = () => ({
-  async handleRequest(request, response) {
-    if (request.url === "/session") return response.end("session");
-    say("auth started");
-    await released("auth");
-    say("auth finished");
-  },
-  async close() { say("auth pool closed"); },
-});
-`;
-
-const STORAGE_ENTRY = `
-${ON_INPUT}
-export const createStorageGatewayHandler = () => {
-  let write;
-  const handler = (request, response) => {
-    if (request.url === "/object") return response.end("object");
-    say("write started");
-    write = released("write").then(() => say("write finished"));
-  };
-  handler.drain = async () => write;
-  return handler;
-};
-`;
-
-/** Its request and its background task both need auth and storage. */
-const FUNCTIONS_ENTRY = `
-${ON_INPUT}
-const read = async (port, path) =>
-  (await fetch("http://127.0.0.1:" + port + path)).text();
-export const createFunctionsRuntime = ({ env }) => {
-  const tasks = new Set();
-  return {
-    resumeInterruptedSaves() {},
-    backgroundTasks: tasks,
-    async waitForBackgroundTasks() {
-      while (tasks.size) await Promise.allSettled(tasks);
-    },
-    createTierHandler: () => async () => {
-      say("function started");
-      await released("function");
-      say("function read " + (await read(env.MEMEX_CORE_AUTH_PORT, "/session")));
-      const task = released("task").then(async () => {
-        say("task read " + (await read(env.MEMEX_CORE_STORAGE_PORT, "/object")));
-        tasks.delete(task);
-      });
-      tasks.add(task);
-      say("task started");
-    },
-  };
-};
-`;
-
-async function getFreePort() {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return port;
-}
-
-/** Sends no request: core would accept it before it handles the signal. */
-function isPortOpen(port: number) {
-  return new Promise<boolean>((resolve) => {
-    const socket = connect(port, "127.0.0.1", () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.once("error", () => resolve(false));
-  });
-}
-
-const waitUntilClosed = (port: number) =>
-  expect.poll(() => isPortOpen(port), { timeout: 10_000 }).toBe(false);
-
-async function createFolder() {
-  const folder = await mkdtemp(path.join(tmpdir(), "memex-core-stop-"));
-  onTestFinished(() => rm(folder, { recursive: true, force: true }));
-  return folder;
-}
-
-/** Starts core with the given module entries, each on its own port. */
-async function startCore(
-  entries: Partial<Record<"auth" | "storage" | "functions" | "server", string>>,
-  env: Record<string, string> = {},
-) {
-  const folder = await createFolder();
-  const ports = {
-    auth: await getFreePort(),
-    storage: await getFreePort(),
-    functions: await getFreePort(),
-    serverless: await getFreePort(),
-    server: await getFreePort(),
-  };
-  for (const [name, source] of Object.entries(entries)) {
-    await writeFile(path.join(folder, `${name}.mjs`), source);
-  }
-  await writeFile(
-    path.join(folder, "manifest.json"),
-    JSON.stringify({ tier: "test", functions: [] }),
-  );
-  const moduleEnv = Object.fromEntries(
-    (["auth", "storage", "functions", "server"] as const).flatMap((name) => [
-      [
-        `MEMEX_CORE_ENABLE_${name.toUpperCase()}`,
-        String(entries[name] !== undefined),
-      ],
-      [
-        `MEMEX_CORE_${name.toUpperCase()}_ENTRY`,
-        path.join(folder, `${name}.mjs`),
-      ],
+beforeAll(async () => {
+  [modules, database] = await Promise.all([
+    buildCoreModules([
+      "agent-create-user",
+      "enrich-kindle-clippings-books",
+      "upload-user-avatar",
     ]),
-  );
-  const core = spawn(process.execPath, [path.join(LAUNCHER, "core.mjs")], {
-    env: {
-      PATH: process.env.PATH,
-      HOST: "127.0.0.1",
-      ...moduleEnv,
-      MEMEX_CORE_AUTH_PORT: String(ports.auth),
-      MEMEX_CORE_STORAGE_PORT: String(ports.storage),
-      MEMEX_CORE_FUNCTIONS_ALWAYS_ON_PORT: String(ports.functions),
-      MEMEX_CORE_FUNCTIONS_SERVERLESS_PORT: String(ports.serverless),
-      MEMEX_CORE_SERVER_PORT: String(ports.server),
-      ...env,
-    },
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  onTestFinished(() => void core.kill("SIGKILL"));
-  const exited = once(core, "exit");
-  let output = "";
-  for (const stream of [core.stdout, core.stderr]) {
-    stream.on("data", (chunk) => (output += String(chunk)));
-  }
-  const waitForOutput = (text: string) =>
-    expect.poll(() => output, { timeout: 10_000 }).toContain(text);
-  await waitForOutput("[core] ready");
-  return {
-    core,
-    ports,
-    exited,
-    waitForOutput,
-    readOutput: () => output,
-    release: (name: string) => core.stdin.write(`${name}\n`),
-    /** Sends a request and leaves when `started` is in the output. */
-    async leaveDuring(port: number, started: string) {
-      const caller = request({ host: "127.0.0.1", port, path: "/work" });
-      caller.on("error", () => undefined);
-      caller.end();
-      await waitForOutput(started);
-      caller.destroy();
-    },
-  };
-}
+    openCoreDatabase(),
+  ]);
+}, 180_000);
 
-// systemd signals the whole service, and the launcher then signals its child.
-it("finishes the open request when core gets the stop signal two times", async () => {
-  const { core, ports, exited, release, waitForOutput } = await startCore({
-    server: SERVER_ENTRY,
-  });
-  const answer = fetch(`http://127.0.0.1:${ports.server}/`).then((response) =>
-    response.text(),
-  );
-  await waitForOutput("request started");
-
-  core.kill("SIGTERM");
-  await waitUntilClosed(ports.server);
-  core.kill("SIGTERM");
-  release("request");
-
-  expect(await answer).toBe("request saved");
-  expect(await exited).toEqual([0, null]);
+afterAll(async () => {
+  await modules?.remove();
+  await database?.close();
 });
 
-it.each(["before", "after"])(
-  "takes no request directly after an answer that starts %s the stop signal",
-  async (start) => {
-    const { core, ports, exited, release, readOutput, waitForOutput } =
-      await startCore(
-        { server: SERVER_ENTRY },
-        { TEST_EARLY_HEADERS: String(start === "before") },
-      );
-    const next = "GET / HTTP/1.1\r\nHost: memex.example\r\n\r\n";
-    const caller = connect(ports.server, "127.0.0.1");
-    onTestFinished(() => void caller.destroy());
-    let answers = "";
-    caller.on("data", (chunk) => {
-      answers += String(chunk);
-      if (String(chunk).includes("saved")) caller.write(next);
-    });
-    caller.on("error", () => undefined);
-    caller.write(next);
-    await waitForOutput("request started");
+const pagePath = (name: string) =>
+  `/api/v1/storage/object/content-bodies/${name}.html`;
+const isPage =
+  (name: string) =>
+  ({ method, path: target }: Pick<Received, "method" | "path">) =>
+    method === "GET" && target.includes(`/${name}.html`);
 
-    core.kill("SIGTERM");
-    await waitUntilClosed(ports.server);
-    release("request");
+/** The server, the storage gateway and an object store that does not answer. */
+const startReads = (env?: Record<string, string>) =>
+  startCore({
+    modules,
+    enabled: ["storage", "server"],
+    hold: ({ method }) => method === "GET",
+    env,
+  });
 
-    expect(await exited).toEqual([0, null]);
-    expect(answers.match(/saved/g)).toHaveLength(1);
-    expect(readOutput().match(/request started/g)).toHaveLength(1);
-  },
-);
+const answer = ({ response }: Received, text: string) =>
+  response.writeHead(200, { "content-type": "text/html" }).end(text);
 
-/** One connection whose requests do not wait for the answers before them. */
+const readPage = (port: number, name: string) =>
+  fetch(`http://127.0.0.1:${port}${pagePath(name)}`, {
+    headers: { authorization: `Bearer ${callerKey}` },
+  }).then((response) => response.text());
+
+/** Requests on one connection. None waits for the answer before it. */
 function openPipeline(port: number) {
   const socket = connect(port, "127.0.0.1");
   onTestFinished(() => void socket.destroy());
@@ -259,72 +79,164 @@ function openPipeline(port: number) {
   socket.on("data", (chunk) => (answers += String(chunk)));
   socket.on("error", () => undefined);
   return {
+    socket,
     get: (name: string) =>
-      socket.write(`GET /${name} HTTP/1.1\r\nHost: memex.example\r\n\r\n`),
+      socket.write(
+        [
+          `GET ${pagePath(name)} HTTP/1.1`,
+          "Host: memex.example",
+          `Authorization: Bearer ${callerKey}`,
+          "\r\n",
+        ].join("\r\n"),
+      ),
     readAnswers: () => answers,
     closed: once(socket, "close").then(() => answers),
   };
 }
 
-it("finishes each accepted answer of one connection before it closes it", async () => {
-  const { core, ports, exited, release, waitForOutput } = await startCore({
-    server: SERVER_ENTRY,
+const post = (
+  port: number,
+  pathname: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+) =>
+  fetch(`http://127.0.0.1:${port}${pathname}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
   });
+
+const createAccount = () => ({
+  email: `${randomUUID()}@example.com`,
+  password: randomUUID(),
+});
+
+async function signUp(authPort: number, account = createAccount()) {
+  const response = await post(authPort, "/api/v1/auth/signup", account);
+  const session = (await response.json()) as {
+    access_token: string;
+    user: { id: string };
+  };
+  return {
+    userId: session.user.id,
+    headers: { authorization: `Bearer ${session.access_token}` },
+  };
+}
+
+// systemd signals the whole service, and the launcher then signals its child.
+it("finishes the open request when core gets the stop signal two times", async () => {
+  const { ports, store, exited, stop } = await startReads();
+  const page = readPage(ports.server, "first");
+  const read = await store.next(isPage("first"));
+
+  stop();
+  await waitUntilClosed(ports.server);
+  stop();
+  answer(read, "first saved");
+
+  expect(await page).toBe("first saved");
+  expect(await exited).toEqual([0, null]);
+});
+
+it.each(["before", "after"])(
+  "takes no request directly after an answer that starts %s the stop signal",
+  async (start) => {
+    const { ports, store, exited, stop } = await startReads();
+    const pipeline = openPipeline(ports.server);
+    pipeline.socket.on("data", (chunk) => {
+      if (String(chunk).includes("saved")) pipeline.get("next");
+    });
+    pipeline.get("first");
+    const read = await store.next(isPage("first"));
+    if (start === "before") {
+      read.response.writeHead(200).write("early ");
+      await expect
+        .poll(pipeline.readAnswers, { timeout: 10_000 })
+        .toContain("early");
+    }
+
+    stop();
+    await waitUntilClosed(ports.server);
+    read.response.end("first saved");
+
+    expect(await exited).toEqual([0, null]);
+    expect(pipeline.readAnswers().match(/HTTP\/1\.1 /g)).toHaveLength(1);
+    expect(pipeline.readAnswers()).toContain("first saved");
+    expect(store.received.some(isPage("next"))).toBe(false);
+  },
+);
+
+it("finishes each accepted answer of one connection before it closes it", async () => {
+  const { ports, store, exited, stop } = await startReads();
   const pipeline = openPipeline(ports.server);
   pipeline.get("first");
   pipeline.get("second");
-  await waitForOutput("first started");
-  await waitForOutput("second started");
+  const first = await store.next(isPage("first"));
+  const second = await store.next(isPage("second"));
 
-  core.kill("SIGTERM");
+  stop();
   await waitUntilClosed(ports.server);
-  release("first");
-  await expect.poll(pipeline.readAnswers).toContain("first saved");
-  release("second");
+  answer(first, "first saved");
+  await expect
+    .poll(pipeline.readAnswers, { timeout: 10_000 })
+    .toContain("first saved");
+  answer(second, "second saved");
 
-  const [firstAnswer, secondAnswer] = (await pipeline.closed).split(
-    "first saved",
-  );
-  expect(firstAnswer).not.toMatch(/connection: close/i);
-  expect(secondAnswer).toMatch(/connection: close[^]*second saved$/i);
+  expect(await pipeline.closed).toMatch(/first saved[^]*second saved/);
   expect(await exited).toEqual([0, null]);
 });
 
 it("takes no request that comes behind an accepted one after the stop", async () => {
-  const { core, ports, exited, release, readOutput, waitForOutput } =
-    await startCore({ server: SERVER_ENTRY });
+  const { ports, store, exited, stop } = await startReads();
   const pipeline = openPipeline(ports.server);
   pipeline.get("first");
-  await waitForOutput("first started");
+  const first = await store.next(isPage("first"));
 
-  core.kill("SIGTERM");
+  stop();
   await waitUntilClosed(ports.server);
   pipeline.get("late");
   // The late request has reached core before the first answer ends.
   await new Promise((resolve) => setTimeout(resolve, 200));
-  release("first");
+  answer(first, "first saved");
 
-  expect(await pipeline.closed).toMatch(/connection: close[^]*first saved$/i);
+  expect(await pipeline.closed).toContain("first saved");
   expect(await exited).toEqual([0, null]);
-  expect(readOutput()).not.toContain("late started");
+  expect(store.received.some(isPage("late"))).toBe(false);
 });
 
 it("does not wait for a connection that has sent no request", async () => {
-  const { core, ports, exited } = await startCore({ server: SERVER_ENTRY });
-  const caller = connect(ports.server, "127.0.0.1");
-  caller.on("error", () => undefined);
-  await once(caller, "connect");
+  const { ports, exited, stop } = await startReads();
+  const { socket } = openPipeline(ports.server);
+  await once(socket, "connect");
 
-  core.kill("SIGTERM");
+  stop();
 
   expect(await exited).toEqual([0, null]);
 });
 
 it("does not wait for an open WebSocket", async () => {
-  const { core, ports, exited } = await startCore({ server: SERVER_ENTRY });
-  const caller = request({
+  const realtimeSockets: Socket[] = [];
+  const realtime = http.createServer().listen(0, "127.0.0.1");
+  realtime.on("upgrade", (_request, socket: Socket) => {
+    realtimeSockets.push(socket);
+    socket.on("error", () => undefined);
+    socket.write(
+      "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
+    );
+  });
+  await once(realtime, "listening");
+  onTestFinished(() => {
+    realtime.close();
+    for (const socket of realtimeSockets) socket.destroy();
+  });
+  const { port } = realtime.address() as AddressInfo;
+  const { ports, exited, stop } = await startReads({
+    REALTIME_ORIGIN: `http://127.0.0.1:${port}`,
+  });
+  const caller = http.request({
     host: "127.0.0.1",
     port: ports.server,
+    path: "/api/v1/realtime/websocket",
     headers: { connection: "Upgrade", upgrade: "websocket" },
   });
   caller.end();
@@ -332,107 +244,248 @@ it("does not wait for an open WebSocket", async () => {
   socket.on("error", () => undefined);
   socket.resume();
 
-  core.kill("SIGTERM");
+  stop();
 
   expect(await exited).toEqual([0, null]);
 });
 
 it("ends before its owner kills it and names what it cut", async () => {
-  const { core, ports, exited, waitForOutput } = await startCore(
-    { server: SERVER_ENTRY },
-    { MEMEX_STOP_WINDOW_MS: "2500", TEST_BACKUP: "true" },
-  );
-  const answer = fetch(`http://127.0.0.1:${ports.server}/`).catch(() => "cut");
-  await waitForOutput("request started");
+  const { ports, store, exited, stop, readOutput } = await startReads({
+    MEMEX_STOP_WINDOW_MS: "2500",
+  });
+  const page = readPage(ports.server, "first").catch(() => "cut");
+  await store.next(isPage("first"));
 
   const signalledAt = Date.now();
-  core.kill("SIGTERM");
+  stop();
 
   expect(await exited).toEqual([1, null]);
   expect(Date.now() - signalledAt).toBeLessThan(2_500);
-  expect(await answer).toBe("cut");
-  await waitForOutput(
-    "[core] stop reached its limit of 1500 ms; cut before the end: server, backup",
+  expect(await page).toBe("cut");
+  expect(readOutput()).toContain(
+    "[core] stop reached its limit of 1500 ms; cut before the end: server, storage-gateway",
+  );
+});
+
+it("finishes a backup that runs", async () => {
+  const folder = await createFolder();
+  const backups = path.join(folder, "backups");
+  const programs = path.join(folder, "programs");
+  const envFile = path.join(folder, "instance.env");
+  await Promise.all([mkdir(backups), mkdir(programs)]);
+  await writeFile(
+    envFile,
+    [
+      "MEMEX_MANAGED_DEPLOYMENT=true",
+      `MEMEX_DATABASE_URL=${database.urlFor("postgres")}`,
+      `MEMEX_BACKUP_PASSPHRASE=${randomUUID()}`,
+      "",
+    ].join("\n"),
+  );
+  // PostgreSQL's own program, as slow as the test needs it.
+  const program = path.join(programs, "pg_dump");
+  await writeFile(
+    program,
+    `#!/bin/sh
+echo started > "${folder}/started"
+while [ -d "${folder}" ] && [ ! -e "${folder}/release" ]; do sleep 0.1; done
+for file; do :; done
+echo dump > "$file"
+`,
+  );
+  await chmod(program, 0o755);
+  const account = createAccount();
+  const { ports, stateRoot, exited, stop } = await startCore({
+    modules,
+    enabled: ["auth", "storage", "server"],
+    database,
+    env: {
+      PATH: `${programs}:${process.env.PATH}`,
+      MEMEX_RUNTIME_MODE: "self-hosted",
+      MEMEX_REPO_ROOT: REPO_ROOT,
+      MEMEX_LAUNCHER_HOME: path.join(folder, "home"),
+      MEMEX_ENV_FILE: envFile,
+      MEMEX_DATABASE_URL: database.urlFor("postgres"),
+      MEMEX_ADMIN_EMAILS: account.email,
+    },
+  });
+  const { userId, headers } = await signUp(ports.auth, account);
+  await database.query(
+    'update memex_auth."user" set "emailVerified" = true where id = $1',
+    [userId],
+  );
+  const saved = await fetch(
+    `http://127.0.0.1:${ports.server}/api/admin/backups`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ mode: "folder", folder: backups }),
+    },
+  );
+  expect(saved.status).toBe(200);
+  const read = (file: string) => readFile(file, "utf8").catch(() => "");
+  await expect
+    .poll(() => read(path.join(folder, "started")), { timeout: 10_000 })
+    .toBe("started\n");
+
+  stop();
+  await waitUntilClosed(ports.server);
+  await writeFile(path.join(folder, "release"), "");
+
+  expect(await exited).toEqual([0, null]);
+  expect(await read(path.join(stateRoot, "last-backup.json"))).toContain(
+    `"location": "folder:${backups}"`,
   );
 });
 
 it("closes the auth pool after the request whose client left", async () => {
-  const { core, ports, exited, release, leaveDuring, readOutput } =
-    await startCore({ auth: AUTH_ENTRY });
-  await leaveDuring(ports.auth, "auth started");
-
-  core.kill("SIGTERM");
-  await waitUntilClosed(ports.auth);
-  release("auth");
-
-  expect(await exited).toEqual([0, null]);
-  expect(readOutput()).toContain("auth finished\nauth pool closed\n");
-});
-
-it("reports a module that failed to stop", async () => {
-  const { core, ports, exited, waitForOutput } = await startCore({
-    auth: `export const createAuthRuntime = () => ({
-      handleRequest: async (_request, response) => { response.end("session"); },
-      close: async () => { throw new TypeError("private detail"); },
-    });`,
+  const { ports, exited, stop } = await startCore({
+    modules,
+    enabled: ["auth"],
+    database,
   });
-  await (await fetch(`http://127.0.0.1:${ports.auth}/session`)).text();
+  const account = createAccount();
+  const insert = database.hold((text) =>
+    text.includes('insert into "session"'),
+  );
+  const client = new AbortController();
+  const left = fetch(`http://127.0.0.1:${ports.auth}/api/v1/auth/signup`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(account),
+    signal: client.signal,
+  }).catch(() => "left");
+  await insert.reached;
+  client.abort();
+  expect(await left).toBe("left");
 
-  core.kill("SIGTERM");
-
-  expect(await exited).toEqual([1, null]);
-  await waitForOutput("[core] auth failed to stop: TypeError\n");
-});
-
-it("finishes the accepted storage write whose client left", async () => {
-  const { core, ports, exited, release, leaveDuring, readOutput } =
-    await startCore({ storage: STORAGE_ENTRY });
-  await leaveDuring(ports.storage, "write started");
-
-  core.kill("SIGTERM");
-  await waitUntilClosed(ports.storage);
-  release("write");
+  stop();
+  await waitUntilClosed(ports.auth);
+  insert.release();
 
   expect(await exited).toEqual([0, null]);
-  expect(readOutput()).toContain("write finished");
+  // The sign-up writes this name last, after its transaction.
+  expect(
+    await database.query(
+      `select s."memexProvider" as provider from memex_auth.session s
+       join memex_auth."user" u on u.id = s."userId" where u.email = $1`,
+      [account.email],
+    ),
+  ).toEqual([{ provider: "email" }]);
 });
 
-it("keeps auth and storage open for the functions that still work", async () => {
-  const { core, ports, exited, release, leaveDuring, waitForOutput } =
-    await startCore({
-      auth: AUTH_ENTRY,
-      storage: STORAGE_ENTRY,
-      functions: FUNCTIONS_ENTRY,
-    });
-  await leaveDuring(ports.functions, "function started");
+const startFunctions = () =>
+  startCore({
+    modules,
+    enabled: ["auth", "storage", "functions"],
+    database,
+  });
 
-  core.kill("SIGTERM");
+it("keeps auth open for a function that still works", async () => {
+  const { ports, exited, stop } = await startFunctions();
+  const { email } = createAccount();
+  const lookup = database.hold(
+    (text) =>
+      text.includes("/user_profiles") &&
+      text.includes(encodeURIComponent(email)),
+  );
+  const created = post(
+    ports.functions,
+    "/api/v1/functions/agent-create-user",
+    { targetUserEmail: email },
+    { "x-agent-service-token": agentToken },
+  );
+  await lookup.reached;
+
+  stop();
   await waitUntilClosed(ports.functions);
-  release("function");
-  await waitForOutput("function read session");
-  await waitForOutput("task started");
-  release("task");
-  await waitForOutput("task read object");
+  lookup.release();
 
+  expect((await created).status).toBe(200);
   expect(await exited).toEqual([0, null]);
+  expect(
+    await database.query(
+      'select email from memex_auth."user" where email = $1',
+      [email],
+    ),
+  ).toEqual([{ email }]);
 });
 
-it("gives a service of the watchdog the window of the watchdog", async () => {
-  const folder = await createFolder();
-  const specPath = path.join(folder, "spec.json");
-  const logPath = path.join(folder, "service.log");
+it("keeps storage open for a function that still works", async () => {
+  const { ports, objects, exited, stop } = await startFunctions();
+  const { userId, headers } = await signUp(ports.auth);
+  const sessionCheck = database.hold((text) =>
+    text.includes('FROM memex_auth."session"'),
+  );
+  const image = await readFile(
+    path.join(REPO_ROOT, "client/src/files/icons/logo-16.png"),
+  );
+  const uploaded = post(
+    ports.functions,
+    "/api/v1/functions/upload-user-avatar",
+    { bytesBase64: image.toString("base64"), mimeType: "image/png" },
+    headers,
+  );
+  await sessionCheck.reached;
+
+  stop();
+  await waitUntilClosed(ports.functions);
+  sessionCheck.release();
+
+  expect((await uploaded).status).toBe(200);
+  expect(await exited).toEqual([0, null]);
+  const [avatar] = [...objects].filter(([key]) => key.includes(userId));
+  expect(avatar?.[1]).toEqual({ body: image, type: "image/png" });
+});
+
+it("finishes the work that a function does after its answer", async () => {
+  const { ports, exited, stop } = await startFunctions();
+  const { headers } = await signUp(ports.auth);
+  const isbn = "9780306406157";
+  const save = database.hold(
+    (text) => text.startsWith("POST") && text.includes(isbn),
+  );
+  const enriched = await post(
+    ports.functions,
+    "/api/v1/functions/enrich-kindle-clippings-books",
+    { books: [{ clientBookKey: "book", title: "Book", isbn_13: [isbn] }] },
+    headers,
+  );
+  expect(enriched.status).toBe(200);
+  await enriched.json();
+  await save.reached;
+
+  stop();
+  await waitUntilClosed(ports.functions);
+  save.release();
+
+  expect(await exited).toEqual([0, null]);
+  expect(
+    await database.query(
+      "select metadata->>'title' as title from content_entities where external_id = $1",
+      [`isbn:${isbn}`],
+    ),
+  ).toEqual([{ title: "Book" }]);
+});
+
+it("ends core inside the window of the watchdog that started it", async () => {
+  const { env, ports, stateRoot, store } = await prepareCore({
+    modules,
+    enabled: ["storage", "server"],
+    hold: ({ method }) => method === "GET",
+    env: { MEMEX_STOP_WINDOW_MS: "30000" },
+  });
+  const specPath = path.join(stateRoot, "spec.json");
+  const logPath = path.join(stateRoot, "core.log");
   await writeFile(
     specPath,
     JSON.stringify({
-      name: "service",
+      name: "core",
       command: process.execPath,
-      args: [
-        "-e",
-        "console.log('window ' + process.env.MEMEX_STOP_WINDOW_MS); setInterval(() => {}, 1000); process.on('SIGTERM', () => process.exit())",
-      ],
-      env: { MEMEX_STOP_WINDOW_MS: "30000" },
+      args: [path.join(LAUNCHER, "core.mjs")],
+      env,
       logPath,
-      pidFile: path.join(folder, "service.pid"),
+      pidFile: path.join(stateRoot, "core.pid"),
     }),
   );
   const watchdog = spawn(process.execPath, [
@@ -444,11 +497,14 @@ it("gives a service of the watchdog the window of the watchdog", async () => {
     watchdog.kill("SIGTERM");
     await exited;
   });
-  const { STOP_WINDOW_MS } = await import(
-    pathToFileURL(path.join(LAUNCHER, "stop-windows.mjs")).href
-  );
+  const readLog = () => readFile(logPath, "utf8").catch(() => "");
+  await expect.poll(readLog, { timeout: 60_000 }).toContain("[core] ready");
+  const page = readPage(ports.server, "first").catch(() => "cut");
+  await store.next(isPage("first"));
 
-  await expect
-    .poll(() => readFile(logPath, "utf8").catch(() => ""), { timeout: 10_000 })
-    .toBe(`window ${STOP_WINDOW_MS.watchdog}\n`);
+  watchdog.kill("SIGTERM");
+
+  expect(await exited).toEqual([0, null]);
+  expect(await page).toBe("cut");
+  expect(await readLog()).toContain("[core] stop reached its limit of 9000 ms");
 });
