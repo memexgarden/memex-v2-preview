@@ -226,6 +226,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   listAutoTaggingBackfillQueue(
     params?: ListAutoTaggingBackfillQueueInput,
   ): Promise<ListAutoTaggingBackfillQueueOutput>;
+  /** Gives the stored tag. Its ID differs if the account has the name already. */
   addTagRelationship(params: {
     contentEntityId?: string;
     tagId?: string;
@@ -235,7 +236,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     savedId?: string;
     contentType?: ContentType;
     startSaveIfMissing?: boolean;
-  }): Promise<SaveContentOutput | void>;
+  }): Promise<{ tagId: string } | void>;
   removeTagFromContentEntity(params: {
     contentId: string;
     tagId: string;
