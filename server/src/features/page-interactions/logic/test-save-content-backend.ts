@@ -184,7 +184,13 @@ export function createTestSaveContentBackend({
       {
         get: (_target, key) =>
           key === "workOwnership"
-            ? { hold: (_key: string, work: unknown) => work }
+            ? {
+                hold: (_key: string, work: unknown) => work,
+                runIfFree: (
+                  _key: string,
+                  work: Effect.Effect<unknown, unknown>,
+                ) => Effect.map(work, (result) => ({ acquired: true, result })),
+              }
             : typeof key === "symbol"
               ? undefined
               : Reflect.get(node("services"), key),
