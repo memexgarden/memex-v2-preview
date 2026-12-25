@@ -320,6 +320,7 @@ async function setupSharedBackground(options?: {
     for (const name of [
       "save-content-entity",
       "upload-image",
+      "enqueue-auto-tagging-backfill",
       "prepare-pdf-source-upload",
       "delete-content-entity",
       "save-user-library-entry",

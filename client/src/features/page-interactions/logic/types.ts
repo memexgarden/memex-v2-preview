@@ -143,6 +143,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   }): Promise<void>;
   saveCurrentPage(options?: {
     waitForEnrichment?: boolean;
+    expectedUserId?: string;
   }): Promise<ContentEntity>;
   getCurrentWindowTabImportPreview(): Promise<CurrentWindowTabImportPreview>;
   saveCurrentWindowTabs(params: {
@@ -206,6 +207,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
       content_types?: AutoTaggingRuleEntity["content_types"];
       condition_expression?: AutoTaggingRuleEntity["condition_expression"];
     };
+    expectedUserId?: string;
   }): Promise<{ ruleId: string }>;
   updateAutoTaggingRule(params: {
     ruleId: string;
@@ -221,13 +223,17 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
         | "condition_expression"
       >
     >;
+    expectedUserId?: string;
   }): Promise<void>;
-  deleteAutoTaggingRule(params: { ruleId: string }): Promise<void>;
+  deleteAutoTaggingRule(params: {
+    ruleId: string;
+    expectedUserId?: string;
+  }): Promise<void>;
   getAutoTaggingBackfillEstimate(
     params: GetAutoTaggingBackfillEstimateInput,
   ): Promise<GetAutoTaggingBackfillEstimateOutput>;
   enqueueAutoTaggingBackfill(
-    params: EnqueueAutoTaggingBackfillInput,
+    params: EnqueueAutoTaggingBackfillInput & { expectedUserId?: string },
   ): Promise<EnqueueAutoTaggingBackfillOutput>;
   listAutoTaggingBackfillQueue(
     params?: ListAutoTaggingBackfillQueueInput,
