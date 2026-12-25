@@ -1,5 +1,6 @@
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import { describe, expect, it } from "vitest";
 import type {
   ContentEntityNamedEntityRecord,
@@ -163,31 +164,35 @@ function setupTest() {
     /** The cases of each request, in request order. */
     requests: [] as EvaluatorCase[][],
     choose: (_item: EvaluatorCase): string | undefined => undefined,
+    beforeAnswer: async (_signal: AbortSignal) => {},
   };
   const logic = new NamedEntitiesLogic({
     storage: {
       namedEntities: storage,
       namedEntitiesQdrant: {
-        upsertAliases: async (records: Array<{ id: string }>) => {
-          indexedAliases.push(...records.map(({ id }) => id));
-        },
+        upsertAliases: (records: Array<{ id: string }>) =>
+          Effect.sync(() => {
+            indexedAliases.push(...records.map(({ id }) => id));
+          }),
       } as Partial<QdrantNamedEntitiesStorageInterface> as QdrantNamedEntitiesStorageInterface,
     },
     createEvaluator: () => ({
-      evaluate: async (options) => {
-        const { cases } = JSON.parse(String(options.state)) as {
-          cases: EvaluatorCase[];
-        };
-        evaluator.requests.push(cases);
-        const answers = cases.flatMap((item, index) => {
-          const choice = evaluator.choose(item);
-          return choice ? [[String(index), { type: "choice", choice }]] : [];
-        });
-        return { answers: Object.fromEntries(answers) } as never;
-      },
+      evaluate: (options) =>
+        attempt(async (signal) => {
+          const { cases } = JSON.parse(String(options.state)) as {
+            cases: EvaluatorCase[];
+          };
+          evaluator.requests.push(cases);
+          await evaluator.beforeAnswer(signal);
+          const answers = cases.flatMap((item, index) => {
+            const choice = evaluator.choose(item);
+            return choice ? [[String(index), { type: "choice", choice }]] : [];
+          });
+          return { answers: Object.fromEntries(answers) } as never;
+        }),
     }),
   });
-  const resolve = (
+  const resolveEffect = (
     mentions: ExtractedMention[],
     contentRow: Record<string, unknown> = {},
   ) =>
@@ -200,12 +205,15 @@ function setupTest() {
         ["claude", { unitId: "claude", text: CLAUDE_TEXT }],
       ]),
     });
+  const resolve = (...input: Parameters<typeof resolveEffect>) =>
+    Effect.runPromise(resolveEffect(...input));
   return {
     storage,
     indexedAliases,
     evaluator,
     logic,
     resolve,
+    resolveEffect,
   };
 }
 
@@ -255,15 +263,17 @@ describe("NamedEntitiesLogic", () => {
       );
 
     await persist(
-      await logic.resolveMentions({
-        ...content,
-        mentions: texts.flatMap((text, ordinal) =>
-          NAMES_IN_POST.filter(({ name }) => text.includes(name)).map(
-            ({ name, kind }) =>
-              mentionOf(name, { unitId: `chunk-${ordinal}`, kind }),
+      await Effect.runPromise(
+        logic.resolveMentions({
+          ...content,
+          mentions: texts.flatMap((text, ordinal) =>
+            NAMES_IN_POST.filter(({ name }) => text.includes(name)).map(
+              ({ name, kind }) =>
+                mentionOf(name, { unitId: `chunk-${ordinal}`, kind }),
+            ),
           ),
-        ),
-      }),
+        }),
+      ),
     );
 
     expect(
@@ -429,6 +439,32 @@ describe("NamedEntitiesLogic", () => {
 
     expect(result.resolvedMentions).toHaveLength(13);
     expect(evaluator.requests.map((cases) => cases.length)).toEqual([12, 1]);
+  });
+
+  it("asks nothing more and creates no entity after a stop", async () => {
+    const { storage, evaluator, resolveEffect } = setupTest();
+    const words = [...new Set(post.text.toLowerCase().match(/[a-z]{6,}/g))];
+    const names = words.slice(0, 13);
+    storage.seed({ id: "any", canonicalName: "Any", kind: "other" }, names);
+    evaluator.choose = () => "create_new";
+    const asked = Promise.withResolvers<AbortSignal>();
+    const answer = Promise.withResolvers<void>();
+    evaluator.beforeAnswer = (signal) => {
+      asked.resolve(signal);
+      return answer.promise;
+    };
+
+    const fiber = Effect.runFork(
+      resolveEffect(names.map((name) => mentionOf(name))),
+    );
+    const signal = await asked.promise;
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    answer.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(signal.aborted).toBe(true);
+    expect(evaluator.requests).toHaveLength(1);
+    expect(storage.entities.map(({ id }) => id)).toEqual(["any"]);
   });
 
   it("asks about several entities with the same primary alias", async () => {
