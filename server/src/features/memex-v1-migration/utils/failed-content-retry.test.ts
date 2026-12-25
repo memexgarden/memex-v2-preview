@@ -1,0 +1,31 @@
+import { Effect } from "effect";
+import { afterEach, expect, it, vi } from "vitest";
+import { queueLibrary } from "./test-migration-library";
+import { stopTestMigrationWorker } from "./test-migration-worker";
+
+afterEach(async () => {
+  await stopTestMigrationWorker();
+  vi.unstubAllGlobals();
+});
+
+it("saves each page again that it counts as retryable", async () => {
+  const library = await queueLibrary({ pages: 2 });
+  library.refuseDownloads();
+  await Effect.runPromise(library.run());
+  expect(await library.status()).toEqual({ status: "completed", failed: 2 });
+
+  expect(await Effect.runPromise(library.retryFailedPages())).toMatchObject({
+    retryableContent: 2,
+    succeeded: 0,
+    failed: 2,
+  });
+
+  library.allowDownloads();
+  expect(await Effect.runPromise(library.retryFailedPages())).toMatchObject({
+    retryableContent: 2,
+    succeeded: 2,
+    failed: 0,
+    verifiedLibraryRows: 2,
+    remainingFailureMessages: {},
+  });
+}, 60_000);

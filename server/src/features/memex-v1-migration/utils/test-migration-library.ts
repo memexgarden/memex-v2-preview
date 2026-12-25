@@ -10,6 +10,7 @@ import { createStopPoint, describeRequest } from "../../core/tests/stop-point";
 import { createTestMigration } from "./test-migration-worker";
 
 const EMBEDDINGS_URL = "https://openrouter.ai/api/v1/embeddings";
+const SNAPSHOTS_URL = "https://firebasestorage.googleapis.com/";
 const CREATED_AT = 1_700_000_000_000;
 
 /**
@@ -78,6 +79,7 @@ export async function queueLibrary(params: {
   });
   // The first route that fits answers, so this one goes before the others.
   const routes = [...backend.routes];
+  const snapshots = backend.routes.get(SNAPSHOTS_URL)!;
   backend.routes.clear();
   backend.routes.set(EMBEDDINGS_URL, () => ({ body: vector }));
   for (const [prefix, route] of routes) backend.routes.set(prefix, route);
@@ -164,6 +166,28 @@ export async function queueLibrary(params: {
       stopPoint.runUntil(
         params.realLimits ? importRun(false) : withLongLimits(importRun(false)),
         (point) => texts.every((text) => point.includes(text)),
+      ),
+    /** Answers each download of a V1 page snapshot with an error. */
+    refuseDownloads: () => {
+      backend.routes.set(SNAPSHOTS_URL, () => ({ status: 503 }));
+    },
+    allowDownloads: () => {
+      backend.routes.set(SNAPSHOTS_URL, snapshots);
+    },
+    /** What an operator does: pauses the run and retries its failed pages. */
+    retryFailedPages: () =>
+      Effect.promise(async () => {
+        await db.query(
+          "update public.user_data_migration_runs set stage = 'paused' where id = $1",
+          [runId],
+        );
+        await lockSessions.start();
+      }).pipe(
+        Effect.andThen(() =>
+          createMemexV1MigrationWorker(workerOptions).retryFailedContentItems(
+            runId,
+          ),
+        ),
       ),
     /** Gives no answer to the save of one page, until the next start. */
     hang: (page: number) => {
