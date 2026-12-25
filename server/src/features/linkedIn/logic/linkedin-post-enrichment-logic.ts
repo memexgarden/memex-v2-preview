@@ -16,7 +16,7 @@ import type {
   LinkedInUploadRemoteImage,
 } from "../../core/handlers/types";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
-import { attempt, databaseStep } from "../../core/utils/attempt";
+import { attempt, attemptWrite, databaseStep } from "../../core/utils/attempt";
 import { type EnrichmentPlan } from "../../core/utils/deferred-enrichment";
 import {
   getLinkedInAuthorAvatarAssetPath,
@@ -148,7 +148,7 @@ export class LinkedInPostEnrichmentLogic extends Logic<
       if (yield* attempt(() => this.deps.hasStoredImageAssetPath(assetPath))) {
         return false;
       }
-      yield* attempt(async () =>
+      yield* attemptWrite(async () =>
         request.uploadRemoteImage({
           ...upload,
           storagePath: `images/${assetPath}`,
@@ -345,16 +345,13 @@ export class LinkedInPostEnrichmentLogic extends Logic<
   ): Effect.Effect<boolean, unknown> {
     const profile = buildLinkedInProfileSaveEntity(metadata);
     if (!profile) return Effect.succeed(false);
-    return attempt(async () =>
+    return attemptWrite(async () =>
       request.saveContent({
         data: profile,
         skipUserLibrary: true,
         skipBilling: true,
       }),
-    ).pipe(
-      Effect.uninterruptible,
-      Effect.map((saved) => saved.isNew),
-    );
+    ).pipe(Effect.map((saved) => saved.isNew));
   }
 
   private enrichLinkedInAuthorAvatar(params: {
@@ -371,7 +368,7 @@ export class LinkedInPostEnrichmentLogic extends Logic<
       if (yield* attempt(() => this.deps.hasStoredImageAssetPath(assetPath))) {
         return false;
       }
-      yield* attempt(async () =>
+      yield* attemptWrite(async () =>
         this.deps.uploadRemoteProfileImageAssetFromSources({
           sourceUrls: [authorAvatarUrl],
           assetPath,

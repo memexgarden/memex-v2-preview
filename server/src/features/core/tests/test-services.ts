@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import { attempt } from "../utils/attempt";
 import type { BackendServicesModules } from "../types";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
@@ -128,28 +128,14 @@ export type TestBooksServiceOptions = {
 export class TestBooksService implements BooksServiceInterface {
   constructor(private readonly options: TestBooksServiceOptions = {}) {}
 
-  async fetchBookCover(
-    _sourceUrl: string,
-  ): Promise<Awaited<ReturnType<BooksServiceInterface["fetchBookCover"]>>> {
-    return {
-      bytes: ONE_PIXEL_PNG_BYTES,
-      contentType: "image/png",
-    };
-  }
+  fetchBookCover: BooksServiceInterface["fetchBookCover"] = () =>
+    Effect.succeed({ bytes: ONE_PIXEL_PNG_BYTES, contentType: "image/png" });
 
-  async searchOpenLibrary(
-    _params: Parameters<BooksServiceInterface["searchOpenLibrary"]>[0],
-  ): Promise<Awaited<ReturnType<BooksServiceInterface["searchOpenLibrary"]>>> {
-    return [];
-  }
+  searchOpenLibrary: BooksServiceInterface["searchOpenLibrary"] = () =>
+    Effect.succeed([]);
 
-  async searchOpenLibraryAuthors(
-    _params: Parameters<BooksServiceInterface["searchOpenLibraryAuthors"]>[0],
-  ): Promise<
-    Awaited<ReturnType<BooksServiceInterface["searchOpenLibraryAuthors"]>>
-  > {
-    return [];
-  }
+  searchOpenLibraryAuthors: BooksServiceInterface["searchOpenLibraryAuthors"] =
+    () => Effect.succeed([]);
 
   async enrichBook(
     entity: Partial<BookContentEntity>,

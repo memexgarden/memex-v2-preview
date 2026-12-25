@@ -40,11 +40,12 @@ it("looks each book up one time and saves the found books beside a broken record
   const searches: unknown[] = [];
   const saves: Promise<unknown>[] = [];
   const services = createTestBackendServices();
-  services.books.searchOpenLibrary = async (search) => {
-    if (JSON.stringify(search).includes("Ada")) return [null as never];
-    searches.push(search);
-    return docs;
-  };
+  services.books.searchOpenLibrary = (search) =>
+    Effect.sync(() => {
+      if (JSON.stringify(search).includes("Ada")) return [null as never];
+      searches.push(search);
+      return docs;
+    });
   const context = setupDatabaseDeps({ services });
   const deps = {
     ...context,
