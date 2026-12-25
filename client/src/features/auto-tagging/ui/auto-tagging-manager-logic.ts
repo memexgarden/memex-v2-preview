@@ -482,6 +482,7 @@ export class AutoTaggingManagerLogic extends Logic<
 
   private async saveAndEnqueueFullLibraryBackfill(): Promise<void> {
     const signal = this.signal;
+    const expectedUserId = this.deps.globalLogic.state.user?.id;
     await this.executeTask("fullLibraryApply", () =>
       Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
@@ -497,6 +498,7 @@ export class AutoTaggingManagerLogic extends Logic<
           }
           yield* enqueueFullLibraryBackfill(this.deps, {
             ruleId,
+            expectedUserId,
             applyPatch: (patch) => {
               if (!signal.aborted) this.setState(patch);
             },
