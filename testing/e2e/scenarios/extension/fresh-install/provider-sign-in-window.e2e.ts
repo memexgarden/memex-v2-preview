@@ -1,6 +1,9 @@
 import type { Browser } from "@e2e-dev/web";
 import { expect, type Screen } from "e2e";
-import { test } from "../../../extension/fixtures.ts";
+import {
+  createExtensionTestAccount,
+  test,
+} from "../../../extension/fixtures.ts";
 import type { ExtensionHarness } from "../../../extension/helpers.ts";
 import { showLocalProviderPage } from "../../../extension/provider-sign-in-fixtures.ts";
 import { ExtensionSignInPageObject } from "../../../page-objects/extension-sign-in-page-object.ts";
@@ -25,13 +28,14 @@ test("a person signs the extension in with a provider in a window of the web app
   browser,
   screen,
   extension,
-  extensionUser,
   evidence,
 }) => {
+  // The page stays open after the sign-in of a new account.
+  const account = await createExtensionTestAccount(extension.namespace);
   await showLocalProviderPage({
     browser,
     namespace: extension.namespace,
-    account: extensionUser,
+    account,
   });
   const { signIn, page } = await openSignInPage(browser, screen, extension);
 
@@ -47,20 +51,14 @@ test("a person signs the extension in with a provider in a window of the web app
   await window.activate();
   await provider.allow.tap();
 
-  // The window closes, and the page of the extension opens the library.
+  // The window closes, and the page of the extension takes the new account.
   await expect.poll(() => window.isClosed()).toBe(true);
   await page.activate();
-  await expect(browser).toHaveURL(
-    `${extension.namespace.serverOrigin}/dashboard`,
-    { timeout: 20_000 },
-  );
-  await expect(screen.getByRole("button", "Open account menu")).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(signIn.signedIn).toBeVisible({ timeout: 20_000 });
   await expect
     .poll(async () => (await extension.storedServers()).accounts)
     .toEqual({
-      [extension.namespace.serverOrigin]: extensionUser.email,
+      [extension.namespace.serverOrigin]: account.email,
     });
 });
 
@@ -68,12 +66,13 @@ test("a person can finish in a window that the provider separated from the exten
   browser,
   screen,
   extension,
-  extensionUser,
 }) => {
+  // The page stays open after the sign-in of a new account.
+  const account = await createExtensionTestAccount(extension.namespace);
   await showLocalProviderPage({
     browser,
     namespace: extension.namespace,
-    account: extensionUser,
+    account,
     cutsOffOpener: true,
   });
   const { signIn, page } = await openSignInPage(browser, screen, extension);
@@ -87,14 +86,11 @@ test("a person can finish in a window that the provider separated from the exten
 
   // The web app is signed in then, and its sign-in link reaches the extension.
   await page.activate();
-  await expect(browser).toHaveURL(
-    `${extension.namespace.serverOrigin}/dashboard`,
-    { timeout: 20_000 },
-  );
+  await expect(signIn.signedIn).toBeVisible({ timeout: 20_000 });
   await expect
     .poll(async () => (await extension.storedServers()).accounts)
     .toEqual({
-      [extension.namespace.serverOrigin]: extensionUser.email,
+      [extension.namespace.serverOrigin]: account.email,
     });
   expect(window.isClosed()).toBe(false);
 });
