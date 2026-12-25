@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { serializeErrorDetails } from "./worker-errors.mjs";
 
 const SESSION_WAIT_WARNING_MS = 15 * 1000;
@@ -17,53 +18,57 @@ export function emitTranscriptionSummary(logger, summary) {
 
 export function logStage() {}
 
-export async function runLoggedStep({
+export function runLoggedStep({
   requestId,
   step,
   details = {},
   operation,
   successDetails = null,
-  failureDetails = null,
 }) {
-  const startedAt = Date.now();
-  logStage(requestId, `${step} started`, details);
+  return Effect.suspend(() => {
+    const startedAt = Date.now();
+    logStage(requestId, `${step} started`, details);
 
-  try {
-    const result = await operation();
-    logStage(requestId, `${step} succeeded`, {
-      ...details,
-      durationMs: Date.now() - startedAt,
-      ...(successDetails ? successDetails(result) : {}),
-    });
-    return result;
-  } catch (error) {
-    logStage(requestId, `${step} failed`, {
-      ...details,
-      durationMs: Date.now() - startedAt,
-      message: error instanceof Error ? error.message : String(error),
-      errorDetails: serializeErrorDetails(error),
-      ...(failureDetails ? failureDetails(error) : {}),
-    });
-    throw error;
-  }
+    return operation().pipe(
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          logStage(requestId, `${step} succeeded`, {
+            ...details,
+            durationMs: Date.now() - startedAt,
+            ...(successDetails ? successDetails(result) : {}),
+          });
+        }),
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          logStage(requestId, `${step} failed`, {
+            ...details,
+            durationMs: Date.now() - startedAt,
+            message: error instanceof Error ? error.message : String(error),
+            errorDetails: serializeErrorDetails(error),
+          });
+        }),
+      ),
+    );
+  });
 }
 
-export function startWaitWarning({
-  requestId,
-  message,
-  details = {},
-  thresholdMs = SESSION_WAIT_WARNING_MS,
-}) {
-  const startedAt = Date.now();
-  const timeoutHandle = setTimeout(() => {
-    logStage(requestId, message, {
-      ...details,
-      waitDurationMs: Date.now() - startedAt,
-      thresholdMs,
-    });
-  }, thresholdMs);
-
-  return () => {
-    clearTimeout(timeoutHandle);
-  };
+/** Logs work that takes long. The timer ends with the work. */
+export function withWaitWarning(
+  work,
+  { requestId, message, details = {}, thresholdMs = SESSION_WAIT_WARNING_MS },
+) {
+  return Effect.acquireUseRelease(
+    Effect.sync(() =>
+      setTimeout(() => {
+        logStage(requestId, message, {
+          ...details,
+          waitDurationMs: thresholdMs,
+          thresholdMs,
+        });
+      }, thresholdMs),
+    ),
+    () => work,
+    (timer) => Effect.sync(() => clearTimeout(timer)),
+  );
 }

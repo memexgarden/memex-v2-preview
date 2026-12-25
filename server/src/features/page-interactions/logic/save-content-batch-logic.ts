@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
@@ -19,12 +21,14 @@ import {
 } from "../utils/run-save-content-bulk-import-item";
 import { getBatchSaveErrorMessage } from "../utils/get-batch-save-error-message";
 import { getSaveContentProcessingRequestSource } from "../utils/get-save-content-processing-request-source";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
-import { mapWithConcurrency } from "../../core/utils/map-with-concurrency";
+import { mapMutationsWithConcurrencyEffect } from "../../core/utils/map-with-concurrency";
 import { scheduleReceiptModeSaveTask } from "../utils/schedule-receipt-mode-save-task";
 import { shouldQueueSaveContentBatch } from "../utils/should-queue-save-content-batch";
 import { summarizeSaveContentBulkImportChildren } from "../utils/summarize-save-content-bulk-import-children";
-import { triggerSaveContentBulkImportRunner } from "../utils/trigger-save-content-bulk-import-runner";
+import {
+  failSaveContentBulkImport,
+  triggerSaveContentBulkImportRunner,
+} from "../utils/trigger-save-content-bulk-import-runner";
 import { withForcedRetryProcessing } from "~/features/core/utils/with-forced-retry-processing";
 import type {
   SaveContentEntityWithProcessingRequestOperation,
@@ -65,138 +69,177 @@ export class SaveContentBatchLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async saveContentEntityBatch(
+  saveContentEntityBatch(
     payload: SaveContentBatchInput,
     runtime: SaveBatchQueueRuntime,
     saveContentEntity: SaveBatchItem,
-  ): Promise<SaveContentBatchOutput> {
+  ): Effect.Effect<SaveContentBatchOutput, unknown> {
     if (shouldQueueSaveContentBatch(payload)) {
       return this.queueSaveContentBulkImportBatch(payload, runtime);
     }
 
-    const results = await mapWithConcurrency({
+    return mapMutationsWithConcurrencyEffect({
       items: payload.items,
       concurrency: SAVE_CONTENT_BATCH_CONCURRENCY,
-      mapper: async (item): Promise<SaveContentBatchResult> => {
-        try {
-          const result = await saveContentEntity(item);
-          return {
-            ok: true,
-            entity: result.entity,
-            isNew: result.isNew,
-          };
-        } catch (error) {
-          const errorCode = getErrorCode(error);
-          return {
-            ok: false,
-            error: getBatchSaveErrorMessage(error),
-            ...(errorCode ? { errorCode } : {}),
-          };
-        }
-      },
-    });
-
-    return { results };
+      mapper: (item) =>
+        attemptWrite(async () => saveContentEntity(item)).pipe(
+          Effect.match({
+            onSuccess: (result): SaveContentBatchResult => ({
+              ok: true,
+              entity: result.entity,
+              isNew: result.isNew,
+            }),
+            onFailure: (error): SaveContentBatchResult => {
+              const errorCode = getErrorCode(error);
+              return {
+                ok: false,
+                error: getBatchSaveErrorMessage(error),
+                ...(errorCode ? { errorCode } : {}),
+              };
+            },
+          }),
+        ),
+    }).pipe(Effect.map((results) => ({ results })));
   }
 
-  private async queueSaveContentBulkImportBatch(
+  /** An import that has a request reaches the workers or ends as failed. */
+  private queueSaveContentBulkImportBatch(
     payload: SaveContentBatchInput,
     runtime: SaveBatchQueueRuntime,
-  ): Promise<SaveContentBatchOutput> {
-    const parentRequest = await runtime.createRequest({
-      payload,
-      source: SAVE_CONTENT_BULK_IMPORT_SOURCE,
-      status: "running",
-      currentStage: "fetch",
-      resultPayload: {
-        totalItems: payload.items.length,
-        queuedItems: 0,
-        processedItems: 0,
-        failedItems: 0,
-      },
-    });
-
-    const queuedItems = await mapWithConcurrency({
-      items: payload.items,
-      concurrency: SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY,
-      mapper: async (item, index) => {
-        return runtime.createQueuedChild({
-          parentRequestId: parentRequest.id,
-          payload: item,
-          source: SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
-          userId: runtime.userId,
+  ): Effect.Effect<SaveContentBatchOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const parentRequest = yield* attempt(() =>
+        runtime.createRequest({
+          payload,
+          source: SAVE_CONTENT_BULK_IMPORT_SOURCE,
+          status: "running",
+          currentStage: "fetch",
           resultPayload: {
-            batchIndex: index,
+            totalItems: payload.items.length,
+            queuedItems: 0,
+            processedItems: 0,
+            failedItems: 0,
           },
-        });
-      },
-    });
-
-    await runtime.patchResult({
-      requestId: parentRequest.id,
-      resultPatch: {
-        queuedItems: queuedItems.length,
-      },
-    });
-    await runBoundaryEffect(
-      triggerSaveContentBulkImportRunner({
+        }),
+      );
+      const importRun = {
         deps: this.deps,
         parentRequestId: parentRequest.id,
         failStage: runtime.failStage,
-      }),
+      };
+
+      const queuedItems = yield* this.queueBulkImportItems({
+        items: payload.items,
+        parentRequestId: parentRequest.id,
+        runtime,
+      }).pipe(
+        Effect.tapError((error) =>
+          failSaveContentBulkImport({ ...importRun, error }).pipe(
+            // The caller gets the first error.
+            Effect.catch((failure) =>
+              Effect.sync(() => {
+                this.deps.services.backendSentry.captureException(failure, {
+                  context: "save-content-bulk-import:record-failure",
+                  extras: { parentRequestId: parentRequest.id },
+                });
+              }),
+            ),
+          ),
+        ),
+      );
+      yield* triggerSaveContentBulkImportRunner(importRun);
+
+      return {
+        results: queuedItems.map((item): SaveContentBatchResult => ({
+          ok: true,
+          queued: true,
+          processingRequestId: item.id,
+          parentProcessingRequestId: parentRequest.id,
+        })),
+        bulkImport: {
+          parentProcessingRequestId: parentRequest.id,
+          processingRequestIds: queuedItems.map((item) => item.id),
+        },
+      };
+    }).pipe(Effect.uninterruptible);
+  }
+
+  private queueBulkImportItems(params: {
+    items: SaveContentBatchInput["items"];
+    parentRequestId: string;
+    runtime: SaveBatchQueueRuntime;
+  }): Effect.Effect<{ id: string }[], unknown> {
+    const { items, parentRequestId, runtime } = params;
+    return mapMutationsWithConcurrencyEffect({
+      items,
+      concurrency: SAVE_CONTENT_BULK_IMPORT_ENQUEUE_CONCURRENCY,
+      mapper: (item, index) =>
+        attempt(() =>
+          runtime.createQueuedChild({
+            parentRequestId,
+            payload: item,
+            source: SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
+            userId: runtime.userId,
+            resultPayload: {
+              batchIndex: index,
+            },
+          }),
+        ),
+    }).pipe(
+      Effect.tap((queuedItems) =>
+        attempt(() =>
+          runtime.patchResult({
+            requestId: parentRequestId,
+            resultPatch: { queuedItems: queuedItems.length },
+          }),
+        ),
+      ),
     );
-
-    const processingRequestIds = queuedItems.map((item) => item.id);
-
-    return {
-      results: queuedItems.map((item): SaveContentBatchResult => ({
-        ok: true,
-        queued: true,
-        processingRequestId: item.id,
-        parentProcessingRequestId: parentRequest.id,
-      })),
-      bulkImport: {
-        parentProcessingRequestId: parentRequest.id,
-        processingRequestIds,
-      },
-    };
   }
 
   processQueuedSaveContentBulkImportItem(
     params: SaveContentBulkImportItemRun,
-  ): Promise<SaveContentBulkImportItemResult> {
-    return runBoundaryEffect(runSaveContentBulkImportItem(this.deps, params));
+  ): Effect.Effect<SaveContentBulkImportItemResult, unknown> {
+    return runSaveContentBulkImportItem(this.deps, params);
   }
 
-  async refreshSaveContentBulkImportParent(params: {
+  refreshSaveContentBulkImportParent(params: {
     operations: Pick<
       SaveBatchProcessingOperations,
       "completePipeline" | "patchResult"
     >;
     parentRequestId: string;
-  }): Promise<void> {
-    const summary = await summarizeSaveContentBulkImportChildren({
-      deps: this.deps,
-      parentRequestId: params.parentRequestId,
-    });
-    const resultPatch = {
-      totalItems: summary.total,
-      processedItems: summary.processed,
-      failedItems: summary.failed,
-      pendingItems: summary.pending,
-    };
+  }): Effect.Effect<void, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const summary = yield* attempt(() =>
+        summarizeSaveContentBulkImportChildren({
+          deps: this.deps,
+          parentRequestId: params.parentRequestId,
+        }),
+      );
+      const resultPatch = {
+        totalItems: summary.total,
+        processedItems: summary.processed,
+        failedItems: summary.failed,
+        pendingItems: summary.pending,
+      };
 
-    if (summary.total > 0 && summary.pending === 0) {
-      await params.operations.completePipeline({
-        requestId: params.parentRequestId,
-        resultPatch,
-      });
-      return;
-    }
+      if (summary.total > 0 && summary.pending === 0) {
+        yield* attemptWrite(() =>
+          params.operations.completePipeline({
+            requestId: params.parentRequestId,
+            resultPatch,
+          }),
+        );
+        return;
+      }
 
-    await params.operations.patchResult({
-      requestId: params.parentRequestId,
-      resultPatch,
+      yield* attemptWrite(() =>
+        params.operations.patchResult({
+          requestId: params.parentRequestId,
+          resultPatch,
+        }),
+      );
     });
   }
 

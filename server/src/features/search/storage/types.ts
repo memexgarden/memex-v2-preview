@@ -19,7 +19,6 @@ import type {
   ContentEntityReference,
 } from "@app/common/features/page-interactions/types";
 import type { ChatMessageEntity } from "@app/common/features/ai-chat/types";
-import type { SearchIncludeNotesOption } from "@app/common/features/cloud-functions/services/types";
 import type { SearchResultProjection } from "@app/common/features/search/utils/stream-search";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type {
@@ -43,19 +42,6 @@ export interface SearchStorageInterface {
   probeLibraryInvalidationConnection(
     query: (sql: string) => Promise<unknown>,
   ): Promise<unknown>;
-  getBrowseTags(visibleTagIds: string[]): Promise<TagEntity[]>;
-  getBrowseReferences(
-    userId: string,
-    pageIds: string[],
-    includeNotes: SearchIncludeNotesOption | undefined,
-    projection: SearchResultProjection,
-  ): Promise<{
-    referencedEntities: ContentEntity[];
-    referencesByResultId: Record<
-      string,
-      { contentEntityIds: ContentEntityReference[]; tagIds: TagEntity["id"][] }
-    >;
-  }>;
   getSavedSocialTargetIds(sourceLibraryId: string): Promise<string[]>;
   getSocialBacklinks(
     userId: string,
@@ -198,7 +184,6 @@ export interface SearchStorageInterface {
       text: string | null;
     }>
   >;
-  countPdfDocumentPages(contentEntityId: string): Promise<number>;
   enqueueNamedEntityIndexingJob(params: {
     entityId: string;
     userId: string;
@@ -217,16 +202,12 @@ export interface SearchStorageInterface {
       external_id: string | null;
     }>
   >;
-  getContentEntitiesForAnnotation(
-    contentEntityIds: string[],
-  ): Promise<Array<{ id: string; type: string; metadata: CommonJson | null }>>;
   getSelectorRows(
     selectorIds: string[],
   ): Promise<Array<{ id: string; metadata: CommonJson | null }>>;
   getSelectorMetadataRows(
     selectorIds: string[],
   ): Promise<Array<{ metadata: CommonJson | null }>>;
-  getExistingContentEntityIds(contentEntityIds: string[]): Promise<string[]>;
   getContentEntityId(contentEntityId: string): Promise<string | null>;
   getFirstRelationshipTarget(sourceId: string): Promise<string | null>;
   getContentEntityTypeAndMetadata(
@@ -386,8 +367,8 @@ export interface QdrantSearchStorageInterface {
   ): Promise<void>;
   syncPoints(points: QdrantPoint[]): Promise<void>;
   getExistingPointIds(ids: string[]): Promise<Set<string>>;
-  getDenseVectors(ids: string[]): Promise<Map<string, number[]>>;
   updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void>;
+  deleteDenseVector(id: string): Effect.Effect<void, unknown>;
   deleteContentPoints(
     contentId: string,
     keepPointIds?: string[],

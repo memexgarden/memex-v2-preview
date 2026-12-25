@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { SkillDetail, SkillMetadata } from "../types";
 
 type SkillMetadataModule = {
@@ -42,43 +43,47 @@ function normalizeSkillMetadata(metadata: SkillMetadata): SkillMetadata {
   };
 }
 
-async function loadSkillMetadataById(
-  id: string,
-): Promise<SkillMetadata | null> {
-  if (!Object.hasOwn(metadataModuleById, id)) {
-    return null;
-  }
-
-  const metadataModule = await metadataModuleById[id]();
-
-  return normalizeSkillMetadata(metadataModule.default);
-}
-
-export async function loadAllSkillMetadata(): Promise<SkillMetadata[]> {
-  const skills = await Promise.all(
-    Object.values(metadataModuleById).map(async (loader) => {
-      const metadataModule = await loader();
-
-      return normalizeSkillMetadata(metadataModule.default);
-    }),
+function readMetadata(
+  loader: () => Promise<SkillMetadataModule>,
+): Effect.Effect<SkillMetadata, unknown> {
+  return Effect.tryPromise({ try: loader, catch: (error) => error }).pipe(
+    Effect.map((metadataModule) =>
+      normalizeSkillMetadata(metadataModule.default),
+    ),
   );
-
-  return skills.sort((a, b) => a.title.localeCompare(b.title));
 }
 
-export async function loadSkillDetail(id: string): Promise<SkillDetail | null> {
-  if (!Object.hasOwn(markdownModuleById, id)) {
-    return null;
+export function loadAllSkillMetadata(): Effect.Effect<
+  SkillMetadata[],
+  unknown
+> {
+  return Effect.forEach(Object.values(metadataModuleById), readMetadata, {
+    concurrency: "unbounded",
+  }).pipe(
+    Effect.map((skills) =>
+      skills.sort((a, b) => a.title.localeCompare(b.title)),
+    ),
+  );
+}
+
+export function loadSkillDetail(
+  id: string,
+): Effect.Effect<SkillDetail | null, unknown> {
+  if (
+    !Object.hasOwn(markdownModuleById, id) ||
+    !Object.hasOwn(metadataModuleById, id)
+  ) {
+    return Effect.succeed(null);
   }
 
-  const [metadata, markdown] = await Promise.all([
-    loadSkillMetadataById(id),
-    markdownModuleById[id](),
-  ]);
-
-  if (metadata == null || markdown == null) {
-    return null;
-  }
-
-  return { metadata, markdown };
+  return Effect.all(
+    {
+      metadata: readMetadata(metadataModuleById[id]),
+      markdown: Effect.tryPromise({
+        try: () => markdownModuleById[id](),
+        catch: (error) => error,
+      }),
+    },
+    { concurrency: "unbounded" },
+  );
 }

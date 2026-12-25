@@ -123,5 +123,7 @@ export interface RevenueCatCustomerState {
 }
 
 export interface RevenueCatServiceInterface {
-  getCustomerState(appUserId: string): Promise<RevenueCatCustomerState>;
+  getCustomerState(
+    appUserId: string,
+  ): Effect.Effect<RevenueCatCustomerState, unknown>;
 }

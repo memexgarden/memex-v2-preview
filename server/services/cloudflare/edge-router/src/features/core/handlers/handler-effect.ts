@@ -15,3 +15,8 @@ export async function runForClient<A, E>(
   }
   throw Cause.squash(exit.cause);
 }
+
+/** A scheduled run has no client that can leave. */
+export function runScheduled<A, E>(work: Effect.Effect<A, E>): Promise<A> {
+  return Effect.runPromise(work);
+}

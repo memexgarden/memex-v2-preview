@@ -12,7 +12,6 @@ import {
 } from "@app/common/features/page-interactions/types";
 import type {
   SaveContentReceiptOutput,
-  SaveContentResponseMode,
   SaveContentUnsavedReference,
 } from "@app/common/features/page-interactions/handlers/types";
 import { emitErrorToContentScript } from "@/features/core/live/content-script/events";
@@ -50,7 +49,6 @@ type ContentScriptPageSaveControllerDeps = Pick<
   | "services"
   | "setPendingSearchEntry"
   | "setState"
-  | "withTabBlockingEffect"
 >;
 
 type CurrentPageSaveRequest = {
@@ -278,11 +276,9 @@ export class ContentScriptPageSaveController {
   /** Sends the page for `userId`, the account that started the save. */
   private sendCurrentPage({
     currentContentEntity,
-    responseMode,
     userId,
   }: {
     currentContentEntity: CachedContentEntity;
-    responseMode: SaveContentResponseMode;
     userId: string | undefined;
   }): Effect.Effect<ContentEntity | SaveContentReceiptOutput, unknown> {
     const { pageInteractions } = this.deps.bgModules;
@@ -306,14 +302,6 @@ export class ContentScriptPageSaveController {
       const request = yield* this.buildCurrentPageSaveRequest({
         currentContentEntity,
       });
-      if (responseMode === "content") {
-        return yield* tryAsync(() =>
-          pageInteractions.createPageFromData({
-            ...request,
-            expectedUserId: userId,
-          }),
-        );
-      }
       return yield* tryAsync(async () =>
         pageInteractions.saveContentEntity({
           ...request,
@@ -331,8 +319,6 @@ export class ContentScriptPageSaveController {
 
   runCurrentPageSave(params: {
     awaitResult: boolean;
-    blockTab: boolean;
-    responseMode: SaveContentResponseMode;
   }): Effect.Effect<ContentEntity | undefined, unknown> {
     return Effect.gen({ self: this }, function* () {
       const currentContentEntity = this.deps.resolveCurrentContentEntity();
@@ -374,7 +360,6 @@ export class ContentScriptPageSaveController {
             runBoundaryEffect(
               this.sendCurrentPage({
                 currentContentEntity,
-                responseMode: params.responseMode,
                 userId,
               }),
             ),
@@ -389,10 +374,7 @@ export class ContentScriptPageSaveController {
         void execute().catch(() => undefined);
         return undefined;
       }
-      const save = tryAsync(execute);
-      return yield* params.blockTab
-        ? this.deps.withTabBlockingEffect(save)
-        : save;
+      return yield* tryAsync(execute);
     });
   }
 

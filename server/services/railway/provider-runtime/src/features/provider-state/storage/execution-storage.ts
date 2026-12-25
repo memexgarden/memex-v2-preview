@@ -2,6 +2,10 @@ import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
+import {
+  ExecutionNotFoundError,
+  ExecutionStatusChangedError,
+} from "../../core/utils/execution-state-errors";
 import type {
   AiRuntimeEncryptedConnectionCredential,
   ConnectionCapabilities,
@@ -16,6 +20,9 @@ import {
   mapEncryptedConnectionCredential,
   mapExecution,
 } from "../utils/ai-runtime-rows";
+
+/** PostgREST gives this code when a single row was asked for and none exists. */
+const NO_ROWS_CODE = "PGRST116";
 
 export function getExecutionIfExists(
   db: SupabaseClient,
@@ -89,6 +96,9 @@ export function getExecution(
         .eq("user_id", userId)
         .abortSignal(signal)
         .single();
+      if (error?.code === NO_ROWS_CODE) {
+        throw new ExecutionNotFoundError(error.message);
+      }
       const row = requiredData(data, error);
       const connection = row.ai_runtime_connections as DatabaseRow | undefined;
       return mapExecution(
@@ -145,7 +155,7 @@ export function updateExecution(
         .select("id")
         .maybeSingle();
       if (error) throw new Error(error.message);
-      if (!data) throw new Error("Execution status changed");
+      if (!data) throw new ExecutionStatusChangedError();
       return;
     }
     // A Stop that another replica saved stays until this run reads it.

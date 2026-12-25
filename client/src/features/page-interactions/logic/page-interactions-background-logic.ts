@@ -115,7 +115,6 @@ import {
   deleteTag,
   generateTagId,
   getAllTagEntities,
-  getAllTagsSorted,
   getTagEntities,
   removeTagFromContentEntity,
   renameTag,
@@ -207,7 +206,6 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
   deleteTag = bindOperation(this.ops, deleteTag);
   updateTag = bindOperation(this.ops, updateTag);
   getTagEntities = bindOperation(this.ops, getTagEntities);
-  getAllTagsSorted = bindOperation(this.ops, getAllTagsSorted);
   generateTagId = bindOperation(this.ops, generateTagId);
   getAllTagEntities = bindOperation(this.ops, getAllTagEntities);
   getAutoTaggingRulesForTagIds = bindOperation(
@@ -387,7 +385,6 @@ export class PageInteractionsBackgroundLogic extends LogicWithRPC<
     getPdfViewerSourceUrl: this.getPdfViewerSourceUrl,
     generateContentId: this.generateContentId,
     getTagEntities: this.getTagEntities,
-    getAllTagsSorted: this.getAllTagsSorted,
     generateTagId: this.generateTagId,
     getAllTagEntities: this.getAllTagEntities,
     openPageAndScrollToSelector: this.openPageAndScrollToSelector,

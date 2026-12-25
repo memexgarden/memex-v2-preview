@@ -28,7 +28,7 @@ describe("a connection that becomes connected", () => {
           }),
         setConnectionValidation: () => Effect.succeed(connected),
       },
-      validateApiKey: async () => "key",
+      validateApiKey: () => Effect.succeed("key"),
       onConnected,
     } as unknown as ConstructorParameters<typeof ConnectionValidationLogic>[0]);
 
@@ -52,7 +52,7 @@ describe("a connection that becomes connected", () => {
         setConnectionValidation: () => Effect.succeed(connected),
       },
       validateApiKey: () =>
-        Promise.reject(new Error("claude rejected the supplied API key")),
+        Effect.fail(new Error("claude rejected the supplied API key")),
       onConnected,
     } as unknown as ConstructorParameters<typeof ConnectionValidationLogic>[0]);
 
@@ -66,7 +66,7 @@ describe("a connection that becomes connected", () => {
     const onConnected = vi.fn();
     const logic = new ProviderConnectionsLogic({
       storage: { createConnection: () => Effect.succeed(connected) },
-      validateApiKey: async () => "key",
+      validateApiKey: () => Effect.succeed("key"),
       capabilities: () => ({}),
       initializeModels: () => undefined,
       onConnected,

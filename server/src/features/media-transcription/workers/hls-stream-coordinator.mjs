@@ -3,13 +3,7 @@ import { readFile, unlink } from "node:fs/promises";
 import { SECTION_OVERLAP_MS } from "./groq-section-planner.mjs";
 import { writeToStreamEffect } from "./hls-section-remux.mjs";
 import { downloadHlsSegmentToFileEffect } from "./hls-segment-download.mjs";
-
-function tryPromise(tryFn) {
-  return Effect.tryPromise({
-    try: tryFn,
-    catch: (error) => error,
-  });
-}
+import { attempt } from "./worker-effects.mjs";
 
 function findSegmentIndexAtMs(segmentEntries, targetMs) {
   if (targetMs <= 0) return 0;
@@ -35,6 +29,7 @@ export function createHlsStreamCoordinator({
   const activeRemuxMinSegmentIndices = new Map();
   const maxLookahead = Math.max(downloadConcurrency * 3, 250);
 
+  const failure = Deferred.makeUnsafe();
   let fatalError = null;
   let downloadFinishedAt = isFixture ? downloadStartedAt : null;
   let downloadedCount = isFixture ? segmentCount : 0;
@@ -44,6 +39,7 @@ export function createHlsStreamCoordinator({
   const fail = (error) => {
     if (fatalError) return;
     fatalError = error;
+    Deferred.doneUnsafe(failure, Exit.fail(error));
     abortController.abort(error);
     for (const deferred of segmentDeferreds.values()) {
       Deferred.doneUnsafe(deferred, Exit.fail(error));
@@ -127,7 +123,7 @@ export function createHlsStreamCoordinator({
       if (pathsToDelete.length === 0) return;
       yield* Effect.forEach(
         pathsToDelete,
-        (path) => Effect.ignore(tryPromise(() => unlink(path))),
+        (path) => Effect.ignore(attempt(() => unlink(path))),
         { concurrency: "unbounded", discard: true },
       );
     });
@@ -139,6 +135,8 @@ export function createHlsStreamCoordinator({
     },
     cleanupConsumedSegmentsEffect,
     fail,
+    /** Fails with the first error of the stream, and never succeeds. */
+    failureEffect: Deferred.await(failure),
     getDownloadFinishedAt() {
       return downloadFinishedAt;
     },
@@ -232,7 +230,7 @@ export function feedHlsSilenceDecoderEffect({
         }
         lastInitPiped = initSeg;
       }
-      const segmentBuffer = yield* tryPromise(() =>
+      const segmentBuffer = yield* attempt(() =>
         readFile(localSegmentPaths[i]),
       );
       yield* writeToStreamEffect(

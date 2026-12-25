@@ -44,12 +44,11 @@ export function ensureTagOnContents(params: {
     );
     const tagExisted = existingTags.size > 0;
 
-    const [tag] = yield* attempt(() =>
-      deps.pageInteractionsRuntimeWorkflow.resolveRequestedSaveTags({
+    const [tag] =
+      yield* deps.pageInteractionsRuntimeWorkflow.resolveRequestedSaveTags({
         userId,
         payload: { tags: [tagName] },
-      }),
-    );
+      });
     if (!tag) {
       return yield* Effect.fail(new ActionInputError("Tag name is required"));
     }

@@ -314,16 +314,14 @@ export class NamedEntityIndexingLogic extends Logic<
       // A stop between the clear and the insert would lose the old entities.
       yield* Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
-          yield* fromPromise(() =>
-            resolution.persistResolution({
-              userId: job.user_id,
-              contentEntityId: job.entity_id,
-              contentRow,
-              unitsById,
-              resolvedMentions,
-              skippedMentions,
-            }),
-          );
+          yield* resolution.persistResolution({
+            userId: job.user_id,
+            contentEntityId: job.entity_id,
+            contentRow,
+            unitsById,
+            resolvedMentions,
+            skippedMentions,
+          });
           yield* this.completeJob(job);
         }),
       );

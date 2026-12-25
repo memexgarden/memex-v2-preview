@@ -283,13 +283,11 @@ const getAgentReferenceContext = Effect.fnUntraced(function* (
             new Error(`Content entity ${loadedEntity.id} is unavailable`),
           );
         }
-        const enrichedEntity = yield* step(() =>
-          ensureContentEntityRequiredEnrichment({
-            deps,
-            entity: fullEntity,
-            allowUnavailableTranscripts: false,
-          }),
-        );
+        const enrichedEntity = yield* ensureContentEntityRequiredEnrichment({
+          deps,
+          entity: fullEntity,
+          allowUnavailableTranscripts: false,
+        });
         rootContentEntity = enrichedEntity;
         const preparedChunks = yield* step(() =>
           deps.pageInteractionsRuntimeWorkflow.materializeCanonicalChunks({

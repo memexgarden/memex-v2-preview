@@ -1,5 +1,4 @@
-import { Deferred, Effect, Exit } from "effect";
-import { spawn } from "node:child_process";
+import { Effect } from "effect";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,16 +9,11 @@ import {
 } from "./hls-segment-download.mjs";
 import { mergeSectionTranscriptions } from "./groq-section-merge.mjs";
 import { parseSilenceDetectionLine } from "./groq-section-planner.mjs";
+import { spawnFfmpeg } from "./ffmpeg-process.mjs";
+import { attempt, withTimeLimit } from "./worker-effects.mjs";
 
 const SECTION_REMUX_TIMEOUT_MS = 60 * 1000;
 const SILENCE_DECODER_TIMEOUT_MS = 10 * 60 * 1000;
-
-function tryPromise(tryFn) {
-  return Effect.tryPromise({
-    try: tryFn,
-    catch: (error) => error,
-  });
-}
 
 function formatSeconds(ms) {
   return (Math.max(0, ms) / 1000).toFixed(3);
@@ -128,7 +122,7 @@ export function remuxLocalSegmentsToM4aEffect({
 
     const playlistPath = join(directory, playlistName);
     const outputPath = join(directory, outputName);
-    yield* tryPromise(() =>
+    yield* attempt(() =>
       writeFile(
         playlistPath,
         buildSubsetHlsPlaylistContents({
@@ -140,43 +134,41 @@ export function remuxLocalSegmentsToM4aEffect({
     );
 
     return yield* Effect.gen(function* () {
-      yield* tryPromise(() =>
-        runFfmpegCommandWithTimeout({
-          args: [
-            "-hide_banner",
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-fflags",
-            "+genpts",
-            "-protocol_whitelist",
-            "file",
-            "-allowed_extensions",
-            "ALL",
-            "-i",
-            playlistPath,
-            "-map",
-            "0:a:0",
-            ...(relativeStartMs > 0
-              ? ["-ss", formatSeconds(relativeStartMs)]
-              : []),
-            ...(clipDurationMs != null
-              ? ["-t", formatSeconds(clipDurationMs)]
-              : []),
-            "-c:a",
-            "copy",
-            "-f",
-            "ipod",
-            outputPath,
-          ],
-          cwd: directory,
-          requestId,
-          stage: "hls-section-remux",
-          timeoutMs: SECTION_REMUX_TIMEOUT_MS,
-        }),
-      );
+      yield* runFfmpegCommandWithTimeout({
+        args: [
+          "-hide_banner",
+          "-nostdin",
+          "-loglevel",
+          "error",
+          "-fflags",
+          "+genpts",
+          "-protocol_whitelist",
+          "file",
+          "-allowed_extensions",
+          "ALL",
+          "-i",
+          playlistPath,
+          "-map",
+          "0:a:0",
+          ...(relativeStartMs > 0
+            ? ["-ss", formatSeconds(relativeStartMs)]
+            : []),
+          ...(clipDurationMs != null
+            ? ["-t", formatSeconds(clipDurationMs)]
+            : []),
+          "-c:a",
+          "copy",
+          "-f",
+          "ipod",
+          outputPath,
+        ],
+        cwd: directory,
+        requestId,
+        stage: "hls-section-remux",
+        timeoutMs: SECTION_REMUX_TIMEOUT_MS,
+      });
 
-      const buffer = yield* tryPromise(() => readFile(outputPath));
+      const buffer = yield* attempt(() => readFile(outputPath));
       if (buffer.length === 0) {
         return yield* Effect.fail(
           new Error("ffmpeg HLS section remux produced an empty output"),
@@ -187,8 +179,8 @@ export function remuxLocalSegmentsToM4aEffect({
       Effect.ensuring(
         Effect.all(
           [
-            Effect.ignore(tryPromise(() => unlink(playlistPath))),
-            Effect.ignore(tryPromise(() => unlink(outputPath))),
+            Effect.ignore(attempt(() => unlink(playlistPath))),
+            Effect.ignore(attempt(() => unlink(outputPath))),
           ],
           { concurrency: "unbounded", discard: true },
         ),
@@ -315,30 +307,26 @@ export function tryShortHlsSinglePassEffect({
       cutReason: "single-pass",
     };
     const uploadStartedAt = Date.now();
-    const response = yield* tryPromise(() =>
-      runGroqSection({
-        audioBuffer: buffer,
-        includeWordTimestamps: false,
-        onBackpressure: () => {},
-        section,
-      }),
-    );
+    const response = yield* runGroqSection({
+      audioBuffer: buffer,
+      includeWordTimestamps: false,
+      onBackpressure: () => {},
+      section,
+    });
     const transcriptionMs = Date.now() - uploadStartedAt;
     if (typeof onChunkTranscription === "function") {
-      yield* tryPromise(() =>
-        Promise.resolve(
-          onChunkTranscription({
-            chunkIndex: 0,
-            contentType: "audio/mp4",
-            cutReason: "single-pass",
-            endMs: mediaDurationMs,
-            fileName: "section-0.m4a",
-            response,
-            segments: response.segments,
-            source: "groq",
-            startMs: 0,
-          }),
-        ),
+      yield* attempt(() =>
+        onChunkTranscription({
+          chunkIndex: 0,
+          contentType: "audio/mp4",
+          cutReason: "single-pass",
+          endMs: mediaDurationMs,
+          fileName: "section-0.m4a",
+          response,
+          segments: response.segments,
+          source: "groq",
+          startMs: 0,
+        }),
       );
     }
     logSummary({
@@ -356,106 +344,87 @@ export function tryShortHlsSinglePassEffect({
   });
 }
 
+/**
+ * Starts the decoder in the scope of the caller. `closedEffect` waits for its
+ * end, and `onFail` gets the reason when it did not decode everything.
+ */
 export function spawnHlsSilenceDecoder({
-  abortSignal,
   mediaPlaylistUrl,
   normalizeMissingAudioStreamError,
   onFail,
   onProgressMs,
   onSilenceEvent,
-  resolveFfmpegBin,
   silenceMinDurationSeconds,
   silenceThresholdDb,
 }) {
-  const ffmpeg = spawn(
-    resolveFfmpegBin(),
-    [
-      "-hide_banner",
-      "-nostats",
-      "-loglevel",
-      "info",
-      "-stats_period",
-      "0.1",
-      "-progress",
-      "pipe:2",
-      "-i",
-      "pipe:0",
-      "-map",
-      "0:a:0",
-      "-vn",
-      "-ac",
-      "1",
-      "-ar",
-      "16000",
-      "-af",
-      `silencedetect=n=${silenceThresholdDb}dB:d=${silenceMinDurationSeconds}`,
-      "-f",
-      "null",
-      "-",
-    ],
-    { stdio: ["pipe", "ignore", "pipe"] },
-  );
+  return Effect.gen(function* () {
+    const { child, ended } = yield* spawnFfmpeg({
+      args: [
+        "-hide_banner",
+        "-nostats",
+        "-loglevel",
+        "info",
+        "-stats_period",
+        "0.1",
+        "-progress",
+        "pipe:2",
+        "-i",
+        "pipe:0",
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-af",
+        `silencedetect=n=${silenceThresholdDb}dB:d=${silenceMinDurationSeconds}`,
+        "-f",
+        "null",
+        "-",
+      ],
+      stdio: ["pipe", "ignore", "pipe"],
+    });
 
-  const stderrTail = [];
-  let stderrTailChars = 0;
-  attachStderrLineReader(ffmpeg.stderr, (line) => {
-    stderrTail.push(line);
-    stderrTailChars += line.length + 1;
-    while (stderrTailChars > 4_000 && stderrTail.length > 1) {
-      stderrTailChars -= stderrTail.shift().length + 1;
-    }
-    if (line.startsWith("out_time=")) {
-      const progressMs = parseProgressTimeMs(line.slice("out_time=".length));
-      if (progressMs != null) onProgressMs(progressMs);
-      return;
-    }
-    const event = parseSilenceDetectionLine(line);
-    if (event) onSilenceEvent(event);
-  });
+    const stderrTail = [];
+    let stderrTailChars = 0;
+    attachStderrLineReader(child.stderr, (line) => {
+      stderrTail.push(line);
+      stderrTailChars += line.length + 1;
+      while (stderrTailChars > 4_000 && stderrTail.length > 1) {
+        stderrTailChars -= stderrTail.shift().length + 1;
+      }
+      if (line.startsWith("out_time=")) {
+        const progressMs = parseProgressTimeMs(line.slice("out_time=".length));
+        if (progressMs != null) onProgressMs(progressMs);
+        return;
+      }
+      const event = parseSilenceDetectionLine(line);
+      if (event) onSilenceEvent(event);
+    });
 
-  ffmpeg.stdin.on("error", () => undefined);
-  const decoderTimeout = setTimeout(() => {
-    ffmpeg.kill("SIGKILL");
-    onFail(
-      new Error(
-        `HLS silence decoder timed out after ${SILENCE_DECODER_TIMEOUT_MS}ms`,
-      ),
+    const closedEffect = withTimeLimit(ended, {
+      message: "HLS silence decoder timed out",
+      milliseconds: SILENCE_DECODER_TIMEOUT_MS,
+    }).pipe(
+      Effect.flatMap(({ code, signal }) => {
+        if (code === 0) return Effect.void;
+        const snippet = stderrTail.join("\n").slice(-2_000);
+        return Effect.fail(
+          normalizeMissingAudioStreamError(
+            new Error(
+              `HLS silence decoder exited with code ${code}, signal ${signal}: ${snippet}`,
+            ),
+            "hls-silence-decoder",
+            { mediaPlaylistUrl },
+          ),
+        );
+      }),
+      Effect.catch((error) => Effect.sync(() => onFail(error))),
     );
-  }, SILENCE_DECODER_TIMEOUT_MS);
 
-  const onAbort = () => ffmpeg.kill("SIGKILL");
-  abortSignal.addEventListener("abort", onAbort, { once: true });
-
-  const closed = Deferred.makeUnsafe();
-  ffmpeg.on("error", (error) => {
-    clearTimeout(decoderTimeout);
-    onFail(error);
-    Deferred.doneUnsafe(closed, Exit.fail(error));
+    return { closedEffect, stdin: child.stdin };
   });
-  ffmpeg.on("close", (code, signal) => {
-    clearTimeout(decoderTimeout);
-    abortSignal.removeEventListener("abort", onAbort);
-    if (abortSignal.aborted) {
-      Deferred.doneUnsafe(closed, Exit.void);
-      return;
-    }
-    if (code !== 0) {
-      const snippet = stderrTail.join("\n").slice(-2_000);
-      const normalized = normalizeMissingAudioStreamError(
-        new Error(
-          `HLS silence decoder exited with code ${code}, signal ${signal}: ${snippet}`,
-        ),
-        "hls-silence-decoder",
-        { mediaPlaylistUrl },
-      );
-      onFail(normalized);
-      Deferred.doneUnsafe(closed, Exit.fail(normalized));
-      return;
-    }
-    Deferred.doneUnsafe(closed, Exit.void);
-  });
-
-  return { closedEffect: Deferred.await(closed), stdin: ffmpeg.stdin };
 }
 
 export function prepareHlsSegmentFilesEffect({
@@ -520,7 +489,7 @@ export function prepareHlsSegmentFilesEffect({
                 abortSignal,
               );
             }
-            const buffer = yield* tryPromise(() => readFile(path));
+            const buffer = yield* attempt(() => readFile(path));
             initBufferBySource.set(initSegment, buffer);
           }),
         { concurrency: "unbounded", discard: true },

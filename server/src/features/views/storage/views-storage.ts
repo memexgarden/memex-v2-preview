@@ -8,6 +8,7 @@ import type {
 } from "@app/common/features/views/types";
 import type { BackendDatabaseClient } from "~/features/core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type {
   ViewRelevanceClassification,
@@ -21,16 +22,6 @@ import { getSpecialTagTypeFromTag } from "@app/common/features/content-tags/type
 // can name the types file.
 export type { ViewRow } from "./types";
 
-const VIEW_QUERY_CHUNK_SIZE = 500;
-
-function chunkArray<T>(items: readonly T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size));
-  }
-  return chunks;
-}
-
 export class ViewsStorage {
   constructor(private readonly deps: { db: BackendDatabaseClient }) {}
 
@@ -43,11 +34,9 @@ export class ViewsStorage {
   }): Effect.Effect<Map<string, ViewRelevanceClassification>, unknown> {
     return Effect.gen({ self: this }, function* () {
       const result = new Map<string, ViewRelevanceClassification>();
-      for (const ids of chunkArray(
-        [...new Set(params.contentEntityIds)],
-        VIEW_QUERY_CHUNK_SIZE,
-      )) {
-        const rows = yield* readPostgrestEffect((signal) =>
+      const rows = yield* readByIdsEffect(
+        params.contentEntityIds,
+        (ids, signal) =>
           this.deps.db
             .from("view_ai_filter_classifications")
             .select(
@@ -59,23 +48,22 @@ export class ViewsStorage {
             .eq("classification_revision", params.revision)
             .in("content_entity_id", ids)
             .abortSignal(signal),
-        );
-        for (const row of rows ?? []) {
-          const score = row.relevance_score;
-          result.set(row.content_entity_id, {
-            contentEntityId: row.content_entity_id,
-            relevanceScore:
-              score === 1 ||
-              score === 2 ||
-              score === 3 ||
-              score === 4 ||
-              score === 5
-                ? score
-                : null,
-            explanation: row.explanation,
-            classifiedAt: row.classified_at,
-          });
-        }
+      );
+      for (const row of rows) {
+        const score = row.relevance_score;
+        result.set(row.content_entity_id, {
+          contentEntityId: row.content_entity_id,
+          relevanceScore:
+            score === 1 ||
+            score === 2 ||
+            score === 3 ||
+            score === 4 ||
+            score === 5
+              ? score
+              : null,
+          explanation: row.explanation,
+          classifiedAt: row.classified_at,
+        });
       }
       return result;
     });
@@ -277,27 +265,6 @@ export class ViewsStorage {
     });
   }
 
-  async getSharedResourceForView(params: {
-    viewId: string;
-    userId?: string;
-  }): Promise<SharedResourceRow | null> {
-    let query = this.deps.db
-      .from("shared_resources")
-      .select("*")
-      .eq("resource_type", "view")
-      .eq("view_id", params.viewId)
-      .limit(1);
-
-    if (params.userId) {
-      query = query.eq("owner_user_id", params.userId);
-    }
-
-    const { data, error } = await query.maybeSingle();
-
-    if (error) throw error;
-    return data;
-  }
-
   listSharedResourcesForViews(
     viewIds: string[],
   ): Effect.Effect<SharedResourceRow[], unknown> {
@@ -314,17 +281,16 @@ export class ViewsStorage {
         return [];
       }
 
-      const data = yield* readPostgrestEffect((signal) =>
+      // The order holds in a batch, and a batch has all links of its views.
+      return yield* readByIdsEffect(normalizedViewIds, (ids, signal) =>
         this.deps.db
           .from("shared_resources")
           .select("*")
           .eq("resource_type", "view")
-          .in("view_id", normalizedViewIds)
+          .in("view_id", ids)
           .order("created_at", { ascending: true })
           .abortSignal(signal),
       );
-
-      return data ?? [];
     });
   }
 
@@ -366,15 +332,15 @@ export class ViewsStorage {
     return Effect.gen({ self: this }, function* () {
       if (tagIds.length === 0) return [];
 
-      const data = yield* readPostgrestEffect((signal) =>
+      const rows = yield* readByIdsEffect(tagIds, (ids, signal) =>
         this.deps.db
           .from("user_tags")
           .select("*")
-          .in("id", [...new Set(tagIds)])
+          .in("id", ids)
           .abortSignal(signal),
       );
 
-      return (data ?? []).map((row) => ({
+      return rows.map((row) => ({
         id: row.id,
         name: row.name,
         user_id: row.user_id ?? undefined,
@@ -441,71 +407,6 @@ export class ViewsStorage {
     const { error } = await query;
 
     if (error) throw error;
-  }
-
-  async listUserLibraryContentEntityIds(userId: string): Promise<string[]> {
-    return this.listLibraryContentEntityIdsByUserIds([userId]);
-  }
-
-  async listLibraryContentEntityIdsByUserIds(
-    userIds: string[],
-  ): Promise<string[]> {
-    const normalizedUserIds = [
-      ...new Set(
-        userIds
-          .map((userId) => userId.trim())
-          .filter((userId) => userId.length > 0),
-      ),
-    ];
-    if (normalizedUserIds.length === 0) return [];
-
-    const { data, error } = await this.deps.db
-      .from("user_content_entities")
-      .select("content_id")
-      .in("user_id", normalizedUserIds);
-
-    if (error) throw error;
-    return [...new Set((data ?? []).map((row) => row.content_id))];
-  }
-
-  async listContentEntityIdsByTag(params: {
-    tagId: string;
-    userIds?: string[];
-  }): Promise<string[]> {
-    return this.listContentEntityIdsByTags({
-      tagIds: [params.tagId],
-      userIds: params.userIds,
-      matchStrategy: "OR",
-    });
-  }
-
-  async listContentEntityIdsByTags(params: {
-    tagIds: string[];
-    userIds?: string[];
-    matchStrategy?: "OR" | "AND";
-  }): Promise<string[]> {
-    const tagIds = [
-      ...new Set(
-        params.tagIds.map((id) => id.trim()).filter((id) => id.length > 0),
-      ),
-    ];
-    const userIds = [
-      ...new Set(
-        (params.userIds ?? [])
-          .map((id) => id.trim())
-          .filter((id) => id.length > 0),
-      ),
-    ];
-    if (tagIds.length === 0) return [];
-
-    const { data, error } = await this.deps.db.rpc("get_content_ids_by_tags", {
-      p_tag_ids: tagIds,
-      p_user_ids: userIds.length > 0 ? userIds : undefined,
-      p_match_strategy: params.matchStrategy ?? "OR",
-    });
-
-    if (error) throw error;
-    return [...new Set((data ?? []).map((row) => row.content_id))];
   }
 }
 

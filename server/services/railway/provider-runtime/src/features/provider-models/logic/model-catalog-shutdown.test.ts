@@ -117,11 +117,20 @@ async function setup() {
     );
     return { userId, connectionId: created.id };
   };
+  const initialize = (account: { userId: string; connectionId: string }) =>
+    runRuntimeEffect(logic.initializeConnection(account));
   const shutDown = () => {
     logic.stop();
     return runRuntimeEffect(logic.awaitDiscoveries());
   };
-  return { connect, logic, processes, started: started.promise, shutDown };
+  return {
+    connect,
+    initialize,
+    logic,
+    processes,
+    started: started.promise,
+    shutDown,
+  };
 }
 
 async function storedConnection(connectionId: string) {
@@ -151,14 +160,11 @@ const GROK = {
 } as const;
 
 it("ends a running and a queued discovery at shutdown without a saved failure", async () => {
-  const { connect, logic, processes, started, shutDown } = await setup();
+  const { connect, initialize, logic, processes, started, shutDown } =
+    await setup();
   const [first, second] = [await connect(GROK), await connect(GROK)];
-  const running = expect(logic.initializeConnection(first)).rejects.toThrow(
-    SHUTDOWN,
-  );
-  const queued = expect(logic.initializeConnection(second)).rejects.toThrow(
-    SHUTDOWN,
-  );
+  const running = expect(initialize(first)).rejects.toThrow(SHUTDOWN);
+  const queued = expect(initialize(second)).rejects.toThrow(SHUTDOWN);
   await started;
   expect(processes.running).toBe(1);
   const home = processes.launches[0].env.GROK_HOME;
@@ -180,15 +186,14 @@ it("ends a running and a queued discovery at shutdown without a saved failure", 
 });
 
 it("saves a rotated credential and removes its home before shutdown continues", async () => {
-  const { connect, logic, processes, started, shutDown } = await setup();
+  const { connect, initialize, logic, processes, started, shutDown } =
+    await setup();
   const account = await connect({
     provider: "codex",
     authMode: "subscription",
     credential: codexBundle(codexFile("first")),
   });
-  const running = expect(logic.initializeConnection(account)).rejects.toThrow(
-    SHUTDOWN,
-  );
+  const running = expect(initialize(account)).rejects.toThrow(SHUTDOWN);
   await started;
   expect(processes.running).toBe(1);
   const home = processes.launches[0].env.CODEX_HOME;
@@ -206,12 +211,10 @@ it("saves a rotated credential and removes its home before shutdown continues", 
 });
 
 it("saves the failure of a discovery that ends by itself", async () => {
-  const { connect, logic, processes } = await setup();
+  const { connect, initialize, logic, processes } = await setup();
   const account = await connect(GROK);
   vi.spyOn(processes, "start").mockRejectedValue(new Error("spawn ENOENT"));
-  await expect(logic.initializeConnection(account)).rejects.toThrow(
-    "spawn ENOENT",
-  );
+  await expect(initialize(account)).rejects.toThrow("spawn ENOENT");
   expect(await storedConnection(account.connectionId)).toMatchObject({
     modelCatalog: { refreshState: "failed", lastError: "spawn ENOENT" },
   });

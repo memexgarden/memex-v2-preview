@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import {
   compactStreamChunkMatchContextsByResultId,
@@ -15,6 +16,7 @@ import {
   isReadOnlyDemoSearch,
   resolveEffectiveSearchUser,
 } from "../utils/resolve-effective-search-user";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { streamLibraryBrowse } from "../utils/library-browse";
 import { warmUpSearchConnections } from "../utils/stream-search-warm-up";
@@ -323,12 +325,15 @@ async function streamSearch(
             serverTiming ? { ...output.meta, serverTiming } : output.meta,
           );
           if (!isDemoSearch && !isReadOnlyDemoSearch(effectiveDeps)) {
-            void recordSearchOutputTrace({
-              input,
-              output,
-              deps: effectiveDeps,
-              userId,
-            });
+            const recorded = runBoundaryEffect(
+              recordSearchOutputTrace({
+                input,
+                output,
+                deps: effectiveDeps,
+                userId,
+              }),
+            );
+            effectiveDeps.services.edgeRuntime.getWaitUntil()?.(recorded);
           }
         } catch (error) {
           if (!streamSignal.aborted && input.streamLibraryBrowse === true) {
@@ -370,50 +375,51 @@ export class StreamSearchLogic extends Logic<SearchLogicDeps, object> {
   }
 }
 
-async function recordSearchOutputTrace(params: {
+function recordSearchOutputTrace(params: {
   input: StreamSearchInput;
   output: SearchContentRawOutput;
   deps: FunctionHandlerDeps;
   userId: string;
-}): Promise<void> {
-  try {
-    const searchRequestId = resolveSearchRequestId(
-      params.input.searchRequestId,
-      params.deps,
+}): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const searchRequestId = yield* attemptSync(() =>
+      resolveSearchRequestId(params.input.searchRequestId, params.deps),
     );
     let userQueryEventId = params.output.meta.searchQueryEventId;
     if (!params.input.searchSessionId) {
       const { recordUserQueryEvent } = params.deps.searchRuntimeWorkflow;
-      userQueryEventId = await recordUserQueryEvent(
-        {
-          type:
-            (params.input.searchMode ?? "hybrid") === "lexical"
-              ? "search-fts"
-              : "search-ai",
-          userId: params.userId,
-          query: params.input.query,
-          appliedFilters: {
-            tagName: params.input.tagName,
-            tagId: params.input.tagId,
-            tag: params.input.tag,
-            tag_ids: params.input.tag_ids,
-            tagMatchStrategy: params.input.tagMatchStrategy,
-            dateFrom: params.input.dateFrom,
-            dateTo: params.input.dateTo,
-            timeRange: params.input.timeRange,
-            dateBasis: params.input.dateBasis,
-            contentTypes: params.input.contentTypes,
-            siteDomains: params.input.siteDomains,
-            contentEntityIds: params.input.contentEntityIds,
-            viewIds: params.input.viewIds,
-            scopeExpression: params.input.scopeExpression,
-            includeUserLibrary: params.input.includeUserLibrary,
-            sortBy: params.input.sortBy,
+      userQueryEventId = yield* attempt(() =>
+        recordUserQueryEvent(
+          {
+            type:
+              (params.input.searchMode ?? "hybrid") === "lexical"
+                ? "search-fts"
+                : "search-ai",
+            userId: params.userId,
+            query: params.input.query,
+            appliedFilters: {
+              tagName: params.input.tagName,
+              tagId: params.input.tagId,
+              tag: params.input.tag,
+              tag_ids: params.input.tag_ids,
+              tagMatchStrategy: params.input.tagMatchStrategy,
+              dateFrom: params.input.dateFrom,
+              dateTo: params.input.dateTo,
+              timeRange: params.input.timeRange,
+              dateBasis: params.input.dateBasis,
+              contentTypes: params.input.contentTypes,
+              siteDomains: params.input.siteDomains,
+              contentEntityIds: params.input.contentEntityIds,
+              viewIds: params.input.viewIds,
+              scopeExpression: params.input.scopeExpression,
+              includeUserLibrary: params.input.includeUserLibrary,
+              sortBy: params.input.sortBy,
+            },
+            results: params.output.results,
+            searchRequestId,
           },
-          results: params.output.results,
-          searchRequestId,
-        },
-        params.deps,
+          params.deps,
+        ),
       );
 
       if (userQueryEventId && params.output.meta.searchSessionId) {
@@ -424,15 +430,19 @@ async function recordSearchOutputTrace(params: {
         );
       }
     }
-  } catch (trackingError) {
-    params.deps.services.backendSentry.captureException(trackingError, {
-      context: "stream-search:record-query-event",
-    });
-    params.deps.services.logger.error(
-      "[stream-search] Failed to record query event",
-      { error: trackingError },
-    );
-  }
+  }).pipe(
+    Effect.catch((trackingError) =>
+      Effect.sync(() => {
+        params.deps.services.backendSentry.captureException(trackingError, {
+          context: "stream-search:record-query-event",
+        });
+        params.deps.services.logger.error(
+          "[stream-search] Failed to record query event",
+          { error: trackingError },
+        );
+      }),
+    ),
+  );
 }
 
 function streamRawSearchOutput(output: SearchContentRawOutput): Response {
