@@ -90,6 +90,20 @@ function queueReadyChunk(
   maybeMarkSessionFinished(session);
 }
 
+/**
+ * A chunk takes the whole segment that its end falls into. When that was the
+ * last segment, the rest of the source is already in the chunk before.
+ */
+function isRestInLastChunk(session) {
+  const { currentChunkStartMs, segmentEntries } = session;
+  return (
+    currentChunkStartMs > 0 &&
+    segmentEntries.length > 0 &&
+    segmentEntries.filter(({ endMs }) => endMs >= currentChunkStartMs).length <=
+      1
+  );
+}
+
 export function maybeQueueChunks(session) {
   if (session.isClosed || session.error) {
     return;
@@ -164,6 +178,9 @@ export function maybeQueueChunks(session) {
       cutReason = "max-duration";
     } else if (session.producerFinished) {
       const finalBoundaryMs = getSessionMediaDurationMs(session);
+      if (isRestInLastChunk(session)) {
+        session.currentChunkStartMs = finalBoundaryMs;
+      }
       if (finalBoundaryMs > session.currentChunkStartMs) {
         selectedBoundaryMs = finalBoundaryMs;
         cutReason = "final-tail";

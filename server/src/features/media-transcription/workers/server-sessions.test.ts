@@ -99,6 +99,26 @@ describe("transcription sessions", () => {
     await worker.post("/close-session", { sessionId });
   });
 
+  it("transcribes a source that ends just after a chunk border", async () => {
+    const calls = stubProviders(() => groqReply(SPEECH));
+    const { url, worker } = await start();
+    const sessionId = await startSession(worker, {
+      url,
+      chunkStrategy: { maxChunkDurationMs: (AUDIO_SECONDS / 2) * 1000 },
+    });
+
+    const response = await worker.post(
+      "/transcribe-session",
+      { sessionId },
+      { "x-groq-api-key": "session-key" },
+    );
+    expect(worker.failures).toEqual([]);
+    expect(response.status).toBe(200);
+    expect((await response.json()).text).toBe(`${SPEECH_TEXT} ${SPEECH_TEXT}`);
+    expect(calls).toHaveLength(2);
+    await worker.post("/close-session", { sessionId });
+  });
+
   it("ends the other uploads when one chunk fails", async () => {
     const stallingHost = await startStallingHost("first byte");
     stops.push(stallingHost.stop);
