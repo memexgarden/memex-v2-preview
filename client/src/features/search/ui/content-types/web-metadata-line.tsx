@@ -154,7 +154,7 @@ export const WebMetadataLine = ({
         <div
           data-testid="list-metadata-tags"
           className={cn(
-            "flex items-center flex-1 min-w-0 ml-1.5 result-card-header-tags",
+            "flex items-center flex-1 min-w-1/2 ml-1.5 result-card-header-tags",
           )}
         >
           {listMetadataTags}

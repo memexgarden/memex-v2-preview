@@ -112,7 +112,7 @@ describe("a saved page", () => {
       <span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">Jan 02, 2020</span>
       </span>
       </span>
-      <div data-testid="list-metadata-tags" class="flex items-center flex-1 min-w-0 ml-1.5 result-card-header-tags">
+      <div data-testid="list-metadata-tags" class="flex items-center flex-1 min-w-1/2 ml-1.5 result-card-header-tags">
       <b>tag</b>
       </div>
       </div>
