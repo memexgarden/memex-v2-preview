@@ -8,6 +8,7 @@ import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { buildVideoTimestampSelector } from "@/features/core/utils/video-timestamp-note";
+import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import { pickActiveVideo } from "@/features/social-media/utils/social-post-video";
 import { isXVideoSummaryHost } from "../utils/content-script-host";
 import type {
@@ -376,6 +377,14 @@ export class XVideoSummaryContentScriptLogic extends Logic<
     uiEvents: EventEmitter<ExtUIEvent>,
   ): Effect.Effect<void> {
     const { signal } = this;
+    // A missing sign-in is for the person to correct, so it is not reported.
+    const showLoggedOut = () =>
+      uiEvents.emitDetached({
+        type: "showError",
+        errorCategory: "red",
+        message:
+          "Failed to add video timestamp: You need to be logged in to add notes",
+      });
     return Effect.gen({ self: this }, function* () {
       const article = params.button.closest("article");
       const tweetUrl = yield* Effect.try({
@@ -395,12 +404,7 @@ export class XVideoSummaryContentScriptLogic extends Logic<
 
       const { globalReader } = this;
       if (!globalReader?.getUserId()) {
-        uiEvents.emitDetached({
-          type: "showError",
-          errorCategory: "red",
-          message:
-            "Failed to add video timestamp: You need to be logged in to add notes",
-        });
+        showLoggedOut();
         return;
       }
 
@@ -435,6 +439,10 @@ export class XVideoSummaryContentScriptLogic extends Logic<
       Effect.catch((error) =>
         Effect.sync(() => {
           if (signal.aborted) return;
+          if (isExpectedLoggedOutLoadError(error)) {
+            showLoggedOut();
+            return;
+          }
           this.deps.bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,

@@ -6,6 +6,7 @@ import type { CommonDatabase } from "@app/common/features/core/database/database
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
 import { MemexAuthClientService } from "@/features/auth/services/memex-auth-client-service";
 import { attachMemexAuthClient } from "@/features/auth/utils/data-client-auth";
+import type { MemexAuthSession } from "@/features/auth/types";
 import { createInstanceAuthRequest } from "@/features/auth/utils/instance-api";
 import type { ContentScriptRemoteInterface } from "@/features/core/live/content-script/types";
 import { createPageInteractionsBackground } from "@/features/core/live/create-page-interactions-background";
@@ -31,24 +32,42 @@ import {
 } from "./x-video-summary-content-script-logic-test-fixtures";
 
 const API_URL = "http://127.0.0.1:54321";
-const MESSAGE = "User ID is required";
+const STORAGE_KEY = "x-video-timestamp-note";
+const SERVER_ERROR = "The sign-in server is down";
 
 afterEach(() => {
   document.body.innerHTML = "";
+  window.sessionStorage.clear();
 });
 
-/** The real page background and Storage behind the RPC. The session of the person has ended. */
+/** A stored sign-in whose access token the auth server must renew. */
+function storeSession() {
+  const session: MemexAuthSession = {
+    user: { id: "reader", created_at: "2026-01-01T00:00:00Z" },
+    access_token: crypto.randomUUID(),
+    refresh_token: crypto.randomUUID(),
+    expires_at: Math.floor(Date.now() / 1000) - 60,
+    expires_in: 3600,
+    token_type: "bearer",
+  };
+  window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+}
+
+/** The real page background, Storage and auth client behind the RPC. The auth server fails. */
 function connectPageInteractions() {
-  const fetch = async () => Response.json([]);
+  const fetch = async (input: RequestInfo | URL) =>
+    new Request(input).url.includes("/auth/")
+      ? Response.json({ message: SERVER_ERROR }, { status: 500 })
+      : Response.json([]);
   const db = createClient<CommonDatabase>(API_URL, "local-anon-key", {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
       detectSessionInUrl: false,
+      storageKey: crypto.randomUUID(),
     },
     global: { fetch },
   });
-  // The browser holds no session.
   attachMemexAuthClient(
     db,
     new MemexAuthClientService({
@@ -57,7 +76,7 @@ function connectPageInteractions() {
         getApiUrl: () => API_URL,
         fetch,
       }),
-      storageKey: "x-video-timestamp-note",
+      storageKey: STORAGE_KEY,
       storage: window.sessionStorage,
       detectSessionInUrl: false,
       observeStorage: () => () => {},
@@ -105,7 +124,7 @@ function connectPageInteractions() {
   }>(transport).pageInteractions;
 }
 
-it("reports a video timestamp note when the session has ended", async () => {
+async function addTimestampNote() {
   const { deps, events, emitted, reported } = createTestDeps();
   Object.assign(deps.bgModules, {
     pageInteractions: connectPageInteractions(),
@@ -129,22 +148,42 @@ it("reports a video timestamp note when the session has ended", async () => {
     targetElement: buttons()[0],
     startTime: 0,
   } as unknown as ExtUIEvent);
-
   await vi.waitFor(() =>
-    expect(emitted.at(-1)).toEqual({
-      type: "showError",
-      errorCategory: "red",
-      message: `Failed to add video timestamp: ${MESSAGE}`,
-    }),
+    expect(emitted.at(-1)).toMatchObject({ type: "showError" }),
   );
+  return { shown: emitted.at(-1), reported };
+}
+
+it("reports a video timestamp note that a server failure stops", async () => {
+  storeSession();
+
+  const { shown, reported } = await addTimestampNote();
+
+  expect(shown).toEqual({
+    type: "showError",
+    errorCategory: "red",
+    message: `Failed to add video timestamp: ${SERVER_ERROR}`,
+  });
   expect(reported).toEqual([
     {
       type: "captureError",
-      error: new Error(MESSAGE),
+      error: expect.objectContaining({ message: SERVER_ERROR }),
       options: {
         context: "twitter-video-summary:add-timestamp-note",
         errorClass: "red",
       },
     },
   ]);
+});
+
+it("asks for a sign-in and reports nothing when the session has ended", async () => {
+  const { shown, reported } = await addTimestampNote();
+
+  expect(shown).toEqual({
+    type: "showError",
+    errorCategory: "red",
+    message:
+      "Failed to add video timestamp: You need to be logged in to add notes",
+  });
+  expect(reported).toEqual([]);
 });
