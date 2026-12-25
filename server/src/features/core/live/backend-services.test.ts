@@ -223,7 +223,9 @@ describe("transcription services", () => {
 
     expect(
       await requestsOf(() =>
-        services.assemblyAI.getTranscriptStatus("transcript-1"),
+        runBoundaryEffect(
+          services.assemblyAI.getTranscriptStatus("transcript-1"),
+        ),
       ),
     ).toEqual(["https://api.assemblyai.com/v2/transcript/transcript-1"]);
     expect(sent[0]!.headers.get("authorization")).toBe("assembly-key");

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createTestBackend, type TestBackend } from "../../core/tests/api";
 import { extractResourceMetadataUrl } from "./test-oauth-linking-helpers";
 import {
   clearMcpOAuthEnvForEachTest,
@@ -10,6 +11,22 @@ import {
   createTestHarness,
   registerClient,
 } from "./test-oauth-linking-harness";
+
+let backend: TestBackend;
+
+beforeAll(async () => {
+  backend = await createTestBackend();
+  return () => backend.close();
+});
+
+/** The gateways on the real database, with a session of a new user. */
+async function createHarness() {
+  const user = await backend.createUser();
+  return createTestHarness({
+    db: backend.serviceClient,
+    sessions: new Map([[VALID_SESSION_TOKEN, user.id]]),
+  });
+}
 
 describe("MCP OAuth 2.1 linking flows (black-box)", () => {
   clearMcpOAuthEnvForEachTest();
@@ -29,7 +46,7 @@ describe("MCP OAuth 2.1 linking flows (black-box)", () => {
     ])(
       "completes full E2E OAuth lifecycle on $label: discover -> register -> authorize -> lookup -> complete -> token -> MCP initialize -> refresh -> revoke",
       async ({ mode, origin }) => {
-        const harness = createTestHarness();
+        const harness = await createHarness();
         const dispatch =
           mode === "hosted"
             ? async (req: Request) =>
@@ -318,7 +335,7 @@ describe("MCP OAuth 2.1 linking flows (black-box)", () => {
     );
 
     it("supports JSON bodies, Authorization: Basic client_id, and root-origin-to-MCP grant upgrade", async () => {
-      const { dispatchSelfHostedGateway } = createTestHarness();
+      const { dispatchSelfHostedGateway } = await createHarness();
 
       const registered = await registerClient(
         dispatchSelfHostedGateway,

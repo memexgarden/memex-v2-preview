@@ -21,6 +21,7 @@ import {
   listConnectedConnections,
   listConnections,
   replaceConnectionModelCatalog,
+  replaceConnectionCredential,
   revokeConnection,
   saveOpenRouterCredential,
   setConnectionValidation,
@@ -47,6 +48,7 @@ import type {
   ConversationRestartTarget,
   SubscriptionRefreshClaim,
   CreateConnectionParams,
+  ReplaceConnectionCredentialParams,
   ReplaceModelCatalogParams,
   SaveOpenRouterCredentialParams,
   SetConnectionValidationParams,
@@ -62,6 +64,9 @@ import type {
   RestartConversationParams,
   CommitCheckpointParams,
   SessionLeaseParams,
+  RenewSessionLeaseParams,
+  AbandonedExecution,
+  AbandonedExecutionTarget,
   CreateExecutionParams,
   UpdateExecutionParams,
   StartExecutionAttemptParams,
@@ -83,6 +88,10 @@ import {
   commitCheckpoint,
   releaseSessionLease,
 } from "./session-storage";
+import {
+  claimAbandonedExecution,
+  renewSessionLease,
+} from "./abandoned-execution-storage";
 import {
   getExecutionIfExists,
   createExecution,
@@ -175,6 +184,12 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     connectionId: string,
   ): Effect.Effect<AiRuntimeConnectionCredential, unknown> {
     return getConnectionCredential(this.deps, userId, connectionId);
+  }
+
+  replaceConnectionCredential(
+    params: ReplaceConnectionCredentialParams,
+  ): Effect.Effect<boolean, unknown> {
+    return replaceConnectionCredential(this.deps, params);
   }
 
   saveSubscriptionCredential(
@@ -315,6 +330,18 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     params: SessionLeaseParams,
   ): Effect.Effect<void, unknown> {
     return releaseSessionLease(this.deps.db, params);
+  }
+
+  renewSessionLease(
+    params: RenewSessionLeaseParams,
+  ): Effect.Effect<void, unknown> {
+    return renewSessionLease(this.deps.db, params);
+  }
+
+  claimAbandonedExecution(
+    target: AbandonedExecutionTarget,
+  ): Effect.Effect<AbandonedExecution | undefined, unknown> {
+    return claimAbandonedExecution(this.deps.db, target);
   }
 
   getTaskPreference(

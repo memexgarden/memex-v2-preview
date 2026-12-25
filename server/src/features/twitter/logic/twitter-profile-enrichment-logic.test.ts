@@ -3,7 +3,6 @@
  * servers, the image model and Sentry are test doubles.
  */
 import { randomUUID } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
 import { Effect } from "effect";
 import { afterAll, beforeAll, expect, it, onTestFinished } from "vitest";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
@@ -13,6 +12,7 @@ import { createTwitterProfileEnrichmentLogic } from "../../core/live/create-soci
 import { openObjectStorage } from "../../core/live/object-storage";
 import { createTwitterLogic } from "../../core/live/x-workflows";
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
+import { runEnrichment } from "../../core/utils/deferred-enrichment";
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { ImageAnalysisLogic } from "../../images/logic/image-analysis-logic";
 import { settleEnrichment } from "../../social-content/utils/test-settle-enrichment";
@@ -94,7 +94,7 @@ async function saveProfile() {
         id,
       ]),
     enrich: (waitForEnrichment = false) =>
-      Effect.runPromise(
+      runEnrichment(
         createTwitterProfileEnrichmentLogic({
           storage,
           services,
@@ -104,6 +104,7 @@ async function saveProfile() {
           }),
           twitter: createTwitterLogic({ storage, services }),
         }).enrich({ entity_id: id, waitForEnrichment }, null),
+        { waitForEnrichment },
       ),
     readMedia: async () => {
       const { rows } = await backend.db.query(
@@ -121,17 +122,12 @@ async function saveProfile() {
   };
 }
 
-it("fails alone when the profile is deleted while its images are read", async () => {
+it("fails one time and keeps the images when the descriptions cannot be stored", async () => {
   const profile = await saveProfile();
   profile.services.openRouter!.chat = async () => {
     await profile.remove();
     return { content: "a person in a suit" };
   };
-  // The images arrive after the description could not be written.
-  const image = await profile.services.social.fetchRemoteImageAsset(AVATAR_URL);
-  const slowImage = () => delay(1_000, image);
-  profile.services.social.fetchRemoteImageAsset = slowImage;
-  profile.services.twitter.fetchRemoteImageAsset = slowImage;
   const unhandled: unknown[] = [];
   const onUnhandled = (error: unknown) => void unhandled.push(error);
   process.on("unhandledRejection", onUnhandled);
@@ -140,6 +136,7 @@ it("fails alone when the profile is deleted while its images are read", async ()
   await expect(profile.enrich()).rejects.toThrow("Content entity not found");
 
   expect(unhandled).toEqual([]);
+  expect(await profile.storedImages()).toEqual([true, true]);
 });
 
 it("reports a profile image that cannot be stored and keeps the rest", async () => {

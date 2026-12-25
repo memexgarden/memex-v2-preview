@@ -24,6 +24,7 @@ import {
 } from "@/features/search/ui/search-container/selection-controller";
 import { ResultCardFrame } from "@/features/search/ui/result-cards/result-card-frame";
 import { dashboardServices } from "@/features/core/live/dashboard-services";
+import { readStoredWebSessionHint } from "@/features/auth/utils/web-session-hint";
 import { getDashboardPageLocalStorage } from "@/features/core/live/get-dashboard-page-local-storage";
 import { fullScreenOverlayRegistry } from "@/features/app-runtime/ui/full-screen-overlay-registry";
 import { LazyTagPicker } from "@/features/tag-picker/ui/lazy-picker";
@@ -355,6 +356,7 @@ export const createAppUICapabilities = (): ExtUICapabilities => ({
     postWebViewReady: () => postMobileWebViewReady("dashboard"),
     services: dashboardServices,
     getPageLocalStorage: getDashboardPageLocalStorage,
+    getStoredUserId: () => readStoredWebSessionHint()?.userId,
   },
   aiRuntime: {
     hasConnectedAIProvider,

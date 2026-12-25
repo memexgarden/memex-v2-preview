@@ -69,9 +69,8 @@ describe("Qdrant endpoint", () => {
     ).toThrow("Qdrant timeout must be a positive integer");
   });
 
-  test("names the collection and the sync target", () => {
+  test("names the sync target", () => {
     const { storage } = createTestQdrantHttp();
-    expect(storage.getCollectionName()).toBe("memex_test");
     expect(storage.getSyncTarget()).toBe(
       "https://qdrant.test/collections/memex_test",
     );

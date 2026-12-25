@@ -16,6 +16,7 @@ import {
 import { assertRuntimeAccess } from "./service-access.mjs";
 import { privateWrite, readJson } from "./config.mjs";
 import { resolveServiceIdleSleepMinutes } from "./performance.mjs";
+import { STOP_WINDOW_MS } from "./stop-windows.mjs";
 import {
   assertPortAvailable,
   assertServicePortsAvailable,
@@ -207,7 +208,10 @@ export const spawnDetachedService = Effect.fnUntraced(
 
     const child = spawn(service.command, service.args, {
       cwd: service.cwd ?? config.repoRoot,
-      env: buildChildEnv(service.env),
+      env: {
+        ...buildChildEnv(service.env),
+        MEMEX_STOP_WINDOW_MS: String(STOP_WINDOW_MS.supervisor),
+      },
       detached: true,
       stdio: ["ignore", outStream, outStream],
     });

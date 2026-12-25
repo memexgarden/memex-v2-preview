@@ -13,8 +13,10 @@ import {
   toWebRequest,
   writeWebResponse,
 } from "../../../server/src/features/core/utils/node-http.ts";
+import { createAuthTokens } from "./auth-tokens.ts";
 import { createDatabaseTemplate, openTestDatabase } from "./database.ts";
 import { createTestObjectStorage } from "./object-storage.ts";
+import { servePostgresAddress } from "./postgres-address.ts";
 import { testPublishableKey as publishableKey } from "./project.ts";
 
 const port = Number(process.argv[2]);
@@ -25,6 +27,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 const origin = `http://127.0.0.1:${port}`;
 const secretKey = `sb_secret_${randomUUID().replaceAll("-", "")}`;
 const jwtSecret = randomUUID() + randomUUID();
+const authTokens = createAuthTokens({
+  issuer: `${origin}/api/v1/auth`,
+  liteSecret: jwtSecret,
+});
 for (const name of [
   "MEMEX_PUBLIC_API_URL",
   "MEMEX_INTERNAL_URL",
@@ -42,6 +48,7 @@ Object.assign(process.env, {
   MEMEX_ANON_KEY: publishableKey,
   MEMEX_SERVICE_ROLE_KEY: secretKey,
   MEMEX_STORAGE_KEY: secretKey,
+  MEMEX_AUTH_PUBLIC_KEY: authTokens.publicKey,
   MEMEX_FUNCTIONS_TEST_MODE: "true",
   MEMEX_SOCIAL_PROVIDER_MODE: "disabled",
 });
@@ -116,6 +123,44 @@ async function createApplication() {
   }
 }
 
+// All requests share the one session of PGlite, and Lite sends the statements of
+// a transaction one by one. A turn keeps the others out of that transaction.
+let lastTurn: Promise<unknown> = Promise.resolve();
+function runAlone<Result>(work: () => Promise<Result>): Promise<Result> {
+  const turn = lastTurn.then(work);
+  lastTurn = turn.catch(() => {});
+  return turn;
+}
+
+/** Records the session as the auth service does, and signs its token. */
+async function issueSession(
+  response: Response,
+  connection: Awaited<ReturnType<typeof openTestDatabase>>,
+): Promise<Response> {
+  if (!response.headers.get("content-type")?.includes("application/json"))
+    return response;
+  const body = (await response.json()) as { access_token?: unknown } | null;
+  const { status } = response;
+  if (typeof body?.access_token !== "string")
+    return Response.json(body, { status });
+  const { claims, token } = authTokens.issue(body.access_token);
+  await connection.driver.query(
+    `insert into memex_auth."user" (id, name, email, "emailVerified", "isAnonymous")
+     select id, coalesce(email, id::text), coalesce(email, id::text),
+            email_confirmed_at is not null, is_anonymous
+       from auth.users where id = $1
+     on conflict (id) do nothing`,
+    [claims.sub],
+  );
+  await connection.driver.query(
+    `insert into memex_auth.session (id, token, "userId", "expiresAt", "updatedAt")
+     values ($1::uuid, $1::text, $2, to_timestamp($3), now())
+     on conflict (id) do update set "expiresAt" = excluded."expiresAt"`,
+    [claims.session_id, claims.sub, claims.exp],
+  );
+  return Response.json({ ...body, access_token: token }, { status });
+}
+
 async function readAuthAdminUser(
   request: Request,
   connection: Awaited<ReturnType<typeof openTestDatabase>>,
@@ -150,9 +195,15 @@ async function dispatchDataRequest(
   const userId = /^\/api\/v1\/auth\/admin\/users\/([0-9a-f-]{36})$/i.exec(
     new URL(request.url).pathname,
   )?.[1];
-  return request.method === "GET" && userId
-    ? readAuthAdminUser(request, connection, userId)
-    : app.fetch(await toLiteRequest(request));
+  const liteRequest = await toLiteRequest(request);
+  return runAlone(async () => {
+    if (request.method === "GET" && userId)
+      return readAuthAdminUser(request, connection, userId);
+    const response = await app.fetch(liteRequest);
+    return new URL(liteRequest.url).pathname.startsWith("/auth/")
+      ? issueSession(response, connection)
+      : response;
+  });
 }
 
 // Lite serves each data API at /<service>/v1 and reads the key from `apikey`.
@@ -165,6 +216,9 @@ async function toLiteRequest(request: Request): Promise<Request> {
     headers.delete("x-memex-key");
     headers.set("apikey", key);
   }
+  const bearer = /^Bearer (.+)$/i.exec(headers.get("authorization") ?? "")?.[1];
+  const liteToken = bearer && authTokens.toLite(bearer);
+  if (liteToken) headers.set("authorization", `Bearer ${liteToken}`);
   return new Request(url, {
     method: request.method,
     headers,
@@ -174,6 +228,11 @@ async function toLiteRequest(request: Request): Promise<Request> {
 }
 
 let application = await createApplication();
+const postgres = await servePostgresAddress({
+  getDatabase: () => application.connection.driver,
+  runAlone,
+});
+process.env.MEMEX_DIRECT_DATABASE_URL = postgres.url;
 let resetQueue = Promise.resolve();
 const activeRequests = new Set<Promise<unknown>>();
 
@@ -211,6 +270,26 @@ const server = createServer((request, response) => {
       return;
     }
 
+    if (request.method === "POST" && url.pathname === "/__e2e/query") {
+      const webRequest = await toWebRequest({
+        request,
+        url,
+        maxBodyBytes: config.maxRequestBodyBytes,
+      });
+      const { sql, params } = (await webRequest.json()) as {
+        sql: string;
+        params?: unknown[];
+      };
+      const result = await withApplication(({ connection: { driver } }) =>
+        runAlone<unknown>(() =>
+          params ? driver.query(sql, params) : driver.exec(sql),
+        ),
+      );
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify(result));
+      return;
+    }
+
     if (request.method === "GET" && url.pathname === "/__e2e/account-state") {
       const userId = url.searchParams.get("userId");
       if (!userId || !/^[0-9a-f-]{36}$/i.test(userId)) {
@@ -218,14 +297,16 @@ const server = createServer((request, response) => {
         return;
       }
       const result = await withApplication(({ connection }) =>
-        connection.driver.query<{
-          sessions: number;
-          email: string | null;
-        }>(
-          `select
+        runAlone(() =>
+          connection.driver.query<{
+            sessions: number;
+            email: string | null;
+          }>(
+            `select
                         (select count(*)::integer from auth.sessions where user_id = $1) as sessions,
                         (select email from public.user_profiles where id = $1) as email`,
-          [userId],
+            [userId],
+          ),
         ),
       );
       response.setHeader("content-type", "application/json");
@@ -279,8 +360,12 @@ server.listen(port, "127.0.0.1");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
+    postgres.close();
     server.close(() => {
-      void resetQueue.then(() => application.connection.close());
+      // The server keeps Postgres connections open, so the process would stay.
+      void resetQueue
+        .then(() => application.connection.close())
+        .finally(() => process.exit());
     });
     server.closeAllConnections();
   });

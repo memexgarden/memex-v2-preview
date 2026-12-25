@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
@@ -12,6 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { attempt } from "../../core/utils/attempt";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { readSubscriptionRefreshToken } from "../../core/utils/native-home-bundle";
 import type { ProcessLaunchSpec } from "../../provider-execution/types";
@@ -205,10 +207,10 @@ async function openLogin(params: {
       grokLogin: name === "grok" ? env : null,
     },
     subscriptionAuth: {
-      start: async (login: Parameters<typeof coordinator.start>[0]) => {
-        await params.beforeStart?.();
-        return coordinator.start(login);
-      },
+      start: (login: Parameters<typeof coordinator.start>[0]) =>
+        attempt(() => params.beforeStart?.()).pipe(
+          Effect.andThen(coordinator.start(login)),
+        ),
       get: coordinator.get.bind(coordinator),
       cancel: coordinator.cancel.bind(coordinator),
       submitCode: coordinator.submitCode.bind(coordinator),

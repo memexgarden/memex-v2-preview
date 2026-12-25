@@ -1,6 +1,10 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import {
+  READ_PAGE_SIZE,
+  readAllRowsEffect,
+  readPostgrestEffect,
+} from "../../core/storage/backend-read-query";
 import { attemptWrite } from "../../core/utils/attempt";
 import type {
   AutoTaggingBackfillQueueItem,
@@ -308,46 +312,49 @@ export function listFailedAutoTaggingRows(
   });
 }
 
-/** Reads the user's auto-tagging outcomes in ID batches, subject to the PostgREST row limit per query. */
-export async function listAutoTaggingOutcomeRows(
+export function listAutoTaggingOutcomeRows(
   db: BackendDatabaseClient,
   params: {
     userId: string;
     contentEntityIds: string[];
   },
-): Promise<AutoTaggingOutcomeRow[]> {
-  const rows: AutoTaggingOutcomeRow[] = [];
-  for (const chunk of chunkArray(
-    normalizeStringIds(params.contentEntityIds),
-    BACKFILL_IN_FILTER_CHUNK_SIZE,
-  )) {
-    const { data, error } = await db
-      .from("content_processing_requests")
-      .select(
-        "content_entity_id, source, overall_status, auto_tagging_status, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging",
-      )
-      .eq("user_id", params.userId)
-      .in("content_entity_id", chunk);
-    if (error) {
-      throw error;
-    }
-
-    for (const row of data ?? []) {
-      if (!row.content_entity_id) {
-        continue;
+): Effect.Effect<AutoTaggingOutcomeRow[], unknown> {
+  return Effect.gen(function* () {
+    const outcomes: AutoTaggingOutcomeRow[] = [];
+    for (const chunk of chunkArray(
+      normalizeStringIds(params.contentEntityIds),
+      BACKFILL_IN_FILTER_CHUNK_SIZE,
+    )) {
+      const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
+        db
+          .from("content_processing_requests")
+          .select(
+            "id, content_entity_id, source, overall_status, auto_tagging_status, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging",
+          )
+          .eq("user_id", params.userId)
+          .in("content_entity_id", chunk)
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
+          .abortSignal(signal),
+      );
+      for (const row of rows) {
+        if (!row.content_entity_id) {
+          continue;
+        }
+        outcomes.push({
+          contentEntityId: row.content_entity_id,
+          source: row.source,
+          overallStatus: row.overall_status,
+          autoTaggingStatus: row.auto_tagging_status,
+          error: row.auto_tagging_error,
+          connectionUnavailable: row.connection_unavailable != null,
+          finishedAt: row.auto_tagging_finished_at ?? row.updated_at,
+        });
       }
-      rows.push({
-        contentEntityId: row.content_entity_id,
-        source: row.source,
-        overallStatus: row.overall_status,
-        autoTaggingStatus: row.auto_tagging_status,
-        error: row.auto_tagging_error,
-        connectionUnavailable: row.connection_unavailable != null,
-        finishedAt: row.auto_tagging_finished_at ?? row.updated_at,
-      });
     }
-  }
-  return rows;
+    return outcomes;
+  });
 }
 
 function listActiveBackfillRequestIds(

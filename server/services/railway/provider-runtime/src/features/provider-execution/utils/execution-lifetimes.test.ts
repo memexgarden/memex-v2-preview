@@ -99,9 +99,8 @@ async function createStreamHarness(send = database.answer) {
     storage,
     createForTask: () =>
       Effect.die(new Error("createForTask unused in stream harness")),
-    resolveForExecution: async () => {
-      throw new Error("resolveForExecution unused in stream harness");
-    },
+    resolveForExecution: () =>
+      Effect.die(new Error("resolveForExecution unused in stream harness")),
   });
 
   const activity = { active: 0 };

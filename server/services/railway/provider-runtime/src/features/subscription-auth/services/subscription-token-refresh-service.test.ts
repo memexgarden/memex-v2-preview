@@ -1,9 +1,11 @@
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { ProcessExecutor } from "../../provider-execution/types";
+import { NodeProcessExecutor } from "../../provider-execution/utils/process-executor";
 import { IncompleteSubscriptionCredentialError } from "../../provider-state/types";
 import { SubscriptionTokenRefreshService } from "./subscription-token-refresh-service";
 
@@ -68,33 +70,50 @@ test("reports an incomplete Codex file and removes its home", async () => {
   expect(ended()).toEqual({ cancelled: 1, homeExists: [false] });
 });
 
-test("a shutdown stops the Claude token request", async () => {
-  const shutdown = new AbortController();
-  const signals: AbortSignal[] = [];
-  const refreshed = runRuntimeEffect(
-    new SubscriptionTokenRefreshService({
-      fetch: (_url, init) =>
-        new Promise((_resolve, reject) => {
-          const signal = init!.signal!;
-          signals.push(signal);
-          signal.addEventListener("abort", () => reject(signal.reason));
-        }),
-    }).refresh({
-      provider: "claude",
-      credential: bundle(
-        JSON.stringify({
-          claudeAiOauth: {
-            accessToken: "old",
-            refreshToken: "old-refresh",
-            expiresAt: 1,
-          },
-        }),
-        ".credentials.json",
-      ),
-      signal: shutdown.signal,
-    }),
-  );
-  expect(signals).toHaveLength(1);
-  shutdown.abort(new Error("Runtime is shutting down"));
-  await expect(refreshed).rejects.toThrow("Runtime is shutting down");
+/** Stands in for the Codex command. It writes its new login after a pause. */
+const SLOW_CODEX = `
+const { writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+const answer = (id, result) => console.log(JSON.stringify({ id, result }));
+require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method } = JSON.parse(line);
+  if (method === "initialize") answer(id, {});
+  if (method !== "account/read") return;
+  writeFileSync(process.env.ASKED_FILE, "");
+  setTimeout(() => {
+    writeFileSync(join(process.env.CODEX_HOME, "auth.json"), process.env.NEW_LOGIN);
+    answer(id, { account: { type: "chatgpt" } });
+  }, 300);
+});`;
+
+test("a shutdown waits for the Codex command that renews a login", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "memex-codex-refresh-test-"));
+  try {
+    const command = join(directory, "codex.cjs");
+    const askedFile = join(directory, "asked");
+    await writeFile(command, `#!${process.execPath}\n${SLOW_CODEX}`, {
+      mode: 0o755,
+    });
+    const processes = new NodeProcessExecutor({
+      ...process.env,
+      ASKED_FILE: askedFile,
+      NEW_LOGIN: authFile("new"),
+    });
+    const refreshed = runRuntimeEffect(
+      new SubscriptionTokenRefreshService({
+        processes,
+        codexCommand: command,
+      }).refresh({ provider: "codex", credential: bundle(authFile("old")) }),
+    );
+    await expect
+      .poll(() => existsSync(askedFile), { timeout: 4_000 })
+      .toBe(true);
+
+    await runRuntimeEffect(processes.shutdown());
+
+    expect(await refreshed).toBe(bundle(authFile("new")));
+    expect(processes.hasActiveProcesses()).toBe(false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

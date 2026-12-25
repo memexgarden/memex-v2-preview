@@ -38,8 +38,9 @@ function transcribeLinkedInVideo(params: {
   processingRequestId?: string;
 }): Effect.Effect<Partial<VideoMediaEntry> | undefined, unknown> {
   const { entry, mediaIndex, processingRequestId, request } = params;
-  return attempt(async () =>
+  return attempt(async (signal) =>
     request.transcribeMedia({
+      signal,
       urls: params.candidateUrls,
       mediaDurationMs:
         typeof entry.duration === "number" ? entry.duration * 1000 : undefined,

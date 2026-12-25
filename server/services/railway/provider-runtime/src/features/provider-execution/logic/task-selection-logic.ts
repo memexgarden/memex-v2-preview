@@ -297,13 +297,15 @@ export class TaskSelectionLogic extends Logic<
         (taskPreference?.connectionId ||
           taskPreference?.betaEnabled !== true ||
           savedTaskModel !== (taskPreference?.modelId ?? null))
-          ? this.deps.storage.putTaskPreference({
-              userId,
-              taskKind: params.taskKind,
-              connectionId: null,
-              modelId: savedTaskModel,
-              betaEnabled: true,
-            })
+          ? Effect.uninterruptible(
+              this.deps.storage.putTaskPreference({
+                userId,
+                taskKind: params.taskKind,
+                connectionId: null,
+                modelId: savedTaskModel,
+                betaEnabled: true,
+              }),
+            )
           : Effect.void;
       if (provider && eligible.length === 0) {
         const unavailableMessage =

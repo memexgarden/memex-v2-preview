@@ -132,40 +132,58 @@ type StageStart = {
 /**
  * Recovery compares the attempts with a maximum, so two runs that start
  * together must both count. A run that lost its lock can meet a resumed one.
+ * The patch is stored in the same write as the count.
  */
-function recordStageStart(params: StageStart): Effect.Effect<void, unknown> {
-  const { deps, requestId, stage } = params;
-  if (!requestId) return Effect.void;
-  const columns = STAGE_COLUMNS[stage];
-  const { contentProcessing } = deps.storage;
+export function countStageAttempt(params: {
+  deps: ContentProcessingStorageDeps;
+  requestId: string;
+  stage: ContentProcessingStage;
+  patch?: ContentProcessingRequestUpdate;
+}): Effect.Effect<void, unknown> {
+  const { requestId, stage } = params;
+  const column = STAGE_COLUMNS[stage].attempts;
+  const { contentProcessing } = params.deps.storage;
   return Effect.gen(function* () {
     for (let round = 0; round < MAX_WRITE_ROUNDS; round += 1) {
       const attempts = yield* contentProcessing.loadStageAttempts(
         requestId,
-        columns.attempts,
+        column,
       );
       if (attempts === null) return;
-      const patch: Record<string, unknown> = {
-        current_stage: stage,
-        overall_status: "running",
-        [columns.status]: "running",
-        [columns.attempts]: attempts + 1,
-        [columns.error]: null,
-        [columns.startedAt]: nowIso(),
-        [columns.finishedAt]: null,
-        last_error_stage: null,
-        last_error_message: null,
-      };
-      const isRecorded =
+      const isCounted =
         yield* contentProcessing.updateRequestIfAttemptsUnchanged({
           requestId,
-          column: columns.attempts,
+          column,
           attempts,
-          patch: patch as ContentProcessingRequestUpdate,
+          patch: { ...params.patch, [column]: attempts + 1 },
         });
-      if (isRecorded) return;
+      if (isCounted) return;
     }
     return yield* failAfterConcurrentUpdates(requestId, stage);
+  });
+}
+
+function recordStageStart(params: StageStart): Effect.Effect<void, unknown> {
+  const { deps, requestId, stage } = params;
+  if (!requestId) return Effect.void;
+  const columns = STAGE_COLUMNS[stage];
+  return Effect.suspend(() => {
+    const patch: Record<string, unknown> = {
+      current_stage: stage,
+      overall_status: "running",
+      [columns.status]: "running",
+      [columns.error]: null,
+      [columns.startedAt]: nowIso(),
+      [columns.finishedAt]: null,
+      last_error_stage: null,
+      last_error_message: null,
+    };
+    return countStageAttempt({
+      deps,
+      requestId,
+      stage,
+      patch: patch as ContentProcessingRequestUpdate,
+    });
   });
 }
 

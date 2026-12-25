@@ -107,10 +107,6 @@ export class QdrantSearchStorage {
     };
   }
 
-  getCollectionName(): string {
-    return this.deps.collection;
-  }
-
   getSyncTarget(): string {
     return `${this.connection.endpoint}${this.collectionPath}`;
   }
@@ -213,29 +209,6 @@ export class QdrantSearchStorage {
       );
     }
   });
-
-  async getExistingPointIds(ids: string[]): Promise<Set<string>> {
-    if (ids.length === 0) return new Set();
-    ids.forEach(validateId);
-    const result = await this.request("POST", `${this.collectionPath}/points`, {
-      ids,
-      with_payload: false,
-      with_vector: false,
-    });
-    if (!Array.isArray(result)) {
-      throw new Error("Invalid Qdrant point retrieval response");
-    }
-    return new Set(
-      result.map((value) => {
-        const point = record(value, "retrieved point");
-        if (typeof point.id !== "string") {
-          throw new Error("Invalid Qdrant retrieved point ID");
-        }
-        validateId(point.id);
-        return point.id;
-      }),
-    );
-  }
 
   async updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void> {
     if (updates.length === 0) return;

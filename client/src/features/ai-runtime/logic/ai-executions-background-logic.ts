@@ -104,9 +104,7 @@ export class AiExecutionsBackgroundLogic extends LogicWithRPC<
   }
 
   async refreshConnectionModels(connectionId: string) {
-    return this.runtimeService.refreshConnectionModels(connectionId, {
-      signal: this.rpcSignal,
-    });
+    return this.runtimeService.refreshConnectionModels(connectionId);
   }
 
   async createApiKeyConnection(input: CreateAiRuntimeApiKeyConnectionInput) {

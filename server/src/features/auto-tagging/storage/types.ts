@@ -225,11 +225,10 @@ export interface AutoTaggingStorageInterface {
     userId: string;
     contentEntityIds: string[];
   }): Effect.Effect<AutoTaggingRunRow[], unknown>;
-  /** Reads the user's auto-tagging outcomes in ID batches, subject to the PostgREST row limit per query. */
   listAutoTaggingOutcomeRows(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<AutoTaggingOutcomeRow[]>;
+  }): Effect.Effect<AutoTaggingOutcomeRow[], unknown>;
   /** Connected AI runtime accounts, without credentials. */
   listConnectedAiRuntimeConnections(params: {
     userId?: string;

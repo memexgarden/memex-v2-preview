@@ -115,11 +115,13 @@ it("releases an aborted validation while the turn runs", async () => {
   });
   const controller = new AbortController();
   const validated = expect(
-    service.validate({
-      provider: "muse",
-      nativeHome: "/native/home",
-      signal: controller.signal,
-    } as Parameters<typeof service.validate>[0]),
+    runRuntimeEffect(
+      service.validate({
+        provider: "muse",
+        nativeHome: "/native/home",
+        signal: controller.signal,
+      } as Parameters<typeof service.validate>[0]),
+    ),
   ).rejects.toThrow("The client disconnected");
   await vi.waitFor(() =>
     expect(processes.received.at(-1)?.method).toBe("turn/start"),
