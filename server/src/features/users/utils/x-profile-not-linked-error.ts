@@ -6,8 +6,11 @@ export class XProfileNotLinkedError extends Error {
   readonly httpStatus = 409;
 
   constructor() {
-    // Extensions without the error code look for this text.
-    super("Missing linked X profile metadata");
+    // Old extensions open the window for "Missing linked X profile metadata",
+    // but do not name their account. The window could then link X to another one.
+    super(
+      "X is not linked to this account yet. Reload the page or update the Memex extension, then try again.",
+    );
     this.name = "XProfileNotLinkedError";
   }
 }

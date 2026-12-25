@@ -11,7 +11,7 @@ export function getProfileFromXErrorMessage(error: unknown): string {
     ? error.message
     : "Failed to fetch profile from X";
 }
-/** The account has no linked X profile. An older server can only send the text. */
+/** The account has no linked X profile. Older self-hosted servers send only the text. */
 export function isMissingLinkedXProfileMetadataError(error: unknown): boolean {
   return (
     error instanceof Error &&

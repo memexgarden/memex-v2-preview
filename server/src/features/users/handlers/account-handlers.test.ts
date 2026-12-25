@@ -51,12 +51,16 @@ it("serves the account functions from sign-up to deletion", async () => {
       profilesByUserId: { [user.id]: { userId: user.id, name: "Reader" } },
     },
   });
-  // Clients open the X window for the code, and older ones for the text.
+  // Clients open the X window for the code. Old extensions look for the text
+  // "missing linked X profile metadata" and must not find it: their window
+  // could link X to the account of the web app.
   expect(await call("sync-x-profile")).toEqual({
     status: 409,
     body: {
-      error: "Missing linked X profile metadata",
-      message: "Missing linked X profile metadata",
+      error:
+        "X is not linked to this account yet. Reload the page or update the Memex extension, then try again.",
+      message:
+        "X is not linked to this account yet. Reload the page or update the Memex extension, then try again.",
       errorCode: "X_PROFILE_NOT_LINKED",
     },
   });
