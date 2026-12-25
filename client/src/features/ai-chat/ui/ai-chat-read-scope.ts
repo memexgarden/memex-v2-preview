@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { waitForAbort } from "@/features/core/utils/cache-read";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { releaseSharedThreadLinks } from "./ai-chat-share-link";
 import { getLiveGlobalState } from "./ai-chat-view-source";
@@ -34,4 +36,25 @@ export function trackAccount(
     userId ??= currentUserId;
     return currentUserId !== userId;
   };
+}
+
+/**
+ * A page can show the chat while its first load still runs. That load brings
+ * the settings, which have the chosen model and the AI provider connections.
+ */
+export function waitForPageLoad(
+  { deps: { globalLogic } }: Pick<AIChatOperationContext, "deps">,
+  signal: AbortSignal,
+): Effect.Effect<void> {
+  const pageLoaded = Effect.callback<void>((resume) => {
+    const check = () => {
+      if (globalLogic.state.loadState === "running") return;
+      unsubscribe();
+      resume(Effect.void);
+    };
+    const unsubscribe = globalLogic.subscribe(check);
+    check();
+    return Effect.sync(unsubscribe);
+  });
+  return Effect.raceFirst(waitForAbort(signal), pageLoaded);
 }
