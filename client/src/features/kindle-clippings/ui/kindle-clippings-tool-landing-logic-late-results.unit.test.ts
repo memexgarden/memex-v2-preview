@@ -272,6 +272,45 @@ it("keeps the newer import when the book refresh of a restored import ends late"
   expect(await savedImport()).toMatchObject({ sourceText: ATOMIC_TEXT });
 }, 60000);
 
+it("keeps the import of a new page when the book refresh of a closed page ends late", async () => {
+  const { logic, createLogic, searches, answerSearch, savedImport } =
+    await setup();
+  const failedSearch = logic.processText(CLIPPINGS_TEXT);
+  (await searches.next(0)).reply.reject(new Error("Google Books quota"));
+  await failedSearch;
+  const closed = createLogic();
+  // The close cancels the start.
+  const restored = closed.initialize().catch(() => undefined);
+  await searches.next(1);
+  const closing = closed.cleanup();
+
+  const newerImport = logic.processText(ATOMIC_TEXT);
+  await answerSearch(2);
+  await newerImport;
+  await answerSearch(1);
+  await restored;
+  await closing;
+
+  expect(await savedImport()).toMatchObject({ sourceText: ATOMIC_TEXT });
+}, 60000);
+
+it("removes the notice of a failed book search when the refresh finds the books", async () => {
+  const { logic, createLogic, searches, answerSearch, savedImport } =
+    await setup();
+  const failedSearch = logic.processText(CLIPPINGS_TEXT);
+  (await searches.next(0)).reply.reject(new Error("Google Books quota"));
+  await failedSearch;
+  expect(await savedImport()).toMatchObject({ notice: expect.any(String) });
+
+  const reopened = createLogic();
+  const restored = reopened.initialize();
+  await answerSearch(1);
+  await restored;
+
+  expect(reopened.state.notice).toBeNull();
+  expect(await savedImport()).toMatchObject({ notice: null });
+}, 60000);
+
 it("saves the start of the import when the page closes, but opens no dashboard", async () => {
   const { logic, savedImport, openedUrls, capturedErrors } = await setup();
   logic.onEnrichChange(false);
