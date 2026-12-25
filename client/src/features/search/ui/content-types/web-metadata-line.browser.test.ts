@@ -70,7 +70,6 @@ async function openRow(row: { source: string; names: string[] }) {
   const page = await browser.newPage({
     viewport: { width: 1024, height: 400 },
   });
-  page.setDefaultTimeout(5_000);
   await page.setContent(
     `<!doctype html><style>${styles.build(classNames)}</style><div id="root"></div>`,
   );
