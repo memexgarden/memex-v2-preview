@@ -332,35 +332,41 @@ export class TestAssemblyAIService implements AssemblyAIServiceInterface {
     this.transcriptsByAudioUrl.set(params.audioUrl, params.transcription);
   }
 
-  async transcribeAudioFile(audioUrl: string) {
-    if (this.options.transcribeAudioFile) {
-      return this.options.transcribeAudioFile(audioUrl);
-    }
+  transcribeAudioFile(audioUrl: string) {
+    return attempt(async () => {
+      if (this.options.transcribeAudioFile) {
+        return this.options.transcribeAudioFile(audioUrl);
+      }
 
-    return (
-      this.transcriptsByAudioUrl.get(audioUrl) ??
-      buildDefaultAssemblyAITranscription(audioUrl)
-    );
+      return (
+        this.transcriptsByAudioUrl.get(audioUrl) ??
+        buildDefaultAssemblyAITranscription(audioUrl)
+      );
+    });
   }
 
-  async transcribeAudioBuffer(audioBuffer: Buffer) {
-    if (this.options.transcribeAudioBuffer) {
-      return this.options.transcribeAudioBuffer(audioBuffer);
-    }
+  transcribeAudioBuffer(audioBuffer: Buffer) {
+    return attempt(async () => {
+      if (this.options.transcribeAudioBuffer) {
+        return this.options.transcribeAudioBuffer(audioBuffer);
+      }
 
-    return buildDefaultAssemblyAITranscription(
-      `buffer:${audioBuffer.toString("base64").slice(0, 16)}`,
-    );
+      return buildDefaultAssemblyAITranscription(
+        `buffer:${audioBuffer.toString("base64").slice(0, 16)}`,
+      );
+    });
   }
 
-  async getTranscriptStatus(transcriptId: string): Promise<unknown> {
-    if (this.options.getTranscriptStatus) {
-      return this.options.getTranscriptStatus(transcriptId);
-    }
+  getTranscriptStatus(transcriptId: string): Effect.Effect<unknown, unknown> {
+    return attempt(async () => {
+      if (this.options.getTranscriptStatus) {
+        return this.options.getTranscriptStatus(transcriptId);
+      }
 
-    return {
-      id: transcriptId,
-      status: "completed",
-    };
+      return {
+        id: transcriptId,
+        status: "completed",
+      };
+    });
   }
 }

@@ -120,15 +120,16 @@ export interface SearchStorageInterface {
       }>;
     }>
   >;
-  getPrimarySearchChunkAnchors(searchChunkIds: string[]): Promise<
+  getPrimarySearchChunkAnchors(searchChunkIds: string[]): Effect.Effect<
     Array<{
       search_chunk_id: string;
       selector_content_entity_id: string;
-    }>
+    }>,
+    unknown
   >;
   getContentEntityMetadataByIds(
     contentEntityIds: string[],
-  ): Promise<Array<{ id: string; metadata: CommonJson | null }>>;
+  ): Effect.Effect<Array<{ id: string; metadata: CommonJson | null }>, unknown>;
   getContentEntityUserId(contentEntityId: string): Promise<string | null>;
   deletePdfEmbeddingJobs(entityId: string): Promise<void>;
   createPdfEmbeddingJobs(

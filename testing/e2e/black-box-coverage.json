@@ -607,6 +607,12 @@
             "testing/e2e/scenarios/dashboard/restore-dashboard-state.e2e.ts"
           ]
         },
+        "change-account-with-open-dashboard": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/auth/switch-account-with-open-dashboard.e2e.ts"
+          ]
+        },
         "open-view-deep-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
@@ -780,10 +786,6 @@
           "note": "Needs a Facebook login and social provider; no real capture yet."
         }
       }
-    },
-    "favicons": {
-      "status": "not-applicable",
-      "reason": "Internal favicon lookup."
     },
     "global-ui-state": {
       "status": "not-applicable",

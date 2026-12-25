@@ -1,11 +1,15 @@
-import { Effect, Semaphore } from "effect";
+import { Effect, Fiber, Semaphore } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
 } from "@/features/core/live/background-worker/common";
-import type { DashboardStateCachePatch } from "../utils/state-cache";
+import {
+  getDashboardStateCacheForAccount,
+  mergeDashboardStateCachePatch,
+  type DashboardStateCachePatch,
+} from "../utils/state-cache";
 import type { SearchBackgroundContentInput } from "@/features/search/logic/types";
 import type { DashboardStorage } from "../storage/dashboard-storage";
 import type {
@@ -30,6 +34,7 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
     BackgroundModuleRemoteInterface<DashboardBackgroundEvent>
 > {
   private readonly bootSearchWrites = Semaphore.makeUnsafe(1);
+  private readonly stateCacheWrites = Semaphore.makeUnsafe(1);
 
   constructor(deps: DashboardBackgroundDeps) {
     super({ deps, initialState: {} });
@@ -46,40 +51,66 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
 
   protected async onInitialize(): Promise<void> {}
 
-  persistStateCachePatch(patch: DashboardStateCachePatch): Promise<void> {
-    return runBoundaryEffect(
-      this.deps.dashboardStorage.writeStateCachePatch(patch),
+  /** The search of another account does not stay in the stored cache. */
+  persistStateCachePatch(
+    patch: DashboardStateCachePatch,
+    pageUserId: string | undefined,
+  ): Promise<void> {
+    return this.saveForPage(this.stateCacheWrites, pageUserId, (userId) =>
+      this.deps.dashboardStorage.updateStateCache((stored) => ({
+        ...mergeDashboardStateCachePatch(
+          getDashboardStateCacheForAccount(stored, userId),
+          patch,
+        ),
+        ...(userId && { userId }),
+      })),
     );
   }
 
   persistBootSearchParams(
     params: SearchBackgroundContentInput | null,
+    pageUserId: string | undefined,
   ): Promise<void> {
-    // Writes run in call order so the record always holds the last request.
-    return runBoundaryEffect(
-      this.bootSearchWrites.withPermit(this.writeBootSearchParams(params)),
+    return this.saveForPage(this.bootSearchWrites, pageUserId, (userId) =>
+      // Without a signed-in user the boot script has no session to send the
+      // request with, so nothing is kept.
+      call(() =>
+        this.deps.dashboardStorage.writeBootSearchRecord(
+          params == null || userId == null
+            ? null
+            : { version: 1, userId, params },
+        ),
+      ),
     );
   }
 
-  private writeBootSearchParams(
-    params: SearchBackgroundContentInput | null,
-  ): Effect.Effect<void, unknown> {
-    const { dashboardStorage, services } = this.deps;
-    return Effect.gen(function* () {
-      const user =
-        params == null
-          ? null
-          : yield* call(() => services.auth.getCurrentUser());
-      // Without a signed-in user the boot script has no session to send the
-      // request with, so nothing is kept.
-      yield* call(() =>
-        dashboardStorage.writeBootSearchRecord(
-          params == null || user == null
-            ? null
-            : { version: 1, userId: user.uid, params },
-        ),
-      );
-    });
+  /**
+   * Runs the writes in the order of the calls, so the storage holds the last
+   * one. The account is the one of the call: another account can sign in during
+   * the wait, and the write is then dropped.
+   */
+  private saveForPage(
+    writes: Semaphore.Semaphore,
+    pageUserId: string | undefined,
+    write: (userId: string | undefined) => Effect.Effect<void, unknown>,
+  ): Promise<void> {
+    const readUserId = call(() =>
+      this.deps.services.auth.getCurrentUser(),
+    ).pipe(Effect.map((user) => user?.uid));
+    return runBoundaryEffect(
+      Effect.gen(function* () {
+        // A page that still loads its account does not know it yet.
+        const owner = yield* Effect.forkChild(
+          pageUserId ? Effect.succeed(pageUserId) : readUserId,
+          { startImmediately: true },
+        );
+        const save = Effect.gen(function* () {
+          const ownerId = yield* Fiber.join(owner);
+          if ((yield* readUserId) === ownerId) yield* write(ownerId);
+        });
+        yield* writes.withPermit(save);
+      }),
+    );
   }
 
   getPersistedValue(key: string): Promise<unknown> {

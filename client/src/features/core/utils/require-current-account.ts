@@ -51,6 +51,31 @@ export function readAccountAccessToken(
   });
 }
 
+interface SessionAuth {
+  getCurrentAuthUser(): Promise<{ uid: string } | null>;
+}
+
+export function readSessionUserId(
+  auth: SessionAuth,
+): Effect.Effect<string | undefined, unknown> {
+  return Effect.tryPromise({
+    try: () => auth.getCurrentAuthUser(),
+    catch: (error) => error,
+  }).pipe(Effect.map((user) => user?.uid));
+}
+
+/** A closed page UI gets no news of a sign-in, so this asks the background. */
+export function requireSessionUserId(
+  auth: SessionAuth,
+  userId: string | undefined,
+): Effect.Effect<void, unknown> {
+  return readSessionUserId(auth).pipe(
+    Effect.flatMap((current) =>
+      current === userId ? Effect.void : Effect.fail(new AccountChangedError()),
+    ),
+  );
+}
+
 export function requireCurrentAccount(
   auth: { getCurrentUser(): Promise<{ uid: string } | null> },
   userId: string,

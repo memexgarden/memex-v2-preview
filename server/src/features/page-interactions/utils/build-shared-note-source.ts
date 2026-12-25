@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { ContentReferenceSharedNoteSource } from "@app/common/features/page-interactions/types";
-import { readEffect } from "~/features/core/utils/read-effect";
 import { getEffectiveSharedResourceGrantRole } from "../../core/utils/sharing-access";
 import type {
   SharedResourceGrantRow,
@@ -58,9 +57,8 @@ export function buildSharedNoteSourceForContext(params: {
         ...writerGrants.map((grant) => grant.grantee_user_id),
       ]),
     ];
-    const profiles = yield* readEffect(() =>
-      params.deps.storage.user.getPublicUserProfilesByIds(userIds),
-    );
+    const profiles =
+      yield* params.deps.storage.user.getPublicUserProfilesByIds(userIds);
     const profilesByUserId = new Map(
       profiles.map((profile) => [profile.userId, profile]),
     );

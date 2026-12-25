@@ -663,7 +663,7 @@ export class SharingStorage {
   getOwnerTagEntitiesByIds(params: {
     ownerUserId: string;
     tagIds: string[];
-  }): Promise<TagEntity[]> {
+  }): Effect.Effect<TagEntity[], unknown> {
     return content.getOwnerTagEntitiesByIds(this.deps.db, params);
   }
 }

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
-import { type Browser, describe, type WebApp } from "@e2e-dev/web";
-import { expect, type Screen } from "e2e";
+import { describe } from "@e2e-dev/web";
+import { expect } from "e2e";
 import {
   type BackendProbe,
   holdContentLookups,
@@ -11,8 +11,7 @@ import {
   test,
 } from "../../fixtures.ts";
 import { AddContentPageObject } from "../../page-objects/add-content-page-object.ts";
-import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
-import { SignInPageObject } from "../../page-objects/sign-in-page-object.ts";
+import { SecondTabPageObject } from "../../page-objects/second-tab-page-object.ts";
 import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
 // A real public video that every namespace has, so that its save calls no
@@ -32,26 +31,6 @@ const PAPER_FILE = fileURLToPath(
 const PAPER_PAGES = 11;
 // A well-formed id that no content has.
 const MISSING_CONTENT_ID = "00000000-0000-4000-8000-000000000000";
-
-/**
- * A sign-out in the reader's own tab would close the reader. From a second tab
- * the account changes while the reader stays open.
- */
-async function switchAccountInNewTab(
-  { app, browser, screen }: { app: WebApp; browser: Browser; screen: Screen },
-  account: TestAccount,
-) {
-  const appShell = new AppShellPageObject(app, screen);
-  const signInPage = new SignInPageObject(app, screen);
-  await browser.newTab();
-  await appShell.goto();
-  await appShell.signOut();
-  // The app opens the sign-in page itself.
-  await expect(signInPage.heading).toBeVisible();
-  await signInPage.openEmailLogIn();
-  await signInPage.signIn(account);
-  await expect(appShell.accountMenuButton).toBeVisible({ timeout: 30_000 });
-}
 
 async function savedIds(backend: BackendProbe, account: TestAccount) {
   const saved = await backend.rows<{ content_id: string }>(
@@ -104,7 +83,7 @@ describe("another account signs in while the reader saves a link", () => {
     await viewer.openLink(VIDEO_URL);
     await expect.poll(saves.handled, { timeout: 30_000 }).toBe(1);
 
-    await switchAccountInNewTab({ app, browser, screen }, second);
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await readerTab!.activate();
     saves.release();
 
@@ -138,7 +117,7 @@ describe("another account signs in while the reader saves a link", () => {
     await viewer.openLink(VIDEO_URL, { contentId: MISSING_CONTENT_ID });
     await expect.poll(reads.handled).toBeGreaterThan(0);
 
-    await switchAccountInNewTab({ app, browser, screen }, second);
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await readerTab!.activate();
     await expect(viewer.noNotesYet).toBeHidden();
     reads.release();
@@ -176,7 +155,7 @@ describe("another account signs in while the reader saves a local PDF", () => {
     await expect.poll(uploads.handled, { timeout: 30_000 }).toBe(1);
     await expect(viewer.savePageButton).toBeHidden();
 
-    await switchAccountInNewTab({ app, browser, screen }, second);
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await readerTab!.activate();
     uploads.release();
 
@@ -213,7 +192,7 @@ describe("another account signs in while the reader saves a local PDF", () => {
     await viewer.choosePdfFile(PAPER_FILE);
     await expect.poll(saves.handled, { timeout: 30_000 }).toBe(1);
 
-    await switchAccountInNewTab({ app, browser, screen }, second);
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await readerTab!.activate();
     saves.release();
 
@@ -256,7 +235,7 @@ describe("another account signs in while the dashboard uploads a PDF", () => {
     await expect(addContent.emptyLibraryMessage).toBeHidden();
     await evidence.capture("pdf-uploading");
 
-    await switchAccountInNewTab({ app, browser, screen }, second);
+    await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await dashboardTab!.activate();
     uploads.release();
     // The card of the first upload goes away without a save or a failure.

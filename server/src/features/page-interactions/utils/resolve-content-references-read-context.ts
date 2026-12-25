@@ -127,16 +127,8 @@ export function resolveReadContext(params: {
     }
 
     const sharedAccess =
-      // The first open of a link creates a grant. It finishes after a disconnect.
-      yield* Effect.uninterruptible(
-        Effect.tryPromise({
-          try: () =>
-            params.deps.sharingAccessWorkflow.resolvePublicSharedAccessContext({
-              deps: params.deps,
-              publicToken,
-            }),
-          catch: (error) => error,
-        }),
+      yield* params.deps.sharingAccessWorkflow.resolvePublicSharedAccessContextEffect(
+        { deps: params.deps, publicToken },
       );
     if (sharedAccess.resourceType !== "library_entry") {
       return yield* Effect.fail(

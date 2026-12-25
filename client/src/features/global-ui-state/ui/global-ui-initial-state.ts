@@ -36,6 +36,7 @@ export function getBaseGlobalUIInitialState(
     colorThemePreference: initialThemePreference,
     user: null,
     hasAuthSession: null,
+    accountChangeCount: 0,
     currentUserPublicProfileLoadState: "pristine",
     currentUserPublicProfileLoadError: null,
     saveContentBulkImportPollState: "pristine",

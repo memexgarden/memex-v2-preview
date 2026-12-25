@@ -5,7 +5,6 @@ import type {
   SearchFilterSearchMode,
 } from "./search-logic-types";
 import type { SearchDashboardPersistence } from "./search-dashboard-persistence";
-import { DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY } from "../../storage/search-storage";
 import { clampSearchResultsGridColumnCount } from "./grid-layout";
 import type {
   NotesListSourceContext,
@@ -24,7 +23,6 @@ export interface SearchViewSettingsContext extends Pick<
   readonly applySearchFilterUpdates: (
     updates: SearchFilterCommitStateUpdates,
     options?: {
-      beforeSearch?: () => Promise<void>;
       resetSelectionView?: boolean;
       runSearch?: () => Promise<void>;
       searchMode?: SearchFilterSearchMode;
@@ -32,9 +30,7 @@ export interface SearchViewSettingsContext extends Pick<
   ) => Promise<void>;
   readonly persist: () => Pick<
     SearchDashboardPersistence,
-    | "persistDashboardGridMaxColumnCount"
-    | "reportDashboardPreferenceSaveFailure"
-    | "shouldPersistDashboardResultViewMode"
+    "persistDashboardGridMaxColumnCount" | "persistDashboardViewMode"
   >;
 }
 
@@ -83,23 +79,7 @@ export function createSearchViewSettings(ctx: SearchViewSettingsContext) {
       return;
     }
     ctx.setState({ viewMode });
-    if (
-      ctx.getInputs().displayContext === "dashboard" &&
-      ctx.getInputs().persistDashboardViewMode !== false
-    ) {
-      void ctx.deps.bgModules.dashboard
-        .persistStateCachePatch({
-          search: {
-            viewMode,
-          },
-        })
-        .catch(ctx.persist().reportDashboardPreferenceSaveFailure);
-    }
-    if (ctx.persist().shouldPersistDashboardResultViewMode()) {
-      void ctx.deps.bgModules.dashboard
-        .setPersistedValue(DASHBOARD_SEARCH_VIEW_MODE_STORAGE_KEY, viewMode)
-        .catch(ctx.persist().reportDashboardPreferenceSaveFailure);
-    }
+    ctx.persist().persistDashboardViewMode(viewMode);
     ctx.events.emitDetached({ type: "stateChanged", state: ctx.getState() });
     ctx.getInputs().events.emitDetached({
       type: "searchViewModeChanged",

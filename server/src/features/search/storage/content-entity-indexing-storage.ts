@@ -1,6 +1,8 @@
+import type { Effect } from "effect";
 import type { Tables } from "@app/common/features/core/database/database.types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { readByIdsEffect } from "../../core/storage/read-by-ids";
 
 export async function updateContentEntityMetadata(
   db: BackendDatabaseClient,
@@ -18,18 +20,17 @@ export async function updateContentEntityMetadata(
   }
 }
 
-export async function getContentEntityMetadataByIds(
+export function getContentEntityMetadataByIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],
-): Promise<Array<{ id: string; metadata: CommonJson | null }>> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("id, metadata")
-    .in("id", contentEntityIds);
-  if (error) {
-    throw error;
-  }
-  return data ?? [];
+): Effect.Effect<Array<{ id: string; metadata: CommonJson | null }>, unknown> {
+  return readByIdsEffect(contentEntityIds, (batch, signal) =>
+    db
+      .from("content_entities")
+      .select("id, metadata")
+      .in("id", batch)
+      .abortSignal(signal),
+  );
 }
 
 export async function getContentEntityUserId(
