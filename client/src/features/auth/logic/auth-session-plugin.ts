@@ -3,6 +3,8 @@ import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 
 type NoDeps = Record<string, never>;
 
+const SESSION_CHECK_INTERVAL_MS = 60_000;
+
 /** The auth user of this client since its start; undefined before the first read. */
 export class AuthSessionPlugin extends LogicPlugin<
   NoDeps,
@@ -15,6 +17,7 @@ export class AuthSessionPlugin extends LogicPlugin<
   private isInitialReadCompleted = false;
   private isInitialReadFailed = false;
   private linkRun: Promise<void> | null = null;
+  private lastSessionCheck: { userId: string; at: number } | null = null;
 
   constructor() {
     super({ deps: {}, initialState: {} });
@@ -104,6 +107,20 @@ export class AuthSessionPlugin extends LogicPlugin<
     this.isInitialReadCompleted = true;
   }
 
+  /** False when the session of this user was checked in the last minute. */
+  startSessionCheck(userId: string): boolean {
+    const { lastSessionCheck } = this;
+    const now = Date.now();
+    if (
+      lastSessionCheck?.userId === userId &&
+      now - lastSessionCheck.at < SESSION_CHECK_INTERVAL_MS
+    ) {
+      return false;
+    }
+    this.lastSessionCheck = { userId, at: now };
+    return true;
+  }
+
   /** The first run of the browser's sign-in link; null before the start. */
   get initialLinkRun(): Promise<void> | null {
     return this.linkRun;
@@ -119,5 +136,6 @@ export class AuthSessionPlugin extends LogicPlugin<
     this.isInitialReadCompleted = false;
     this.isInitialReadFailed = false;
     this.linkRun = null;
+    this.lastSessionCheck = null;
   }
 }

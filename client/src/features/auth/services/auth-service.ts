@@ -33,6 +33,7 @@ import {
   PASSWORD_SIGN_IN_PATH,
   requestPasswordSignIn,
 } from "../utils/session-requests";
+import { isMissingSession } from "../utils/memex-auth-response";
 import { withAuthTimeoutEffect } from "../utils/with-auth-timeout";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { completeOAuthCallback } from "@app/common/features/core/utils/instance/oauth-callback";
@@ -116,8 +117,8 @@ export class AuthService implements AppAuthServiceInterface {
           "Auth session validation",
         ).pipe(
           Effect.catch((error) =>
-            error instanceof InstanceAuthRequestError &&
-            (error.status === 401 || error.code === "session_not_found")
+            // Only the auth server uses this code. A proxy can also answer 401.
+            isMissingSession(error)
               ? call(() =>
                   this.auth.handleRejectedSession(session.access_token),
                 )

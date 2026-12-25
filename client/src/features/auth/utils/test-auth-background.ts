@@ -131,6 +131,8 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
     signInAs: null as TestAuthUser | null,
     session: session(),
     sessionId: "session-1" as string | null,
+    /** The auth server no longer knows the session. */
+    isSessionGone: false,
     completedProviderId: null as string | null,
     /** How many profile reads miss the row of a user that is still new. */
     missingProfileReads: 0,
@@ -169,6 +171,14 @@ export function createAuthBackground(options: AuthBackgroundTestOptions = {}) {
       return server.authUser;
     },
     onAuthStateChanged: authListeners.add,
+    authStateReady: async () => {
+      const checked = server.authUser;
+      await call("auth.authStateReady");
+      // As the service, it ends only the session that it asked about.
+      if (server.isSessionGone && server.authUser === checked) {
+        server.authUser = null;
+      }
+    },
     refreshIdToken: async () => {
       await call("auth.refreshIdToken");
       return server.session;
