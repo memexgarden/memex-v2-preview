@@ -30,7 +30,6 @@
           "client/src/features/core/utils/rpc/run-rpc-read.ts",
           "client/src/features/core/utils/sleep.ts",
           "client/src/features/core/utils/tasks.ts",
-          "client/src/features/dashboard/utils/run-page-tool.ts",
           "client/src/features/search/ui/search-container/run-search.ts",
           "common/src/features/core/logic/logic-task.ts",
           "common/src/features/core/utils/boundary-effect.ts",
@@ -75,7 +74,6 @@
           "client/src/features/reader-sidebar/ui/reader-sidebar-logic.ts",
           "client/src/features/search/ui/search-container/prepaint-text-height.ts",
           "client/src/features/search/ui/search-container/search-failed-url-inbox.ts",
-          "client/src/features/settings/utils/settings-integration-operations.ts",
           "client/src/features/substack-import/logic/substack-import-background-logic.ts",
           "client/src/features/youtube/logic/youtube-transcript-background-logic.ts",
           "client/touchpoints/sdk/index.ts",
@@ -107,8 +105,6 @@
           "server/services/railway/auth/provider-requests.mjs",
           // To convert: a Promise operation runs one Effect in its middle. Make the
           // full operation an Effect, then remove the entry.
-          "client/src/features/settings/utils/settings-config-mutation.ts",
-          "client/src/features/settings/utils/settings-route-operations.ts",
           // Process entry points and the servers and workers that they start.
           "client/touchpoints/extension/content-script-shared.ts",
           "client/touchpoints/web/app-shell-cache.ts",
@@ -130,7 +126,6 @@
           "server/launcher/supervisor.mjs",
           "server/launcher/watchdog.mjs",
           "server/src/features/media-transcription/workers/boundary-effect.mjs",
-          "server/src/features/self-hosting/runtime/setup-runtime.ts",
           // Command-line scripts and test support.
           "scripts/build-tools/build-self-hosted-runtime.mjs",
           "scripts/build-tools/build-self-hosting-bundle.mjs",

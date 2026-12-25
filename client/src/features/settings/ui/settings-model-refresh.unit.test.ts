@@ -9,6 +9,10 @@ import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtim
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { SettingsLogic } from "./logic";
+import {
+  SettingsViewLogic,
+  type SettingsViewLogicDependencies,
+} from "./settings-view-logic";
 
 type App = Awaited<ReturnType<typeof setupSharedReadApp>>;
 
@@ -130,8 +134,16 @@ async function startRefresh() {
 
 it("shows and reports a failed removal of a connection one time", async () => {
   const { app, logic } = await openSettings();
-  await logic.removeAiRuntimeConnection("c1");
-  expect(logic.state.aiRuntimeError).toBe("The connection is in use");
+  const view = new SettingsViewLogic({
+    bgModules: app.bgModules,
+    initialInputs: {
+      settingsLogic: logic,
+    } as Partial<SettingsViewLogicDependencies> as SettingsViewLogicDependencies,
+  });
+  view.removeAiProviderConnection({ provider: "codex", id: "c1" });
+  await expect
+    .poll(() => logic.state.aiConnectionErrors)
+    .toEqual({ c1: "The connection is in use" });
   await settled();
   expect(
     app.capturedErrors.filter(

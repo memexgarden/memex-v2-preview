@@ -2,7 +2,9 @@ import { Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
   getErrorMessage,
+  reportActionFailure,
   request,
+  showConnectionError,
   showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
@@ -131,20 +133,53 @@ export function setAIChatOpenRouterApiKey(
   );
 }
 
+/** The row of the account shows and the error system gets a failed removal. */
 export function removeAIChatOpenRouterApiKey(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "runtime" | "getSignal" | "setState" | "runSettingsWrite"
+    | "deps"
+    | "runtime"
+    | "getSignal"
+    | "getState"
+    | "setState"
+    | "runSettingsWrite"
   >,
+  connectionId: string,
 ): Promise<void> {
-  return ctx.runSettingsWrite("updateOpenRouterKey", () => {
-    ctx.setState({ openRouterKeyError: null });
-    const { globalLogic, bgModules } = ctx.deps;
-    const account = { expectedUserId: globalLogic.state.user?.id };
-    return storeOpenRouterApiKey(ctx, () =>
-      bgModules.settings.removeOpenRouterApiKey(account),
-    );
-  });
+  const { globalLogic, bgModules } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  return ctx
+    .runSettingsWrite("updateOpenRouterKey", () =>
+      Effect.suspend(() => {
+        ctx.setState({ openRouterKeyError: null });
+        showConnectionError(ctx, connectionId, null);
+        return request(() =>
+          bgModules.settings.removeOpenRouterApiKey({ expectedUserId: userId }),
+        );
+      }).pipe(
+        Effect.map((settings) => {
+          if (globalLogic.state.user?.id !== userId) return;
+          ctx.setState({ settingsForSettingsRoute: settings });
+          showSavedMessage(ctx);
+        }),
+        reportActionFailure(ctx, {
+          context: "settings-openrouter-key-removal-failed",
+          userId,
+        }),
+        Effect.tapError(() =>
+          Effect.sync(() =>
+            showConnectionError(
+              ctx,
+              connectionId,
+              "Could not remove the OpenRouter key. Try again.",
+            ),
+          ),
+        ),
+      ),
+    )
+    .catch(() => {
+      // The write shows and reports its own failure.
+    });
 }
 
 function storeOpenRouterApiKey(

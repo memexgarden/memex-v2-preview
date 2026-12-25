@@ -24,7 +24,6 @@ export interface SearchViewSettingsContext extends Pick<
   readonly applySearchFilterUpdates: (
     updates: SearchFilterCommitStateUpdates,
     options?: {
-      beforeSearch?: () => Promise<void>;
       resetSelectionView?: boolean;
       runSearch?: () => Promise<void>;
       searchMode?: SearchFilterSearchMode;

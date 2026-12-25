@@ -17,7 +17,7 @@ import type { SearchFilterUpdates } from "./search-filter-updates";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import {
   getDashboardLoadBenchmark,
-  timeDashboardLoad,
+  timeDashboardLoadEffect,
 } from "@/features/core/utils/dashboard-load-benchmark";
 import { listenForDashboardSearchWarmUp } from "@/features/search/utils/dashboard-search-warm-up";
 import { PENDING_IMAGE_UPLOAD_DISPLAY_CONTEXTS } from "./search-logic-constants";
@@ -210,20 +210,22 @@ export function createSearchLogicInitialization(
         ),
       );
     }
-    const initialContentLoad = timeDashboardLoad(
-      "search-logic:load-content",
-      () => runSearch(loadInitialContent(signal), signal, undefined),
+    const [, didInitializeUiState] = await runSearch(
+      Effect.all(
+        [
+          loadInitialContent(signal).pipe(
+            timeDashboardLoadEffect("search-logic:load-content"),
+          ),
+          cacheRead(() => ctx.initialLoad().loadInitialUiState()).pipe(
+            timeDashboardLoadEffect("search-logic:init-ui-state"),
+          ),
+        ],
+        { concurrency: "unbounded" },
+      ),
+      signal,
+      [undefined, false],
     );
-    const initialUiStateLoad = timeDashboardLoad(
-      "search-logic:init-ui-state",
-      () => ctx.initialLoad().loadInitialUiState(),
-    );
-
-    const [, didInitializeUiState] = await Promise.all([
-      initialContentLoad,
-      initialUiStateLoad,
-    ]);
-    if (!didInitializeUiState || signal.aborted) {
+    if (!didInitializeUiState) {
       return;
     }
     ctx.postInitial().schedulePostInitialSearchLoads({

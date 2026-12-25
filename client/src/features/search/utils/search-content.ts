@@ -43,12 +43,10 @@ export const searchContent = (
       isAnonymousDashboardStreamSearch(resolvedParams, user) ||
       isDirectAuthenticatedLexicalSearch(resolvedParams, user)
     ) {
-      return yield* attempt(() =>
-        collectStreamedSearch({
-          events: deps.streamSearchContent(resolvedParams),
-          params: resolvedParams,
-        }),
-      );
+      return yield* collectStreamedSearch({
+        events: deps.streamSearchContent(resolvedParams),
+        params: resolvedParams,
+      });
     }
 
     const response = (yield* attempt((signal) =>

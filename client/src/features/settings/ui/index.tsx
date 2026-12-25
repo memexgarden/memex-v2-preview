@@ -41,7 +41,14 @@ import { SettingsShell } from "./shell";
 import { SettingsViewLogic } from "./settings-view-logic";
 import { getMemexWebRuntimeConfig } from "@/features/core/utils/api-url";
 import { HOSTED_MEMEX_PUBLIC_ORIGIN } from "@app/common/features/self-hosting/types";
-import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+} from "@/features/core/ui/coss/alert";
+import { Button } from "@/features/core/ui/coss/button";
+import { CircleXIcon } from "@/features/icons/ui";
+import { hasSettingsLoadFailed } from "../utils/settings-load-state";
 
 const loadShortcutsPage = () =>
   import("./pages/shortcuts").then((module) => ({
@@ -146,10 +153,13 @@ export const SettingsComponent = forwardRef<
     user && runtime && runtime.publicOrigin !== HOSTED_MEMEX_PUBLIC_ORIGIN
       ? { publicOrigin: runtime.publicOrigin, userId: user.id }
       : undefined;
-  const settingsPluginState = useLogicState(
-    context.globalLogic.plugins.settings,
+  const settingsPlugin = context.globalLogic.plugins.settings;
+  const settingsPluginState = useLogicState(settingsPlugin);
+  // The plugin keeps the settings of the previous account until a new load.
+  const storedSettings = settingsPlugin.getSettingsOf(
+    user?.id,
+    settingsPluginState,
   );
-  const storedSettings = settingsPluginState.settings;
   const { logic, state } = useLogic({
     LogicClass: SettingsLogic,
     deps: {
@@ -172,8 +182,6 @@ export const SettingsComponent = forwardRef<
       ? hydrateUserSettingsFromStorage(storedSettings)
       : storedSettings;
   const entitlements = user?.entitlements ?? null;
-  const openRouterApiKeyStatus =
-    storedSettings?.aiChat.config.openRouterApiKeyStatus ?? null;
   const featureFlagAccessContext = createFeatureFlagAccessContext({
     user: {
       isAdmin: user?.isAdmin,
@@ -251,7 +259,6 @@ export const SettingsComponent = forwardRef<
       shortDatePattern:
         settings?.searchResultDateFormat.config.shortDatePattern,
       longDatePattern: settings?.searchResultDateFormat.config.longDatePattern,
-      openRouterMaskedKey: openRouterApiKeyStatus?.maskedKey ?? undefined,
       masterPrompt: settings?.aiChat.config.masterPrompt,
       xDeveloperCredentialFieldHints:
         state.xDeveloperCredentialStatus?.fieldHints,
@@ -266,7 +273,19 @@ export const SettingsComponent = forwardRef<
     [],
   );
   if (!settings || !searchItems) {
-    return (
+    return hasSettingsLoadFailed(state, settingsPluginState) ? (
+      <div className="flex h-full box-border items-center justify-center p-8">
+        <Alert variant="error" role="alert">
+          <CircleXIcon aria-hidden="true" />
+          <AlertDescription>Could not load your settings.</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" onClick={logic.retryLoad}>
+              Try again
+            </Button>
+          </AlertAction>
+        </Alert>
+      </div>
+    ) : (
       <div className="flex h-full box-border items-center justify-center p-8">
         <Spinner role={"status"} aria-label={"Loading"} />
       </div>
