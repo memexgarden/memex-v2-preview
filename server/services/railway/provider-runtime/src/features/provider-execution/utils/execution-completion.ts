@@ -130,14 +130,12 @@ export function saveExecutionCheckpoint(
         }),
         Effect.uninterruptible,
       );
-    yield* attempt(() =>
-      events.append({
-        type: "checkpoint_created",
-        stateGeneration: checkpoint.generation,
-        stateBundleId: checkpoint.objectPath,
-        nativeSessionId,
-      }),
-    );
+    yield* events.append({
+      type: "checkpoint_created",
+      stateGeneration: checkpoint.generation,
+      stateBundleId: checkpoint.objectPath,
+      nativeSessionId,
+    });
     params.latency.record(
       "checkpoint_saved",
       performance.now() - checkpointStartedAt,

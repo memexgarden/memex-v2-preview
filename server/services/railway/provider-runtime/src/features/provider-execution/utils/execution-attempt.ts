@@ -329,10 +329,7 @@ export function runExecutionAttempt(
           try: () => signal.throwIfAborted(),
           catch: (error) => error,
         });
-        yield* Effect.tryPromise({
-          try: () => events.append({ type: "completed", result }),
-          catch: (error) => error,
-        });
+        yield* events.append({ type: "completed", result });
         yield* Effect.tryPromise({
           try: () => events.flush(),
           catch: (error) => error,

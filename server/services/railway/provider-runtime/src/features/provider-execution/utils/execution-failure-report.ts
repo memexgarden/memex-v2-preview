@@ -138,16 +138,14 @@ export function reportAttemptFailure(
       status === "waiting_for_authentication" ||
       status === "waiting_for_quota"
     ) {
-      steps.push(attempt(() => events.append({ type: "status", status })));
+      steps.push(events.append({ type: "status", status }));
     }
     steps.push(
-      attempt(() =>
-        events.append(
-          { type: "error", error: executionError },
-          error instanceof SessionLeaseLostError
-            ? LEASE_LOST_EVENT_ID
-            : undefined,
-        ),
+      events.append(
+        { type: "error", error: executionError },
+        error instanceof SessionLeaseLostError
+          ? LEASE_LOST_EVENT_ID
+          : undefined,
       ),
       attempt(() => events.flush()),
     );

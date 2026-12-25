@@ -1,4 +1,6 @@
+import { Effect } from "effect";
 import type { AiExecution, AiExecutionEventPayload } from "../../core/types";
+import { attempt } from "../../core/utils/attempt";
 import type { AppendOnlyEventPublisher } from "../../provider-state/types";
 
 export type ExecutionEventSink = Pick<
@@ -22,18 +24,22 @@ export class ExecutionEventWriter {
     return this.sequence;
   }
 
-  /** Resolves when the event is saved. */
-  async append(
+  /** Ends when the event is saved. */
+  append(
     payload: AiExecutionEventPayload,
     providerEventId?: string,
-  ): Promise<void> {
-    this.sequence = (
-      await this.sink.append({
+  ): Effect.Effect<void, unknown> {
+    return attempt(() =>
+      this.sink.append({
         execution: this.execution,
         payload,
         providerEventId,
-      })
-    ).sequence;
+      }),
+    ).pipe(
+      Effect.map(({ sequence }) => {
+        this.sequence = sequence;
+      }),
+    );
   }
 
   /** Delivers the event now and saves it later. */
