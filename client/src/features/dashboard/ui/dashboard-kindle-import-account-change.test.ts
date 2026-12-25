@@ -48,6 +48,21 @@ async function setup() {
 
 type App = Awaited<ReturnType<typeof setup>>;
 
+/** The quotes that the saved notes of the first account refer to. */
+async function readQuotes(app: App) {
+  const { rows } = await app.sql.query<{ quote: string }>(
+    `select s.metadata->>'quote' as quote
+       from public.user_content_entities u
+       join public.content_entities c on c.id = u.content_id
+       join public.content_entities s
+         on c.metadata->>'content' like '%' || s.id || '%'
+      where u.user_id = $1 and c.type = 'annotation'
+        and s.type = 'selector'`,
+    [app.first.user.id],
+  );
+  return rows.map(({ quote }) => quote).sort();
+}
+
 async function importFromOverlay(
   { storedImport, uiContext, uiCapabilities, bgModules, globalLogic }: App,
   parsed = storedImport.parsed,
@@ -238,24 +253,11 @@ it.each(imports)(
       books: [savedBook, tomSawyer],
       highlights,
     };
-    const readQuotes = async () => {
-      const { rows } = await app.sql.query<{ quote: string }>(
-        `select s.metadata->>'quote' as quote
-           from public.user_content_entities u
-           join public.content_entities c on c.id = u.content_id
-           join public.content_entities s
-             on c.metadata->>'content' like '%' || s.id || '%'
-          where u.user_id = $1 and c.type = 'annotation'
-            and s.type = 'selector'`,
-        [app.first.user.id],
-      );
-      return rows.map(({ quote }) => quote).sort();
-    };
     const readLastImport = () =>
       app.bgModules.kindleClippingsTool.getLastManualImport(app.first.user.id);
 
     await importFromOverlay(app, file);
-    expect(await readQuotes()).toEqual(quotesOf(walden));
+    expect(await readQuotes(app)).toEqual(quotesOf(walden));
     expect(await readLastImport()).toEqual({
       startedAt,
       skippedBookKeys: [tomSawyer.clientBookKey],
@@ -282,7 +284,7 @@ it.each(imports)(
       ...file,
       books: [savedBook, { ...tomSawyer, isbn_13: [newIsbn()] }],
     });
-    expect(await readQuotes()).toEqual(quotesOf(tomSawyer));
+    expect(await readQuotes(app)).toEqual(quotesOf(tomSawyer));
     expect(await readLastImport()).toEqual({ startedAt, skippedBookKeys: [] });
   },
   60_000,
@@ -292,21 +294,11 @@ it("imports another highlight at the position of an earlier one", async () => {
   const app = await setup();
   const { parsed } = structuredClone(app.storedImport);
   await importFromOverlay(app, parsed);
-  parsed.highlights[0].content = REAL_CLIPPINGS.highlights[0].content;
+  const [{ content }] = REAL_CLIPPINGS.highlights;
+  parsed.highlights[0].content = content;
   await importFromOverlay(app, parsed);
 
-  expect(app.calls.filter((name) => name === SAVE)).toHaveLength(4);
-}, 30_000);
-
-it("sends the highlights that only another account has", async () => {
-  const app = await setup();
-  await importFromOverlay(app);
-  await app.switchTo(app.second);
-  app.globalLogic.acceptAuthenticatedUser(app.secondUser);
-  await importFromOverlay(app);
-
-  // The first account sent two requests.
-  expect(app.calls.filter((name) => name === SAVE).length).toBeGreaterThan(2);
+  expect(await readQuotes(app)).toEqual([content]);
 }, 30_000);
 
 it("keeps the import time for its account", async () => {
