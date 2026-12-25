@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { spawn } from "node:child_process";
-import { open, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { guarded, io } from "./io.mjs";
@@ -161,9 +161,12 @@ function writeActivityJsonFile(
     null,
     2,
   )}\n`;
-  return writeFile(tmpPath, payload, { mode: 0o600 }).then(() =>
-    rename(tmpPath, activityFile),
-  );
+  return mkdir(path.dirname(activityFile), {
+    recursive: true,
+    mode: 0o700,
+  })
+    .then(() => writeFile(tmpPath, payload, { mode: 0o600 }))
+    .then(() => rename(tmpPath, activityFile));
 }
 
 export const recordStackActivityEffect = Effect.fnUntraced(function* (
