@@ -118,6 +118,9 @@ async function startSearch() {
   app.cloud.setMockResponse(ENTITY_READ, (request: EntityRequest) =>
     readEntityPage(app, { ...request, limit: pageSize }),
   );
+  app.cloud.setMockResponse("stream-search", [
+    { type: "complete", meta: { returnedCount: 0, hasMore: false } },
+  ]);
   const { calls, holdAnswer } = watchCloudCalls(app);
   const entityReads = () => calls.filter((name) => name === ENTITY_READ).length;
   const { logic } = app;
@@ -131,6 +134,7 @@ async function startSearch() {
     ...app,
     entityReads,
     entityNames,
+    allEntityNames: postEntities.map(({ name }) => name),
     /** Holds the answer of the next entity read, or of a later one. */
     holdEntities: (next = 1) => holdAnswer(ENTITY_READ, entityReads() + next),
     /** Loads the first of the pages that have one entity each. */
@@ -306,6 +310,36 @@ describe("search filter option reads", () => {
       "support.mozilla.org",
     ]);
     expect(entityNames()).toEqual(["Reddit"]);
+  }, 30_000);
+
+  it("fills an open entity filter again after a reset of the filters", async () => {
+    const { logic, entityNames, allEntityNames } = await startSearch();
+    logic.openFilters();
+    logic.toggleCollapsedFilterSection("namedEntities");
+    logic.setNamedEntityFilterQuery("reddit");
+    await expect.poll(entityNames).toEqual(["Reddit"]);
+
+    await logic.resetSearchFilters();
+
+    await expect.poll(entityNames).toEqual(allEntityNames);
+    expect(logic.state.namedEntityFilterQuery).toBe("");
+  }, 30_000);
+
+  it("reads the entities after a reset only when their filter opens", async () => {
+    const { logic, entityNames, entityReads, allEntityNames } =
+      await startSearch();
+    logic.openFilters();
+    logic.toggleCollapsedFilterSection("namedEntities");
+    await expect.poll(entityNames).toEqual(allEntityNames);
+    logic.toggleCollapsedFilterSection("namedEntities");
+    const before = entityReads();
+
+    await logic.resetSearchFilters();
+    await settle();
+    expect(entityReads()).toBe(before);
+
+    logic.toggleCollapsedFilterSection("namedEntities");
+    await expect.poll(entityNames).toEqual(allEntityNames);
   }, 30_000);
 
   it("stops the reads and reports nothing after the page closes", async () => {
