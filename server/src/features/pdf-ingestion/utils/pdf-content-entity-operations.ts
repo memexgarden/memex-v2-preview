@@ -1,9 +1,12 @@
+import { Effect } from "effect";
 import { normalizeContentEntityOriginDateFields } from "@app/common/features/core/utils/content/content-entity-origin-date";
-import type { PdfMetadata } from "../types";
 import {
-  isUniqueConstraintError,
-  throwIfDatabaseError,
-} from "./pdf-ingestion-errors";
+  attempt,
+  attemptWrite,
+  DATABASE_RETRY,
+} from "../../core/utils/attempt";
+import type { PdfMetadata } from "../types";
+import { isUniqueConstraintError } from "./pdf-ingestion-errors";
 import type {
   PdfIngestionOperationContext,
   PdfInitializeSourceOptions,
@@ -31,7 +34,8 @@ export async function loadContentEntityMetadata(
   return deps.storage.getContentEntityMetadata(contentEntityId);
 }
 
-export async function patchContentEntityMetadata(
+/** Stores the named fields. A try after a lost answer reads the PDF again. */
+export function patchContentEntityMetadata(
   deps: PdfContentEntityDeps,
   {
     contentEntityId,
@@ -40,39 +44,35 @@ export async function patchContentEntityMetadata(
     contentEntityId: string;
     metadataPatch: PdfMetadata;
   },
-) {
-  const existingMetadata = await loadContentEntityMetadata(deps, {
-    contentEntityId,
-  });
-  const { status: lifecycleStatus, ...metadataFields } = metadataPatch;
-  const { status: _legacyStatus, ...storedMetadata } = existingMetadata ?? {};
-  const update = {
-    ...(Object.keys(metadataFields).length > 0
-      ? {
-          metadata: pdfMetadataObject(
-            normalizeContentEntityOriginDateFields({
-              ...storedMetadata,
-              ...metadataFields,
-            }),
-          ),
-        }
-      : {}),
-    ...(typeof lifecycleStatus === "string"
-      ? { lifecycle_status: lifecycleStatus }
-      : {}),
-  };
+): Effect.Effect<void, unknown> {
+  const { status, ...metadataFields } = metadataPatch;
+  const lifecycleStatus = typeof status === "string" ? status : undefined;
+  const writeKeys = Object.keys(metadataFields);
+  if (writeKeys.length === 0 && !lifecycleStatus) return Effect.void;
 
-  if (Object.keys(update).length > 0) {
-    const { error } = await deps.storage.updateContentEntity(
-      contentEntityId,
-      update,
-      "Failed to patch content entity metadata",
-    );
-    if (error) throw error;
-  }
+  return attempt(() =>
+    loadContentEntityMetadata(deps, { contentEntityId }),
+  ).pipe(
+    Effect.flatMap((previousMetadata) =>
+      deps.storage.mergeContentEntityMetadata({
+        contentEntityId,
+        previousMetadata,
+        metadata: pdfMetadataObject(
+          normalizeContentEntityOriginDateFields({
+            ...previousMetadata,
+            ...metadataFields,
+          }),
+        ),
+        writeKeys,
+        status: lifecycleStatus,
+      }),
+    ),
+    Effect.retry(DATABASE_RETRY),
+    Effect.uninterruptible,
+  );
 }
 
-export async function patchPdfFileMetadataBestEffort(
+export function patchPdfFileMetadataBestEffort(
   deps: PdfContentEntityDeps,
   {
     contentEntityId,
@@ -83,26 +83,27 @@ export async function patchPdfFileMetadataBestEffort(
     metadataPatch: PdfMetadata;
     jobId?: string;
   },
-) {
+): Effect.Effect<void> {
   if (!metadataPatch || typeof metadataPatch !== "object") {
-    return;
+    return Effect.void;
   }
 
-  try {
-    await patchContentEntityMetadata(deps, {
-      contentEntityId,
-      metadataPatch,
-    });
-  } catch (error) {
-    deps.logger.warn("[pdf-ingestion-runner] PDF file metadata patch failed", {
-      jobId,
-      contentEntityId,
-      error,
-    });
-  }
+  return patchContentEntityMetadata(deps, {
+    contentEntityId,
+    metadataPatch,
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        deps.logger.warn(
+          "[pdf-ingestion-runner] PDF file metadata patch failed",
+          { jobId, contentEntityId, error },
+        ),
+      ),
+    ),
+  );
 }
 
-export async function patchPdfSourceFingerprintBestEffort(
+export function patchPdfSourceFingerprintBestEffort(
   deps: PdfContentEntityDeps,
   {
     contentEntityId,
@@ -113,52 +114,40 @@ export async function patchPdfSourceFingerprintBestEffort(
     fingerprint: string;
     jobId?: string;
   },
-) {
-  if (!fingerprint) {
-    return;
-  }
+): Effect.Effect<void> {
+  if (!fingerprint) return Effect.void;
 
-  try {
-    const existingMetadata = await loadContentEntityMetadata(deps, {
+  return Effect.gen(function* () {
+    yield* patchContentEntityMetadata(deps, {
       contentEntityId,
-    });
-    const metadata = {
-      ...existingMetadata,
-      canonical_fingerprint: fingerprint,
-      pdf_source_fingerprint: fingerprint,
-    };
-    const { error: updateError } = await deps.storage.updateContentEntity(
-      contentEntityId,
-      {
-        external_id: fingerprint,
-        metadata,
+      metadataPatch: {
+        canonical_fingerprint: fingerprint,
+        pdf_source_fingerprint: fingerprint,
       },
-      "Failed to patch PDF source fingerprint",
-    );
-
-    if (isUniqueConstraintError(updateError)) {
-      await patchContentEntityMetadata(deps, {
-        contentEntityId,
-        metadataPatch: {
-          canonical_fingerprint: fingerprint,
-          pdf_source_fingerprint: fingerprint,
-        },
-      });
-      deps.logger.warn(
-        "[pdf-ingestion-runner] PDF fingerprint external ID patch conflicted; only metadata was patched",
-        { jobId, contentEntityId },
-      );
-      return;
-    }
-
-    throwIfDatabaseError(updateError, "Failed to patch PDF source fingerprint");
-  } catch (error) {
-    deps.logger.warn("[pdf-ingestion-runner] PDF fingerprint patch failed", {
-      jobId,
-      contentEntityId,
-      error,
     });
-  }
+    const { error } = yield* attemptWrite(() =>
+      deps.storage.updateContentEntity(
+        contentEntityId,
+        { external_id: fingerprint },
+        "Failed to patch PDF source fingerprint",
+      ),
+    );
+    if (!error) return;
+    if (!isUniqueConstraintError(error)) return yield* Effect.fail(error);
+    deps.logger.warn(
+      "[pdf-ingestion-runner] PDF fingerprint external ID patch conflicted; only metadata was patched",
+      { jobId, contentEntityId },
+    );
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.sync(() =>
+        deps.logger.warn(
+          "[pdf-ingestion-runner] PDF fingerprint patch failed",
+          { jobId, contentEntityId, error },
+        ),
+      ),
+    ),
+  );
 }
 
 export async function findPdfContentEntityByFingerprint(

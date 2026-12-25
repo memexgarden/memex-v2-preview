@@ -6,10 +6,8 @@ import type {
   MediaEnrichmentWorkflow,
   VideoSummaryWorkflow,
 } from "../handlers/content-enrichment-workflow-types";
-import {
-  enrichVideoMediaSummaries,
-  hasMissingVideoMediaSummaries,
-} from "~/features/content-enrichment/utils/enrich-video-media-summaries";
+import { enrichVideoMediaSummaries } from "~/features/content-enrichment/handlers/video-enrichment-operations";
+import { hasMissingVideoMediaSummaries } from "~/features/content-enrichment/utils/enrich-video-media-summaries";
 import {
   RAILWAY_SOCIAL_PREVIEW_IMAGE_MAX_DIMENSION,
   RAILWAY_SOCIAL_PREVIEW_IMAGE_QUALITY,

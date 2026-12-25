@@ -22,12 +22,13 @@ function setUp(unfinishedJobIds: string[] = []) {
             }),
         ),
     }),
-    initializePdfSource: async ({
+    initializePdfSource: ({
       startIngestion,
-    }: Parameters<PdfIngestionLogic["initializePdfSource"]>[0]) => {
-      startIngestion("job-1");
-      return { contentEntityId: "paper", isNew: true, jobId: "job-1" };
-    },
+    }: Parameters<PdfIngestionLogic["initializePdfSource"]>[0]) =>
+      Effect.sync(() => {
+        startIngestion("job-1");
+        return { contentEntityId: "paper", isNew: true, jobId: "job-1" };
+      }),
   } as unknown as Pick<
     PdfIngestionLogic,
     "createRunner" | "initializePdfSource"

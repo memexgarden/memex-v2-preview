@@ -321,7 +321,7 @@ export async function createEnrichment({
       return rows;
     },
     /** Waits for both parts of the enrichment, without the indexing. */
-    async enrich() {
+    async enrich(options?: { signal?: AbortSignal }) {
       const [result] = await Promise.allSettled([
         runBoundaryEffect(
           new ContentEnrichmentLogic(deps).enrichContent({
@@ -331,6 +331,7 @@ export async function createEnrichment({
             waitForIndexing: true,
             deferIndexing: true,
           }),
+          options,
         ),
       ]);
       await Promise.allSettled(backgroundWork);

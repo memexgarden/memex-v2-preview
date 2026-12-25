@@ -70,6 +70,7 @@ export type ContentEnrichmentWorkflow = {
   enrichYoutubeContent: (
     payload: EnrichYoutubeContentInput,
     deps: FunctionHandlerDeps,
+    options?: { signal?: AbortSignal },
   ) => Promise<EnrichContentResult>;
   enrichYoutubeChannelContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -117,12 +118,15 @@ export type EnrichDefaultSummaryInput = {
   row: ContentEntityRow;
   userId?: string | null;
   processingRequestId?: string;
+  signal?: AbortSignal;
 };
 
 export interface SummarizeForIndexingArgs {
   text: string;
   userId?: string | null;
   preserveTranscriptReferences?: boolean | "required";
+  /** Ends the model request. The call then rejects without `onError`. */
+  signal?: AbortSignal;
   /** Awaited before returning. */
   onError?: (error: unknown) => void | Promise<void>;
 }
