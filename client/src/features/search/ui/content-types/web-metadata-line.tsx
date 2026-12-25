@@ -166,9 +166,11 @@ export const WebMetadataLine = ({
             // Beside the source when all tags fit there or 192px are free.
             "flex items-center grow basis-48 min-w-0 max-w-max result-card-header-tags",
             "[&_[data-result-card-tag-pill='true']]:items-center",
+            // The card cuts what is outside its text box, so the ring is inside.
+            "**:focus-visible:ring-inset **:focus-visible:ring-offset-0",
             // Counts the remove button before it shows, so that the tags do
             // not move below the source while the pointer is on one.
-            "after:w-6.75 after:grow after:basis-0 has-[[aria-label^='Remove_']]:after:hidden",
+            "after:w-7.25 after:grow after:basis-0 has-[[aria-label^='Remove_']]:after:hidden",
           )}
         >
           {listMetadataTags}

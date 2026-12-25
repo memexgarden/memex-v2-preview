@@ -48,10 +48,13 @@ async function openRow(row: { source: string; names: string[] }) {
     write: false,
     logLevel: "error",
   });
-  const styles = await compile(`@import "./theme.css";`, {
-    base: `${src}features/core/ui/`,
-    onDependency: () => {},
-  });
+  const styles = await compile(
+    `@import "./theme.css"; @import "./components/result-card-frame/result-card-content.css";`,
+    {
+      base: `${src}features/core/ui/`,
+      onDependency: () => {},
+    },
+  );
   const classNames = new Scanner({
     sources: [
       "core/ui/coss",
@@ -110,10 +113,10 @@ test("keeps a tag beside its source while the remove button shows", async () => 
   expect([hovered.x, hovered.y]).toEqual([atRest.x, atRest.y]);
 }, 60_000);
 
-// The remove button makes a tag 27px wider.
+// The remove button makes a tag 29px wider.
 test.each([
-  { place: "beside", room: 27.5 },
-  { place: "below", room: 26.5 },
+  { place: "beside", room: 29.5 },
+  { place: "below", room: 28.5 },
 ])(
   "keeps a short tag $place its source when $room px are left",
   async ({ place, room }) => {
@@ -140,6 +143,26 @@ test.each([
   },
   60_000,
 );
+
+test("draws the focus ring inside the tag, because the card cuts its text box", async () => {
+  const page = await openRow({ source: "Source", names: ["Tag"] });
+
+  const tag = page.getByRole("button", { name: "Tag", exact: true });
+  await tag.waitFor();
+
+  await page.keyboard.press("Tab");
+
+  const shadow = await tag.evaluate((button) => {
+    if (button !== document.activeElement) return "no focus";
+    const { boxShadow } = getComputedStyle(button);
+    // Each shadow with a size must be inside. The first shadow lies below the tag.
+    return boxShadow
+      .split(/,(?![^(]*\))/)
+      .filter((part) => / 0px 0px 0px [1-9]/.test(part))
+      .map((part) => part.includes("inset"));
+  });
+  expect(shadow).toEqual([true]);
+}, 60_000);
 
 test("keeps two tags on one line when only their remove button has no room", async () => {
   const source = "Source";

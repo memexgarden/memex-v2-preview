@@ -114,7 +114,7 @@ describe("a saved page", () => {
       </span>
       </span>
       </div>
-      <div data-testid="list-metadata-tags" class="flex items-center grow basis-48 min-w-0 max-w-max result-card-header-tags [&amp;_[data-result-card-tag-pill=&#x27;true&#x27;]]:items-center after:w-6.75 after:grow after:basis-0 has-[[aria-label^=&#x27;Remove_&#x27;]]:after:hidden">
+      <div data-testid="list-metadata-tags" class="flex items-center grow basis-48 min-w-0 max-w-max result-card-header-tags [&amp;_[data-result-card-tag-pill=&#x27;true&#x27;]]:items-center **:focus-visible:ring-inset **:focus-visible:ring-offset-0 after:w-7.25 after:grow after:basis-0 has-[[aria-label^=&#x27;Remove_&#x27;]]:after:hidden">
       <b>tag</b>
       </div>
       </div>
