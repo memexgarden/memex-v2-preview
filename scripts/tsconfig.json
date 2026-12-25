@@ -25,7 +25,5 @@
     "checkJs": false
   },
   "include": ["**/*.ts", "../.agents/hooks/*.ts", "../lint/*.ts"],
-  // `pr-remote.test.ts` belongs to the project template. It passes `undefined`
-  // environment values that the template's `pr-ship-fixture.ts` does not accept.
-  "exclude": ["build-tools/**", "pr-remote.test.ts"]
+  "exclude": ["build-tools/**"]
 }
