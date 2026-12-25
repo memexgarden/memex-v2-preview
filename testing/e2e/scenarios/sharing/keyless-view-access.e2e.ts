@@ -101,7 +101,7 @@ describe("open a view without a key", () => {
       await library.search(WIKIPEDIA_BODY_WORD);
       await expect(library.card(mdn.title)).toBeHidden();
       await expect(library.card(wikipedia.title)).toBeVisible();
-      await expect(screen.getByRole("dialog")).toBeHidden();
+      await expect(sharing.openDialog).toBeHidden();
       await expect(
         sharing.viewMessage(/Memex could not complete the request/),
       ).toBeHidden();
