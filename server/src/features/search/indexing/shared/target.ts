@@ -71,7 +71,7 @@ export function normalizeIndexContentPayload(
   };
 }
 
-/** Reads the content again after 1 and 2 seconds if it is not there yet. */
+/** A request to index can arrive before the save of its content is visible. */
 export function fetchIndexingRow(
   deps: { storage: { search: IndexingRowStorage } },
   entityId: string,

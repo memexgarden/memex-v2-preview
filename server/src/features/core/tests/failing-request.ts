@@ -1,4 +1,3 @@
-/** A real `fetch` that answers matching requests with a server error. */
 export function failRequests(
   matches: (request: { url: string; method: string }) => boolean,
 ): typeof fetch {
