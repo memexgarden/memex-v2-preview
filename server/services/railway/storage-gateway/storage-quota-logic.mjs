@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { errors, GatewayError } from "./errors.mjs";
+import { describeStoreError, errors, GatewayError } from "./errors.mjs";
 import { classifyUserFile, userFilePrefixes } from "./user-file.mjs";
 
 const objectKey = ({ bucket, name }) => `${bucket}/${name}`;
@@ -32,7 +32,6 @@ export class StorageQuotaLogic {
     });
   }
 
-  /** Gives every stored file of the user to `add`. */
   readInventory({ userId, pdfIds }, add) {
     return Effect.gen({ self: this }, function* () {
       for (const prefix of userFilePrefixes(userId)) {
@@ -126,10 +125,7 @@ export class StorageQuotaLogic {
     });
   }
 
-  /**
-   * Runs an accepted write and settles its reservation one time. Nothing can
-   * interrupt it: a client that leaves must not leave the reservation open.
-   */
+  // Uninterruptible: a client that leaves must not leave the reservation open.
   mutate({ operation, source, destination, owner, size }, write) {
     return Effect.gen({ self: this }, function* () {
       const file = classifyUserFile(source.bucket, source.name);
@@ -199,7 +195,7 @@ export class StorageQuotaLogic {
             if (Exit.isFailure(written)) {
               console.error(
                 "[storage-gateway] write failed before its settlement failed:",
-                Cause.squash(written.cause),
+                describeStoreError(Cause.squash(written.cause)),
               );
             }
           }),

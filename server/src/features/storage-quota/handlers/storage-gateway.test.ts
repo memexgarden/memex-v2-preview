@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import http from "node:http";
@@ -242,6 +243,41 @@ describe("a failed upload", () => {
       success: false,
       observed: [{ key: pendingPdf, size: 0 }],
     });
+  });
+
+  it("keeps the text of the store error out of the log", async () => {
+    const detail = randomUUID();
+    const gateway = await startGateway({
+      asProcess: true,
+      hold: ({ method }) => method === "PUT",
+      answerWorker: ({ action }) =>
+        action === "finish"
+          ? { status: 503, body: {} }
+          : { status: 200, body: { status: "reserved" } },
+    });
+    if (!("stop" in gateway)) throw new Error("No process");
+    const answer = gateway.send("PUT", `/object/${pendingPdf}`, {
+      headers: { "content-type": "application/pdf" },
+      body: pdf,
+    });
+    const write = await gateway.store.next(({ method }) => method === "PUT");
+    write.response
+      .writeHead(403, {
+        "content-type": "application/xml",
+        "x-amz-request-id": "store-request",
+      })
+      .end(
+        `<Error><Code>AccessDenied</Code><Message>${detail}</Message></Error>`,
+      );
+    expect((await answer).status).toBe(500);
+    gateway.stop();
+    await gateway.exited;
+    const log = gateway.readLog();
+    expect(log).toContain("write failed before its settlement failed");
+    expect(log).toContain("name: 'AccessDenied'");
+    expect(log).toContain("status: 403");
+    expect(log).toContain("requestId: 'store-request'");
+    expect(log).not.toContain(detail);
   });
 
   it("releases the memory of a file that is not a PDF", async () => {
