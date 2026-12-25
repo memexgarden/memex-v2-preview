@@ -76,8 +76,12 @@ type RpcClient<Data> = {
 export class UsersStorage {
   private readonly profiles;
 
-  constructor(private readonly deps: CommonStorageModuleDeps) {
-    this.profiles = createUserProfileReads(deps.storage);
+  constructor(
+    private readonly deps: CommonStorageModuleDeps & {
+      keepProfiles?: boolean;
+    },
+  ) {
+    this.profiles = createUserProfileReads(deps.storage, deps);
   }
 
   getCurrentUserBootBundle() {

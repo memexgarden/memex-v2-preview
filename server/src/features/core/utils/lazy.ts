@@ -12,6 +12,7 @@ export function memoizeSyncFactory<T>(factory: SyncFactory<T>): SyncFactory<T> {
   };
 }
 
+/** Keeps the first result. A failed factory runs again on the next call. */
 export function memoizeAsyncFactory<T>(
   factory: AsyncFactory<T>,
 ): AsyncFactory<T> {
@@ -19,7 +20,11 @@ export function memoizeAsyncFactory<T>(
 
   return async () => {
     if (!promise) {
-      promise = factory();
+      const pending = factory();
+      promise = pending;
+      pending.catch(() => {
+        if (promise === pending) promise = null;
+      });
     }
     return promise;
   };
