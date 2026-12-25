@@ -1,8 +1,7 @@
 import { Effect } from "effect";
 import { vi } from "vitest";
-import { openTestDatabase } from "../../../../../testing/e2e/pglite/database";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
-import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
+import { createTestWorkOwnership } from "../../core/tests/test-work-ownership";
 import { TestMigrationBackend } from "./test-migration-backend";
 import type { TestRow } from "./test-migration-database-functions";
 
@@ -309,30 +308,6 @@ export async function waitForQuietBackend(
   }
 }
 
-/** The locks of the saves are on a session of a real, empty database. */
-function createWorkOwnership(): PostgresWorkOwnershipService {
-  return new PostgresWorkOwnershipService({
-    createClient: async () => {
-      const connection = await openTestDatabase();
-      const end = () => {
-        endLockSession = undefined;
-        return connection.close();
-      };
-      endLockSession = end;
-      return {
-        on: () => undefined,
-        connect: async () => undefined,
-        query: (sql, values = []) => connection.driver.query(sql, values),
-        end,
-      };
-    },
-    onError: (error) => {
-      throw error;
-    },
-  });
-}
-
-let endLockSession: (() => Promise<void>) | undefined;
 let activeBackend: TestMigrationBackend | undefined;
 
 /**
@@ -342,7 +317,6 @@ let activeBackend: TestMigrationBackend | undefined;
 export async function stopTestMigrationWorker(): Promise<void> {
   if (activeBackend) await waitForQuietBackend(activeBackend);
   activeBackend = undefined;
-  await endLockSession?.();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 }
@@ -366,7 +340,7 @@ export function createTestMigration(run: TestRow = {}) {
   const fetch: typeof globalThis.fetch = (input, init) =>
     backend.transport(input, init);
   vi.stubGlobal("fetch", fetch);
-  vi.stubGlobal(Symbol.for("memex.workOwnership"), createWorkOwnership());
+  vi.stubGlobal(Symbol.for("memex.workOwnership"), createTestWorkOwnership());
   addProviderRoutes(backend);
   addLibraryDocuments(backend);
   const row: TestRow = {

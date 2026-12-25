@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { ImagesStorageInterface } from "~/features/images/storage/types";
 import type { FunctionHandlerDeps } from "../handlers/types";
 import { runBoundaryEffect } from "../utils/boundary-effect";
+import { createTestWorkOwnership } from "../tests/test-work-ownership";
 import { createFakeBackend } from "./test-fake-backend";
 
 const contentId = "6f1f4a8e-3f55-4c0e-8f0a-2b7a5d1c9e11";
@@ -66,10 +67,7 @@ describe("content save workflow", () => {
     const backend = createFakeBackend({
       services: {
         edgeRuntime: { getWaitUntil: () => waitUntil },
-        workOwnership: {
-          runIfFree: (_key: string, work: Effect.Effect<unknown>) =>
-            Effect.map(work, (result) => ({ acquired: true, result })),
-        },
+        workOwnership: createTestWorkOwnership(),
       },
     });
     const createContentProcessingRequest = vi.fn(async () => ({
