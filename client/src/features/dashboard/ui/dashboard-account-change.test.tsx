@@ -313,6 +313,11 @@ it("does not store a waiting search for the next account", async () => {
   await app.signInElsewhere();
   release.resolve();
   await Promise.all(waiting);
+  // A page that has not heard of the change still names the first account.
+  await dashboard.persistStateCachePatch(
+    { search: { query: DRAFT_TEXT } },
+    app.firstUser.id,
+  );
   await dashboard.persistStateCachePatch(
     { search: { searchMode: "hybrid" } },
     app.secondUser.id,

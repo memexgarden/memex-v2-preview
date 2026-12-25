@@ -1,4 +1,4 @@
-import { Effect, Semaphore } from "effect";
+import { Effect, Fiber, Semaphore } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
 import type {
@@ -97,17 +97,20 @@ export class DashboardBackgroundLogic extends LogicWithRPC<
     const readUserId = call(() =>
       this.deps.services.auth.getCurrentUser(),
     ).pipe(Effect.map((user) => user?.uid));
-    // A page that still loads its account does not know it yet.
-    const owner = pageUserId
-      ? Promise.resolve(pageUserId)
-      : runBoundaryEffect(readUserId);
-    // The save reports the failure when its turn comes.
-    owner.catch(() => undefined);
-    const save = Effect.gen(function* () {
-      const ownerId = yield* call(() => owner);
-      if ((yield* readUserId) === ownerId) yield* write(ownerId);
-    });
-    return runBoundaryEffect(writes.withPermit(save));
+    return runBoundaryEffect(
+      Effect.gen(function* () {
+        // A page that still loads its account does not know it yet.
+        const owner = yield* Effect.forkChild(
+          pageUserId ? Effect.succeed(pageUserId) : readUserId,
+          { startImmediately: true },
+        );
+        const save = Effect.gen(function* () {
+          const ownerId = yield* Fiber.join(owner);
+          if ((yield* readUserId) === ownerId) yield* write(ownerId);
+        });
+        yield* writes.withPermit(save);
+      }),
+    );
   }
 
   getPersistedValue(key: string): Promise<unknown> {

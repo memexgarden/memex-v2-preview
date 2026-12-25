@@ -106,9 +106,12 @@ export class DashboardLogic extends Logic<
       return;
     }
 
-    void this.deps.bgModules.dashboard
-      .persistStateCachePatch(patch, this.deps.globalLogic.state.user?.id)
-      .catch(() => undefined);
+    const userId = this.deps.globalLogic.state.user?.id;
+    void runBoundaryEffect(
+      Effect.tryPromise(() =>
+        this.deps.bgModules.dashboard.persistStateCachePatch(patch, userId),
+      ).pipe(Effect.ignore),
+    );
   }
 
   setAIChatWidth = (width: number) => {
