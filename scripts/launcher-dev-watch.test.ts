@@ -25,6 +25,11 @@ import {
   tailServiceLogs,
 } from "../server/launcher/supervisor.mjs";
 
+// The launcher is JavaScript, so its types cannot show that these effects need
+// no services.
+const run = (effect: Effect.Effect<unknown, unknown, unknown>) =>
+  Effect.runPromise(effect as Effect.Effect<unknown, unknown>);
+
 function makeTempDir(t: TestContext): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), "memex-dev-watch-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -91,7 +96,7 @@ test("a rebuilt bundle in a custom runtime directory restarts its service", asyn
   // Hooks run in the order they were added, and the first one deletes the PID
   // file that `stopServices` needs.
   try {
-    await Effect.runPromise(startServices(services));
+    await run(startServices(services));
     assert.equal(await waitUntil(() => runningBuild() === "first build"), true);
 
     watcher = watchServiceBundles({
@@ -114,7 +119,7 @@ test("a rebuilt bundle in a custom runtime directory restarts its service", asyn
   } finally {
     watcher?.cleanup();
     if (watcher) await Effect.runPromise(watcher.settled);
-    await Effect.runPromise(stopServices(services));
+    await run(stopServices(services));
   }
 });
 

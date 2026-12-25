@@ -125,6 +125,13 @@ export function hashPathspecs(repoRoot, pathspecs) {
  * - "full" when mobile bundle inputs or native fingerprint changed
  * - "share-only" when only share-receptor paths changed
  * - "skip" otherwise
+ *
+ * @param {{
+ *   bundleChanged: string[],
+ *   nativeChanged: boolean,
+ *   nativeChangedPlatforms?: string[],
+ *   shareReceptorChanged: string[],
+ * }} options
  */
 export function decideReviewMode({
   bundleChanged,
@@ -243,6 +250,14 @@ export function appBinaryName(platform) {
  * Finds a cached app build under `<cacheDir>/builds/<platform>/`.
  * - exactKey: return only that exact buildKey if its binary exists
  * - otherwise (share-only): return the newest cached build matching baseUrl + publishableKeyHash
+ *
+ * @param {{
+ *   cacheDir: string,
+ *   platform: string,
+ *   exactKey?: string,
+ *   baseUrl?: string,
+ *   publishableKeyHash?: string,
+ * }} options
  */
 export function findCachedBuild({
   cacheDir,
@@ -324,6 +339,8 @@ export function androidPortCandidates() {
  * Picks the AVD to boot. One without the Play Store, because a Play image
  * updates its apps after a cold boot. `lockedAvds` run in an emulator that
  * does not share them (see `emulatorArgs`).
+ *
+ * @param {{ avds: string[], lockedAvds?: string[], preferredAvd?: string }} options
  */
 export function selectAndroidAvd({ avds, lockedAvds = [], preferredAvd }) {
   if (avds.length === 0) return null;
@@ -417,6 +434,20 @@ export function readNamespaceKeysStatus(namespaceHome) {
 /**
  * Validates prerequisites needed before running mobile E2E tests and returns a
  * list of human-actionable error messages (empty when everything is ready).
+ *
+ * @param {{
+ *   namespace: string,
+ *   namespaceInfo: { baseUrl: string, portOffset?: number } | null,
+ *   namespaceReachable: boolean,
+ *   namespaceKeyStatus: { missing: string[], publishableKey?: string } | null,
+ *   webBuildStale: boolean,
+ *   hasE2eBin: boolean,
+ *   hasAgentDeviceBin: boolean,
+ *   hasIosSimulator: boolean,
+ *   preferredIosUdid?: string,
+ *   isMacOs: boolean,
+ *   primaryProgramCacheHint?: string,
+ * }} options
  */
 export function validatePrerequisites({
   namespace,

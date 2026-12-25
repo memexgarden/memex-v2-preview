@@ -25,14 +25,7 @@
     "checkJs": false
   },
   "include": ["**/*.ts", "../.agents/hooks/*.ts", "../lint/*.ts"],
-  "exclude": [
-    "build-tools/**",
-    "**/*.test.ts",
-    "*-fixture.ts",
-    "*-fixtures.ts",
-    "../.agents/hooks/*.test.ts",
-    "../lint/*.test.ts",
-    "../lint/lint-fixture.ts",
-    "../lint/lint-test-helpers.ts"
-  ]
+  // `pr-remote.test.ts` belongs to the project template. It passes `undefined`
+  // environment values that the template's `pr-ship-fixture.ts` does not accept.
+  "exclude": ["build-tools/**", "pr-remote.test.ts"]
 }

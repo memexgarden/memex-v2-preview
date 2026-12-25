@@ -65,6 +65,16 @@ function vitestRun(report) {
 
 // A browser report also lists the scenarios of the other groups, as skipped.
 // The extension runner names files from testing/e2e, the other from the root.
+/**
+ * @param {string} directory
+ * @returns {{
+ *   runs: {
+ *     summary: Record<string, number>,
+ *     results: { file: string, titlePath: string[], status: string }[],
+ *   }[],
+ *   computer?: { passed: boolean },
+ * }}
+ */
 export function readGroup(directory) {
   const runs = [];
   if (!existsSync(directory)) return { runs };
