@@ -51,6 +51,7 @@ async function setup({
   } as unknown as ProviderConnectionGateLogicIdentityDependencies["bgModules"];
   const logic = new ProviderConnectionGateLogic({
     bgModules,
+    globalLogic: { state: { user: null } },
     services: {
       clipboard: { copyText },
     } as unknown as ProviderConnectionGateLogicIdentityDependencies["services"],
@@ -284,6 +285,7 @@ describe("ProviderConnectionGateLogic for one provider", () => {
       const logic = new ProviderConnectionGateLogic({
         bgModules:
           {} as ProviderConnectionGateLogicIdentityDependencies["bgModules"],
+        globalLogic: { state: { user: null } },
         services:
           {} as ProviderConnectionGateLogicIdentityDependencies["services"],
         initialInputs: { defaultProvider, onConnected: async () => {} },

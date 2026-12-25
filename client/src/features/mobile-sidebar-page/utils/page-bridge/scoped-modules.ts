@@ -1,10 +1,11 @@
+import { Effect } from "effect";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import {
   PAGE_HELPER_ALLOWED_CALLS,
   type PageHelperAllowedModule,
   MOBILE_PAGE_CONTENT_MAX_LENGTH,
 } from "@/features/mobile-browser/types";
-import { runCacheRead } from "@/features/core/utils/cache-read";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isYoutubeShortsSaveType } from "@app/common/features/content-tags/types";
 import type { RegisteredModule } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
@@ -220,9 +221,14 @@ export function createPageHelperScopedModules(deps: {
           reject("a change of the image of this highlight");
         }
         return () =>
-          pageInteractions.updateSelector({
-            selector: withoutFields(selector, ["user_id", "tag_ids"]) as never,
-          });
+          cacheRead(() =>
+            pageInteractions.updateSelector({
+              selector: withoutFields(selector, [
+                "user_id",
+                "tag_ids",
+              ]) as never,
+            }),
+          );
       },
       finish: (scope) => answer(scope, undefined),
     }),
@@ -235,10 +241,10 @@ export function createPageHelperScopedModules(deps: {
         if (!getAuthorizedSelectorIds(scope).has(selectorContentId)) {
           reject("this highlight");
         }
-        return async () => {
-          await pageInteractions.deleteSelector({ selectorContentId });
-          return selectorContentId;
-        };
+        return () =>
+          cacheRead(() =>
+            pageInteractions.deleteSelector({ selectorContentId }),
+          ).pipe(Effect.as(selectorContentId));
       },
       finish: (scope, selectorContentId) => {
         globalLogic.removeViewerSelectorFromCache(selectorContentId);
@@ -271,10 +277,10 @@ export function createPageHelperScopedModules(deps: {
         ) {
           reject("a note that refers to other items");
         }
-        return async () => {
-          await pageInteractions.deleteAnnotation({ annotationContentId });
-          return annotationContentId;
-        };
+        return () =>
+          cacheRead(() =>
+            pageInteractions.deleteAnnotation({ annotationContentId }),
+          ).pipe(Effect.as(annotationContentId));
       },
       finish: (scope, annotationContentId) => {
         // Drops the note and its references from the cache only.
@@ -283,7 +289,7 @@ export function createPageHelperScopedModules(deps: {
       },
     }),
     generateContentId: pageCall({
-      check: () => () => pageInteractions.generateContentId(),
+      check: () => () => cacheRead(() => pageInteractions.generateContentId()),
       finish: (scope, id) => {
         if (scope.mintedIds.size >= MAX_MINTED_IDS) {
           const [oldestId] = scope.mintedIds;
@@ -307,7 +313,8 @@ export function createPageHelperScopedModules(deps: {
         if (!userIds.every((userId) => authorIds.has(userId))) {
           reject("people without notes on this page");
         }
-        return () => pageInteractions.getUserProfilesByIds({ userIds });
+        return () =>
+          cacheRead(() => pageInteractions.getUserProfilesByIds({ userIds }));
       },
       finish: (scope, sent) => answer(scope, sent),
     }),
@@ -316,21 +323,22 @@ export function createPageHelperScopedModules(deps: {
         const request = requireObject(params, "params");
         const data = sanitizeSaveData(request.data, scope.pageUrl, "url-save");
         requireCredits();
-        return async () => ({
-          url: data.url,
-          result: await pageInteractions.saveContentEntity({
-            data: data as Partial<ContentEntity>,
-            ...(request.responseMode === "receipt" ||
-            request.responseMode === "content"
-              ? { responseMode: request.responseMode }
-              : {}),
-            ...(request.waitForFetch === true ? { waitForFetch: true } : {}),
-            ...(typeof request.waitForEnrichment === "boolean"
-              ? { waitForEnrichment: request.waitForEnrichment }
-              : {}),
-            ...(data.html ? { skipFetchHydration: true } : {}),
-          } as SaveContentItemInput),
-        });
+        return (account) =>
+          cacheRead(() =>
+            pageInteractions.saveContentEntity({
+              ...account,
+              data: data as Partial<ContentEntity>,
+              ...(request.responseMode === "receipt" ||
+              request.responseMode === "content"
+                ? { responseMode: request.responseMode }
+                : {}),
+              ...(request.waitForFetch === true ? { waitForFetch: true } : {}),
+              ...(typeof request.waitForEnrichment === "boolean"
+                ? { waitForEnrichment: request.waitForEnrichment }
+                : {}),
+              ...(data.html ? { skipFetchHydration: true } : {}),
+            } as SaveContentItemInput),
+          ).pipe(Effect.map((result) => ({ url: data.url, result })));
       },
       finish: (scope, { url, result }) => {
         scopeAccess.onPageSaveSettled(scope);
@@ -343,13 +351,14 @@ export function createPageHelperScopedModules(deps: {
         const data = sanitizeSaveData(request.data, scope.pageUrl, "page-data");
         const html = boundedHtml(request.html);
         requireCredits();
-        return async () => ({
-          url: data.url,
-          entity: await pageInteractions.createPageFromData({
-            data: data as Partial<ContentEntity> & { url: string },
-            ...(html ? { html } : {}),
-          }),
-        });
+        return (account) =>
+          cacheRead(() =>
+            pageInteractions.createPageFromData({
+              ...account,
+              data: data as Partial<ContentEntity> & { url: string },
+              ...(html ? { html } : {}),
+            }),
+          ).pipe(Effect.map((entity) => ({ url: data.url, entity })));
       },
       finish: (scope, { url, entity }) => {
         scopeAccess.onPageSaveSettled(scope);
@@ -359,7 +368,10 @@ export function createPageHelperScopedModules(deps: {
     saveTikTokFromFeed: pageWrite({
       check: (scope, params) => {
         const input = readFeedSave(scope, params);
-        return () => pageInteractions.saveTikTokFromFeed(input);
+        return (account) =>
+          cacheRead(() =>
+            pageInteractions.saveTikTokFromFeed({ ...input, ...account }),
+          );
       },
       finish: answerFeedReceipt,
     }),
@@ -369,18 +381,24 @@ export function createPageHelperScopedModules(deps: {
           if (!isYoutubeShortsSaveType(value)) reject("this saveType");
           return value;
         });
-        return () =>
-          pageInteractions.saveYoutubeShortFromFeed({ url, saveType });
+        return (account) =>
+          cacheRead(() =>
+            pageInteractions.saveYoutubeShortFromFeed({
+              url,
+              saveType,
+              ...account,
+            }),
+          );
       },
       finish: answerFeedReceipt,
     }),
     saveFacebookReelFromFeed: pageWrite({
       check: (scope, params) => {
         const input = readFeedSave(scope, params);
-        return async () => ({
-          url: input.url,
-          entity: await pageInteractions.saveFacebookReelFromFeed(input),
-        });
+        return (account) =>
+          cacheRead(() =>
+            pageInteractions.saveFacebookReelFromFeed({ ...input, ...account }),
+          ).pipe(Effect.map((entity) => ({ url: input.url, entity })));
       },
       finish: (scope, { url, entity }) =>
         answer(scope, limitSavedEntity(entity, url)),
@@ -388,7 +406,8 @@ export function createPageHelperScopedModules(deps: {
     getContentInfoByExternalId: pageAccountRead({
       check: (scope, params) => {
         const lookup = readLibraryLookup(scope, params);
-        return () => pageInteractions.getContentInfoByExternalId(lookup);
+        return () =>
+          cacheRead(() => pageInteractions.getContentInfoByExternalId(lookup));
       },
       // Only an item of the page's own site is reported.
       finish: (scope, { page }) =>
@@ -430,29 +449,30 @@ export function createPageHelperScopedModules(deps: {
             reject("the page changed");
           }
           reserveCreationId(scope, id, "image");
-          return async () => ({
-            id,
-            result: await bgModules.imageSupport.uploadImage({
-              id,
-              bytes,
-              mimeType,
-              isReference: true,
-              ...(request.skipContentEntitySave === true
-                ? { skipContentEntitySave: true }
-                : {}),
-              ...(typeof request.fileName === "string"
-                ? { fileName: request.fileName.slice(0, 256) }
-                : {}),
-              ...(typeof request.description === "string"
-                ? { description: request.description.slice(0, 4096) }
-                : {}),
-              ...(typeof request.originalUrl === "string"
-                ? { originalUrl: request.originalUrl.slice(0, 2048) }
-                : {}),
-              sourceUrl: scope.pageUrl,
-              sourceTitle: scope.title,
-            }),
-          });
+          return (account) =>
+            cacheRead(() =>
+              bgModules.imageSupport.uploadImage({
+                ...account,
+                id,
+                bytes,
+                mimeType,
+                isReference: true,
+                ...(request.skipContentEntitySave === true
+                  ? { skipContentEntitySave: true }
+                  : {}),
+                ...(typeof request.fileName === "string"
+                  ? { fileName: request.fileName.slice(0, 256) }
+                  : {}),
+                ...(typeof request.description === "string"
+                  ? { description: request.description.slice(0, 4096) }
+                  : {}),
+                ...(typeof request.originalUrl === "string"
+                  ? { originalUrl: request.originalUrl.slice(0, 2048) }
+                  : {}),
+                sourceUrl: scope.pageUrl,
+                sourceTitle: scope.title,
+              }),
+            ).pipe(Effect.map((result) => ({ id, result })));
         },
         finish: (scope, { id, result }) => {
           scope.pendingCreationIds.delete(id);
@@ -494,7 +514,9 @@ export function createPageHelperScopedModules(deps: {
             reject("a transcript of another video");
           }
           return () =>
-            bgModules.youtubeTranscripts.fetchTranscript(videoId, language);
+            cacheRead(() =>
+              bgModules.youtubeTranscripts.fetchTranscript(videoId, language),
+            );
         },
         finish: (scope, sent) => answer(scope, sent),
       }),
