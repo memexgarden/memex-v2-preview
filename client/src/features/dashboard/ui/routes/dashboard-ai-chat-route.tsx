@@ -131,6 +131,11 @@ export function DashboardAIChatRouteSurface(props: {
                                 ? props.logic.openActiveSidebarOverlay
                                 : (sidebarControlledState?.onPreviewOpen ??
                                   (() => undefined)),
+                              onThreadSelected:
+                                sidebarControlledState?.isOpen &&
+                                sidebarControlledState.mode === "overlay"
+                                  ? sidebarControlledState.onToggleOpen
+                                  : undefined,
                               onMouseLeave:
                                 sidebarControlledState?.onMouseLeave,
                             }

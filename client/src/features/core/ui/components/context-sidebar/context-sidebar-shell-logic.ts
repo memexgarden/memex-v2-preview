@@ -36,11 +36,18 @@ export class ContextSidebarShellLogic extends Logic<
       rootNode instanceof ShadowRoot
         ? (rootNode.host?.ownerDocument ?? document)
         : document;
-    documentToUse.addEventListener("mousedown", this.handleMouseDownOutside);
+    // An overlay stops the event on its way up, also a press beside a sidebar
+    // that is in the same overlay.
+    documentToUse.addEventListener(
+      "mousedown",
+      this.handleMouseDownOutside,
+      true,
+    );
     return () => {
       documentToUse.removeEventListener(
         "mousedown",
         this.handleMouseDownOutside,
+        true,
       );
     };
   };
@@ -57,6 +64,15 @@ export class ContextSidebarShellLogic extends Logic<
       (node) => node instanceof Node && container.contains(node),
     );
     if (isInsideSidebar) {
+      return;
+    }
+    const isInOtherOverlay = path.some(
+      (node) =>
+        node instanceof Element &&
+        node.hasAttribute("data-overlay-id") &&
+        !node.contains(container),
+    );
+    if (isInOtherOverlay) {
       return;
     }
     const isInsideChildPopout = path.some(inputs.containsHoverBoundaryTarget);

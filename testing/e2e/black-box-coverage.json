@@ -565,6 +565,12 @@
             "testing/e2e/scenarios/content-viewer/pdf-reader-notes-and-ai.e2e.ts"
           ]
         },
+        "chat-history-beside-pdf": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/content-viewer/chat-history-beside-pdf.e2e.ts"
+          ]
+        },
         "pdf-chat-question": {
           "status": "covered",
           "scenarios": [
