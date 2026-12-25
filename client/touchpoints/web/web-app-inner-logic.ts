@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { relaySessionToOpenerEffect } from "@/features/auth/ui/hosted-oauth-popup";
-import { readXLinkRequest } from "./x-link-request";
+import { readXLinkRequest } from "@/features/auth/utils/x-link-request";
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";

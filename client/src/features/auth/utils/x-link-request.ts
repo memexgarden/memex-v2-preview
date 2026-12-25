@@ -2,7 +2,7 @@ import {
   buildXLinkAuthRelayUrl,
   X_LINK_ACCOUNT_QUERY_PARAM,
   X_LINK_START_QUERY_PARAM,
-} from "@/features/auth/types";
+} from "../types";
 
 /**
  * The X link that the settings page asked this window for. The relay page
