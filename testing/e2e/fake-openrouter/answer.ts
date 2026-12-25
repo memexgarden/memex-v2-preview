@@ -1,22 +1,22 @@
-import { readFileSync } from "node:fs";
+import keyCheck from "../captures/openrouter-key-check.json" with { type: "json" };
+import refusedKey from "../captures/openrouter-key-refused.json" with { type: "json" };
+import modelList from "../captures/openrouter-models.json" with { type: "json" };
 import { FAKE_OPENROUTER_KEY } from "./key.ts";
 import type { ExternalHttpCapture } from "../../../server/src/features/core/tests/external-http-replay.ts";
 import { answerCompletion } from "./completions.ts";
 import { answerDecisions } from "./decisions.ts";
 import { answerEmbeddings } from "./embeddings.ts";
 
-function recorded(name: string): () => Response {
-  const { outcome } = JSON.parse(
-    readFileSync(new URL(`../captures/${name}.json`, import.meta.url), "utf8"),
-  ) as ExternalHttpCapture;
-  if (outcome.type !== "response") throw new Error(`${name} has no response`);
+function recorded({ outcome }: ExternalHttpCapture): () => Response {
+  if (outcome.type !== "response")
+    throw new Error("the capture has no response");
   const { body, headers, status } = outcome;
   return () => new Response(body, { status, headers });
 }
 
-const keyAccepted = recorded("openrouter-key-check");
-const keyRefused = recorded("openrouter-key-refused");
-const models = recorded("openrouter-models");
+const keyAccepted = recorded(keyCheck as ExternalHttpCapture);
+const keyRefused = recorded(refusedKey as ExternalHttpCapture);
+const models = recorded(modelList as ExternalHttpCapture);
 
 const POSTS: Record<string, (body: never) => unknown> = {
   "/api/v1/embeddings": answerEmbeddings,

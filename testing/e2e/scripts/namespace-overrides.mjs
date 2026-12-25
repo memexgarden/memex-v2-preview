@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Effect } from "effect";
+import { build } from "esbuild";
 import { io } from "../../../server/launcher/io.mjs";
 import {
   loadPerformanceProfilesEffect,
@@ -32,6 +34,29 @@ function namespacePorts(offset) {
   };
 }
 
+/**
+ * Makes one plain file of the fake OpenRouter. Core has a small heap limit, and
+ * Node's own TypeScript loader would take several megabytes of it.
+ */
+const buildFakeOpenRouter = Effect.fnUntraced(function* (home) {
+  const outfile = path.join(home, "fake-openrouter.mjs");
+  yield* io(() =>
+    build({
+      entryPoints: [
+        fileURLToPath(
+          new URL("../fake-openrouter/preload.mjs", import.meta.url),
+        ),
+      ],
+      outfile,
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      logLevel: "warning",
+    }),
+  );
+  return pathToFileURL(outfile).href;
+});
+
 export const writeOverrides = Effect.fnUntraced(function* ({ home, offset }) {
   const envFile = path.join(home, ".env");
   const current = yield* io(() => readFile(envFile, "utf8"));
@@ -51,7 +76,7 @@ export const writeOverrides = Effect.fnUntraced(function* ({ home, offset }) {
     // `node --watch` on workers or provider-runtime.
     "MEMEX_LAUNCHER_DISABLE_WATCH=true",
     "MEMEX_LAUNCHER_SMALL_WAL=true",
-    `MEMEX_LAUNCHER_PROVIDER_PRELOAD=${new URL("../fake-openrouter/preload.mjs", import.meta.url).href}`,
+    `MEMEX_LAUNCHER_PROVIDER_PRELOAD=${yield* buildFakeOpenRouter(home)}`,
     // Several namespaces run at once on one Mac, each with little data.
     // A value above this block or in provider-keys.env wins, such as the
     // short idle sleep that run-full.mjs sets for one namespace.

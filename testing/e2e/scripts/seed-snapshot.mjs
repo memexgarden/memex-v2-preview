@@ -55,6 +55,7 @@ export async function snapshotDirectory(home) {
       "server/database",
       "server/launcher/manifest.json",
       "server/launcher/prepare.mjs",
+      "testing/e2e/captures/openrouter-models.json",
       "testing/e2e/fake-openrouter",
       "testing/e2e/seed-catalog.json",
     ],
