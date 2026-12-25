@@ -32,6 +32,31 @@ export interface MessagePanelProps {
   className?: string;
 }
 
+function ActionButton({
+  action: { label, onClick, loading, disabled },
+  variant,
+}: {
+  action: MessagePanelAction;
+  variant?: "outline";
+}) {
+  return (
+    <Button
+      variant={variant}
+      loading={loading}
+      disabled={disabled}
+      onClick={loading ? undefined : onClick}
+      // A disabled button loses the focus, so a loading one only drops its click.
+      render={
+        loading && !disabled ? (
+          <button type="button" disabled={false} />
+        ) : undefined
+      }
+    >
+      {label}
+    </Button>
+  );
+}
+
 /** A composite of the coss Empty parts and Button (see docs/agents/decisions.md), so message panels look the same everywhere. */
 export function MessagePanel({
   icon,
@@ -63,23 +88,10 @@ export function MessagePanel({
           {hasActions ? (
             <div className="flex flex-wrap justify-center gap-2">
               {primaryAction != null ? (
-                <Button
-                  loading={primaryAction.loading}
-                  disabled={primaryAction.disabled}
-                  onClick={primaryAction.onClick}
-                >
-                  {primaryAction.label}
-                </Button>
+                <ActionButton action={primaryAction} />
               ) : null}
               {secondaryAction != null ? (
-                <Button
-                  variant="outline"
-                  loading={secondaryAction.loading}
-                  disabled={secondaryAction.disabled}
-                  onClick={secondaryAction.onClick}
-                >
-                  {secondaryAction.label}
-                </Button>
+                <ActionButton action={secondaryAction} variant="outline" />
               ) : null}
             </div>
           ) : null}

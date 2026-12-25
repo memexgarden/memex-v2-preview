@@ -51,7 +51,12 @@ interface ReadRouteDeps {
  */
 export class ReadRouteLogic extends Logic<
   ReadRouteDeps,
-  { resolution: ReadRouteResolution | null; hasFailed: boolean },
+  {
+    resolution: ReadRouteResolution | null;
+    hasFailed: boolean;
+    /** The failure stays on the page while the retry runs. */
+    isRetrying: boolean;
+  },
   never,
   { imports: KeyedSavesPlugin }
 > {
@@ -69,6 +74,7 @@ export class ReadRouteLogic extends Logic<
       plugins: { imports: () => new KeyedSavesPlugin() },
       initialState: {
         hasFailed: false,
+        isRetrying: false,
         resolution:
           inputs.targetKind === "externalUrl"
             ? {
@@ -135,9 +141,9 @@ export class ReadRouteLogic extends Logic<
     this.openOwnLibraryEntry({ contentId, signal });
   };
 
-  retry = (): void => this.resolveTarget();
+  retry = (): void => this.resolveTarget({ isRetry: true });
 
-  private resolveTarget(): void {
+  private resolveTarget({ isRetry = false } = {}): void {
     const signal = this.targetRequest.start();
     this.targetSignal = signal;
     const inputs = this.currentInputs;
@@ -158,7 +164,11 @@ export class ReadRouteLogic extends Logic<
       inviteToken: inputs.targetInviteToken,
       sharedResourceId: inputs.targetSharedResourceId,
     };
-    this.applyResolution(null);
+    if (isRetry) {
+      this.setState({ isRetrying: true });
+    } else {
+      this.applyResolution(null);
+    }
     void runTask({
       name: "resolveTarget",
       deps: this.deps,
@@ -176,7 +186,7 @@ export class ReadRouteLogic extends Logic<
           Effect.tapCause((cause) =>
             Effect.sync(() => {
               if (signal.aborted) return;
-              this.setState({ hasFailed: true });
+              this.setState({ hasFailed: true, isRetrying: false });
               this.captureFailure(Cause.squash(cause), "Resolve reader link");
             }),
           ),
@@ -185,7 +195,7 @@ export class ReadRouteLogic extends Logic<
   }
 
   private applyResolution(resolution: ReadRouteResolution | null): void {
-    this.setState({ resolution, hasFailed: false });
+    this.setState({ resolution, hasFailed: false, isRetrying: false });
     this.lookUpLibraryEntry();
   }
 

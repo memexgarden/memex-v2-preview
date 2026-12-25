@@ -194,7 +194,11 @@ it.each([
     await expect.poll(() => capturedErrors).toHaveLength(1);
     await settle();
     expect(capturedErrors).toHaveLength(1);
-    expect(logic.state).toEqual({ resolution: null, hasFailed: true });
+    expect(logic.state).toEqual({
+      resolution: null,
+      hasFailed: true,
+      isRetrying: false,
+    });
 
     logic.retry();
     await expect.poll(() => logic.state.resolution).not.toBeNull();
@@ -206,6 +210,31 @@ it.each([
   },
   30_000,
 );
+
+it("keeps the failure on the page while a retry runs and after it fails", async () => {
+  const { page, open, holdNext, capturedErrors } = await setupReader();
+  const first = holdNext(OWN_ENTRY);
+  const { logic } = await open();
+  await first.reached;
+  first.fail(new Error("offline"));
+  await expect.poll(() => logic.state.hasFailed).toBe(true);
+
+  const second = holdNext(OWN_ENTRY);
+  logic.retry();
+  await second.reached;
+  expect(logic.state).toMatchObject({ hasFailed: true, isRetrying: true });
+  second.fail(new Error("offline"));
+  await expect.poll(() => capturedErrors).toHaveLength(2);
+  expect(logic.state).toMatchObject({ hasFailed: true, isRetrying: false });
+
+  logic.retry();
+  await expect.poll(() => logic.state.resolution).not.toBeNull();
+  expect(logic.state).toMatchObject({
+    hasFailed: false,
+    isRetrying: false,
+    resolution: { contentId: page },
+  });
+}, 30_000);
 
 /** Answers the shared resource of a link to content of another account. */
 async function openSharedLink(app: Awaited<ReturnType<typeof setupReader>>) {
@@ -232,7 +261,11 @@ it("reports a failed read of a public note", async () => {
   expect(publicNote.input).toMatchObject({ publicNoteId: contentId });
   publicNote.reply.reject(new Error("offline"));
   await expect.poll(() => app.capturedErrors).toHaveLength(1);
-  expect(logic.state).toEqual({ resolution: null, hasFailed: true });
+  expect(logic.state).toEqual({
+    resolution: null,
+    hasFailed: true,
+    isRetrying: false,
+  });
 }, 30_000);
 
 it("stops the read of the content behind a note when the route closes", async () => {
