@@ -39,9 +39,11 @@ export interface ConfirmationDialogViewProps extends ConfirmationDialogSurfacePr
   pending?: boolean;
   pendingLabel?: ReactNode;
   confirmDisabled?: boolean;
-  /** Extra content below the description, such as a typed confirmation field. */
+  /** Extra content below the description, such as an error. */
   children?: ReactNode;
-  /** The dialog opens over a sheet on a phone. Base UI does not dim that sheet. */
+  /** The children hold a field: the text lines up with it on the left. */
+  hasField?: boolean;
+  /** The dialog opens over a sheet. Base UI does not dim that sheet. */
   opensOverSheet?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -62,6 +64,7 @@ export function ConfirmationDialogView({
   pendingLabel,
   confirmDisabled = false,
   children,
+  hasField = false,
   opensOverSheet = false,
   onConfirm,
   onCancel,
@@ -95,11 +98,13 @@ export function ConfirmationDialogView({
     : DialogDescription;
   const content = (
     <>
-      <AlertDialogHeader className={children != null ? "text-left" : undefined}>
+      <AlertDialogHeader className={hasField ? "text-left" : undefined}>
         <Title id={titleId}>{title}</Title>
         {description != null && <Description>{description}</Description>}
-        {children != null && (
+        {hasField ? (
           <div className="flex flex-col gap-4 pt-2">{children}</div>
+        ) : (
+          children
         )}
       </AlertDialogHeader>
       <AlertDialogFooter>
@@ -122,7 +127,7 @@ export function ConfirmationDialogView({
     <AlertDialog {...overlay.rootProps}>
       {opensOverSheet && (
         <AlertDialogPortal {...overlay.portalProps}>
-          <AlertDialogBackdrop forceRender className="md:hidden" />
+          <AlertDialogBackdrop forceRender />
         </AlertDialogPortal>
       )}
       <AlertDialogPopup

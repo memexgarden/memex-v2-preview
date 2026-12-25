@@ -129,6 +129,8 @@ export interface SettingsComponentProps extends Omit<
   initialSearchQuery?: string;
   initialRoute?: "main" | "billing";
   hideTitle?: boolean;
+  /** The settings are shown in a bottom sheet. */
+  isInSheet?: boolean;
   /** Shows the close button in the header. */
   onClose?: () => void;
 }
@@ -136,7 +138,7 @@ export const SettingsComponent = forwardRef<
   SettingsComponentHandle,
   SettingsComponentProps
 >(function SettingsComponent(
-  { initialSearchQuery, initialRoute, onClose },
+  { initialSearchQuery, initialRoute, isInSheet = false, onClose },
   ref,
 ) {
   const savedNoticeOverlay = useOverlay({
@@ -299,6 +301,7 @@ export const SettingsComponent = forwardRef<
     viewState,
     settings,
     isPhoneApp,
+    isInSheet,
   };
   const navGroups = getVisibleSettingsNavGroups(searchItems);
   const visiblePages = navGroups.flatMap((group) => group.pages);

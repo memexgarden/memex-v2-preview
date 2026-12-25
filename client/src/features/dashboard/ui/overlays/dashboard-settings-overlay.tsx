@@ -48,6 +48,7 @@ export function DashboardSettingsOverlay(props: {
       ref={settingsHandleHolder}
       searchQuery={props.settingsSearchQuery}
       initialRoute={props.settingsInitialRoute}
+      isInSheet={props.shouldUseSettingsSheet}
       onClose={props.shouldUseSettingsSheet ? undefined : props.onClose}
     />
   );

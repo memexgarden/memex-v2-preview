@@ -20,7 +20,7 @@ const PAGE = `
       h(DrawerPopup, { style: { height: "95vh" } },
         h("button", { onClick: () => setOpen(true) }, "Delete"),
         h(ConfirmationDialogView, {
-          open, opensOverSheet: true, title: "Delete account",
+          open, hasField: true, opensOverSheet: true, title: "Delete account",
           description: "This action is permanent.",
           onConfirm: close, onCancel: close,
         }, h("label", null, "Type Delete to confirm:"))));
@@ -31,7 +31,7 @@ const PAGE = `
       h(OverlayEnvironmentProvider, { anchor: root }, h(Settings))));
 `;
 
-async function openPage() {
+async function openPage({ asOnIPhone = false } = {}) {
   const src = new URL("../../../../../", import.meta.url).pathname;
   const bundle = await build({
     stdin: { resolveDir: import.meta.dirname, contents: PAGE },
@@ -54,6 +54,13 @@ async function openPage() {
       negated: false,
     })),
   }).scan();
+  // Chromium does not know this property, so the rules for iPhones stay off.
+  const css = styles
+    .build(classNames)
+    .replaceAll(
+      /@supports \(-webkit-touch-callout:\s*none\)/g,
+      asOnIPhone ? "@supports (display: block)" : "$&",
+    );
   const browser = await chromium.launch({
     channel: process.env.GITHUB_ACTIONS === "true" ? "chrome" : undefined,
   });
@@ -64,7 +71,7 @@ async function openPage() {
   });
   page.setDefaultTimeout(5_000);
   await page.setContent(
-    `<!doctype html><style>${styles.build(classNames)}</style><div id="root"></div>`,
+    `<!doctype html><style>${css}</style><div id="root"></div>`,
   );
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
   return page;
@@ -94,4 +101,22 @@ test("dims the sheet and aligns the text with the field on a phone", async () =>
     "alert-dialog-backdrop",
     "drawer-popup",
   ]);
+}, 60_000);
+
+test("covers the whole screen with the backdrop on an iPhone", async () => {
+  const page = await openPage({ asOnIPhone: true });
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("alertdialog", { name: "Delete account" }).waitFor();
+
+  const backdrop = page.locator('[data-slot="alert-dialog-backdrop"]');
+
+  expect(
+    await backdrop.evaluate((element) => getComputedStyle(element).position),
+  ).toBe("absolute");
+  expect(await backdrop.boundingBox()).toEqual({
+    x: 0,
+    y: 0,
+    width: 390,
+    height: 844,
+  });
 }, 60_000);

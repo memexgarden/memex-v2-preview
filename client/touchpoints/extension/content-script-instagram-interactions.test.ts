@@ -121,7 +121,7 @@ it.each([
 
     await eventually(() =>
       expect(page.getReports()).toEqual([
-        "save-instagram-via-interaction: Your account changed.",
+        "save-instagram-via-interaction: Your account changed. Check which account is signed in, then try again.",
       ]),
     );
     expect(await page.savedPosts(app.first.user.id)).toEqual([]);
