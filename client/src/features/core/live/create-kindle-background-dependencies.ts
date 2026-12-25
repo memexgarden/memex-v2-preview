@@ -18,7 +18,7 @@ export async function createKindleImportServices({
   ]);
   const browserService = new KindleImportBrowserService({
     webExtAPIs,
-    alarmEvent: wakeEvents?.alarm,
+    wakeEvents,
   });
   return {
     httpService: new KindleImportHttpService({

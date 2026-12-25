@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
@@ -35,9 +36,11 @@ async function setup() {
   const app = await setupSharedReadApp();
   const server = watchCloudCalls(app);
   app.cloud.setMockResponse(BOOK_DATA, { books: [] });
-  await app.storage.user.setUserSettings(
-    app.first.user.id,
-    userSettingsWithKindle({ enabled: true }),
+  await Effect.runPromise(
+    app.storage.user.setUserSettings(
+      app.first.user.id,
+      userSettingsWithKindle({ enabled: true }),
+    ),
   );
   const source = withOwnBooks({
     routes: LIBRARY_ROUTES,

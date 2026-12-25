@@ -103,6 +103,8 @@ a process starts, and never on a repeating timer. On Railway, the functions
 server runs it a second time after the old process of a deploy has drained.
 Recovery continues unfinished items of the last 24 hours (v1
 migration: 7 days) whose key is free, so it never touches live work. For saves,
+bulk imports, PDFs, media transcription and the v1 migration, it ends older
+items as `failed` with a message for the user. For saves,
 the functions process does this in
 `content-processing/logic/content-processing-recovery-logic.ts`. A failure that
 persists after the in-call retries marks the item `failed`; the user can retry

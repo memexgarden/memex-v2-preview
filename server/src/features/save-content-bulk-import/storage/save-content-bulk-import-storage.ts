@@ -1,6 +1,10 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE } from "../../page-interactions/types";
+import { attempt } from "../../core/utils/attempt";
+import {
+  SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE,
+  SAVE_CONTENT_BULK_IMPORT_SOURCE,
+} from "../../page-interactions/types";
 
 const PAGE_SIZE = 1000;
 
@@ -11,7 +15,15 @@ export interface SaveContentBulkImportStorageInterface {
   listUnfinishedItems(
     parentRequestId: string,
   ): Effect.Effect<string[], unknown>;
+  /** The unfinished items that did not change since then, oldest first. */
+  listOldItems(
+    params: OldRowsQuery,
+  ): Effect.Effect<Omit<UnfinishedItemRow, "created_at">[], unknown>;
+  /** The unfinished imports that did not change since then, oldest first. */
+  listOldImports(params: OldRowsQuery): Effect.Effect<string[], unknown>;
 }
+
+type OldRowsQuery = { updatedBefore: string; limit: number };
 
 type UnfinishedItemRow = {
   id: string;
@@ -44,6 +56,38 @@ export class SaveContentBulkImportStorage implements SaveContentBulkImportStorag
           .map((row) => row.id),
       ),
     );
+  }
+
+  listOldItems(params: OldRowsQuery) {
+    return attempt(async (signal) => {
+      const { data, error } = await this.selectOldRows(params)
+        .eq("source", SAVE_CONTENT_BULK_IMPORT_ITEM_SOURCE)
+        .in("fetch_status", ["pending", "running"])
+        .abortSignal(signal);
+      if (error) throw error;
+      return data;
+    });
+  }
+
+  listOldImports(params: OldRowsQuery): Effect.Effect<string[], unknown> {
+    return attempt(async (signal) => {
+      const { data, error } = await this.selectOldRows(params)
+        .eq("source", SAVE_CONTENT_BULK_IMPORT_SOURCE)
+        .abortSignal(signal);
+      if (error) throw error;
+      return data.map(({ id }) => id);
+    });
+  }
+
+  private selectOldRows({ updatedBefore, limit }: OldRowsQuery) {
+    return this.deps.db
+      .from("content_processing_requests")
+      .select("id,parent_request_id")
+      .in("overall_status", ["queued", "running"])
+      .lt("updated_at", updatedBefore)
+      .order("updated_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(limit);
   }
 
   // An item whose fetch ended is finished for its import. The save pipeline

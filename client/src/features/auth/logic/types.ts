@@ -143,10 +143,13 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
   ): Promise<{
     isNewUser?: boolean;
   }>;
+  /** Does nothing when another account than `userId` is the current one. */
   setCurrentUserEntitlements(
+    userId: string,
     entitlements: UsageEntitlement | null,
   ): Promise<void>;
   setCurrentUserEntitlementsInMemory(
+    userId: string,
     entitlements: UsageEntitlement | null,
   ): Promise<void>;
   confirmAuth(): Promise<void>;

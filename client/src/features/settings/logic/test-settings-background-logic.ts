@@ -84,13 +84,15 @@ export function setupSettingsBackgroundLogic(
   });
   const listConnections = vi.fn(async () => options.connections ?? []);
   const setUserSettings = vi.fn(
-    async (
+    (
       _userId: string,
       settings: UserSettings,
       _options: { preserveSensitiveSettings: boolean },
-    ) => {
-      account.settings = settings;
-    },
+    ) =>
+      Effect.sync(() => {
+        account.settings = settings;
+        return true;
+      }),
   );
   const listModels = vi.fn(
     async (params?: { modelIds?: string[]; requireTools?: boolean }) =>

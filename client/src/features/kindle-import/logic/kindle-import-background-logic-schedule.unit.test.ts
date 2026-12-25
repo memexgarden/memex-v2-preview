@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
@@ -11,9 +12,11 @@ import {
 /** The real accounts, settings and alarm flag. The browser is a double. */
 async function setup({ enabled }: { enabled: boolean }) {
   const app = await setupSharedReadApp();
-  await app.storage.user.setUserSettings(
-    app.first.user.id,
-    userSettingsWithKindle({ enabled }),
+  await Effect.runPromise(
+    app.storage.user.setUserSettings(
+      app.first.user.id,
+      userSettingsWithKindle({ enabled }),
+    ),
   );
   const kindle = createKindleImportBackgroundLogic({
     app,

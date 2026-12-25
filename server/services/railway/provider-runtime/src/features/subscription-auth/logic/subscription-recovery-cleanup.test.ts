@@ -13,6 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { attempt } from "../../core/utils/attempt";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { readSubscriptionRefreshToken } from "../../core/utils/native-home-bundle";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
@@ -415,10 +416,12 @@ it.each<[string, (runtime: ReturnType<typeof createRuntime>) => void]>([
   const runtime = createRuntime();
 
   await expect(
-    runtime.credentials.acquire({
-      ...owner,
-      prepare: async () => interrupt(runtime),
-    }),
+    runRuntimeEffect(
+      runtime.credentials.acquire({
+        ...owner,
+        prepare: () => attempt(() => interrupt(runtime)),
+      }),
+    ),
   ).rejects.toThrow();
 
   const entries = await readdir(root, { recursive: true });
@@ -431,13 +434,16 @@ it("reports a session home that it cannot delete", async () => {
   const directory = dirname(dirname(recoveryPath(owner)));
 
   await expect(
-    createRuntime().credentials.acquire({
-      ...owner,
-      prepare: async () => {
-        await chmod(directory, 0o500);
-        throw new Error("Preparation failed");
-      },
-    }),
+    runRuntimeEffect(
+      createRuntime().credentials.acquire({
+        ...owner,
+        prepare: () =>
+          attempt(async () => {
+            await chmod(directory, 0o500);
+            throw new Error("Preparation failed");
+          }),
+      }),
+    ),
   ).rejects.toThrow("Preparation failed");
   await chmod(directory, 0o700);
 

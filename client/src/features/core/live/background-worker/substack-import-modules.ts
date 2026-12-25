@@ -10,6 +10,7 @@ export function setupSubstackImportBackground(deps: BackgroundModuleDeps) {
     loadParser: () => import("@/features/substack2markdown/utils/browser"),
     browserService: new SubstackImportBrowserService({
       webExtension: deps.webExtAPIs,
+      wakeMessages: deps.wakeEvents?.messages,
       isTrustedSender: (sender) =>
         isExtensionCommandBridgeSender(sender, deps.webExtAPIs.runtime.id),
     }),
