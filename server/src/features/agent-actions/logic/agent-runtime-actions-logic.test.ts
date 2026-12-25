@@ -1,0 +1,64 @@
+import { createClient } from "@supabase/supabase-js";
+import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
+import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
+import { Effect } from "effect";
+import { expect, it, onTestFinished } from "vitest";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { createTestBackend } from "../../core/tests/api";
+import { AgentRuntimeActionsLogic } from "./agent-runtime-actions-logic";
+
+async function setup() {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  const user = await backend.createUser();
+  const threadId = crypto.randomUUID();
+  const { error } = await user.client
+    .from("content_entities")
+    .insert({ id: threadId, type: "chatThread", user_id: user.id });
+  if (error) throw error;
+  const { error: libraryError } = await user.client
+    .from("user_content_entities")
+    .insert({ user_id: user.id, content_id: threadId });
+  if (libraryError) throw libraryError;
+
+  const createLogic = (storage = user.client) =>
+    new AgentRuntimeActionsLogic({
+      userId: user.id,
+      storage: { aiChat: new AIChatStorage({ storage }) },
+    } as unknown as FunctionHandlerDeps);
+  return { stack: backend.stack, threadId, createLogic };
+}
+
+it("gives a thread, and no thread for an ID that nothing has", async () => {
+  const { threadId, createLogic } = await setup();
+  const actions = createLogic();
+
+  expect(await Effect.runPromise(actions.getThread(threadId))).toMatchObject({
+    id: threadId,
+    type: "chatThread",
+  });
+  for (const id of [crypto.randomUUID(), "not-a-thread"]) {
+    expect(await Effect.runPromise(actions.getThread(id))).toBeNull();
+    expect(await Effect.runPromise(actions.listThreadReferences(id))).toEqual(
+      [],
+    );
+  }
+});
+
+it("reports a refused read and does not call it a missing thread", async () => {
+  const { stack, threadId, createLogic } = await setup();
+  // The database refuses the token of this client.
+  const refused = createClient<CommonDatabase>(
+    stack.baseUrl,
+    stack.publishableKey,
+    { accessToken: async () => "not-a-token" },
+  );
+  const actions = createLogic(refused);
+
+  await expect(
+    Effect.runPromise(actions.getThread(threadId)),
+  ).rejects.toMatchObject({ code: expect.stringMatching(/^PGRST/) });
+  await expect(
+    Effect.runPromise(actions.listThreadReferences(threadId)),
+  ).rejects.toMatchObject({ code: expect.stringMatching(/^PGRST/) });
+});

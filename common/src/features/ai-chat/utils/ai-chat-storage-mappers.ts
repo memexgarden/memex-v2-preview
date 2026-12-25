@@ -19,11 +19,6 @@ export type ThreadSummarySelectorRow = {
   metadata: CommonJson | null;
 };
 
-export type ThreadReferencesPassResult = {
-  referenceContentIds: string[];
-  references: ContentEntity[];
-};
-
 export const toCommonJson = (value: unknown): CommonJson => value as CommonJson;
 export const toEpochMillis = (value: string | null | undefined): number => {
   const millis = value ? Date.parse(value) : Number.NaN;

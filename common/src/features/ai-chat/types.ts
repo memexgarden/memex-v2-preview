@@ -332,11 +332,11 @@ export interface AIChatStorageInterface {
   getThreadEntityForUser(
     userId: string,
     threadId: string,
-  ): Promise<ChatThreadEntity | null>;
+  ): Effect.Effect<ChatThreadEntity | null, unknown>;
   getThreadReferencesForUser(params: {
     userId: string;
     threadId: string;
-  }): Promise<ContentEntity[]>;
+  }): Effect.Effect<ContentEntity[], unknown>;
   getThreadSummarySelectorIds(params: {
     userId: string;
     threadId: string;

@@ -1,6 +1,5 @@
 import { Effect, Fiber } from "effect";
 import type { FaviconDiscoveryServiceInterface } from "@app/common/features/favicons/services/types";
-import { readEffect } from "./read-effect";
 
 export interface FaviconFetchResult {
   errorType: "not-found" | "cors-error" | null;
@@ -19,9 +18,6 @@ interface FaviconLookup {
   discovery: FaviconDiscoveryServiceInterface;
   domain: string;
 }
-
-/** The longest wait for DuckDuckGo when the caller sets no time limit. */
-const FALLBACK_TIMEOUT_MS = 3_000;
 
 export function inferMimeTypeFromUrl(
   url: string | undefined,
@@ -95,13 +91,7 @@ export function fetchFaviconExhaustive(
       return NOT_FOUND;
     }
     return (
-      (yield* lookUp(
-        externalFallback({
-          discovery,
-          domain,
-          limited: Number.isFinite(timeoutMs),
-        }),
-      )) ?? NOT_FOUND
+      (yield* lookUp(externalFallback({ discovery, domain }))) ?? NOT_FOUND
     );
   });
 }
@@ -118,19 +108,12 @@ function fetchIcon(params: {
 }
 
 function externalFallback(
-  params: FaviconLookup & { limited: boolean },
+  params: FaviconLookup,
 ): Effect.Effect<FaviconFetchResult | null, unknown> {
-  const { discovery, domain, limited } = params;
+  const { discovery, domain } = params;
   return Effect.gen(function* () {
     const ddgoUrl = `https://duckduckgo.com/i.js?q=${encodeURIComponent(domain)}&o=json`;
-    const iconUrl = yield* readEffect((signal) =>
-      discovery.fetchDuckDuckGoIconUrl(
-        ddgoUrl,
-        limited
-          ? signal
-          : AbortSignal.any([signal, AbortSignal.timeout(FALLBACK_TIMEOUT_MS)]),
-      ),
-    );
+    const iconUrl = yield* discovery.fetchDuckDuckGoIconUrl(ddgoUrl);
     return iconUrl && validateUrl(iconUrl)
       ? yield* fetchIcon({ discovery, url: iconUrl })
       : null;
@@ -142,9 +125,7 @@ function extractFaviconFromHTML(
 ): Effect.Effect<FaviconFetchResult | null, unknown> {
   const { discovery, domain } = params;
   return Effect.gen(function* () {
-    const html = yield* readEffect((signal) =>
-      discovery.fetchPageHtml(`https://${domain}`, signal),
-    );
+    const html = yield* discovery.fetchPageHtml(`https://${domain}`);
     if (!html) return null;
     for (const url of findPageIconUrls(html, domain)) {
       const icon = yield* fetchIcon({ discovery, url });
@@ -202,8 +183,8 @@ function extractFromManifest(
 ): Effect.Effect<FaviconFetchResult | null, unknown> {
   const { discovery, domain } = params;
   return Effect.gen(function* () {
-    const manifest = yield* readEffect((signal) =>
-      discovery.fetchManifest(`https://${domain}/manifest.json`, signal),
+    const manifest = yield* discovery.fetchManifest(
+      `https://${domain}/manifest.json`,
     );
     // Any site can write this file, so the fields can have other types.
     const icons: unknown = manifest?.icons;
@@ -264,13 +245,10 @@ export function fetchFaviconData(params: {
       console.warn(`Rejected potentially unsafe URL: ${url}`);
       return null;
     }
-    const data = yield* readEffect((signal) =>
-      discovery.fetchFaviconData(url, {
-        signal,
-        acceptKnownImageExtension: hasKnownImageFileExtension(url),
-        logFailures,
-      }),
-    );
+    const data = yield* discovery.fetchFaviconData(url, {
+      acceptKnownImageExtension: hasKnownImageFileExtension(url),
+      logFailures,
+    });
     return data ? validateImageData(data) : null;
   });
 }
@@ -394,7 +372,7 @@ function verifyFaviconUrl(params: {
       console.warn(`Rejected potentially unsafe URL: ${url}`);
       return Effect.succeed(false);
     }
-    return readEffect((signal) => discovery.verifyFaviconUrl(url, signal));
+    return discovery.verifyFaviconUrl(url);
   });
 }
 
