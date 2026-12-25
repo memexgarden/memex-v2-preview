@@ -256,4 +256,8 @@ export interface TagsGlobalPluginInterface
   loadAllTagsIntoCache(options?: {
     force?: boolean;
   }): Promise<TagEntity[] | undefined>;
+  /** Tells whether a library change was saved since the call or still runs. */
+  trackLibraryChanges(): () => boolean;
+  /** Ends when the changes that run at the call have ended. */
+  waitForLibraryChanges(): Effect.Effect<void>;
 }
