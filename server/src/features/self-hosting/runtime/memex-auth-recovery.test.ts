@@ -32,7 +32,7 @@ const TIME_ZONE = { memex_client_time_zone: "Europe/Berlin" };
 const isTimeZoneWrite = (statement: string) =>
   statement.includes("memex_client_time_zone");
 
-/** The service logs the failure of this request once. */
+// The test setup fails a test that writes an unexpected line to the console.
 const whileLogging = (
   messageIncludes: string,
   request: () => Promise<Response>,
@@ -69,7 +69,7 @@ async function getFreePort() {
   return port;
 }
 
-/** Runs the service as its own process, as the launcher does. */
+// A crash and a stop signal must not end the test process.
 async function spawnMemexAuth() {
   const port = await getFreePort();
   const { adminKey, env } = createMemexAuthEnv(databaseUrl);
@@ -126,7 +126,7 @@ async function signUpGuest(url: string) {
   return session;
 }
 
-/** Holds rows, so that the service waits inside its write until `release`. */
+// A held row stops the service inside its write at a known point.
 async function holdRows(sql: string, id: string) {
   const client = await db.connect();
   await client.query("begin");
@@ -220,19 +220,22 @@ describe("a write that fails", () => {
   it("keeps the old password when the time zone of the change cannot be stored", async () => {
     const { url, adminKey, runtime } = await startMemexAuth(databaseUrl);
     const { email, password } = await createAccount(url, adminKey);
-    const signIn = () =>
+    const newPassword = newTestUserCredentials().password;
+    const signIn = (secret: string) =>
       fetch(
         `${url}/token?grant_type=password`,
-        jsonRequest("POST", { email, password }),
+        jsonRequest("POST", { email, password: secret }),
       );
-    const session = (await (await signIn()).json()) as { access_token: string };
+    const session = (await (await signIn(password)).json()) as {
+      access_token: string;
+    };
     const change = () =>
       fetch(
         `${url}/user`,
         jsonRequest(
           "PUT",
           {
-            password: newTestUserCredentials().password,
+            password: newPassword,
             current_password: password,
             data: TIME_ZONE,
           },
@@ -242,11 +245,12 @@ describe("a write that fails", () => {
     failNextStatement(runtime.pool, isTimeZoneWrite);
 
     expect((await whileLogging(FAILED_REQUEST, change)).status).toBe(500);
-    expect((await signIn()).status).toBe(200);
+    expect((await signIn(password)).status).toBe(200);
     const repeated = await change();
 
     expect(repeated.status).toBe(200);
     expect(await repeated.json()).toMatchObject({ user_metadata: TIME_ZONE });
+    expect((await signIn(newPassword)).status).toBe(200);
   });
 
   it("creates no admin account when its answer cannot be read", async () => {
@@ -283,13 +287,13 @@ describe("a write that fails", () => {
       code: "user_already_exists",
       message: "Account already registered",
     });
-    // The open transaction left the pool with its connection.
+    // An idle connection with an open transaction would break a later request.
     expect(runtime.pool.idleCount).toBe(runtime.pool.totalCount);
     await createAccount(url, adminKey);
   });
 });
 
-/** Every provider request waits forever. Returns the URLs that were asked. */
+// A refused or failed request would end the sign-in without the time limit.
 function stopProviderAnswers() {
   const realFetch = globalThis.fetch;
   const asked: string[] = [];

@@ -85,7 +85,7 @@ export function jsonRequest(
 
 type QueryArguments = [text: unknown, values?: unknown, callback?: unknown];
 
-/** The next statement for which `matches` is true fails, as on a lost connection. */
+// The database cannot fail one chosen statement, so the client does it.
 export function failNextStatement(
   pool: Pool,
   matches: (statement: string) => boolean,
