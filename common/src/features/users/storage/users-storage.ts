@@ -12,10 +12,7 @@ import {
   sanitizeOpenRouterApiKeyForClientSettings,
   serializeUserSettingsForStorage,
 } from "@app/common/features/core/utils/settings/user-settings-serialization";
-import {
-  preserveHiddenOpenRouterApiKey,
-  preserveSystemSettings,
-} from "@app/common/features/users/utils/preserved-user-settings";
+import { preserveHiddenOpenRouterApiKey } from "@app/common/features/users/utils/preserved-user-settings";
 import {
   mapEntitlements,
   mapPageUserProfile,
@@ -66,6 +63,7 @@ import {
   type NewUser,
   type UserProfileWriteDeps,
 } from "./user-profile-write-storage";
+import { changeUserSettings } from "./user-settings-write-storage";
 
 type RpcClient<Data> = {
   rpc: (
@@ -522,54 +520,41 @@ export class UsersStorage {
     userId: string,
     settings: UserSettings,
     options?: { preserveSensitiveSettings?: boolean },
-  ): Promise<void> {
+  ): Effect.Effect<boolean, unknown> {
     const preserveSettings =
       options?.preserveSensitiveSettings === false
         ? preserveHiddenOpenRouterApiKey
         : preserveSensitiveUserSettings;
-    return this.writeSettings(userId, (currentSettings) =>
-      preserveSettings({
-        currentSettings,
-        nextSettings: serializeUserSettingsForStorage(settings),
-      }),
+    return changeUserSettings(
+      this.getProfileWriteDeps(),
+      userId,
+      (currentSettings) =>
+        preserveSettings({
+          currentSettings,
+          nextSettings: serializeUserSettingsForStorage(settings),
+        }),
     );
   }
 
+  /**
+   * Changes only the settings that `getChanges` returns. It can run again when
+   * another write came first. False when the user has no profile.
+   */
   updateUserSettings(
     userId: string,
-    settings: Partial<UserSettings>,
-  ): Promise<void> {
-    return this.writeSettings(userId, (currentSettings) =>
-      preserveSensitiveUserSettings({
-        currentSettings,
-        nextSettings: serializeUserSettingsForStorage({
-          ...(currentSettings || {}),
-          ...settings,
-        } as UserSettings),
-      }),
-    );
-  }
-
-  private writeSettings(
-    userId: string,
-    getNextSettings: (
-      currentSettings: Record<string, unknown> | null,
-    ) => Record<string, unknown>,
-  ): Promise<void> {
-    return runBoundaryEffect(
-      Effect.gen({ self: this }, function* () {
-        const currentSettings = (yield* Effect.tryPromise({
-          try: (signal) =>
-            this.getUserSettingsForSettingsRoute(userId, { signal }),
-          catch: (error) => error,
-        })) as Record<string, unknown> | null;
-        yield* this.writeUser(userId, {
-          settings: preserveSystemSettings({
-            currentSettings,
-            nextSettings: getNextSettings(currentSettings),
-          }) as unknown as UserSettings,
-        });
-      }),
+    getChanges: (current: UserSettings) => Partial<UserSettings>,
+  ): Effect.Effect<boolean, unknown> {
+    return changeUserSettings(
+      this.getProfileWriteDeps(),
+      userId,
+      (currentSettings) =>
+        preserveSensitiveUserSettings({
+          currentSettings,
+          nextSettings: serializeUserSettingsForStorage({
+            ...currentSettings,
+            ...getChanges(currentSettings),
+          }),
+        }),
     );
   }
 
@@ -610,23 +595,6 @@ export class UsersStorage {
       this.requireEntitlementRpc().pipe(
         Effect.flatMap((deps) => patchEntitlementsViaRpc(deps, params)),
       ),
-    );
-  }
-
-  updateEntitlement(
-    userId: string,
-    entitlement: Partial<UsageEntitlement>,
-  ): Promise<void> {
-    return runBoundaryEffect(
-      Effect.gen({ self: this }, function* () {
-        const current = yield* readEntitlement(this.deps.storage, userId);
-        yield* this.writeUser(userId, {
-          entitlements: {
-            ...(current || {}),
-            ...entitlement,
-          } as UsageEntitlement,
-        });
-      }),
     );
   }
 

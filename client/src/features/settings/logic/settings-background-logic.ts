@@ -297,11 +297,9 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       const { auth } = this.deps.services;
       const { user } = this.deps.storage;
       const userId = yield* requireAccount(auth, expectedUserId);
-      yield* cacheRead(() =>
-        user.setUserSettings(userId, settings, {
-          preserveSensitiveSettings: true,
-        }),
-      );
+      yield* user.setUserSettings(userId, settings, {
+        preserveSensitiveSettings: true,
+      });
       const stored = yield* this.readStoredSettings(userId);
       const cachedUser = yield* this.cachedUser();
       const saved = yield* Effect.try({
