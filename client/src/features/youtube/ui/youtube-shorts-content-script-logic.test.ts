@@ -21,6 +21,7 @@ import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-st
 import { OptionsScriptGlobalUILogic } from "@/features/global-ui-state/ui/options-script-global-ui-logic";
 import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
 import { createPageScope } from "@/features/mobile-sidebar-page/utils/page-bridge/page-scope";
+import { toModule } from "@/features/mobile-sidebar-page/utils/page-bridge/scoped-module-sanitizers";
 import { createScopedSettingsModule } from "@/features/mobile-sidebar-page/utils/page-bridge/scoped-settings-module";
 import { SettingsBackgroundLogic } from "@/features/settings/logic/settings-background-logic";
 import { ChromeExtensionManagementService } from "@/features/settings/services/chrome-extension-management-service";
@@ -35,6 +36,7 @@ import { setupBackgroundTestServices } from "@/features/core/live/services/backg
 import { setupContentScriptTestServices } from "@/features/core/live/services/content-script/test-content-script-services";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
 import { setupStorage } from "@/features/core/live/storage";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { renderCapturedShortsDom } from "./test-captured-shorts-dom";
@@ -258,6 +260,10 @@ async function setupShortsPage(
       browser: webExtAPIs,
     }),
   });
+  bgTransport.register(
+    "auth",
+    toModule({ getCurrentAuthUser: () => bgServices.auth.getCurrentUser() }),
+  );
   const unregisterBackground = createRpcServer(bgTransport, {
     settings,
     pageInteractions,
@@ -324,6 +330,12 @@ async function setupShortsPage(
     bgModules: options?.mobilePageBridge
       ? createRpcClient<BackgroundModuleRemoteInterfaces>(pageTransport)
       : bgModules,
+    // The page on a phone has its account in its state, and no auth calls.
+    ...(options?.mobilePageBridge && {
+      readSaveAccount: createPageStateAccountReader(() => ({
+        id: account.userId,
+      })),
+    }),
   });
   const uiEvents = new EventEmitter<ExtUIEvent>();
   const notifications: ExtUIEvent[] = [];

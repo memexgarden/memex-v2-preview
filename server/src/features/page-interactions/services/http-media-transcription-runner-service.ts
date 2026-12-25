@@ -1,5 +1,4 @@
 import { Effect, Schedule } from "effect";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   MediaTranscriptionRunnerServiceInterface,
   MediaTranscriptionRunnerTriggerInput,
@@ -19,16 +18,16 @@ export class HttpMediaTranscriptionRunnerService implements MediaTranscriptionRu
     },
   ) {}
 
-  async trigger(input: MediaTranscriptionRunnerTriggerInput): Promise<void> {
-    await runBoundaryEffect(
-      this.request(input).pipe(
-        Effect.retry({
-          while: (failure) => failure.transient,
-          times: MAX_RETRIES,
-          schedule: Schedule.exponential("500 millis"),
-        }),
-        Effect.mapError((failure) => failure.error),
-      ),
+  trigger(
+    input: MediaTranscriptionRunnerTriggerInput,
+  ): Effect.Effect<void, Error> {
+    return this.request(input).pipe(
+      Effect.retry({
+        while: (failure) => failure.transient,
+        times: MAX_RETRIES,
+        schedule: Schedule.exponential("500 millis"),
+      }),
+      Effect.mapError((failure) => failure.error),
     );
   }
 

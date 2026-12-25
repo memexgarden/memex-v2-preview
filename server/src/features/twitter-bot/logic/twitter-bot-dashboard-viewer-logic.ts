@@ -18,7 +18,7 @@ type DashboardViewerDeps = {
   getTwitterProfileData(params: {
     twitterHandle: string;
     userId: string | null;
-  }): Promise<TwitterProfileContentEntity>;
+  }): Effect.Effect<TwitterProfileContentEntity, unknown>;
 };
 
 function loadTwitterProfileEntityByHandle(
@@ -73,12 +73,10 @@ function ensureTwitterProfileEntity(params: {
       return existingEntity;
     }
 
-    const twitterProfile = yield* call(() =>
-      params.deps.getTwitterProfileData({
-        twitterHandle: params.twitterHandle,
-        userId: params.callerUserId,
-      }),
-    );
+    const twitterProfile = yield* params.deps.getTwitterProfileData({
+      twitterHandle: params.twitterHandle,
+      userId: params.callerUserId,
+    });
     const saveResult = yield* callWrite(() =>
       params.deps.storage.pageInteractions.saveContentEntity({
         data: twitterProfile,

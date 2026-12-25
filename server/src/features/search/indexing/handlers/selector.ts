@@ -13,14 +13,12 @@ import type { IndexingHandler } from "../shared/types";
 
 export const indexSelectorContent: IndexingHandler = (context) =>
   Effect.gen(function* () {
-    const searchableContent = yield* attempt(() =>
-      resolveSearchableSelectorContent({
-        deps: context.deps,
-        selectorId: context.row.id,
-        userId: context.effectiveUserId,
-        contentRow: context.contentRow,
-      }),
-    );
+    const searchableContent = yield* resolveSearchableSelectorContent({
+      deps: context.deps,
+      selectorId: context.row.id,
+      userId: context.effectiveUserId,
+      contentRow: context.contentRow,
+    });
 
     // A stop between the chunk and its point would leave them different.
     const manualSearchChunk = yield* Effect.gen(function* () {

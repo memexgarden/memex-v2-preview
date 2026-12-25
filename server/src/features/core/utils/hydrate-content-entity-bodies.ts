@@ -6,7 +6,6 @@ import {
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { normalizeWebContentEntities } from "@app/common/features/core/utils/content/normalize-web-content-entity";
 import type { BackendStorageModules } from "../types";
-import { runBoundaryEffect } from "./boundary-effect";
 
 // Loads the requested stored bodies into entities read through page
 // interactions storage. Web entities then get `full_text` derived from the
@@ -36,15 +35,6 @@ export function hydrateContentEntityBodiesEffect<
   });
 }
 
-export function hydrateContentEntityBodies<T extends ContentEntity>(params: {
-  contentBodies: BackendStorageModules["contentBodies"];
-  entities: T[];
-  bodies: ContentBodyHydrationOptions;
-  keepHtml?: boolean;
-}): Promise<T[]> {
-  return runBoundaryEffect(hydrateContentEntityBodiesEffect(params));
-}
-
 function hasUnloadedTranscript(entity: object): boolean {
   const media = (entity as { media?: unknown }).media;
   return (
@@ -63,11 +53,11 @@ function hasUnloadedTranscript(entity: object): boolean {
 // Loads the stored media transcripts of an entity built from a stored row.
 // An entity whose transcripts are loaded already, or that has none stored,
 // comes back as it is.
-export async function hydrateUnloadedTranscripts<T extends object>(
+export function hydrateUnloadedTranscripts<T extends object>(
   contentBodies: BackendStorageModules["contentBodies"],
   entity: T,
-): Promise<T> {
+): Effect.Effect<T, unknown> {
   return hasUnloadedTranscript(entity)
-    ? contentBodies.hydrateBodies(entity, { transcripts: true })
-    : entity;
+    ? contentBodies.hydrateBodiesEffect(entity, { transcripts: true })
+    : Effect.succeed(entity);
 }

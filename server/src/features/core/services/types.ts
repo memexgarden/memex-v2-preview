@@ -97,11 +97,6 @@ export interface SafeOutboundRequestServiceInterface {
     options: OutboundRequestOptions,
     read: (response: Response) => Effect.Effect<T, unknown>,
   ): Effect.Effect<T, unknown>;
-  /** For the PDF ingestion job, which awaits its steps. */
-  fetchBytes(
-    rawUrl: string | URL,
-    options?: OutboundRequestOptions,
-  ): Promise<SafeOutboundBytesResponse>;
 }
 
 export type { AssemblyAIServiceInterface } from "../../assembly-ai/types";

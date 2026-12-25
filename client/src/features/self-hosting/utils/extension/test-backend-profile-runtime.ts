@@ -4,6 +4,9 @@ import { vi } from "vitest";
 import { MemexAuthClientService } from "@/features/auth/services/memex-auth-client-service";
 import { ExtensionAuthSessionStorage } from "@/features/auth/storage/extension-auth-session-storage";
 import { createInstanceAuthRequest } from "@/features/auth/utils/instance-api";
+import { BackendProfilesBackgroundLogic } from "../../logic/backend-profiles-background-logic";
+import { ChromeExtensionPermissionsService } from "../../services/chrome-extension-permissions-service";
+import { BackendProfilesStorage } from "../../storage/backend-profiles-storage";
 import { createMemexBackendProfile } from "../profiles";
 import {
   configureExtensionBackendProfiles,
@@ -71,6 +74,19 @@ export function createBackendProfileRuntime() {
   vi.stubEnv("VITE_MEMEX_PUBLISHABLE_KEY", "mx_publishable_cloud");
   configure();
   const browser = installExtensionBrowser();
+  const backendProfiles = new BackendProfilesBackgroundLogic({
+    storage: {
+      backendProfiles: new BackendProfilesStorage({
+        storage: chrome.storage.local,
+        locks: navigator.locks,
+      }),
+    },
+    services: {
+      extensionPermissions: new ChromeExtensionPermissionsService({
+        permissions: chrome.permissions,
+      }),
+    },
+  });
   const http = {
     getCompatibility:
       vi.fn<Runtime["backendProfileHttp"]["getCompatibility"]>(),
@@ -114,6 +130,7 @@ export function createBackendProfileRuntime() {
   };
   return {
     browser,
+    backendProfiles,
     http,
     adminUpdate,
     logError,
@@ -164,6 +181,7 @@ export function createBackendProfileRuntime() {
         adminUpdate: adminUpdate as Partial<
           Runtime["adminUpdate"]
         > as Runtime["adminUpdate"],
+        backendProfiles,
         backendProfileHttp: http,
         extensionUpdate: browser.extensionUpdate,
       });

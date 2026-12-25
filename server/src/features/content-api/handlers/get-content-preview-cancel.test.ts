@@ -53,6 +53,7 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
     config,
     responseTape: providerResponseTape,
   });
+  const acquire = provider.acquireEffect.bind(provider);
   const logger = new MemoryLoggerService();
   const reported: unknown[] = [];
 
@@ -68,15 +69,15 @@ async function startPreviews(own: Partial<BackendServicesModules> = {}) {
         Effect.sync(() => reported.push(error) > 0),
     },
     reddit: createRedditService({
-      acquire: (...input) => provider.acquire(...input),
+      acquire,
       config,
     }),
     youtubeTranscripts: createYoutubeTranscriptService(provider),
     youtubeChannels: createYoutubeChannelService(provider),
-    twitter: createTwitterService(provider),
+    twitter: createTwitterService(acquire),
     linkedIn: wrapLinkedInService({
       config: { ...config, mode: "socialcrawl" },
-      acquire: (...input) => provider.acquire(...input),
+      acquire,
       currentProviderMode: providerResponseTape.currentProviderMode,
       direct: new LinkedInService({
         outbound: new SafeOutboundRequestService(

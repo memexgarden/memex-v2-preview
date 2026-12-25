@@ -17,14 +17,11 @@ import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { writeExecutionError } from "../handlers/execution-errors";
 import { handleExecutionRequest } from "../handlers/execution-routes";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
-import {
-  chatCapture,
-  setupCoordinator,
-} from "./test-execution-coordinator-scenario";
-import { createStoredRequest } from "./test-stored-execution";
+import { setupCoordinator } from "./test-execution-coordinator-scenario";
+import { chatCapture } from "./test-stored-execution";
 
 // Each test uses a real database, which is slow on a loaded machine.
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 20_000, expect: { poll: { timeout: 10_000 } } });
 
 let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
 
@@ -40,21 +37,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function setup(send?: typeof database.answer) {
-  const stored = await createStoredRequest(database, { send });
-  const scenario = setupCoordinator({
-    request: stored.request,
-    realStorage: stored.storage,
+const setup = (send?: typeof database.answer) =>
+  setupCoordinator(database, {
+    send,
     turns: [(process) => process.answer(chatCapture.validAnswer)],
   });
-  const { executionId } = stored.request;
-  return {
-    ...stored,
-    ...scenario,
-    stop: (userId = stored.userId, id = executionId) =>
-      runRuntimeEffect(scenario.coordinator.cancel(userId, id)),
-  };
-}
 
 it("ends a run whose Stop came before its row, without a provider", async () => {
   const scenario = await setup();
@@ -64,8 +51,8 @@ it("ends a run whose Stop came before its row, without a provider", async () => 
   await scenario.create();
   await scenario.settle();
 
-  expect(scenario.log).not.toContain("process.start");
-  expect(scenario.log).not.toContain("credential.acquire");
+  expect(scenario.launches).toEqual([]);
+  expect(await scenario.openFiles()).toEqual([]);
   expect(await scenario.storedExecution()).toMatchObject({
     status: "cancelled",
     error: { code: "cancelled" },

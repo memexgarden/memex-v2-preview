@@ -44,14 +44,13 @@ export function hydrateTwitterPostForSave(
       };
     }
 
-    const { entity: tweetData, quotedTweetExternalId } = yield* attempt(() =>
-      deps.socialSaveWorkflow.getTweetSaveData(
+    const { entity: tweetData, quotedTweetExternalId } =
+      yield* deps.socialSaveWorkflow.getTweetSaveData(
         externalId,
         deps,
         payload.provider,
         payload.prefetchedXPost,
-      ),
-    );
+      );
     const quotedTweetSave =
       deps.pageInteractionsRuntimeWorkflow.saveQuotedTweetViaSaveFlow({
         quotedTweetExternalId,
@@ -109,14 +108,13 @@ export function hydrateTwitterProfileForSave(
         (payload.data as Partial<TwitterProfileContentEntity>).author_handle,
         externalId,
       ) ?? externalId;
-    const twitterProfileData = yield* attempt(() =>
-      deps.socialSaveWorkflow.getTwitterProfileData(
+    const twitterProfileData =
+      yield* deps.socialSaveWorkflow.getTwitterProfileData(
         requestedHandle,
         deps,
         payload.provider,
         payload.prefetchedXProfile,
-      ),
-    );
+      );
     if (!existingTwitterProfileEntity) {
       return { entityData: twitterProfileData };
     }

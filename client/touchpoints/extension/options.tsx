@@ -42,7 +42,7 @@ import { useLogic } from "@/features/core/logic/use-logic";
 
 import { FullPageLoadingFallback } from "@/features/auth/ui/full-page-loading";
 import { initializeExtensionBackendProfile } from "@/features/self-hosting/utils/extension/backend-profiles";
-import { setupExtensionBackendProfileConfig } from "@/features/core/live/setup-extension-backend-profiles";
+import { setupExtensionBackendProfileConfig } from "@/features/core/live/setup-extension-backend-profile-config";
 import { BackendProfilesPage } from "@/features/self-hosting/ui/backend-profiles-page";
 import {
   DEFAULT_UI_THEME_PREFERENCE,
