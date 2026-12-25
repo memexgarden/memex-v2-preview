@@ -59,6 +59,7 @@ Object.assign(process.env, {
   MEMEX_ANON_KEY: publishableKey,
   MEMEX_SERVICE_ROLE_KEY: secretKey,
   MEMEX_STORAGE_KEY: secretKey,
+  MEMEX_AUTH_KEY: secretKey,
   MEMEX_AUTH_PUBLIC_KEY: authTokens.publicKey,
   MEMEX_FUNCTIONS_TEST_MODE: "true",
   MEMEX_SOCIAL_PROVIDER_MODE: "disabled",
@@ -277,10 +278,7 @@ async function readAuthAdminUser(
   connection: Awaited<ReturnType<typeof openTestDatabase>>,
   userId: string,
 ): Promise<Response> {
-  if (
-    request.headers.get("x-memex-key") !== secretKey ||
-    request.headers.get("authorization") !== `Bearer ${secretKey}`
-  ) {
+  if (request.headers.get("authorization") !== `Bearer ${secretKey}`) {
     return Response.json(
       { message: "Service authentication required" },
       { status: 401 },
@@ -289,7 +287,10 @@ async function readAuthAdminUser(
   const result = await connection.driver.query(
     `select id, aud, role, email, email_confirmed_at, phone, is_anonymous,
                 raw_app_meta_data as app_metadata, raw_user_meta_data as user_metadata,
-                created_at, updated_at, last_sign_in_at
+                created_at, updated_at, last_sign_in_at,
+                (select coalesce(jsonb_agg(to_jsonb(i) ||
+                          jsonb_build_object('identity_id', i.id)), '[]')
+                   from auth.identities i where i.user_id = users.id) as identities
          from auth.users where id = $1 and deleted_at is null`,
     [userId],
   );
@@ -300,6 +301,7 @@ async function readAuthAdminUser(
 }
 
 const uploadSigning = /^\/storage\/v1(?=\/object\/upload\/sign\/)/;
+const isObjectRead = /^\/storage\/v1\/object\//;
 /** Lite answers `signedUrl` where the storage client reads `url`. */
 async function nameUploadUrl(response: Response): Promise<Response> {
   if (!response.ok) return response;
@@ -310,6 +312,17 @@ async function nameUploadUrl(response: Response): Promise<Response> {
     ...answer,
     url: signedUrl.replace(uploadSigning, ""),
   });
+}
+
+/** Lite leaves out the code that the storage service gives for a missing file. */
+async function nameMissingObject(response: Response): Promise<Response> {
+  const answer = (await response.json()) as { message?: string };
+  return Response.json(
+    answer.message === "Object not found"
+      ? { ...answer, code: "NoSuchKey" }
+      : answer,
+    { status: response.status },
+  );
 }
 
 async function dispatchDataRequest(
@@ -327,6 +340,8 @@ async function dispatchDataRequest(
     const { pathname } = new URL(liteRequest.url);
     if (pathname.startsWith("/auth/"))
       return issueSession(response, connection);
+    if (request.method === "GET" && isObjectRead.test(pathname) && !response.ok)
+      return nameMissingObject(response);
     return request.method === "POST" && uploadSigning.test(pathname)
       ? nameUploadUrl(response)
       : response;
