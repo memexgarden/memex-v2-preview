@@ -308,6 +308,46 @@ describe("the processing after a save", () => {
     ).toEqual([{ requestId: TEST_REQUEST_ID, error: failure }]);
   });
 
+  test.each([
+    ["a page", page],
+    ["a PDF", pdf],
+  ])(
+    "tags %s that search missed and fails its indexing stage",
+    async (_content, data) => {
+      const failure = new Error("Search is down");
+      const backend = createTestSaveContentBackend({
+        respond: {
+          ...storedPage,
+          "workflow.preparation.initializePdfContentForSave": async ({
+            entity,
+          }) => ({
+            entity: { ...entity, status: "indexing-done" },
+            fingerprint: "fingerprint-1",
+            contentEntityId: pageId,
+            isNew: false,
+            jobId: "job-1",
+          }),
+          [LIFECYCLE]: async () => "indexing-done",
+          [SYNC]: async () => {
+            throw failure;
+          },
+        },
+      });
+
+      await expect(save(backend, { data })).rejects.toBe(failure);
+
+      expect(
+        backend.inputsOf(processing("markContentProcessingStageFailed")),
+      ).toEqual([
+        { requestId: TEST_REQUEST_ID, stage: "indexing", error: failure },
+      ]);
+      expect(skippedStages(backend)).toEqual(["enrichment"]);
+      expect(backend.inputsOf("invokeRegisteredFunction")).toEqual([
+        expect.arrayContaining(["auto-tag-content"]),
+      ]);
+    },
+  );
+
   test("does not fail the request of a stage that is still running", async () => {
     const pending = new ContentProcessingPendingError(
       "Still running",
