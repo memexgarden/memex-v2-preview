@@ -265,7 +265,11 @@ export async function hashSpec(
   hash.update(
     `schema=${STAGING_ARTIFACT_SCHEMA_VERSION}\0proto=${STAGING_PROTOCOL_VERSION}\0spec=${name}\0`,
   );
-  const tracked = git(repoRoot, ["ls-files", "-s", "-z", ...pathspecs], indexFile)
+  const tracked = git(
+    repoRoot,
+    ["ls-files", "-s", "-z", ...pathspecs],
+    indexFile,
+  )
     .split("\0")
     .filter((entry) => {
       if (!entry) return false;

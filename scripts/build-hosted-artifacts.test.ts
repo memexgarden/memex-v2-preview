@@ -22,7 +22,10 @@ test("parseTargetList accepts csv, json array, and json object", () => {
 });
 
 test("parseTargetList rejects unknown targets", () => {
-  assert.throws(() => parseTargetList("web,not-a-target"), /Unknown release target/);
+  assert.throws(
+    () => parseTargetList("web,not-a-target"),
+    /Unknown release target/,
+  );
 });
 
 test("selectPrebuiltTargets picks only heavy buildable hosted targets", () => {

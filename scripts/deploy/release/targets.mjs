@@ -1,4 +1,4 @@
-export const HOSTED_RAILWAY_SERVICE_BY_TARGET = Object.freeze({
+const HOSTED_RAILWAY_SERVICE_BY_TARGET = Object.freeze({
   "backend-functions-always-on": "functions-always-on",
   "backend-functions-serverless": "functions-serverless",
   "backend-background-workers": "background-workers",
