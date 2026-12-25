@@ -3,6 +3,7 @@ import { attempt } from "../../core/utils/attempt";
 import { belongsToAnotherAccount } from "./belongs-to-another-account";
 import { ContentEntityNotSavableError } from "./content-entity-not-savable-error";
 import { hasCallerChosenId } from "./has-caller-chosen-id";
+import { isDeterministicSharedSegmentSelector } from "./is-deterministic-shared-segment-selector";
 import {
   isUuidString,
   type ContentEntity,
@@ -20,7 +21,14 @@ export function assertContentIdCanBeSaved(params: {
     const { id, external_id: externalId, type } = data;
     const { pageInteractions } = params.storage;
     // A page can carry the ID of a shared copy. Its save uses another ID.
-    if (!hasCallerChosenId(type) || !isUuidString(id)) return;
+    // All accounts share a text or transcript segment under one computed ID.
+    if (
+      !hasCallerChosenId(type) ||
+      !isUuidString(id) ||
+      isDeterministicSharedSegmentSelector(data)
+    ) {
+      return;
+    }
 
     const stored = yield* attempt(() =>
       pageInteractions.getStoredContentEntity({ contentEntityId: id }),

@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished } from "vitest";
+import { mapSharedSegmentContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { createTestBackend, type TestUser } from "../../core/tests/api";
 
 const { expected } = JSON.parse(
@@ -309,6 +310,120 @@ it("refuses a note with the ID of a library entry for a note of another account"
     expect(refused.body).toEqual(REFUSAL);
   }
   expect(await stored(id)).toEqual(before);
+});
+
+it("keeps a note without an owner savable for each account", async () => {
+  const { backend, owner, save, stored } = await startTwoAccounts();
+  const id = randomUUID();
+  await backend.db.query(
+    `insert into public.content_entities (id, type, metadata)
+     values ($1, 'annotation', '{}')`,
+    [id],
+  );
+  expect((await save(owner, note(id, ownerText))).status).toBe(200);
+  expect(await stored(id)).toMatchObject({
+    // The note stays without an owner and is in the library of the account.
+    entity: [{ user_id: null, text: ownerText }],
+    library: [{ id, user_id: owner.id }],
+  });
+});
+
+it("refuses a note with the ID of a page without an owner", async () => {
+  const { backend, owner, save, stored } = await startTwoAccounts();
+  const id = randomUUID();
+  await backend.db.query(
+    `insert into public.content_entities (id, type, external_id, metadata)
+     values ($1, 'web', $2, '{}')`,
+    [id, `${PAPER_URL}#${id}`],
+  );
+  const before = await stored(id);
+  const refused = await save(owner, note(id, ownerText));
+  expect(refused.status).toBe(403);
+  expect(refused.body).toEqual(REFUSAL);
+  expect(await stored(id)).toEqual(before);
+});
+
+it("stores no new picture when the save also names a highlight of another account", async () => {
+  const { owner, other, save, stored } = await startTwoAccounts();
+  const highlightId = randomUUID();
+  expect((await save(owner, { data: areaSelector(highlightId) })).status).toBe(
+    200,
+  );
+  const before = await stored(highlightId);
+
+  for (const content of [
+    note(randomUUID(), otherText),
+    { data: areaSelector(randomUUID()) },
+  ]) {
+    const pictureId = randomUUID();
+    const refused = await save(other, {
+      ...content,
+      unsavedReferences: [
+        {
+          clientReferenceId: pictureId,
+          entity: {
+            id: pictureId,
+            type: "image",
+            external_id: `${PAPER_URL}/${pictureId}.png`,
+          },
+        },
+        {
+          clientReferenceId: highlightId,
+          entity: areaSelector(highlightId, { quote: otherText }),
+        },
+      ],
+    });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toEqual(REFUSAL);
+    expect((await stored(pictureId)).entity).toEqual([]);
+    expect((await stored(content.data.id)).entity).toEqual([]);
+  }
+  expect(await stored(highlightId)).toEqual(before);
+});
+
+it("lets two accounts save the same segment of a page and link from it", async () => {
+  const { owner, other, save, stored } = await startTwoAccounts();
+  const externalId = `${PAPER_URL}#${randomUUID()}`;
+  const id = await mapSharedSegmentContentIdDeterministic({
+    externalId,
+    fieldKey: "pageChunk",
+    index: 3,
+    text: ownerText,
+  });
+  const segment = {
+    id,
+    type: "selector",
+    selector_type: "text_chunk",
+    external_id: externalId,
+    position: 3,
+    quote: ownerText,
+  };
+  expect((await save(owner, { data: segment })).status).toBe(200);
+  expect((await save(other, { data: segment })).status).toBe(200);
+  const highlightId = randomUUID();
+  const linked = await save(other, {
+    data: areaSelector(highlightId),
+    unsavedReferences: [
+      {
+        clientReferenceId: id,
+        entity: segment,
+        relationship_type: "reference",
+      },
+    ],
+  });
+  expect(linked.status).toBe(200);
+  const { entity, library, relationships } = await stored(id);
+  expect(entity).toEqual([
+    expect.objectContaining({ user_id: owner.id, quote: ownerText }),
+  ]);
+  expect(library.map(({ user_id }) => user_id).sort()).toEqual(
+    [owner.id, other.id].sort(),
+  );
+  expect(relationships).toContainEqual({
+    source_id: id,
+    target_id: highlightId,
+    relationship_type: "reference",
+  });
 });
 
 it("lets a contributor add a note and a highlight to a page that another account shares", async () => {
