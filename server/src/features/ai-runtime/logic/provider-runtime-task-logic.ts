@@ -1,9 +1,6 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
-import {
-  AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-  type AiExecutionEvent,
-} from "@app/common/features/ai-runtime/services/types";
+import { AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION } from "@app/common/features/ai-runtime/services/types";
 import { AIProviderConnectionRequiredError } from "@app/common/features/core/utils/ai-connection-errors";
 import {
   AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID,
@@ -12,37 +9,11 @@ import {
 } from "@app/common/features/ai-runtime/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import type { BackendServicesModules } from "../../core/types";
-import {
-  drainAiExecutionStream,
-  type DrainedAiExecution,
-} from "@app/common/features/ai-runtime/utils/drain-ai-execution-stream";
+import { drainAiExecutionStream } from "@app/common/features/ai-runtime/utils/drain-ai-execution-stream";
 import type {
   ProviderRuntimeTaskInput,
   ProviderRuntimeTaskResult,
 } from "../types";
-
-/**
- * Drains one execution. Interruption releases the caller at once, but reaches
- * the execution only after its start has an answer. A dropped start can still
- * be accepted, and then nobody knows the paid run that must be cancelled.
- */
-function drainExecution(
-  start: (signal: AbortSignal) => Promise<AsyncIterable<AiExecutionEvent>>,
-): Effect.Effect<DrainedAiExecution, unknown> {
-  return Effect.suspend(() => {
-    const execution = new AbortController();
-    const started = start(execution.signal);
-    const cancel = () => execution.abort();
-    return Effect.tryPromise({
-      try: () => started.then(drainAiExecutionStream),
-      catch: (error) => error,
-    }).pipe(
-      Effect.onInterrupt(() =>
-        Effect.sync(() => void started.then(cancel, cancel)),
-      ),
-    );
-  });
-}
 
 interface ProviderRuntimeTaskLogicDeps {
   services: Pick<BackendServicesModules, "providerRuntime">;
@@ -88,34 +59,38 @@ export class ProviderRuntimeTaskLogic extends Logic<
       }
 
       const executionId = generateUUID();
-      const result = yield* drainExecution((signal) =>
-        providerRuntime.executeTaskForUser({
-          userId: params.userId,
-          userJwt: params.userJwt,
-          signal,
-          request: {
-            version: 1,
-            sourceEffectsProtocolVersion:
-              AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
-            executionId,
-            userId: params.userId,
-            ...(!params.requiredProvider && connectionId
-              ? { connectionId }
-              : {}),
-            taskKind: params.taskKind,
-            input: { type: "text", text: params.input },
-            instructionProfile: params.instructionProfile,
-            sourcePackets: params.sourcePackets ?? [],
-            workspace: { files: [] },
-            toolPolicy:
-              params.toolPolicy ??
-              ({ approval: "never", deniedToolNames: ["*"] } as const),
-            mcpPolicy: { memexGatewayEnabled: false, servers: [] },
-            resultContract: params.resultContract ?? { type: "text" },
-            metadata,
-          },
-        }),
-      );
+      const result = yield* Effect.tryPromise({
+        try: async (signal) =>
+          drainAiExecutionStream(
+            await providerRuntime.executeTaskForUser({
+              userId: params.userId,
+              userJwt: params.userJwt,
+              signal,
+              request: {
+                version: 1,
+                sourceEffectsProtocolVersion:
+                  AI_EXECUTION_SOURCE_EFFECTS_PROTOCOL_VERSION,
+                executionId,
+                userId: params.userId,
+                ...(!params.requiredProvider && connectionId
+                  ? { connectionId }
+                  : {}),
+                taskKind: params.taskKind,
+                input: { type: "text", text: params.input },
+                instructionProfile: params.instructionProfile,
+                sourcePackets: params.sourcePackets ?? [],
+                workspace: { files: [] },
+                toolPolicy:
+                  params.toolPolicy ??
+                  ({ approval: "never", deniedToolNames: ["*"] } as const),
+                mcpPolicy: { memexGatewayEnabled: false, servers: [] },
+                resultContract: params.resultContract ?? { type: "text" },
+                metadata,
+              },
+            }),
+          ),
+        catch: (error) => error,
+      });
       if (result.error) {
         if (
           result.error.code === "authentication_required" ||
