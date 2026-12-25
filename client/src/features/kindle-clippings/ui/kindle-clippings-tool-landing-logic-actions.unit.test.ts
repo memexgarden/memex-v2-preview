@@ -49,12 +49,12 @@ describe("KindleClippingsToolLandingLogic view settings", () => {
     expect(logic.state.visibleBooks.map((book) => book.clientBookKey)).toEqual([
       THINKING_KEY,
     ]);
-    expect(
-      logic.state.visibleClippingEntities.map(({ entity }) => entity.text),
-    ).toEqual(["Focusing illusion"]);
+    expect(logic.state.visibleClippings.map(({ content }) => content)).toEqual([
+      "Focusing illusion",
+    ]);
 
     logic.setQuery("kahneman");
-    expect(logic.state.visibleClippingEntities).toHaveLength(2);
+    expect(logic.state.visibleClippings).toHaveLength(2);
 
     logic.setSelectedBookKey(ATOMIC_KEY);
     expect(logic.state.selectedBookKey).toBe(THINKING_KEY);

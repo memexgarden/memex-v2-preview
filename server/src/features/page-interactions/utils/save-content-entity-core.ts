@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { needsRequiredMediaEnrichment } from "@app/common/features/core/utils/content/required-media-ready";
 import { attempt } from "../../core/utils/attempt";
+import { assertNamedEntitiesCanBeSaved } from "./assert-named-entities-can-be-saved";
 import { dedupeFetchedEntities } from "./dedupe-fetched-entities";
 import { ensureRequestedSaveTags } from "./ensure-requested-save-tags";
 import { finalizeSaveContentEntity } from "./finalize-save-content-entity";
@@ -63,6 +64,13 @@ export function saveContentEntityCore(params: {
     }
     assertCanSaveWithoutUser(params.payload, userId);
     const authUserId = userId ?? "";
+    if (userId) {
+      yield* assertNamedEntitiesCanBeSaved({
+        payload: params.payload,
+        userId,
+        storage,
+      });
+    }
     const unsavedReferenceResult = yield* attempt(() =>
       deps.pageInteractionsRuntimeWorkflow.resolveUnsavedReferencesForSave({
         payload: params.payload,
@@ -105,19 +113,18 @@ export function saveContentEntityCore(params: {
       authUserId,
       storage,
     });
-    const librarySaveChargeMicros = yield* attempt(() =>
-      resolveLibrarySaveCharge({
-        payload,
-        contentType,
-        initializedPdfSave,
-        contentEntityId:
-          initializedPdfSave?.contentEntityId ??
-          existingEntity?.id ??
-          payload.data.id,
-        authUserId,
-        deps,
-      }),
-    );
+    const librarySaveChargeMicros = yield* resolveLibrarySaveCharge({
+      payload,
+      contentType,
+      initializedPdfSave,
+      contentEntityId:
+        initializedPdfSave?.contentEntityId ??
+        existingEntity?.id ??
+        payload.data.id,
+      externalId,
+      authUserId,
+      deps,
+    });
     const shouldReturnExistingEntityImmediately =
       payload.waitForEnrichment === true &&
       !(contentType === "twitter" && isForcedRetryProcessingPayload(payload)) &&

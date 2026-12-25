@@ -1,6 +1,7 @@
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
+import { attempt } from "../../core/utils/attempt";
 import { TestOpenRouterService } from "../../core/tests/test-open-router-service";
 import type { OpenRouterChatOptions } from "../../open-router/types";
 import type {
@@ -218,17 +219,19 @@ function setupTest(
     received: [] as ResolveNamedEntityMentionsParams[],
     persisted: [] as PersistNamedEntityResolutionParams[],
     beforeResult: async () => {},
-    async resolveMentions(params: ResolveNamedEntityMentionsParams) {
-      this.received.push(params);
-      await this.beforeResult();
-      return {
-        resolvedMentions: params.mentions.map((mention) => ({
-          ...mention,
-          namedEntityId: `entity:${mention.canonicalNameGuess}`,
-          canonicalName: mention.canonicalNameGuess,
-        })),
-        skippedMentions: [],
-      };
+    resolveMentions(params: ResolveNamedEntityMentionsParams) {
+      return attempt(async () => {
+        this.received.push(params);
+        await this.beforeResult();
+        return {
+          resolvedMentions: params.mentions.map((mention) => ({
+            ...mention,
+            namedEntityId: `entity:${mention.canonicalNameGuess}`,
+            canonicalName: mention.canonicalNameGuess,
+          })),
+          skippedMentions: [],
+        };
+      });
     },
     persistResolution(params: PersistNamedEntityResolutionParams) {
       return Effect.sync(() => {

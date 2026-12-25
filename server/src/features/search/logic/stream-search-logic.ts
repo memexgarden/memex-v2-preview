@@ -230,6 +230,7 @@ async function streamSearch(
           const output = await runSearchFlow(input, searchDeps, {
             userId,
             compactCards: true,
+            limitLooseResults: true,
             isDemoSearch,
             isTwitterBotPreview,
             isPublicSharedSearch: options?.isPublicSharedSearch,

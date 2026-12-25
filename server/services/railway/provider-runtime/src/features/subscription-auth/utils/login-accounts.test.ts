@@ -105,7 +105,7 @@ describe("getLoginSubjects", () => {
 describe("connectChatgptLogin", () => {
   it("connects the account, then starts its models", async () => {
     const { deps, calls } = setup();
-    await runRuntimeEffect(connectChatgptLogin(deps, login));
+    await runRuntimeEffect(connectChatgptLogin(deps, { ...login, save: {} }));
     expect(calls).toEqual([
       [
         "connectCodex",
@@ -114,6 +114,7 @@ describe("connectChatgptLogin", () => {
           displayName: "ChatGPT",
           credential: "secret",
           capabilities: { provider: "codex" },
+          onSave: expect.any(Function),
         },
       ],
       ["connected", "connection-1"],
@@ -124,11 +125,14 @@ describe("connectChatgptLogin", () => {
 describe("connectSubscriptionLogin", () => {
   it("connects the account, then starts its models", async () => {
     const { deps, calls } = setup();
-    await runRuntimeEffect(connectSubscriptionLogin(deps, claude));
+    await runRuntimeEffect(
+      connectSubscriptionLogin(deps, { ...claude, save: {} }),
+    );
     expect(calls).toEqual([
       [
         "create",
         {
+          id: expect.any(String),
           userId: "user-1",
           provider: "claude",
           authMode: "subscription",
@@ -147,7 +151,9 @@ describe("connectSubscriptionLogin", () => {
         { provider: "claude", authMode: "subscription", status: "connected" },
       ],
     });
-    await runRuntimeEffect(connectSubscriptionLogin(deps, claude));
+    await runRuntimeEffect(
+      connectSubscriptionLogin(deps, { ...claude, save: {} }),
+    );
     expect(calls).toEqual([]);
   });
 
@@ -157,7 +163,9 @@ describe("connectSubscriptionLogin", () => {
     { provider: "claude", authMode: "subscription", status: "revoked" },
   ])("connects next to %o", async (existing) => {
     const { deps, calls } = setup({ existing: [existing] });
-    await runRuntimeEffect(connectSubscriptionLogin(deps, claude));
+    await runRuntimeEffect(
+      connectSubscriptionLogin(deps, { ...claude, save: {} }),
+    );
     expect(calls.map(([name]) => name)).toEqual(["create", "connected"]);
   });
 });

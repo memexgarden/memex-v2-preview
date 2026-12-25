@@ -26,10 +26,10 @@ it("does not show a highlight again that was deleted during its save", async () 
 it("does not put a highlight back into the account that signed in during its delete", async () => {
   const app = await setupHighlightWrites();
   app.remove();
-  const { reply } = await app.deletes.next();
+  const { fail } = await app.deletes.next();
   await app.signInOtherAccount();
 
-  reply.reject(new Error("offline"));
+  fail(new Error("offline"));
 
   await vi.waitFor(() => expect(app.capturedErrors).not.toHaveLength(0));
   expect(app.shown()).toBeUndefined();
@@ -41,10 +41,10 @@ it("shows a highlight again when its delete fails, and reports the failure one t
   const pendingDeletes = new Set<string>();
   app.remove(pendingDeletes);
   expect(app.shown()).toBeUndefined();
-  const { reply } = await app.deletes.next();
+  const { fail } = await app.deletes.next();
 
   const failure = new Error("offline");
-  reply.reject(failure);
+  fail(failure);
 
   await vi.waitFor(() => expect(app.messages).not.toHaveLength(0));
   expect(app.shown()?.color).toBe(COLOR_IDS.stored);
@@ -69,7 +69,7 @@ it("deletes a highlight after a color change that failed, and no other highlight
 
   expect(await blue).toBe("failed");
   expect(request).toEqual({ kind: "selector", selectorId: app.id });
-  expect(await app.storedIds()).toEqual([other.id]);
+  await expect.poll(app.storedIds).toEqual([other.id]);
   expect(app.shown()).toBeUndefined();
 }, 30_000);
 
@@ -84,7 +84,7 @@ it("reports a defect in a delete one time and shows the highlight again", async 
   });
   const pendingDeletes = new Set<string>();
   app.remove(pendingDeletes);
-  const { reply } = await app.deletes.next();
+  const { fail } = await app.deletes.next();
   // The undo draws the highlights again as its last step.
   const defect = new Error("Internal detail");
   const draw = vi.spyOn(events, "emitDetached");
@@ -92,7 +92,7 @@ it("reports a defect in a delete one time and shows the highlight again", async 
     throw defect;
   });
 
-  reply.reject(new Error("offline"));
+  fail(new Error("offline"));
   await vi.waitFor(() => expect(pendingDeletes.size).toBe(0));
   // A rejection that nobody handles is reported after the current turn.
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -125,8 +125,8 @@ it("deletes a highlight after a failed color, also when a move waits behind the 
 
   expect(await Promise.all([blue, move])).toEqual(["failed", "failed"]);
   expect(request.selectorId).toBe(app.id);
-  expect(app.deletes.calls).toHaveLength(1);
-  expect(await app.storedIds()).toEqual([]);
+  expect(app.deletes.requests).toHaveLength(1);
+  await expect.poll(app.storedIds).toEqual([]);
   expect(timesShown).toBe(0);
   expect(app.messages).toEqual([]);
 }, 30_000);
@@ -144,7 +144,7 @@ it("does not send a skipped delete to the account that signed in", async () => {
 
   expect(await blue).toBe("failed");
   await vi.waitFor(() => expect(pendingDeletes.size).toBe(0));
-  expect(app.deletes.calls).toEqual([]);
+  expect(app.deletes.requests).toEqual([]);
   expect(await app.storedIds()).toEqual([app.id]);
   expect(app.shown()).toBeUndefined();
   expect(app.messages).toEqual([]);
@@ -163,7 +163,7 @@ it("keeps a new highlight away that was deleted after the user loaded during its
   app.remove();
   // The delete must wait, so give it time to be sent too early.
   await expect(
-    vi.waitFor(() => expect(app.deletes.calls).toHaveLength(1), {
+    vi.waitFor(() => expect(app.deletes.requests).toHaveLength(1), {
       timeout: 500,
     }),
   ).rejects.toThrow();
@@ -180,15 +180,15 @@ it("keeps a new highlight away that was deleted after the user loaded during its
 it("deletes a new highlight after its save failed, and keeps it away when the delete fails", async () => {
   const app = await setupHighlightWrites({ isNew: true, isRectangle: true });
   const create = app.saveAnnotation().catch(() => "failed");
-  const { reply } = await app.saves.next();
+  const { fail } = await app.saves.next();
   expect(app.shown()).toBeDefined();
   const pendingDeletes = new Set<string>();
   app.remove(pendingDeletes);
-  reply.reject(new Error("offline"));
+  fail(new Error("offline"));
   expect(await create).toBe("failed");
 
   const deletion = await app.deletes.next();
-  deletion.reply.reject(new Error("offline"));
+  deletion.fail(new Error("offline"));
 
   await vi.waitFor(() => expect(app.capturedErrors).not.toHaveLength(0));
   expect(app.shown()).toBeUndefined();

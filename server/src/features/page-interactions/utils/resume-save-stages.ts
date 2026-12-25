@@ -169,9 +169,10 @@ function skipEnrichmentAndIndexing({
     );
   return Effect.gen(function* () {
     yield* skip("enrichment");
-    yield* attempt(() =>
-      workflow.syncSearchContentUserIds({ deps, contentId: contentEntityId }),
-    );
+    yield* workflow.syncSearchContentUserIds({
+      deps,
+      contentId: contentEntityId,
+    });
     yield* skip("indexing");
   });
 }

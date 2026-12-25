@@ -9,7 +9,7 @@ const NO_AGENT_HOOK_CONFIG =
   "reads the template's .claude/settings.json and .codex/hooks.json, which Memex leaves out (ownPaths in template-version.json)";
 
 const SAVES_LIVE_PAGE =
-  "saves a live public page by its URL, and that save checks the content with a model (OPENROUTER_API_KEY or TYPESAFE_API_KEY). Pull request jobs get no secrets, and no recording of the page and the model's answer exists";
+  "saves a live public page by its URL, and no recording of the page exists";
 
 export const leftOutTests = {
   hooks: [
@@ -77,7 +77,7 @@ export const leftOutTests = {
     {
       file: "server/src/features/twitter/handlers/x-broadcast-replay.test.ts",
       reason:
-        "needs GROQ_API_KEY, OPENROUTER_API_KEY, MEMEX_MEDIA_TRANSCRIPTION_ENABLED, ffmpeg and X's live broadcast API: it transcribes a real replay. Pull request jobs get no secrets",
+        "needs GROQ_API_KEY, MEMEX_MEDIA_TRANSCRIPTION_ENABLED, ffmpeg and X's live broadcast API: it transcribes a real replay. Pull request jobs get no secrets",
     },
     ...[
       "stripe-billing-purchases.test.ts",

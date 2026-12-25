@@ -81,7 +81,12 @@ function uploadImageFile(
     file,
     mimeType,
     expectedUserId,
-  }: { file: File; mimeType: string; expectedUserId?: string },
+    isSameAccount,
+  }: {
+    file: File;
+    mimeType: string;
+    isSameAccount: () => boolean;
+  } & ImportAccount,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     const imageId = yield* call(() =>
@@ -93,6 +98,8 @@ function uploadImageFile(
       bytesToDataUrl(new Uint8Array(bytes), mimeType),
     );
 
+    // The next account does not get the image of the previous one.
+    if (!isSameAccount()) return yield* Effect.fail(new AccountChangedError());
     emitPendingUploadStarted(deps, {
       tempId,
       contentEntityId: imageId,
@@ -213,7 +220,7 @@ export function uploadDashboardDroppedFiles(
   const dropFiles = Array.from(files);
   const images = dropFiles.flatMap((file) => {
     const mimeType = getSupportedImageMimeType(file);
-    return mimeType == null ? [] : [{ file, mimeType, expectedUserId }];
+    return mimeType == null ? [] : [{ file, mimeType }];
   });
   const pdfs =
     expectedUserId === undefined ? dropFiles.filter(isSupportedPdfFile) : [];
@@ -241,7 +248,15 @@ export function uploadDashboardDroppedFiles(
       );
     const [imageErrors, pdfErrors] = yield* Effect.all(
       [
-        collectErrors(images.map((image) => uploadImageFile(deps, image))),
+        collectErrors(
+          images.map((image) =>
+            uploadImageFile(deps, {
+              ...image,
+              expectedUserId: expectedUserId ?? userId,
+              isSameAccount,
+            }),
+          ),
+        ),
         collectErrors(
           pdfs.map((file) =>
             importPdfFile(deps, {
@@ -258,7 +273,11 @@ export function uploadDashboardDroppedFiles(
         Effect.sync(() => deps.removeActiveImageUploads(images.length)),
       ),
     );
-    const accountChange = imageErrors.find(isAccountChangedError);
+    // Only a caller that names the account waits for this failure.
+    const accountChange =
+      expectedUserId === undefined
+        ? undefined
+        : imageErrors.find(isAccountChangedError);
     if (!isSameAccount()) {
       if (accountChange) return yield* Effect.fail(accountChange);
       return;

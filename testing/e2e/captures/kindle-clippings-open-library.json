@@ -1,0 +1,58 @@
+[
+  {
+    "provenance": {
+      "source": "https://openlibrary.org/search.json",
+      "provider": "Open Library",
+      "capturedAt": "2026-12-25T12:30:28.640Z",
+      "redactions": [
+        "response.body.docs after the first of 10",
+        "response.body.docs[0].isbn after the second of 1683",
+        "response.body.docs[0].edition_key after the second of 1140",
+        "response.body.docs[0].publisher after the second of 306",
+        "response.body.docs[0].subject after the second of 75"
+      ]
+    },
+    "request": {
+      "method": "GET",
+      "url": "https://openlibrary.org/search.json?fields=key%2Ctitle%2Cauthor_name%2Cauthor_key%2Cfirst_publish_year%2Cpublisher%2Clanguage%2Cisbn%2Ccover_i%2Cedition_key%2Cnumber_of_pages_median%2Csubject%2Ceditions%2Ceditions.key%2Ceditions.title%2Ceditions.subtitle%2Ceditions.full_title%2Ceditions.publisher%2Ceditions.language%2Ceditions.isbn%2Ceditions.cover_i%2Ceditions.number_of_pages&limit=10&title=Walden&author=Thoreau+Henry+David",
+      "headers": {},
+      "body": null
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"numFound\":266,\"start\":0,\"numFoundExact\":true,\"num_found\":266,\"documentation_url\":\"https://openlibrary.org/dev/docs/api/search\",\"q\":\"\",\"offset\":null,\"docs\":[{\"author_key\":[\"OL19690A\"],\"author_name\":[\"Henry David Thoreau\"],\"cover_i\":11248037,\"edition_key\":[\"OL44271275M\",\"OL46101327M\"],\"first_publish_year\":1854,\"isbn\":[\"9781535364072\",\"9798506876090\"],\"key\":\"/works/OL55649W\",\"language\":[\"heb\",\"jpn\",\"fre\",\"spa\",\"ger\",\"ita\",\"dan\",\"chi\",\"eng\",\"rus\"],\"number_of_pages_median\":271,\"publisher\":[\"Dodo Press\",\"FUTUROPOLIS\"],\"title\":\"Walden\",\"subject\":[\"Biography\",\"Homes and haunts\"],\"editions\":{\"numFound\":1125,\"start\":0,\"numFoundExact\":true,\"docs\":[{\"key\":\"/books/OL57473150M\",\"title\":\"Walden\",\"subtitle\":\"or, Life in the woods\",\"cover_i\":14836231,\"language\":[\"eng\"],\"publisher\":[\"Houghton Mifflin\"]}]}}]}"
+    }
+  },
+  {
+    "provenance": {
+      "source": "https://openlibrary.org/search.json",
+      "provider": "Open Library",
+      "capturedAt": "2026-12-25T12:30:33.214Z",
+      "redactions": [
+        "response.body.docs after the first of 10",
+        "response.body.docs[0].isbn after the second of 1405",
+        "response.body.docs[0].edition_key after the second of 879",
+        "response.body.docs[0].publisher after the second of 541",
+        "response.body.docs[0].subject after the second of 131"
+      ]
+    },
+    "request": {
+      "method": "GET",
+      "url": "https://openlibrary.org/search.json?fields=key%2Ctitle%2Cauthor_name%2Cauthor_key%2Cfirst_publish_year%2Cpublisher%2Clanguage%2Cisbn%2Ccover_i%2Cedition_key%2Cnumber_of_pages_median%2Csubject%2Ceditions%2Ceditions.key%2Ceditions.title%2Ceditions.subtitle%2Ceditions.full_title%2Ceditions.publisher%2Ceditions.language%2Ceditions.isbn%2Ceditions.cover_i%2Ceditions.number_of_pages&limit=10&title=The+Adventures+of+Tom+Sawyer&author=Mark+Twain",
+      "headers": {},
+      "body": null
+    },
+    "outcome": {
+      "type": "response",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json"
+      },
+      "body": "{\"numFound\":260,\"start\":0,\"numFoundExact\":true,\"num_found\":260,\"documentation_url\":\"https://openlibrary.org/dev/docs/api/search\",\"q\":\"\",\"offset\":null,\"docs\":[{\"author_key\":[\"OL18319A\"],\"author_name\":[\"Mark Twain\"],\"cover_i\":12043351,\"edition_key\":[\"OL51152931M\",\"OL50527414M\"],\"first_publish_year\":1817,\"isbn\":[\"0756990637\",\"0448060027\"],\"key\":\"/works/OL53919W\",\"language\":[\"dut\",\"eng\",\"mal\",\"vie\",\"heb\",\"cze\",\"por\",\"chi\",\"pol\",\"per\",\"rus\",\"ger\",\"jpn\",\"und\",\"fre\",\"afr\",\"spa\",\"fin\",\"ita\",\"yid\",\"urd\",\"ben\",\"mul\"],\"number_of_pages_median\":253,\"publisher\":[\"Campfire\",\"Ri xin shu dian\"],\"title\":\"The Adventures of Tom Sawyer\",\"subject\":[\"The Adventures of Tom Sawyer\",\"Mark Twain\"],\"editions\":{\"numFound\":819,\"start\":0,\"numFoundExact\":true,\"docs\":[{\"key\":\"/books/OL37044611M\",\"title\":\"The Adventures of Tom Sawyer\",\"cover_i\":12621885,\"language\":[\"eng\"],\"publisher\":[\"Standard Ebooks\"]}]}}]}"
+    }
+  }
+]

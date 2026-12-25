@@ -74,8 +74,8 @@ lazy loading; no behaviour churn).
 - Acceptance: visible: the overlay lists each book with its clipping count; after save the dashboard shows the book cards with their highlights as annotations; books without ISBN produce the yellow notice "Skipped because this book is missing ISBN metadata." Persisted: new `content_entities` rows `type='book'` with `source_identity='isbn'` and `isbn_13` from Open Library, linked through `user_content_entities` to the user; highlight/note annotations linked to each book (`content_entities_relationships` / `user_content_entity_references`), all created after the drop (before/after count).
 - Cases: main path + reload (books stay); a book whose title/author Open Library cannot match → skipped with the yellow notice and not persisted; re-import of the same file → no duplicate books (dedupe by ISBN); file named without "clippings" → no overlay; empty or non-Kindle `.txt` named `clippings.txt` → parse error state, nothing saved; offline during save → error shown on the book rows ("kindleImportSaveState: error"), recovery after going online and saving again.
 - Layer: black-box E2E (web). Parser edge cases (page vs location, multi-language "Added on" dates, bookmarks without text) → unit tests on `kindle-clippings/utils/kindle-clippings.ts` with real clipping lines.
-- Real data needed: a real `My Clippings.txt` from a Kindle (non-political books, ideally public-domain titles with Open Library ISBNs). Network to openlibrary.org (`server/src/features/books/services/google-books-service.ts`), no key, no credits.
-- Blockers: confirm the `@e2e-dev/web` engine can dispatch a file drop (DataTransfer) on the dashboard; real clippings file from Oliver (open question 4).
+- Real data needed: `testing/e2e/files/walden-tom-sawyer-my-clippings.txt`, a real Kindle export. Book searches are recorded in `testing/e2e/captures/kindle-clippings-open-library.json`, no network.
+- Blockers: confirm the `@e2e-dev/web` engine can dispatch a file drop (DataTransfer) on the dashboard.
 - Priority: P1
 
 ### Workflow: filter-and-export-clippings

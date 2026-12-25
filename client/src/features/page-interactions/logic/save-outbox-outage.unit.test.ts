@@ -274,6 +274,17 @@ describe("a save that waits in the outbox before it is sent", () => {
     await logic.cleanup();
   });
 
+  it("is queued after the browser closed the database", async () => {
+    const { logic, outbox } = setUp(unreachable);
+    await expect(logic.saveContentEntity(page)).rejects.toThrow();
+    await outbox.clearDatabase();
+    expect(await outbox.rows()).toEqual([]);
+
+    await expect(logic.saveContentEntity(page)).rejects.toThrow();
+    expect(await outbox.rows()).toMatchObject([{ payload: page }]);
+    await logic.cleanup();
+  });
+
   it("is still sent when the browser refuses the outbox", async () => {
     const { logic, callFunction, outbox } = make();
     await outbox.upgradeDatabase();

@@ -49,38 +49,44 @@ interface OpenSelectorPageRequest {
 
 const OPEN_PAGE_ERROR_CONTEXT = "annotations:open-page-and-scroll-to-selector";
 
+const OPEN_PAGE_ERROR_MESSAGE = "Could not open the page of the highlight.";
+
+/** A reason that the user can read. The error message shows it. */
+export class HighlightPageError extends Error {}
+
 /**
  * Opens the page of a selector that is not on the current page, and scrolls to
  * the selector there. Without the extension, a text fragment link shows the
  * quote.
  */
-export async function openSelectorPage(
+export function openSelectorPage(
   request: OpenSelectorPageRequest,
-): Promise<void> {
-  const { deps, selector, signal } = request;
-  if (deps.buildFlags.isWebApp && deps.webExtension.isCommandBridgeReady()) {
-    // The answer of the extension can take long, and no caller needs it.
-    void Effect.runPromiseExit(openPageWithExtension(request), { signal });
-    return;
-  }
-  const opening = deps.buildFlags.isWebApp
-    ? openTextFragment(request)
-    : Effect.tryPromise({
-        try: () =>
-          deps.pageInteractions.openPageAndScrollToSelector({
-            contentId: selector.target_id,
-            selectorId: selector.id,
-          }),
-        catch: (error) => error,
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const { deps, selector, signal } = request;
+    if (deps.buildFlags.isWebApp && deps.webExtension.isCommandBridgeReady()) {
+      // The answer of the extension can take long, and no caller needs it. A
+      // newer jump must not stop it, but the end of the plugin does.
+      return Effect.sync(() => {
+        void Effect.runPromiseExit(openPageWithExtension(request), { signal });
       });
-  await Effect.runPromiseExit(
-    opening.pipe(
+    }
+    const opening = deps.buildFlags.isWebApp
+      ? openTextFragment(request)
+      : Effect.tryPromise({
+          try: () =>
+            deps.pageInteractions.openPageAndScrollToSelector({
+              contentId: selector.target_id,
+              selectorId: selector.id,
+            }),
+          catch: (error) => error,
+        });
+    return opening.pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => reportOpenFailure(request, Cause.squash(cause))),
       ),
-    ),
-    { signal },
-  );
+    );
+  });
 }
 
 function reportOpenFailure(
@@ -99,7 +105,10 @@ function reportOpenFailure(
   deps.events.emitDetached({
     type: "showError",
     errorCategory: "red",
-    message: "Could not open the page of the highlight.",
+    message:
+      error instanceof HighlightPageError
+        ? `${OPEN_PAGE_ERROR_MESSAGE} ${error.message}`
+        : OPEN_PAGE_ERROR_MESSAGE,
   });
 }
 
@@ -125,7 +134,6 @@ function openPageWithExtension(
   );
 }
 
-/** Falls back to a text fragment link, or shows the error of the extension. */
 function openPageWithoutExtension(
   request: OpenSelectorPageRequest,
   error: unknown,
@@ -151,10 +159,7 @@ function openPageWithoutExtension(
     deps.events.emitDetached({
       type: "showError",
       errorCategory: "red",
-      message:
-        error instanceof Error
-          ? error.message
-          : "The extension could not open the page",
+      message: OPEN_PAGE_ERROR_MESSAGE,
     });
     return Effect.void;
   });
@@ -179,7 +184,13 @@ function openTextFragment({
   deps: OpenTextFragmentDeps;
 }): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    if (!isTextSelector(selector)) return;
+    if (!isTextSelector(selector)) {
+      return yield* Effect.fail(
+        new HighlightPageError(
+          "Only the Memex extension can open this highlight.",
+        ),
+      );
+    }
     let contentEntity =
       resolveEntityFromCache(getContentEntities(), selector.target_id) ??
       (selector.target_entity as ContentEntity | undefined);
@@ -193,10 +204,18 @@ function openTextFragment({
       });
       contentEntity = entities[0];
     }
-    if (!contentEntity || signal.aborted) return;
-    const url = getContentEntityUrl(contentEntity, deps.runtimeConfig);
-    if (url) {
-      deps.browser.openInNewTab(appendHighlightFragment(url, selector));
+    if (signal.aborted) return;
+    if (!contentEntity) {
+      return yield* Effect.fail(
+        new HighlightPageError("The page was not found."),
+      );
     }
+    const url = getContentEntityUrl(contentEntity, deps.runtimeConfig);
+    if (!url) {
+      return yield* Effect.fail(
+        new HighlightPageError("The page has no web address."),
+      );
+    }
+    deps.browser.openInNewTab(appendHighlightFragment(url, selector));
   });
 }

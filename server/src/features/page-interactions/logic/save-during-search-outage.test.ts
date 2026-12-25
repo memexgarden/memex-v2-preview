@@ -92,7 +92,7 @@ async function setUpIndexedContent(type: SavedType) {
     apiKey: backend.stack.qdrantApiKey,
     collection: backend.stack.qdrantCollection,
   });
-  await search.ensureCollection();
+  await runBoundaryEffect(search.ensureCollection());
 
   const pdf = type === "pdf" ? await uploadPdf(reader.id) : undefined;
   const externalId = pdf?.fingerprint ?? randomUUID();
@@ -105,7 +105,7 @@ async function setUpIndexedContent(type: SavedType) {
     ? randomUUID()
     : mapSharedContentIdDeterministicSync({ type, externalId });
   onTestFinished(async () => {
-    await search.deleteContentPoints(contentId);
+    await runBoundaryEffect(search.deleteContentPoints(contentId));
     await backend.db.query(
       "delete from public.content_entities where id = $1",
       [contentId],
@@ -122,18 +122,20 @@ async function setUpIndexedContent(type: SavedType) {
        (content_id, revision, indexed_revision) values ($1, 1, 1)`,
     [contentId],
   );
-  await search.syncPoints([
-    {
-      id: randomUUID(),
-      text: "Loops learn.",
-      payload: {
-        content_id: contentId,
-        chunk_type: "text",
-        revision: 1,
-        user_ids: [],
+  await runBoundaryEffect(
+    search.syncPoints([
+      {
+        id: randomUUID(),
+        text: "Loops learn.",
+        payload: {
+          content_id: contentId,
+          chunk_type: "text",
+          revision: 1,
+          user_ids: [],
+        },
       },
-    },
-  ]);
+    ]),
+  );
 
   const save = (qdrantUrl: string) => {
     process.env.QDRANT_URL = qdrantUrl;

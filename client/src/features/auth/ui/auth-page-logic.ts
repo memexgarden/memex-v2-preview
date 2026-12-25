@@ -332,9 +332,11 @@ export class AuthPageLogic extends Logic<
         }),
         ...(skipBrowserRedirect && { skipBrowserRedirect }),
       };
+      // The person can need minutes. The offscreen page limits the wait.
+      const noLimit = { timeoutMs: 0 };
       return isAnonymous
-        ? auth.linkOAuthIdentity(providerId, options)
-        : auth.requestOAuth(providerId, options);
+        ? auth.linkOAuthIdentity(providerId, options, noLimit)
+        : auth.requestOAuth(providerId, options, noLimit);
     });
   }
   /**

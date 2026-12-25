@@ -19,9 +19,7 @@ function syncTargetTweetSearchUserIds(params: {
   userId: string;
   contentEntityId: string;
 }): Effect.Effect<void, unknown> {
-  return callWrite(() =>
-    params.deps.syncSearchContentUserIds(params.contentEntityId),
-  ).pipe(
+  return params.deps.syncSearchContentUserIds(params.contentEntityId).pipe(
     Effect.tapError((error) =>
       Effect.sync(() =>
         params.deps.services.backendSentry.captureException(error, {
@@ -33,6 +31,7 @@ function syncTargetTweetSearchUserIds(params: {
         }),
       ),
     ),
+    Effect.uninterruptible,
   );
 }
 

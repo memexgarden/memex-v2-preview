@@ -217,6 +217,26 @@ export function staleParts({ state, hashes, force, requestedAt, present }) {
   });
 }
 
+// Runs every stale part concurrently while serializing state commits so
+// concurrent completions never race on state.json. Waits for every started
+// build to settle before rethrowing so no child writes after the lock drops.
+async function runStalePartBuilds({ parts, runPart, commitPart }) {
+  let commitQueue = Promise.resolve();
+  const serializeCommit = (name, result) => {
+    const next = commitQueue.then(() => commitPart(name, result));
+    commitQueue = next.catch(() => {});
+    return next;
+  };
+  const settled = await Promise.allSettled(
+    parts.map(async (name) => {
+      const result = await runPart(name);
+      await serializeCommit(name, result);
+    }),
+  );
+  const firstFailure = settled.find((item) => item.status === "rejected");
+  if (firstFailure) throw firstFailure.reason;
+}
+
 // Builds the parts whose inputs changed (or that `force` names).
 export async function build({ force = {}, noOldParts = false } = {}) {
   const requestedAt = Date.now();
@@ -226,11 +246,13 @@ export async function build({ force = {}, noOldParts = false } = {}) {
     const started = Date.now();
     const hashes = {};
     const hashMs = {};
-    for (const name of partNames) {
-      const hashStarted = Date.now();
-      hashes[name] = await partInputHash(name);
-      hashMs[name] = Date.now() - hashStarted;
-    }
+    await Promise.all(
+      partNames.map(async (name) => {
+        const hashStarted = Date.now();
+        hashes[name] = await partInputHash(name);
+        hashMs[name] = Date.now() - hashStarted;
+      }),
+    );
     const stale = staleParts({
       state,
       hashes,
@@ -240,45 +262,52 @@ export async function build({ force = {}, noOldParts = false } = {}) {
         partNames.map((name) => [name, partPresent(state.parts[name])]),
       ),
     });
+    const initialParts = { ...state.parts };
     for (const name of partNames) {
-      const current = state.parts[name];
-      const inputHash = hashes[name];
-      if (!stale.includes(name)) {
-        log(
-          force[name]
-            ? `${name}: using ${current.dir}, built after this request`
-            : `${name}: unchanged (${current.dir}, hash ${hashMs[name]} ms)`,
-        );
-        continue;
-      }
-      const partStarted = Date.now();
-      const stamp = new Date(partStarted).toISOString().replace(/[-:.]/g, "");
-      const entry = {
-        dir: `${name}-${stamp}-${process.pid}`,
-        hash: inputHash,
-        startedAt: partStarted,
-      };
-      const staging = path.join(
-        partsRoot,
-        `${entry.dir}.building-${process.pid}`,
-      );
+      if (stale.includes(name)) continue;
+      const current = initialParts[name];
       log(
-        `${name}: building the ${buildParts[name].title} (${force[name] ? "forced" : current ? "inputs changed" : "no build yet"}) ...`,
-      );
-      await rm(staging, { recursive: true, force: true });
-      await runPartBuild(name, staging);
-      await rename(staging, partDirectory(entry));
-      entry.finishedAt = Date.now();
-      state = await readBuildState();
-      state.parts[name] = entry;
-      state.buildId = buildIdOf(state);
-      await writeJsonAtomic(buildStateFile, state);
-      await linkCurrentPart(name, entry);
-      await writeFile(path.join(buildRoot, "build-id"), `${state.buildId}\n`);
-      log(
-        `${name}: built ${entry.dir} in ${Math.round((entry.finishedAt - partStarted) / 1000)} s`,
+        force[name]
+          ? `${name}: using ${current.dir}, built after this request`
+          : `${name}: unchanged (${current.dir}, hash ${hashMs[name]} ms)`,
       );
     }
+    await runStalePartBuilds({
+      parts: stale,
+      runPart: async (name) => {
+        const current = initialParts[name];
+        const partStarted = Date.now();
+        const stamp = new Date(partStarted).toISOString().replace(/[-:.]/g, "");
+        const entry = {
+          dir: `${name}-${stamp}-${process.pid}`,
+          hash: hashes[name],
+          startedAt: partStarted,
+        };
+        const staging = path.join(
+          partsRoot,
+          `${entry.dir}.building-${process.pid}`,
+        );
+        log(
+          `${name}: building the ${buildParts[name].title} (${force[name] ? "forced" : current ? "inputs changed" : "no build yet"}) ...`,
+        );
+        await rm(staging, { recursive: true, force: true });
+        await runPartBuild(name, staging);
+        await rename(staging, partDirectory(entry));
+        entry.finishedAt = Date.now();
+        return { entry, partStarted };
+      },
+      commitPart: async (name, { entry, partStarted }) => {
+        state = await readBuildState();
+        state.parts[name] = entry;
+        state.buildId = buildIdOf(state);
+        await writeJsonAtomic(buildStateFile, state);
+        await linkCurrentPart(name, entry);
+        await writeFile(path.join(buildRoot, "build-id"), `${state.buildId}\n`);
+        log(
+          `${name}: built ${entry.dir} in ${Math.round((entry.finishedAt - partStarted) / 1000)} s`,
+        );
+      },
+    });
     await pruneParts({ state, keepOld: noOldParts ? 0 : 2 });
     log(
       `Build ${buildIdOf(state)} ready in ${((Date.now() - started) / 1000).toFixed(1)} s`,

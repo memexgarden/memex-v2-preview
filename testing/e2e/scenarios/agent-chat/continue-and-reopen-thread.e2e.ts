@@ -1,8 +1,8 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import {
   createCompletedChatThread,
-  providerApiKey,
   readAiRuns,
   readChatMessages,
   readChatThread,
@@ -12,7 +12,7 @@ import {
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 
-// Live provider for the follow-up turn; the prerequisite first turn is seeded
+// The fake OpenRouter answers the follow-up turn; the prerequisite first turn is seeded
 // from a real captured run (`testing/e2e/captures/agent-chat-completed-turn.json`).
 // Self-contained follow-up naming the subject of turn 1 (seeded turn 1 has no
 // provider-side session checkpoint, so an ambiguous pronoun triggers library
@@ -32,7 +32,7 @@ describe("continue a chat and reopen it later", () => {
       await settings.goto();
       // Settings has finished loading the (still empty) account list.
       await expect(settings.noLinkedAccountsMessage).toBeVisible();
-      await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+      await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
       await expect(settings.addProviderDialog).toBeHidden();
       // Prerequisite: a finished first turn in a chat thread, opened in Ask.
       const seeded = await createCompletedChatThread(account);

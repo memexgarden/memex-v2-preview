@@ -273,9 +273,8 @@ export async function createEnrichment({
           Effect.fail(new Error("The image service is not available")),
       },
       contentEnrichment: {
-        optimizeRemoteImage: async () => {
-          throw new Error("The image service is not available");
-        },
+        optimizeRemoteImage: () =>
+          Effect.fail(new Error("The image service is not available")),
         fetchRemoteImageAsset: async () => picture,
       },
       youtube: { fetchChannelAvatar: () => Effect.succeed(picture) },

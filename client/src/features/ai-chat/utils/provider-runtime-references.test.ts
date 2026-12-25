@@ -4,8 +4,13 @@ import { MemoryLoggerService } from "@app/common/features/core/services/memory-l
 import type { AiExecutionStartRequest } from "@app/common/features/ai-runtime/services/types";
 import { buildExecution } from "@/features/ai-chat/ui/test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  setupSharedReadApp,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const STATUS_READ = "get_content_processing_wait_status";
 
@@ -19,20 +24,18 @@ async function setup() {
     [userId],
   );
   const jobId = rows[0].id;
+  // The tests share one database, so each one has its own video.
+  const videoId = String(crypto.getRandomValues(new Uint32Array(1))[0]);
   const post = {
     id: crypto.randomUUID(),
     type: "tiktok",
-    external_id: "7000000000000000001",
-    url: "https://www.tiktok.com/@memex/video/7000000000000000001",
+    external_id: videoId,
+    url: `https://www.tiktok.com/@memex/video/${videoId}`,
     media: [{ type: "video", url: "https://example.com/post.mp4" }],
     created_at: 1,
     updated_at: 1,
   } as unknown as ContentEntity;
-  await app.sql.query(
-    "delete from public.content_entities where external_id = $1",
-    [post.external_id],
-  );
-  const server = serveContentSaves(app);
+  const server = watchCloudCalls(app);
   const { callFunction } = app.cloud;
   // The answer of the save names the job that transcribes the video.
   app.cloud.callFunction = (async (
@@ -52,7 +55,7 @@ async function setup() {
       annotations: [],
       contentEntities: (await server.saved(userId))
         .filter(({ id }) => contentIds.includes(id))
-        .map(({ metadata }) => metadata),
+        .map(({ id, metadata }) => ({ ...metadata, id })),
     }),
   );
   const subscriptions = new Map<string, { onChange: () => void }>();
@@ -125,20 +128,22 @@ it("prepares a post after its video is transcribed", async () => {
   await app.finishEnrichment("completed");
   for (const { onChange } of app.subscriptions.values()) onChange();
 
-  expect(await prepared).toMatchObject({
-    contentEntityIds: [app.post.id],
-    contentEntities: [{ id: app.post.id, url: app.post.url }],
-    hydratedReferenceIdMap: { post: app.post.id },
+  const answer = await prepared;
+  const [savedId, ...otherIds] = await app.savedIds();
+  expect(otherIds).toEqual([]);
+  expect(answer).toMatchObject({
+    contentEntityIds: [savedId],
+    contentEntities: [{ id: savedId }],
+    hydratedReferenceIdMap: { post: savedId },
   });
   expect(app.starts.map(({ metadata }) => metadata)).toEqual([
     {
       providerChatSourceEffects: {
-        contentEntityIds: [app.post.id],
+        contentEntityIds: [savedId],
         contentProcessingRequestIds: [app.jobId],
       },
     },
   ]);
-  expect(await app.savedIds()).toEqual([app.post.id]);
   expect(app.subscriptions.size).toBe(0);
 });
 
@@ -164,7 +169,9 @@ it("prepares a post on an instance without Realtime", async () => {
   await vi.waitFor(() => expect(app.paths).toContain(STATUS_READ));
   await app.finishEnrichment("completed");
 
-  expect(await prepared).toMatchObject({ contentEntityIds: [app.post.id] });
+  const { contentEntityIds } = await prepared;
+  expect(contentEntityIds).toHaveLength(1);
+  expect(await app.savedIds()).toEqual(contentEntityIds);
 });
 
 it("stops the wait for a transcription when the module closes", async () => {

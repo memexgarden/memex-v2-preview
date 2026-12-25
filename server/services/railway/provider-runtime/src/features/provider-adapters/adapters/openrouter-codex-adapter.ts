@@ -2,7 +2,6 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AiRuntimeCapabilitySnapshot } from "../../core/types";
 import { AI_RUNTIME_PROVIDER_DEFAULT_MODEL_ID } from "@app/common/features/ai-runtime/types";
-import { OPENROUTER_API_BASE_URL } from "../../subscription-auth/types";
 import type { CodexSessionStateStorageInterface } from "../../provider-state/types";
 import { CodexProtocolSession } from "./codex-app-server-adapter";
 import type {
@@ -35,11 +34,13 @@ const capabilities: AiRuntimeCapabilitySnapshot = {
 // Codex reads model providers only from the user-level config in CODEX_HOME.
 // The key stays in the process environment: the auth command prints it, so it
 // never reaches this file, argv, or the captured session checkpoint.
-const OPENROUTER_CODEX_CONFIG = `model_provider = "openrouter"
+const openRouterCodexConfig = (
+  baseUrl: string,
+) => `model_provider = "openrouter"
 
 [model_providers.openrouter]
 name = "OpenRouter"
-base_url = "${OPENROUTER_API_BASE_URL}"
+base_url = "${baseUrl}"
 wire_api = "responses"
 
 [model_providers.openrouter.auth]
@@ -58,6 +59,7 @@ export class OpenRouterCodexAdapter implements ProviderProcessAdapter {
       CodexSessionStateStorageInterface,
       "rebaseRolloutPaths"
     >,
+    private readonly baseUrl: string,
   ) {}
 
   createSession(context: ProviderLaunchContext): ProviderProtocolSession {
@@ -80,7 +82,7 @@ export class OpenRouterCodexAdapter implements ProviderProcessAdapter {
     rmSync(join(context.nativeHome, "environments.toml"), { force: true });
     writeFileSync(
       join(context.nativeHome, "config.toml"),
-      OPENROUTER_CODEX_CONFIG,
+      openRouterCodexConfig(this.baseUrl),
       { mode: 0o600 },
     );
     const session = new CodexProtocolSession(context);

@@ -73,3 +73,11 @@ export function getPdfIngestionJobEndMessage(jobRow: { options?: Json }) {
   const message = getPdfIngestionJobOptions(jobRow).end_message;
   return typeof message === "string" ? message : undefined;
 }
+
+/** The process that works on the job holds this key. */
+export const getPdfIngestionJobOwnershipKey = (jobId: string) =>
+  `pdf-ingestion:${jobId}`;
+
+export function isPdfIngestionJobFinished({ status }: { status: string }) {
+  return status !== "pending" && status !== "running";
+}

@@ -63,6 +63,34 @@ describe("search result sections", () => {
     await expect(good).toBeHidden();
     await expect(related).toBeHidden();
   });
+
+  test("ends an AI search after ten loosely related results", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+    evidence,
+  }) => {
+    const seeded = await accounts.seeded("librarySixteen");
+    await signIn(app, browser, seeded.account);
+    const library = new LibraryPageObject(app, screen);
+    await library.goto();
+    await library.chooseSearchMode("Use AI search");
+
+    // More than ten of the 16 pages are loosely related to this.
+    await library.searchUntilShown("moss organisms", seeded.page(MOSS).title!);
+
+    const related = library.resultsSectionTitle("Loosely related");
+    await expect(library.resultsSectionTitle("Good matches")).toBeVisible();
+    await expect(related).toBeVisible();
+    await library.scrollToEndOfResults();
+    await expect(library.endOfResults).toBeVisible();
+    await library.endOfResults.scrollIntoView();
+    await evidence.capture("ai-search-end", library.endOfResults);
+    const start = await topOf(related);
+    const tops = await Promise.all((await library.cards.all()).map(topOf));
+    expect(tops.filter((top) => top > start)).toHaveLength(10);
+  });
 });
 
 async function topOf(locator: Locator): Promise<number> {

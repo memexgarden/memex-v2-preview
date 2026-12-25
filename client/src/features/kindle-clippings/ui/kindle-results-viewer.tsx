@@ -1,32 +1,31 @@
 import { useEffect, useRef } from "react";
-import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
 } from "@/features/core/ui/coss/empty";
-import { Card } from "@/features/core/ui/coss/card";
-import type { KindleClippingsBookExport } from "@app/common/features/kindle-clippings/types";
-import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { ExtUIContext } from "@/features/core/live/ui/context-provider";
-import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import { UniversalResultCard } from "@/features/core/live/ui/ui-capabilities";
+import { Badge } from "@/features/core/ui/coss/badge";
+import { Card, CardPanel } from "@/features/core/ui/coss/card";
 import type {
-  KindleClippingCardEntity,
-  KindleResultEntities,
-} from "@/features/kindle-clippings/ui/kindle-clippings-tool-landing-logic";
+  KindleClippingEntry,
+  KindleClippingsBookExport,
+} from "@app/common/features/kindle-clippings/types";
+import type { ContentEntity } from "@app/common/features/page-interactions/types";
+import { useUIContext } from "@/features/core/live/ui/context-provider";
+import { UniversalResultCard } from "@/features/core/live/ui/ui-capabilities";
+import type { KindleClippingsToolLandingLogicState } from "@/features/kindle-clippings/ui/kindle-clippings-tool-landing-types";
 import { KindleResultsToolbar } from "@/features/kindle-clippings/ui/kindle-results-toolbar";
 
 const EMPTY_TAGS = {};
 
 function getKindleBookCardEntity({
   book,
-  resultEntities,
+  bookEntities,
 }: {
   book: KindleClippingsBookExport;
-  resultEntities: KindleResultEntities;
+  bookEntities: KindleClippingsToolLandingLogicState["bookEntities"];
 }): ContentEntity | null {
-  const entity = resultEntities.bookEntities[book.clientBookKey];
+  const entity = bookEntities[book.clientBookKey];
   if (entity == null) {
     return null;
   }
@@ -40,64 +39,69 @@ function getKindleBookCardEntity({
   return entity;
 }
 
-function KindleResultCard({
+function KindleBookCard({
   entity,
   isSelected,
   onClick,
-  collapsedTextLines,
-  hideMetadataFooter = true,
-  contentEntitiesById,
-  currentContentEntityId,
-  referencesByContentEntityId,
-  resultCardContext,
 }: {
   entity: ContentEntity;
-  isSelected?: boolean;
-  onClick?: () => void;
-  collapsedTextLines?: number;
-  hideMetadataFooter?: boolean;
-  contentEntitiesById: Record<string, ContentEntity>;
-  currentContentEntityId?: string;
-  referencesByContentEntityId: ExtUIContextType["globalState"]["referencesByContentEntityId"];
-  resultCardContext: ExtUIContextType;
+  isSelected: boolean;
+  onClick: () => void;
 }) {
+  // The public tool page has no app, so the card gets no global Logic.
+  const { services, bgModules } = useUIContext();
   return (
-    <ExtUIContext.Provider value={resultCardContext}>
-      <div>
-        <UniversalResultCard
-          entity={entity}
-          currentContentEntityId={currentContentEntityId}
-          contentEntitiesById={contentEntitiesById}
-          referencesByContentEntityId={referencesByContentEntityId}
-          tagEntitiesById={EMPTY_TAGS}
-          query=""
-          viewMode="list"
-          annotationHydrationState="success"
-          disableActions
-          disableClickToExpand
-          hideMetadataFooter={hideMetadataFooter}
-          isSelected={isSelected}
-          onClick={onClick}
-          bookTitleSectionVisibility="always"
-          bookCoverImageSourceMode="resolved"
-          selectOnlyInteractions
-          useExplicitDataOnly
-          context={resultCardContext}
-          collapsedTextLines={collapsedTextLines}
-        />
-      </div>
-    </ExtUIContext.Provider>
+    <UniversalResultCard
+      entity={entity}
+      tagEntitiesById={EMPTY_TAGS}
+      viewMode="grid"
+      disableActions
+      suppressActionControls
+      disableClickToExpand
+      hideMetadataFooter
+      isSelected={isSelected}
+      onClick={onClick}
+      bookTitleSectionVisibility="always"
+      bookCoverImageSourceMode="resolved"
+      selectOnlyInteractions
+      useExplicitDataOnly
+      services={services}
+      bgModules={bgModules}
+    />
+  );
+}
+
+function KindleClippingCard({ clipping }: { clipping: KindleClippingEntry }) {
+  const isNote = clipping.type.toLowerCase() === "note";
+  return (
+    <Card>
+      <CardPanel>
+        <blockquote className="border-s-2 ps-3 whitespace-pre-wrap wrap-anywhere">
+          {clipping.content?.trim() || clipping.rawMetadata}
+        </blockquote>
+        {isNote || clipping.addedOn ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            {isNote ? <Badge variant="secondary">Your note</Badge> : null}
+            {clipping.addedOn
+              ? new Date(clipping.addedOn.replace(" ", "T")).toLocaleString(
+                  undefined,
+                  { dateStyle: "medium", timeStyle: "short" },
+                )
+              : null}
+          </div>
+        ) : null}
+      </CardPanel>
+    </Card>
   );
 }
 
 export function KindleResultsViewer({
   visibleBooks,
   query,
-  resultCardContext,
-  resultEntities,
+  bookEntities,
   selectedBook,
   selectedBookKey,
-  visibleClippingEntities,
+  visibleClippings,
   disabled,
   saveButtonLabel = "Save with Memex",
   hideExportActions = false,
@@ -111,11 +115,10 @@ export function KindleResultsViewer({
 }: {
   visibleBooks: KindleClippingsBookExport[];
   query: string;
-  resultCardContext: ExtUIContextType;
-  resultEntities: KindleResultEntities;
+  bookEntities: KindleClippingsToolLandingLogicState["bookEntities"];
   selectedBook: KindleClippingsBookExport | null;
   selectedBookKey: string | null;
-  visibleClippingEntities: KindleClippingCardEntity[];
+  visibleClippings: KindleClippingEntry[];
   disabled?: boolean;
   saveButtonLabel?: string;
   hideExportActions?: boolean;
@@ -129,10 +132,6 @@ export function KindleResultsViewer({
 }) {
   const clippingPaneRef = useRef<HTMLDivElement | null>(null);
   const selectedBookClientKey = selectedBook?.clientBookKey;
-  const selectedBookEntity =
-    selectedBook != null
-      ? resultEntities.bookEntities[selectedBook.clientBookKey]
-      : null;
   const selectedBookAuthors = selectedBook?.authors?.join(", ") ?? "";
   // Effect: scrolls the clipping pane DOM node back to the top when another
   // book is selected.
@@ -162,43 +161,36 @@ export function KindleResultsViewer({
       <Card className="min-h-155 md:max-h-190 md:flex-row md:overflow-hidden">
         <div
           aria-label={"Parsed Kindle books"}
-          className="flex max-h-90 min-h-0 flex-col border-b md:max-h-none md:w-3/10 md:min-w-55 md:shrink-0 md:border-e md:border-b-0"
+          className="max-h-90 shrink-0 overflow-y-auto border-b md:max-h-none md:w-3/10 md:min-w-55 md:border-e md:border-b-0"
         >
-          <ScrollArea>
-            <div className="flex flex-col gap-3 p-3">
-              {visibleBooks.map((book) => {
-                const entity = getKindleBookCardEntity({
-                  book,
-                  resultEntities,
-                });
-                if (entity == null) {
-                  return null;
-                }
-                return (
-                  <KindleResultCard
-                    key={book.clientBookKey}
-                    entity={entity}
-                    contentEntitiesById={resultEntities.contentEntitiesById}
-                    referencesByContentEntityId={
-                      resultEntities.referencesByContentEntityId
-                    }
-                    resultCardContext={resultCardContext}
-                    isSelected={book.clientBookKey === selectedBookKey}
-                    onClick={() => onSelectedBookKeyChange(book.clientBookKey)}
-                  />
-                );
-              })}
-              {visibleBooks.length === 0 ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyDescription>
-                      No books or highlights match this search.
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : null}
-            </div>
-          </ScrollArea>
+          <div className="flex flex-col gap-3 p-3">
+            {visibleBooks.map((book) => {
+              const entity = getKindleBookCardEntity({
+                book,
+                bookEntities,
+              });
+              if (entity == null) {
+                return null;
+              }
+              return (
+                <KindleBookCard
+                  key={book.clientBookKey}
+                  entity={entity}
+                  isSelected={book.clientBookKey === selectedBookKey}
+                  onClick={() => onSelectedBookKeyChange(book.clientBookKey)}
+                />
+              );
+            })}
+            {visibleBooks.length === 0 ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyDescription>
+                    No books or highlights match this search.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : null}
+          </div>
         </div>
 
         <div
@@ -208,37 +200,26 @@ export function KindleResultsViewer({
         >
           {selectedBook ? (
             <div className="flex shrink-0 flex-col gap-2 border-b pb-3">
-              <h3 className="font-heading text-lg font-semibold text-foreground">
+              <h3 className="font-heading text-lg font-semibold wrap-anywhere text-foreground">
                 {selectedBook.title}
               </h3>
               {selectedBookAuthors ? (
-                <div className="text-sm font-medium text-muted-foreground">
+                <div className="text-sm font-medium wrap-anywhere text-muted-foreground">
                   {selectedBookAuthors}
                 </div>
               ) : null}
               {selectedBook.description ? (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm wrap-anywhere text-muted-foreground">
                   {selectedBook.description}
                 </p>
               ) : null}
             </div>
           ) : null}
           <div className="flex flex-col gap-3">
-            {visibleClippingEntities.map(({ entity }) => (
-              <KindleResultCard
-                key={entity.id}
-                entity={entity}
-                currentContentEntityId={selectedBookEntity?.id}
-                contentEntitiesById={resultEntities.contentEntitiesById}
-                referencesByContentEntityId={
-                  resultEntities.referencesByContentEntityId
-                }
-                resultCardContext={resultCardContext}
-                collapsedTextLines={6}
-                hideMetadataFooter={false}
-              />
+            {visibleClippings.map((clipping) => (
+              <KindleClippingCard key={clipping.id} clipping={clipping} />
             ))}
-            {visibleClippingEntities.length === 0 ? (
+            {visibleClippings.length === 0 ? (
               <Empty>
                 <EmptyHeader>
                   <EmptyDescription>

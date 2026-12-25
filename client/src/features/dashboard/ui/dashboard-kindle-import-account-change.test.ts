@@ -1,15 +1,18 @@
 import { expect, it, onTestFinished, vi } from "vitest";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { DashboardBootLogic } from "./dashboard-boot-logic";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
 import { STORED_IMPORT, setupKindleImportApp } from "./test-kindle-import-app";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const SAVE = "save-content-entity";
 
 /** One book with one highlight. The real import and background save them. */
 async function setup() {
   const app = await setupKindleImportApp();
-  const server = serveContentSaves(app);
+  const server = watchCloudCalls(app);
   const { bgModules, globalLogic, uiCapabilities } = app;
   return {
     ...app,
@@ -28,7 +31,11 @@ async function setup() {
 
 type App = Awaited<ReturnType<typeof setup>>;
 
-async function importFromOverlay({ uiContext, uiCapabilities }: App) {
+async function importFromOverlay({
+  storedImport,
+  uiContext,
+  uiCapabilities,
+}: App) {
   const logic = new DashboardKindleClippingsImportOverlayLogic({
     initialInputs: {
       sourceText: "clippings",
@@ -38,7 +45,7 @@ async function importFromOverlay({ uiContext, uiCapabilities }: App) {
       onClose: () => {},
       tool: await uiCapabilities.kindleClippingsTool.load(),
       landingState: {
-        parsed: STORED_IMPORT.parsed,
+        parsed: storedImport.parsed,
         canExport: true,
         books: [],
       },
@@ -120,6 +127,7 @@ it.each(imports)(
     expect(await app.savedTypes(app.first.user.id)).toEqual([
       "annotation",
       "book",
+      "selector",
     ]);
     expect(app.calls.filter((name) => name === SAVE)).toHaveLength(2);
     expect(app.captured()).toEqual([]);
