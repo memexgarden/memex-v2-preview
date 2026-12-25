@@ -38,9 +38,8 @@ function addPublicUserProfiles(
       ),
     );
 
-    const userProfiles = yield* readEffect(() =>
-      deps.storage.user.getPublicUserProfilesByIds(userIds),
-    );
+    const userProfiles =
+      yield* deps.storage.user.getPublicUserProfilesByIds(userIds);
     return { ...references, userProfiles };
   });
 }

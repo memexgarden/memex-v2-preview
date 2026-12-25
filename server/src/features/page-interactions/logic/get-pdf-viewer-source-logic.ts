@@ -24,9 +24,8 @@ function resolvePdfViewerSourceReadContext(
     const sharedResourceId = params.input.sharedResourceId?.trim();
     const publicToken = params.input.publicToken?.trim();
     if (publicToken) {
-      const sharedAccess = yield* read(() =>
-        params.resolvePublicSharedAccessContext(publicToken),
-      );
+      const sharedAccess =
+        yield* params.resolvePublicSharedAccessContext(publicToken);
       if (sharedAccess.resourceType !== "library_entry") {
         return yield* Effect.fail(
           new Error("Public token is not valid for PDF source access"),
@@ -41,13 +40,11 @@ function resolvePdfViewerSourceReadContext(
         );
       }
       if (
-        !(yield* read(() =>
-          params.isContentIdWithinSharedLibraryEntryReadScope({
-            rootContentEntityId: sharedAccess.rootContentEntityId,
-            rootContentType: sharedAccess.contentType,
-            requestedContentId: contentId,
-          }),
-        ))
+        !(yield* params.isContentIdWithinSharedLibraryEntryReadScope({
+          rootContentEntityId: sharedAccess.rootContentEntityId,
+          rootContentType: sharedAccess.contentType,
+          requestedContentId: contentId,
+        }))
       ) {
         return yield* Effect.fail(
           new Error("Requested content is outside the shared scope"),
@@ -94,13 +91,11 @@ function resolvePdfViewerSourceReadContext(
       });
       if (
         !contentEntity ||
-        !(yield* read(() =>
-          params.isContentIdWithinSharedLibraryEntryReadScope({
-            rootContentEntityId: contentEntity.id,
-            rootContentType: contentEntity.content_type,
-            requestedContentId: contentId,
-          }),
-        ))
+        !(yield* params.isContentIdWithinSharedLibraryEntryReadScope({
+          rootContentEntityId: contentEntity.id,
+          rootContentType: contentEntity.content_type,
+          requestedContentId: contentId,
+        }))
       ) {
         return yield* Effect.fail(
           new Error("Requested content is outside the shared scope"),

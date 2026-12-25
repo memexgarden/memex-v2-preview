@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect, Result, Semaphore } from "effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import type { SearchLogicCore } from "./search-logic-core";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
@@ -24,7 +24,8 @@ export type SearchShareLinksContext = Pick<
 
 /** The share modal and the shared search links. */
 export function createSearchShareLinks(ctx: SearchShareLinksContext) {
-  let pendingSharedLinksLoad: Promise<void> = Promise.resolve();
+  /** A load that starts during another one runs after it. */
+  const sharedLinksLoads = Semaphore.makeUnsafe(1);
 
   const openShareModal = () => {
     const wasOpen = ctx.getState().isShareModalOpen;
@@ -84,18 +85,16 @@ export function createSearchShareLinks(ctx: SearchShareLinksContext) {
     ctx.deps.globalLogic.setTwitterClaimDashboardNotice(null);
   };
 
-  const loadSharedSearchLinks = async () => {
-    const signal = ctx.getSignal();
-    const loadPromise = pendingSharedLinksLoad.then(async () => {
-      if (!signal.aborted) {
-        await ctx.executeTask("sharedLinksLoad", () =>
-          fetchSharedSearchLinks(),
-        );
-      }
-    });
-    pendingSharedLinksLoad = loadPromise;
-    await loadPromise;
-  };
+  const loadSharedSearchLinks = (): Promise<void> =>
+    runSearch(
+      sharedLinksLoads.withPermit(
+        Effect.promise(() =>
+          ctx.executeTask("sharedLinksLoad", fetchSharedSearchLinks),
+        ),
+      ),
+      ctx.getSignal(),
+      undefined,
+    );
 
   /**
    * Reads the links of the signed-in user. When the account changes during the

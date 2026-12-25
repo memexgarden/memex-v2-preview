@@ -191,9 +191,13 @@ describe("SettingsLogic route settings", () => {
     const { logic, bgModules } = createSettingsLogic();
     await logic.initialize();
     const firstSave = Promise.withResolvers<never>();
-    bgModules.settings.updateSettingsForSettingsRoute.mockImplementationOnce(
-      () => firstSave.promise,
-    );
+    const secondSave = Promise.withResolvers<void>();
+    bgModules.settings.updateSettingsForSettingsRoute
+      .mockImplementationOnce(() => firstSave.promise)
+      .mockImplementationOnce(async (settings) => {
+        await secondSave.promise;
+        return settings;
+      });
     const first = logic.setSidebarTriggerSize("large");
     const second = logic.setSidebarTriggerPosition("top");
     const third = logic.setSidebarTriggerSize("small");
@@ -209,6 +213,7 @@ describe("SettingsLogic route settings", () => {
         (item) => item.id === "sidebarTrigger",
       )?.localConfig,
     ).toMatchObject({ size: "medium", position: "top" });
+    secondSave.resolve();
     await second;
     await third;
     expect(

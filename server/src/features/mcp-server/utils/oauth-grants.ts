@@ -118,9 +118,7 @@ export function handleAuthorizationComplete(
       );
     }
     const storage = deps.storage.mcpServer;
-    const client = yield* attempt(() =>
-      storage.getClientByClientId(parsed.client_id),
-    );
+    const client = yield* storage.getClientByClientId(parsed.client_id);
 
     if (!client || client.disabled_at != null) {
       return createOAuthErrorResponse(
@@ -159,28 +157,24 @@ export function handleAuthorizationComplete(
     const code = generateOpaqueToken(32);
     const codeHash = yield* attempt(() => sha256(code));
 
-    yield* attempt(() =>
-      storage.upsertConsent({
-        client_id: parsed.client_id,
-        user_id: userId,
-        resource,
-        scope: serializeScopes(scopes),
-      }),
-    );
+    yield* storage.upsertConsent({
+      client_id: parsed.client_id,
+      user_id: userId,
+      resource,
+      scope: serializeScopes(scopes),
+    });
 
-    yield* attempt(() =>
-      storage.createAuthorizationCode({
-        code_hash: codeHash,
-        client_id: parsed.client_id,
-        user_id: userId,
-        redirect_uri: parsed.redirect_uri,
-        resource,
-        scope: serializeScopes(scopes),
-        code_challenge: parsed.code_challenge,
-        code_challenge_method: parsed.code_challenge_method,
-        expires_at: new Date(now + MCP_AUTHORIZATION_CODE_TTL_MS).toISOString(),
-      }),
-    );
+    yield* storage.createAuthorizationCode({
+      code_hash: codeHash,
+      client_id: parsed.client_id,
+      user_id: userId,
+      redirect_uri: parsed.redirect_uri,
+      resource,
+      scope: serializeScopes(scopes),
+      code_challenge: parsed.code_challenge,
+      code_challenge_method: parsed.code_challenge_method,
+      expires_at: new Date(now + MCP_AUTHORIZATION_CODE_TTL_MS).toISOString(),
+    });
 
     const redirectUrl = new URL(parsed.redirect_uri);
     redirectUrl.searchParams.set("code", code);
@@ -241,29 +235,25 @@ function issueTokenPair(params: {
     const tokenPair = yield* generateTokenPair();
     const familyId = crypto.randomUUID();
 
-    yield* attempt(() =>
-      params.storage.createAccessToken({
-        token_hash: tokenPair.accessTokenHash,
-        family_id: familyId,
-        client_id: params.clientId,
-        user_id: params.userId,
-        resource: params.resource,
-        scope: params.scope,
-        expires_at: tokenPair.accessTokenExpiresAt,
-      }),
-    );
+    yield* params.storage.createAccessToken({
+      token_hash: tokenPair.accessTokenHash,
+      family_id: familyId,
+      client_id: params.clientId,
+      user_id: params.userId,
+      resource: params.resource,
+      scope: params.scope,
+      expires_at: tokenPair.accessTokenExpiresAt,
+    });
 
-    yield* attempt(() =>
-      params.storage.createRefreshToken({
-        token_hash: tokenPair.refreshTokenHash,
-        family_id: familyId,
-        client_id: params.clientId,
-        user_id: params.userId,
-        resource: params.resource,
-        scope: params.scope,
-        expires_at: tokenPair.refreshTokenExpiresAt,
-      }),
-    );
+    yield* params.storage.createRefreshToken({
+      token_hash: tokenPair.refreshTokenHash,
+      family_id: familyId,
+      client_id: params.clientId,
+      user_id: params.userId,
+      resource: params.resource,
+      scope: params.scope,
+      expires_at: tokenPair.refreshTokenExpiresAt,
+    });
 
     return tokenPair;
   });
@@ -305,7 +295,7 @@ export function handleTokenExchange(
       );
     }
 
-    const client = yield* attempt(() => storage.getClientByClientId(clientId));
+    const client = yield* storage.getClientByClientId(clientId);
     if (!client || client.disabled_at != null) {
       return createOAuthErrorResponse(
         "invalid_client",
@@ -324,9 +314,8 @@ export function handleTokenExchange(
       }
 
       const codeHash = yield* attempt(() => sha256(code));
-      const authorizationCode = yield* attempt(() =>
-        storage.getUnusedAuthorizationCode(codeHash),
-      );
+      const authorizationCode =
+        yield* storage.getUnusedAuthorizationCode(codeHash);
       if (!authorizationCode) {
         return createOAuthErrorResponse(
           "invalid_grant",
@@ -388,7 +377,7 @@ export function handleTokenExchange(
       }
 
       yield* attemptSync(() => assertUserCanWrite(authorizationCode.user_id));
-      if (!(yield* attempt(() => storage.consumeAuthorizationCode(codeHash)))) {
+      if (!(yield* storage.consumeAuthorizationCode(codeHash))) {
         return createOAuthErrorResponse(
           "invalid_grant",
           "The authorization code has expired or has already been used.",
@@ -429,9 +418,8 @@ export function handleTokenExchange(
       }
 
       const refreshTokenHash = yield* attempt(() => sha256(presentedToken));
-      const refreshToken = yield* attempt(() =>
-        storage.getRefreshTokenByHash(refreshTokenHash),
-      );
+      const refreshToken =
+        yield* storage.getRefreshTokenByHash(refreshTokenHash);
       if (!refreshToken) {
         return createOAuthErrorResponse(
           "invalid_grant",
@@ -467,17 +455,15 @@ export function handleTokenExchange(
       // Rotation must see previously used tokens to revoke their family,
       // including when two refresh requests race.
       const tokenPair = yield* generateTokenPair();
-      const scope = yield* attempt(() =>
-        storage.rotateRefreshToken({
-          currentTokenHash: refreshTokenHash,
-          clientId,
-          resource: requestedResource,
-          accessTokenHash: tokenPair.accessTokenHash,
-          accessTokenExpiresAt: tokenPair.accessTokenExpiresAt,
-          replacementTokenHash: tokenPair.refreshTokenHash,
-          replacementTokenExpiresAt: tokenPair.refreshTokenExpiresAt,
-        }),
-      );
+      const scope = yield* storage.rotateRefreshToken({
+        currentTokenHash: refreshTokenHash,
+        clientId,
+        resource: requestedResource,
+        accessTokenHash: tokenPair.accessTokenHash,
+        accessTokenExpiresAt: tokenPair.accessTokenExpiresAt,
+        replacementTokenHash: tokenPair.refreshTokenHash,
+        replacementTokenExpiresAt: tokenPair.refreshTokenExpiresAt,
+      });
       if (scope == null) {
         return createOAuthErrorResponse(
           "invalid_grant",

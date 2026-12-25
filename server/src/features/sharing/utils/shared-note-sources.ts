@@ -6,7 +6,6 @@ import type {
   SharedResourceGrantRole,
 } from "@app/common/features/sharing/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { readEffect } from "~/features/core/utils/read-effect";
 import { getEffectiveSharedResourceGrantRole } from "../../core/utils/sharing-access";
 import type { SharingStorageInterface } from "../storage/types";
 
@@ -139,9 +138,7 @@ export function listSharedNoteSourcesForContent({
         ...grants.map((grant) => grant.grantee_user_id),
       ]),
     ];
-    const profiles = yield* readEffect(() =>
-      user.getPublicUserProfilesByIds(userIds),
-    );
+    const profiles = yield* user.getPublicUserProfilesByIds(userIds);
     const profilesByUserId = new Map(
       profiles.map((profile) => [profile.userId, profile]),
     );

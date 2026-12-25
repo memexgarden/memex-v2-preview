@@ -96,6 +96,7 @@ async function setupSharedBackground(options?: {
     string,
     (response: Response, request: Request) => Promise<Response>
   >();
+  const failing = new Set<string>();
   const paths: string[] = [];
   const db = createClient<CommonDatabase>(origin, key, {
     auth: {
@@ -109,6 +110,7 @@ async function setupSharedBackground(options?: {
         const request = namesContentKey(new Request(input, init));
         const path = new URL(request.url).pathname.split("/").at(-1)!;
         paths.push(path);
+        if (failing.has(path)) throw new Error("offline");
         const hold = held.get(path);
         held.delete(path);
         const response = await app.fetch(request);
@@ -130,6 +132,11 @@ async function setupSharedBackground(options?: {
       release: release.resolve,
       fail: release.reject,
     };
+  };
+  /** Each request fails until the returned function runs. */
+  const failRequests = (path: string) => {
+    failing.add(path);
+    return () => failing.delete(path);
   };
   const signUp = async () => {
     const email = crypto.randomUUID() + "@example.com";
@@ -274,6 +281,7 @@ async function setupSharedBackground(options?: {
     secondUser,
     switchTo,
     holdNext,
+    failRequests,
     paths,
     modules,
     services,

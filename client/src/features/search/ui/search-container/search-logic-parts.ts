@@ -219,7 +219,6 @@ export function createSearchLogicParts({
   });
   const filterActions = createSearchFilterActions({
     ...core,
-    runtime: runtime,
     filterUpdates: () => filterUpdates,
     postInitial: () => postInitial,
     persist: () => persist,

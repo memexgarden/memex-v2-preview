@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import { SearchStorage } from "./search-storage";
 import { testSearchDatabase } from "../utils/test-search-database";
@@ -68,7 +69,9 @@ describe("search chunks", () => {
           strategyKey: "sections",
           strategyVersion: 2,
         }),
-        await storage.getPrimarySearchChunkAnchors(["chunk-1"]),
+        await Effect.runPromise(
+          storage.getPrimarySearchChunkAnchors(["chunk-1"]),
+        ),
         await storage.getSearchChunkTexts(["chunk-1"]),
         await storage.getSearchChunkMetadataByIds(["chunk-1"]),
         await storage.getSearchChunkIdsForSelector("selector"),

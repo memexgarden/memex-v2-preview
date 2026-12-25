@@ -8,7 +8,7 @@ export type GetContentReferencesDeps = {
   services: Pick<FunctionHandlerDeps["services"], "crypto">;
   sharingAccessWorkflow: Pick<
     FunctionHandlerDeps["sharingAccessWorkflow"],
-    "resolvePublicSharedAccessContext"
+    "resolvePublicSharedAccessContextEffect"
   >;
 };
 

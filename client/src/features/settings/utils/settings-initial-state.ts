@@ -89,6 +89,7 @@ export function createSettingsInitialState(): SettingsLogicState {
     aiRuntimePreferences: {},
     aiProviderConnectionDialog: null,
     aiRuntimeValidatingConnections: {},
+    aiConnectionErrors: {},
     aiRuntimeState: "pristine",
     aiRuntimeError: null,
   };

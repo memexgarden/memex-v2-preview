@@ -4,6 +4,7 @@ import {
   getErrorMessage,
   reportActionFailure,
   request,
+  showConnectionError,
   showToSameAccount,
   type SettingsOperationContext,
 } from "./settings-operation-context";
@@ -291,16 +292,19 @@ export function onAiProviderConnected(ctx: ModelRefreshContext): Promise<void> {
           request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
         );
       }),
-      () => closeAiProviderConnection(ctx),
+      () => {
+        ctx.setState({ aiConnectionErrors: {} });
+        closeAiProviderConnection(ctx);
+      },
     ),
   );
 }
 
-/** The model choices show and the error system gets a failed removal. */
+/** The row of the account shows and the error system gets a failed removal. */
 export function removeAiRuntimeConnection(
   ctx: Pick<
     SettingsOperationContext,
-    "deps" | "setState" | "runSettingsEffect" | "runSettingsWrite"
+    "deps" | "getState" | "setState" | "runSettingsEffect" | "runSettingsWrite"
   >,
   connectionId: string,
 ): Promise<void> {
@@ -309,11 +313,19 @@ export function removeAiRuntimeConnection(
   return ctx
     .runSettingsWrite("removeAiRuntimeConnection", () =>
       Effect.gen(function* () {
-        ctx.setState({ aiRuntimeError: null });
+        showConnectionError(ctx, connectionId, null);
         yield* request(() =>
           bgModules.aiExecutions.deleteConnection(connectionId),
+        ).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (globalLogic.state.user?.id !== userId) return;
+              showConnectionError(ctx, connectionId, getErrorMessage(error));
+            }),
+          ),
         );
-        // The next account loads its own preferences.
+        // The next account loads its own preferences. The model choices show
+        // a failure of this read.
         if (globalLogic.state.user?.id !== userId) return;
         yield* request(() => refreshAiRuntimeSettings(ctx));
       }).pipe(
@@ -321,11 +333,6 @@ export function removeAiRuntimeConnection(
           context: "settings-ai-runtime-connection-removal-failed",
           userId,
         }),
-        Effect.tapError((error) =>
-          Effect.sync(() =>
-            ctx.setState({ aiRuntimeError: getErrorMessage(error) }),
-          ),
-        ),
         Effect.asVoid,
       ),
     )
@@ -350,6 +357,7 @@ export async function validateAiRuntimeConnection(
       (entry) => entry.id === connectionId,
     );
   ctx.setState({ aiRuntimeError: null });
+  showConnectionError(ctx, connectionId, null);
   if (
     connection?.authMode === "subscription" &&
     connection.status === "reauthentication_required" &&

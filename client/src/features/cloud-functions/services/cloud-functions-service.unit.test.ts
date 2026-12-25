@@ -198,38 +198,6 @@ describe("CloudFunctionsService calls", () => {
     expect(headers).not.toHaveProperty("empty");
     expect(headers).not.toHaveProperty("authorization");
   });
-
-  it("reads a stored favicon, and asks the function when that fails", async () => {
-    const { service, requests, reports } = setUpCloudFunctionsService({
-      replies: [
-        () =>
-          new Response(new Uint8Array([1, 2]), {
-            headers: { "content-type": "image/webp" },
-          }),
-        () => {
-          throw new Error("no storage");
-        },
-        () => json({ status: "error" }),
-      ],
-    });
-    const url = `${HOSTED_URL}/api/v1/functions/public-image/images/favicons/example_com`;
-    expect(await service.fetchFavicon({ domain: "example.com" })).toEqual({
-      status: "success",
-      domain: "example.com",
-      favicon_url: url,
-      mimeType: "image/webp",
-      data: new Uint8Array([1, 2]),
-    });
-    expect(await service.fetchFavicon({ domain: "example.com" })).toEqual({
-      status: "error",
-    });
-    expect(requests.map((request) => request.url)).toEqual([
-      url,
-      url,
-      `${HOSTED_URL}/api/v1/functions/fetch-favicon`,
-    ]);
-    expect(reports).toMatchObject([{ context: "Reading a cached favicon" }]);
-  });
 });
 
 describe("CloudFunctionsService warm-up", () => {

@@ -22,7 +22,12 @@ import { buildSearchSessionRequestHash } from "./search-session-request-hash";
 import { prepareAndExecuteSearchWithRewriteGate } from "./search-rewrite-gate";
 import { executeSearchFlow } from "./execute-search-flow";
 import type { SearchContentInput, SearchFlowInput } from "../logic/types";
-import type { SearchFlowOutput, SharedSearchExecution } from "./types";
+import {
+  applySharedSearch,
+  collectSearchEffects,
+} from "./shared-search-execution";
+import { withRequestSignal } from "./shared-work";
+import type { SearchFlowOutput } from "./types";
 
 export { normalizeSearchError };
 
@@ -88,41 +93,14 @@ const runSearchFlowEffect = Effect.fnUntraced(function* (
     userId,
     requestKey,
     (signal) => {
-      const effects: Omit<SharedSearchExecution, "output"> = {};
+      const shared = collectSearchEffects(options);
       return execute(
-        {
-          ...options,
-          onServerTimings: (timings) => {
-            effects.timings = timings;
-          },
-          onDeferredChunkContexts:
-            options.onDeferredChunkContexts &&
-            ((chunks) => {
-              effects.chunks = chunks;
-            }),
-          onSearchSessionBuild:
-            options.onSearchSessionBuild &&
-            ((build) => {
-              let task: Promise<void> | undefined;
-              effects.afterResponse = () => (task ??= build());
-            }),
-        },
-        {
-          ...effectiveDeps,
-          request: new Request(deps.request.url, {
-            method: deps.request.method,
-            headers: deps.request.headers,
-            signal,
-          }),
-        },
-      ).pipe(Effect.map((output) => ({ output, ...effects })));
+        shared.options,
+        withRequestSignal(effectiveDeps, signal),
+      ).pipe(Effect.map(shared.toShared));
     },
   );
-  if (shared.afterResponse)
-    options.onSearchSessionBuild?.(shared.afterResponse);
-  if (shared.chunks) options.onDeferredChunkContexts?.(shared.chunks);
-  if (shared.timings) options.onServerTimings?.(shared.timings);
-  return shared.output;
+  return applySharedSearch(shared, options);
 });
 
 export const runSearchFlow = (

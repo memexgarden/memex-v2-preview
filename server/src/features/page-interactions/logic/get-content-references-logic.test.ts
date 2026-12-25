@@ -97,18 +97,21 @@ function createBackend(world: {
           ),
       },
       user: {
-        getPublicUserProfilesByIds: async (ids: string[]) =>
-          ids.map((userId) => ({ userId, name: `Name of ${userId}` })),
+        getPublicUserProfilesByIds: (ids: string[]) =>
+          Effect.succeed(
+            ids.map((userId) => ({ userId, name: `Name of ${userId}` })),
+          ),
       },
     },
     services: { crypto: {} },
     sharingAccessWorkflow: {
-      resolvePublicSharedAccessContext: async () => ({
-        resourceType: "library_entry",
-        sharedResourceId: resource.id,
-        ownerUserId: OWNER,
-        rootContentEntityId: PAGE,
-      }),
+      resolvePublicSharedAccessContextEffect: () =>
+        Effect.succeed({
+          resourceType: "library_entry",
+          sharedResourceId: resource.id,
+          ownerUserId: OWNER,
+          rootContentEntityId: PAGE,
+        }),
     },
   } as never);
   type Request = Parameters<typeof reads.getReferences>[0];
