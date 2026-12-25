@@ -61,10 +61,7 @@ export function publishFinalAnswer(params: {
 
 /** Saves the native state of the provider, and gives the session back. */
 export function saveExecutionCheckpoint(
-  storage: Pick<
-    AiRuntimeStorageInterface,
-    "commitCheckpoint" | "updateExecution"
-  >,
+  storage: Pick<AiRuntimeStorageInterface, "commitCheckpoint">,
   params: {
     execution: AiExecution;
     session: AiExecutionSessionBinding;
@@ -93,11 +90,6 @@ export function saveExecutionCheckpoint(
 
     const checkpointStartedAt = performance.now();
     yield* attempt(() => signal.throwIfAborted());
-    yield* storage.updateExecution({
-      userId: execution.userId,
-      executionId: execution.id,
-      status: "checkpointing",
-    });
     yield* attempt(() => resources.subscriptionLease?.flush());
     if (params.authenticationRetry)
       yield* attempt(() => resources.subscriptionLease?.confirmValidation());

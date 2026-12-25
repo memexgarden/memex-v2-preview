@@ -141,6 +141,21 @@ export function persistChatExecution(
           new Error("Provider chat thread is not owned by the execution user"),
         );
       }
+      // Read after the revision of the chat: a later run then either shows here
+      // or changes the revision, and an old run cannot replace its state.
+      const { data: newerSession, error: newerSessionError } = yield* attempt(
+        () =>
+          db
+            .from("ai_runtime_sessions")
+            .select("id")
+            .eq("id", params.session.id)
+            .gt("state_generation", params.committedStateGeneration)
+            .maybeSingle(),
+      );
+      if (newerSessionError) {
+        return yield* Effect.fail(new Error(newerSessionError.message));
+      }
+      if (newerSession) return;
       const metadata = getRecord(existing?.metadata);
       const agentState = getRecord(metadata.agent_state);
       const revision = Number(agentState.revision ?? 0);

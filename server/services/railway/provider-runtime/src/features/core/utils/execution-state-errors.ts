@@ -16,6 +16,16 @@ export class ExecutionStatusChangedError extends Error {
   }
 }
 
+/** The session has another run that is not over. */
+export class SessionBusyError extends Error {
+  constructor() {
+    super(
+      "The previous answer in this chat is not finished yet. Try again in a moment.",
+    );
+    this.name = "SessionBusyError";
+  }
+}
+
 /** A Stop came after the end of the run, so nothing is left to stop. */
 export class ExecutionAlreadyTerminalError extends Error {
   readonly code = EXECUTION_ALREADY_TERMINAL_CODE;

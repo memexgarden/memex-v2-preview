@@ -519,6 +519,7 @@ export class ExecutionCoordinator {
       verifyConnection: () => this.watcher.verifyConnections([admission]),
       findStop: () => this.watcher.findStops([admission]),
       onProviderStarted: (active) => this.active.set(execution.id, active),
+      onLeaseLost: (error) => authority.abort(error),
       onAttemptEnded: ({ retrying }) => {
         const active = this.active.get(execution.id);
         if (active) {

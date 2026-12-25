@@ -23,9 +23,16 @@ export class ExecutionEventWriter {
   }
 
   /** Resolves when the event is saved. */
-  async append(payload: AiExecutionEventPayload): Promise<void> {
+  async append(
+    payload: AiExecutionEventPayload,
+    providerEventId?: string,
+  ): Promise<void> {
     this.sequence = (
-      await this.sink.append({ execution: this.execution, payload })
+      await this.sink.append({
+        execution: this.execution,
+        payload,
+        providerEventId,
+      })
     ).sequence;
   }
 
