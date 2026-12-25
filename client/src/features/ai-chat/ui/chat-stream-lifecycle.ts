@@ -24,6 +24,8 @@ export interface ActiveChatStreamSession {
   cancelledExecutionId?: string;
   /** The user pressed Stop, and the server may still have to answer. */
   isStopRequested: boolean;
+  /** The Stop requests that the server has not answered. */
+  unansweredStops: number;
   termination: ChatStreamTermination | null;
   preservePartialResponse: boolean;
 }
@@ -50,6 +52,7 @@ export function createChatStreamSession(params: {
     providerExecutionId: undefined,
     cancelledExecutionId: undefined,
     isStopRequested: false,
+    unansweredStops: 0,
     termination: null,
     preservePartialResponse: false,
   };
