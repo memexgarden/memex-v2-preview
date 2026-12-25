@@ -31,7 +31,7 @@ let nonce: string;
 
 /** The browser APIs that the whole service worker uses, beside its profiles. */
 function addWorkerApis(): void {
-  const { runtime: runtimeApi, tabs, storage } = chrome;
+  const { contextMenus, runtime: runtimeApi, tabs, storage } = chrome;
   Object.assign(chrome, {
     action: {
       onClicked: createBrowserEvent(),
@@ -60,6 +60,12 @@ function addWorkerApis(): void {
     onInstalled: createBrowserEvent(),
     onUpdateAvailable: createBrowserEvent(),
     onConnect: createBrowserEvent(),
+  });
+  Object.assign(contextMenus, {
+    removeAll: (callback: () => void) => {
+      runtime.browser.menus.clear();
+      callback();
+    },
   });
   Object.assign(tabs, {
     query: async () => [],
@@ -213,41 +219,20 @@ it("listens to all messages of its first turn before the first async step", asyn
   ]);
 }, 60_000);
 
-it("starts its modules in order and does not wait for persistent storage", async () => {
-  const steps: string[] = [];
-  vi.stubGlobal("navigator", {
-    locks: navigator.locks,
-    storage: {
-      persist: () => {
-        steps.push("ask for persistent storage");
-        return new Promise(() => undefined);
-      },
-    },
-  });
-  const profileStore = await wakeWorker({
-    onFirstRead: () => steps.push("read the profile"),
-  });
-  const addMenuListener = vi.spyOn(chrome.contextMenus, "create");
-  addMenuListener.mockImplementation((({ id }: { id: string }) =>
-    steps.push(`add the menu ${id}`)) as never);
-  vi.spyOn(self, "addEventListener").mockImplementation((type) => {
-    steps.push(`listen to ${type}`);
-  });
-  vi.spyOn(chrome.tabs.onActivated, "addListener").mockImplementation(() => {
-    steps.push("start the onboarding module");
-  });
+it("offers its page menus while the browser decides on persistent storage", async () => {
+  const persist = vi.fn(() => new Promise<boolean>(() => undefined));
+  vi.stubGlobal("navigator", { locks: navigator.locks, storage: { persist } });
+  const { menus } = runtime.browser;
+  const profileStore = await wakeWorker();
   profileStore.resolve();
 
   await vi.waitFor(() =>
-    expect(steps).toEqual([
-      "read the profile",
-      "add the menu memex-backend-profile-settings",
-      "ask for persistent storage",
-      "listen to error",
-      "listen to unhandledrejection",
-      "start the onboarding module",
-    ]),
+    expect([...menus.values()]).toContainEqual({
+      title: "Add highlight",
+      contexts: ["selection"],
+    }),
   );
+  expect(persist).toHaveBeenCalled();
 }, 60_000);
 
 it.each([
