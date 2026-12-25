@@ -5,20 +5,22 @@ import {
   createView,
   deleteView,
   enablePrivateBetaFeature,
-  savePage,
   signIn,
   switchAccount,
   type TestAccount,
   test,
 } from "../../fixtures.ts";
+import {
+  saveCapturedPagesFromTwoDomains,
+  waitUntilSearchable,
+} from "../../fixtures-captured-pages.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { ViewShareDialogPageObject } from "../../page-objects/view-share-dialog-page-object.ts";
 
-// A real public page; its title is the one Wikipedia serves.
-const PAGE_URL = "https://en.wikipedia.org/wiki/Sourdough";
-const PAGE_TITLE = "Sourdough - Wikipedia";
 const VIEW_TITLE = "Bread reading";
+// Only in the text of the recorded Wikipedia page.
+const WIKIPEDIA_BODY_WORD = "puggles";
 
 describe("open a view without a key", () => {
   test("the owner turns keyless access on and off, and the choice survives a reload", async ({
@@ -77,7 +79,8 @@ describe("open a view without a key", () => {
   }) => {
     const owner = await accounts.create();
     await enablePrivateBetaFeature(owner, "sharingViews");
-    await savePage(owner, PAGE_URL);
+    const pages = await saveCapturedPagesFromTwoDomains(owner);
+    await waitUntilSearchable(pages);
     const view = await createView(owner, VIEW_TITLE, { type: "library" });
     try {
       await signIn(app, browser, owner);
@@ -91,7 +94,14 @@ describe("open a view without a key", () => {
       await switchAccount(app, browser, null);
       await sharing.openView(view.id);
 
-      await expect(library.card(PAGE_TITLE)).toBeVisible();
+      const [wikipedia, mdn] = pages;
+      await expect(library.card(wikipedia.title)).toBeVisible();
+      await expect(library.card(mdn.title)).toBeVisible();
+      // No dialog covers the view, also on a server without an AI key.
+      await library.search(WIKIPEDIA_BODY_WORD);
+      await expect(library.card(mdn.title)).toBeHidden();
+      await expect(library.card(wikipedia.title)).toBeVisible();
+      await expect(screen.getByRole("dialog")).toBeHidden();
       await expect(
         sharing.viewMessage(/Memex could not complete the request/),
       ).toBeHidden();

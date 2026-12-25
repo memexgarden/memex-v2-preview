@@ -251,6 +251,7 @@ const BROWSER_SCENARIO_WEIGHTS = {
   "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 80,
   "testing/e2e/scenarios/annotations/page-notes.e2e.ts": 65,
   "testing/e2e/scenarios/content-viewer/save-local-pdf.e2e.ts": 60,
+  "testing/e2e/scenarios/sharing/keyless-view-access.e2e.ts": 46,
   "testing/e2e/scenarios/settings/appearance.e2e.ts": 30,
   "testing/e2e/scenarios/help/account-menu.e2e.ts": 24,
   "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts": 22,
