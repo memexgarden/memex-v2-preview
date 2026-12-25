@@ -30,11 +30,6 @@ export function createNamedEntityIndexingWorkflow(
       namedEntities: deps.storage.namedEntities,
       namedEntitiesQdrant: deps.storage.namedEntitiesQdrant,
     },
-    services: {
-      openRouter: deps.services.openRouter,
-      logger: deps.services.logger,
-    },
-    batchLimits,
     createEvaluator: (userId) => {
       const evaluator = new JevEvaluationLogic({
         openRouter: deps.services.openRouter,

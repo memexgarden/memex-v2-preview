@@ -47,10 +47,18 @@ export interface ContentProcessingStorageInterface {
     contentEntityId: string;
     excludeRequestId?: string;
   }): Promise<ActiveContentProcessingRequestForEntityRow | null>;
+  /** Null when the request does not exist. */
   loadStageAttempts(
     requestId: string,
     column: ContentProcessingStageAttemptsColumn,
-  ): Promise<number>;
+  ): Effect.Effect<number | null, unknown>;
+  /** False when the count is no longer the one that the caller read. */
+  updateRequestIfAttemptsUnchanged(params: {
+    requestId: string;
+    column: ContentProcessingStageAttemptsColumn;
+    attempts: number;
+    patch: ContentProcessingRequestUpdate;
+  }): Effect.Effect<boolean, unknown>;
   loadWaitStatus(
     requestId: string,
   ): Promise<ContentProcessingWaitStatusRow | null>;

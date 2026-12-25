@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { extractYoutubeIdFromUrl } from "@app/common/features/social-media/utils/youtube-url";
 import type { VideoPlayer } from "../../video/types";
 
@@ -43,38 +44,37 @@ export function buildYoutubeVideoUrl(params: {
   return `${baseUrl}&t=${Math.max(0, Math.floor(params.startTime))}`;
 }
 
-export async function waitForVideoFrameAtTime(params: {
+export function waitForVideoFrameAtTime({
+  player,
+  targetTime,
+  timeoutMs = 4000,
+  pollIntervalMs = 50,
+  timeEpsilonSeconds = 0.25,
+  settleDelayMs = 250,
+}: {
   player: VideoPlayer;
   targetTime: number;
   timeoutMs?: number;
   pollIntervalMs?: number;
   timeEpsilonSeconds?: number;
   settleDelayMs?: number;
-}): Promise<void> {
-  const timeoutMs = params.timeoutMs ?? 4000;
-  const pollIntervalMs = params.pollIntervalMs ?? 50;
-  const timeEpsilonSeconds = params.timeEpsilonSeconds ?? 0.25;
-  const settleDelayMs = params.settleDelayMs ?? 250;
-  const deadline = Date.now() + timeoutMs;
-
-  while (Date.now() < deadline) {
-    const currentTime = params.player.getCurrentTime();
-    if (
-      currentTime != null &&
-      Math.abs(currentTime - params.targetTime) <= timeEpsilonSeconds
-    ) {
-      await sleep(settleDelayMs);
-      return;
+}): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const currentTime = yield* Effect.try({
+        try: () => player.getCurrentTime(),
+        catch: (error) => error,
+      });
+      if (
+        currentTime != null &&
+        Math.abs(currentTime - targetTime) <= timeEpsilonSeconds
+      ) {
+        yield* Effect.sleep(settleDelayMs);
+        return;
+      }
+      yield* Effect.sleep(pollIntervalMs);
     }
-
-    await sleep(pollIntervalMs);
-  }
-
-  throw new Error("Timed out waiting for video seek to settle");
-}
-
-async function sleep(delayMs: number): Promise<void> {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, delayMs);
+    yield* Effect.fail(new Error("Timed out waiting for video seek to settle"));
   });
 }

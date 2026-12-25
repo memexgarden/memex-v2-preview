@@ -1,16 +1,16 @@
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { createWriteStream } from "node:fs";
+import { Effect } from "effect";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
-import { mapWithConcurrency } from "./map-with-concurrency.mjs";
 import { join } from "node:path";
 import {
   XAI_FILE_STT_AUDIO_EXTRACTION_TIMEOUT_MS,
   XAI_FILE_STT_DEFAULT_CHUNK_DURATION_SECONDS,
 } from "./worker-config.mjs";
 import { runFfmpegCommandWithTimeout } from "./ffmpeg-process.mjs";
-import { fetchPublicRemoteUrl } from "./remote-destination.mjs";
+import { downloadRemoteMediaToFile } from "./remote-destination.mjs";
+import { attempt } from "./worker-effects.mjs";
 import { extractAudioTrackFromMp4 } from "./xai-file-transcription.mjs";
+
+const RECORDING_DOWNLOAD_CONCURRENCY = 8;
 
 function getAudioRecordingChunkExtension(mimeType) {
   const normalized = String(mimeType ?? "")
@@ -61,7 +61,7 @@ function getAudioRecordingChunkContentType(mimeType) {
   return normalized || "application/octet-stream";
 }
 
-export async function splitAudioFileForXaiChunks({
+export function splitAudioFileForXaiChunks({
   audioPath,
   contentType,
   chunkDurationSeconds = XAI_FILE_STT_DEFAULT_CHUNK_DURATION_SECONDS,
@@ -69,146 +69,167 @@ export async function splitAudioFileForXaiChunks({
   requestId,
   tempDir,
 }) {
-  const chunksDir = join(tempDir, "chunks");
-  await mkdir(chunksDir, { recursive: true });
+  return Effect.gen(function* () {
+    const chunksDir = join(tempDir, "chunks");
+    yield* attempt(() => mkdir(chunksDir, { recursive: true }));
 
-  await runFfmpegCommandWithTimeout({
-    args: [
-      "-hide_banner",
-      "-y",
-      "-i",
-      audioPath,
-      "-f",
-      "segment",
-      "-segment_time",
-      String(chunkDurationSeconds),
-      "-reset_timestamps",
-      "1",
-      "-c",
-      "copy",
-      join(chunksDir, `chunk-%03d.${extension}`),
-    ],
-    cwd: tempDir,
-    requestId,
-    stage: "xai-file-stt-audio-chunking",
-    timeoutMs: XAI_FILE_STT_AUDIO_EXTRACTION_TIMEOUT_MS,
+    yield* runFfmpegCommandWithTimeout({
+      args: [
+        "-hide_banner",
+        "-y",
+        "-i",
+        audioPath,
+        "-f",
+        "segment",
+        "-segment_time",
+        String(chunkDurationSeconds),
+        "-reset_timestamps",
+        "1",
+        "-c",
+        "copy",
+        join(chunksDir, `chunk-%03d.${extension}`),
+      ],
+      cwd: tempDir,
+      requestId,
+      stage: "xai-file-stt-audio-chunking",
+      timeoutMs: XAI_FILE_STT_AUDIO_EXTRACTION_TIMEOUT_MS,
+    });
+
+    const chunkFiles = (yield* attempt(() => readdir(chunksDir)))
+      .filter((fileName) =>
+        new RegExp(`^chunk-\\d+\\.${extension}$`).test(fileName),
+      )
+      .sort();
+
+    return chunkFiles.map((fileName, index) => ({
+      chunkIndex: index,
+      contentType,
+      fileName,
+      path: join(chunksDir, fileName),
+      startSeconds: index * chunkDurationSeconds,
+    }));
   });
-
-  const chunkFiles = (await readdir(chunksDir))
-    .filter((fileName) =>
-      new RegExp(`^chunk-\\d+\\.${extension}$`).test(fileName),
-    )
-    .sort();
-
-  return chunkFiles.map((fileName, index) => ({
-    chunkIndex: index,
-    contentType,
-    fileName,
-    path: join(chunksDir, fileName),
-    startSeconds: index * chunkDurationSeconds,
-  }));
 }
 
 function escapeFfmpegConcatPath(filePath) {
   return filePath.replaceAll("'", "'\\''");
 }
 
-export async function assembleRemoteAudioFiles({
+function downloadRecordingSource({
+  audioBitrate,
+  index,
+  mediaUrl,
+  requestId,
+  sourcesDir,
+}) {
+  return Effect.gen(function* () {
+    const sourceName = `source-${String(index).padStart(6, "0")}`;
+    const source = yield* downloadRemoteMediaToFile({
+      describeFailure: (status) =>
+        `Failed to download audio recording chunk ${index} (${status})`,
+      mediaUrl,
+      pathFor: (mimeType) =>
+        join(
+          sourcesDir,
+          `${sourceName}.${getAudioRecordingChunkExtension(getAudioRecordingChunkContentType(mimeType))}`,
+        ),
+    });
+    const contentType = getAudioRecordingChunkContentType(source.contentType);
+    if (contentType !== "video/mp4") {
+      return { contentType, sourcePath: source.outputPath };
+    }
+
+    const extractedAudioPath = join(sourcesDir, `${sourceName}.m4a`);
+    yield* extractAudioTrackFromMp4({
+      audioBitrate,
+      inputPath: source.outputPath,
+      outputPath: extractedAudioPath,
+      requestId,
+      stage: "speaker-id-mp4-audio-extraction",
+    });
+    return { contentType: "audio/mp4", sourcePath: extractedAudioPath };
+  });
+}
+
+export function assembleRemoteAudioFiles({
   audioBitrate = "64k",
   mediaUrls,
   requestId,
   tempDir,
 }) {
-  const sourcesDir = join(tempDir, "recording-sources");
-  await mkdir(sourcesDir, { recursive: true });
-  const sourcePaths = await mapWithConcurrency(
-    mediaUrls,
-    Math.min(8, mediaUrls.length),
-    async (mediaUrl, index) => {
-      const { response } = await fetchPublicRemoteUrl(mediaUrl);
-      if (!response.ok || !response.body) {
-        throw new Error(
-          `Failed to download audio recording chunk ${index} (${response.status})`,
-        );
-      }
-
-      const contentType = getAudioRecordingChunkContentType(
-        response.headers.get("content-type"),
-      );
-      const sourcePath = join(
-        sourcesDir,
-        `source-${String(index).padStart(6, "0")}.${getAudioRecordingChunkExtension(contentType)}`,
-      );
-      await pipeline(
-        Readable.fromWeb(response.body),
-        createWriteStream(sourcePath),
-      );
-
-      if (contentType === "video/mp4") {
-        const extractedAudioPath = join(
-          sourcesDir,
-          `source-${String(index).padStart(6, "0")}.m4a`,
-        );
-        await extractAudioTrackFromMp4({
+  return Effect.gen(function* () {
+    const sourcesDir = join(tempDir, "recording-sources");
+    yield* attempt(() => mkdir(sourcesDir, { recursive: true }));
+    const sourcePaths = yield* Effect.forEach(
+      mediaUrls,
+      (mediaUrl, index) =>
+        downloadRecordingSource({
           audioBitrate,
-          inputPath: sourcePath,
-          outputPath: extractedAudioPath,
+          index,
+          mediaUrl,
           requestId,
-          stage: "speaker-id-mp4-audio-extraction",
-        });
-        return {
-          contentType: "audio/mp4",
-          sourcePath: extractedAudioPath,
-        };
-      }
-
-      return { contentType, sourcePath };
-    },
-  );
-
-  const contentType = sourcePaths[0]?.contentType;
-  if (!contentType) {
-    throw new Error("Audio recording has no source chunks");
-  }
-  if (sourcePaths.some((source) => source.contentType !== contentType)) {
-    throw new Error(
-      "Audio recording speaker identification requires all chunks to use one audio format",
+          sourcesDir,
+        }),
+      { concurrency: RECORDING_DOWNLOAD_CONCURRENCY },
     );
-  }
-  const extension = getAudioRecordingChunkExtension(contentType);
-  if (extension === "bin") {
-    throw new Error(`Unsupported audio recording source format ${contentType}`);
-  }
 
-  const concatListPath = join(sourcesDir, "sources.txt");
-  await writeFile(
-    concatListPath,
-    `${sourcePaths
-      .map(({ sourcePath }) => `file '${escapeFfmpegConcatPath(sourcePath)}'`)
-      .join("\n")}\n`,
-    "utf8",
-  );
-  const assembledAudioPath = join(tempDir, `assembled-recording.${extension}`);
-  await runFfmpegCommandWithTimeout({
-    args: [
-      "-hide_banner",
-      "-y",
-      "-f",
-      "concat",
-      "-safe",
-      "0",
-      "-i",
-      concatListPath,
-      "-vn",
-      "-c:a",
-      "copy",
-      assembledAudioPath,
-    ],
-    cwd: tempDir,
-    requestId,
-    stage: "speaker-id-recording-assembly",
-    timeoutMs: XAI_FILE_STT_AUDIO_EXTRACTION_TIMEOUT_MS,
+    const contentType = sourcePaths[0]?.contentType;
+    if (!contentType) {
+      return yield* Effect.fail(
+        new Error("Audio recording has no source chunks"),
+      );
+    }
+    if (sourcePaths.some((source) => source.contentType !== contentType)) {
+      return yield* Effect.fail(
+        new Error(
+          "Audio recording speaker identification requires all chunks to use one audio format",
+        ),
+      );
+    }
+    const extension = getAudioRecordingChunkExtension(contentType);
+    if (extension === "bin") {
+      return yield* Effect.fail(
+        new Error(`Unsupported audio recording source format ${contentType}`),
+      );
+    }
+
+    const concatListPath = join(sourcesDir, "sources.txt");
+    yield* attempt(() =>
+      writeFile(
+        concatListPath,
+        `${sourcePaths
+          .map(
+            ({ sourcePath }) => `file '${escapeFfmpegConcatPath(sourcePath)}'`,
+          )
+          .join("\n")}\n`,
+        "utf8",
+      ),
+    );
+    const assembledAudioPath = join(
+      tempDir,
+      `assembled-recording.${extension}`,
+    );
+    yield* runFfmpegCommandWithTimeout({
+      args: [
+        "-hide_banner",
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        concatListPath,
+        "-vn",
+        "-c:a",
+        "copy",
+        assembledAudioPath,
+      ],
+      cwd: tempDir,
+      requestId,
+      stage: "speaker-id-recording-assembly",
+      timeoutMs: XAI_FILE_STT_AUDIO_EXTRACTION_TIMEOUT_MS,
+    });
+
+    return { assembledAudioPath, contentType, extension };
   });
-
-  return { assembledAudioPath, contentType, extension };
 }

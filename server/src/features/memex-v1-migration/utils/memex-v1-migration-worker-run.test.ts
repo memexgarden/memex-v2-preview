@@ -2,6 +2,7 @@ import { Effect, Fiber } from "effect";
 import { afterEach, expect, it } from "vitest";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
 import type { TestMigrationBackend } from "./test-migration-backend";
+import { newProcessingRequest } from "./test-migration-database-functions";
 import {
   createTestMigration,
   finishContentQueue,
@@ -34,8 +35,7 @@ function addPageRow(
   contentId: string,
   values: Record<string, unknown> = {},
 ) {
-  const row = {
-    id: crypto.randomUUID(),
+  const row = newProcessingRequest({
     created_at: "2024-01-01T00:00:00.000Z",
     parent_request_id: null,
     user_id: TEST_USER_ID,
@@ -44,9 +44,10 @@ function addPageRow(
     migration_item_id: contentId,
     migration_item_kind: "content",
     overall_status: "queued",
-    result_payload: {},
+    fetch_status: "pending",
+    fetch_attempts: 0,
     ...values,
-  };
+  });
   backend.rows("content_processing_requests").push(row);
   return row;
 }

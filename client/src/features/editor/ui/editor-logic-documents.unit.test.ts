@@ -359,6 +359,22 @@ describe("MemexEditorLogic start and pending commands", () => {
     await expect(done).resolves.toBe(true);
     expect(logic.isEmpty()).toBe(false);
   });
+
+  it("sends no message when the editor closes before it is ready", async () => {
+    const { logic, globalLogic, seenEvents } = setupEditor();
+    await logic.initialize();
+    const done = logic.executeEditorCommand({
+      target: "agent-chat",
+      requireReady: true,
+      operations: [{ type: "appendHtml", html: "<p>Question</p>" }],
+      postAction: { type: "sendAgentChatMessage" },
+    });
+    await logic.cleanup();
+
+    await expect(done).resolves.toBe(false);
+    expect(seenEvents).toEqual([]);
+    expect(globalLogic.state.activeEditorId).not.toBe(EDITOR_ID);
+  });
 });
 
 describe("MemexEditorLogic document content", () => {

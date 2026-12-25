@@ -163,6 +163,7 @@ it("answers preflight and health requests without a login", async () => {
         "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
         "access-control-allow-origin": "http://other.test",
         "vary": "Origin",
+        "x-memex-provider-runtime": "1",
       },
       "status": 204,
     }
@@ -514,6 +515,13 @@ it("controls an execution", async () => {
     status: 400,
     body: { error: "Active execution not found" },
   });
+});
+
+it("marks its answer to a Stop as its own", async () => {
+  tables = {};
+  const answer = await call("POST", "/executions/execution-1/cancel");
+  expect(answer).toMatchObject({ status: 202, body: { accepted: true } });
+  expect(answer.headers).toHaveProperty("x-memex-provider-runtime");
 });
 
 it("starts an execution, and refuses one above the capacity", async () => {

@@ -75,7 +75,7 @@ function isCurrentNoteSourceReference(
   return getContentEntityIdentityIds(sourceEntity, sourceId).has(contentId);
 }
 
-export async function insertReferenceContent(
+export function insertReferenceContent(
   context: Pick<
     EditorContext,
     | "deps"
@@ -100,7 +100,7 @@ export async function insertReferenceContent(
   } = options ?? {};
 
   try {
-    return runProgrammaticEditorMutation(context, editor, () => {
+    runProgrammaticEditorMutation(context, editor, () => {
       if (!isCurrentLiveEditor(context, editor)) {
         return;
       }
@@ -263,7 +263,7 @@ export type InsertMentionParams = {
   insertWithNewParagraph?: boolean;
 };
 
-export async function insertMentionFromEntity(
+export function insertMentionFromEntity(
   context: Pick<
     EditorContext,
     | "deps"
@@ -283,7 +283,7 @@ export async function insertMentionFromEntity(
       : undefined,
   };
 
-  await insertReferenceContent(context, attrs, editorRole, {
+  insertReferenceContent(context, attrs, editorRole, {
     rangeToDelete,
     insertWithNewParagraph,
   });
@@ -296,7 +296,7 @@ export type InsertTagParams = {
   insertWithNewParagraph?: boolean;
 };
 
-export async function insertTagReference(
+export function insertTagReference(
   context: Pick<
     EditorContext,
     | "deps"
@@ -321,7 +321,7 @@ export async function insertTagReference(
     tagId: tag.id,
   };
 
-  await insertReferenceContent(context, attrs, editorRole, {
+  insertReferenceContent(context, attrs, editorRole, {
     rangeToDelete,
     insertWithNewParagraph,
   });

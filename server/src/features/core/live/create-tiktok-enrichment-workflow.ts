@@ -30,7 +30,7 @@ export function createTiktokEnrichmentWorkflow({
   getVideoFetch: () => Pick<TiktokVideoFetchLogic, "getTiktokVideoCoreData">;
 }): TiktokEnrichmentWorkflow {
   return {
-    enrichTiktokContent: (payload, userId) =>
+    enrichTiktokContent: (payload, userId, options) =>
       new TiktokLogic({
         storage,
         services,
@@ -43,7 +43,7 @@ export function createTiktokEnrichmentWorkflow({
         fetchVideoCoreData: (videoId, options) =>
           getVideoFetch().getTiktokVideoCoreData(videoId, options),
         selfHosted,
-      }).enrichTiktokContent(payload, userId),
+      }).enrichTiktokContent(payload, userId, options),
   };
 }
 

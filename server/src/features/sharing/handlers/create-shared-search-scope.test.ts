@@ -4,7 +4,11 @@ import {
   createSharedSearchScope,
   createSharedSearchScopeOptions,
 } from "./create-shared-search-scope";
-import { createSharingCaller, type QueryStep } from "./test-sharing-caller";
+import {
+  createSharingCaller,
+  type QueryStep,
+  statementTimeout,
+} from "./test-sharing-caller";
 
 let backend: TestBackend;
 
@@ -30,9 +34,16 @@ function share(options: {
   granteeUserIds: string[];
   step?: QueryStep;
   signal?: AbortSignal;
+  reported?: unknown[];
 }) {
-  const { ownerId, granteeUserIds, step, signal } = options;
-  return createSharingCaller({ backend, userId: ownerId, step, signal }).call(
+  const { ownerId, granteeUserIds, step, signal, reported } = options;
+  return createSharingCaller({
+    backend,
+    userId: ownerId,
+    step,
+    signal,
+    reported,
+  }).call(
     createSharedSearchScope,
     {
       accessMode: "granted",
@@ -59,6 +70,38 @@ it("removes the shared search when the access of an account cannot be stored", a
   await share({ ownerId: owner.id, granteeUserIds: [guest.id, guest.id] });
   expect(await readShares(owner.id)).toEqual([{ granted: [guest.id] }]);
 });
+
+it("answers with the first error and reports a cleanup that fails", async () => {
+  const owner = await backend.createUser();
+  const reported: unknown[] = [];
+  await expect(
+    share({
+      ownerId: owner.id,
+      granteeUserIds: [crypto.randomUUID()],
+      reported,
+      step: async (query, send) =>
+        query === "DELETE shared_resources" ? statementTimeout() : send(),
+    }),
+  ).rejects.toMatchObject({ code: "23503" });
+  expect(await readShares(owner.id)).toEqual([{ granted: [] }]);
+  expect(reported).toMatchObject([{ code: "57014" }]);
+}, 30_000);
+
+it("tries a failed cleanup again", async () => {
+  const owner = await backend.createUser();
+  let cleanups = 0;
+  await expect(
+    share({
+      ownerId: owner.id,
+      granteeUserIds: [crypto.randomUUID()],
+      step: async (query, send) =>
+        query === "DELETE shared_resources" && ++cleanups === 1
+          ? statementTimeout()
+          : send(),
+    }),
+  ).rejects.toMatchObject({ code: "23503" });
+  expect(await readShares(owner.id)).toEqual([]);
+}, 30_000);
 
 it("finishes a started share after the request ends", async () => {
   const owner = await backend.createUser();

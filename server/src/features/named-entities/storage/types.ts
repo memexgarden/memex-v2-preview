@@ -64,7 +64,14 @@ export interface NamedEntitiesStorageInterface {
   insertSkippedMentions(
     records: NamedEntitySkippedMentionRecord[],
   ): Promise<void>;
-  clearContentAssociations(contentEntityId: string): Promise<string[]>;
+  getContentEntityRollups(
+    contentEntityId: string,
+  ): Effect.Effect<ContentEntityNamedEntityRecord[], unknown>;
+  deleteContentEntityRollups(params: {
+    contentEntityId: string;
+    namedEntityIds: string[];
+  }): Effect.Effect<void, unknown>;
+  clearEvidence(contentEntityId: string): Effect.Effect<void, unknown>;
   upsertContentEntityRollups(
     records: ContentEntityNamedEntityRecord[],
   ): Promise<void>;

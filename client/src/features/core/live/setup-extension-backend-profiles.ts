@@ -38,8 +38,12 @@ export function setupExtensionBackendProfileBackground({
   logger,
   getPairingAuth,
   webExtAPIs,
+  wakeEvents,
   errorHandling,
-}: Pick<Parameters<typeof setupBackendProfileRuntime>[0], "getPairingAuth"> & {
+}: Pick<
+  Parameters<typeof setupBackendProfileRuntime>[0],
+  "getPairingAuth" | "wakeEvents"
+> & {
   auth: MemexAuthClientServiceInterface;
   logger: LoggerServiceInterface;
   webExtAPIs: typeof chrome;
@@ -48,6 +52,7 @@ export function setupExtensionBackendProfileBackground({
   const adminUpdate = new AdminUpdateService();
   const extensionUpdate = new ChromeExtensionUpdateService({ webExtAPIs });
   const { checkCompatibility } = setupBackendProfileRuntime({
+    wakeEvents,
     auth,
     logger,
     getPairingAuth,

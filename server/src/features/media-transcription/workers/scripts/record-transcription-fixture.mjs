@@ -3,9 +3,11 @@
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, extname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { Effect } from "effect";
 import ffmpegStatic from "ffmpeg-static";
 import { transcribeMediaUrlDirect } from "../media-url-transcription.mjs";
-import { mapWithConcurrency } from "../map-with-concurrency.mjs";
+import { runBoundaryEffect } from "../boundary-effect.mjs";
+import { attempt, attemptSync, fetchResponse } from "../worker-effects.mjs";
 import {
   extractAudioAssetUrls,
   resolveAudioPlaylistUrl,
@@ -117,16 +119,6 @@ async function pathExists(path) {
   }
 }
 
-async function fetchText(url) {
-  const response = await fetchWithRetry(url);
-  return await response.text();
-}
-
-async function fetchBinary(url) {
-  const response = await fetchWithRetry(url);
-  return Buffer.from(await response.arrayBuffer());
-}
-
 function isRetryableSourceFetchError(error) {
   return (
     error instanceof TypeError ||
@@ -137,52 +129,107 @@ function isRetryableSourceFetchError(error) {
   );
 }
 
-async function fetchWithRetry(url) {
-  let attempt = 1;
-  let lastError = null;
+const fetchSourceOnce = (url) =>
+  fetchResponse(url).pipe(
+    Effect.flatMap((response) =>
+      response.ok
+        ? Effect.succeed(response)
+        : Effect.fail(
+            Object.assign(
+              new Error(
+                `Failed to fetch URL ${url} (status ${response.status})`,
+              ),
+              { status: response.status },
+            ),
+          ),
+    ),
+  );
 
-  while (attempt <= SOURCE_FETCH_MAX_ATTEMPTS) {
-    try {
-      const response = await fetch(url);
-      if (response.ok) {
-        return response;
-      }
-
-      if (
-        RETRYABLE_SOURCE_FETCH_STATUSES.has(response.status) &&
-        attempt < SOURCE_FETCH_MAX_ATTEMPTS
-      ) {
-        console.warn(
-          `[fixture] retrying source fetch ${attempt}/${SOURCE_FETCH_MAX_ATTEMPTS} after status ${response.status}: ${url}`,
-        );
-        await new Promise((resolve) =>
-          setTimeout(resolve, 200 * 2 ** (attempt - 1)),
-        );
-        attempt += 1;
-        continue;
-      }
-
-      throw new Error(`Failed to fetch URL ${url} (status ${response.status})`);
-    } catch (error) {
-      lastError = error;
-      if (
-        isRetryableSourceFetchError(error) &&
-        attempt < SOURCE_FETCH_MAX_ATTEMPTS
-      ) {
-        console.warn(
-          `[fixture] retrying source fetch ${attempt}/${SOURCE_FETCH_MAX_ATTEMPTS} after transport failure: ${url}`,
-        );
-        await new Promise((resolve) =>
-          setTimeout(resolve, 200 * 2 ** (attempt - 1)),
-        );
-        attempt += 1;
-        continue;
-      }
-      throw error;
-    }
+function describeRetryableFailure(error) {
+  if (RETRYABLE_SOURCE_FETCH_STATUSES.has(error?.status)) {
+    return `status ${error.status}`;
   }
+  return isRetryableSourceFetchError(error) ? "transport failure" : null;
+}
 
-  throw lastError ?? new Error(`Failed to fetch URL ${url}`);
+function fetchWithRetry(url, attemptNumber = 1) {
+  return fetchSourceOnce(url).pipe(
+    Effect.catch((error) => {
+      const failure = describeRetryableFailure(error);
+      if (!failure || attemptNumber >= SOURCE_FETCH_MAX_ATTEMPTS) {
+        return Effect.fail(error);
+      }
+      console.warn(
+        `[fixture] retrying source fetch ${attemptNumber}/${SOURCE_FETCH_MAX_ATTEMPTS} after ${failure}: ${url}`,
+      );
+      return Effect.sleep(200 * 2 ** (attemptNumber - 1)).pipe(
+        Effect.andThen(fetchWithRetry(url, attemptNumber + 1)),
+      );
+    }),
+  );
+}
+
+const fetchText = (url) =>
+  fetchWithRetry(url).pipe(
+    Effect.flatMap((response) => attempt(() => response.text())),
+    Effect.scoped,
+  );
+
+const fetchBinary = (url) =>
+  fetchWithRetry(url).pipe(
+    Effect.flatMap((response) => attempt(() => response.arrayBuffer())),
+    Effect.map((bytes) => Buffer.from(bytes)),
+    Effect.scoped,
+  );
+
+/** Saves each audio file. Gives the local path of each source URL. */
+function downloadAssets({ assetUrls, fixtureDir }) {
+  return Effect.gen(function* () {
+    const localPathByAssetUrl = new Map();
+    yield* Effect.forEach(
+      assetUrls,
+      (assetUrl, index) =>
+        Effect.gen(function* () {
+          const ext = extname(new URL(assetUrl).pathname) || ".bin";
+          const localPath = `assets/${String(index).padStart(4, "0")}${ext}`;
+          const bytes = yield* fetchBinary(assetUrl);
+          yield* attempt((signal) =>
+            writeFile(resolve(fixtureDir, localPath), bytes, { signal }),
+          );
+          localPathByAssetUrl.set(assetUrl, localPath);
+        }),
+      { concurrency: 8, discard: true },
+    );
+    return localPathByAssetUrl;
+  });
+}
+
+function downloadSource({ args, fixtureDir }) {
+  return Effect.gen(function* () {
+    console.log(`[fixture] downloading master playlist: ${args.url}`);
+    const sourceMasterContents = yield* fetchText(args.url);
+    const audioPlaylistUrl = yield* attemptSync(() =>
+      resolveAudioPlaylistUrl({
+        masterUrl: args.url,
+        masterContents: sourceMasterContents,
+        targetAudioBitrateBitsPerSecond: args.targetAudioBitrateBitsPerSecond,
+      }),
+    );
+
+    console.log(`[fixture] selected audio playlist: ${audioPlaylistUrl}`);
+    const sourceAudioContents = yield* fetchText(audioPlaylistUrl);
+    const assetUrls = yield* attemptSync(() =>
+      extractAudioAssetUrls(audioPlaylistUrl, sourceAudioContents),
+    );
+    console.log(`[fixture] downloading audio assets: ${assetUrls.length}`);
+    return {
+      assetUrls,
+      audioPlaylistUrl,
+      localPathByAssetUrl: yield* downloadAssets({ assetUrls, fixtureDir }),
+      sourceAudioContents,
+      sourceMasterContents,
+    };
+  });
 }
 
 async function loadManifest() {
@@ -252,35 +299,20 @@ async function recordFixture() {
   }
 
   if (!audioPlaylistUrl) {
-    console.log(`[fixture] downloading master playlist: ${args.url}`);
-    sourceMasterContents = await fetchText(args.url);
-    audioPlaylistUrl = resolveAudioPlaylistUrl({
-      masterUrl: args.url,
-      masterContents: sourceMasterContents,
-      targetAudioBitrateBitsPerSecond: args.targetAudioBitrateBitsPerSecond,
-    });
-
-    console.log(`[fixture] selected audio playlist: ${audioPlaylistUrl}`);
-    sourceAudioContents = await fetchText(audioPlaylistUrl);
-    assetUrls = extractAudioAssetUrls(audioPlaylistUrl, sourceAudioContents);
-    console.log(`[fixture] downloading audio assets: ${assetUrls.length}`);
-
-    const localPathByAssetUrl = new Map();
-    await mapWithConcurrency(assetUrls, 8, async (assetUrl, index) => {
-      const parsedUrl = new URL(assetUrl);
-      const ext = extname(parsedUrl.pathname) || ".bin";
-      const fileName = `${String(index).padStart(4, "0")}${ext}`;
-      const localRelativePath = `assets/${fileName}`;
-      const localAbsolutePath = resolve(fixtureDir, localRelativePath);
-      const bytes = await fetchBinary(assetUrl);
-      await writeFile(localAbsolutePath, bytes);
-      localPathByAssetUrl.set(assetUrl, localRelativePath);
-    });
+    const source = await runBoundaryEffect(
+      downloadSource({ args, fixtureDir }),
+    );
+    ({
+      assetUrls,
+      audioPlaylistUrl,
+      sourceAudioContents,
+      sourceMasterContents,
+    } = source);
 
     const localAudioContents = rewriteAudioPlaylistContents({
       originalContents: sourceAudioContents,
       audioPlaylistUrl,
-      localPathByAssetUrl,
+      localPathByAssetUrl: source.localPathByAssetUrl,
     });
     const localMasterContents = [
       "#EXTM3U",
@@ -318,30 +350,32 @@ async function recordFixture() {
 
   console.log("[fixture] recording chunk-level transcription responses");
   const recordedChunkTranscriptions = [];
-  const transcriptionBody = await transcribeMediaUrlDirect({
-    chunkStrategy: {
-      forceChunking: true,
-      strategy: "fixture-capture",
-    },
-    groqApiKey: args.groqApiKey,
-    maxAttempts: 3,
-    maxConcurrency: 30,
-    mediaUrl: pathToFileURL(localMasterPlaylistPath).toString(),
-    minConcurrency: 6,
-    onChunkTranscription: async (chunkEvent) => {
-      recordedChunkTranscriptions.push({
-        chunkIndex: chunkEvent.chunkIndex,
-        contentType: chunkEvent.contentType,
-        cutReason: chunkEvent.cutReason,
-        endMs: chunkEvent.endMs,
-        fileName: chunkEvent.fileName,
-        response: chunkEvent.response,
-        source: chunkEvent.source,
-        startMs: chunkEvent.startMs,
-      });
-    },
-    requestId: `fixture-record-${args.fixtureId}`,
-  });
+  const transcriptionBody = await runBoundaryEffect(
+    transcribeMediaUrlDirect({
+      chunkStrategy: {
+        forceChunking: true,
+        strategy: "fixture-capture",
+      },
+      groqApiKey: args.groqApiKey,
+      maxAttempts: 3,
+      maxConcurrency: 30,
+      mediaUrl: pathToFileURL(localMasterPlaylistPath).toString(),
+      minConcurrency: 6,
+      onChunkTranscription: async (chunkEvent) => {
+        recordedChunkTranscriptions.push({
+          chunkIndex: chunkEvent.chunkIndex,
+          contentType: chunkEvent.contentType,
+          cutReason: chunkEvent.cutReason,
+          endMs: chunkEvent.endMs,
+          fileName: chunkEvent.fileName,
+          response: chunkEvent.response,
+          source: chunkEvent.source,
+          startMs: chunkEvent.startMs,
+        });
+      },
+      requestId: `fixture-record-${args.fixtureId}`,
+    }),
+  );
 
   await writeFile(
     resolve(fixtureDir, "transcription.json"),

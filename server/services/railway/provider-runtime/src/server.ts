@@ -10,6 +10,7 @@ import { handleExecutionRequest } from "./features/provider-execution/handlers/e
 import { handlePreferenceRequest } from "./features/provider-execution/handlers/preference-routes";
 import { answerWithActivity } from "./features/core/utils/request-activity";
 import { writeExecutionError } from "./features/provider-execution/handlers/execution-errors";
+import { PROVIDER_RUNTIME_ANSWER_HEADER } from "@app/common/features/core/utils/provider-runtime-protocol";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import {
   ReadOnlyDemoAccountError,
@@ -73,6 +74,7 @@ function handleRequest(
       resolveAllowedOrigin(request.headers.origin),
     );
     response.setHeader("Vary", "Origin");
+    response.setHeader(PROVIDER_RUNTIME_ANSWER_HEADER, "1");
     if (stopping) {
       writeJson(
         response,
@@ -111,18 +113,14 @@ function handleRequest(
     }
 
     yield* Effect.gen(function* () {
-      const auth = yield* Effect.tryPromise({
-        try: () =>
-          authenticateRuntimeRequest({
-            bearerToken: getBearerToken(request),
-            serviceToken: header(request, "x-provider-runtime-token"),
-            serviceUserId: header(request, "x-memex-user-id"),
-            expectedServiceToken: env.internalServiceToken,
-            authOrigin: env.authOrigin,
-            publishableKey: env.publishableKey,
-            publicOrigin: env.publicOrigin,
-          }),
-        catch: (error) => error,
+      const auth = yield* authenticateRuntimeRequest({
+        bearerToken: getBearerToken(request),
+        serviceToken: header(request, "x-provider-runtime-token"),
+        serviceUserId: header(request, "x-memex-user-id"),
+        expectedServiceToken: env.internalServiceToken,
+        authOrigin: env.authOrigin,
+        publishableKey: env.publishableKey,
+        publicOrigin: env.publicOrigin,
       });
 
       if (request.method === "GET" && url.pathname === "/connections") {
@@ -149,22 +147,10 @@ function handleRequest(
       });
 
       const authenticated = { request, response, url, auth };
-      if (
-        yield* Effect.tryPromise({
-          try: () => handleConnectionRequest(connectionRoutes, authenticated),
-          catch: (error) => error,
-        })
-      ) {
+      if (yield* handleConnectionRequest(connectionRoutes, authenticated))
         return;
-      }
-      if (
-        yield* Effect.tryPromise({
-          try: () => handlePreferenceRequest(preferenceRoutes, authenticated),
-          catch: (error) => error,
-        })
-      ) {
+      if (yield* handlePreferenceRequest(preferenceRoutes, authenticated))
         return;
-      }
       if (yield* handleExecutionRequest(executionRoutes, authenticated)) return;
 
       writeJson(response, 404, { error: "Not found" }, corsHeaders());
@@ -266,6 +252,7 @@ async function shutdown(): Promise<void> {
         : Promise.resolve();
       modelCatalogRefresh.stop();
       subscriptionKeepAlive.stop();
+      autoTaggingRetry.stop();
       subscriptionAuth.shutdown();
       credentials.shutdown();
       yield* Effect.promise(() => processes.shutdown());

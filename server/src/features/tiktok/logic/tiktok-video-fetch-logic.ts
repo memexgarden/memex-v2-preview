@@ -338,9 +338,11 @@ export class TiktokVideoFetchLogic extends Logic<
   /** The TikTok enrichment takes a Promise. */
   getTiktokVideoCoreData(
     videoId: string,
-    options: GetTiktokVideoCoreDataOptions = {},
+    { signal, ...options }: GetTiktokVideoCoreDataOptions = {},
   ): Promise<TiktokContentEntity> {
-    return runBoundaryEffect(this.readVideoCoreData(videoId, options));
+    return runBoundaryEffect(this.readVideoCoreData(videoId, options), {
+      signal,
+    });
   }
 
   private readVideoCoreData(

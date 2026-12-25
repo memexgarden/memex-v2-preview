@@ -315,10 +315,6 @@ export function createBackendServices(options?: {
     }),
     auth: new AuthService({
       fetch: globalThis.fetch.bind(globalThis),
-      googleOAuth: {
-        clientId: getEnv("GOOGLE_CLIENT_ID"),
-        clientSecret: getEnv("GOOGLE_CLIENT_SECRET"),
-      },
     }),
     authAdmin: new AuthAdminService({ fetch: options?.authFetch }),
     contentEnrichment: new ContentEnrichmentService({
@@ -420,8 +416,10 @@ export function createBackendServices(options?: {
       getStripe,
     }),
     revenueCat: {
-      getCustomerState: async (appUserId) =>
-        (await getRevenueCat()).getCustomerState(appUserId),
+      getCustomerState: (appUserId) =>
+        attempt(getRevenueCat).pipe(
+          Effect.flatMap((service) => service.getCustomerState(appUserId)),
+        ),
     } satisfies RevenueCatServiceInterface,
     scrapers: {
       fetchJSON: async <T>(urlToScrape: string) =>

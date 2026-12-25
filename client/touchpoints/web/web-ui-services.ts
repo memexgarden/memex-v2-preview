@@ -141,7 +141,11 @@ export function setupWebUIServices(
           }
           yield* service.start(params);
         }),
-      stop: async () => (await voice()).stop(),
+      stop: () =>
+        Effect.tryPromise({
+          try: () => voice(),
+          catch: (error) => error,
+        }).pipe(Effect.flatMap((service) => service.stop())),
       release() {
         releaseGeneration++;
         recorder?.release();

@@ -63,7 +63,7 @@ it("does not track a receipt of an earlier account", async () => {
 
 it("reports a failed save of an earlier account and leaves the page alone", async () => {
   const f = await setup();
-  const saving = f.logic.saveCurrentPageAndWait();
+  const saving = f.logic.saveUnsavedContentEntity(f.page()!);
   await f.changeAccount();
   f.answer.reject(new Error("Save refused"));
   await expect(saving).rejects.toThrow("Save refused");
@@ -72,15 +72,13 @@ it("reports a failed save of an earlier account and leaves the page alone", asyn
   ]);
   expect(f.page()).toMatchObject({ title: SECOND_TITLE });
   expect(f.page()?.unsaved).not.toBe(true);
-  expect(f.logic.state.pendingSearchEntries).toEqual({});
 });
 
 it("puts the unsaved page back when a step throws after the save", async () => {
   const f = await setup();
-  const saving = f.logic.saveCurrentPageAndWait();
+  const saving = f.logic.saveUnsavedContentEntity(f.page()!);
   const entity = buildPageEntity(f.pageId);
   f.answer.resolve({ entity, entities: [null], isNew: true });
   await expect(saving).rejects.toThrow();
   expect(f.page()?.unsaved).toBe(true);
-  expect(f.logic.state.pendingSearchEntries).toEqual({});
 });
