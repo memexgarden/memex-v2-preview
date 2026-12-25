@@ -47,7 +47,7 @@ import {
   AlertDescription,
 } from "@/features/core/ui/coss/alert";
 import { Button } from "@/features/core/ui/coss/button";
-import { CircleXIcon } from "@/features/icons/ui";
+import { CircleXIcon, XIcon } from "@/features/icons/ui";
 import { hasSettingsLoadFailed } from "../utils/settings-load-state";
 
 const loadShortcutsPage = () =>
@@ -273,21 +273,32 @@ export const SettingsComponent = forwardRef<
     [],
   );
   if (!settings || !searchItems) {
-    return hasSettingsLoadFailed(state, settingsPluginState) ? (
-      <div className="flex h-full box-border items-center justify-center p-8">
-        <Alert variant="error" role="alert">
-          <CircleXIcon aria-hidden="true" />
-          <AlertDescription>Could not load your settings.</AlertDescription>
-          <AlertAction>
-            <Button variant="outline" onClick={logic.retryLoad}>
-              Try again
-            </Button>
-          </AlertAction>
-        </Alert>
-      </div>
-    ) : (
-      <div className="flex h-full box-border items-center justify-center p-8">
-        <Spinner role={"status"} aria-label={"Loading"} />
+    return (
+      <div className="relative flex h-full box-border items-center justify-center p-8">
+        {onClose && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onClose}
+            aria-label="Close settings"
+            className="absolute top-2.5 right-4"
+          >
+            <XIcon className="shrink-0" />
+          </Button>
+        )}
+        {hasSettingsLoadFailed(state, settingsPluginState) ? (
+          <Alert variant="error" role="alert">
+            <CircleXIcon aria-hidden="true" />
+            <AlertDescription>Could not load your settings.</AlertDescription>
+            <AlertAction>
+              <Button variant="outline" onClick={logic.retryLoad}>
+                Try again
+              </Button>
+            </AlertAction>
+          </Alert>
+        ) : (
+          <Spinner role={"status"} aria-label={"Loading"} />
+        )}
       </div>
     );
   }
