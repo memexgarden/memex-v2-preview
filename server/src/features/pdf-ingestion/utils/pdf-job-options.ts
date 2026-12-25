@@ -44,6 +44,24 @@ function normalizePdfSourceFileName(sourceFileName: unknown) {
   return sanitized || fallback;
 }
 
+/**
+ * The upload that a save gives to its job. The job is stored before the upload
+ * moves to the source path of the job.
+ */
+export type PdfJobUpload = { bucket: string; storagePath: string };
+
+export function getPdfIngestionJobUpload(jobRow: {
+  options?: Json;
+}): PdfJobUpload | null {
+  const upload = pdfMetadataObject(
+    getPdfIngestionJobOptions(jobRow).source_upload,
+  );
+  const { bucket, storage_path: storagePath } = upload;
+  return typeof bucket === "string" && typeof storagePath === "string"
+    ? { bucket, storagePath }
+    : null;
+}
+
 /** The processing request of the save that started the job. */
 export function getPdfIngestionJobRequestId(jobRow: { options?: Json }) {
   const requestId = getPdfIngestionJobOptions(jobRow).processing_request_id;

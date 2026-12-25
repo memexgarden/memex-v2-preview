@@ -249,12 +249,11 @@ function saveOwnedContentEntity(
     yield* workflow.sharing.ensurePublicSharedGrantForSaveRequest({
       payload,
       userId: deps.userId,
-      ensureGrantForToken: async (publicToken) => {
-        await deps.sharingAccessWorkflow.ensurePublicSharedGrantForToken({
+      ensureGrantForToken: (publicToken) =>
+        deps.sharingAccessWorkflow.ensurePublicSharedGrantForToken({
           deps,
           publicToken,
-        });
-      },
+        }),
     });
 
     if (isSaveContentUrlInput(payload)) {
