@@ -28,7 +28,7 @@ async function setUp(modelVersions: Array<string | null>) {
       contentEmbeddingConcurrency: 2,
     },
     aiBillingWorkflow: { getContentProcessingBillingContext: () => ({}) },
-    searchWorkflow: { prepareSearchContentChunks: async () => undefined },
+    searchWorkflow: { prepareSearchContentChunks: () => Effect.void },
     storage: {
       search: {
         getChatThreadMessages: async () => messages,

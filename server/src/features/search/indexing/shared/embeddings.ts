@@ -371,9 +371,7 @@ export function prepareSearchChunks(params: {
         ),
     );
     const chunks = batches.flat();
-    yield* attemptWrite(() =>
-      deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks }),
-    );
+    yield* deps.searchWorkflow.prepareSearchContentChunks({ entityId, chunks });
   });
 }
 

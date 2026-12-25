@@ -213,18 +213,15 @@ export class SearchRetrievalLogic extends Logic<SearchRetrievalDeps, object> {
         embedding &&
         activeNamedEntities &&
         scope.namedEntityContentIds.length > 0
-          ? yield* fromPromise((signal) =>
-              resolveNamedEntityChunkRequirements({
-                qdrant,
-                text,
-                matchMode,
-                payload,
-                ranking,
-                namedEntityContentIds: scope.namedEntityContentIds,
-                dense: candidates.dense,
-                signal,
-              }),
-            )
+          ? yield* resolveNamedEntityChunkRequirements({
+              qdrant,
+              text,
+              matchMode,
+              payload,
+              ranking,
+              namedEntityContentIds: scope.namedEntityContentIds,
+              dense: candidates.dense,
+            })
           : undefined;
       candidateMs += Date.now() - candidateStartedAt;
       // When direct Qdrant user-scoping runs with a pure excluded-content-type

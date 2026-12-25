@@ -35,7 +35,7 @@ test("a stop finishes the claimed items and claims no other", async () => {
     return { logic, searchQdrant };
   };
   const { searchQdrant, logic: nextLogic } = createLogic(fetch);
-  await searchQdrant.ensureCollection();
+  await runBoundaryEffect(searchQdrant.ensureCollection());
   // As in production. Without it, a drain only removes points.
   const { rows: settings } = await backend.db.query<{ full_corpus: boolean }>(
     "select full_corpus from public.qdrant_search_sync_settings where id",
@@ -47,7 +47,7 @@ test("a stop finishes the claimed items and claims no other", async () => {
     );
   onTestFinished(async () => {
     for (const contentId of contentIds) {
-      await searchQdrant.deleteContentPoints(contentId);
+      await runBoundaryEffect(searchQdrant.deleteContentPoints(contentId));
     }
     await setFullCorpus(settings[0]!.full_corpus);
     await backend.close();

@@ -356,12 +356,12 @@ export type SearchRewriteCacheRow = Tables<"search_rewrite_cache">;
 
 export interface QdrantSearchStorageInterface {
   getSyncTarget(): string;
-  ensureCollection(): Promise<void>;
+  ensureCollection(): Effect.Effect<void, unknown>;
   upsertPoints(
     points: QdrantPoint[],
     updateMode?: "upsert" | "insert_only",
-  ): Promise<void>;
-  syncPoints(points: QdrantPoint[]): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  syncPoints(points: QdrantPoint[]): Effect.Effect<void, unknown>;
   updateDenseVectors(
     updates: QdrantDenseVectorUpdate[],
   ): Effect.Effect<string[], unknown>;
@@ -370,12 +370,12 @@ export interface QdrantSearchStorageInterface {
     contentId: string,
     keepPointIds?: string[],
     maxRevision?: number,
-  ): Promise<void>;
-  deletePoints(ids: string[]): Promise<void>;
+  ): Effect.Effect<void, unknown>;
+  deletePoints(ids: string[]): Effect.Effect<void, unknown>;
   setPayload(
     filter: QdrantFilter,
     payload: Partial<QdrantPayload>,
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   /**
    * Updates payload fields for all points of one content entity without
    * touching or re-uploading dense or sparse vectors.
@@ -384,39 +384,34 @@ export interface QdrantSearchStorageInterface {
     contentId: string,
     payload: { user_ids: string[]; revision?: number },
     options?: { maxRevision?: number },
-  ): Promise<void>;
+  ): Effect.Effect<void, unknown>;
   queryBatch(
     queries: QdrantSearchQuery[],
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantSearchHit[][]>;
+  ): Effect.Effect<QdrantSearchHit[][], unknown>;
   /**
    * Chunk ids and scores only. Reading point payloads is what makes Qdrant
    * reach the disk when its memory-mapped payload pages went cold.
    */
   queryChunkScores(
     query: QdrantSearchQuery,
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantChunkScore[]>;
+  ): Effect.Effect<QdrantChunkScore[], unknown>;
   queryGroups(
     query: QdrantGroupedSearchQuery,
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantSearchGroup[]>;
+  ): Effect.Effect<QdrantSearchGroup[], unknown>;
   queryGroupsBatch(
     queries: QdrantGroupedSearchQuery[],
-    options?: { signal?: AbortSignal },
-  ): Promise<QdrantSearchGroup[][]>;
-  getCollectionInfo(): Promise<QdrantCollectionInfo>;
-  getMemoryMetrics(): Promise<Record<string, number>>;
-  getMetrics(): Promise<string>;
-  countPoints(filter?: QdrantFilter): Promise<number>;
-  createSnapshot(): Promise<QdrantSnapshot>;
-  listSnapshots(): Promise<QdrantSnapshot[]>;
-  deleteSnapshot(name: string): Promise<void>;
+  ): Effect.Effect<QdrantSearchGroup[][], unknown>;
+  getCollectionInfo(): Effect.Effect<QdrantCollectionInfo, unknown>;
+  getMemoryMetrics(): Effect.Effect<Record<string, number>, unknown>;
+  getMetrics(): Effect.Effect<string, unknown>;
+  countPoints(filter?: QdrantFilter): Effect.Effect<number, unknown>;
+  createSnapshot(): Effect.Effect<QdrantSnapshot, unknown>;
+  listSnapshots(): Effect.Effect<QdrantSnapshot[], unknown>;
+  deleteSnapshot(name: string): Effect.Effect<void, unknown>;
   warmLibraryIndex(filter: QdrantFilter): Effect.Effect<void, unknown>;
   warmConnection(options?: {
     timeoutMs?: number;
-    signal?: AbortSignal;
-  }): Promise<void>;
+  }): Effect.Effect<void, unknown>;
 }
 
 export interface SearchViewKeywordsStorageInterface {

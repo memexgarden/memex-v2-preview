@@ -123,7 +123,7 @@ describe("content save workflow", () => {
       workflows.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
         input: { contentEntityId: contentId },
         userId: "user-1",
-        syncSearchContentUserIds: async () => {},
+        syncSearchContentUserIds: () => Effect.void,
         syncSocialTargets: async () => {},
       }),
     );
@@ -224,9 +224,10 @@ describe("workflows that save through the request", () => {
         ...request,
         searchWorkflow: {
           ...request.searchWorkflow,
-          syncSearchContentUserIds: async (input) => {
-            steps.push(["search access", input.contentId]);
-          },
+          syncSearchContentUserIds: (input) =>
+            Effect.sync(() => {
+              steps.push(["search access", input.contentId]);
+            }),
         },
       },
     );

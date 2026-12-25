@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
+import { attempt } from "../../core/utils/attempt";
 import type {
   QdrantSearchGroup,
   QdrantSearchHit,
@@ -42,33 +43,33 @@ describe("queryDenseGroupsEffect", () => {
     let batchCount = 0;
 
     const qdrant = {
-      queryGroupsBatch: async (): Promise<QdrantSearchGroup[][]> => [
-        docIds.map((id) => ({ id, hits: [makeHit(id)] })),
-      ],
-      queryBatch: async (
-        queries: QdrantSearchQuery[],
-      ): Promise<QdrantSearchHit[][]> => {
-        const currentBatch = batchCount;
-        batchCount += 1;
-        active += 1;
-        maxActive = Math.max(maxActive, active);
-        try {
-          // Earlier batches sleep longer so responses finish out of order.
-          await new Promise((resolve) =>
-            setTimeout(resolve, Math.max(1, (6 - currentBatch) * 4)),
-          );
-          return queries.map((query) => {
-            const condition = query.filter.must?.[0];
-            const docId =
-              condition && "match" in condition && "value" in condition.match
-                ? String(condition.match.value)
-                : "unknown";
-            return [makeHit(docId)];
-          });
-        } finally {
-          active -= 1;
-        }
-      },
+      queryGroupsBatch: () =>
+        Effect.succeed<QdrantSearchGroup[][]>([
+          docIds.map((id) => ({ id, hits: [makeHit(id)] })),
+        ]),
+      queryBatch: (queries: QdrantSearchQuery[]) =>
+        attempt(async (): Promise<QdrantSearchHit[][]> => {
+          const currentBatch = batchCount;
+          batchCount += 1;
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          try {
+            // Earlier batches sleep longer so responses finish out of order.
+            await new Promise((resolve) =>
+              setTimeout(resolve, Math.max(1, (6 - currentBatch) * 4)),
+            );
+            return queries.map((query) => {
+              const condition = query.filter.must?.[0];
+              const docId =
+                condition && "match" in condition && "value" in condition.match
+                  ? String(condition.match.value)
+                  : "unknown";
+              return [makeHit(docId)];
+            });
+          } finally {
+            active -= 1;
+          }
+        }),
     };
 
     const [groups] = await Effect.runPromise(
@@ -89,31 +90,30 @@ describe("queryDenseGroupsEffect", () => {
     const failure = new Error("qdrant-batch-1-failed");
 
     const qdrant = {
-      queryGroupsBatch: async (): Promise<QdrantSearchGroup[][]> => [
-        docIds.map((id) => ({ id, hits: [makeHit(id)] })),
-      ],
-      queryBatch: async (
-        _queries: QdrantSearchQuery[],
-        options?: { signal?: AbortSignal },
-      ): Promise<QdrantSearchHit[][]> => {
-        const current = batchIndex;
-        batchIndex += 1;
-        startedBatches.push(current);
-        if (current === 1) {
-          await new Promise((resolve) => setTimeout(resolve, 10));
-          throw failure;
-        }
-        return new Promise<QdrantSearchHit[][]>((_resolve, reject) => {
-          options?.signal?.addEventListener(
-            "abort",
-            () => {
-              abortedBatches.push(current);
-              reject(options.signal?.reason);
-            },
-            { once: true },
-          );
-        });
-      },
+      queryGroupsBatch: () =>
+        Effect.succeed<QdrantSearchGroup[][]>([
+          docIds.map((id) => ({ id, hits: [makeHit(id)] })),
+        ]),
+      queryBatch: () =>
+        attempt(async (signal): Promise<QdrantSearchHit[][]> => {
+          const current = batchIndex;
+          batchIndex += 1;
+          startedBatches.push(current);
+          if (current === 1) {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            throw failure;
+          }
+          return new Promise<QdrantSearchHit[][]>((_resolve, reject) => {
+            signal.addEventListener(
+              "abort",
+              () => {
+                abortedBatches.push(current);
+                reject(signal.reason);
+              },
+              { once: true },
+            );
+          });
+        }),
     };
 
     await expect(

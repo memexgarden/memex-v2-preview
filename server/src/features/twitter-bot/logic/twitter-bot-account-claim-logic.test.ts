@@ -15,6 +15,7 @@ import {
   createTestTwitterBot,
   createXAccount,
 } from "../utils/test-twitter-bot-backend";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 type Phase = "sent" | "answered";
 type Write = { method: string; path: string };
@@ -152,16 +153,18 @@ async function createClaim() {
     storage,
     services: {},
   });
-  await indexing.syncEntity({
-    entityId: starter.contentId,
-    chunks: [
-      {
-        id: crypto.randomUUID(),
-        text: "Feed the starter daily.",
-        chunk_type: "text",
-      },
-    ],
-  });
+  await runBoundaryEffect(
+    indexing.syncEntity({
+      entityId: starter.contentId,
+      chunks: [
+        {
+          id: crypto.randomUUID(),
+          text: "Feed the starter daily.",
+          chunk_type: "text",
+        },
+      ],
+    }),
+  );
 
   const sourdoughTagId = await addTag(placeholder.id, "sourdough");
   const papersTagId = await addTag(placeholder.id, "papers");

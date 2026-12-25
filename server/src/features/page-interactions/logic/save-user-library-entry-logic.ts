@@ -84,7 +84,9 @@ export class SaveUserLibraryEntryLogic extends Logic<
   execute(params: {
     input: SaveUserLibraryEntryInput;
     userId: string | null;
-    syncSearchContentUserIds: (contentId: string) => Promise<void>;
+    syncSearchContentUserIds: (
+      contentId: string,
+    ) => Effect.Effect<void, unknown>;
     syncSocialTargets: (
       postId: string,
       libraryId: string,
@@ -149,9 +151,7 @@ export class SaveUserLibraryEntryLogic extends Logic<
           ),
         );
       }
-      yield* attemptWrite(() =>
-        params.syncSearchContentUserIds(contentEntityId),
-      );
+      yield* params.syncSearchContentUserIds(contentEntityId);
 
       return { libraryId, isNew };
     }).pipe(

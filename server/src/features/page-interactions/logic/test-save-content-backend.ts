@@ -109,6 +109,7 @@ const EFFECT_OPERATIONS = [
   "workflow.mediaTranscriptionQueue.",
   "workflow.preparation.",
   "workflow.sharing.",
+  "workflow.syncSearchContentUserIds",
 ];
 /** The start of the PDF import still returns a Promise. */
 const PROMISE_OPERATION = "workflow.preparation.initializePdfContentForSave";

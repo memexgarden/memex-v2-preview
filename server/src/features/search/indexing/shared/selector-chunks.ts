@@ -323,7 +323,7 @@ export const deleteManualSelectorSearchChunks = Effect.fnUntraced(
         })
         .map((row) => row.id);
       if (staleIds.length === 0) continue;
-      yield* attempt(async () => searchQdrant?.deletePoints(staleIds));
+      if (searchQdrant) yield* searchQdrant.deletePoints(staleIds);
       yield* attempt(() => search.deleteSearchChunks(staleIds));
     }
   },
@@ -401,12 +401,10 @@ export const persistManualSelectorSearchChunk = Effect.fnUntraced(
         searchChunkIds: [searchChunkId],
       }),
     );
-    yield* attempt(() =>
-      deps.searchWorkflow.prepareSearchContentChunks({
-        entityId: parentContentEntityId,
-        chunks,
-      }),
-    );
+    yield* deps.searchWorkflow.prepareSearchContentChunks({
+      entityId: parentContentEntityId,
+      chunks,
+    });
     yield* deleteManualSelectorSearchChunks({
       deps,
       selectorId,

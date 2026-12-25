@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import { normalizeStringArray, record } from "./search-retrieval-helpers";
 import {
@@ -40,9 +41,8 @@ export function resolveNamedEntityChunkRequirements(params: {
   ranking: Record<string, unknown>;
   namedEntityContentIds: string[];
   dense: QdrantSearchHit[];
-  signal?: AbortSignal;
-}): Promise<StrictNamedEntityChunkRequirement[]> {
-  const { qdrant, matchMode, payload, ranking, dense, signal } = params;
+}): Effect.Effect<StrictNamedEntityChunkRequirement[], unknown> {
+  const { qdrant, matchMode, payload, ranking, dense } = params;
   const namedEntityContentIdSet = new Set(params.namedEntityContentIds);
   const namedEntityCandidateChunkIds = dense
     .filter((hit) => namedEntityContentIdSet.has(hit.payload.content_id))
@@ -72,6 +72,5 @@ export function resolveNamedEntityChunkRequirements(params: {
     matchMode,
     candidateChunkIds: namedEntityCandidateChunkIds,
     anchorGroups: strictAnchorGroups,
-    signal,
   });
 }

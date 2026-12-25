@@ -153,12 +153,14 @@ export async function createRecordedSearch(
         }),
       }),
     );
-    await deps.searchWorkflow.syncSearchContentChunks({
-      entityId: id,
-      chunks: await deps.storage.search.getSearchChunks({
-        contentEntityId: id,
+    await runBoundaryEffect(
+      deps.searchWorkflow.syncSearchContentChunks({
+        entityId: id,
+        chunks: await deps.storage.search.getSearchChunks({
+          contentEntityId: id,
+        }),
       }),
-    });
+    );
     return id;
   };
   const library = await Promise.all(recordedItems.map(saveItem));

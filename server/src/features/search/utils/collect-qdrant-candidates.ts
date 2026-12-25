@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { readEffect } from "../../core/utils/read-effect";
 import type { QdrantSearchStorageInterface } from "../storage/types";
 import type {
   QdrantCandidateQueries,
@@ -57,9 +56,7 @@ export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
   const { lexicalQuery, denseQueries, anchorStart } = params.queries;
   const readKeywordHits = Effect.gen(function* () {
     const lexical = lexicalQuery
-      ? yield* readEffect((signal) =>
-          qdrant.queryChunkScores(lexicalQuery, { signal }),
-        )
+      ? yield* qdrant.queryChunkScores(lexicalQuery)
       : [];
     // As ids only. Postgres maps them to their documents.
     const matchEvidence = matchPlan
@@ -111,21 +108,16 @@ export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
   ];
   const anchorOnlyIds = anchorIds.filter((id) => !denseById.has(id));
   if (embedding && anchorOnlyIds.length) {
-    const [rescored] = yield* readEffect((signal) =>
-      qdrant.queryBatch(
-        [
-          {
-            kind: "dense",
-            vector: embedding,
-            // The anchor queries were scoped, so their
-            // chunk ids are in scope.
-            filter: { must: [{ has_id: anchorOnlyIds }] },
-            limit: anchorOnlyIds.length,
-          },
-        ],
-        { signal },
-      ),
-    );
+    const [rescored] = yield* qdrant.queryBatch([
+      {
+        kind: "dense",
+        vector: embedding,
+        // The anchor queries were scoped, so their
+        // chunk ids are in scope.
+        filter: { must: [{ has_id: anchorOnlyIds }] },
+        limit: anchorOnlyIds.length,
+      },
+    ]);
     for (const hit of rescored) denseById.set(hit.id, hit);
   }
   const dense = [...denseById.values()];

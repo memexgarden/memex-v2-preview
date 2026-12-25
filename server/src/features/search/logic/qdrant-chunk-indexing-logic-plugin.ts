@@ -1,5 +1,9 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
+import { chunkArray } from "@app/common/features/core/utils/chunk-array";
 import type { BackendLogicProps } from "../../core/logic/types";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
+import type { QdrantSearchStorageInterface } from "../storage/types";
 import type { QdrantChunkInput } from "./types";
 
 type QdrantChunkIndexingDeps = BackendLogicProps<"searchQdrant" | "search">;
@@ -7,7 +11,11 @@ type QdrantChunkIndexingDeps = BackendLogicProps<"searchQdrant" | "search">;
 const QDRANT_SYNC_POINTS_BATCH_SIZE = 64;
 const QDRANT_USER_DELETION_SYNC_CONCURRENCY = 8;
 
-/** Writes lexical points and payload user_ids to Qdrant before dense embeddings. */
+/**
+ * Writes lexical points and payload user_ids to Qdrant before dense embeddings.
+ * A stop starts no later step. The content is marked as indexed at the end, so
+ * the synchronization queue repeats what a stop left out.
+ */
 export class QdrantChunkIndexingLogicPlugin extends Logic<
   QdrantChunkIndexingDeps,
   Record<string, never>
@@ -16,64 +24,53 @@ export class QdrantChunkIndexingLogicPlugin extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async prepare(params: {
+  prepare(params: {
     entityId: string;
     chunks: QdrantChunkInput[];
-  }): Promise<number | null> {
-    const qdrant = this.deps.storage.searchQdrant;
-    if (!qdrant) throw new Error("Qdrant is required for chunk indexing");
-    const chunks = params.chunks.filter((chunk) => chunk.text.trim());
-    if (chunks.length === 0) return null;
+  }): Effect.Effect<number | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const qdrant = yield* this.requireQdrant();
+      const chunks = params.chunks.filter((chunk) => chunk.text.trim());
+      if (chunks.length === 0) return null;
 
-    // Reuse the existing sync revision to fence older sync writes/cleanup
-    // and populate user_ids so newly indexed points are immediately searchable.
-    const [revision, userIds] = await Promise.all([
-      this.deps.storage.search.getQdrantContentRevision(params.entityId),
-      this.deps.storage.search.getQdrantContentUserIds(params.entityId),
-    ]);
-    await this.syncChunkBatches({
-      entityId: params.entityId,
-      chunks,
-      revision,
-      userIds,
-    });
-    return revision;
-  }
-
-  async syncEntity(params: {
-    entityId: string;
-    chunks: QdrantChunkInput[];
-    deleteStaleWhenEmpty?: boolean;
-  }): Promise<number | null> {
-    const qdrant = this.deps.storage.searchQdrant;
-    if (!qdrant) throw new Error("Qdrant is required for chunk indexing");
-    const chunks = params.chunks.filter((chunk) => chunk.text.trim());
-    if (chunks.length === 0 && !params.deleteStaleWhenEmpty) {
-      return null;
-    }
-
-    const [revision, userIds] = await Promise.all([
-      this.deps.storage.search.getQdrantContentRevision(params.entityId),
-      this.deps.storage.search.getQdrantContentUserIds(params.entityId),
-    ]);
-    if (chunks.length > 0) {
-      await this.syncChunkBatches({
+      const { revision, userIds } = yield* this.readSyncState(params.entityId);
+      yield* this.syncChunkBatches(qdrant, {
         entityId: params.entityId,
         chunks,
         revision,
         userIds,
       });
-    }
-    await qdrant.deleteContentPoints(
-      params.entityId,
-      chunks.map((chunk) => chunk.id),
-      revision,
-    );
-    await this.deps.storage.search.markQdrantSearchContentIndexed({
-      contentId: params.entityId,
-      revision,
+      return revision;
     });
-    return revision;
+  }
+
+  syncEntity(params: {
+    entityId: string;
+    chunks: QdrantChunkInput[];
+    deleteStaleWhenEmpty?: boolean;
+  }): Effect.Effect<number | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const qdrant = yield* this.requireQdrant();
+      const chunks = params.chunks.filter((chunk) => chunk.text.trim());
+      if (chunks.length === 0 && !params.deleteStaleWhenEmpty) {
+        return null;
+      }
+
+      const { revision, userIds } = yield* this.readSyncState(params.entityId);
+      yield* this.syncChunkBatches(qdrant, {
+        entityId: params.entityId,
+        chunks,
+        revision,
+        userIds,
+      });
+      yield* qdrant.deleteContentPoints(
+        params.entityId,
+        chunks.map((chunk) => chunk.id),
+        revision,
+      );
+      yield* this.markIndexed(params.entityId, revision);
+      return revision;
+    });
   }
 
   /**
@@ -81,118 +78,149 @@ export class QdrantChunkIndexingLogicPlugin extends Logic<
    * points. Library writes bump the content's sync revision, so the update
    * is fenced against older point writes the same way indexing is.
    */
-  async syncSearchContentUserIds(params: { contentId: string }): Promise<void> {
-    const qdrant = this.deps.storage.searchQdrant;
-    if (!qdrant) throw new Error("Qdrant is required for chunk indexing");
-    const revision = await this.deps.storage.search.findQdrantContentRevision(
-      params.contentId,
-    );
-    // No sync row means the content has never had search chunks, so it
-    // has no Qdrant points to update.
-    if (revision == null) return;
-    const userIds = await this.deps.storage.search.getQdrantContentUserIds(
-      params.contentId,
-    );
-    await qdrant.setPayloadByContentId(
-      params.contentId,
-      { user_ids: userIds, revision },
-      { maxRevision: revision },
-    );
-    await this.deps.storage.search.markQdrantSearchContentIndexed({
-      contentId: params.contentId,
-      revision,
-    });
-  }
-
-  async deleteSearchContentPoints(params: {
+  syncSearchContentUserIds({
+    contentId,
+  }: {
     contentId: string;
-  }): Promise<void> {
-    const qdrant = this.deps.storage.searchQdrant;
-    if (!qdrant) throw new Error("Qdrant is required for chunk indexing");
-    const revision = await this.deps.storage.search.findQdrantContentRevision(
-      params.contentId,
-    );
-    if (revision == null) return;
-    await qdrant.deleteContentPoints(params.contentId, [], revision);
-    await this.deps.storage.search.markQdrantSearchContentIndexed({
-      contentId: params.contentId,
-      revision,
+  }): Effect.Effect<void, unknown> {
+    const { search } = this.deps.storage;
+    return Effect.gen({ self: this }, function* () {
+      const qdrant = yield* this.requireQdrant();
+      const revision = yield* attempt(() =>
+        search.findQdrantContentRevision(contentId),
+      );
+      // No sync row means the content has never had search chunks, so it
+      // has no Qdrant points to update.
+      if (revision == null) return;
+      const userIds = yield* attempt(() =>
+        search.getQdrantContentUserIds(contentId),
+      );
+      yield* qdrant.setPayloadByContentId(
+        contentId,
+        { user_ids: userIds, revision },
+        { maxRevision: revision },
+      );
+      yield* this.markIndexed(contentId, revision);
     });
   }
 
-  private async syncChunkBatches(params: {
-    entityId: string;
-    chunks: QdrantChunkInput[];
-    revision: number;
-    userIds: string[];
-  }): Promise<void> {
-    const qdrant = this.deps.storage.searchQdrant;
-    if (!qdrant) throw new Error("Qdrant is required for chunk indexing");
-
-    for (
-      let index = 0;
-      index < params.chunks.length;
-      index += QDRANT_SYNC_POINTS_BATCH_SIZE
-    ) {
-      const batch = params.chunks.slice(
-        index,
-        index + QDRANT_SYNC_POINTS_BATCH_SIZE,
+  deleteSearchContentPoints({
+    contentId,
+  }: {
+    contentId: string;
+  }): Effect.Effect<void, unknown> {
+    const { search } = this.deps.storage;
+    return Effect.gen({ self: this }, function* () {
+      const qdrant = yield* this.requireQdrant();
+      const revision = yield* attempt(() =>
+        search.findQdrantContentRevision(contentId),
       );
-      await qdrant.syncPoints(
-        batch.map((chunk) => ({
-          id: chunk.id,
-          text: chunk.text,
-          payload: {
-            content_id: params.entityId,
-            chunk_type: chunk.chunk_type,
-            revision: params.revision,
-            user_ids: params.userIds,
-          },
-        })),
-      );
-    }
+      if (revision == null) return;
+      yield* qdrant.deleteContentPoints(contentId, [], revision);
+      yield* this.markIndexed(contentId, revision);
+    });
   }
 
-  async collectUserSearchIndexTargets(params: {
+  collectUserSearchIndexTargets(params: {
     userId: string;
-  }): Promise<{ ownedContentIds: string[]; libraryContentIds: string[] }> {
-    const { ownedContentIds, libraryContentIds } =
-      await this.deps.storage.search.listUserSearchIndexTargets(params.userId);
-    const ownedIds = new Set(ownedContentIds);
-    return {
-      ownedContentIds,
-      libraryContentIds: libraryContentIds.filter((id) => !ownedIds.has(id)),
-    };
+  }): Effect.Effect<
+    { ownedContentIds: string[]; libraryContentIds: string[] },
+    unknown
+  > {
+    return attempt(() =>
+      this.deps.storage.search.listUserSearchIndexTargets(params.userId),
+    ).pipe(
+      Effect.map(({ ownedContentIds, libraryContentIds }) => {
+        const ownedIds = new Set(ownedContentIds);
+        return {
+          ownedContentIds,
+          libraryContentIds: libraryContentIds.filter(
+            (id) => !ownedIds.has(id),
+          ),
+        };
+      }),
+    );
   }
 
-  async syncDeletedUserSearchIndex(params: {
+  syncDeletedUserSearchIndex(params: {
     ownedContentIds: string[];
     libraryContentIds: string[];
-  }): Promise<void> {
-    if (!this.deps.storage.searchQdrant) return;
-    const tasks: Array<() => Promise<void>> = [
-      ...params.ownedContentIds.map(
-        (contentId) => () => this.deleteSearchContentPoints({ contentId }),
-      ),
-      ...params.libraryContentIds.map(
-        (contentId) => () => this.syncSearchContentUserIds({ contentId }),
-      ),
-    ];
-    if (tasks.length === 0) return;
-
-    let nextIndex = 0;
-    const workerCount = Math.min(
-      QDRANT_USER_DELETION_SYNC_CONCURRENCY,
-      tasks.length,
+  }): Effect.Effect<void, unknown> {
+    if (!this.deps.storage.searchQdrant) return Effect.void;
+    return Effect.all(
+      [
+        ...params.ownedContentIds.map((contentId) =>
+          this.deleteSearchContentPoints({ contentId }),
+        ),
+        ...params.libraryContentIds.map((contentId) =>
+          this.syncSearchContentUserIds({ contentId }),
+        ),
+      ],
+      { concurrency: QDRANT_USER_DELETION_SYNC_CONCURRENCY, discard: true },
     );
-    await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        while (nextIndex < tasks.length) {
-          const task = tasks[nextIndex];
-          nextIndex += 1;
-          await task();
-        }
+  }
+
+  private requireQdrant(): Effect.Effect<QdrantSearchStorageInterface, Error> {
+    const { searchQdrant } = this.deps.storage;
+    return searchQdrant
+      ? Effect.succeed(searchQdrant)
+      : Effect.fail(new Error("Qdrant is required for chunk indexing"));
+  }
+
+  /**
+   * Reuse the existing sync revision to fence older sync writes/cleanup
+   * and populate user_ids so newly indexed points are immediately searchable.
+   */
+  private readSyncState(
+    entityId: string,
+  ): Effect.Effect<{ revision: number; userIds: string[] }, unknown> {
+    const { search } = this.deps.storage;
+    return Effect.all(
+      {
+        revision: attempt(() => search.getQdrantContentRevision(entityId)),
+        userIds: attempt(() => search.getQdrantContentUserIds(entityId)),
+      },
+      { concurrency: "unbounded" },
+    );
+  }
+
+  private markIndexed(
+    contentId: string,
+    revision: number,
+  ): Effect.Effect<void, unknown> {
+    return attemptWrite(() =>
+      this.deps.storage.search.markQdrantSearchContentIndexed({
+        contentId,
+        revision,
       }),
+    );
+  }
+
+  private syncChunkBatches(
+    qdrant: QdrantSearchStorageInterface,
+    params: {
+      entityId: string;
+      chunks: QdrantChunkInput[];
+      revision: number;
+      userIds: string[];
+    },
+  ): Effect.Effect<void, unknown> {
+    return Effect.forEach(
+      chunkArray(params.chunks, QDRANT_SYNC_POINTS_BATCH_SIZE),
+      (batch) =>
+        qdrant.syncPoints(
+          batch.map((chunk) => ({
+            id: chunk.id,
+            text: chunk.text,
+            payload: {
+              content_id: params.entityId,
+              chunk_type: chunk.chunk_type,
+              revision: params.revision,
+              user_ids: params.userIds,
+            },
+          })),
+        ),
+      { discard: true },
     );
   }
 }

@@ -32,18 +32,13 @@ export function queryDenseGroupsEffect(
   queries: QdrantDenseGroupedSearchQuery[],
 ): Effect.Effect<QdrantSearchGroup[][], unknown> {
   return Effect.gen(function* () {
-    const discovered = yield* Effect.tryPromise({
-      try: (signal) =>
-        qdrant.queryGroupsBatch(
-          queries.map((query) => ({
-            ...query,
-            groupSize: 1,
-            hnswEf: query.limit * query.groupSize,
-          })),
-          { signal },
-        ),
-      catch: (error) => error,
-    });
+    const discovered = yield* qdrant.queryGroupsBatch(
+      queries.map((query) => ({
+        ...query,
+        groupSize: 1,
+        hnswEf: query.limit * query.groupSize,
+      })),
+    );
     const chunkSearches = discovered.flatMap((groups, index) => {
       const query = queries[index];
       const extraFilter = stripRedundantDocumentConditions(query.filter);
@@ -79,11 +74,7 @@ export function queryDenseGroupsEffect(
     const chunkHits = (yield* mapReadsWithConcurrencyEffect({
       items: batches,
       concurrency: DENSE_CHUNK_BATCH_CONCURRENCY,
-      mapper: (batch) =>
-        Effect.tryPromise({
-          try: (signal) => qdrant.queryBatch(batch, { signal }),
-          catch: (error) => error,
-        }),
+      mapper: (batch) => qdrant.queryBatch(batch),
     })).flat();
     let next = 0;
     // A document deleted between the two steps has no chunks left.
