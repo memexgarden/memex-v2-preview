@@ -38,6 +38,7 @@ import {
   setupExtensionBackendProfileBackground,
   setupExtensionBackendProfileConfig,
 } from "@/features/core/live/setup-extension-backend-profiles";
+import { holdBackendProfileWakeEvents } from "@/features/self-hosting/utils/extension/backend-profile-wake-events";
 import { isConfiguredExternalOriginSync } from "@/features/self-hosting/utils/extension/configured-external-origins";
 import { setupExtensionInstallAuthNavigation } from "@/features/onboarding/utils/extension-action-navigation";
 import { setupExtensionSessionLinkNavigation } from "@/features/auth/utils/extension-session-link-navigation";
@@ -51,6 +52,7 @@ import { holdWakeEvents } from "@/features/web-extension-api/utils/wake-event";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
 const wakeEvents = holdWakeEvents(chrome);
+const backendProfileWakeEvents = holdBackendProfileWakeEvents(chrome);
 
 function formatRpcErrorContext(params: {
   prefix: string;
@@ -108,6 +110,7 @@ async function main() {
         logger,
         auth,
         webExtAPIs: chrome,
+        wakeEvents: backendProfileWakeEvents,
         errorHandling,
         getPairingAuth: (profile) =>
           profile.id === backendProfile.id
@@ -234,6 +237,7 @@ async function main() {
     );
   } catch (error) {
     logger.error("Failed to initialize background script", { error });
+    backendProfileWakeEvents.failStart();
   }
 }
 

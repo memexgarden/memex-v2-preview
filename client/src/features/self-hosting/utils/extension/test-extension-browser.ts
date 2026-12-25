@@ -148,6 +148,8 @@ export function installExtensionBrowser() {
       onClicked: {
         addListener: (listener: (typeof menuClickListeners)[number]) =>
           menuClickListeners.push(listener),
+        removeListener: (listener: (typeof menuClickListeners)[number]) =>
+          menuClickListeners.splice(menuClickListeners.indexOf(listener), 1),
       },
     },
     tabs: {
@@ -215,6 +217,11 @@ export function installExtensionBrowser() {
     },
     store: (key: string, value: unknown) =>
       items.setItem(key, JSON.stringify(value)),
+    /** Chrome stops the service worker, which ends its listeners. */
+    stopWorker: (): void => {
+      messageListeners.length = 0;
+      menuClickListeners.length = 0;
+    },
     clickMenu: (menuItemId: string) =>
       menuClickListeners.forEach((listener) => listener({ menuItemId })),
     /** The response of the first listener that keeps the channel open. */
