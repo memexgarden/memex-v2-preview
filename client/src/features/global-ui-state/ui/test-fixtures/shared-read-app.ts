@@ -298,6 +298,8 @@ async function setupSharedBackground(options?: {
       "upload-image",
       "prepare-pdf-source-upload",
       "delete-content-entity",
+      "get-content-entities",
+      "get-referenced-content-for-content-id",
     ] as const)
       cloud.setMockResponse(name, ((
         input: never,

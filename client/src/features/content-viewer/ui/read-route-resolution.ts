@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -37,35 +37,93 @@ export type ReadRouteResolution =
       kind: "ask";
       threadContentEntityId: string;
     };
+/** What a read route opens, with the reads that need no repeat. */
+export type ReadRouteOpening = {
+  resolution: ReadRouteResolution;
+  /** The item of a reader resolution, read as the viewer needs it. */
+  contentEntity?: ContentEntity;
+  /** The user's library entry of that item, when the route names it. */
+  ownEntryId?: string;
+};
+type ReadEntity = (
+  scope: Omit<
+    Parameters<
+      OptionsContextType["bgModules"]["pageInteractions"]["getContentEntities"]
+    >[0],
+    "includeHtml"
+  >,
+) => Effect.Effect<ContentEntity | undefined, unknown>;
+const NOT_FOUND = Symbol("route id not found");
+function requireFound<A>(
+  read: Effect.Effect<A | null | undefined, unknown>,
+): Effect.Effect<A, unknown> {
+  return Effect.flatMap(read, (found) =>
+    found == null ? Effect.fail(NOT_FOUND) : Effect.succeed(found),
+  );
+}
+/**
+ * A card opens the content and a copied link the library entry. The id does
+ * not tell which one it is, so both reads start and the first match wins.
+ */
+function findOwnContent(params: {
+  pageInteractions: OptionsContextType["bgModules"]["pageInteractions"];
+  readEntity: ReadEntity;
+  routeId: string;
+}): Effect.Effect<
+  { contentId: string; entity?: ContentEntity; ownEntryId?: string } | null,
+  unknown
+> {
+  const { pageInteractions, readEntity, routeId } = params;
+  return Effect.race(
+    requireFound(readEntity({ contentIds: [routeId] })).pipe(
+      Effect.map((entity) => ({ contentId: entity.id, entity })),
+    ),
+    requireFound(
+      cacheRead(() =>
+        pageInteractions.getCurrentUserContentIdForLibraryEntryId({
+          libraryEntryId: routeId,
+        }),
+      ),
+    ).pipe(Effect.map((contentId) => ({ contentId, ownEntryId: routeId }))),
+  ).pipe(
+    Effect.catchCause((cause) =>
+      cause.reasons.every(
+        (reason) => Cause.isFailReason(reason) && reason.error === NOT_FOUND,
+      )
+        ? Effect.succeed(null)
+        : Effect.failCause(cause),
+    ),
+  );
+}
 function resolveReaderRouteContentId(params: {
   pageInteractions: OptionsContextType["bgModules"]["pageInteractions"];
   search: OptionsContextType["bgModules"]["search"];
+  readEntity: ReadEntity;
   target: Extract<
     SharedLinkUrlTarget,
     {
       kind: "content";
     }
   >;
-}): Effect.Effect<{ contentId: string; sharedResourceId?: string }, unknown> {
+}): Effect.Effect<
+  {
+    contentId: string;
+    entity?: ContentEntity;
+    ownEntryId?: string;
+    sharedResourceId?: string;
+  },
+  unknown
+> {
   return Effect.gen(function* () {
     const routeId = params.target.contentId;
     if (!params.target.inviteToken && !params.target.sharedResourceId) {
-      const ownedContentId = yield* cacheRead(() =>
-        params.pageInteractions.getCurrentUserContentIdForLibraryEntryId({
-          libraryEntryId: routeId,
-        }),
-      );
-      if (ownedContentId) {
-        return { contentId: ownedContentId };
-      }
-      const [ownedEntity] = yield* cacheRead((signal) =>
-        params.pageInteractions.getContentEntities(
-          { contentIds: [routeId] },
-          { signal },
-        ),
-      );
-      if (ownedEntity) {
-        return { contentId: ownedEntity.id };
+      const own = yield* findOwnContent({
+        pageInteractions: params.pageInteractions,
+        readEntity: params.readEntity,
+        routeId,
+      });
+      if (own) {
+        return own;
       }
     }
     // This read records a visit on the server, so a started request gets no signal.
@@ -105,50 +163,53 @@ function resolveReaderRouteContentId(params: {
 export function resolveReadRouteTarget(params: {
   pageInteractions: OptionsContextType["bgModules"]["pageInteractions"];
   search: OptionsContextType["bgModules"]["search"];
+  includeHtml: boolean;
   target: Extract<
     SharedLinkUrlTarget,
     {
       kind: "content" | "externalUrl";
     }
   >;
-}): Effect.Effect<ReadRouteResolution, unknown> {
+}): Effect.Effect<ReadRouteOpening, unknown> {
+  const readEntity: ReadEntity = (scope) =>
+    cacheRead((signal) =>
+      params.pageInteractions.getContentEntities(
+        { ...scope, includeHtml: params.includeHtml },
+        { signal },
+      ),
+    ).pipe(Effect.map((entities) => entities.at(0)));
   return Effect.gen(function* () {
     if (params.target.kind === "externalUrl") {
       return {
-        kind: "reader",
-        url: params.target.url,
-        mode: params.target.mode,
-        inviteToken: params.target.inviteToken,
+        resolution: {
+          kind: "reader",
+          url: params.target.url,
+          mode: params.target.mode,
+          inviteToken: params.target.inviteToken,
+        },
       };
     }
     const resolvedRoute = yield* resolveReaderRouteContentId({
       pageInteractions: params.pageInteractions,
       search: params.search,
+      readEntity,
       target: params.target,
     });
-    const contentId = resolvedRoute.contentId;
-    let [entity] = yield* cacheRead((signal) =>
-      params.pageInteractions.getContentEntities(
-        {
-          contentIds: [contentId],
-          publicToken: params.target.inviteToken,
-          sharedResourceId: resolvedRoute.sharedResourceId,
-        },
-        { signal },
-      ),
-    ).pipe(Effect.orElseSucceed(() => []));
+    const { contentId, ownEntryId } = resolvedRoute;
+    let entity =
+      resolvedRoute.entity ??
+      (yield* readEntity({
+        contentIds: [contentId],
+        publicToken: params.target.inviteToken,
+        sharedResourceId: resolvedRoute.sharedResourceId,
+      }).pipe(Effect.orElseSucceed(() => undefined)));
     let publicNoteId: string | undefined;
     let sharedResourceId = resolvedRoute.sharedResourceId;
     if (!entity && !params.target.inviteToken) {
-      const [publicNote] = yield* cacheRead((signal) =>
-        params.pageInteractions.getContentEntities(
-          {
-            contentIds: [contentId],
-            publicNoteId: contentId,
-          },
-          { signal },
-        ),
-      ).pipe(Effect.orElseSucceed(() => []));
+      const publicNote = yield* readEntity({
+        contentIds: [contentId],
+        publicNoteId: contentId,
+      }).pipe(Effect.orElseSucceed(() => undefined));
       if (publicNote) {
         entity = publicNote;
         publicNoteId = contentId;
@@ -174,57 +235,63 @@ export function resolveReadRouteTarget(params: {
         )[0];
       if (sharedSource) {
         sharedResourceId = sharedSource.sharedResourceId;
-        const [sharedEntity] = yield* cacheRead((signal) =>
-          params.pageInteractions.getContentEntities(
-            {
-              contentIds: [contentId],
-              sharedResourceId,
-            },
-            { signal },
-          ),
-        );
-        entity = sharedEntity;
+        entity = yield* readEntity({
+          contentIds: [contentId],
+          sharedResourceId,
+        });
       }
     }
     if (!entity) {
       return {
-        kind: "reader",
-        contentId,
-        mode: params.target.mode,
-        inviteToken: params.target.inviteToken,
-        publicNoteId,
+        resolution: {
+          kind: "reader",
+          contentId,
+          mode: params.target.mode,
+          inviteToken: params.target.inviteToken,
+          publicNoteId,
+        },
+        ownEntryId,
       };
     }
     if (entity.type === "chatThread") {
       const referenceIds = getContentReferenceIds(entity);
       if (referenceIds.length !== 1) {
         return {
-          kind: "ask",
-          threadContentEntityId: entity.id,
+          resolution: {
+            kind: "ask",
+            threadContentEntityId: entity.id,
+          },
         };
       }
       return {
-        kind: "reader",
-        contentId: referenceIds[0],
-        mode: "ask",
-        inviteToken: params.target.inviteToken,
-        publicNoteId,
-        sharedResourceId,
+        resolution: {
+          kind: "reader",
+          contentId: referenceIds[0],
+          mode: "ask",
+          inviteToken: params.target.inviteToken,
+          publicNoteId,
+          sharedResourceId,
+        },
       };
     }
     if (entity.type !== "annotation") {
       return {
-        kind: "reader",
-        contentId: entity.id,
-        mode: params.target.mode,
-        inviteToken: params.target.inviteToken,
-        publicNoteId,
-        sharedResourceId,
+        resolution: {
+          kind: "reader",
+          contentId: entity.id,
+          mode: params.target.mode,
+          inviteToken: params.target.inviteToken,
+          publicNoteId,
+          sharedResourceId,
+        },
+        contentEntity: entity,
+        ownEntryId,
       };
     }
+    const note = entity;
     const { contentEntities: referenceEntities } = yield* cacheRead(() =>
       params.pageInteractions.getReferencedContentForContentId({
-        contentId: entity.id,
+        contentId: note.id,
         publicNoteId,
         publicToken: params.target.inviteToken,
         sharedResourceId,
@@ -235,23 +302,27 @@ export function resolveReadRouteTarget(params: {
     );
     if (selector?.type === "selector") {
       return {
-        kind: "reader",
-        contentId: selector.target_id,
-        selectorId: selector.id,
-        mode: params.target.mode,
-        inviteToken: params.target.inviteToken,
-        publicNoteId,
-        sharedResourceId,
+        resolution: {
+          kind: "reader",
+          contentId: selector.target_id,
+          selectorId: selector.id,
+          mode: params.target.mode,
+          inviteToken: params.target.inviteToken,
+          publicNoteId,
+          sharedResourceId,
+        },
       };
     }
     const targetEntity = referenceEntities.find(isConcreteReaderContent);
     return {
-      kind: "reader",
-      contentId: targetEntity?.id ?? entity.id,
-      mode: params.target.mode,
-      inviteToken: params.target.inviteToken,
-      publicNoteId,
-      sharedResourceId,
+      resolution: {
+        kind: "reader",
+        contentId: targetEntity?.id ?? note.id,
+        mode: params.target.mode,
+        inviteToken: params.target.inviteToken,
+        publicNoteId,
+        sharedResourceId,
+      },
     };
   });
 }

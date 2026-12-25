@@ -92,6 +92,7 @@ export const ReadRouteContent: FC<{
         getViewerToolModeForSharedLinkMode(resolution.mode) ?? undefined
       }
       onSavedContentEntityId={readRouteLogic.handleSavedContentEntityId}
+      takeOpenedEntity={readRouteLogic.takeOpenedEntity}
     />
   );
 };

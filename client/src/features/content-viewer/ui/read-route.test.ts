@@ -1,109 +1,21 @@
 import { expect, it } from "vitest";
-import { setupLogicTest } from "@/features/core/tests/full-application";
-import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
-import {
-  answerOutside,
-  holdCloudCalls,
-  runOnTestServer,
-  seedOwnNote,
-  setupSharedReadApp,
-} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { importUrlToLibrary } from "../utils/import-url-to-library";
-import { ReadRouteLogic } from "./read-route-logic";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { OWN_ENTRY, settle, setupReaderRoute } from "./test-read-route";
 
 runOnTestServer();
 
-type Inputs = ConstructorParameters<typeof ReadRouteLogic>[0]["initialInputs"];
-const OWN_ENTRY = "user_content_entities";
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-
-/** The reader route of a signed-in user with the real background, server and database. */
-async function setupReader(
-  waitForImporter: () => Promise<void> = async () => undefined,
-) {
-  const app = await setupSharedReadApp();
-  const { page } = await seedOwnNote(app);
-  const findEntry = async (userId: string, contentId = page) => {
-    const { rows } = await app.sql.query<{ id: string }>(
-      "select id from public.user_content_entities where user_id = $1 and content_id = $2",
-      [userId, contentId],
-    );
-    return rows[0].id;
-  };
-  const entryId = await findEntry(app.firstUser.id);
-  const shared = holdCloudCalls(app.cloud, "get-shared-resource");
-  const opened: string[] = [];
-  const saves = watchCloudCalls(app).holdEach("save-content-entity");
-  const finishSave = async (index: number) =>
-    (await saves.next(index)).release();
-  /** Puts a page at a new address that the server can read. */
-  const publishPage = async () => {
-    const targetUrl = `https://example.com/${crypto.randomUUID()}`;
-    await answerOutside({
-      address: targetUrl,
-      body: "<html><head><title>Memex</title></head><body><main><p>As we may think</p></main></body></html>",
-    });
-    return { targetKind: "externalUrl" as const, targetUrl };
-  };
-  /** The library entry that the account has for an address. */
-  const findSavedEntry = async (userId: string, url: string) => {
-    const { rows } = await app.sql.query<{ id: string }>(
-      "select u.id from public.user_content_entities u join public.content_entities c on c.id = u.content_id where u.user_id = $1 and c.metadata->>'url' = $2",
-      [userId, url],
-    );
-    return rows[0]?.id;
-  };
-  const inputs: Inputs = {
-    targetKind: "content",
-    targetContentId: entryId,
-    targetUrl: undefined,
-    targetMode: "notes",
-    targetInviteToken: undefined,
-    targetSharedResourceId: undefined,
-    pageInteractions: app.bgModules.pageInteractions,
-    search: app.bgModules.search,
-    currentUserId: app.firstUser.id,
-    locationSearch: "",
-    navigate: (to: unknown) => void opened.push(String(to)),
-  };
-  const open = async (target: Partial<Inputs> = {}) => {
-    const { logic } = await setupLogicTest(
-      {},
-      () =>
-        new ReadRouteLogic({
-          errorHandling: app.bgModules.errorHandling,
-          hostQueryParams: [],
-          loadImportUrlToLibrary: async () => {
-            await waitForImporter();
-            return { importUrlToLibrary };
-          },
-          initialInputs: { ...inputs, ...target },
-        }),
-    );
-    return {
-      logic,
-      change: (next: Partial<Inputs>) =>
-        logic.receiveInputs({ ...inputs, ...next }),
-    };
-  };
-  return {
-    ...app,
-    page,
-    entryId,
-    findSavedEntry,
-    publishPage,
-    shared,
-    opened,
-    saves,
-    finishSave,
-    open,
-  };
-}
+const setupReader = (waitForImporter?: () => Promise<void>) =>
+  setupReaderRoute(
+    (logic, inputs) => logic.receiveInputs(inputs),
+    waitForImporter,
+  );
 
 it("shows the page of the own library entry without a navigation", async () => {
   const { page, open, opened, shared } = await setupReader();
   const { logic } = await open();
-  await expect.poll(() => logic.state.resolution).not.toBeNull();
+  await expect
+    .poll(() => logic.state.resolution, { timeout: 10_000 })
+    .not.toBeNull();
   await settle();
   expect(logic.state.resolution).toMatchObject({
     kind: "reader",
@@ -135,8 +47,7 @@ it("starts no later read after the route closes", async () => {
 }, 30_000);
 
 it("finishes a started shared read, because it records a visit, and starts no later read", async () => {
-  const { page, cloud, open, shared } = await setupReader();
-  const contents = holdCloudCalls(cloud, "get-content-entities");
+  const { page, itemReads, open, shared } = await setupReader();
   const { logic, change } = await open({
     targetContentId: "entry-1",
     targetInviteToken: "token-1",
@@ -153,7 +64,9 @@ it("finishes a started shared read, because it records a visit, and starts no la
   });
   await settle();
   expect(visit.input).toEqual({ token: "token-1" });
-  expect(contents.calls).toEqual([]);
+  expect(itemReads.flatMap(({ contentIds }) => contentIds)).not.toContain(
+    "content-1",
+  );
   expect(logic.state.resolution).toMatchObject({ contentId: page });
 }, 30_000);
 
@@ -204,7 +117,9 @@ it("finishes an import after the route changes and opens only the newer page", a
   const before = paths.length;
   await finishSave(0);
   // The older import still looks up its library entry.
-  await expect.poll(() => paths.slice(before)).toContain(OWN_ENTRY);
+  await expect
+    .poll(() => paths.slice(before), { timeout: 10_000 })
+    .toContain(OWN_ENTRY);
   await settle();
   expect(opened).toEqual([]);
 

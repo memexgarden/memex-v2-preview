@@ -1,0 +1,190 @@
+import { createHash } from "node:crypto";
+import { onTestFinished } from "vitest";
+import { setupLogicTest } from "@/features/core/tests/full-application";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  holdCloudCalls,
+  seedOwnNote,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { importUrlToLibrary } from "../utils/import-url-to-library";
+import { ReadRouteLogic } from "./read-route-logic";
+
+type CloudCall = (
+  name: string,
+  input: object,
+  options?: { signal?: AbortSignal },
+) => Promise<unknown>;
+type Inputs = ConstructorParameters<typeof ReadRouteLogic>[0]["initialInputs"];
+/** The table that both library entry lookups read. */
+export const OWN_ENTRY = "user_content_entities";
+export const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+/** The reader route of a signed-in user with the real background, server and database. */
+export async function setupReaderRoute(
+  /** What `useLogic` does after a render with new inputs. */
+  giveInputs: (logic: ReadRouteLogic, inputs: Inputs) => void,
+  waitForImporter: () => Promise<void> = async () => undefined,
+) {
+  const app = await setupSharedReadApp();
+  const { page, note } = await seedOwnNote(app);
+  const findEntry = async (userId: string, contentId = page) => {
+    const { rows } = await app.sql.query<{ id: string }>(
+      "select id from public.user_content_entities where user_id = $1 and content_id = $2",
+      [userId, contentId],
+    );
+    return rows[0].id;
+  };
+  const entryId = await findEntry(app.firstUser.id);
+  const shared = holdCloudCalls(app.cloud, "get-shared-resource");
+  const itemReads: { contentIds: string[]; signal?: AbortSignal }[] = [];
+  const heldItemReads: PromiseWithResolvers<void>[] = [];
+  const opened: string[] = [];
+  const saves = watchCloudCalls(app).holdEach("save-content-entity");
+  const watched = app.cloud.callFunction as CloudCall;
+  app.cloud.callFunction = (async (name, input, options) => {
+    if (name !== "get-content-entities") return watched(name, input, options);
+    itemReads.push({ ...(input as { contentIds: string[] }), ...options });
+    await heldItemReads.shift()?.promise;
+    return watched(name, input, options);
+  }) as CloudCall as never;
+  const finishSave = async (index: number) =>
+    (await saves.next(index)).release();
+  /** Holds the next read of an item with its HTML. */
+  const holdItemRead = () => {
+    const held = Promise.withResolvers<void>();
+    heldItemReads.push(held);
+    onTestFinished(() => held.resolve());
+    return { release: held.resolve, fail: held.reject };
+  };
+  /** Adds an item to the library of an account, by default the first one. */
+  const addItem = async ({
+    type,
+    metadata = {},
+    references = [],
+    shared: isShared = false,
+    inLibrary = true,
+    owner = app.firstUser.id,
+  }: {
+    type: string;
+    metadata?: object;
+    references?: string[];
+    /** The content belongs to no account, as videos and PDFs do. */
+    shared?: boolean;
+    inLibrary?: boolean;
+    owner?: string;
+  }) => {
+    const { rows } = await app.sql.query<{ id: string }>(
+      "insert into public.content_entities(user_id,type,metadata,external_id) values ($1,$2,$3,$4) returning id",
+      [
+        isShared ? null : owner,
+        type,
+        JSON.stringify(metadata),
+        type === "annotation" ? null : crypto.randomUUID(),
+      ],
+    );
+    const { id } = rows[0];
+    for (const target of references) {
+      await app.sql.query(
+        "insert into public.content_entities_relationships(source_id,target_id) values ($1,$2)",
+        [id, target],
+      );
+    }
+    if (inLibrary) {
+      await app.sql.query(
+        "insert into public.user_content_entities(user_id,content_id) values ($1,$2)",
+        [owner, id],
+      );
+    }
+    return id;
+  };
+  /** The second account shares an item with the first one, or by link. */
+  const shareItem = async (id: string, token?: string) => {
+    const { rows } = await app.sql.query<{ id: string }>(
+      "insert into public.shared_resources(owner_user_id,resource_type,resource_id,access_mode,public_token,public_token_hash) values ($1,'library_entry',$2,$3::public.shared_resource_access_mode,$4,$5) returning id",
+      [
+        app.secondUser.id,
+        id,
+        token ? "public_link" : "granted",
+        token ?? null,
+        token ? createHash("sha256").update(token).digest("hex") : null,
+      ],
+    );
+    if (!token) {
+      await app.sql.query(
+        "insert into public.shared_resource_grants(shared_resource_id,grantee_user_id,role) values ($1,$2,'writer')",
+        [rows[0].id, app.firstUser.id],
+      );
+    }
+    return rows[0].id;
+  };
+  /** Puts a page at a new address that the server can read. */
+  const publishPage = async () => {
+    const targetUrl = `https://example.com/${crypto.randomUUID()}`;
+    await answerOutside({
+      address: targetUrl,
+      body: "<html><head><title>Memex</title></head><body><main><p>As we may think</p></main></body></html>",
+    });
+    return { targetKind: "externalUrl" as const, targetUrl };
+  };
+  /** The library entry that the account has for an address. */
+  const findSavedEntry = async (userId: string, url: string) => {
+    const { rows } = await app.sql.query<{ id: string }>(
+      "select u.id from public.user_content_entities u join public.content_entities c on c.id = u.content_id where u.user_id = $1 and c.metadata->>'url' = $2",
+      [userId, url],
+    );
+    return rows[0]?.id;
+  };
+  const inputs: Inputs = {
+    targetKind: "content",
+    targetContentId: entryId,
+    targetUrl: undefined,
+    targetMode: "notes",
+    targetInviteToken: undefined,
+    targetSharedResourceId: undefined,
+    pageInteractions: app.bgModules.pageInteractions,
+    search: app.bgModules.search,
+    currentUserId: app.firstUser.id,
+    locationSearch: "",
+    navigate: (to: unknown) => void opened.push(String(to)),
+  };
+  const open = async (target: Partial<Inputs> = {}) => {
+    const { logic } = await setupLogicTest(
+      {},
+      () =>
+        new ReadRouteLogic({
+          errorHandling: app.bgModules.errorHandling,
+          hostQueryParams: [],
+          loadImportUrlToLibrary: async () => {
+            await waitForImporter();
+            return { importUrlToLibrary };
+          },
+          initialInputs: { ...inputs, ...target },
+        }),
+    );
+    return {
+      logic,
+      change: (next: Partial<Inputs>) =>
+        giveInputs(logic, { ...inputs, ...next }),
+    };
+  };
+  return {
+    ...app,
+    page,
+    note,
+    entryId,
+    findEntry,
+    addItem,
+    shareItem,
+    itemReads,
+    holdItemRead,
+    findSavedEntry,
+    publishPage,
+    shared,
+    opened,
+    saves,
+    finishSave,
+    open,
+  };
+}
