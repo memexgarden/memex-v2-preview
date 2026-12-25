@@ -5,6 +5,7 @@ import { attempt } from "../../core/utils/attempt";
 import {
   ExecutionNotFoundError,
   ExecutionStatusChangedError,
+  SessionBusyError,
 } from "../../core/utils/execution-state-errors";
 import type {
   AiRuntimeEncryptedConnectionCredential,
@@ -23,6 +24,7 @@ import {
 
 /** PostgREST gives this code when a single row was asked for and none exists. */
 const NO_ROWS_CODE = "PGRST116";
+const ONE_ACTIVE_RUN_INDEX = "ai_runtime_executions_one_active_session_idx";
 
 export function getExecutionIfExists(
   db: SupabaseClient,
@@ -73,6 +75,9 @@ export function createExecution(
       })
       .select("*")
       .single();
+    if (error?.message.includes(ONE_ACTIVE_RUN_INDEX)) {
+      throw new SessionBusyError();
+    }
     const execution = mapExecution(
       requiredData(data, error),
       params.connection.capabilities,

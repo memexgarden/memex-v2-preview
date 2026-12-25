@@ -9,6 +9,7 @@ import {
 } from "./dashboard-persisted-layout";
 import {
   DASHBOARD_STATE_CACHE_STORAGE_KEY,
+  getDashboardStateCacheForAccount,
   getDefaultDashboardStateCache,
   parseDashboardSearchViewMode,
   parseDashboardStateCache,
@@ -54,11 +55,14 @@ interface PersistedDashboardBootstrapValues {
   rawDashboardStateCache: unknown;
   legacyDashboardInitialState: LegacyDashboardInitialState;
   persistedDashboardSearchViewMode: unknown;
+  /** Who opens the dashboard. Undefined when the page cannot tell yet. */
+  userId: string | undefined;
 }
 
 export function loadDashboardBootstrap(
   params: DashboardBootstrapParams & {
     localStorage: LocalStorageServiceInterface;
+    loadUserId: () => Promise<string | undefined>;
   },
 ): Effect.Effect<DashboardBootstrap> {
   if (!params.shouldUsePersistedDashboardState) {
@@ -77,6 +81,10 @@ export function loadDashboardBootstrap(
         params.localStorage,
         params.dashboardSearchViewModeStorageKey,
       ),
+      userId: Effect.tryPromise(params.loadUserId).pipe(
+        // The layout still opens when the account is unknown.
+        Effect.orElseSucceed(() => undefined),
+      ),
     },
     { concurrency: "unbounded" },
   ).pipe(
@@ -92,6 +100,7 @@ export function loadDashboardBootstrap(
 export function readDashboardBootstrapSync(
   params: DashboardBootstrapParams & {
     storage: PageLocalStorageInterface | null;
+    getUserId: () => string | undefined;
   },
 ): DashboardBootstrap | null {
   if (!params.shouldUsePersistedDashboardState || params.storage == null) {
@@ -107,6 +116,7 @@ export function readDashboardBootstrapSync(
     persistedDashboardSearchViewMode: params.storage.getItem(
       params.dashboardSearchViewModeStorageKey,
     ),
+    userId: params.getUserId(),
   });
 }
 
@@ -119,7 +129,10 @@ function resolvePersistedDashboardBootstrap(
     legacyDashboardInitialState,
     persistedDashboardSearchViewMode,
   } = values;
-  const dashboardStateCache = parseDashboardStateCache(rawDashboardStateCache);
+  const dashboardStateCache = getDashboardStateCacheForAccount(
+    parseDashboardStateCache(rawDashboardStateCache),
+    values.userId,
+  );
   const rawDashboardSearch =
     rawDashboardStateCache != null &&
     typeof rawDashboardStateCache === "object" &&

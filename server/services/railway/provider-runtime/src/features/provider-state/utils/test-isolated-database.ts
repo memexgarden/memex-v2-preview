@@ -1,19 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { App } from "@supabase/lite";
+import { App, setExperimental } from "@supabase/lite";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   createDatabaseTemplate,
   openTestDatabase,
 } from "../../../../../../../../testing/e2e/pglite/database";
+import { createTestObjectStorage } from "../../../../../../../../testing/e2e/pglite/object-storage";
 
 const ORIGIN = "http://127.0.0.1:54321";
 type Send = (request: Request) => Promise<Response>;
 
 /**
- * An in-process database with every migration. `db` is the client of the
+ * An in-process database with every migration, and its object storage. `db` is the client of the
  * runtime. `query` reads rows without the Storage code that wrote them.
  */
 export async function openIsolatedDatabase() {
+  setExperimental("storage", true);
   const connection = await openTestDatabase(await createDatabaseTemplate());
   // This server ignores the condition of a unique index, so it would give one
   // account for each user. The same rule with the provider column avoids that.
@@ -35,9 +37,16 @@ export async function openIsolatedDatabase() {
       site_url: ORIGIN,
       email: { enable_confirmations: false },
     },
+    storage: { enabled: true },
     options: { server: { disableFallback: true } },
   });
+  app._storageAdapter = createTestObjectStorage();
   await app.init();
+  // The storage gateway makes this bucket at its start.
+  await connection.driver.query(
+    "insert into storage.buckets (id, name, public) values ('ai-runtime-state', 'ai-runtime-state', false)",
+    [],
+  );
   // Two requests at one time would share a transaction and its role, because
   // the database has one connection.
   let last: Promise<unknown> = Promise.resolve();

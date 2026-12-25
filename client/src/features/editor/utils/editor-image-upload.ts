@@ -166,8 +166,8 @@ function showLocalImage(
 
 /**
  * Rule W: the image that the user inserts uploads also after the editor
- * closes. An editor that is destroyed before the content ID arrives gets no
- * image and no upload.
+ * closes. An editor that closes before the content ID arrives gets no image and
+ * no upload, so the user sees an error.
  */
 function insertAndUploadImageEffect(
   context: ImageUploadContext,
@@ -205,8 +205,21 @@ function insertAndUploadImageEffect(
           }),
         ),
       );
-      if (imageId == null || !isCurrentLiveEditor(context, editor)) {
+      if (imageId == null) {
         insertion?.dispose();
+        return;
+      }
+      // Tiptap destroys an editor only a moment after it left the page.
+      if (
+        !isCurrentLiveEditor(context, editor) ||
+        !editor.view.dom.isConnected
+      ) {
+        insertion?.dispose();
+        reportImageInsertFailure(context, {
+          error: new Error("The editor closed before the image had an ID"),
+          context: "Memex editor closed before the image insertion",
+          message: "Could not insert the image. Please try again.",
+        });
         return;
       }
 

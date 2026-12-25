@@ -55,6 +55,7 @@ function submitSave<Input extends SaveContentFunctionInput>(
     retryPayload?: SaveContentItemInput;
     /** Queues a failed save for `expectedUserId` also after an account change. */
     keepFailedSave?: boolean;
+    draftSavedAt?: number;
   } = {},
 ) {
   return Effect.gen(function* () {
@@ -98,6 +99,7 @@ function submitSave<Input extends SaveContentFunctionInput>(
         source: "items" in payload ? "batch-save" : "direct-save",
         userId,
         errorCode: getSaveErrorCode(reply.failure),
+        draftSavedAt: options.draftSavedAt,
       });
       return yield* Effect.fail(reply.failure);
     }
@@ -416,23 +418,25 @@ export function saveAnnotationWithRelationships(
               new Error("The saved draft has changed."),
             );
           }
+          const draftSavedAt = savedAt ?? params.draftSavedAt;
           const staged = rows.length
             ? yield* stageAnnotationRevision(deps, {
                 payload: basePayload,
                 userId,
+                draftSavedAt,
               })
             : undefined;
           const { result } = yield* submitSave(ctx, payload, {
             expectedUserId: userId,
             retryPayload: basePayload,
+            draftSavedAt,
           });
           if (staged) yield* clearSavedAnnotation(deps, staged.id);
-          const completedAt = savedAt ?? params.draftSavedAt;
-          if (completedAt !== undefined) {
+          if (draftSavedAt !== undefined) {
             const removed = yield* Effect.result(
               deps.annotationBackups.removeDraft({
                 ...key,
-                savedAt: completedAt,
+                savedAt: draftSavedAt,
               }),
             );
             if (Result.isFailure(removed))

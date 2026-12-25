@@ -122,6 +122,7 @@ export type GlobalUILinks = {
   loadCurrentUserStateFromBootBundle: GlobalUICurrentUserLoadController["loadCurrentUserStateFromBootBundle"];
   loadLibraryResourcesIntoGlobalCache: GlobalUIBootController["loadLibraryResourcesIntoGlobalCache"];
   loadNotesForContentId: GlobalUINotesLoadController["loadNotesForContentId"];
+  loadUnsavedAnnotationSavesFromLocalStorage: GlobalUIAnnotationSaveQueueController["loadUnsavedAnnotationSavesFromLocalStorage"];
   loadPersistedUIState: GlobalUIPreferencesController["loadPersistedUIState"];
   markDeferredLibraryResourcesPending: GlobalUIBootController["markDeferredLibraryResourcesPending"];
   markOptimisticNotePersisted: GlobalUIOptimisticNotesController["markOptimisticNotePersisted"];

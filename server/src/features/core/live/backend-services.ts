@@ -458,12 +458,18 @@ export function createBackendServices(options?: {
     namedEntityIndexingRunner: createNamedEntityIndexingRunnerService(),
     providerRuntime: createProviderRuntimeService(),
     books: {
-      searchOpenLibrary: async (params) =>
-        (await getBooks()).searchOpenLibrary(params),
-      searchOpenLibraryAuthors: async (params) =>
-        (await getBooks()).searchOpenLibraryAuthors(params),
-      fetchBookCover: async (sourceUrl) =>
-        runBoundaryEffect((await getBooks()).fetchBookCoverEffect(sourceUrl)),
+      searchOpenLibrary: (params) =>
+        attempt(getBooks).pipe(
+          Effect.flatMap((books) => books.searchOpenLibrary(params)),
+        ),
+      searchOpenLibraryAuthors: (params) =>
+        attempt(getBooks).pipe(
+          Effect.flatMap((books) => books.searchOpenLibraryAuthors(params)),
+        ),
+      fetchBookCover: (sourceUrl) =>
+        attempt(getBooks).pipe(
+          Effect.flatMap((books) => books.fetchBookCover(sourceUrl)),
+        ),
     } satisfies BooksServiceInterface,
   };
 }

@@ -13,6 +13,7 @@ import type { ExecutionLatencyRecorder } from "./execution-latency";
 import type { ExecutionResources } from "./execution-resources";
 import type { ProviderTurn } from "./provider-events";
 import { saveOutcome } from "./save-outcome";
+import { LEASE_LOST_EVENT_ID, SessionLeaseLostError } from "./session-lease";
 
 type AttemptFailure = ReturnType<typeof resolveExecutionFailure> & {
   error: unknown;
@@ -137,10 +138,15 @@ export function reportAttemptFailure(
       status === "waiting_for_authentication" ||
       status === "waiting_for_quota"
     ) {
-      steps.push(attempt(() => events.append({ type: "status", status })));
+      steps.push(events.append({ type: "status", status }));
     }
     steps.push(
-      attempt(() => events.append({ type: "error", error: executionError })),
+      events.append(
+        { type: "error", error: executionError },
+        error instanceof SessionLeaseLostError
+          ? LEASE_LOST_EVENT_ID
+          : undefined,
+      ),
       attempt(() => events.flush()),
     );
     if (subscriptionLease && status === "waiting_for_authentication") {
