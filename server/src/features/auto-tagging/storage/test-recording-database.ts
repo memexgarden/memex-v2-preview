@@ -6,8 +6,6 @@ export interface RecordedQuery {
   calls: Array<{ method: string; args: unknown[] }>;
 }
 
-const FIRST_PAGE_ID = "00000000-0000-0000-0000-000000000000";
-
 type Answer = (query: RecordedQuery) => unknown;
 
 function formatArgument(argument: unknown): string {
@@ -29,17 +27,10 @@ export function callArgs(query: RecordedQuery, method: string): unknown[] {
   return query.calls.find((call) => call.method === method)?.args ?? [];
 }
 
-/** Whether a query reads the rows after an ID that an earlier page gave. */
-export function isNextPage(query: RecordedQuery): boolean {
-  const afterId = callArgs(query, "gt").at(1);
-  return afterId !== undefined && afterId !== FIRST_PAGE_ID;
-}
-
 /**
  * A database client that records each query and answers it from `answers`, by
  * table name, or `rpc:<name>` for a function. An answer that is an Error comes
- * back as the error of the query, as the real client does. A list is one page:
- * a query for the rows after an ID of it gets no rows.
+ * back as the error of the query, as the real client does.
  */
 export function createRecordingDatabase(
   answers: Record<string, unknown[] | Answer | Error> = {},
@@ -49,12 +40,7 @@ export function createRecordingDatabase(
   const run = (query: RecordedQuery) => {
     queries.push(query);
     const entry = answers[query.source];
-    const answer =
-      typeof entry === "function"
-        ? entry(query)
-        : Array.isArray(entry) && isNextPage(query)
-          ? []
-          : (entry ?? []);
+    const answer = typeof entry === "function" ? entry(query) : (entry ?? []);
     if (answer instanceof Error) return { data: null, error: answer };
     const single = query.calls.some(({ method }) => method === "maybeSingle");
     return {

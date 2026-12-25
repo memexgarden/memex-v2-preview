@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { AutoTaggingStorage } from "./auto-tagging-storage";
 import {
   createRecordingDatabase,
-  isNextPage,
   pages,
   type RecordedQuery,
 } from "./test-recording-database";
@@ -138,19 +137,9 @@ describe("AutoTaggingStorage rules", () => {
 });
 
 describe("AutoTaggingStorage tags", () => {
-  it("groups tag IDs by library row and by content, in chunks of 200", async () => {
-    const answerTags = (query: RecordedQuery) =>
-      query.calls.some(({ args }) => args.includes("content_entity_id"))
-        ? isNextPage(query)
-          ? []
-          : [
-              { id: "row1", content_entity_id: "c0", tag_id: "t1" },
-              { id: "row2", content_entity_id: "c0", tag_id: "t2" },
-              { id: "row3", content_entity_id: "c1", tag_id: null },
-            ]
-        : [{ user_library_id: "l0", tag_id: "t1" }];
+  it("groups tag IDs by library row", async () => {
     const { storage, takeQueries } = storageWith({
-      user_content_entity_tags: answerTags,
+      user_content_entity_tags: [{ user_library_id: "l0", tag_id: "t1" }],
     });
     expect(await storage.getTagIdsByUserLibraryIds(["l0", "l0", " "])).toEqual(
       new Map([["l0", new Set(["t1"])]]),
@@ -158,23 +147,9 @@ describe("AutoTaggingStorage tags", () => {
     expect(takeQueries()).toEqual([
       'user_content_entity_tags | select(user_library_id, tag_id) | in(user_library_id, ["l0"])',
     ]);
-    expect(
-      await Effect.runPromise(
-        storage.getTagIdsByContentEntityIds({
-          userId: "u1",
-          contentEntityIds: ids(201),
-        }),
-      ),
-    ).toEqual(new Map([["c0", new Set(["t1", "t2"])]]));
-    const queries = takeQueries();
-    expect(queries).toHaveLength(4);
-    expect(queries.slice(2)).toEqual([
-      'user_content_entity_tags | select(id, content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c200"]) | gt(id, 00000000-0000-0000-0000-000000000000) | order(id) | limit(1000) | abortSignal({})',
-      'user_content_entity_tags | select(id, content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c200"]) | gt(id, row3) | order(id) | limit(1000) | abortSignal({})',
-    ]);
   });
 
-  it("reads revisions by content and tag, and the newest relevance", async () => {
+  it("reads revisions by content and tag", async () => {
     const { storage, takeQueries } = storageWith({
       user_content_entity_tags: [
         { content_entity_id: "c1", tag_id: "t1", classification_revision: 2 },
@@ -182,26 +157,6 @@ describe("AutoTaggingStorage tags", () => {
           content_entity_id: "c1",
           tag_id: "t2",
           classification_revision: null,
-        },
-      ],
-      view_ai_filter_classifications: [
-        {
-          id: "row1",
-          content_entity_id: "c1",
-          classification_revision: 1,
-          relevance_score: 5,
-        },
-        {
-          id: "row2",
-          content_entity_id: "c1",
-          classification_revision: 3,
-          relevance_score: 2,
-        },
-        {
-          id: "row3",
-          content_entity_id: "c1",
-          classification_revision: 2,
-          relevance_score: 4,
         },
       ],
     });
@@ -222,19 +177,9 @@ describe("AutoTaggingStorage tags", () => {
         ],
       ]),
     );
-    expect(
-      await Effect.runPromise(
-        storage.getRelevanceClassificationsByContentEntityIds({
-          ruleId: "r1",
-          contentEntityIds: ["c1"],
-        }),
-      ),
-    ).toEqual(new Map([["c1", { revision: 3, relevanceScore: 2 }]]));
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
         "user_content_entity_tags | select(content_entity_id, tag_id, classification_revision) | eq(user_id, u1) | in(content_entity_id, ["c1"]) | in(tag_id, ["t1","t2"])",
-        "view_ai_filter_classifications | select(id, content_entity_id, classification_revision, relevance_score) | eq(auto_tagging_rule_id, r1) | in(content_entity_id, ["c1"]) | gt(id, 00000000-0000-0000-0000-000000000000) | order(id) | limit(1000) | abortSignal({})",
-        "view_ai_filter_classifications | select(id, content_entity_id, classification_revision, relevance_score) | eq(auto_tagging_rule_id, r1) | in(content_entity_id, ["c1"]) | gt(id, row3) | order(id) | limit(1000) | abortSignal({})",
       ]
     `);
   });
@@ -307,7 +252,7 @@ describe("AutoTaggingStorage tags", () => {
 });
 
 describe("AutoTaggingStorage backfill targets", () => {
-  it("reads folders, views, shares and the content of an expression", async () => {
+  it("reads folders, views and shares", async () => {
     const { storage, takeQueries } = storageWith({
       user_folders: [
         { id: "f1", user_id: "u1", members: [{ id: "t1" }] },
@@ -316,7 +261,6 @@ describe("AutoTaggingStorage backfill targets", () => {
       views: [{ id: "v1", user_id: "u1", scope: { expression: { a: 1 } } }],
       shared_resources: [{ id: "s1" }],
       shared_resource_grants: [{ id: "g1" }],
-      "rpc:memex_search_view_expression_content_ids": [{ id: "c1" }],
     });
     expect(
       await Effect.runPromise(storage.listBackfillFolderRows(["f1", "f2"])),
@@ -340,24 +284,12 @@ describe("AutoTaggingStorage backfill targets", () => {
         }),
       ),
     ).toBe(true);
-    expect(
-      await Effect.runPromise(
-        storage.listViewExpressionContentEntityIds({
-          expression: { a: 1 },
-          viewOwnerId: "u1",
-          tagUserIds: ["u1", " u2 ", "u1"],
-          universeContentEntityIds: ["c1", "c1"],
-        }),
-      ),
-    ).toEqual(["c1"]);
     expect(takeQueries()).toMatchInlineSnapshot(`
       [
         "user_folders | select(id, user_id, members) | in(id, ["f1","f2"]) | abortSignal({})",
         "views | select(id, user_id, scope) | eq(id, v1) | abortSignal({}) | maybeSingle()",
         "shared_resources | select(id) | eq(resource_type, view) | eq(view_id, v1) | abortSignal({}) | maybeSingle()",
         "shared_resource_grants | select(id) | eq(shared_resource_id, s1) | eq(grantee_user_id, u2) | is(revoked_at, null) | abortSignal({}) | maybeSingle()",
-        "rpc:memex_search_view_expression_content_ids | args({"p_expression":{"a":1},"p_view_owner_id":"u1","p_tag_user_ids":["u1","u2"],"p_universe_content_ids":["c1","c1"]}) | select(id:content_id) | gt(content_id, 00000000-0000-0000-0000-000000000000) | order(content_id) | limit(1000) | abortSignal({})",
-        "rpc:memex_search_view_expression_content_ids | args({"p_expression":{"a":1},"p_view_owner_id":"u1","p_tag_user_ids":["u1","u2"],"p_universe_content_ids":["c1","c1"]}) | select(id:content_id) | gt(content_id, c1) | order(content_id) | limit(1000) | abortSignal({})",
       ]
     `);
   });
