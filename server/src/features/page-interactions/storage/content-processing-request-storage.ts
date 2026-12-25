@@ -1,25 +1,33 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import {
+  READ_PAGE_SIZE,
+  readAllRowsEffect,
+} from "../../core/storage/backend-read-query";
 import type {
   ContentProcessingRequestRow,
   MediaTranscriptionRequestStorageRow,
 } from "./types";
 
-export async function listBulkImportChildStatuses(
+export function listBulkImportChildStatuses(
   db: BackendDatabaseClient,
   parentRequestId: string,
   source: string,
-): Promise<
-  Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>
+): Effect.Effect<
+  Array<Pick<ContentProcessingRequestRow, "fetch_status" | "overall_status">>,
+  unknown
 > {
-  const { data, error } = await db
-    .from("content_processing_requests")
-    .select("fetch_status,overall_status")
-    .eq("parent_request_id", parentRequestId)
-    .eq("source", source);
-
-  if (error) throw error;
-  return data ?? [];
+  return readAllRowsEffect(({ afterId, signal }) =>
+    db
+      .from("content_processing_requests")
+      .select("id,fetch_status,overall_status")
+      .eq("parent_request_id", parentRequestId)
+      .eq("source", source)
+      .gt("id", afterId)
+      .order("id")
+      .limit(READ_PAGE_SIZE)
+      .abortSignal(signal),
+  );
 }
 
 /** An item that a worker already took reports its own outcome. */

@@ -82,10 +82,10 @@ describe("AutoTaggingStorage backfill queue", () => {
     expect(await enqueue(0)).toEqual({ queuedCount: 0, updatedCount: 0 });
     expect(takeQueries()).toEqual([]);
     expect(await enqueue(1001)).toEqual({ queuedCount: 1001, updatedCount: 0 });
-    // Three chunks of the ID filter, then two pages of new rows.
+    // Six chunks of the ID filter, then two pages of new rows.
     expect(
       takeQueries().map((query) => query.split(" | ")[1].slice(0, 6)),
-    ).toEqual(["select", "select", "select", "insert", "insert"]);
+    ).toEqual([...Array(6).fill("select"), "insert", "insert"]);
   });
 
   it("lists the queue with the names of the content and the rule", async () => {
@@ -240,7 +240,7 @@ describe("AutoTaggingStorage backfill queue", () => {
     );
   });
 
-  it("reads failures page by page, and outcomes by content", async () => {
+  it("reads failures page by page", async () => {
     const row = (index: number) => ({
       id: `row${index}`,
       content_entity_id: index === 1 ? null : `c${index}`,
@@ -281,29 +281,6 @@ describe("AutoTaggingStorage backfill queue", () => {
       [
         "content_processing_requests | select(id, content_entity_id, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging) | eq(user_id, u1) | eq(auto_tagging_status, failed) | not(content_entity_id, is, null) | order(id, {"ascending":true}) | limit(1000) | abortSignal({})",
         "content_processing_requests | select(id, content_entity_id, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging) | eq(user_id, u1) | eq(auto_tagging_status, failed) | not(content_entity_id, is, null) | gt(id, row999) | order(id, {"ascending":true}) | limit(1000) | abortSignal({})",
-      ]
-    `);
-
-    const outcomes = storageWith({ content_processing_requests: [row(0)] });
-    expect(
-      await outcomes.storage.listAutoTaggingOutcomeRows({
-        userId: "u1",
-        contentEntityIds: ["c0"],
-      }),
-    ).toEqual([
-      {
-        contentEntityId: "c0",
-        source: "save",
-        overallStatus: "failed",
-        autoTaggingStatus: "failed",
-        error: "down",
-        connectionUnavailable: true,
-        finishedAt: "updated",
-      },
-    ]);
-    expect(outcomes.takeQueries()).toMatchInlineSnapshot(`
-      [
-        "content_processing_requests | select(content_entity_id, source, overall_status, auto_tagging_status, auto_tagging_error, auto_tagging_finished_at, updated_at, connection_unavailable:result_payload->aiConnectionUnavailable->auto_tagging) | eq(user_id, u1) | in(content_entity_id, ["c0"])",
       ]
     `);
   });

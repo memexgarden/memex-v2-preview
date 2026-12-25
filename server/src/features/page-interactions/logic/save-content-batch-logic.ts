@@ -211,12 +211,10 @@ export class SaveContentBatchLogic extends Logic<
     parentRequestId: string;
   }): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const summary = yield* attempt(() =>
-        summarizeSaveContentBulkImportChildren({
-          deps: this.deps,
-          parentRequestId: params.parentRequestId,
-        }),
-      );
+      const summary = yield* summarizeSaveContentBulkImportChildren({
+        deps: this.deps,
+        parentRequestId: params.parentRequestId,
+      });
       const resultPatch = {
         totalItems: summary.total,
         processedItems: summary.processed,
