@@ -266,6 +266,7 @@ async function shutdown(): Promise<void> {
         : Promise.resolve();
       modelCatalogRefresh.stop();
       subscriptionKeepAlive.stop();
+      autoTaggingRetry.stop();
       subscriptionAuth.shutdown();
       credentials.shutdown();
       yield* Effect.promise(() => processes.shutdown());
