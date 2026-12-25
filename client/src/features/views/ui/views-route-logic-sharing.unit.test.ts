@@ -294,31 +294,6 @@ describe("ViewsRouteLogic sharing display name", () => {
     expect(logic.state.isShareDisplayNameGateOpen).toBe(false);
   });
 
-  it("shows a plain message and reports a failed read of the name", async () => {
-    const share = shareView();
-    const { logic, capturedErrors } = await setupViewsRouteLogicTest({
-      views: [buildView("a")],
-      user: { id: "user-1", name: null },
-      hydrateCurrentUserPublicProfile: async () => {
-        throw new Error("Failed to fetch");
-      },
-      remote: { search: { shareView: share.shareView } },
-    });
-    logic.openShareModal(logic.state.views[0]!);
-
-    await logic.createSharedViewLinkWithDisplayNameGate();
-
-    expect(share.calls).toEqual([]);
-    expect(logic.state).toMatchObject({
-      isShareDisplayNameGateOpen: false,
-      sharingIdentityState: "error",
-      sharingIdentityError: "Could not create the View link. Try again.",
-    });
-    await expect
-      .poll(() => capturedErrors.map((event) => event.options?.context))
-      .toEqual(["views:load-sharing-display-name"]);
-  });
-
   it("needs no display name without a signed-in user", async () => {
     const share = shareView();
     const { logic } = await setupViewsRouteLogicTest({

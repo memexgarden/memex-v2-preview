@@ -96,7 +96,6 @@ export class ViewShareDialogPageObject {
     });
   }
 
-  /** The left and right edge of the dialog on the page. */
   async dialogEdges(): Promise<{ left: number; right: number } | null> {
     const box = await this.#screen
       .getByRole("dialog", { name: "Details", exact: true })
@@ -139,7 +138,6 @@ export class ViewShareDialogPageObject {
     });
   }
 
-  /** A message of the dialog, such as a failed change. */
   message(text: string): Locator {
     return this.#screen.getByRole("status").filter({ hasText: text });
   }

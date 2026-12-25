@@ -12,6 +12,12 @@ export async function interruptSummaryReads(browser: Browser, videoId: string) {
   return { count: () => count, restore: () => browser.unroute(summaryRead) };
 }
 
+export async function interruptViewSharingChanges(browser: Browser) {
+  const changes =
+    /\/(?:share-view|delete-shared-view-link|set_view_public)(?:\?|$)/;
+  await browser.route(changes, (route) => route.abort());
+}
+
 /**
  * The server handles each request at once, and the app gets the answers after
  * `release`. A request that is held before the server would fail after a

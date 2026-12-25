@@ -11,6 +11,7 @@ import {
   test,
 } from "../../fixtures.ts";
 import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
+import { interruptViewSharingChanges } from "../../fixtures-routes.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { FilterSidebarPageObject } from "../../page-objects/filter-sidebar-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
@@ -21,9 +22,6 @@ import {
 import { ViewShareDialogPageObject } from "../../page-objects/view-share-dialog-page-object.ts";
 
 const VIEW_TITLE = "Bread reading";
-
-const SHARING_WRITES =
-  /\/(?:share-view|delete-shared-view-link|set_view_public)(?:\?|$)/;
 
 interface SharedResourceRow {
   id: string;
@@ -195,7 +193,7 @@ describe("share a view by link", () => {
       await sharing.openShareDialog(VIEW_TITLE);
       await sharing.createLinkButton.click();
       await expect(sharing.linkAddresses).toHaveCount(1);
-      await browser.route(SHARING_WRITES, (route) => route.abort());
+      await interruptViewSharingChanges(browser);
 
       await sharing.createLinkButton.click();
       await expect(
@@ -219,7 +217,6 @@ describe("share a view by link", () => {
       ).toBeVisible();
       await expect(sharing.linkAddresses).toHaveCount(1);
     } finally {
-      await browser.unroute(SHARING_WRITES);
       await deleteView(owner, view.id);
     }
   });
