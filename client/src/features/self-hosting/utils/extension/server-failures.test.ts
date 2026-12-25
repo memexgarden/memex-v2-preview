@@ -33,7 +33,9 @@ const answer = (body: string | object, status = 200) =>
       }),
   );
 
-const NOT_MEMEX = "team.example is not a Memex server.";
+const NOT_MEMEX = "team.example is not a Memex server. Check the address.";
+const NO_ACCESS =
+  "team.example did not allow access. Check the address, or ask the person who runs the server for help.";
 
 it.each([
   {
@@ -42,6 +44,20 @@ it.each([
     status: 404,
     error: NOT_MEMEX,
     report: { code: "DISCOVERY_REFUSED", status: 404 },
+  },
+  {
+    site: "a server behind a password",
+    body: "Authorization required",
+    status: 401,
+    error: NO_ACCESS,
+    report: { code: "DISCOVERY_NO_ACCESS", status: 401 },
+  },
+  {
+    site: "a server that refuses the request",
+    body: "Forbidden",
+    status: 403,
+    error: NO_ACCESS,
+    report: { code: "DISCOVERY_NO_ACCESS", status: 403 },
   },
   {
     site: "a website that answers every address with a page",
@@ -106,7 +122,7 @@ it("says that a server is no longer in the list", async () => {
   for (const action of ["switch", "remove", "begin-pairing"]) {
     expect(await runtime.command({ action, profileId: LAB_ID })).toEqual({
       ok: false,
-      error: "This Memex server is no longer in the list.",
+      error: "The Memex server is no longer in the list.",
     });
   }
   expect(runtime.captureError).toHaveBeenCalledTimes(3);

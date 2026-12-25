@@ -226,7 +226,7 @@ describe("server commands", () => {
       await runtime.command({ action: "switch", profileId: LAB_ID }),
     ).toEqual({
       ok: false,
-      error: "This Memex server is no longer in the list.",
+      error: "The Memex server is no longer in the list.",
     });
     expect(
       await runtime.command({ action: "switch", profileId: HOSTED_ID }),
@@ -546,7 +546,7 @@ describe("compatibility check", () => {
       }),
     ).toEqual({
       ok: false,
-      error: "This Memex server is no longer in the list.",
+      error: "The Memex server is no longer in the list.",
     });
   });
 });

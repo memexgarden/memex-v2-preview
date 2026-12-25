@@ -33,6 +33,7 @@ describe("BackendProfilesPageLogic", () => {
     const captureError = vi.fn();
     const page = {
       activeProfileId: "p1",
+      profiles: [] as unknown[],
       readStatus: vi.fn(async (): Promise<unknown> => ({
         ok: true,
         serverUpdate: { required: true, isAdmin: true, update: RUNNING },
@@ -54,7 +55,10 @@ describe("BackendProfilesPageLogic", () => {
           if (action !== "list") return page.changeServers();
           return Promise.resolve({
             ok: true,
-            store: { activeProfileId: page.activeProfileId, profiles: [] },
+            store: {
+              activeProfileId: page.activeProfileId,
+              profiles: page.profiles,
+            },
           });
         },
       },
@@ -168,18 +172,24 @@ describe("BackendProfilesPageLogic", () => {
     );
   });
 
-  it("reads the list again when a server is no longer in it", async () => {
-    const { logic, page } = setup();
+  it("names a server that another tab removed and reads the list again", async () => {
+    const { logic, page, captureError } = setup();
+    page.profiles = [{ id: "p2", discovery: { publicOrigin: ORIGIN_B } }];
     await logic.initialize();
     await vi.advanceTimersByTimeAsync(0);
-    page.activeProfileId = "p3";
-    page.changeServers.mockResolvedValue({ ok: false, error: "Not in list" });
+    page.profiles = [];
+    page.changeServers.mockResolvedValue({
+      ok: false,
+      error: "The Memex server is no longer in the list.",
+    });
     await logic.runCommand("remove:p2", { action: "remove", profileId: "p2" });
 
     expect(logic.state).toMatchObject({
-      error: "Not in list",
-      store: { activeProfileId: "p3" },
+      error: "beta.memex.example is no longer in the list of Memex servers.",
+      store: { profiles: [] },
     });
+    // The background reports its own refusal.
+    expect(captureError).not.toHaveBeenCalled();
     await logic.cleanup();
   });
 

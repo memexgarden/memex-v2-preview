@@ -17,7 +17,7 @@ export function discoverServer(
 
 function explainDiscoveryFailure(host: string, cause: unknown): unknown {
   if (!(cause instanceof Error)) return cause;
-  const notMemexServer = `${host} is not a Memex server.`;
+  const notMemexServer = `${host} is not a Memex server. Check the address.`;
   if (cause instanceof SyntaxError) {
     return createServerError(notMemexServer, {
       code: "DISCOVERY_NOT_JSON",
@@ -42,6 +42,13 @@ function explainDiscoveryFailure(host: string, cause: unknown): unknown {
   }
   // The shared discovery gives these reasons only as text.
   const status = Number(/ failed with HTTP (\d+)$/.exec(cause.message)?.[1]);
+  if (status === 401 || status === 403) {
+    // A password page or a proxy can stand before a Memex server.
+    return createServerError(
+      `${host} did not allow access. Check the address, or ask the person who runs the server for help.`,
+      { code: "DISCOVERY_NO_ACCESS", status, cause },
+    );
+  }
   if (status) {
     return isTemporaryStatus(status)
       ? createServerError(

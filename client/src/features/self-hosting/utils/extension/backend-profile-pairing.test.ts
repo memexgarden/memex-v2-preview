@@ -157,7 +157,7 @@ describe("extension pairing", () => {
     browser.grantedOrigins.add(`${TEAM_ORIGIN}/*`);
     expect(await pair()).toEqual({
       status: "error",
-      message: "This Memex server is no longer in the list.",
+      message: "team.example is no longer in the list of Memex servers.",
     });
   });
 

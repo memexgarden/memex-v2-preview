@@ -13,7 +13,11 @@ import {
 } from "../utils/backend-profile-command";
 import { attempt } from "../utils/attempt";
 import { parseServerAddress } from "../utils/server-address";
-import { createServerError } from "../utils/server-error";
+import {
+  SERVER_NOT_IN_LIST,
+  createServerError,
+  nameServerNotInList,
+} from "../utils/server-error";
 import type { MemexServerUpdatePageStatus } from "../utils/extension/server-update";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
@@ -322,10 +326,10 @@ export class BackendProfilesPageLogic extends Logic<
   runCommand = (key: string, command: ServerCommandInput): Promise<void> =>
     this.runProfileAction(key, (signal) =>
       command.action === "check-compatibility"
-        ? this.sendServerCommand(command)
+        ? this.sendProfileCommand(command)
         : this.changeServers({
             action: command.action,
-            change: this.sendServerCommand(command),
+            change: this.sendProfileCommand(command),
             signal,
           }),
     );
@@ -336,6 +340,25 @@ export class BackendProfilesPageLogic extends Logic<
       this.addServerEffect(origin, signal),
     );
   };
+
+  /** Only the page still knows a server that another tab removed. */
+  private sendProfileCommand(
+    command: ServerCommandInput,
+  ): Effect.Effect<void, unknown> {
+    const server = this.state.store?.profiles.find(
+      ({ id }) => id === command.profileId,
+    );
+    return this.sendServerCommand(command).pipe(
+      Effect.mapError((error) =>
+        server && error instanceof Error && error.message === SERVER_NOT_IN_LIST
+          ? createServerError(
+              nameServerNotInList(server.discovery.publicOrigin),
+              { code: REFUSED_BY_BACKGROUND },
+            )
+          : error,
+      ),
+    );
+  }
 
   private sendServerCommand(
     command: ServerCommandInput | { action: "add"; origin: string },

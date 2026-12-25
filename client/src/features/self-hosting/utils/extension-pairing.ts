@@ -11,7 +11,7 @@ import {
 } from "./profiles";
 import type { BackendProfileHttpServiceInterface } from "../services/types";
 import { attempt } from "./attempt";
-import { SERVER_NOT_IN_LIST } from "./server-error";
+import { SERVER_NOT_IN_LIST, nameServerNotInList } from "./server-error";
 import {
   readExtensionStorage,
   withStorageLock,
@@ -188,7 +188,7 @@ export function completeExtensionPairing({
       (entry) => entry.id === pending.profileId,
     );
     if (!profile) {
-      return yield* Effect.fail(new Error(SERVER_NOT_IN_LIST));
+      return yield* Effect.fail(new Error(nameServerNotInList(pending.origin)));
     }
     const pairingUrl = yield* Effect.try({
       try: () => new URL(profile.discovery.extensionPairingUrl),
