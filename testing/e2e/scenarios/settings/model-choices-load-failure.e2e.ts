@@ -8,6 +8,7 @@ import { SettingsPageObject } from "../../page-objects/settings-page-object.ts";
 const SECTION = "Model Choices";
 // Every request from the app to the service of the linked AI accounts.
 const AI_SERVICE = /\/api\/provider\//;
+const ACCOUNTS_SECTION = "Your AI subscriptions and API keys";
 const LOAD_FAILED = "Your model choices could not be loaded.";
 
 describe("the model choices while the AI service is unreachable", () => {
@@ -46,6 +47,15 @@ describe("the model choices while the AI service is unreachable", () => {
       await expect(settings.section(SECTION)).not.toContainText(
         "Failed to fetch",
       );
+      await expect(settings.alertIn(ACCOUNTS_SECTION)).toContainText(
+        "Could not load linked accounts.",
+      );
+      await expect(
+        settings.buttonNamed(
+          "Try again: load the linked accounts",
+          ACCOUNTS_SECTION,
+        ),
+      ).toBeVisible();
       await browser.unroute(AI_SERVICE);
       await settings.buttonNamed("Try again", SECTION).click();
 
