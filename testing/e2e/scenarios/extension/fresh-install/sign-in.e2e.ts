@@ -8,7 +8,6 @@ import { ExtensionSignInPageObject } from "../../../page-objects/extension-sign-
 import { SignInPageObject } from "../../../page-objects/sign-in-page-object.ts";
 
 test("a person signs the extension into their Memex server with email and password", async ({
-  app,
   browser,
   screen,
   extension,
@@ -38,8 +37,9 @@ test("a person signs the extension into their Memex server with email and passwo
     })
     .toBeGreaterThan(0);
 
-  // Visible: the person's Memex web app is now signed in too.
-  await app.open("/dashboard");
+  // Visible: the person's Memex web app is now signed in too. The extension
+  // moves this tab there, and a second navigation would stop that one.
+  await browser.waitForURL(`${extension.namespace.serverOrigin}/dashboard`);
   await expect(screen.getByRole("button", "Open account menu")).toBeVisible({
     timeout: 20_000,
   });
