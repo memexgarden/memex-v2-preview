@@ -10,6 +10,7 @@ import { connect, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { onTestFinished } from "vitest";
 import { createStorageGatewayServer } from "../../../../services/railway/storage-gateway/server.mjs";
+import { getFreePort } from "../../core/tests/test-free-port";
 
 const entryPoint = fileURLToPath(
   new URL(
@@ -243,11 +244,7 @@ export async function startGateway(
 }
 
 async function startProcess(env: Record<string, string>, inCore: boolean) {
-  const reserved = http.createServer().listen(0, "127.0.0.1");
-  await once(reserved, "listening");
-  const { port } = reserved.address() as AddressInfo;
-  reserved.close();
-  await once(reserved, "close");
+  const port = await getFreePort();
   const processEnv = inCore
     ? {
         MEMEX_CORE_ENABLE_AUTH: "false",

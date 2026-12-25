@@ -272,7 +272,6 @@ export class VideoTranscriptSidebarLogic extends Logic<
           }),
         ),
       );
-      if ("transcript" in prepared) return prepared.transcript;
       return yield* this.submitTranscription({
         ...prepared,
         videoIdentifiers,
@@ -284,25 +283,10 @@ export class VideoTranscriptSidebarLogic extends Logic<
   private prepareTranscript({
     videoElement,
     videoMetadata,
-    videoIdentifiers,
     signal,
-  }: TranscriptRequest): Effect.Effect<
-    { transcript: TranscriptSegment[] } | TranscriptionSource,
-    unknown
-  > {
+  }: TranscriptRequest): Effect.Effect<TranscriptionSource, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const { mediaTranscription } = this.deps.bgModules;
       const { audioExtraction, browserFile } = this.deps.services;
-      const existing = yield* Effect.tryPromise({
-        try: () =>
-          mediaTranscription.findExistingTranscription(videoIdentifiers, {
-            signal,
-          }),
-        catch: (error) => error,
-      });
-      if (existing) return { transcript: existing.transcript };
-      if (signal.aborted) return yield* Effect.interrupt;
-
       const audioUrl = yield* audioExtraction.getServerTranscriptionUrl(
         videoElement,
         videoMetadata,

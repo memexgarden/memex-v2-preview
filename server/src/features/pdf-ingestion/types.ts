@@ -157,6 +157,7 @@ export type PdfIngestionJobRow = Pick<
   | "total_pages"
   | "usage"
   | "started_at"
+  | "updated_at"
   | "options"
 >;
 export type PdfClaimedPageRow =
@@ -215,6 +216,8 @@ export type PdfIngestionRunnerConfig = {
 };
 export interface PdfIngestionRunner {
   listUnfinishedJobIds(): Effect.Effect<string[], unknown>;
+  /** Ends the jobs that are too old for the recovery. */
+  endOldJobs(): Effect.Effect<void, unknown>;
   run(call: PdfIngestionCall): Effect.Effect<PdfIngestionRunResult, unknown>;
 }
 

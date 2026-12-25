@@ -1,5 +1,4 @@
 import { Cause, Effect } from "effect";
-import { attempt } from "./features/core/utils/attempt";
 import { corsHeaders, header } from "./features/core/utils/request-headers";
 import {
   createServer,
@@ -91,7 +90,7 @@ function handleRequest(
     const url = new URL(request.url ?? "/", `http://${request.headers.host}`);
     for (const login of logins) {
       const handled = yield* Effect.uninterruptible(
-        attempt(() => login.handle(request, response)),
+        login.handle(request, response),
       );
       if (handled) return;
     }
@@ -129,9 +128,7 @@ function handleRequest(
       if (request.method === "GET" && url.pathname === "/connections") {
         if (!isDemoUserId(auth.userId)) {
           for (const login of logins) {
-            yield* Effect.uninterruptible(
-              attempt(() => login.claimForUser(auth.userId)),
-            );
+            yield* Effect.uninterruptible(login.claimForUser(auth.userId));
           }
         }
         const listed = yield* connections.list(auth.userId);

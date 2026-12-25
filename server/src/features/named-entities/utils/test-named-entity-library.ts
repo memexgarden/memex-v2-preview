@@ -8,6 +8,7 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import type { TestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { loadYoutubeTweetReferenceFixture } from "../../youtube/testing/fixtures";
 
 const { videoInfo } = loadYoutubeTweetReferenceFixture();
@@ -117,7 +118,7 @@ export async function createNamedEntityLibrary(backend: TestBackend) {
   }));
   const ids = entities.map(({ id }) => id);
   onTestFinished(async () => {
-    await namedEntitiesQdrant.deleteByNamedEntityIds(ids);
+    await runBoundaryEffect(namedEntitiesQdrant.deleteByNamedEntityIds(ids));
     await backend.db.query(
       "delete from public.named_entities where id = any($1)",
       [ids],
@@ -153,16 +154,18 @@ export async function createNamedEntityLibrary(backend: TestBackend) {
       namedEntityIds,
     });
   }
-  await namedEntitiesQdrant.upsertAliases(
-    entities.map(({ id, name, kind }) => ({
-      id: crypto.randomUUID(),
-      namedEntityId: id,
-      alias: name,
-      normalizedAlias: name.toLowerCase(),
-      kind,
-      extractionCertainty: "likely",
-      isPrimary: true,
-    })),
+  await runBoundaryEffect(
+    namedEntitiesQdrant.upsertAliases(
+      entities.map(({ id, name, kind }) => ({
+        id: crypto.randomUUID(),
+        namedEntityId: id,
+        alias: name,
+        normalizedAlias: name.toLowerCase(),
+        kind,
+        extractionCertainty: "likely",
+        isPrimary: true,
+      })),
+    ),
   );
   proxy.requests.length = 0;
 

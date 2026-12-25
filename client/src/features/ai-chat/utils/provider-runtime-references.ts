@@ -4,9 +4,11 @@ import type {
   ProviderOwnedChatSourcePreparationOutput,
 } from "@app/common/features/ai-chat/types";
 import type {
+  SaveContentInput,
   SaveContentOutput,
   SaveContentUnsavedReference,
 } from "@app/common/features/page-interactions/handlers/types";
+import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import {
@@ -37,6 +39,21 @@ type UnsavedEntity = NonNullable<SaveContentUnsavedReference["entity"]>;
 
 const attempt = <A>(run: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
+
+/** Saves for the account that sends the message, also when another one signs in. */
+const saveForSender = (
+  { deps: { services }, userId }: PreparationContext,
+  input: SaveContentInput,
+): Effect.Effect<SaveContentOutput, unknown> =>
+  readAccountAccessToken(services.auth, userId).pipe(
+    Effect.flatMap((accessToken) =>
+      attempt(() =>
+        services.cloudFunctions.callFunction("save-content-entity", input, {
+          accessToken,
+        }),
+      ),
+    ),
+  );
 
 /** Saves the unsaved references of a message and reads what the provider gets. */
 export function prepareReferences(
@@ -129,14 +146,12 @@ function prepareUrl(
     });
     let entity = yield* findInLibrary(ctx, externalId);
     if (!entity) {
-      const result: SaveContentOutput = yield* attempt(() =>
-        ctx.deps.services.cloudFunctions.callFunction("save-content-entity", {
-          data: { url, external_id: externalId },
-          waitForFetch: true,
-          waitForRequiredMediaEnrichment: true,
-          waitForIndexing: false,
-        }),
-      );
+      const result: SaveContentOutput = yield* saveForSender(ctx, {
+        data: { url, external_id: externalId },
+        waitForFetch: true,
+        waitForRequiredMediaEnrichment: true,
+        waitForIndexing: false,
+      });
       entity = result.entity ?? result.entities?.[0];
       addJob(preparation, result);
     }
@@ -215,16 +230,14 @@ function saveReference(
   // show the video transcription step during the wait for the job.
   const isSocialPost = isSocialPostContentType(entity.type);
   return Effect.gen(function* () {
-    const result: SaveContentOutput = yield* attempt(() =>
-      ctx.deps.services.cloudFunctions.callFunction("save-content-entity", {
-        data: entity,
-        ...(pdfSource ? { pdfSource } : {}),
-        ...(pdfSourceStorage ? { pdfSourceStorage } : {}),
-        waitForFetch: true,
-        ...(isSocialPost ? {} : { waitForRequiredMediaEnrichment: true }),
-        waitForIndexing: false,
-      }),
-    );
+    const result: SaveContentOutput = yield* saveForSender(ctx, {
+      data: entity,
+      ...(pdfSource ? { pdfSource } : {}),
+      ...(pdfSourceStorage ? { pdfSourceStorage } : {}),
+      waitForFetch: true,
+      ...(isSocialPost ? {} : { waitForRequiredMediaEnrichment: true }),
+      waitForIndexing: false,
+    });
     const savedEntity = result.entity ?? result.entities?.[0];
     if (!savedEntity) {
       return yield* Effect.fail(

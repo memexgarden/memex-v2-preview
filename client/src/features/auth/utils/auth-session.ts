@@ -110,7 +110,10 @@ function reportFailedStore(
   );
 }
 
-/** Loads the profile again for each other user; returns the unsubscribe. */
+/**
+ * Announces the end of a session, and loads the profile of each other user.
+ * Returns the unsubscribe.
+ */
 function listenForAuthChanges(
   context: HydrationContext &
     ExtensionSessionLinkSideDeps & { signal: AbortSignal },
@@ -120,15 +123,14 @@ function listenForAuthChanges(
     if (signal.aborted) {
       return;
     }
-    // The initial empty web notification precedes the browser link restore.
-    if (
-      !authUser &&
-      authSession.authUser === undefined &&
-      getExtensionSessionLinkSide(context) === "web"
-    )
-      return;
+    // The session client starts with an empty notification, also when its read
+    // failed. The first read below knows whether nobody is signed in.
+    if (!authUser && authSession.authUser === undefined) return;
     const nextAuthUserId = authUser?.uid ?? null;
-    const previousAuthUserId = authSession.authUser?.uid ?? null;
+    // After a failed first read, only the profile tells whose page is open.
+    const previousAuthUserId =
+      authSession.authUser?.uid ??
+      (authUser ? null : (currentUser.user?.id ?? null));
     authSession.setAuthUser(authUser);
     if (
       !authSession.hasCompletedInitialRead ||
@@ -146,6 +148,14 @@ function listenForAuthChanges(
         catch: (error) => error,
       }).pipe(Effect.catch((error) => reportFailedStore(logger, error))),
     );
+    if (!authUser) {
+      events.emitDetached({
+        type: "authStateChanged",
+        user: null,
+        hasAuthSession: false,
+      });
+      return;
+    }
     const hydration = Effect.tryPromise({
       try: () => hydrateCurrentUser(context, authUser),
       catch: (error) => error,
@@ -157,7 +167,7 @@ function listenForAuthChanges(
           events.emitDetached({
             type: "authStateChanged",
             user: null,
-            hasAuthSession: authUser != null,
+            hasAuthSession: true,
           });
         }),
       ),

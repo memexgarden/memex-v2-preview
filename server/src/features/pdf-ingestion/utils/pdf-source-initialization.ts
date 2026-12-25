@@ -215,11 +215,10 @@ function initializeStoredPdf(
   const { loadedSource } = run;
   return Effect.gen(function* () {
     const isIndexed = entity.lifecycle_status === "indexing-done";
-    const activeJob = isIndexed
-      ? null
-      : yield* deps.storage
-          .findActiveIngestionJob(entity.id)
-          .pipe(Effect.retry(DATABASE_RETRY));
+    // The status is set before the last indexing, so a job can remain.
+    const activeJob = yield* deps.storage
+      .findActiveIngestionJob(entity.id)
+      .pipe(Effect.retry(DATABASE_RETRY));
     if (!isIndexed && !activeJob) {
       if (loadedSource.sourceKind === "url") {
         yield* storePdfSource(deps, run, entity.id);

@@ -1,5 +1,6 @@
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import { describe, expect, it } from "vitest";
 import type {
   ContentEntityNamedEntityRecord,
@@ -168,38 +169,42 @@ function setupTest() {
     storage: {
       namedEntities: storage,
       namedEntitiesQdrant: {
-        upsertAliases: async (records: Array<{ id: string }>) => {
-          indexedAliases.push(...records.map(({ id }) => id));
-        },
+        upsertAliases: (records: Array<{ id: string }>) =>
+          Effect.sync(() => {
+            indexedAliases.push(...records.map(({ id }) => id));
+          }),
       } as Partial<QdrantNamedEntitiesStorageInterface> as QdrantNamedEntitiesStorageInterface,
     },
     createEvaluator: () => ({
-      evaluate: async (options) => {
-        const { cases } = JSON.parse(String(options.state)) as {
-          cases: EvaluatorCase[];
-        };
-        evaluator.requests.push(cases);
-        const answers = cases.flatMap((item, index) => {
-          const choice = evaluator.choose(item);
-          return choice ? [[String(index), { type: "choice", choice }]] : [];
-        });
-        return { answers: Object.fromEntries(answers) } as never;
-      },
+      evaluate: (options) =>
+        attempt(async () => {
+          const { cases } = JSON.parse(String(options.state)) as {
+            cases: EvaluatorCase[];
+          };
+          evaluator.requests.push(cases);
+          const answers = cases.flatMap((item, index) => {
+            const choice = evaluator.choose(item);
+            return choice ? [[String(index), { type: "choice", choice }]] : [];
+          });
+          return { answers: Object.fromEntries(answers) } as never;
+        }),
     }),
   });
   const resolve = (
     mentions: ExtractedMention[],
     contentRow: Record<string, unknown> = {},
   ) =>
-    logic.resolveMentions({
-      userId: "user-1",
-      contentRow,
-      mentions,
-      unitsById: new Map([
-        ["post", { unitId: "post", text: post.text }],
-        ["claude", { unitId: "claude", text: CLAUDE_TEXT }],
-      ]),
-    });
+    Effect.runPromise(
+      logic.resolveMentions({
+        userId: "user-1",
+        contentRow,
+        mentions,
+        unitsById: new Map([
+          ["post", { unitId: "post", text: post.text }],
+          ["claude", { unitId: "claude", text: CLAUDE_TEXT }],
+        ]),
+      }),
+    );
   return {
     storage,
     indexedAliases,
@@ -255,15 +260,17 @@ describe("NamedEntitiesLogic", () => {
       );
 
     await persist(
-      await logic.resolveMentions({
-        ...content,
-        mentions: texts.flatMap((text, ordinal) =>
-          NAMES_IN_POST.filter(({ name }) => text.includes(name)).map(
-            ({ name, kind }) =>
-              mentionOf(name, { unitId: `chunk-${ordinal}`, kind }),
+      await Effect.runPromise(
+        logic.resolveMentions({
+          ...content,
+          mentions: texts.flatMap((text, ordinal) =>
+            NAMES_IN_POST.filter(({ name }) => text.includes(name)).map(
+              ({ name, kind }) =>
+                mentionOf(name, { unitId: `chunk-${ordinal}`, kind }),
+            ),
           ),
-        ),
-      }),
+        }),
+      ),
     );
 
     expect(

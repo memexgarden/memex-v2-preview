@@ -1,13 +1,12 @@
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   buildTestEntitlements,
   setupContentScriptLogicTest,
 } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
-  startTestServer,
-  type TestServer,
-} from "../../../testing/e2e/pglite/test-server";
+  setupSharedReadApp,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   setupInstagramInteractions,
   setupTwitterInteractions,
@@ -18,16 +17,11 @@ const X_POST = "https://x.com/BecomingCritter/status/2042103586167955910";
 
 const SAVE = "save-content-entity";
 
-let server: TestServer;
-beforeAll(async () => {
-  server = await startTestServer();
-}, 60_000);
-afterAll(() => server?.stop());
+runOnTestServer();
 
 /** The page with the real background, save function and database. */
 async function openPage(url: string) {
   const app = await setupSharedReadApp({
-    server,
     entitlements: buildTestEntitlements(),
   });
   const page = window as unknown as {

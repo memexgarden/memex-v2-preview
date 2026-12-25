@@ -3,6 +3,7 @@ import type { ContentProcessingOperations } from "../../content-processing/types
 export type ContentProcessingWorkflow = {
   createContentProcessingRequest: ContentProcessingOperations["createContentProcessingRequest"];
   createQueuedContentProcessingChild: ContentProcessingOperations["createQueuedContentProcessingChild"];
+  endOldContentProcessingRequests: ContentProcessingOperations["endOldContentProcessingRequests"];
   failCurrentContentProcessingStage: ContentProcessingOperations["failCurrentContentProcessingStage"];
   findActiveContentProcessingRequestForContentEntity: ContentProcessingOperations["findActiveContentProcessingRequestForContentEntity"];
   loadContentProcessingRequest: ContentProcessingOperations["loadContentProcessingRequest"];

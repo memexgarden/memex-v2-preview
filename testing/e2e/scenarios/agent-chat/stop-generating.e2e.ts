@@ -1,16 +1,11 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import {
-  providerApiKey,
-  readAiRuns,
-  readChatMessages,
-  signIn,
-  test,
-} from "../../fixtures.ts";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
+import { readAiRuns, readChatMessages, signIn, test } from "../../fixtures.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 
-// Live provider. A long essay keeps the run busy long enough to stop it.
+// The fake OpenRouter streams a long essay, which keeps the run busy long enough to stop it.
 const LONG_QUESTION =
   "Write a 1500-word essay about the life cycle of tardigrades, with headings.";
 
@@ -26,7 +21,7 @@ describe("stop an answer while it is generated", () => {
       await settings.goto();
       // Settings has finished loading the (still empty) account list.
       await expect(settings.noLinkedAccountsMessage).toBeVisible();
-      await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+      await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
       await expect(settings.addProviderDialog).toBeHidden();
       await ask.goto();
 

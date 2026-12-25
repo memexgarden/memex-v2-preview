@@ -174,6 +174,7 @@ async function profileTestUser(
  */
 export async function createExtensionTestAccount(
   namespace: ExtensionNamespace,
+  name = "Extension E2E Peer",
 ): Promise<ExtensionTestUser> {
   const env = await namespaceEnvironment(namespace);
   const email = `extension-e2e-peer-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}@testing.memex.garden`;
@@ -195,7 +196,7 @@ export async function createExtensionTestAccount(
         app_metadata: { ui_e2e_managed: true },
         user_metadata: {
           ui_e2e_managed: true,
-          full_name: "Extension E2E Peer",
+          full_name: name,
         },
       }),
       operation: "Peer test account creation",
@@ -527,28 +528,3 @@ export const test = base.extend<
   // evidence width and theme apply.
   evidence: evidenceFixture,
 });
-
-/**
- * A live AI provider key for the namespace, for scenarios whose prerequisite
- * is a connected AI account (the connection itself is entered through the
- * real Settings UI). Read from `E2E_<PROVIDER>_API_KEY` in the environment
- * or in `.cache/e2e/<ns>/provider-keys.env`; never printed. Throws when it
- * is missing, so a missing key fails as a fixture failure.
- */
-export function extensionProviderApiKey(
-  namespace: ExtensionNamespace,
-  provider: "openrouter",
-): string {
-  const name = `E2E_${provider.toUpperCase()}_API_KEY`;
-  const fromEnv = process.env[name]?.trim();
-  if (fromEnv) return fromEnv;
-  const file = resolve(namespace.home, "provider-keys.env");
-  const text = existsSync(file) ? readFileSync(file, "utf8") : "";
-  for (const line of text.split("\n")) {
-    const match = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim());
-    if (match?.[1] === name && match[2]!.trim()) {
-      return match[2]!.replace(/^(['"])(.*)\1$/, "$2").trim();
-    }
-  }
-  throw new Error(`${name} is not set and not in ${file}.`);
-}

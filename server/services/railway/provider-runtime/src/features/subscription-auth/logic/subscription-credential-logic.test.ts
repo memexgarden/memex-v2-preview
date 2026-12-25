@@ -351,11 +351,15 @@ describe("acquire", () => {
 
   it("prepares a native home and removes it when the lease closes", async () => {
     const row = freshRow();
-    const prepare = vi.fn(async (path: string) => {
-      expect(existsSync(join(path, ".credentials.json"))).toBe(false);
-    });
+    const prepare = vi.fn((path: string) =>
+      Effect.sync(() => {
+        expect(existsSync(join(path, ".credentials.json"))).toBe(false);
+      }),
+    );
 
-    const lease = await createLogic(row).logic.acquire({ ...OWNER, prepare });
+    const lease = await runRuntimeEffect(
+      createLogic(row).logic.acquire({ ...OWNER, prepare }),
+    );
 
     expect(prepare).toHaveBeenCalledWith(lease.path);
     expect(await readFile(join(lease.path, ".credentials.json"), "utf8")).toBe(
@@ -364,8 +368,8 @@ describe("acquire", () => {
     expect(await files.read(lease.path)).toBe(row.stored.credential);
     expect(lease.credential).toBe(row.stored.credential);
 
-    await lease.close();
-    await lease.close();
+    await runRuntimeEffect(lease.close);
+    await runRuntimeEffect(lease.close);
     expect(existsSync(lease.path)).toBe(false);
     expect(row.writes).toEqual([]);
   });
@@ -376,29 +380,30 @@ describe("acquire", () => {
     });
     const { logic } = createLogic(row);
 
-    const lease = await logic.acquire(OWNER);
+    const lease = await runRuntimeEffect(logic.acquire(OWNER));
     expect(lease.credential).toBe(row.stored.credential);
     expect(row.stored.credentialVersion).toBe(2);
-    await lease.close();
+    await runRuntimeEffect(lease.close);
 
     const validating = createLogic(
       freshRow({ credential: claudeCredential("first", 5) }),
     );
-    await (
-      await validating.logic.acquire({ ...OWNER, forValidation: true })
-    ).close();
+    const validated = await runRuntimeEffect(
+      validating.logic.acquire({ ...OWNER, forValidation: true }),
+    );
+    await runRuntimeEffect(validated.close);
     expect(validating.refresher.refresh).not.toHaveBeenCalled();
   });
 
   it("commits a rotation that the provider command wrote", async () => {
     const row = freshRow();
-    const lease = await createLogic(row).logic.acquire(OWNER);
+    const lease = await runRuntimeEffect(createLogic(row).logic.acquire(OWNER));
 
     await writeFile(
       join(lease.path, ".credentials.json"),
       claudeFile("second", expiresAt),
     );
-    await lease.flush();
+    await runRuntimeEffect(lease.flush);
 
     expect(row.writes).toEqual([
       expect.objectContaining({
@@ -410,12 +415,12 @@ describe("acquire", () => {
     expect(await files.read(lease.path)).toBe(
       claudeCredential("second", expiresAt),
     );
-    await lease.close();
+    await runRuntimeEffect(lease.close);
   });
 
   it("stores a rotation without a flush", async () => {
     const row = freshRow();
-    const lease = await createLogic(row).logic.acquire(OWNER);
+    const lease = await runRuntimeEffect(createLogic(row).logic.acquire(OWNER));
 
     await writeFile(
       join(lease.path, ".credentials.json"),
@@ -425,22 +430,22 @@ describe("acquire", () => {
     await vi.waitFor(() => expect(row.writes).toHaveLength(1), {
       timeout: 3_000,
     });
-    await lease.close();
+    await runRuntimeEffect(lease.close);
   });
 
   it("does not write after another run replaced the credential", async () => {
     const row = freshRow();
-    const lease = await createLogic(row).logic.acquire(OWNER);
+    const lease = await runRuntimeEffect(createLogic(row).logic.acquire(OWNER));
     row.replace(claudeCredential("other-run", expiresAt));
     await writeFile(
       join(lease.path, ".credentials.json"),
       claudeFile("second", expiresAt),
     );
 
-    await lease.flush();
-    await lease.confirmValidation();
-    await lease.requireReauthentication();
-    await lease.close();
+    await runRuntimeEffect(lease.flush);
+    await runRuntimeEffect(lease.confirmValidation);
+    await runRuntimeEffect(lease.requireReauthentication);
+    await runRuntimeEffect(lease.close);
 
     expect(row.writes).toEqual([]);
     expect(row.attempts).toBe(1);
@@ -449,41 +454,43 @@ describe("acquire", () => {
 
   it("fails the validation, but not the lease, for an invalid file", async () => {
     const row = freshRow();
-    const lease = await createLogic(row).logic.acquire({
-      ...OWNER,
-      forValidation: true,
-    });
+    const lease = await runRuntimeEffect(
+      createLogic(row).logic.acquire({
+        ...OWNER,
+        forValidation: true,
+      }),
+    );
     const path = join(lease.path, ".credentials.json");
     await writeFile(path, claudeFile("", expiresAt));
 
-    await expect(lease.confirmValidation()).rejects.toThrow(
+    await expect(runRuntimeEffect(lease.confirmValidation)).rejects.toThrow(
       "Claude subscription credentials are invalid",
     );
     expect(lease.signal.aborted).toBe(false);
 
     await writeFile(path, claudeFile("first", expiresAt));
-    await lease.confirmValidation();
+    await runRuntimeEffect(lease.confirmValidation);
     expect(row.writes).toEqual([
       expect.objectContaining({ action: "validate", expectedVersion: 1 }),
     ]);
-    await lease.close();
+    await runRuntimeEffect(lease.close);
   });
 
   it("marks the connection for a new sign-in on request", async () => {
     const row = freshRow();
-    const lease = await createLogic(row).logic.acquire(OWNER);
+    const lease = await runRuntimeEffect(createLogic(row).logic.acquire(OWNER));
 
-    await lease.requireReauthentication();
+    await runRuntimeEffect(lease.requireReauthentication);
 
     expect(row.writes).toEqual([
       expect.objectContaining({ action: "invalidate", expectedVersion: 1 }),
     ]);
-    await lease.close();
+    await runRuntimeEffect(lease.close);
   });
 
   it("aborts the lease when a write fails", async () => {
     const row = freshRow();
-    const lease = await createLogic(row).logic.acquire(OWNER);
+    const lease = await runRuntimeEffect(createLogic(row).logic.acquire(OWNER));
     row.beforeWrite = () => {
       throw new Error("database offline");
     };
@@ -492,26 +499,30 @@ describe("acquire", () => {
       claudeFile("second", expiresAt),
     );
 
-    await expect(lease.flush()).rejects.toThrow("database offline");
+    await expect(runRuntimeEffect(lease.flush)).rejects.toThrow(
+      "database offline",
+    );
     expect(lease.signal.aborted).toBe(true);
-    await expect(lease.close()).rejects.toThrow("database offline");
+    await expect(runRuntimeEffect(lease.close)).rejects.toThrow(
+      "database offline",
+    );
     expect(existsSync(lease.path)).toBe(false);
   });
 
   it("aborts each open lease at shutdown", async () => {
     const { logic } = createLogic(freshRow());
-    const open = await logic.acquire(OWNER);
-    const closed = await logic.acquire(OWNER);
-    await closed.close();
+    const open = await runRuntimeEffect(logic.acquire(OWNER));
+    const closed = await runRuntimeEffect(logic.acquire(OWNER));
+    await runRuntimeEffect(closed.close);
 
     logic.shutdown();
 
     expect(open.signal.aborted).toBe(true);
     expect(closed.signal.aborted).toBe(false);
-    await expect(logic.acquire(OWNER)).rejects.toThrow(
+    await expect(runRuntimeEffect(logic.acquire(OWNER))).rejects.toThrow(
       "Provider runtime is shutting down",
     );
-    await open.close();
+    await runRuntimeEffect(open.close);
   });
 
   it("recovers the rotation that an older runtime left", async () => {
@@ -526,7 +537,7 @@ describe("acquire", () => {
     );
     const row = freshRow({ credentialWorkId: workId });
 
-    const lease = await createLogic(row).logic.acquire(OWNER);
+    const lease = await runRuntimeEffect(createLogic(row).logic.acquire(OWNER));
 
     expect(lease.credential).toBe(left);
     expect(row.writes[0]).toMatchObject({
@@ -534,7 +545,7 @@ describe("acquire", () => {
       expectedVersion: 1,
       credential: left,
     });
-    await lease.close();
+    await runRuntimeEffect(lease.close);
   });
 
   it.each([
@@ -548,7 +559,9 @@ describe("acquire", () => {
     "rejects the connection %o",
     async (connection, message) => {
       await expect(
-        createLogic(freshRow({ connection })).logic.acquire(OWNER),
+        runRuntimeEffect(
+          createLogic(freshRow({ connection })).logic.acquire(OWNER),
+        ),
       ).rejects.toThrow(message);
     },
   );

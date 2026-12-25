@@ -150,6 +150,28 @@ it("passes a complete function answer to a client that stays", async () => {
   await expect(proxied).resolves.toBe(true);
 });
 
+it("keeps the connection headers of the upstream away from the client", async () => {
+  const { post, received, proxied } = await startGateway();
+  const client = post(STREAM, { query: "effect" });
+  const [, response] = await received;
+  response
+    .writeHead(200, {
+      connection: "close, x-upstream-hop",
+      "keep-alive": "timeout=1234",
+      "x-upstream-hop": "one connection only",
+      "x-answer": "for the client",
+    })
+    .end("answer\n");
+  const [answer] = (await once(client, "response")) as [IncomingMessage];
+
+  expect(await text(answer)).toBe("answer\n");
+  expect(answer.headers.connection).toBe("keep-alive");
+  expect(answer.headers["keep-alive"]).not.toBe("timeout=1234");
+  expect(answer.headers).not.toHaveProperty("x-upstream-hop");
+  expect(answer.headers["x-answer"]).toBe("for the client");
+  await expect(proxied).resolves.toBe(true);
+});
+
 it.each([
   ["a function write", "/api/v1/functions/create-view"],
   ["an execution start", "/api/provider/executions"],

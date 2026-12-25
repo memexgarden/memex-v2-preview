@@ -25,7 +25,7 @@ async function openPage({
   extensionInstalled = true,
   startKindleImportLogin = async () => undefined,
 }: {
-  path: OnboardingPathDoc;
+  path: OnboardingPathDoc | null;
   hash?: string;
   search?: string;
   extensionInstalled?: boolean;
@@ -33,6 +33,7 @@ async function openPage({
 }) {
   const app = await setupSharedReadApp();
   const { globalLogic, bgModules, sql } = app;
+  const initializations = holdCloudCalls(app.cloud, "initialize-user");
   if (extensionInstalled) {
     const marker = document.createElement("div");
     marker.id = "memex-installed";
@@ -42,7 +43,7 @@ async function openPage({
     "update public.user_profiles set onboarding_path = $2::jsonb where id = $1",
     [app.firstUser.id, JSON.stringify(path)],
   );
-  const user = { ...app.firstUser, onboardingPath: path };
+  const user = { ...app.firstUser, onboardingPath: path ?? undefined };
   globalLogic.acceptAuthenticatedUser(user);
 
   const navigate = vi.fn();
@@ -70,6 +71,7 @@ async function openPage({
     ...app,
     logic,
     inputs,
+    initializations,
     navigate,
     /** Holds the write of the next save of the first account. */
     holdNextWrite: () => {
@@ -296,3 +298,22 @@ it.each(["openAgain", "signInSecond"] as const)(
   },
   30000,
 );
+
+it("does not store the recovered onboarding of an account for the next one", async () => {
+  const failure = expectConsoleError(/^Failed to recover onboarding path/);
+  const page = await openPage({ path: null });
+  await page.sql.query(
+    "update public.user_profiles set onboarding_path = 'null' where id = $1",
+    [page.secondUser.id],
+  );
+  const { reply } = await page.initializations.next();
+  await page.signInSecond();
+  reply.resolve({});
+  await vi.waitFor(
+    () => expect(page.logic.state.recoverPathState).not.toBe("running"),
+    { timeout: 10_000 },
+  );
+
+  expect(await page.storedPath(page.secondUser.id)).toBeNull();
+  expect(failure.getCallCount("failure")).toBe(1);
+}, 30000);

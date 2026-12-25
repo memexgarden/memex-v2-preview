@@ -64,7 +64,11 @@ export function requestExtensionOAuth(
     yield* focusNextPopup(extensionBrowser).pipe(
       Effect.forkChild({ startImmediately: true }),
     );
-    yield* createOffscreenDocument(context, provider, options).pipe(
+    yield* createOffscreenDocument(context, {
+      request,
+      provider,
+      options,
+    }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
           logger.error("BACKGROUND: Error creating offscreen document", {
@@ -120,6 +124,9 @@ export function listenForExtensionOAuthResults(
           logger.error("Received OAuth result but no pending request");
           return false;
         }
+        const request = extensionOAuth.currentRequest;
+        // A late result of an earlier request does not answer the newer one.
+        if (request?.id !== oauthMessage.requestId) return false;
         if (
           getPendingOAuth().provider &&
           oauthMessage.provider !== getPendingOAuth().provider
@@ -132,11 +139,7 @@ export function listenForExtensionOAuthResults(
             },
           );
         }
-        const tabId = getPendingOAuth().tabId ?? undefined;
-        const request = extensionOAuth.currentRequest;
-        if (tabId == null || !request) {
-          return false;
-        }
+        const { tabId } = getPendingOAuth();
         const expectedProvider = getPendingOAuth().provider;
         context.setPendingOAuth({ tabId: null, provider: null });
         const provider = oauthMessage.provider ?? expectedProvider ?? "google";
@@ -154,25 +157,22 @@ export function listenForExtensionOAuthResults(
           );
         } else {
           const error =
-            "error" in oauthMessage
-              ? oauthMessage.error
-              : {
-                  message: "Unknown error occurred",
-                };
-          if (oauthMessage.type === "MEMEX_OFFSCREEN_AUTH_ERROR") {
-            error.message = "Invalid response message structure";
+            "error" in oauthMessage ? oauthMessage.error : { message: null };
+          if (tabId != null) {
+            void context
+              .optionsScriptRpcClient({ tabId })
+              .auth.handleOAuthError(provider, error)
+              .catch((cause: unknown) =>
+                logger.error("Failed to send an OAuth error to its tab", {
+                  error: cause,
+                }),
+              );
           }
-          void context
-            .optionsScriptRpcClient({
-              tabId,
-            })
-            .auth.handleOAuthError(provider, error)
-            .catch((cause: unknown) =>
-              logger.error("Failed to send an OAuth error to its tab", {
-                error: cause,
-              }),
-            );
-          request.reject(new Error(error.message || "OAuth error"));
+          request.reject(
+            new Error(
+              error.message || "The sign-in did not finish. Please try again.",
+            ),
+          );
         }
         return false;
       }
@@ -193,7 +193,8 @@ function loginWithOAuth(
     payload,
   }: {
     request: ExtensionOAuthRequest;
-    tabId: number;
+    /** Null for a page outside a tab, which gets only the answer. */
+    tabId: number | null;
     providerId: OAuthProviderId;
     payload: AuthSessionPayload;
   },
@@ -225,15 +226,23 @@ function loginWithOAuth(
     if (!user) {
       return yield* Effect.fail(new Error("Failed to get user"));
     }
-    yield* call(() => redirectNewUser(context, { isNewUser, tabId, user }));
-    yield* requireCurrent;
     yield* call(() =>
-      context.optionsScriptRpcClient({ tabId }).auth.handleOAuthSuccess({
-        newUserLandingUrl: isNewUser
-          ? getNewUserLandingUrl({ onboardingPath: user.onboardingPath })
-          : null,
+      redirectNewUser(context, {
+        isNewUser,
+        tabId: tabId ?? undefined,
+        user,
       }),
     );
+    yield* requireCurrent;
+    if (tabId != null) {
+      yield* call(() =>
+        context.optionsScriptRpcClient({ tabId }).auth.handleOAuthSuccess({
+          newUserLandingUrl: isNewUser
+            ? getNewUserLandingUrl({ onboardingPath: user.onboardingPath })
+            : null,
+        }),
+      );
+    }
     request.resolve({ isNewUser });
   }).pipe(
     Effect.catch((error) =>
@@ -251,15 +260,25 @@ function createOffscreenDocument(
     extensionBrowser,
     webExtension,
   }: Pick<AuthOperationContext, "extensionBrowser" | "webExtension">,
-  provider: OAuthProviderId,
-  options?: OAuthRequestOptions,
+  {
+    request,
+    provider,
+    options,
+  }: {
+    request: ExtensionOAuthRequest;
+    provider: OAuthProviderId;
+    options?: OAuthRequestOptions;
+  },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     yield* call(() => extensionBrowser.ensureOffscreenRuntime());
+    // The offscreen document has one page. Do not close that of a newer request.
+    if (request.isReplaced) return;
     const response = yield* call(() =>
       webExtension.sendRuntimeMessage<OffscreenAuthStartResponse>({
         message: {
           type: MEMEX_OFFSCREEN_AUTH_START,
+          requestId: request.id,
           provider,
           ...(options?.scopes ? { scopes: options.scopes } : {}),
         },

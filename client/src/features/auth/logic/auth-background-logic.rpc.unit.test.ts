@@ -127,7 +127,7 @@ describe("AuthBackgroundLogic over RPC with a calling tab", () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(t.logic.state.pendingOAuthTabId).toBe(42);
       t.server.signInAs = newUser;
-      t.runtimeMessages.send({
+      t.sendOAuthResult({
         type: "MEMEX_OFFSCREEN_AUTH_RESULT",
         provider: "google",
         credential: session(),

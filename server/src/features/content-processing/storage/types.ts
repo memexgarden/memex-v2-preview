@@ -28,6 +28,18 @@ export interface ContentProcessingStorageInterface {
     updatedSince: string;
     excludedSources: string[];
   }): Effect.Effect<InterruptedContentProcessingRequestRow[], unknown>;
+  /** Open save requests that did not change since then, oldest first. */
+  listOldRequests(params: {
+    updatedBefore: string;
+    excludedSources: string[];
+    limit: number;
+  }): Effect.Effect<string[], unknown>;
+  /** Whether the user saved the item of the request again, without a failure. */
+  hasNewerSave(params: {
+    request: ContentProcessingRequestRow;
+    identity: ContentProcessingPayloadIdentity | null;
+    excludedSources: string[];
+  }): Effect.Effect<boolean, unknown>;
   updateRequestIfUnchanged(params: {
     requestId: string;
     updatedAt: string;
