@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
+import { mapPublicWebContentIdDeterministicSync } from "@app/common/features/core/utils/content/content-id-policy";
+import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import { createTestBackend } from "../../core/tests/api";
+import { createTestBackendServices } from "../../core/tests/test-services";
 import { TestMediaTranscriptionService } from "../../core/tests/test-transcription-services";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
+import { TypeSafeService } from "../../typesafe/services/type-safe-service";
 import {
   createEnrichment,
   type EnrichmentFaults,
@@ -174,6 +179,89 @@ describe("a tweet", () => {
     expect((await item.storedResults()).descriptions).toBe(1);
   }, 60_000);
 });
+
+it("reports a stored article link as an update when its search update fails", async () => {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  pointBackendCodeAtNamespace(backend);
+  const url = `https://article.example/${randomUUID()}`;
+  const { pageInteractions } = createTestBackendServices();
+  const page = `<!doctype html><html><head><title>Loops</title><meta property="og:title" content="Loops"></head><body><p>${"Loops learn. ".repeat(50)}</p></body></html>`;
+  const externalId = getContentIdForUrl(url);
+  const pageId = mapPublicWebContentIdDeterministicSync({ externalId });
+  await backend.db.query(
+    `insert into public.content_entities
+       (id, type, external_id, metadata, lifecycle_status)
+     values ($1, 'web', $2, $3, 'indexing-done')`,
+    [
+      pageId,
+      externalId,
+      { url, title: "Loops", public_web_scope: "shared-public-web" },
+    ],
+  );
+  onTestFinished(async () => {
+    await backend.db.query(
+      "delete from public.content_entities where id = $1",
+      [pageId],
+    );
+  });
+  let isLinked = false;
+  const item = await createEnrichment({
+    backend,
+    saved: {
+      type: "twitter",
+      metadata: { text: `Read ${url}`, media: [] },
+      services: {
+        pageInteractions: Object.assign(pageInteractions, {
+          fetchPublicUrlResponse: async () => ({
+            response: new Response(page, {
+              headers: { "content-type": "text/html" },
+            }),
+            bytes: new TextEncoder().encode(page),
+          }),
+        }),
+        typeSafe: new TypeSafeService({
+          apiKey: "test",
+          fetch: async () =>
+            Response.json({
+              model: "jev-latest",
+              answers: {
+                content: {
+                  type: "choice",
+                  choice: "usable",
+                  confidence: 1,
+                  probabilities: {
+                    usable: 1,
+                    still_loading: 0,
+                    blocked: 0,
+                    paywalled: 0,
+                    wrong_page: 0,
+                    uncertain: 0,
+                  },
+                },
+              },
+              usage: { input_tokens: 1, output_tokens: 1 },
+            }),
+        }),
+      },
+    },
+    faults: {
+      lostRequests: (request) => {
+        if (request.includes("/content_entities_relationships")) {
+          isLinked = true;
+        }
+        return isLinked && request.includes("/qdrant_search_sync_queue");
+      },
+    },
+  });
+
+  expect(await item.enrich()).toMatchObject({
+    value: { updated: true, message: "Could not index 1 linked article" },
+  });
+
+  expect(await item.readLinkedUrls()).toEqual([url]);
+  expect(item.reports()).toEqual(["async-enrichment:twitter:linked-article"]);
+}, 60_000);
 
 it("keeps the paid description and the avatar when the LinkedIn author is not saved", async () => {
   const item = await save(await savedContent.linkedInImage(), {

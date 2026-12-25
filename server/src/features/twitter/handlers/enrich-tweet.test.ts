@@ -555,33 +555,6 @@ it("fails when a broadcast replay cannot be resolved", async () => {
   expect(stagesOf(world)).toContain("resolve-broadcast-replay");
 });
 
-it("counts a stored article link also when its search update fails", async () => {
-  const world = createWorld({
-    "storage.twitter.getTweetContentEntity": {
-      ...settledRow,
-      metadata: {
-        ...settledRow.metadata,
-        text: "Read https://example.com/article.",
-      },
-    },
-    "pageInteractionsRuntimeWorkflow.saveContentEntity": {
-      isNew: false,
-      entity: { contentEntityId: "article-row" },
-    },
-    "pageInteractionsRuntimeWorkflow.syncSearchContentUserIds": async () => {
-      throw new Error("no search");
-    },
-    "socialProfileAssetsWorkflow.hasStoredImageAssetPath": async () => true,
-  });
-
-  const { background } = await enrich(world);
-
-  expect(background).toMatchObject({
-    updated: true,
-    message: "Could not index 1 linked article",
-  });
-});
-
 it("does nothing for a tweet that is complete", async () => {
   const world = createWorld({
     "storage.twitter.getTweetContentEntity": settledRow,
