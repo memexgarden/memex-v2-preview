@@ -1,7 +1,7 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import {
-  providerApiKey,
   readAiRuns,
   readChatMessages,
   readChatThread,
@@ -13,7 +13,7 @@ import {
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 
-// Live provider (OpenRouter, Memex's default chat model). The answer's
+// The fake OpenRouter of the test backend answers. The answer's
 // wording is never asserted; only its existence, order and run status.
 const SAVED_PAGE_URL = "https://en.wikipedia.org/wiki/Photosynthesis";
 const QUESTION =
@@ -36,7 +36,7 @@ describe("ask my library in a new chat", () => {
       await settings.goto();
       // Settings has finished loading the (still empty) account list.
       await expect(settings.noLinkedAccountsMessage).toBeVisible();
-      await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+      await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
       await expect(settings.addProviderDialog).toBeHidden();
       await ask.goto();
       await expect(ask.messageField).toBeVisible();

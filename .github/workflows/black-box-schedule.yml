@@ -2,8 +2,9 @@ name: Black box schedule
 
 # The full E2E black box suite, each day on `main`. The project owns this file.
 # It replaces `black-box-suite.yml` of the template, which has no Memex
-# backend. Never add a pull_request or merge_group trigger: this suite calls
-# live providers with keys that cost money. See
+# backend. Never add a pull_request or merge_group trigger: this suite needs
+# a Stripe test key and takes more than an hour of runner time. It calls no AI
+# provider: a fake OpenRouter answers. See
 # docs/agents/e2e-testing.md.
 on:
   schedule:
@@ -20,8 +21,8 @@ on:
 permissions:
   contents: read
 
-# The OpenRouter spend is the difference of two readings of one key, so two
-# runs on `main` must not overlap.
+# Two runs on `main` would both write the failure issue and use one Stripe
+# test account.
 concurrency:
   group: black-box-${{ github.ref }}
   cancel-in-progress: false
@@ -30,34 +31,8 @@ env:
   BLACK_BOX_GROUPS: ${{ (inputs.group || 'all') == 'all' && 'content library harness ai extension backend' || inputs.group }}
 
 jobs:
-  spend-before:
-    name: Check the OpenRouter limit
-    if: ${{ github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      usage: ${{ steps.key.outputs.usage }}
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up the pinned Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version-file: .nvmrc
-
-      - name: Stop when the key has no limit or nothing left
-        id: key
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
-        run: node scripts/ci/openrouter-spend.mjs before
-
   black-box:
     name: Black box (${{ matrix.group }})
-    needs: spend-before
-    if: ${{ !cancelled() && (needs.spend-before.result == 'success' || needs.spend-before.result == 'skipped') }}
     # Not a runner variable: a job with keys stays on GitHub's own runners.
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -118,12 +93,11 @@ jobs:
           tar --extract --gzip --file "$archive" --directory stripe-cli stripe
           echo "$RUNNER_TEMP/stripe-cli" >> "$GITHUB_PATH"
 
-      # Only reviewed code gets the keys. On another branch the group runs
-      # without them, and the scenarios that need a key fail.
+      # Only reviewed code gets the key. On another branch the group runs
+      # without it, and the scenarios that need it fail.
       - name: Run the group
         env:
           GROUP: ${{ matrix.group }}
-          OPENROUTER_API_KEY: ${{ github.ref == 'refs/heads/main' && secrets.E2E_OPENROUTER_API_KEY || '' }}
           STRIPE_SECRET_KEY: ${{ github.ref == 'refs/heads/main' && secrets.E2E_STRIPE_SECRET_KEY || '' }}
         run: node scripts/ci/run-black-box.mjs "$GROUP"
 
@@ -136,29 +110,6 @@ jobs:
           include-hidden-files: true
           overwrite: true
           retention-days: 7
-
-  spend-after:
-    name: Report the OpenRouter spend
-    needs: [spend-before, black-box]
-    if: ${{ always() && needs.spend-before.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up the pinned Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version-file: .nvmrc
-
-      - name: Compare the use of the key
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
-          USAGE_BEFORE: ${{ needs.spend-before.outputs.usage }}
-        run: node scripts/ci/openrouter-spend.mjs after
 
   results:
     name: Join the results

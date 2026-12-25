@@ -192,6 +192,10 @@ export type SearchSessionSnapshotPayloadV2 = {
     start: number;
     candidateIds: string[];
     rerankApplied: boolean;
+    /** The judge chose the good matches, in this block or in the ones before. */
+    isJudged: boolean;
+    /** No results follow this block, though the search found more. */
+    endsList: boolean;
   };
   earlierCandidateIds?: string[];
   followingBlocks?: Record<string, SearchSessionSnapshotPayloadV2>;

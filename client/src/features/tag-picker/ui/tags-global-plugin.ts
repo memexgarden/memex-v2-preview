@@ -24,6 +24,7 @@ import {
 import { saveLibraryChange, type LibraryChange } from "../ui/library-change";
 import { saveNewTagOrFolder } from "../ui/new-tag-operations";
 import type { TagsGlobalLogicPluginDependencies } from "../ui/tags-global-plugin-types";
+import { isInFolder, MOVE_INTO_ITSELF_MESSAGE } from "../utils/folder-tree";
 import {
   addNewItemToTagLibrary,
   addViewToTagFolder,
@@ -274,13 +275,23 @@ export class TagsGlobalPlugin extends LogicPlugin<
         const isMove = isFolder || (params.isMove ?? true);
         const itemType = params.itemType ?? (isFolder ? "folder" : "tag");
         const rootFolderId = getRootFolderId(tagFolders);
+        const targetId = newparent_id ?? rootFolderId;
+        if (
+          isFolder &&
+          isInFolder(Object.values(tagFolders), {
+            folderId: targetId,
+            outerFolderId: itemId,
+          })
+        ) {
+          throw new Error(MOVE_INTO_ITSELF_MESSAGE);
+        }
         return {
           shown: {
             tagFolders: moveInTagFolders(tagFolders, {
               itemId,
               itemType,
               sourceId: oldparent_id ?? rootFolderId,
-              targetId: newparent_id ?? rootFolderId,
+              targetId,
               position: newPosition,
               isMove,
             }),

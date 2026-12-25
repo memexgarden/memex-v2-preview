@@ -323,7 +323,8 @@ export async function handleDrop(
         targetIndex += 1;
       }
 
-      if (targetIndex >= branchItems.length) {
+      // The target row can be below the last member of the new parent.
+      if (targetIndex < 0 || targetIndex >= branchItems.length) {
         newPosition = pushOrderedItem(
           branchItems,
           draggedItem.id,

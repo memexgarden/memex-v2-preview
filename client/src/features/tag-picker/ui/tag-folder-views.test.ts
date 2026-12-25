@@ -4,6 +4,7 @@ import {
   setupTagFoldersApp,
 } from "../logic/test-tag-folders-app";
 import { TagPickerLogic } from "./tag-picker-logic";
+import { dragEvent } from "./test-tag-picker-logic";
 
 async function setup() {
   const app = await setupTagFoldersApp();
@@ -156,4 +157,71 @@ it("keeps the typed name when a new folder is refused, and reports that one time
     errors: [{ message: expect.stringContaining(FOLDER_WRITE_REFUSED) }],
   });
   expect(app.logger.entries).toEqual([]);
+});
+
+it("shows the child folder of a deleted folder in the parent, before and after a new load", async () => {
+  const app = await setup();
+  const { root, from, to, child } = app.ids;
+  const shownFolders = () =>
+    app.picker
+      .getVisibleNodes()
+      .filter((node) => node.type === "folder")
+      .map(({ id, parent_id }) => ({ id, parent_id }));
+  const expected = [to, child].map((id) => ({ id, parent_id: root }));
+  const firstRequest = app.holdNext("list_library_resources");
+  const deleting = app.tags.deleteTagOrFolder({ id: from, type: "folder" });
+  await firstRequest.reached;
+  expect(shownFolders()).toEqual(expected);
+
+  firstRequest.release();
+  await deleting;
+  await app.tags.loadAllTagsIntoCache({ force: true });
+  expect(shownFolders()).toEqual(expected);
+});
+
+it("shows why a folder does not move into its child, and keeps the tree", async () => {
+  const app = await setup();
+  const { root, from, child } = app.ids;
+  const before = app.tags.state.tagFolders;
+  await app.tags.moveTagOrFolder({
+    itemId: from,
+    oldparent_id: root,
+    newparent_id: child,
+    newPosition: 1000,
+  });
+  expect(app.messages).toEqual([
+    "Error moving tag/folder: A folder cannot move into itself or into a folder inside it.",
+  ]);
+  expect(app.tags.state.tagFolders).toBe(before);
+  expect(await app.placesOf(from)).toEqual([root]);
+});
+
+it("adds a tag at the end of the open folder above the row that it is dropped on", async () => {
+  const app = await setup();
+  const { root, from, to, child, tag } = app.ids;
+  await app.tags.moveTagOrFolder({
+    itemId: tag,
+    itemType: "tag",
+    oldparent_id: from,
+    newparent_id: root,
+    newPosition: 500,
+  });
+  const nodes = app.picker.getVisibleNodes();
+  expect(nodes.map(({ id }) => id)).toEqual([tag, from, child, to]);
+
+  app.picker.handleDragStart(nodes[0]);
+  app.picker.handleDragOver(nodes[3].rowId, dragEvent({ y: 2, x: 27 }));
+  await app.picker.handleDrop(nodes[3].rowId);
+
+  expect(app.picker.getVisibleNodes().map(({ id }) => id)).toEqual([
+    from,
+    child,
+    tag,
+    to,
+  ]);
+  const members = (await app.folder(from))?.members ?? [];
+  expect(
+    members.toSorted((a, b) => a.position - b.position).map(({ id }) => id),
+  ).toEqual([child, tag]);
+  expect(await app.placesOf(tag)).toEqual([from]);
 });

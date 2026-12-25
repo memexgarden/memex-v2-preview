@@ -40,7 +40,6 @@ jobs:
       - name: Validate required secrets
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -48,7 +47,7 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
         run: |
           missing=()
-          for n in EXPO_TOKEN E2E_OPENROUTER_API_KEY ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD GOOGLE_SERVICE_ACCOUNT_JSON; do
+          for n in EXPO_TOKEN ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD GOOGLE_SERVICE_ACCOUNT_JSON; do
             [ -n "${!n}" ] || missing+=("$n")
           done
           if [ "${#missing[@]}" -gt 0 ]; then
@@ -130,14 +129,12 @@ jobs:
 
       - name: Start isolated E2E namespace
         env:
-          E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
           E2E_STRIPE_SECRET_KEY: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
         run: |
           mkdir -p .cache/native-backend/programs ".cache/e2e/${E2E_NS}"
           chmod 700 ".cache/e2e/${E2E_NS}"
           keys=".cache/e2e/${E2E_NS}/provider-keys.env"
           : > "$keys" && chmod 600 "$keys"
-          printf 'OPENROUTER_API_KEY=%s\n' "$E2E_OPENROUTER_API_KEY" >> "$keys"
           [ -z "$E2E_STRIPE_SECRET_KEY" ] || printf 'STRIPE_SECRET_KEY=%s\n' "$E2E_STRIPE_SECRET_KEY" >> "$keys"
           pnpm run e2e:ns up "$E2E_NS" --port-offset "$E2E_PORT_OFFSET" --no-seed --no-optional
 
