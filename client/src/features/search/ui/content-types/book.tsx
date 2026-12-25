@@ -360,7 +360,7 @@ const BookContent = ({
         </div>
         <div
           className={cn(
-            "absolute inset-x-0 bottom-0 min-h-1/3 box-border flex flex-col justify-end gap-0.5",
+            "absolute inset-x-0 bottom-0 box-border flex flex-col gap-0.5 bg-card p-2",
             "z-2",
             "@sm:hidden",
             titleSectionVisibility === "hover" &&
