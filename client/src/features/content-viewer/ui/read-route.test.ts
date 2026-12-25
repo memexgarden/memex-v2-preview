@@ -50,7 +50,8 @@ async function setupReader(
   };
   const shared = holdCloudCalls(app.cloud, "get-shared-resource");
   const opened: string[] = [];
-  const saves = watchCloudCalls(app).holdEach("save-content-entity");
+  const watch = watchCloudCalls(app);
+  const saves = watch.holdEach("save-content-entity");
   const finishSave = async (index: number) =>
     (await saves.next(index)).release();
   /** Puts a page at a new address that the server can read. */
@@ -113,6 +114,7 @@ async function setupReader(
     publishPage,
     shared,
     opened,
+    watch,
     saves,
     finishSave,
     open,
@@ -259,31 +261,43 @@ it("keeps the failure on the page while a retry runs and after it fails", async 
   });
 }, 30_000);
 
-/** Answers the shared resource of a link to content of another account. */
-async function openSharedLink(app: Awaited<ReturnType<typeof setupReader>>) {
-  const contentId = crypto.randomUUID();
-  const contents = holdCloudCalls(app.cloud, "get-content-entities");
-  const { logic } = await app.open({
-    targetContentId: contentId,
-    targetSharedResourceId: "shared-1",
+/**
+ * Opens a saved public note of another account whose library entry goes away
+ * during the first read. The reader then asks the server for the public note.
+ */
+async function openPublicNote(app: Awaited<ReturnType<typeof setupReader>>) {
+  app.answerOnServer("get-content-entities");
+  app.answerOnServer("get-referenced-content-for-content-id");
+  const { note } = await seedOwnNote({
+    sql: app.sql,
+    firstUser: app.secondUser,
   });
-  (await app.shared.next()).reply.resolve({
-    resourceType: "library_entry",
-    contentType: "annotation",
-    contentId,
-    sharedResourceId: "shared-1",
-  });
-  return { logic, contentId, contents };
+  const { rows } = await app.sql.query<{ id: string }>(
+    "insert into public.user_content_entities(user_id,content_id) values ($1,$2) returning id",
+    [app.firstUser.id, note],
+  );
+  const entry = app.holdNext(OWN_ENTRY);
+  const { logic } = await app.open({ targetContentId: rows[0].id });
+  await entry.reached;
+  await app.sql.query(
+    "delete from public.user_content_entities where id = $1",
+    [rows[0].id],
+  );
+  entry.release();
+  return { logic, note };
 }
 
 it("reports a failed read of a public note", async () => {
   const app = await setupReader();
-  const { logic, contentId, contents } = await openSharedLink(app);
-  (await contents.next()).reply.resolve([]);
-  const publicNote = await contents.next(1);
-  expect(publicNote.input).toMatchObject({ publicNoteId: contentId });
-  publicNote.reply.reject(new Error("offline"));
+  const contents = app.watch.holdEach("get-content-entities");
+  const { logic, note } = await openPublicNote(app);
+  const publicNote = await contents.next();
+  expect(publicNote.input).toMatchObject({ publicNoteId: note });
+  publicNote.fail(new Error("offline"));
   await expect.poll(() => app.capturedErrors).toHaveLength(1);
+  expect(app.capturedErrors[0]).toMatchObject({
+    error: { message: "offline" },
+  });
   expect(logic.state).toEqual({
     resolution: null,
     hasFailed: true,
@@ -293,14 +307,10 @@ it("reports a failed read of a public note", async () => {
 
 it("stops the read of the content behind a note when the route closes", async () => {
   const app = await setupReader();
-  const { logic, contentId, contents } = await openSharedLink(app);
-  const references = holdCloudCalls(
-    app.cloud,
+  const references = app.watch.holdEach(
     "get-referenced-content-for-content-id",
   );
-  (await contents.next()).reply.resolve([
-    { id: contentId, type: "annotation", content: { type: "doc" } },
-  ]);
+  const { logic } = await openPublicNote(app);
   const read = await references.next();
   expect(read.signal?.aborted).toBe(false);
   await logic.cleanup();

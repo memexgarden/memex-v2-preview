@@ -46,6 +46,7 @@ export function watchCloudCalls({
   type HeldRequest = {
     input: CloudInput;
     accessToken?: string;
+    signal?: AbortSignal;
     release: () => void;
     fail: (error: Error) => void;
   };
@@ -73,6 +74,7 @@ export function watchCloudCalls({
       queue.push({
         input,
         accessToken,
+        signal: options?.signal,
         release: sent.resolve,
         fail: sent.reject,
       });
