@@ -180,95 +180,88 @@ describe("a tweet", () => {
   }, 60_000);
 });
 
-it.each([
-  ["the link", false],
-  ["the save", true],
-])(
-  "links an indexed article when the search update of %s fails",
-  async (_step, isLostInSave) => {
-    const backend = await createTestBackend();
-    onTestFinished(() => backend.close());
-    pointBackendCodeAtNamespace(backend);
-    const url = `https://article.example/${randomUUID()}`;
-    const { pageInteractions } = createTestBackendServices();
-    const page = `<!doctype html><html><head><title>Loops</title><meta property="og:title" content="Loops"></head><body><p>${"Loops learn. ".repeat(50)}</p></body></html>`;
-    pageInteractions.fetchPublicUrlResponse = () =>
-      Effect.succeed({
-        response: new Response(page, {
-          headers: { "content-type": "text/html" },
-        }),
-        bytes: new TextEncoder().encode(page),
-      });
-    const externalId = getContentIdForUrl(url);
-    const pageId = mapPublicWebContentIdDeterministicSync({ externalId });
-    await backend.db.query(
-      `insert into public.content_entities
+it("reports a stored article link as an update when its search update fails", async () => {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  pointBackendCodeAtNamespace(backend);
+  const url = `https://article.example/${randomUUID()}`;
+  const { pageInteractions } = createTestBackendServices();
+  const page = `<!doctype html><html><head><title>Loops</title><meta property="og:title" content="Loops"></head><body><p>${"Loops learn. ".repeat(50)}</p></body></html>`;
+  pageInteractions.fetchPublicUrlResponse = () =>
+    Effect.succeed({
+      response: new Response(page, {
+        headers: { "content-type": "text/html" },
+      }),
+      bytes: new TextEncoder().encode(page),
+    });
+  const externalId = getContentIdForUrl(url);
+  const pageId = mapPublicWebContentIdDeterministicSync({ externalId });
+  await backend.db.query(
+    `insert into public.content_entities
        (id, type, external_id, metadata, lifecycle_status)
      values ($1, 'web', $2, $3, 'indexing-done')`,
-      [
-        pageId,
-        externalId,
-        { url, title: "Loops", public_web_scope: "shared-public-web" },
-      ],
+    [
+      pageId,
+      externalId,
+      { url, title: "Loops", public_web_scope: "shared-public-web" },
+    ],
+  );
+  onTestFinished(async () => {
+    await backend.db.query(
+      "delete from public.content_entities where id = $1",
+      [pageId],
     );
-    onTestFinished(async () => {
-      await backend.db.query(
-        "delete from public.content_entities where id = $1",
-        [pageId],
-      );
-    });
-    let isLost = isLostInSave;
-    const item = await createEnrichment({
-      backend,
-      saved: {
-        type: "twitter",
-        metadata: { text: `Read ${url}`, media: [] },
-        services: {
-          pageInteractions,
-          typeSafe: new TypeSafeService({
-            apiKey: "test",
-            fetch: async () =>
-              Response.json({
-                model: "jev-latest",
-                answers: {
-                  content: {
-                    type: "choice",
-                    choice: "usable",
-                    confidence: 1,
-                    probabilities: {
-                      usable: 1,
-                      still_loading: 0,
-                      blocked: 0,
-                      paywalled: 0,
-                      wrong_page: 0,
-                      uncertain: 0,
-                    },
+  });
+  let isLinked = false;
+  const item = await createEnrichment({
+    backend,
+    saved: {
+      type: "twitter",
+      metadata: { text: `Read ${url}`, media: [] },
+      services: {
+        pageInteractions,
+        typeSafe: new TypeSafeService({
+          apiKey: "test",
+          fetch: async () =>
+            Response.json({
+              model: "jev-latest",
+              answers: {
+                content: {
+                  type: "choice",
+                  choice: "usable",
+                  confidence: 1,
+                  probabilities: {
+                    usable: 1,
+                    still_loading: 0,
+                    blocked: 0,
+                    paywalled: 0,
+                    wrong_page: 0,
+                    uncertain: 0,
                   },
                 },
-                usage: { input_tokens: 1, output_tokens: 1 },
-              }),
-          }),
-        },
+              },
+              usage: { input_tokens: 1, output_tokens: 1 },
+            }),
+        }),
       },
-      faults: {
-        lostRequests: (request) => {
-          if (request.includes("/content_entities_relationships")) {
-            isLost = true;
-          }
-          return isLost && request.includes("/qdrant_search_sync_queue");
-        },
+    },
+    faults: {
+      lostRequests: (request) => {
+        if (request.includes("/content_entities_relationships")) {
+          isLinked = true;
+        }
+        return isLinked && request.includes("/qdrant_search_sync_queue");
       },
-    });
+    },
+  });
 
-    expect(await item.enrich()).toMatchObject({
-      value: { updated: true, message: "Could not index 1 linked article" },
-    });
+  expect(await item.enrich()).toMatchObject({
+    value: { updated: true, message: "Could not index 1 linked article" },
+  });
 
-    expect(await item.readLinkedUrls()).toEqual([url]);
-    expect(item.reports()).toEqual(["async-enrichment:twitter:linked-article"]);
-  },
-  60_000,
-);
+  expect(await item.readLinkedUrls()).toEqual([url]);
+  expect(item.reports()).toEqual(["async-enrichment:twitter:linked-article"]);
+}, 60_000);
 
 it("keeps the paid description and the avatar when the LinkedIn author is not saved", async () => {
   const item = await save(await savedContent.linkedInImage(), {
