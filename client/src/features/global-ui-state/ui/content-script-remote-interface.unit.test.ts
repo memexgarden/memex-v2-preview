@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import type { SelectorEntity } from "@app/common/features/page-interactions/types";
+import { createTestSelector } from "@/features/annotations/ui/test-highlight-anchoring";
 import {
   buildTestEntitlements,
   setCurrentPageUrl,
@@ -199,5 +202,54 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
     expect(
       currentContentEntity && contentEntities[currentContentEntity],
     ).toMatchObject({ external_id: "example.com--second-page" });
+  });
+
+  it("reports a jump to a highlight that cannot be drawn", async () => {
+    const contentEntities: SelectorEntity[] = [];
+    const { logic, services, capturedErrors, eventsOfType } =
+      await setupContentScriptLogicTest({
+        url: "https://example.com/highlight",
+        remote: {
+          pageInteractions: {
+            ...unsavedStatus.pageInteractions,
+            getReferencesForContentId: async () => ({
+              contentEntities,
+              tagEntities: [],
+              rootReferenceIds: contentEntities.map(({ id }) => id),
+            }),
+          },
+        },
+      });
+    const pageId = logic.state.currentContentEntity!;
+    const selector = createTestSelector("note", {
+      target_id: pageId,
+      external_id: logic.state.contentEntities[pageId].external_id,
+    });
+    contentEntities.push(selector);
+    await logic.loadNotesForContentId(pageId, true);
+    const error = new Error("anchoring failed");
+    services.annotations.renderHighlights = () => Effect.fail(error);
+    services.annotations.renderOneHighlight = () => Effect.fail(error);
+
+    await logic.remoteInterface.ui.anchorAndScrollToSelector({
+      contentId: selector.id,
+    });
+
+    expect(capturedErrors).toEqual([
+      expect.objectContaining({
+        type: "captureError",
+        options: {
+          context: "annotations:render-highlights",
+          errorClass: "yellow",
+        },
+      }),
+    ]);
+    expect(eventsOfType("showError")).toEqual([
+      {
+        type: "showError",
+        errorCategory: "yellow",
+        message: "Failed to display highlights.",
+      },
+    ]);
   });
 });
