@@ -123,6 +123,7 @@ function setupBackground({
   auth.subscribe((session) => wakeAccount.update(session?.user.id ?? null));
   const { adminUpdate, onCompatibilityError } =
     setupExtensionBackendProfileBackground({
+      profileId: backendProfile.id,
       logger,
       auth,
       webExtAPIs: chrome,

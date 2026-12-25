@@ -34,6 +34,7 @@ export function setupExtensionBackendProfileConfig(): void {
 }
 
 export function setupExtensionBackendProfileBackground({
+  profileId,
   auth,
   logger,
   getPairingAuth,
@@ -44,6 +45,8 @@ export function setupExtensionBackendProfileBackground({
   Parameters<typeof setupBackendProfileRuntime>[0],
   "getPairingAuth" | "wakeEvents"
 > & {
+  /** The server that this background runs on until its reload. */
+  profileId: string;
   auth: MemexAuthClientServiceInterface;
   logger: LoggerServiceInterface;
   webExtAPIs: typeof chrome;
@@ -71,6 +74,6 @@ export function setupExtensionBackendProfileBackground({
   return {
     adminUpdate,
     onCompatibilityError: (envelope: MemexCompatibilityErrorEnvelope) =>
-      handleCompatibilityError({ envelope, extensionUpdate }),
+      handleCompatibilityError({ envelope, profileId, extensionUpdate }),
   };
 }
