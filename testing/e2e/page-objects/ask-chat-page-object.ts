@@ -365,20 +365,17 @@ export class AskChatPageObject {
     });
   }
 
-  get historyList(): Locator {
-    return this.#screen.getByRole("tree", { name: "Chats", exact: true });
-  }
-
   get historySearchField(): Locator {
     return this.#screen.getByPlaceholder("Search chats");
   }
 
-  /** The row of a chat: "[Library ]<title> <date>". */
+  /** The row of a chat: "[<source> ]<title> <date>", where the source is
+   * "Library" or the saved page that the chat is about. */
   historyThread(title: string | RegExp): Locator {
-    return this.historyList.getByRole("button", {
+    return this.#screen.getByRole("button", {
       name:
         typeof title === "string"
-          ? new RegExp(`^(?:Library )?${escaped(title)}(?:\\s|$)`)
+          ? new RegExp(`^(?!Actions for )(?:.* )?${escaped(title)}(?:\\s|$)`)
           : title,
     });
   }
