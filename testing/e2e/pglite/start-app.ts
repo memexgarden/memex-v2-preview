@@ -5,6 +5,7 @@ import dns from "node:dns/promises";
 import { createServer } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
 import { fileURLToPath } from "node:url";
+import { FaviconDiscoveryService } from "@app/common/features/favicons/services/favicon-discovery-service";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/runtime/config.ts";
 import * as functionNames from "../../../server/src/features/cloud-functions/utils/registry.ts";
@@ -66,7 +67,7 @@ const dataRoute = /^\/api\/v1\/(auth|rest|storage)(?=\/|$)/;
 const functionApp = new AsyncLocalStorage<
   Awaited<ReturnType<typeof createApplication>>
 >();
-/** The answers that a test gives for outside addresses. */
+/** The answers that a test gives for outside addresses. All others fail. */
 const outsideAnswers = new Map<
   string,
   { status: number; contentType: string; bodyBase64: string }
@@ -96,13 +97,6 @@ globalThis.fetch = (input, init) => {
           headers: { "content-type": answer.contentType },
         }),
       );
-    // The server repeats a read that fails, up to 20 seconds for the icon of a
-    // saved page. It takes "not found" as the final answer.
-    if (
-      ["GET", "HEAD"].includes(new Request(input, init).method) &&
-      url.origin !== process.env.QDRANT_URL
-    )
-      return Promise.resolve(new Response(null, { status: 404 }));
     return Promise.reject(new Error(`External E2E request: ${url.origin}`));
   }
   const active = functionApp.getStore();
@@ -168,6 +162,16 @@ const fetchRecordedTiktok = async (videoId: string): Promise<unknown> => {
     JSON.stringify(mockedPayload).replaceAll(recordedId, videoId),
   );
 };
+/**
+ * A site has no icon unless a test sets one. A failed lookup is repeated, which
+ * takes about 20 seconds for each saved page.
+ */
+const iconSites = new FaviconDiscoveryService({
+  fetchFn: async (url, init) =>
+    outsideAnswers.has(new URL(url).href)
+      ? fetch(url, init)
+      : new Response(null, { status: 404 }),
+});
 const staticWeb = createSelfHostedStaticWebRuntime(config);
 const logger = new ConsoleLoggerService({ minLevel: "info" });
 const functions = createSelfHostedFunctionRuntime({
@@ -178,6 +182,7 @@ const functions = createSelfHostedFunctionRuntime({
     ...createTestBackendServices({
       overrides: { tiktok: { fetchPostDetail: fetchRecordedTiktok } },
     }),
+    faviconDiscovery: iconSites,
     typeSafe: new TypeSafeService({ apiKey: "test", fetch: approvePage }),
     pdfIngestionRunner: {
       initializePdfSource: async (input) =>
