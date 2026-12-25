@@ -50,9 +50,11 @@ async function main() {
       contentEntityId: id,
     });
     if (!chunks.length) {
-      const row = await storage.contentBodies.hydrateBodies(
-        { id, type, ...(metadata as Record<string, unknown>) },
-        { html: true, transcripts: true },
+      const row = await runBoundaryEffect(
+        storage.contentBodies.hydrateBodiesEffect(
+          { id, type, ...(metadata as Record<string, unknown>) },
+          { html: true, transcripts: true },
+        ),
       );
       const selectorChunks = await buildCanonicalChunkSpecsForIndexing({
         deps,
