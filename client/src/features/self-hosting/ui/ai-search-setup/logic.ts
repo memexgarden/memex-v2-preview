@@ -57,6 +57,7 @@ export class AiSearchSetupLogic extends Logic<
       initialState: {
         open: false,
         step: "loading",
+        noCreditsLeft: false,
         error: null,
         apiKeyError: null,
         payment: "memex-credits",
@@ -137,6 +138,9 @@ export class AiSearchSetupLogic extends Logic<
 
   load = (): Promise<void> => {
     const signal = this.loadRequest.start();
+    this.setState({
+      noCreditsLeft: this.currentInputs.warning === "memex_credits_exhausted",
+    });
     if (window.location.origin !== getApiUrl()) {
       this.setState({
         step: "open-instance",
@@ -205,7 +209,7 @@ export class AiSearchSetupLogic extends Logic<
       }
       if (!openRouter.configured) {
         if (!memexServices.connected) {
-          this.setState({ step: "choose" });
+          this.setState({ step: "choose", noCreditsLeft: false });
           return;
         }
         const { balanceMicros } =
@@ -213,10 +217,11 @@ export class AiSearchSetupLogic extends Logic<
         if (signal.aborted) return;
         if (balanceMicros === null) {
           // The account no longer knows this instance.
-          this.setState({ step: "choose" });
+          this.setState({ step: "choose", noCreditsLeft: false });
           return;
         }
         if (balanceMicros < MEMEX_SERVICES_MIN_BALANCE_MICROS) {
+          this.setState({ noCreditsLeft: true });
           yield* this.openMemexGardenEffect();
           return;
         }
