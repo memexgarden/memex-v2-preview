@@ -11,8 +11,8 @@ import { deleteStaleReferences } from "../../memex-v1-migration/utils/annotation
 import { loadUserOwnedContentIds } from "../../memex-v1-migration/utils/user-owned-content-ids";
 import { SearchViewKeywordsStorage } from "../../search/storage/search-view-keywords-storage";
 import { setupDatabaseDeps } from "../live/setup-deps";
-import { createTestBackend } from "../tests/api";
-import { createTestBackendServices } from "../tests/test-services";
+import { createTestBackend } from "./api";
+import { createTestBackendServices } from "./test-services";
 import { runBoundaryEffect } from "../utils/boundary-effect";
 
 const COUNT = 850;
