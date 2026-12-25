@@ -175,8 +175,8 @@ test("recordDeployment creates deployment then posts success status", async () =
   const result = await recordDeployment({
     repository: "memexgarden/memex-v2-preview",
     token: "tok",
-    targetId: "backend",
-    hash: "backend-hash-1",
+    targetId: "web",
+    hash: "web-hash-1",
     sha: "abcdef1234567890",
     fetchImpl,
   });
@@ -186,10 +186,10 @@ test("recordDeployment creates deployment then posts success status", async () =
   assert.equal(calls[1].method, "POST");
   assert.match(calls[1].url, /\/deployments\/555\/statuses$/);
   assert.deepEqual(result, {
-    target: "backend",
-    environment: "release/backend",
+    target: "web",
+    environment: "release/web",
     deploymentId: 555,
-    hash: "backend-hash-1",
+    hash: "web-hash-1",
     sha: "abcdef1234567890",
   });
 });
