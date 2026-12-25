@@ -504,10 +504,10 @@ export function prepareKindleDashboardImport({
   });
 }
 
-// Three clipped titles and the counts stay below the 240 characters that an
-// error message can show.
+// Three clipped titles, the counts and the next step stay below the 240
+// characters that an error message can show.
 const MAX_NAMED_SKIPPED_BOOKS = 3;
-const MAX_SKIPPED_TITLE_LENGTH = 50;
+const MAX_SKIPPED_TITLE_LENGTH = 40;
 
 export function formatSkippedKindleImportBooksMessage(
   skippedBooks: KindleImportSkippedBook[],
@@ -527,7 +527,7 @@ export function formatSkippedKindleImportBooksMessage(
     .join(", ");
   const hiddenCount = skippedBooks.length - MAX_NAMED_SKIPPED_BOOKS;
   const more = hiddenCount > 0 ? ` and ${hiddenCount} more` : "";
-  return `${skippedBooks.length} Kindle ${noun} skipped because no ISBN was found: ${titles}${more}`;
+  return `${skippedBooks.length} Kindle ${noun} skipped because no ISBN was found: ${titles}${more}. Contact support for help.`;
 }
 
 /** Saves the books first, because the highlights refer to them. An accepted import finishes. */

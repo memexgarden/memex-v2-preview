@@ -133,8 +133,8 @@ it.each(imports)(
 
 const SKIPPED_TITLES = [
   "The Life and Strange Surprizing Adventures of Robinson Crusoe, of York, Mariner",
-  "Walden",
-  "The Adventures of Tom Sawyer",
+  "The Personal History, Adventures, Experience and Observation of David Copperfield",
+  "The Strange Case of Dr. Jekyll and Mr. Hyde, and Other Stories",
   ...Array.from({ length: 40 }, (_, index) => `Collected Works ${index + 1}`),
 ];
 
@@ -156,6 +156,6 @@ it("counts all books that an import skipped and names the first ones", async () 
 
   // The error box cuts a longer message, so this is all that a person reads.
   expect(shown()).toEqual([
-    "43 Kindle books were skipped because no ISBN was found: The Life and Strange Surprizing Adventures of Rob…, Walden, The Adventures of Tom Sawyer and 40 more",
+    "43 Kindle books were skipped because no ISBN was found: The Life and Strange Surprizing Adventu…, The Personal History, Adventures, Exper…, The Strange Case of Dr. Jekyll and Mr.… and 40 more. Contact support for help.",
   ]);
 }, 30_000);
