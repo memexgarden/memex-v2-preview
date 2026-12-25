@@ -139,6 +139,39 @@ it.each([
   },
 );
 
+it("shows an unknown public link to a visitor, without a report", async () => {
+  const app = await setupSharedReadApp({ visitor: true });
+  const { bgModules, services, capturedErrors } = app;
+  const key = crypto.randomUUID().replaceAll("-", "");
+  const navigate = vi.fn();
+  const route = new SharedInviteRouteLogic({
+    auth: bgModules.auth,
+    errorHandling: bgModules.errorHandling,
+    initialInputs: {
+      key,
+      pathname: "/invite",
+      searchString: `?key=${key}`,
+      search: bgModules.search,
+      navigate,
+      buildAuthRedirectPath: () => "/sign-in",
+    },
+  });
+  onTestFinished(() => route.cleanup());
+  expect(await services.auth.getCurrentUser()).toBeNull();
+
+  await route.initialize();
+  await expect
+    .poll(() => route.state.errorMessage)
+    .toBe(
+      "Shared invite not found. This link may be invalid, expired, or has been revoked.",
+    );
+  expect(await services.auth.getCurrentUser()).toMatchObject({
+    isAnonymous: true,
+  });
+  expect(navigate).not.toHaveBeenCalled();
+  expect(capturedErrors).toEqual([]);
+});
+
 it("reports a claim that fails after the page closed", async () => {
   const { logic, navigate, holdClaims, capturedErrors } =
     await setupInvitePage();

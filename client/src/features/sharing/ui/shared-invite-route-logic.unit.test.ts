@@ -84,25 +84,6 @@ describe("SharedInviteRouteLogic", () => {
     await logic.cleanup();
   });
 
-  it("shows an unknown link of a visitor and reports nothing", async () => {
-    const { logic, auth, navigate, captureError } = createLogic();
-    auth.ensureAnonymousUserForSharedInvite.mockRejectedValueOnce(
-      Object.assign(new Error("Shared invite not found"), {
-        errorCode: "SHARED_INVITE_NOT_FOUND",
-      }),
-    );
-    await logic.initialize();
-    await vi.waitFor(() =>
-      expect(logic.state.errorMessage).toBe(
-        "Shared invite not found. This link may be invalid, expired, or has been revoked.",
-      ),
-    );
-
-    expect(captureError).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-    await logic.cleanup();
-  });
-
   it("does not navigate when the page closes during the claim", async () => {
     const { logic, auth, navigate } = createLogic();
     const claim = Promise.withResolvers<{
