@@ -58,6 +58,7 @@ export type VideoSummaryOperations = {
     contentBodies: BackendStorageModules["contentBodies"];
     userId?: string | null;
     media: TMedia[];
+    signal?: AbortSignal;
     onError?: (
       error: unknown,
       context: { mediaIndex: number; language: string },

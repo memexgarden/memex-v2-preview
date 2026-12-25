@@ -34,6 +34,7 @@ export class YoutubeTranscriptSummaryLogic extends Logic<
 
     const summary = await contentSummaryWorkflow.summarizeForIndexing({
       text: fullText,
+      signal: input.signal,
       userId: input.userId,
       preserveTranscriptReferences: transcript.length > 0 ? "required" : false,
       onError: async (error) => {

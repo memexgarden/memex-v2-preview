@@ -6,6 +6,8 @@ import type {
 } from "../../core/handlers/content-enrichment-workflow-types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { ContentEntityRow } from "../../core/utils/content-entity";
+import { databaseStep } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { createOpenRouterChatModelConfig } from "../../core/utils/open-router-model-config";
 import { formatTranscriptForSummary } from "../../core/utils/transcript-summary-references";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -235,6 +237,7 @@ type ContentSummaryLogicDeps = {
     input: string;
     instructionProfile: AiExecutionInstructionProfile;
     metadata: AiRuntimeJsonObject;
+    signal?: AbortSignal;
   }) => Promise<{ outputText?: string }>;
   recordSummaryAiConnectionUnavailable: (params: {
     requestId?: string;
@@ -280,6 +283,7 @@ export class ContentSummaryLogic
     if (!source) return undefined;
 
     const summary = await this.summarizeForIndexing({
+      signal: params.signal,
       text: source.text.slice(0, SUMMARY_SOURCE_LIMIT),
       userId: params.userId,
       preserveTranscriptReferences: source.preserveTranscriptReferences,
@@ -298,10 +302,15 @@ export class ContentSummaryLogic
     const normalizedSummary = summary?.trim();
     if (!normalizedSummary) return undefined;
 
-    await this.deps.saveSummary({
-      contentEntityId: params.row.id,
-      summary: normalizedSummary,
-    });
+    // The summary is paid. The save starts even after a stop.
+    await runBoundaryEffect(
+      databaseStep(() =>
+        this.deps.saveSummary({
+          contentEntityId: params.row.id,
+          summary: normalizedSummary,
+        }),
+      ),
+    );
 
     return normalizedSummary;
   }
@@ -311,7 +320,10 @@ export class ContentSummaryLogic
     text: string;
     preserveTranscriptReferences?: boolean;
     instructionProfile?: AiExecutionInstructionProfile;
+    signal?: AbortSignal;
   }): Promise<string | undefined> {
+    const { signal } = params;
+    signal?.throwIfAborted();
     const { providerRuntime, openRouter } = this.deps.services;
     const input = params.preserveTranscriptReferences
       ? `${params.text}\n\nKeep the relevant [m:ss] or [h:mm:ss] timestamp markers next to the claims they support. Do not invent or alter timestamp markers.`
@@ -339,10 +351,12 @@ export class ContentSummaryLogic
           input,
           instructionProfile,
           metadata: { source: instructionProfile.id },
+          signal,
         });
         return result.outputText?.trim();
       }
     } catch (error) {
+      signal?.throwIfAborted();
       // The runtime retries an authentication failure once with a fresh native
       // home. Only automatic content summaries may switch provider afterward.
       if (
@@ -389,6 +403,7 @@ export class ContentSummaryLogic
           processingJobId: generateUUID(),
           userId: params.userId,
         }),
+      signal,
     });
     return result.content?.trim();
   }
@@ -414,8 +429,11 @@ export class ContentSummaryLogic
           args.preserveTranscriptReferences === "required"
             ? TIMESTAMPED_SUMMARY_INSTRUCTION_PROFILE
             : undefined,
+        signal: args.signal,
       });
     } catch (e) {
+      // A stop is not a failure of the provider.
+      args.signal?.throwIfAborted();
       this.deps.services.logger.error("Failed to summarize text for indexing", {
         error: e,
       });
@@ -458,8 +476,10 @@ ${text}`;
           instructions:
             "Create a concise semantic discovery fingerprint. Return only plain text.",
         },
+        signal: args.signal,
       });
     } catch (e) {
+      args.signal?.throwIfAborted();
       this.deps.services.logger.error("Failed to generate discovery summary", {
         error: e,
       });

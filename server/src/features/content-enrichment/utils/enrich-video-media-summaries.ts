@@ -62,6 +62,7 @@ export async function enrichVideoMediaSummaries<
   contentBodies: BackendStorageModules["contentBodies"];
   userId?: string | null;
   media: TMedia[];
+  signal?: AbortSignal;
   onError?: (
     error: unknown,
     context: { mediaIndex: number; language: string },
@@ -111,6 +112,7 @@ export async function enrichVideoMediaSummaries<
 
       const summary = await params.contentSummaryWorkflow.summarizeForIndexing({
         text: transcriptText,
+        signal: params.signal,
         userId: params.userId,
         preserveTranscriptReferences: true,
         onError: (error) =>

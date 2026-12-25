@@ -282,6 +282,7 @@ async function callSpeakerJson(params: {
   stage: string;
   systemPrompt: string;
   userPrompt: string;
+  signal?: AbortSignal;
 }): Promise<Record<string, unknown> | null> {
   if (!params.deps.userId) {
     logSpeakerIdentificationTiming(
@@ -338,6 +339,7 @@ async function callSpeakerJson(params: {
             schema: { type: "object" },
           },
           metadata: { source: "speaker_identification" },
+          signal: params.signal,
         });
       const responseContent = JSON.stringify(response.structuredResult);
       const parsed = parseJsonObject(responseContent);
@@ -361,6 +363,8 @@ async function callSpeakerJson(params: {
         return parsed;
       }
     } catch (error) {
+      // A stop is not a failure of the provider, and needs no second attempt.
+      params.signal?.throwIfAborted();
       logSpeakerIdentificationTiming(
         params.deps.services.logger,
         params.deps.contentEnrichmentTiming.speakerIdentification,
@@ -407,6 +411,7 @@ async function callSpeakerJson(params: {
 async function extractSpeakerCandidatesFromContext(params: {
   deps: SpeakerIdentificationDeps;
   context: SpeakerContextInput;
+  signal?: AbortSignal;
 }): Promise<SpeakerIdentityCandidate[]> {
   const contextText = buildContextText(params.context);
   if (!contextText) {
@@ -415,6 +420,7 @@ async function extractSpeakerCandidatesFromContext(params: {
 
   const parsed = await callSpeakerJson({
     deps: params.deps,
+    signal: params.signal,
     stage: "extract-candidates",
     systemPrompt: `Extract likely conversation participants from social/video context.
 
@@ -503,6 +509,7 @@ export async function identifyTranscriptSpeakerIds(params: {
   deps: SpeakerIdentificationDeps;
   context: SpeakerContextInput;
   transcript: VideoTranscriptMap;
+  signal?: AbortSignal;
 }): Promise<SpeakerIdsMap | null> {
   const speakerExcerpts = collectSpeakerExcerpts(params.transcript);
   if (Object.keys(speakerExcerpts).length === 0) {
@@ -522,9 +529,11 @@ export async function identifyTranscriptSpeakerIds(params: {
   const participantCandidates = await extractSpeakerCandidatesFromContext({
     deps: params.deps,
     context: params.context,
+    signal: params.signal,
   });
   const parsed = await callSpeakerJson({
     deps: params.deps,
+    signal: params.signal,
     stage: "map-speakers",
     systemPrompt: `Map diarized transcript speakers to participant candidates.
 

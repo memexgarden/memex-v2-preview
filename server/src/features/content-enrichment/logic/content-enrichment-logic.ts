@@ -74,6 +74,20 @@ export class ContentEnrichmentLogic extends Logic<
   enrichContent(
     payload: EnrichContentInput,
   ): Effect.Effect<EnrichContentOutput, unknown> {
+    // The enrichers return Promises, so a stop reaches them by this signal. Work
+    // that goes on after the response belongs to the process, not to the job.
+    return Effect.suspend(() => {
+      const stop = new AbortController();
+      return this.runEnrichers(payload, stop.signal).pipe(
+        Effect.onInterrupt(() => Effect.sync(() => stop.abort())),
+      );
+    });
+  }
+
+  private runEnrichers(
+    payload: EnrichContentInput,
+    signal: AbortSignal,
+  ): Effect.Effect<EnrichContentOutput, unknown> {
     const deps = this.deps;
     return Effect.gen({ self: this }, function* () {
       const entityId = payload.entity_id?.trim();
@@ -103,9 +117,10 @@ export class ContentEnrichmentLogic extends Logic<
       const enrichableType = contentType as EnrichableContentType;
 
       const { requiredResult, backgroundResult, hasBackgroundWork } =
-        normalizeEnrichContentResult(
-          yield* attempt(() =>
-            this.enrichByType(enrichableType, {
+        yield* attempt(async () => {
+          const result = await this.enrichByType(
+            enrichableType,
+            {
               entity_id: entityId,
               reason: payload.reason,
               // Request the required/background split even for asynchronous saves.
@@ -116,9 +131,15 @@ export class ContentEnrichmentLogic extends Logic<
               provider: payload.provider,
               processingRequestId: payload.processingRequestId,
               takeId: payload.takeId,
-            }),
-          ),
-        );
+            },
+            signal,
+          );
+          const parts = normalizeEnrichContentResult(result);
+          // After a stop nobody waits for these parts.
+          void parts.requiredResult.catch(() => undefined);
+          void parts.backgroundResult.catch(() => undefined);
+          return parts;
+        });
       return yield* finalizeEnrichmentFlow({
         deps,
         entityId,
@@ -131,6 +152,9 @@ export class ContentEnrichmentLogic extends Logic<
         resultPromise: requiredResult,
         backgroundCompletionPromise: hasBackgroundWork
           ? backgroundResult.catch((error) => {
+              if (signal.aborted) {
+                return { success: false, updated: false, message: "Stopped" };
+              }
               reportAsyncEnrichmentIssue({
                 backendSentry: deps.services.backendSentry,
                 error,
@@ -156,6 +180,7 @@ export class ContentEnrichmentLogic extends Logic<
   private async enrichByType(
     contentType: EnrichableContentType,
     nextPayload: EnrichContentInput & { entity_id: string },
+    signal: AbortSignal,
   ): Promise<EnrichContentResult> {
     const deps = this.deps;
     switch (contentType) {
@@ -173,11 +198,11 @@ export class ContentEnrichmentLogic extends Logic<
       case "web":
       case "substack": {
         const enrichWebContent = await loadWebEnricher();
-        return enrichWebContent(nextPayload, deps);
+        return enrichWebContent(nextPayload, deps, { signal });
       }
       case "selector": {
         const enrichSelectorContent = await loadSelectorEnricher();
-        return enrichSelectorContent(nextPayload, deps);
+        return enrichSelectorContent(nextPayload, deps, { signal });
       }
       case "annotation": {
         return deps.contentEnrichmentWorkflow.enrichAnnotationContent(
@@ -190,6 +215,7 @@ export class ContentEnrichmentLogic extends Logic<
         return deps.contentEnrichmentWorkflow.enrichYoutubeContent(
           nextPayload,
           deps,
+          { signal },
         );
       }
       case "twitter": {
