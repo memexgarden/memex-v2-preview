@@ -519,6 +519,5 @@ export class MemexEditorLogic extends Logic<
   getEditorId = this.actions.getEditorId;
   updateReferenceNodeAttrs = this.actions.updateReferenceNodeAttrs;
   insertAndUploadImage = this.actions.insertAndUploadImage;
-  insertImageFromBase64 = this.actions.insertImageFromBase64;
   trimEditorContent = trimEditorContent;
 }
