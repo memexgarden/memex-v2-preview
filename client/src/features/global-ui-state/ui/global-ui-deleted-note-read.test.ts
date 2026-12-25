@@ -9,7 +9,6 @@ import {
 
 runOnTestServer();
 
-/** A saved page whose own note is shown. */
 async function setup() {
   const app = await setupSharedReadApp();
   const { globalLogic } = app;
@@ -59,4 +58,28 @@ it("shows the note of a refused delete again in the next read", async () => {
     "annotation",
     "web",
   ]);
+});
+
+it("shows a deleted note that another device brought back", async () => {
+  const app = await setup();
+  const { globalLogic, note, page, sql } = app;
+  const userId = app.first.user.id;
+  await globalLogic.deleteAnnotation(note);
+  expect(await app.savedTypes(userId)).toEqual(["web"]);
+
+  await sql.query(
+    "insert into public.content_entities(id,user_id,type,metadata) values ($1,$2,'annotation',$3) on conflict (id) do nothing",
+    [note, userId, JSON.stringify({ content: { type: "doc", content: [] } })],
+  );
+  await sql.query(
+    "insert into public.user_content_entities(user_id,content_id) values ($1,$2)",
+    [userId, note],
+  );
+  await sql.query(
+    "insert into public.content_entities_relationships(source_id,target_id) values ($1,$2) on conflict do nothing",
+    [note, page],
+  );
+  await globalLogic.loadNotesForContentId(page, true);
+
+  expect(app.shownNotes()).toEqual([note]);
 });

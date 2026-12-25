@@ -11,27 +11,36 @@ interface ReadContent {
 
 /**
  * The notes and highlights that this app deleted. A read that started before
- * the delete still returns them, so they are taken out of its result.
+ * the delete still returns them, so they are taken out of its result. A later
+ * read is right: the same highlight can exist again, with the same ID.
  */
 export class DeletedContent {
-  private readonly ids = new Set<string>();
+  private deleteCount = 0;
+  private readonly deletedAt = new Map<string, number>();
 
-  add(ids: Iterable<string>): void {
-    for (const id of ids) this.ids.add(id);
+  startRead(): number {
+    return this.deleteCount;
   }
 
-  /** The delete failed, so reads can show the content again. */
-  forget(ids: Iterable<string>): void {
-    for (const id of ids) this.ids.delete(id);
+  startDelete(ids: Iterable<string>): void {
+    for (const id of ids) this.deletedAt.set(id, Infinity);
   }
 
-  removeFrom<Read extends ReadContent>(read: Read): Read {
+  finishDelete(ids: Iterable<string>): void {
+    this.deleteCount += 1;
+    for (const id of ids) this.deletedAt.set(id, this.deleteCount);
+  }
+
+  cancelDelete(ids: Iterable<string>): void {
+    for (const id of ids) this.deletedAt.delete(id);
+  }
+
+  removeFrom<Read extends ReadContent>(read: Read, startedAt: number): Read {
     const { references } = read;
-    if (!references.contentEntities.some(({ id }) => this.ids.has(id))) {
-      return read;
-    }
-    const isKept = ({ id }: { id: string }) => !this.ids.has(id);
-    const keptIds = (ids?: string[]) => ids?.filter((id) => !this.ids.has(id));
+    const isKept = ({ id }: { id: string }) =>
+      (this.deletedAt.get(id) ?? 0) <= startedAt;
+    if (references.contentEntities.every(isKept)) return read;
+    const keptIds = (ids?: string[]) => ids?.filter((id) => isKept({ id }));
     return {
       ...read,
       rootReferenceIds: keptIds(read.rootReferenceIds),
@@ -44,7 +53,7 @@ export class DeletedContent {
           references.referencesByContentEntityId &&
           Object.fromEntries(
             Object.entries(references.referencesByContentEntityId)
-              .filter(([id]) => !this.ids.has(id))
+              .filter(([id]) => isKept({ id }))
               .map(([id, row]) => [
                 id,
                 {
