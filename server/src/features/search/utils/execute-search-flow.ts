@@ -25,6 +25,7 @@ import {
   collectSearchEffects,
 } from "./shared-search-execution";
 import {
+  joinSharedWork,
   startSharedWork,
   waitForSharedWork,
   withRequestSignal,
@@ -336,13 +337,7 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
     return output;
   }
   const builds = extendingSession.entry.blockBuilds;
-  for (
-    let pending = builds.get(candidateBlockStart);
-    pending;
-    pending = builds.get(candidateBlockStart)
-  ) {
-    const block = pending;
-    yield* waitForSharedWork(() => block);
+  while (yield* joinSharedWork(() => builds.get(candidateBlockStart))) {
     const output = yield* outputFromRankedBlock(extendingSession);
     if (output && writer?.valid()) {
       reportSession("memory");
