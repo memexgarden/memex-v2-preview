@@ -1,107 +1,34 @@
-import { execFile } from "node:child_process";
-import {
-  access,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rm,
-  utimes,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { Effect } from "effect";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
+import {
+  copyName,
+  createInstallation as createEmptyInstallation,
+  execute,
+  RUNNER_TEST_TIMEOUT_MS as TEST_TIMEOUT_MS,
+  selfHosting,
+  WAITING,
+  waitsForTurn,
+} from "./test-backup-installation";
 import { readOperations } from "./diagnostics-runtime";
 
-const selfHosting = fileURLToPath(
-  new URL("../../../../../client/touchpoints/self-hosting", import.meta.url),
-);
-const runner = path.join(selfHosting, "ops/runner.mjs");
-const execute = promisify(execFile);
-const TEST_TIMEOUT_MS = 30_000;
-const copyName = (backupId: string) => `${backupId}.tar.gz.enc`;
 const oldBackupId = (day: number) => `2026-01-0${day}_00-00-00-000Z`;
 
-/** An installation that saves its backups in a folder and keeps two of them. */
 async function createInstallation() {
-  const root = await mkdtemp(path.join(tmpdir(), "memex-backup-runner-"));
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
-  const state = path.join(root, "state");
-  const backups = path.join(state, "backups");
-  const operations = path.join(state, "operations");
-  const copies = path.join(root, "copies");
-  const programs = path.join(root, "programs");
-  await Promise.all(
-    [backups, operations, copies, programs].map((folder) =>
-      mkdir(folder, { recursive: true }),
-    ),
-  );
-  // The database program is outside this test. The first dump that finds the
-  // file `hold` renames it, and waits until the test removes it.
-  await writeFile(
-    path.join(programs, "pg_dump"),
-    `#!/bin/sh
-while [ "$1" != "--file" ]; do shift; done
-cd "$(dirname "$0")"
-if mv hold holding 2>/dev/null; then
-  while [ -e holding ]; do sleep 0.05; done
-fi
-echo dump > "$2"
-`,
-    { mode: 0o755 },
-  );
-  await writeFile(
-    path.join(state, "backup-settings.json"),
-    JSON.stringify({ mode: "folder", folder: copies }),
-  );
-  await writeFile(path.join(state, "backup-recovery-key"), "recovery\n");
-
-  const list = async (folder: string) => (await readdir(folder)).toSorted();
+  const app = await createEmptyInstallation();
   return {
-    root,
-    state,
-    backups,
-    operations,
-    copies,
-    list,
+    ...app,
+    readCleanupFailure: async () =>
+      (await Effect.runPromise(readOperations(app.state))).backupCleanupFailure,
     addBackup: async (backupId: string) => {
-      await writeFile(path.join(copies, copyName(backupId)), "archive");
-      await mkdir(path.join(backups, backupId));
+      await writeFile(path.join(app.copies, copyName(backupId)), "archive");
+      await mkdir(path.join(app.backups, backupId));
       await writeFile(
-        path.join(backups, backupId, "metadata.json"),
-        JSON.stringify({ backupId, location: `folder:${copies}` }),
+        path.join(app.backups, backupId, "metadata.json"),
+        JSON.stringify({ backupId, location: `folder:${app.copies}` }),
       );
     },
-    run: (command: string) =>
-      execute(process.execPath, [runner, command], {
-        env: {
-          PATH: `${programs}:${process.env.PATH}`,
-          MEMEX_MANAGED_DEPLOYMENT: "true",
-          MEMEX_BACKUP_RETENTION_COUNT: "2",
-          MEMEX_OPERATION_HISTORY_RETENTION_COUNT: "20",
-          MEMEX_INSTALL_DIR: root,
-          MEMEX_HOME: root,
-          MEMEX_STATE_ROOT: state,
-        },
-        timeout: 15_000,
-      }),
-    /** Holds the next database dump. */
-    holdDump: async () => {
-      await writeFile(path.join(programs, "hold"), "");
-      return {
-        started: () =>
-          vi.waitFor(() => access(path.join(programs, "holding")), 10_000),
-        release: () => rm(path.join(programs, "holding")),
-      };
-    },
-    readCleanupFailure: async () =>
-      (await Effect.runPromise(readOperations(state))).backupCleanupFailure,
-    readLastBackup: async (): Promise<{ backupId: string; reason: string }> =>
-      JSON.parse(await readFile(path.join(state, "last-backup.json"), "utf8")),
   };
 }
 
@@ -281,7 +208,7 @@ it(
     const app = await createInstallation();
     const request = path.join(app.operations, "backup-request-1.json");
     await writeFile(request, JSON.stringify({ reason: "scheduled" }));
-    const dump = await app.holdDump();
+    const dump = await app.hold("pg_dump");
     const backup = app.run("backup");
     await dump.started();
     const [unfinished] = await app.list(app.backups);
@@ -313,20 +240,17 @@ it(
       path.join(app.operations, "backup-request-1.json"),
       JSON.stringify({ reason: "scheduled" }),
     );
-    const dump = await app.holdDump();
+    const dump = await app.hold("pg_dump");
     const scheduled = app.run("process-backup-requests");
     await dump.started();
     const [unfinished] = await app.list(app.backups);
 
     const backup = app.run("backup");
-    let output = "";
-    backup.child.stdout?.on("data", (chunk) => (output += chunk));
-    await vi.waitFor(() => expect(output).not.toBe(""), 10_000);
+    await waitsForTurn(backup);
     const during = await app.list(app.backups);
     await dump.release();
     await Promise.all([scheduled, backup]);
 
-    expect(output).toContain("Waiting for another operation to end");
     expect(during).toEqual([unfinished]);
     const last = await app.readLastBackup();
     expect(last.reason).toBe("cli");
@@ -348,7 +272,7 @@ it(
 
     const { stdout } = await app.run("backup");
 
-    expect(stdout).toContain("Waiting for another operation to end");
+    expect(stdout).toContain(WAITING);
     expect((await app.readLastBackup()).reason).toBe("cli");
   },
   TEST_TIMEOUT_MS,
