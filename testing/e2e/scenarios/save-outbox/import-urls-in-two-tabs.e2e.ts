@@ -1,4 +1,4 @@
-import { describe } from "@e2e-dev/web";
+import { type Browser, describe } from "@e2e-dev/web";
 import { expect } from "e2e";
 import {
   signIn,
@@ -16,6 +16,8 @@ const QUEUED_IMPORT_SIZE = 6;
 const IMPORT_PROGRESS_READ =
   "**/content_processing_requests?*save-content-bulk-import-item*";
 
+const SAVE_FUNCTION = "**/api/v1/functions/save-content-entity";
+
 interface ProcessingRequest {
   fetch_status: string;
   original_payload: { data?: { url?: string } };
@@ -32,6 +34,15 @@ async function queuedLinks(backend: BackendProbe, account: TestAccount) {
     fetch_status,
   }));
 }
+
+/** The running imports in the storage of the browser, read without the app. */
+const storedImports = (browser: Browser): Promise<string> =>
+  browser.evaluate(() =>
+    Object.entries(localStorage)
+      .filter(([key]) => key.includes("BulkImportProgressJobs"))
+      .map(([, value]) => value)
+      .join(),
+  );
 
 describe("imports from two open tabs", () => {
   test("shows the running import of each tab after a reload, and then their results", async ({
@@ -56,9 +67,7 @@ describe("imports from two open tabs", () => {
     const progressReleased = new Promise<void>((resolve) => {
       releaseProgress = resolve;
     });
-    let progressReads = 0;
     await browser.route(IMPORT_PROGRESS_READ, async (route) => {
-      progressReads++;
       await progressReleased;
       await route.continue();
     });
@@ -68,12 +77,20 @@ describe("imports from two open tabs", () => {
         (_, index) => `${UNREACHABLE}/${tab}/${index}`,
       );
 
-    await addContent.importUrls(linksOf("second").join("\n"));
-    // A tab reads the progress after it has stored its queued import.
-    await expect.poll(() => progressReads).toBe(1);
+    // The server answers when its workers have the import, and a sleeping
+    // worker starts first. Only then does the tab store its import.
+    const importAndStore = async (tab: string) => {
+      const answered = browser.waitForResponse(SAVE_FUNCTION);
+      await addContent.importUrls(linksOf(tab).join("\n"));
+      await answered;
+      await expect
+        .poll(() => storedImports(browser))
+        .toContain(linksOf(tab)[0]);
+    };
+
+    await importAndStore("second");
     await firstTab!.activate();
-    await addContent.importUrls(linksOf("first").join("\n"));
-    await expect.poll(() => progressReads).toBe(2);
+    await importAndStore("first");
     await expect(addContent.urlsField).toBeHidden();
     await browser.reload();
 
