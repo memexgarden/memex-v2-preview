@@ -248,6 +248,7 @@
     "ci:checks": "pnpm run ci:checks:fast && pnpm run test:scripts",
     "review:local": "node scripts/agent-review-local.ts",
     "review:approve": "node scripts/agent-review-approve.ts",
+    "review:sign-off": "node scripts/agent-review-sign-off.ts",
     "publish:verify": "node scripts/dev/memex-change.mjs require && node scripts/dev/verify-publication.ts",
     "pr:check": "node scripts/pr-check.ts",
     "pr:ready": "node scripts/dev/memex-change.mjs require && node scripts/pr-ready.ts",
