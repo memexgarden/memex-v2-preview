@@ -91,7 +91,7 @@ export type GlobalUILinks = {
   buildSelectorUnsavedReferences: GlobalUINoteReferencesController["buildSelectorUnsavedReferences"];
   cachePublicUserProfiles: GlobalUIPublicProfilesController["cachePublicUserProfiles"];
   checkExtensionValidity: GlobalUITabGuardsController["checkExtensionValidity"];
-  confirmReadAnnotations: GlobalUIContentCacheController["confirmReadAnnotations"];
+  clearAnnotationsConfirmedByOwnReferences: GlobalUIContentCacheController["clearAnnotationsConfirmedByOwnReferences"];
   collectReferencedSelectorsFromReferenceIds: GlobalUINoteReferencesController["collectReferencedSelectorsFromReferenceIds"];
   confirmAnnotationRead: GlobalUIOptimisticNotesController["confirmAnnotationRead"];
   confirmCachedUserSession: GlobalUICurrentUserLoadController["confirmCachedUserSession"];

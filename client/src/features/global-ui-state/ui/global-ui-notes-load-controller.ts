@@ -32,7 +32,7 @@ import type { GlobalUIPartDeps } from "./global-ui-host";
 type GlobalUINotesLoadControllerDeps = Pick<
   GlobalUIPartDeps,
   | "bgModules"
-  | "confirmReadAnnotations"
+  | "clearAnnotationsConfirmedByOwnReferences"
   | "ensureValidContext"
   | "events"
   | "getAnnotationIdsAwaitingReadConfirmation"
@@ -410,21 +410,22 @@ export class GlobalUINotesLoadController {
             }),
           ),
         (references) => {
-          this.deps.confirmReadAnnotations({ references, contentId });
+          this.deps.clearAnnotationsConfirmedByOwnReferences({
+            references,
+            contentId,
+          });
           this.deps.mergeContentReferencesIntoCache({
             references,
             referenceCacheKey: contentId,
             preserveRootReferenceIds: getLocallyCreatedAnnotationReferenceIds(),
           });
         },
-        (references) => {
-          this.deps.confirmReadAnnotations({ references, contentId });
+        (references) =>
           this.deps.mergeContentReferencesIntoCache({
             references,
             referenceCacheKey: contentId,
             mergeRootReferences: true,
-          });
-        },
+          }),
       );
       if (!current() || !sources) return;
       const { ownReferences, sharedReferences } = sources;

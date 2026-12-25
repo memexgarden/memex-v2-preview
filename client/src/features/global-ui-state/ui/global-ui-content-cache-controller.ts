@@ -485,7 +485,7 @@ export class GlobalUIContentCacheController {
       .map((entity) => entity.id);
   }
 
-  confirmReadAnnotations(params: {
+  clearAnnotationsConfirmedByOwnReferences(params: {
     references: ContentReferences;
     contentId: ContentEntity["id"];
   }): void {

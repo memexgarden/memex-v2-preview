@@ -99,8 +99,8 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.publicProfiles.cachePublicUserProfiles(...args),
     checkExtensionValidity: (...args) =>
       parts.tabGuards.checkExtensionValidity(...args),
-    confirmReadAnnotations: (...args) =>
-      parts.contentCache.confirmReadAnnotations(...args),
+    clearAnnotationsConfirmedByOwnReferences: (...args) =>
+      parts.contentCache.clearAnnotationsConfirmedByOwnReferences(...args),
     collectReferencedSelectorsFromReferenceIds: (...args) =>
       parts.noteReferences.collectReferencedSelectorsFromReferenceIds(...args),
     confirmAnnotationRead: (...args) =>
