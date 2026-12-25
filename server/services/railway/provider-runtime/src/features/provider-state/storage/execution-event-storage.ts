@@ -108,19 +108,25 @@ export function decideApproval(
   db: SupabaseClient,
   params: DecideApprovalParams,
 ): Effect.Effect<void, unknown> {
+  const status =
+    params.decision.decision === "approved" ? "approved" : "rejected";
   return attempt(async () => {
-    const { error } = await db
+    const { data, error } = await db
       .from("ai_runtime_approvals")
       .update({
-        status:
-          params.decision.decision === "approved" ? "approved" : "rejected",
+        status,
         decision: params.decision,
         decided_at: params.decision.decidedAt,
       })
       .eq("id", params.decision.approvalId)
       .eq("execution_id", params.executionId)
-      .eq("user_id", params.userId);
-    if (error) throw new Error(error.message);
+      .eq("user_id", params.userId)
+      // The same decision can come again after a request that failed later.
+      .in("status", ["pending", status])
+      .select("id");
+    if (requiredData(data, error).length === 0) {
+      throw new Error("The approval is not open for this decision");
+    }
   });
 }
 
