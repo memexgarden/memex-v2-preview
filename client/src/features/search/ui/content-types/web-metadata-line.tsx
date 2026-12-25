@@ -168,6 +168,10 @@ export const WebMetadataLine = ({
             "[&_[data-result-card-tag-pill='true']]:items-center",
             // The card cuts what is outside its text box, so the ring is inside.
             "**:focus-visible:ring-inset **:focus-visible:ring-offset-0",
+            // A tag gives its remove button the room that the line lacks.
+            "*:min-w-0 [&_[data-slot='group']]:max-w-full [&_[data-slot='group']>button:first-child]:min-w-0",
+            "[&_[data-slot='group']>button:first-child]:shrink [&_[data-slot='group']>button:first-child]:justify-start",
+            "[&_[data-slot='group']>button:first-child]:overflow-x-clip",
             // Counts the remove button before it shows, so that the tags do
             // not move below the source while the pointer is on one.
             "after:w-7.25 after:grow after:basis-0 has-[[aria-label^='Remove_']]:after:hidden",

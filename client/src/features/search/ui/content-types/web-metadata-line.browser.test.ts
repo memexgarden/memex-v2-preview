@@ -1,7 +1,7 @@
 import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { build } from "esbuild";
-import { chromium } from "playwright";
+import { chromium, type Locator } from "playwright";
 import { expect, onTestFinished, test } from "vitest";
 
 // The line below the title of a list row, in the column of a 1024 px window.
@@ -18,14 +18,14 @@ const PAGE = `
       h(WebMetadataLine, {
         hasFavicon: false,
         displayDomain: source,
-        listMetadataTags: h("span", null, h(TagPillGroup, { className: "flex flex-wrap items-center gap-1 min-w-0" }, h(TagPickerPillList, {
+        listMetadataTags: h("span", null, h("div", { className: "f3-TagsFooterContent w-full box-border flex items-end justify-between gap-2" }, h(TagPillGroup, { className: "flex flex-wrap items-center gap-1 min-w-0" }, h(TagPickerPillList, {
           inline: true,
           tags: names.map((name) => ({ id: name, name })),
           hoveringTagId: hovered,
           onTagMouseEnter: setHovered,
           onTagMouseLeave: () => setHovered(null),
           onTagRemoveClick: () => {},
-        }))),
+        })))),
       }));
   }
   window.show = (row) => createRoot(document.querySelector("#root")).render(
@@ -144,25 +144,45 @@ test.each([
   60_000,
 );
 
-test("draws the focus ring inside the tag, because the card cuts its text box", async () => {
-  const page = await openRow({ source: "Source", names: ["Tag"] });
-
-  const tag = page.getByRole("button", { name: "Tag", exact: true });
-  await tag.waitFor();
-
-  await page.keyboard.press("Tab");
-
-  const shadow = await tag.evaluate((button) => {
-    if (button !== document.activeElement) return "no focus";
-    const { boxShadow } = getComputedStyle(button);
+/** The rings of the focused button. The card cuts what is outside its text box. */
+const readFocusRings = (button: Locator) =>
+  button.evaluate((element) => {
+    if (element !== document.activeElement) return "no focus";
+    const { boxShadow } = getComputedStyle(element);
     // Each shadow with a size must be inside. The first shadow lies below the tag.
     return boxShadow
       .split(/,(?![^(]*\))/)
       .filter((part) => / 0px 0px 0px [1-9]/.test(part))
       .map((part) => part.includes("inset"));
   });
-  expect(shadow).toEqual([true]);
-}, 60_000);
+
+test.each([
+  { name: "Tag", lineWidth: 354 },
+  { name: "Machine learning text", lineWidth: 249 },
+  { name: "A tag name that is much wider than the line", lineWidth: 249 },
+])(
+  "draws the focus rings of the tag $name and its remove button inside the line",
+  async ({ name, lineWidth }) => {
+    const page = await openRow({ source: "Source", names: [name] });
+    const tag = page.getByRole("button", { name, exact: true });
+    const remove = page.getByRole("button", { name: `Remove ${name}` });
+    const line = page.getByTestId("list-metadata-tags").locator("..");
+    await line.evaluate((element, width) => {
+      element.parentElement!.style.width = `${width}px`;
+    }, lineWidth);
+
+    await page.keyboard.press("Tab");
+    expect(await readFocusRings(tag)).toEqual([true]);
+    await page.keyboard.press("Tab");
+    expect(await readFocusRings(remove)).toEqual([true]);
+
+    const button = (await remove.boundingBox())!;
+    const { x, width } = (await line.boundingBox())!;
+    expect(button.width).toBe(28);
+    expect(button.x + button.width).toBeLessThanOrEqual(x + width);
+  },
+  60_000,
+);
 
 test("keeps two tags on one line when only their remove button has no room", async () => {
   const source = "Source";
