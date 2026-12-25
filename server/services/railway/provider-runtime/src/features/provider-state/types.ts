@@ -104,6 +104,14 @@ export interface SetConnectionValidationParams {
   error?: string;
 }
 
+export interface ReplaceConnectionCredentialParams {
+  userId: string;
+  connectionId: string;
+  /** Another credential in the row stays, because it is newer. */
+  credentialIv: string;
+  credential: string;
+}
+
 export interface SaveSubscriptionCredentialParams {
   userId: string;
   connectionId: string;
@@ -390,6 +398,9 @@ export interface AiRuntimeStorageInterface {
     userId: string,
     connectionId: string,
   ): Effect.Effect<AiRuntimeConnectionCredential, unknown>;
+  replaceConnectionCredential(
+    params: ReplaceConnectionCredentialParams,
+  ): Effect.Effect<boolean, unknown>;
   saveSubscriptionCredential(
     params: SaveSubscriptionCredentialParams,
   ): Effect.Effect<void, unknown>;

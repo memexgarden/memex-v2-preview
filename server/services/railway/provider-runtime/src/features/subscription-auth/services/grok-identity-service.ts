@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import type { GrokIdentity, GrokIdentityServiceInterface } from "../types";
 import { readProviderAccount } from "../utils/read-provider-account";
 
@@ -111,10 +110,5 @@ export class GrokIdentityService implements GrokIdentityServiceInterface {
         catch: (error) => error,
       });
     });
-  }
-
-  /** `verifyLogin` for the connection validation, which works with Promises. */
-  verifyFreshLogin(credential: string): Promise<GrokIdentity> {
-    return runRuntimeEffect(this.verifyLogin(credential));
   }
 }

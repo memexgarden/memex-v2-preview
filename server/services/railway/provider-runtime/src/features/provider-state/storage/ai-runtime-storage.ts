@@ -21,6 +21,7 @@ import {
   listConnectedConnections,
   listConnections,
   replaceConnectionModelCatalog,
+  replaceConnectionCredential,
   revokeConnection,
   saveOpenRouterCredential,
   setConnectionValidation,
@@ -47,6 +48,7 @@ import type {
   ConversationRestartTarget,
   SubscriptionRefreshClaim,
   CreateConnectionParams,
+  ReplaceConnectionCredentialParams,
   ReplaceModelCatalogParams,
   SaveOpenRouterCredentialParams,
   SetConnectionValidationParams,
@@ -175,6 +177,12 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
     connectionId: string,
   ): Effect.Effect<AiRuntimeConnectionCredential, unknown> {
     return getConnectionCredential(this.deps, userId, connectionId);
+  }
+
+  replaceConnectionCredential(
+    params: ReplaceConnectionCredentialParams,
+  ): Effect.Effect<boolean, unknown> {
+    return replaceConnectionCredential(this.deps, params);
   }
 
   saveSubscriptionCredential(

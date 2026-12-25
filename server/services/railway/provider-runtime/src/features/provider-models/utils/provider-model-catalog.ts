@@ -31,7 +31,7 @@ interface ProviderCommands {
 interface ListModelsParams {
   connection: AiRuntimeConnection;
   credential: string;
-  onNativeHomeUpdated?: (nativeHome: string) => Promise<void>;
+  onNativeHomeUpdated?: (nativeHome: string) => Effect.Effect<void, unknown>;
   nativeHome?: string;
   signal?: AbortSignal;
 }
@@ -96,10 +96,7 @@ export class ProviderModelCatalog {
           }),
         );
         // A refreshed login must be saved, also after a failed discovery.
-        yield* Effect.tryPromise({
-          try: async () => onNativeHomeUpdated?.(nativeHome),
-          catch: (error) => error,
-        }).pipe(
+        yield* (onNativeHomeUpdated?.(nativeHome) ?? Effect.void).pipe(
           Effect.ensuring(
             params.nativeHome
               ? Effect.void

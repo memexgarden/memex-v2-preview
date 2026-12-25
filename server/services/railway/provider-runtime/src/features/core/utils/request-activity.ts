@@ -24,6 +24,9 @@ function isHealthRequest(request: IncomingMessage): boolean {
  * Answers a request inside a per-request Effect scope, counting it as activity
  * until both its handler settles and its response ends. Health requests do not
  * keep the service awake.
+ *
+ * A client that leaves interrupts the handler, which ends its reads. Work that
+ * must finish without the client is uninterruptible, and still counts here.
  */
 export function answerWithActivity(params: {
   request: IncomingMessage;
@@ -59,6 +62,11 @@ export function answerWithActivity(params: {
     response.once("close", onResponseDone);
   }
 
+  const disconnect = new AbortController();
+  const onDisconnect = () => {
+    if (!response.writableEnded) disconnect.abort();
+  };
+  response.once("close", onDisconnect);
   return runRuntimeEffect(
     Effect.suspend(() => {
       const outcome = params.handle(request, response);
@@ -76,6 +84,7 @@ export function answerWithActivity(params: {
       ),
       Effect.ensuring(
         Effect.sync(() => {
+          response.off("close", onDisconnect);
           handlerSettled = true;
           if (response.writableEnded || response.destroyed) {
             responseEnded = true;
@@ -84,5 +93,8 @@ export function answerWithActivity(params: {
         }),
       ),
     ),
-  );
+    { signal: disconnect.signal },
+  ).catch(() => {
+    // Every failure is handled above, so only an interruption arrives here.
+  });
 }

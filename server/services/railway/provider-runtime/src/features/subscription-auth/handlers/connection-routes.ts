@@ -56,7 +56,10 @@ function decodeId(match: RegExpMatchArray): Effect.Effect<string, unknown> {
   return now(() => decodeURIComponent(match[1]));
 }
 
-/** Answers the `/connections/…` routes. Returns false for another path. */
+/**
+ * Answers the `/connections/…` routes. Returns false for another path. A client
+ * that leaves ends the reads. An accepted command is uninterruptible.
+ */
 export function handleConnectionRequest(
   deps: ConnectionRouteDeps,
   { request, response, url, auth }: AuthenticatedRequest,
@@ -90,7 +93,7 @@ export function handleConnectionRequest(
         );
         return true;
       }
-      const { connection, created } = yield* attempt(() =>
+      const { connection, created } = yield* Effect.uninterruptible(
         deps.connections.connectApiKey({
           userId: auth.userId,
           provider,
@@ -121,7 +124,7 @@ export function handleConnectionRequest(
           new Error(`${provider} does not support subscription login`),
         );
       }
-      const ceremony = yield* attempt(() =>
+      const ceremony = yield* Effect.uninterruptible(
         deps.subscriptionAuth.start({
           userId: auth.userId,
           provider,
@@ -221,8 +224,9 @@ export function handleConnectionRequest(
     );
     if (request.method === "POST" && connectionValidateMatch) {
       const connectionId = yield* decodeId(connectionValidateMatch);
-      const connection = yield* attempt(() =>
-        deps.connectionValidation.validate(auth.userId, connectionId),
+      const connection = yield* deps.connectionValidation.validate(
+        auth.userId,
+        connectionId,
       );
       writeJson(response, 200, { connection }, corsHeaders());
       return true;
@@ -255,21 +259,17 @@ export function handleConnectionRequest(
 
     const connectionMatch = url.pathname.match(/^\/connections\/([^/]+)$/);
     if (request.method === "DELETE" && connectionMatch) {
-      yield* attempt(() =>
-        deps.connections.revoke(
-          auth.userId,
-          decodeURIComponent(connectionMatch[1]),
-        ),
+      const connectionId = yield* decodeId(connectionMatch);
+      yield* Effect.uninterruptible(
+        deps.connections.revoke(auth.userId, connectionId),
       );
       writeJson(response, 200, { revoked: true }, corsHeaders());
       return true;
     }
     if (request.method === "GET" && connectionMatch) {
-      const connection = yield* attempt(() =>
-        deps.connections.get(
-          auth.userId,
-          decodeURIComponent(connectionMatch[1]),
-        ),
+      const connection = yield* deps.connections.get(
+        auth.userId,
+        yield* decodeId(connectionMatch),
       );
       writeJson(response, 200, { connection }, corsHeaders());
       return true;
