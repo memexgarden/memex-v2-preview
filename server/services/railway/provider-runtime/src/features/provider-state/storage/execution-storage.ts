@@ -25,6 +25,8 @@ import {
 /** PostgREST gives this code when a single row was asked for and none exists. */
 const NO_ROWS_CODE = "PGRST116";
 const ONE_ACTIVE_RUN_INDEX = "ai_runtime_executions_one_active_session_idx";
+/** Another run can still hold the session, also when it is stopped. */
+const LEASE_REFUSED = "Session lease unavailable";
 
 export function getExecutionIfExists(
   db: SupabaseClient,
@@ -210,6 +212,7 @@ export function startExecutionAttempt(
         p_lease_token: params.leaseToken,
       })
       .single<DatabaseRow>();
+    if (error?.message.includes(LEASE_REFUSED)) throw new SessionBusyError();
     return mapEncryptedConnectionCredential(requiredData(data, error));
   });
 }

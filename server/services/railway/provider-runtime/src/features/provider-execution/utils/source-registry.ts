@@ -36,16 +36,31 @@ export class ProviderExecutionSourceRegistry {
     return this.registry.packets;
   }
 
-  register(value: unknown): RegisteredSourceDelta {
+  /** Adds the sources only when `describe` accepts all sources with them. */
+  register<Description>(
+    value: unknown,
+    describe: (packets: readonly AiRuntimeSourcePacket[]) => Description,
+  ): { effect: RegisteredSourceDelta; description: Description } {
     const envelope = parseAiRuntimeSourceRegistrationEnvelope(value);
     if (!envelope.sourcePackets) {
       throw new Error("source_payload_missing");
     }
+    const { packets } = mergeAiRuntimeSourcePackets(
+      {
+        packets: [...this.registry.packets],
+        packetsById: new Map(this.registry.packetsById),
+      },
+      envelope.sourcePackets,
+    );
+    const description = describe(packets);
     mergeAiRuntimeSourcePackets(this.registry, envelope.sourcePackets);
     this.addEffects(envelope);
     return {
-      contentEntityIds: envelope.contentEntityIds,
-      contentProcessingRequestIds: envelope.contentProcessingRequestIds,
+      description,
+      effect: {
+        contentEntityIds: envelope.contentEntityIds,
+        contentProcessingRequestIds: envelope.contentProcessingRequestIds,
+      },
     };
   }
 

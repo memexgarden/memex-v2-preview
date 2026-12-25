@@ -6,6 +6,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
@@ -423,5 +424,85 @@ describe("the owner of a run", () => {
       error: { message: STOPPED },
     });
     expect(await readConversation(stored)).toEqual(abandonedTurn);
+  });
+});
+
+describe("a Stop of a run whose process is dead", () => {
+  /** The process of the run sends nothing more, also not its renewals. */
+  async function stopDeadRun() {
+    let isDead = false;
+    const stored = await createStoredRequest(database, {
+      send: (request) =>
+        isDead ? new Promise<never>(() => undefined) : database.answer(request),
+    });
+    await startRun(stored);
+    isDead = true;
+    const { storage } = await createStoredRequest(database);
+    const living = { ...stored, storage };
+    const { coordinator } = setupCoordinator({
+      request: stored.request,
+      realStorage: storage,
+    });
+    const { userId, executionId } = stored.request;
+    await runRuntimeEffect(coordinator.cancel(userId, executionId));
+    onTestFinished(() => runRuntimeEffect(coordinator.shutdown()));
+    return living;
+  }
+  const stoppedTurn = abandonedTurn.slice(0, 2);
+
+  it("lets the next message start as soon as the lease ends", async () => {
+    const stored = await stopDeadRun();
+    const next = nextMessage(stored);
+    await next.create();
+    await vi.waitFor(
+      () => expect(next.log).toContain("storage.claimAbandonedExecution"),
+      { timeout: 10_000 },
+    );
+    expect(next.processes).toEqual([]);
+    expect(await readConversation(stored)).toEqual([
+      stoppedTurn[0],
+      { run: "next", ...question },
+    ]);
+
+    await setLeaseEnd(stored, "-1 second");
+    await next.settle();
+    await expect(
+      stored.storedExecution(next.request.executionId),
+    ).resolves.toEqual({ status: "completed", error: null });
+    expect(await readConversation(stored)).toEqual([
+      ...stoppedTurn,
+      { run: "next", ...question },
+      { run: "next", role: "assistant", text: expect.any(String) },
+    ]);
+  });
+
+  it("keeps the partial answer when no message follows", async () => {
+    const stored = await stopDeadRun();
+    await setLeaseEnd(stored, "-1 second");
+    await vi.waitFor(
+      async () => expect(await readConversation(stored)).toEqual(stoppedTurn),
+      { timeout: 10_000 },
+    );
+    await expect(stored.storedExecution()).resolves.toMatchObject({
+      status: "cancelled",
+      error: { code: "cancelled" },
+    });
+    expect((await stored.storedEvents()).at(-1)?.type).toBe("error");
+  });
+
+  it("does not hold a next message that is stopped too", async () => {
+    const stored = await stopDeadRun();
+    const next = nextMessage(stored);
+    const { id, userId } = await next.create();
+    await vi.waitFor(
+      () => expect(next.log).toContain("storage.claimAbandonedExecution"),
+      { timeout: 10_000 },
+    );
+    await runRuntimeEffect(next.coordinator.cancel(userId, id));
+    await next.settle();
+    expect(next.processes).toEqual([]);
+    await expect(stored.storedExecution(id)).resolves.toMatchObject({
+      status: "cancelled",
+    });
   });
 });

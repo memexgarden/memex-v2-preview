@@ -39,6 +39,7 @@ import {
 import type { ChatIndexingServiceInterface } from "../services/types";
 import { keepSessionLease, SessionLeaseLostError } from "./session-lease";
 import { startChatIndexing } from "./start-chat-indexing";
+import { startWhenSessionIsFree } from "./stopped-execution";
 import { ProviderExecutionSourceRegistry } from "./source-registry";
 
 export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
@@ -46,10 +47,8 @@ export interface ExecutionAttemptDeps extends ProviderLaunchDeps {
     Parameters<typeof saveExecutionCheckpoint>[0] &
     Parameters<typeof saveCompletedChat>[0] &
     Parameters<typeof releaseExecutionResources>[0] &
-    Pick<
-      AiRuntimeStorageInterface,
-      "renewSessionLease" | "startExecutionAttempt" | "updateExecution"
-    >;
+    Pick<AiRuntimeStorageInterface, "renewSessionLease" | "updateExecution"> &
+    Parameters<typeof startWhenSessionIsFree>[0];
   events: ExecutionEventSink;
   chatIndexing: ChatIndexingServiceInterface;
 }
@@ -182,10 +181,11 @@ export function runExecutionAttempt(
           expectedGeneration: session.stateGeneration,
           leaseToken: resources.leaseToken,
         };
-        const stored = yield* deps.storage.startExecutionAttempt({
+        const stored = yield* startWhenSessionIsFree(deps.storage, {
           userId: execution.userId,
           connectionId: execution.connectionId,
           ...lease,
+          signal: combineSignals(signal, params.stopSignal),
         });
         resources.sessionLeased = true;
         yield* Effect.forkScoped(
