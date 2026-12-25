@@ -113,7 +113,7 @@ const KindleClippingsImportOverlayContent: React.FC<
     landingState.status === "parsing" ||
     landingState.status === "enriching";
   return (
-    <div className="relative flex w-full max-w-6xl max-h-dvh flex-col">
+    <div className="relative flex min-h-0 w-full max-w-6xl flex-col">
       <ScrollArea className={"flex flex-col"}>
         <div className={"flex flex-col"}>
           <CardHeader>

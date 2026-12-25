@@ -4,6 +4,7 @@ import {
   EmptyDescription,
   EmptyHeader,
 } from "@/features/core/ui/coss/empty";
+import { Badge } from "@/features/core/ui/coss/badge";
 import { Card, CardPanel } from "@/features/core/ui/coss/card";
 import type {
   KindleClippingEntry,
@@ -71,15 +72,22 @@ function KindleBookCard({
 }
 
 function KindleClippingCard({ clipping }: { clipping: KindleClippingEntry }) {
+  const isNote = clipping.type.toLowerCase() === "note";
   return (
     <Card>
       <CardPanel>
         <blockquote className="border-s-2 ps-3 whitespace-pre-wrap wrap-anywhere">
           {clipping.content?.trim() || clipping.rawMetadata}
         </blockquote>
-        {clipping.addedOn ? (
-          <div className="mt-2 text-sm text-muted-foreground">
-            {clipping.addedOn}
+        {isNote || clipping.addedOn ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            {isNote ? <Badge variant="secondary">Your note</Badge> : null}
+            {clipping.addedOn
+              ? new Date(clipping.addedOn.replace(" ", "T")).toLocaleString(
+                  undefined,
+                  { dateStyle: "medium", timeStyle: "short" },
+                )
+              : null}
           </div>
         ) : null}
       </CardPanel>
@@ -192,16 +200,16 @@ export function KindleResultsViewer({
         >
           {selectedBook ? (
             <div className="flex shrink-0 flex-col gap-2 border-b pb-3">
-              <h3 className="font-heading text-lg font-semibold text-foreground">
+              <h3 className="font-heading text-lg font-semibold wrap-anywhere text-foreground">
                 {selectedBook.title}
               </h3>
               {selectedBookAuthors ? (
-                <div className="text-sm font-medium text-muted-foreground">
+                <div className="text-sm font-medium wrap-anywhere text-muted-foreground">
                   {selectedBookAuthors}
                 </div>
               ) : null}
               {selectedBook.description ? (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm wrap-anywhere text-muted-foreground">
                   {selectedBook.description}
                 </p>
               ) : null}
