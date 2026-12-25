@@ -20,6 +20,16 @@ function getHighlightTargetIds(data: Partial<ContentEntity>): string[] {
     : [];
 }
 
+function getNoteReferenceIds(data: Partial<ContentEntity>): string[] {
+  return data.type === "annotation"
+    ? normalizeAnnotationReferenceIds(
+        extractAnnotationRelationshipIdsFromContent(
+          (data as Partial<AnnotationEntity>).content,
+        ),
+      )
+    : [];
+}
+
 /**
  * The stored items that a save links a note or a highlight to. An item that
  * the same save stores is not in the list, because it gets an ID of its own.
@@ -36,12 +46,12 @@ export function listSaveTargetIds(
   });
   // The save stores these first, so a highlight can point to one of them. It
   // cannot point to another highlight of the save.
+  const otherItems = getNonSelectorUnsavedReferences({ unsavedReferences });
   const newItemIds = new Map(
-    getNonSelectorUnsavedReferences({ unsavedReferences }).flatMap(
-      ({ clientReferenceId, entity }) =>
-        [clientReferenceId, entity.id]
-          .filter((id) => id != null)
-          .map((id) => [id, NEW_ID] as const),
+    otherItems.flatMap(({ clientReferenceId, entity }) =>
+      [clientReferenceId, entity.id]
+        .filter((id) => id != null)
+        .map((id) => [id, NEW_ID] as const),
     ),
   );
   const { data, relatedContentIds } = remapSaveContentPayloadReferences({
@@ -58,13 +68,11 @@ export function listSaveTargetIds(
     ...highlights.flatMap(({ entity }) =>
       getHighlightTargetIds(entity).map((id) => newItemIds.get(id) ?? id),
     ),
+    // The save stores a contained note as it is, without new IDs in its text.
+    ...otherItems.flatMap(({ entity }) => getNoteReferenceIds(entity)),
+    ...getNoteReferenceIds(data),
     ...(data.type === "annotation"
-      ? normalizeAnnotationReferenceIds([
-          ...extractAnnotationRelationshipIdsFromContent(
-            (data as Partial<AnnotationEntity>).content,
-          ),
-          ...(relatedContentIds ?? []),
-        ])
+      ? normalizeAnnotationReferenceIds(relatedContentIds)
       : []),
   ];
   return [

@@ -78,6 +78,9 @@ it("refuses each other way to link a save to an item of another account", async 
     shareId,
   ]);
   const clientReferenceId = randomUUID();
+  const containing = (entity: object) => ({
+    unsavedReferences: [{ clientReferenceId, entity }],
+  });
   const saves = {
     "a reference in the text": note(pdfId),
     "a related item": note(ownId, { relatedContentIds: [pdfId] }),
@@ -93,6 +96,29 @@ it("refuses each other way to link a save to an item of another account", async 
         { clientReferenceId, entity: { ...highlight(ownId), id: pdfId } },
       ],
     }),
+    "a highlight in a highlight": {
+      data: highlight(ownId),
+      ...containing(highlight(pdfId)),
+    },
+    "a note in a note": note(ownId, containing(note(pdfId).data)),
+    "a note in a highlight": {
+      data: highlight(ownId),
+      ...containing(note(pdfId).data),
+    },
+    // The save does not replace IDs in the text of a note that it contains.
+    "a note in a note, next to an item with the ID": note(ownId, {
+      unsavedReferences: [
+        {
+          clientReferenceId: pdfId,
+          entity: { type: "rumbleChannel", title: "New" },
+        },
+        { clientReferenceId, entity: note(pdfId).data },
+      ],
+    }),
+    "a note in a note, with a receipt": note(ownId, {
+      responseMode: "receipt",
+      ...containing(note(pdfId).data),
+    }),
     "a second item next to a shared one": note(sharedId, {
       sharedResourceId: shareId,
       relatedContentIds: [pdfId],
@@ -107,18 +133,30 @@ it("refuses each other way to link a save to an item of another account", async 
     expect(await user.call("save-content-entity", save), name).toEqual(REFUSAL);
   }
   const batch = await user.call("save-content-entity", {
-    items: [note(pdfId)],
+    items: [note(pdfId), saves["a note in a note"]],
   });
-  expect(batch.body).toEqual({
-    results: [
-      {
-        ok: false,
-        error: REFUSAL.body.message,
-        errorCode: REFUSAL.body.errorCode,
-      },
-    ],
-  });
+  const refused = {
+    ok: false,
+    error: REFUSAL.body.message,
+    errorCode: REFUSAL.body.errorCode,
+  };
+  expect(batch.body).toEqual({ results: [refused, refused] });
   expect(await readAll()).toEqual(before);
+
+  // A contained item cannot contain another one, whoever owns the target.
+  const nested = { ...note(ownId).data, ...containing(note(pdfId).data) };
+  const answer = await user.call(
+    "save-content-entity",
+    note(ownId, containing(nested)),
+  );
+  expect(answer.status).toBe(500);
+  expect(answer.body.message).toContain("must be provided at the top level");
+  expect(
+    await query(
+      "select 1 from public.content_entities_relationships where target_id = $1",
+      [pdfId],
+    ),
+  ).toEqual([]);
 });
 
 it("saves a note on an own item, a public page and a public note", async () => {
@@ -144,6 +182,16 @@ it("saves a note on an own item, a public page and a public note", async () => {
         200,
       );
     }
+
+    const contained = note(targets["own item"]).data;
+    const outer = note(targets["own item"], {
+      unsavedReferences: [
+        { clientReferenceId: randomUUID(), entity: contained },
+      ],
+    });
+    const saved = await user.call("save-content-entity", outer);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(await linksOf(contained.id)).toContain(targets["own item"]);
   });
 });
 
