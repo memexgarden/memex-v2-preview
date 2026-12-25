@@ -23,7 +23,6 @@ import { stripNullBytes } from "./strip-null-bytes";
 import { toContentMetadata } from "./to-content-metadata";
 import { toSharedSegmentIdInput } from "./to-shared-segment-id-input";
 import type { SaveContentInputInternal } from "../logic/types";
-import type { SaveContentPreparation } from "../types";
 
 export type PersistedSaveContentEntity = {
   contentEntityId: string;
@@ -38,12 +37,12 @@ export function persistSaveContentEntity(params: {
   contentType: string;
   entityData: Partial<ContentEntity>;
   initializedPdfSave: InitializedPdfSave | undefined;
-  existingBookContentId: string | null | undefined;
+  /** The row that this save must update, if the save already chose one. */
+  storedRowId: string | null;
   isPersonalWebHtmlFallback: boolean;
   userId: string | null | undefined;
   authUserId: string;
   storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
-  findRowOfItemStoredTwice: SaveContentPreparation["findRowOfItemStoredTwice"];
 }): Effect.Effect<PersistedSaveContentEntity, unknown> {
   return Effect.gen(function* () {
     const {
@@ -51,24 +50,13 @@ export function persistSaveContentEntity(params: {
       contentType,
       entityData,
       initializedPdfSave,
-      existingBookContentId,
+      storedRowId,
       isPersonalWebHtmlFallback,
       userId,
       authUserId,
       storage,
     } = params;
     const { data } = payload;
-    const { external_id: externalId } = entityData;
-    const existingRowId =
-      contentType === "book" && existingBookContentId
-        ? existingBookContentId
-        : !initializedPdfSave && userId && externalId
-          ? yield* params.findRowOfItemStoredTwice({
-              type: contentType as ContentEntity["type"],
-              externalId,
-              userId,
-            })
-          : null;
     let contentEntityId: string;
     let insertedNewContentEntity = false;
     let deterministicSharedSelectorLibraryId: string | undefined;
@@ -154,8 +142,8 @@ export function persistSaveContentEntity(params: {
         );
       }
       insertedNewContentEntity = !existingSelectorRow;
-    } else if (existingRowId) {
-      contentEntityId = existingRowId;
+    } else if (storedRowId) {
+      contentEntityId = storedRowId;
       insertedNewContentEntity = false;
       yield* attemptWrite(() =>
         storage.pageInteractions.updateContentEntity({

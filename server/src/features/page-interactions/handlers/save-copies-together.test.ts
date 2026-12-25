@@ -267,16 +267,22 @@ async function storeTwice(
   return ids;
 }
 
-it.each([
+const STORED_TWICE = [
   ["the oldest of two saved entries", true, true, "older"],
   ["the entry in the library", false, true, "newer"],
   ["the oldest entry when none is in the library", false, false, "older"],
-] as const)(
-  "saves a chat that was stored twice again, with %s",
+] as const;
+
+it.each(
+  (["chatgpt", "claude"] as const).flatMap((type) =>
+    STORED_TWICE.map((state) => [type, ...state] as const),
+  ),
+)(
+  "saves and charges a %s chat that was stored twice, with %s",
   { timeout: 60_000 },
-  async (_name, older, newer, expected) => {
+  async (type, _name, older, newer, expected) => {
     const user = await createPayingUser();
-    const chat = createChat("chatgpt");
+    const chat = createChat(type);
     const ids = await storeTwice(user, chat, { older, newer });
     const saved = Number(older) + Number(newer);
 
