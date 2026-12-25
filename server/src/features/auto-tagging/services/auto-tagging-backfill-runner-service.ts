@@ -1,5 +1,5 @@
+import type { Effect } from "effect";
 import { requestWorkerRun } from "../../core/utils/request-worker-run";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type {
   AutoTaggingBackfillRunnerServiceInterface,
   AutoTaggingBackfillRunnerTriggerInput,
@@ -10,14 +10,14 @@ export class AutoTaggingBackfillRunnerService implements AutoTaggingBackfillRunn
     private readonly deps: { serviceUrl?: string; authToken?: string },
   ) {}
 
-  async trigger(input: AutoTaggingBackfillRunnerTriggerInput): Promise<void> {
-    await runBoundaryEffect(
-      requestWorkerRun({
-        serviceUrl: this.deps.serviceUrl,
-        authToken: this.deps.authToken,
-        runnerName: "auto-tagging-backfill",
-        payload: input,
-      }),
-    );
+  trigger(
+    input: AutoTaggingBackfillRunnerTriggerInput,
+  ): Effect.Effect<void, unknown> {
+    return requestWorkerRun({
+      serviceUrl: this.deps.serviceUrl,
+      authToken: this.deps.authToken,
+      runnerName: "auto-tagging-backfill",
+      payload: input,
+    });
   }
 }
