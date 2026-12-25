@@ -172,7 +172,7 @@ export type MemorySearchSession = {
   state: SearchSessionState;
   pages: Map<string, HydratedPageEntry | Promise<HydratedPageEntry>>;
   filteredViews: Map<string, SearchSessionFilteredView>;
-  blockBuilds: Map<number, Deferred.Deferred<void, unknown>>;
+  blockBuilds: Map<number, SharedWork<unknown>>;
   userQueryEventId?: string;
 };
 

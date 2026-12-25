@@ -35,9 +35,7 @@ export function handleTokenRevocation(
 
     const clientId = payload.clientId?.trim() || null;
     if (clientId) {
-      const client = yield* attempt(() =>
-        storage.getClientByClientId(clientId),
-      );
+      const client = yield* storage.getClientByClientId(clientId);
       if (!client || client.disabled_at != null) {
         return createOAuthErrorResponse(
           "invalid_client",
@@ -49,30 +47,26 @@ export function handleTokenRevocation(
 
     const tokenHash = yield* attempt(() => sha256(token));
     const tryRevokeAccessToken = Effect.gen(function* () {
-      const accessToken = yield* attempt(() =>
-        storage.getAccessTokenByHash(tokenHash),
-      );
+      const accessToken = yield* storage.getAccessTokenByHash(tokenHash);
       if (!accessToken) {
         return false;
       }
       if (clientId && accessToken.client_id !== clientId) {
         return false;
       }
-      yield* attempt(() => storage.revokeAccessToken(tokenHash));
+      yield* storage.revokeAccessToken(tokenHash);
       return true;
     });
 
     const tryRevokeRefreshToken = Effect.gen(function* () {
-      const refreshToken = yield* attempt(() =>
-        storage.getRefreshTokenByHash(tokenHash),
-      );
+      const refreshToken = yield* storage.getRefreshTokenByHash(tokenHash);
       if (!refreshToken) {
         return false;
       }
       if (clientId && refreshToken.client_id !== clientId) {
         return false;
       }
-      yield* attempt(() => storage.revokeRefreshToken(tokenHash));
+      yield* storage.revokeRefreshToken(tokenHash);
       return true;
     });
 

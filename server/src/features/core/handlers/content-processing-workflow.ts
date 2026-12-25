@@ -8,6 +8,7 @@ export type ContentProcessingWorkflow = {
   loadContentProcessingRequest: ContentProcessingOperations["loadContentProcessingRequest"];
   markContentProcessingPipelineCompleted: ContentProcessingOperations["markContentProcessingPipelineCompleted"];
   markContentProcessingStageCompleted: ContentProcessingOperations["markContentProcessingStageCompleted"];
+  markContentProcessingStageFailed: ContentProcessingOperations["markContentProcessingStageFailed"];
   markContentProcessingStageFailedAndContinue: ContentProcessingOperations["markContentProcessingStageFailedAndContinue"];
   markContentProcessingStageRunning: ContentProcessingOperations["markContentProcessingStageRunning"];
   markContentProcessingStageSkipped: ContentProcessingOperations["markContentProcessingStageSkipped"];
