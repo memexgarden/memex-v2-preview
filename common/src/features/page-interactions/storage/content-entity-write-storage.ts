@@ -479,44 +479,6 @@ export async function setContentEntityMetadataStatus(
   }
 }
 
-/**
- * The pages that a shared highlight leaves when it moves. A highlight without
- * an owner can be on the page of each account that saved it, and the link does
- * not name its account. So the pages stay while another account has it. The
- * read of the links comes first: a link that comes later is not in the result.
- */
-async function getPagesLeftBySharedSelector(
-  db: CommonDataClient,
-  selectorId: string,
-): Promise<string[]> {
-  const { data: links, error: linksError } = await db
-    .from("content_entities_relationships")
-    .select("target_id")
-    .eq("source_id", selectorId)
-    .eq("relationship_type", "selector");
-  if (linksError) throw linksError;
-  const { data: savedBy, error: savedByError } = await db
-    .from("user_content_entities")
-    .select("user_id")
-    .eq("content_id", selectorId)
-    .limit(2);
-  if (savedByError) throw savedByError;
-  return savedBy.length > 1 ? [] : links.map((link) => link.target_id);
-}
-
-async function hasOwner(
-  db: CommonDataClient,
-  contentEntityId: string,
-): Promise<boolean> {
-  const { data, error } = await db
-    .from("content_entities")
-    .select("user_id")
-    .eq("id", contentEntityId)
-    .maybeSingle();
-  if (error) throw error;
-  return data?.user_id != null;
-}
-
 export async function upsertContentEntityRelationshipRow(
   db: CommonDataClient,
   params: {
@@ -526,18 +488,7 @@ export async function upsertContentEntityRelationshipRow(
     replaceExistingTargets?: boolean;
   },
 ): Promise<void> {
-  const isSharedSelector =
-    params.replaceExistingTargets === true &&
-    params.relationshipType === "selector" &&
-    !(await hasOwner(db, params.sourceContentId));
-  const leftPages = isSharedSelector
-    ? await getPagesLeftBySharedSelector(db, params.sourceContentId)
-    : [];
-  if (
-    params.replaceExistingTargets &&
-    params.relationshipType != null &&
-    !isSharedSelector
-  ) {
+  if (params.replaceExistingTargets && params.relationshipType != null) {
     const { error } = await db.rpc(
       "memex_replace_content_relationship_target",
       {
@@ -562,14 +513,4 @@ export async function upsertContentEntityRelationshipRow(
   if (error) {
     throw error;
   }
-
-  const oldPages = leftPages.filter((id) => id !== params.targetContentId);
-  if (oldPages.length === 0) return;
-  const { error: moveError } = await db
-    .from("content_entities_relationships")
-    .delete()
-    .eq("source_id", params.sourceContentId)
-    .eq("relationship_type", "selector")
-    .in("target_id", oldPages);
-  if (moveError) throw moveError;
 }

@@ -254,6 +254,11 @@ describe("the rows that a save writes", () => {
     const backend = createTestSaveContentBackend({
       respond: {
         [storage("findUserLibraryEntry")]: async () => ({ id: libraryId }),
+        [storage("getStoredContentEntity")]: async () => ({
+          id: selectorId,
+          type: "selector",
+          user_id: TEST_USER_ID,
+        }),
       },
     });
 
@@ -297,7 +302,15 @@ describe("the rows that a save writes", () => {
         target_id: pageId,
       },
     };
-    const backend = createTestSaveContentBackend();
+    const backend = createTestSaveContentBackend({
+      respond: {
+        [storage("getStoredContentEntity")]: async () => ({
+          id: selectorId,
+          type: "selector",
+          user_id: TEST_USER_ID,
+        }),
+      },
+    });
     await save(backend, highlight);
     expect(
       backend.inputsOf(storage("upsertContentEntityRelationship")),

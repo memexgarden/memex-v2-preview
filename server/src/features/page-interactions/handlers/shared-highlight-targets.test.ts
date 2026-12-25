@@ -143,3 +143,23 @@ it("moves a highlight that only one account has", async () => {
 
   expect(await pagesOfHighlight()).toEqual([newPage]);
 });
+
+it("keeps one page when an account moves its highlight to two pages at the same time", async () => {
+  const { first, savePage, saveHighlight, pagesOfHighlight } =
+    await startAccounts();
+  const oldPage = await savePage(first);
+  const [oneNewPage, otherNewPage] = [
+    await savePage(first),
+    await savePage(first),
+  ];
+  await saveHighlight(first, oldPage);
+
+  await Promise.all([
+    saveHighlight(first, oneNewPage),
+    saveHighlight(first, otherNewPage),
+  ]);
+
+  const pages = await pagesOfHighlight();
+  expect(pages).toHaveLength(1);
+  expect([oneNewPage, otherNewPage]).toContain(pages[0]);
+});

@@ -181,7 +181,23 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     threadId: string;
   }): Effect.Effect<string[], unknown>;
+  saveSelectorTarget(params: {
+    selectorId: string;
+    targetId: string;
+  }): Effect.Effect<void, unknown>;
+  listSelectorTargets(
+    selectorId: string,
+  ): Effect.Effect<SelectorTargetLink[], unknown>;
+  isInSeveralLibraries(
+    contentEntityId: string,
+  ): Effect.Effect<boolean, unknown>;
+  deleteSelectorTargets(params: {
+    linkIds: string[];
+    savedBefore: string;
+  }): Effect.Effect<void, unknown>;
 }
+
+export type SelectorTargetLink = { id: string; created_at: string };
 
 export type ContentEntityLookupRow = Pick<
   ContentEntityRow,

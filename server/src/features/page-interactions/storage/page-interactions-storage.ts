@@ -15,6 +15,7 @@ import {
 import * as contentProcessingRequests from "./content-processing-request-storage";
 import * as failureInbox from "./failure-inbox-storage";
 import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
+import * as selectorTargets from "./selector-target-storage";
 import * as storedEntities from "./stored-content-entity-storage";
 import type { ContentEntityRow } from "../types";
 import type {
@@ -490,5 +491,21 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
         )
         .map((row) => row.id);
     });
+  }
+
+  saveSelectorTarget(params: { selectorId: string; targetId: string }) {
+    return selectorTargets.saveSelectorTarget(this.deps.db, params);
+  }
+
+  listSelectorTargets(selectorId: string) {
+    return selectorTargets.listSelectorTargets(this.deps.db, selectorId);
+  }
+
+  isInSeveralLibraries(contentEntityId: string) {
+    return selectorTargets.isInSeveralLibraries(this.deps.db, contentEntityId);
+  }
+
+  deleteSelectorTargets(params: { linkIds: string[]; savedBefore: string }) {
+    return selectorTargets.deleteSelectorTargets(this.deps.db, params);
   }
 }
