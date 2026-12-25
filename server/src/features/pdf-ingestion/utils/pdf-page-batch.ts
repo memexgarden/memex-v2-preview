@@ -70,12 +70,10 @@ function storePageUsage(
   if (usage.total_tokens === 0) return Effect.void;
   return databaseStep(() => deps.storage.getIngestionJob(jobId)).pipe(
     Effect.flatMap((job) =>
-      databaseStep(() =>
-        deps.storage.updateIngestionJob(
-          jobId,
-          { usage: addPdfUsage(job?.usage, usage) },
-          "Failed to store the usage of PDF pages",
-        ),
+      deps.storage.updateIngestionJob(
+        jobId,
+        { usage: addPdfUsage(job?.usage, usage) },
+        "Failed to store the usage of PDF pages",
       ),
     ),
   );

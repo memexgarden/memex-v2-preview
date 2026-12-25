@@ -24,7 +24,11 @@ import {
   initializePdfIngestionJob,
   storeFailedPdfJob,
 } from "./pdf-job-initialization";
-import { getPdfIngestionJobRequestId } from "./pdf-job-options";
+import {
+  getPdfIngestionJobEndMessage,
+  getPdfIngestionJobOptions,
+  getPdfIngestionJobRequestId,
+} from "./pdf-job-options";
 import { processPdfPageBatch } from "./pdf-page-batch";
 import { PDF_PAGE_CONCURRENCY } from "./pdf-page-scheduling";
 
@@ -151,18 +155,27 @@ export function createPdfIngestionRunner(
       const status = yield* attempt(() =>
         pageInteractions.getContentEntityLifecycleStatus(job.content_entity_id),
       ).pipe(Effect.retry(DATABASE_RETRY));
-      yield* status === "indexing-done"
-        ? storeFailedPdfJob(deps, {
-            jobRow: job,
-            message,
-            onlyUnchanged: true,
-          })
-        : failPdfIngestion(deps, {
-            job,
-            error: new Error(message),
-            onlyUnchanged: true,
-          });
-      return true;
+      if (status === "indexing-done") {
+        return yield* storeFailedPdfJob(deps, {
+          jobRow: job,
+          message,
+          onlyUnchanged: true,
+        });
+      }
+      // The mark comes first, so a job that changed keeps its saves and its
+      // PDF. After a stop, the next run of a marked job fails the rest.
+      const isMarked = yield* deps.storage.updateIngestionJob(
+        job.id,
+        {
+          options: { ...getPdfIngestionJobOptions(job), end_message: message },
+        },
+        "Failed to mark an old PDF ingestion job",
+        job.updated_at,
+      );
+      if (isMarked) {
+        yield* failPdfIngestion(deps, { job, error: new Error(message) });
+      }
+      return isMarked;
     });
 
   return {
@@ -206,6 +219,11 @@ export function createPdfIngestionRunner(
             status: "noop",
             message: job ? `Job is already ${job.status}` : "Job not found",
           };
+        }
+        const endMessage = getPdfIngestionJobEndMessage(job);
+        if (endMessage) {
+          yield* failPdfIngestion(deps, { job, error: new Error(endMessage) });
+          return { jobId, status: "failed", message: endMessage };
         }
         const requestId = getPdfIngestionJobRequestId(job);
         // The recovery of unfinished saves leaves a save alone while its PDF

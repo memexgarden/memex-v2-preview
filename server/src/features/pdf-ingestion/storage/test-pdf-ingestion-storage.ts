@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { ObjectStorageError } from "@app/common/features/object-storage/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import type { PdfIngestionStorageInterface } from "./pdf-ingestion-storage";
 import type { PdfMetadata, PdfStoredContentEntity } from "../types";
 
@@ -297,13 +297,16 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     return job ? { ...job } : null;
   }
 
-  async updateIngestionJob(
+  updateIngestionJob(
     jobId: string,
     patch: Parameters<PdfIngestionStorageInterface["updateIngestionJob"]>[1],
   ) {
-    this.throwFailure("updateIngestionJob", jobId, patch);
-    const job = this.jobs.get(jobId);
-    if (job) this.jobs.set(jobId, { ...job, ...patch } as JobRow);
+    return databaseStep(async () => {
+      this.throwFailure("updateIngestionJob", jobId, patch);
+      const job = this.jobs.get(jobId);
+      if (job) this.jobs.set(jobId, { ...job, ...patch } as JobRow);
+      return job != null;
+    });
   }
 
   async linkUserContent(row: Input<"linkUserContent">) {

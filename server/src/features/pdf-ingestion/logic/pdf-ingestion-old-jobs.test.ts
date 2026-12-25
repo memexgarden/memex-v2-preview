@@ -45,25 +45,26 @@ async function setUp() {
     nativeDocuments: new PdfNativeDocumentService({ logger }),
   });
   const { objectStorage } = createObjectStorageAccess({ logger });
-  const runner = createPdfIngestionRunner({
-    db: functionDeps.db,
-    childProcessEntryPath: "unused",
-    consoleLike: { log() {}, warn() {}, error() {} },
-    logic: new PdfIngestionLogic({
-      ...deps,
-      storage: {
-        pdfIngestion: new OwnJobsStorage({
-          db: functionDeps.db,
-          objectStorage,
-        }),
-      },
-      services: {
-        ...deps.services,
-        workOwnership: functionDeps.services.workOwnership,
-      },
-      saveContentEntityDeps: functionDeps,
-    }),
-  });
+  const createRunner = () =>
+    createPdfIngestionRunner({
+      db: functionDeps.db,
+      childProcessEntryPath: "unused",
+      consoleLike: { log() {}, warn() {}, error() {} },
+      logic: new PdfIngestionLogic({
+        ...deps,
+        storage: {
+          pdfIngestion: new OwnJobsStorage({
+            db: functionDeps.db,
+            objectStorage,
+          }),
+        },
+        services: {
+          ...deps.services,
+          workOwnership: functionDeps.services.workOwnership,
+        },
+        saveContentEntityDeps: functionDeps,
+      }),
+    });
   return {
     ...requests,
     /** A newer job of the PDF, which read all its pages. */
@@ -92,8 +93,10 @@ async function setUp() {
         },
       };
     },
-    start: async () => {
+    start: async (waitForRuns?: () => Promise<void>) => {
+      const runner = createRunner();
       await runner.start();
+      await waitForRuns?.();
       await runner.stop();
     },
     /** A PDF whose job is that old, with the save that waits for it. */
@@ -214,7 +217,10 @@ test("a long PDF job that still runs stays as it is", async () => {
   const before = await live.read();
 
   await Effect.runPromise(
-    otherProcess.hold(`pdf-ingestion:${live.jobId}`, Effect.promise(start)),
+    otherProcess.hold(
+      `pdf-ingestion:${live.jobId}`,
+      Effect.promise(() => start()),
+    ),
   );
 
   expect(await live.read()).toEqual(before);
@@ -224,6 +230,7 @@ test("a long PDF job that still runs stays as it is", async () => {
 test("a job that changes while the start ends it stays unfinished", async () => {
   const { addPdf, onRequest, start } = await setUp();
   const pdf = await addPdf(25);
+  const before = await pdf.read();
   let isWritten = false;
   onRequest(async (request) => {
     if (
@@ -239,9 +246,35 @@ test("a job that changes while the start ends it stays unfinished", async () => 
   await start();
 
   expect(isWritten).toBe(true);
+  expect(await pdf.read()).toEqual({ ...before, processed_pages: 1 });
+});
+
+test("the next start finishes the end of a job that a stop cut off", async () => {
+  const { addPdf, onRequest, start } = await setUp();
+  const pdf = await addPdf(25);
+  const before = await pdf.read();
+  let isStopped = false;
+  onRequest(async (request) => {
+    if (isStopped) throw new TypeError("The worker stopped");
+    isStopped = request.startsWith("PATCH") && request.includes(pdf.jobId);
+  });
+  await start();
+  expect(isStopped).toBe(true);
+  expect(await pdf.read()).toEqual(before);
+
+  onRequest(async () => {});
+  await start(() =>
+    expect.poll(async () => (await pdf.read())?.status).toBe("failed"),
+  );
+
   expect(await pdf.read()).toMatchObject({
-    status: "running",
-    processed_pages: 1,
+    status: "failed",
+    error_message: message,
+    lifecycle_status: "failed",
+    entity_error: message,
+    processed_pages: 0,
+    save: "failed",
+    save_error: message,
   });
 });
 

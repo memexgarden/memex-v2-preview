@@ -1,7 +1,7 @@
 import type { Effect } from "effect";
 import type { Database } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, databaseStep } from "../../core/utils/attempt";
 import { toCommonJson } from "../../core/utils/to-common-json";
 import type { PdfMetadata } from "../types";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
@@ -324,21 +324,25 @@ export class PdfIngestionStorage {
     return data ?? null;
   }
 
-  async updateIngestionJob(
+  /** Is false when no job matched. */
+  updateIngestionJob(
     jobId: string,
     patch: Tables["pdf_ingestion_jobs"]["Update"],
     context: string,
     /** Writes only while the job still has this `updated_at`. */
     unchangedSince?: string,
-  ) {
-    const update = this.deps.db
-      .from("pdf_ingestion_jobs")
-      .update(patch)
-      .eq("id", jobId);
-    const { error } = await (unchangedSince
-      ? update.eq("updated_at", unchangedSince)
-      : update);
-    throwStorageError(error, context);
+  ): Effect.Effect<boolean, unknown> {
+    return databaseStep(async () => {
+      const update = this.deps.db
+        .from("pdf_ingestion_jobs")
+        .update(patch)
+        .eq("id", jobId);
+      const { data, error } = await (
+        unchangedSince ? update.eq("updated_at", unchangedSince) : update
+      ).select("id");
+      throwStorageError(error, context);
+      return (data ?? []).length > 0;
+    });
   }
 
   async linkUserContent(row: Tables["user_content_entities"]["Insert"]) {

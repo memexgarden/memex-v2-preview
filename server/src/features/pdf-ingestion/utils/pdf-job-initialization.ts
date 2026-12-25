@@ -50,29 +50,29 @@ type PdfJobInitializationDeps = Pick<
   | "saveContentEntityDeps"
 >;
 
-type FailedPdfJob = {
-  jobRow: PdfIngestionJobRow;
-  message: string;
-  /** Keeps a job that changed after it was read. */
-  onlyUnchanged?: boolean;
-};
+type FailedPdfJob = { jobRow: PdfIngestionJobRow; message: string };
 
-/** Ends the job alone. The PDF keeps its state. */
+/** Ends the job alone. The PDF keeps its state. Is false when no job matched. */
 export function storeFailedPdfJob(
   deps: Pick<PdfJobInitializationDeps, "storage">,
-  { jobRow, message, onlyUnchanged }: FailedPdfJob,
-): Effect.Effect<void, unknown> {
-  return databaseStep(() =>
-    deps.storage.updateIngestionJob(
-      jobRow.id,
-      {
-        status: "failed",
-        error_message: message,
-        finished_at: new Date().toISOString(),
-      },
-      "Failed to mark PDF ingestion job as failed",
-      onlyUnchanged ? jobRow.updated_at : undefined,
-    ),
+  {
+    jobRow,
+    message,
+    onlyUnchanged,
+  }: FailedPdfJob & {
+    /** Keeps a job that changed after it was read. */
+    onlyUnchanged?: boolean;
+  },
+): Effect.Effect<boolean, unknown> {
+  return deps.storage.updateIngestionJob(
+    jobRow.id,
+    {
+      status: "failed",
+      error_message: message,
+      finished_at: new Date().toISOString(),
+    },
+    "Failed to mark PDF ingestion job as failed",
+    onlyUnchanged ? jobRow.updated_at : undefined,
   );
 }
 
@@ -87,7 +87,7 @@ export function markPdfIngestionJobFailed(
       status: "failed",
       ingestion_error: job.message,
     },
-  }).pipe(Effect.andThen(storeFailedPdfJob(deps, job)));
+  }).pipe(Effect.andThen(storeFailedPdfJob(deps, job)), Effect.asVoid);
 }
 
 /** Leaves the page jobs that exist as they are, and skips pages with a text. */
@@ -156,12 +156,10 @@ function storeOpenedPdf(
     }
 
     // The page count marks the PDF as opened: a later run then only seeds pages.
-    yield* databaseStep(() =>
-      deps.storage.updateIngestionJob(
-        jobRow.id,
-        { total_pages: totalPages },
-        "Failed to update PDF ingestion total page count",
-      ),
+    yield* deps.storage.updateIngestionJob(
+      jobRow.id,
+      { total_pages: totalPages },
+      "Failed to update PDF ingestion total page count",
     );
 
     if (identity.identityStatus === "superseded") {
@@ -242,18 +240,16 @@ export function initializePdfIngestionJob(
     }
     const storeOpenings = (count: number) => {
       jobRow.options = { ...options, initialization_attempts: count };
-      return databaseStep(() =>
-        storage.updateIngestionJob(
-          jobId,
-          {
-            status: "running",
-            finished_at: null,
-            error_message: null,
-            options: jobRow.options,
-            started_at: jobRow.started_at ?? new Date(startedAt).toISOString(),
-          },
-          "Failed to mark PDF ingestion job as running",
-        ),
+      return storage.updateIngestionJob(
+        jobId,
+        {
+          status: "running",
+          finished_at: null,
+          error_message: null,
+          options: jobRow.options,
+          started_at: jobRow.started_at ?? new Date(startedAt).toISOString(),
+        },
+        "Failed to mark PDF ingestion job as running",
       );
     };
     yield* storeOpenings(openings + 1);
