@@ -48,6 +48,7 @@ class GrokProtocolSession implements ProviderProtocolSession {
   readonly launchSpec: ProcessLaunchSpec;
   private sessionId?: string;
   private readonly nativeApprovalIds = new Map<string, string | number>();
+  private readonly allowOnceOptionIds = new Map<string, string>();
   private readonly mcpToolCallIds = new Set<string>();
   private reasoningSegment = 0;
 
@@ -168,6 +169,14 @@ class GrokProtocolSession implements ProviderProtocolSession {
       if (typeof record.id === "string" || typeof record.id === "number") {
         this.nativeApprovalIds.set(approvalId, record.id);
       }
+      const options = Array.isArray(params.options) ? params.options : [];
+      const allowOnceId = getString(
+        getRecord(
+          options.find((option) => getRecord(option).kind === "allow_once"),
+        ),
+        "optionId",
+      );
+      if (allowOnceId) this.allowOnceOptionIds.set(approvalId, allowOnceId);
       return this.event({
         type: "approval_requested",
         approval: {
@@ -208,15 +217,22 @@ class GrokProtocolSession implements ProviderProtocolSession {
   }
 
   encodeApproval(decision: AiExecutionApprovalDecision): unknown {
+    // Grok names its own option IDs and rejects any other one as a failed
+    // tool call, so the answer uses the ID that this request offered.
+    const optionId =
+      decision.decision === "approved"
+        ? this.allowOnceOptionIds.get(decision.approvalId)
+        : undefined;
+    if (decision.decision === "approved" && !optionId)
+      throw new Error("Grok approval choice is no longer available");
     return {
       jsonrpc: "2.0",
       id:
         this.nativeApprovalIds.get(decision.approvalId) ?? decision.approvalId,
       result: {
-        outcome: {
-          outcome: decision.decision === "approved" ? "selected" : "cancelled",
-          optionId: decision.decision === "approved" ? "allow_once" : undefined,
-        },
+        outcome: optionId
+          ? { outcome: "selected", optionId }
+          : { outcome: "cancelled" },
       },
     };
   }

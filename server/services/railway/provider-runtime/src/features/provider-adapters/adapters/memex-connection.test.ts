@@ -22,6 +22,7 @@ const capture = JSON.parse(
     connected: Frame;
     lostCall: Frame[];
     toolError: Frame[];
+    permission: Frame;
   };
   muse: { startup: Frame };
 };
@@ -138,5 +139,27 @@ describe("Grok calls of the Memex tools", () => {
         result: { status: "failed", error: { code: "mcp_failed", message } },
       },
     ]);
+  });
+
+  it("answers an approval with an option that Grok offered", () => {
+    const session = createSession("grok");
+    const [event] = session.handleFrame(capture.grok.permission).events;
+    if (event?.type !== "approval_requested")
+      throw new Error("Grok did not ask for approval");
+    const answer = (decision: "approved" | "rejected") =>
+      session.encodeApproval({
+        approvalId: event.approval.id,
+        decision,
+        decidedByUserId: "user-1",
+        decidedAt: "2026-12-25T00:00:00.000Z",
+      });
+
+    expect(answer("approved")).toMatchObject({
+      id: capture.grok.permission.id,
+      result: { outcome: { outcome: "selected", optionId: "allow-once" } },
+    });
+    expect(answer("rejected")).toMatchObject({
+      result: { outcome: { outcome: "cancelled" } },
+    });
   });
 });
