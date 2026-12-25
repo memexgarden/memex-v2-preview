@@ -19,7 +19,7 @@ export type GetContentEntitiesDeps = {
   sharingAccessWorkflow: Pick<
     FunctionHandlerDeps["sharingAccessWorkflow"],
     | "isContentIdWithinSharedLibraryEntryReadScope"
-    | "resolvePublicSharedAccessContext"
+    | "resolvePublicSharedAccessContextEffect"
   >;
 };
 
@@ -190,15 +190,13 @@ export function getContentEntitiesEffect(
             contentEntityId: resourceId,
           });
         const inScope = contentEntity
-          ? yield* read(() =>
-              deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope(
-                {
-                  deps,
-                  rootContentEntityId: contentEntity.id,
-                  rootContentType: contentEntity.content_type,
-                  requestedContentId,
-                },
-              ),
+          ? yield* deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope(
+              {
+                deps,
+                rootContentEntityId: contentEntity.id,
+                rootContentType: contentEntity.content_type,
+                requestedContentId,
+              },
             )
           : false;
         if (!inScope) {
@@ -284,12 +282,11 @@ export function getContentEntitiesEffect(
       );
     }
 
-    const sharedAccess = yield* read(() =>
-      deps.sharingAccessWorkflow.resolvePublicSharedAccessContext({
+    const sharedAccess =
+      yield* deps.sharingAccessWorkflow.resolvePublicSharedAccessContextEffect({
         deps,
         publicToken,
-      }),
-    );
+      });
     if (sharedAccess.resourceType !== "library_entry") {
       return yield* Effect.fail(
         new Error("Public token is not valid for content entity access"),
@@ -335,14 +332,15 @@ export function getContentEntitiesEffect(
       );
     }
 
-    const inScope = yield* read(() =>
-      deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope({
-        deps,
-        rootContentEntityId: sharedAccess.rootContentEntityId,
-        rootContentType: sharedAccess.contentType,
-        requestedContentId,
-      }),
-    );
+    const inScope =
+      yield* deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope(
+        {
+          deps,
+          rootContentEntityId: sharedAccess.rootContentEntityId,
+          rootContentType: sharedAccess.contentType,
+          requestedContentId,
+        },
+      );
     if (!inScope) {
       return yield* Effect.fail(
         new Error("Requested content is outside the shared scope"),
