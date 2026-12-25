@@ -1,6 +1,6 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runSearch } from "./run-search";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchResultMerges } from "./search-result-merges";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
@@ -61,61 +61,59 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
     }).pipe(Effect.uninterruptible);
 
   /** Without a known user this only notes that the list is wanted. */
-  const loadFailedUrlInboxEntries = async (): Promise<void> => {
-    const signal = reads.start();
-    if (signal.aborted) return;
-    isWanted = true;
-    const userId = ctx.deps.globalLogic.state.user?.id;
-    if (owner !== userId) {
+  const readFailedUrlInboxEntries = (): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const signal = reads.start();
+      if (signal.aborted) return Effect.void;
+      isWanted = true;
+      const userId = ctx.deps.globalLogic.state.user?.id;
+      if (owner !== userId) {
+        ctx.setState({
+          failedUrlInboxEntries: [],
+          failedUrlInboxLoadState: "pristine",
+          failedUrlInboxLoadError: null,
+        });
+      }
+      owner = userId;
+      if (userId === undefined) return Effect.void;
+      const active = () =>
+        !signal.aborted && ctx.deps.globalLogic.state.user?.id === userId;
       ctx.setState({
-        failedUrlInboxEntries: [],
-        failedUrlInboxLoadState: "pristine",
+        failedUrlInboxLoadState: "running",
         failedUrlInboxLoadError: null,
       });
-    }
-    owner = userId;
-    if (userId === undefined) return;
-    const active = () =>
-      !signal.aborted && ctx.deps.globalLogic.state.user?.id === userId;
-    const { pageInteractions, errorHandling } = ctx.deps.bgModules;
-    ctx.setState({
-      failedUrlInboxLoadState: "running",
-      failedUrlInboxLoadError: null,
+      return Effect.gen(function* () {
+        const entries = yield* request(() =>
+          ctx.deps.bgModules.pageInteractions.listFailedUrlInboxEntries(),
+        );
+        if (!active()) return;
+        const isShareKey = (entry: (typeof entries)[number]) =>
+          entry.url === "memexShareKey" ||
+          entry.normalized_url === "mobileappsharekey";
+        ctx.setState({
+          failedUrlInboxEntries: entries.filter((entry) => !isShareKey(entry)),
+        });
+        yield* Effect.forEach(
+          entries.filter(isShareKey),
+          (entry) => removeShareKeyEntry(userId, entry.id),
+          { concurrency: "unbounded", discard: true },
+        );
+        if (active()) ctx.setState({ failedUrlInboxLoadState: "success" });
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.interrupt
+            : Effect.sync(() => {
+                if (active()) showLoadFailure(Cause.squash(cause));
+              }),
+        ),
+      );
     });
-    const result = await runTask({
-      name: "failedUrlInboxLoad",
-      deps: ctx.deps,
-      signal,
-      task: () =>
-        Effect.gen(function* () {
-          const entries = yield* Effect.tryPromise({
-            try: () => pageInteractions.listFailedUrlInboxEntries(),
-            catch: (error) => error,
-          });
-          if (!active()) return;
-          const isShareKey = (entry: (typeof entries)[number]) =>
-            entry.url === "memexShareKey" ||
-            entry.normalized_url === "mobileappsharekey";
-          ctx.setState({
-            failedUrlInboxEntries: entries.filter(
-              (entry) => !isShareKey(entry),
-            ),
-          });
-          yield* Effect.forEach(
-            entries.filter(isShareKey),
-            (entry) => removeShareKeyEntry(userId, entry.id),
-            { concurrency: "unbounded", discard: true },
-          );
-        }),
-    });
-    if (!active() || result.kind === "interrupted") return;
-    if (result.kind === "success") {
-      ctx.setState({ failedUrlInboxLoadState: "success" });
-      return;
-    }
-    errorHandling.events.emitDetached({
+
+  const showLoadFailure = (error: unknown): void => {
+    ctx.deps.bgModules.errorHandling.events.emitDetached({
       type: "captureError",
-      error: result.error,
+      error,
       options: {
         context: "search-failed-url-inbox-load-failed",
         errorClass: "yellow",
@@ -123,9 +121,12 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
     });
     ctx.setState({
       failedUrlInboxLoadState: "error",
-      failedUrlInboxLoadError: result.message,
+      failedUrlInboxLoadError: normalizeErrorMessage(error),
     });
   };
+
+  const loadFailedUrlInboxEntries = (): Promise<void> =>
+    runSearch(readFailedUrlInboxEntries(), ctx.getSignal(), undefined);
 
   /** Loads the list of the user who is known now, once the page has asked for one. */
   const reloadFailedUrlInboxForAccount = (): void => {
@@ -155,8 +156,6 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
         .failedUrlInboxEntries.filter((entry) => entry.id !== params.id),
     });
 
-    const request = <A>(run: () => Promise<A>) =>
-      Effect.tryPromise({ try: run, catch: (error) => error });
     const attempt = <A>(run: () => A) =>
       Effect.try({ try: run, catch: (error) => error });
     return Effect.runPromise(
@@ -223,7 +222,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
                 !signal.aborted &&
                 ctx.deps.globalLogic.state.user?.id === userId
               )
-                yield* request(loadFailedUrlInboxEntries);
+                yield* readFailedUrlInboxEntries();
             }),
           ),
         ),
@@ -343,6 +342,6 @@ export type SearchFailedUrlInbox = ReturnType<
   typeof createSearchFailedUrlInbox
 >;
 
-function request(run: () => Promise<void>): Effect.Effect<void, unknown> {
+function request<A>(run: () => Promise<A>): Effect.Effect<A, unknown> {
   return Effect.tryPromise({ try: run, catch: (error) => error });
 }

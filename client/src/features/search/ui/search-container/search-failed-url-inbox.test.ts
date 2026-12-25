@@ -139,3 +139,19 @@ it("drops the failed URLs that arrive after an account change", async () => {
 
   expect(app.shownUrls()).toEqual([]);
 }, 30_000);
+
+it("reports a failed read once, and the next read shows the failed URLs", async () => {
+  const app = await setupInbox([pageUrl]);
+  const answerAgain = app.failRequests(INBOX);
+  await app.logic.initialize();
+  await expect
+    .poll(() => app.logic.state.failedUrlInboxLoadState)
+    .toBe("error");
+  expect(app.inboxErrors()).toEqual(["search-failed-url-inbox-load-failed"]);
+
+  answerAgain();
+  app.globalLogic.events.emitDetached({ type: "queuedSavesReplayed" });
+
+  await expect.poll(app.shownUrls).toEqual([pageUrl]);
+  expect(app.logic.state.failedUrlInboxLoadState).toBe("success");
+}, 30_000);
