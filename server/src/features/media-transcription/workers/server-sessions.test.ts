@@ -1,3 +1,4 @@
+import http from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildAudioFile,
@@ -198,6 +199,49 @@ describe("transcription sessions", () => {
       expect(calls[0].headers.get("authorization")).toBe("Bearer session-key");
     },
   );
+
+  it("ends at a failed chunk while the source still sends", async () => {
+    const calls = stubProviders(
+      () => new Response("bad request", { status: 400 }),
+    );
+    const { worker } = await start();
+    const sessionId = await startSession(worker, {
+      streamSource: true,
+      forceTranscode: true,
+      chunkStrategy: { maxChunkDurationMs: 100_000 },
+    });
+    const upload = http.request(`${worker.origin}/upload-session-source`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${SERVICE_TOKEN}`,
+        "x-session-id": sessionId,
+        "x-source-format-hint": "mp3",
+      },
+    });
+    upload.on("error", () => undefined);
+    // MP3 frames can follow each other, so one file repeats as a long source.
+    const audio = buildAudioFile(2, "mp3");
+    upload.write(Buffer.concat(Array(80).fill(audio)));
+    // ffmpeg reports its progress only while it gets data.
+    const sending = setInterval(() => upload.write(audio), 100);
+    stops.push(async () => {
+      clearInterval(sending);
+      upload.destroy();
+    });
+
+    const response = await worker.post(
+      "/transcribe-session",
+      { sessionId },
+      { "x-groq-api-key": "session-key" },
+    );
+    expect(response.status).toBe(500);
+    expect(worker.failures).toMatchObject([
+      { error: { message: expect.stringContaining("bad request") } },
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(upload.writableEnded).toBe(false);
+    await worker.post("/close-session", { sessionId });
+  });
 
   it("transcribes an HLS session with its waveform", async () => {
     stubProviders(() => groqReply(SPEECH));

@@ -138,7 +138,6 @@ function normalizeSyntheticHlsFixtureSpec(rawSpec) {
   };
 }
 
-/** Reads a JSON file of the fixtures and gives its content to `parse`. */
 function readFixtureJson(findPath, parse) {
   return Effect.gen(function* () {
     const path = yield* attemptSync(findPath);

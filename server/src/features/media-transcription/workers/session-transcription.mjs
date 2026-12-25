@@ -1,4 +1,4 @@
-import { Effect, Fiber } from "effect";
+import { Deferred, Effect, Fiber } from "effect";
 import { transcribeChunkBufferWithDeepInfraRetry } from "./deepinfra-transcription.mjs";
 import { transcribeChunkBufferWithGroqRetry } from "./groq-transcription.mjs";
 import { buildChunkBuffer } from "./session-chunk-audio.mjs";
@@ -61,6 +61,7 @@ function transcribeQueuedChunks({
     const { contentType } = session.profile;
     const chunkTranscriptions = new Map();
     const uploads = new Set();
+    const failedUpload = yield* Deferred.make();
     let hasAnyChunk = false;
     let maxChunkEndMs = 0;
 
@@ -97,30 +98,34 @@ function transcribeQueuedChunks({
         concurrency.onSuccess();
       });
 
-    while (true) {
-      while (uploads.size >= concurrency.current()) {
-        yield* Effect.raceAllFirst([...uploads].map(Fiber.join));
-      }
-      const chunk = yield* nextChunk;
-      if (!chunk) {
-        break;
+    const uploadChunks = Effect.gen(function* () {
+      while (true) {
+        while (uploads.size >= concurrency.current()) {
+          yield* Effect.raceAllFirst([...uploads].map(Fiber.join));
+        }
+        const chunk = yield* nextChunk;
+        if (!chunk) {
+          break;
+        }
+
+        hasAnyChunk = true;
+        maxChunkEndMs = Math.max(maxChunkEndMs, chunk.endMs);
+        const audioBuffer = yield* buildChunkBuffer(session, chunk);
+        const upload = yield* uploadChunk(chunk, audioBuffer).pipe(
+          Effect.tap(() => Effect.sync(() => uploads.delete(upload))),
+          Effect.tapError((error) => Deferred.fail(failedUpload, error)),
+          Effect.forkScoped,
+        );
+        uploads.add(upload);
       }
 
-      hasAnyChunk = true;
-      maxChunkEndMs = Math.max(maxChunkEndMs, chunk.endMs);
-      const audioBuffer = yield* buildChunkBuffer(session, chunk);
-      // A failed upload stays in the set, so the next wait passes it on.
-      const upload = yield* uploadChunk(chunk, audioBuffer).pipe(
-        Effect.tap(() => Effect.sync(() => uploads.delete(upload))),
-        Effect.forkScoped,
-      );
-      uploads.add(upload);
-    }
-
-    yield* Effect.forEach([...uploads], Fiber.join, {
-      concurrency: "unbounded",
-      discard: true,
+      yield* Effect.forEach([...uploads], Fiber.join, {
+        concurrency: "unbounded",
+        discard: true,
+      });
     });
+    // The next chunk can take long, so a failure must not wait for it.
+    yield* Effect.raceFirst(uploadChunks, Deferred.await(failedUpload));
     return { chunkTranscriptions, hasAnyChunk, maxChunkEndMs };
   }).pipe(Effect.scoped);
 }

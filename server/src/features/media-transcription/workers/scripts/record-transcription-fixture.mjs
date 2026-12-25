@@ -204,7 +204,6 @@ function downloadAssets({ assetUrls, fixtureDir }) {
   });
 }
 
-/** Downloads the playlists of the source and the audio files they name. */
 function downloadSource({ args, fixtureDir }) {
   return Effect.gen(function* () {
     console.log(`[fixture] downloading master playlist: ${args.url}`);

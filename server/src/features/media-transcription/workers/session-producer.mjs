@@ -96,7 +96,6 @@ function maybeLogFirstAudioBytes(session) {
   });
 }
 
-/** Writes a chunk, and waits when the output is full. */
 function writeToOutput({ allWritten, chunk, output }) {
   return Effect.suspend(() =>
     output.write(chunk)

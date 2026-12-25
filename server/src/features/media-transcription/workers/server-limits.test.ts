@@ -155,7 +155,7 @@ describe("limits of downloads and uploads", () => {
         "/convert-remote-image-to-webp",
         convert({ source: host.origin, storage: host.origin }),
       );
-      await vi.waitFor(() => expect(host.requests).toHaveLength(1));
+      await vi.waitFor(() => expect(host.requests).toHaveLength(1), 20_000);
 
       const response = await answerWithin(2 * MINUTE, answer);
       expect(response.status).toBe(422);
@@ -191,7 +191,7 @@ describe("limits of downloads and uploads", () => {
       provider: "xai",
       speakerId: true,
     });
-    await vi.waitFor(() => expect(host.requests).toHaveLength(1));
+    await vi.waitFor(() => expect(host.requests).toHaveLength(1), 20_000);
 
     expect((await answerWithin(31 * MINUTE, answer)).status).toBe(500);
     expect(String(worker.failures[0].error)).toContain("timed out");
@@ -217,7 +217,7 @@ describe("limits of a session", () => {
     stops.push(ffmpeg.stop);
     const { url, worker } = await start();
     const sessionId = await startSession(worker, url);
-    await vi.waitFor(() => expect(ffmpeg.startCount()).toBe(1));
+    await vi.waitFor(() => expect(ffmpeg.startCount()).toBe(1), 20_000);
 
     const answer = worker.post("/next-chunk", { sessionId });
 

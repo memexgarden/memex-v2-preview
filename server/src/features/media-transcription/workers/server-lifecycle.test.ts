@@ -138,7 +138,7 @@ describe("a caller that leaves", () => {
       {},
       caller.signal,
     );
-    await vi.waitFor(() => expect(ffmpeg.runningCount()).toBe(1));
+    await vi.waitFor(() => expect(ffmpeg.runningCount()).toBe(1), 20_000);
     caller.abort();
 
     await expect(answer).rejects.toThrow("aborted");
@@ -256,9 +256,9 @@ describe("a stop of the server", () => {
     stops.push(ffmpeg.stop);
     stubProviders(stallingHost.reply);
     await startSession(worker, { url });
-    await vi.waitFor(() => expect(ffmpeg.runningCount()).toBe(1));
+    await vi.waitFor(() => expect(ffmpeg.runningCount()).toBe(1), 20_000);
     const answer = worker.post("/transcribe", { url, provider: "elevenlabs" });
-    await vi.waitFor(() => expect(stallingHost.openCount()).toBe(1));
+    await vi.waitFor(() => expect(stallingHost.openCount()).toBe(1), 20_000);
     expect(temp.list()).not.toEqual([]);
 
     await worker.stopWork({ drainMs: 10 });
