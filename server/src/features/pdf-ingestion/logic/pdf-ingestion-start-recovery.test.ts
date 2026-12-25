@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
+import { createWorkerFunctionDeps } from "../../background-workers/workers/dependencies";
 import { createPdfIngestionRunner } from "../../background-workers/workers/runners/pdf-ingestion";
 import { createObjectStorageAccess } from "../../core/live/object-storage";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
@@ -49,15 +50,12 @@ async function uploadPaper() {
   };
   const logger = createLogRecorder();
   const services = {
-    ...createTestBackendServices(),
-    // The worker starts the enrichment of an image through this Service.
-    cloudFunctions: {
-      invoke: () => Effect.succeed({ success: true }),
-      callInternal: () => Effect.die("Unexpected function call"),
-    },
+    ...createTestBackendServices({
+      overrides: { openRouter: { chatResponse: { content: "A figure" } } },
+    }),
+    logger,
   };
-  const backendDeps = setupDatabaseDeps({ services, fetch: stackFetch });
-  const { db } = backendDeps;
+  const { db } = setupDatabaseDeps({ services, fetch: stackFetch });
   const storage = new PdfIngestionStorage({
     db,
     objectStorage: createObjectStorageAccess({ logger, fetch: stackFetch })
@@ -70,12 +68,11 @@ async function uploadPaper() {
   });
   deps.storage = { pdfIngestion: storage };
   deps.saveContentEntityFn = saveContentEntity;
-  deps.saveContentEntityDeps = {
-    ...backendDeps,
-    userId: null,
-    request: new Request("http://localhost/background-workers/pdf-ingestion"),
-    getApiUrl: () => backend.stack.apiUrl,
-  };
+  deps.saveContentEntityDeps = createWorkerFunctionDeps({
+    db,
+    services,
+    requestUrl: "http://localhost/background-workers/pdf-ingestion",
+  });
 
   // Bytes after the end of the file give each test its own PDF.
   const bytes = new Uint8Array([
@@ -176,6 +173,15 @@ async function uploadPaper() {
           pageJobMaxAttempts: 5,
         }),
       ),
+    async countDescribedImages(contentEntityId: string) {
+      const { rows } = await backend.db.query<{ count: number }>(
+        `select count(*)::int from public.content_entities
+          where type = 'selector' and external_id = $1
+            and metadata->>'description' is not null`,
+        [contentEntityId],
+      );
+      return rows[0]!.count;
+    },
     async stored(contentEntityId: string) {
       const path = `${contentEntityId}/${contentEntityId}.pdf`;
       onTestFinished(async () => {
@@ -196,15 +202,9 @@ async function uploadPaper() {
            from public.pdf_ingestion_jobs j where content_entity_id = $1`,
         [contentEntityId],
       );
-      const { rows: images } = await backend.db.query(
-        `select id from public.content_entities
-          where type = 'selector' and external_id = $1`,
-        [contentEntityId],
-      );
       const { data } = await storage.downloadObject({ bucket, path });
       return {
         jobs,
-        imageCount: images.length,
         path,
         source: data && new Uint8Array(await data.arrayBuffer()),
       };
@@ -247,8 +247,7 @@ async function expectReadToTheEnd(
   paper: Awaited<ReturnType<typeof uploadPaper>>,
   contentEntityId: string,
 ) {
-  const { jobs, path, source, imageCount } =
-    await paper.stored(contentEntityId);
+  const { jobs, path, source } = await paper.stored(contentEntityId);
   expect(jobs).toEqual([
     {
       id: expect.any(String),
@@ -259,11 +258,16 @@ async function expectReadToTheEnd(
     },
   ]);
   expect(source).toEqual(paper.bytes);
-  expect(imageCount).toBe(
-    paperRecording.expected.contentEntities.filter(
-      ({ type }) => type === "selector",
-    ).length,
-  );
+  // The enrichment of the images goes on after the job.
+  await expect
+    .poll(() => paper.countDescribedImages(contentEntityId), {
+      timeout: 20_000,
+    })
+    .toBe(
+      paperRecording.expected.contentEntities.filter(
+        ({ type }) => type === "selector",
+      ).length,
+    );
   await expect(paper.readUpload()).resolves.toBeNull();
 }
 
