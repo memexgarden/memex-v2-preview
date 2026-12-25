@@ -180,11 +180,12 @@ export async function createRecordedSearch(
         request,
       );
     },
-    /** A search whose caller does not run the build of the full list. */
+    /** A search of the dashboard that does not run the build of the full list. */
     searchPage: (input: SearchFlowInput) =>
       runSearchFlow(
         { query, limit: 1, enableRerank: false, ...input },
         depsOf(),
+        { limitLooseResults: true },
       ),
     search: (signal?: AbortSignal) => {
       const request = depsOf(signal);
