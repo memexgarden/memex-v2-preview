@@ -7,7 +7,7 @@ import {
 import { parseCompatibilityErrorEnvelope } from "@app/common/features/core/utils/instance/memex-compatibility-envelope";
 import type { MemexCompatibilityErrorEnvelope } from "@app/common/features/self-hosting/types";
 import type { ErrorHandlingServiceInterface } from "@app/common/features/error-handling/services/types";
-import { isCloudFunctionReachabilityError } from "./cloud-function-errors";
+import { isCloudFunctionReachabilityError } from "@/features/core/utils/is-cloud-outage";
 
 export type FunctionResponseErrorDeps = {
   captureError: ErrorHandlingServiceInterface["captureError"];

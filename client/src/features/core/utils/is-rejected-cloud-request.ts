@@ -1,5 +1,5 @@
 /** CloudFunctionsService keeps the failed HTTP response on the original error. */
-function getFailedStatus(error: unknown): number | undefined {
+export function getFailedStatus(error: unknown): number | undefined {
   const cause = error instanceof Error ? error.cause : error;
   if (!cause || typeof cause !== "object" || !("context" in cause)) return;
   const response = cause.context;

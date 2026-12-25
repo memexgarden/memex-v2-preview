@@ -24,7 +24,14 @@ export type QueuedSaveRequest = SaveOutboxOperation & {
   userId: string;
   createdAt: number;
   updatedAt: number;
+  /**
+   * Failed replays. Those of an outage count in `outageCount`, except for an
+   * image upload, which counts every failure here.
+   */
   attemptCount: number;
+  /** Replays of a content save that did not reach a working server. */
+  outageCount?: number;
+  /** `Number.MAX_SAFE_INTEGER` when no replay follows. */
   nextRetryAt: number;
   lastErrorMessage?: string;
   source?: SaveOutboxSource;
@@ -48,15 +55,25 @@ export interface SaveOutboxStorageInterface {
   enqueueSaveRequest(
     params: EnqueueSaveRequestParams,
   ): Effect.Effect<QueuedSaveRequest, unknown>;
-  listDueSaveRequests(params: {
+  /**
+   * Returns the oldest saves of the user for which `isDue` is true. The same
+   * transaction moves their next retry to `leaseUntil`, so that no other tab
+   * takes them.
+   */
+  claimSaveRequests(params: {
     userId: string;
     publicOrigin: string;
+    isDue: (row: QueuedSaveRequest) => boolean;
     leaseUntil: number;
-    now: number;
     limit?: number;
-  }): Promise<QueuedSaveRequest[]>;
+  }): Effect.Effect<QueuedSaveRequest[], unknown>;
+  getSaveRequest(
+    id: string,
+  ): Effect.Effect<QueuedSaveRequest | undefined, unknown>;
   markSaveRequestFailed(params: {
     id: string;
+    /** The count that the failure adds to. */
+    counter?: "attemptCount" | "outageCount";
     errorMessage: string;
     throwOnError?: boolean;
     now: number;

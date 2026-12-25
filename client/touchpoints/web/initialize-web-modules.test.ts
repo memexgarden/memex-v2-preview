@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import {
@@ -123,13 +124,16 @@ it("reads the waiting saves again only for another user", async () => {
 it("reads the waiting saves of a user who signs in during the replay for another one", async () => {
   const { open, replayedFor, saves } = createModules();
   const { storage } = saves.outbox;
-  const { listDueSaveRequests } = storage;
+  const { claimSaveRequests } = storage;
   const read = Promise.withResolvers<void>();
-  storage.listDueSaveRequests = async (params) => {
-    const rows = await listDueSaveRequests(params);
-    if (params.userId === "reader-a") await read.promise;
-    return rows;
-  };
+  storage.claimSaveRequests = (params) =>
+    claimSaveRequests(params).pipe(
+      Effect.tap(() =>
+        params.userId === "reader-a"
+          ? Effect.promise(() => read.promise)
+          : Effect.void,
+      ),
+    );
   await open("reader-a");
   await vi.waitFor(() => expect(replayedFor).toEqual(["reader-a"]));
 
