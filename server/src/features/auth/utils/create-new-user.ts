@@ -123,16 +123,25 @@ const isEmailAlreadyRegisteredError = (error: unknown): boolean => {
   );
 };
 
+/** The text of a database error can hold the email address. The code cannot. */
+const databaseErrorCode = (error: unknown): string => {
+  const { code, cause } = (error ?? {}) as { code?: unknown; cause?: unknown };
+  if (typeof code === "string" && /^[A-Z0-9]{5,8}$/.test(code)) return code;
+  return cause ? databaseErrorCode(cause) : "unknown";
+};
+
 const hasEmailAlreadyRegisteredProfile = (
   storage: InitializeUserInput["storage"],
   email: string,
   currentUserId: string,
 ): Effect.Effect<boolean, unknown> =>
-  attempt(() => storage.user.getUserByEmail(email)).pipe(
-    Effect.map(
-      (existingUser) => !!existingUser && existingUser.id !== currentUserId,
-    ),
-  );
+  storage.user
+    .getUserByEmail(email)
+    .pipe(
+      Effect.map(
+        (existingUser) => !!existingUser && existingUser.id !== currentUserId,
+      ),
+    );
 
 const wrapError = (err: unknown, context: string): Error => {
   if (err instanceof Error) return err;
@@ -397,15 +406,14 @@ function recoverProfileCreation({
   createUserError: unknown;
 }): Effect.Effect<boolean, unknown> {
   const fail = (lookupError?: unknown) => {
-    console.error(
-      "Failed during new-user initialization storage setup:",
-      createUserError,
-      ...(lookupError ? [lookupError] : []),
-    );
+    console.error("Failed during new-user initialization storage setup:", {
+      profileErrorCode: databaseErrorCode(createUserError),
+      ...(lookupError
+        ? { lookupErrorCode: databaseErrorCode(lookupError) }
+        : {}),
+    });
     return Effect.fail(
-      new Error("Memex could not set up the account. Try again.", {
-        cause: createUserError,
-      }),
+      new Error("Memex could not set up the account. Try again."),
     );
   };
 

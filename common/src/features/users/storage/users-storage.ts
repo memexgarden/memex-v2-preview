@@ -297,27 +297,25 @@ export class UsersStorage {
     this.clearUserCache(userId);
   }
 
-  getUserByEmail(email: string): Promise<UserDoc | null> {
-    return runBoundaryEffect(
-      Effect.gen({ self: this }, function* () {
-        const { data, error } = yield* Effect.promise((signal) =>
-          this.deps.storage
-            .from("user_profiles")
-            .select("id")
-            .eq("email", email)
-            .abortSignal(signal)
-            .maybeSingle(),
+  getUserByEmail(email: string): Effect.Effect<UserDoc | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { data, error } = yield* Effect.promise((signal) =>
+        this.deps.storage
+          .from("user_profiles")
+          .select("id")
+          .eq("email", email)
+          .abortSignal(signal)
+          .maybeSingle(),
+      );
+      if (error) {
+        return yield* Effect.fail(
+          new Error("Failed to look up a profile by its email address", {
+            cause: error,
+          }),
         );
-        if (error) {
-          return yield* Effect.fail(
-            new Error("Failed to look up a profile by its email address", {
-              cause: error,
-            }),
-          );
-        }
-        return data ? yield* this.getUserEffect(data.id) : null;
-      }),
-    );
+      }
+      return data ? yield* this.getUserEffect(data.id) : null;
+    });
   }
 
   getUserByTwitterUserId(twitterUserId: string): Promise<UserDoc | null> {
