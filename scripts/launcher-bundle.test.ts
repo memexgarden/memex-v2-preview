@@ -22,7 +22,7 @@ import { pathToFileURL } from "node:url";
 import { installPrograms } from "../server/launcher/installer.mjs";
 import { resolveInstalledBinaries } from "../server/launcher/services.mjs";
 import { makeSocketDir } from "../server/launcher/state-dirs.mjs";
-import { getFreePort } from "../server/src/features/core/tests/test-free-port.ts";
+import { getFreePort } from "../testing/e2e/pglite/free-port.ts";
 
 test("the release launcher installs a program before node_modules exists", async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), "memex-release-"));

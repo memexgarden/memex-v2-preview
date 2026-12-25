@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
-import { getFreePort } from "../../../server/src/features/core/tests/test-free-port";
+import { getFreePort } from "./free-port";
 import { fetchFromProcess, watchProcess } from "./watched-process";
 
 declare module "vitest" {
