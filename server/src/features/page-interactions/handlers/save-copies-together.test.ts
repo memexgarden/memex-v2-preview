@@ -233,6 +233,78 @@ it(
   },
 );
 
+/** Stores the chat two times, as an earlier error did. */
+async function storeTwice(
+  user: TestUser,
+  chat: ReturnType<typeof createChat>,
+  inLibrary: { older: boolean; newer: boolean },
+) {
+  const ids = { older: randomUUID(), newer: randomUUID() };
+  for (const [name, created] of [
+    ["newer", "2026-02-01"],
+    ["older", "2026-01-01"],
+  ] as const) {
+    await backend.db.query(
+      `insert into public.content_entities
+         (id, type, external_id, user_id, metadata, created_at)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [
+        ids[name],
+        chat.type,
+        chat.external_id,
+        user.id,
+        { url: chat.url, title: name },
+        created,
+      ],
+    );
+    if (!inLibrary[name]) continue;
+    await backend.db.query(
+      `insert into public.user_content_entities (id, user_id, content_id)
+       values ($1, $2, $1)`,
+      [ids[name], user.id],
+    );
+  }
+  return ids;
+}
+
+const STORED_TWICE = [
+  ["the oldest of two saved entries", true, true, "older"],
+  ["the entry in the library", false, true, "newer"],
+  ["the oldest entry when none is in the library", false, false, "older"],
+] as const;
+
+it.each(
+  (["chatgpt", "claude"] as const).flatMap((type) =>
+    STORED_TWICE.map((state) => [type, ...state] as const),
+  ),
+)(
+  "saves and charges a %s chat that was stored twice, with %s",
+  { timeout: 60_000 },
+  async (type, _name, older, newer, expected) => {
+    const user = await createPayingUser();
+    const chat = createChat(type);
+    const ids = await storeTwice(user, chat, { older, newer });
+    const saved = Number(older) + Number(newer);
+
+    const [reply] = await saveTogether(chat, [
+      { user, server: createServer() },
+    ]);
+
+    expect(reply!.entity.id).toBe(ids[expected]);
+    expect(await readAccount(user)).toEqual(
+      saved ? { entries: saved, credits: CREDITS } : SAVED_ONE_TIME,
+    );
+    const { rows } = await backend.db.query(
+      `select id, metadata->>'title' as title from public.content_entities
+        where external_id = $1 and type = $2`,
+      [chat.external_id, chat.type],
+    );
+    const other = expected === "older" ? "newer" : "older";
+    expect(rows).toHaveLength(2);
+    expect(rows).toContainEqual({ id: ids[other], title: other });
+  },
+);
+
 const NOTE_WITH_A_NEW_PAGE = {
   data: { type: "annotation", id: randomUUID(), text: "Feed it twice" },
   unsavedReferences: [

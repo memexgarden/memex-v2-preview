@@ -1,7 +1,17 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { createBackendStorage } from "../../core/live/backend-storage";
+import type { openIsolatedDatabase } from "../../core/tests/isolated-database";
 import { createTestWorkOwnership } from "../../core/tests/test-work-ownership";
 import { attempt } from "../../core/utils/attempt";
+import {
+  buildRequiredSocialIdentitySearchChunks,
+  hasRequiredSocialIdentitySearchChunks,
+} from "../../search/indexing/shared/social-identity-chunk-completeness";
+import { fetchPublicUrlContent } from "../utils/fetch-public-url-content";
+import { PageContentRetrievalLogic } from "./page-content-retrieval-logic";
+import { SaveContentPreparationLogic } from "./save-content-preparation-logic";
+import { SaveTagsLogic } from "./save-tags-logic";
 
 /** An input value whose fields a test reads by name. */
 export interface RecordedInput {
@@ -16,7 +26,11 @@ export type RecordedCall = { name: string; input: unknown };
 export const TEST_USER_ID = "3f8f2f0a-0f1d-4a53-9d3e-0a6f5b1c2d3e";
 export const TEST_REQUEST_ID = "7d1a5b0e-6f0c-4c53-8a41-1be0a2f3c4d5";
 /** The ID that Storage gives an entity that comes without one. */
-export const TEST_STORED_CONTENT_ID = "11f0c7a2-5a0e-4d0b-9d55-6a7b8c9d0e1f";
+const TEST_STORED_CONTENT_ID = "11f0c7a2-5a0e-4d0b-9d55-6a7b8c9d0e1f";
+
+const PAGE_TEXT = "Feed the starter twice a day. ".repeat(20);
+/** The page that the site of each saved page sends. */
+export const PAGE_HTML = `<html><head><title>Sourdough</title><meta property="og:title" content="Sourdough"></head><body><article><h1>Sourdough</h1><p>${PAGE_TEXT}</p></article></body></html>`;
 
 const nothing = async () => undefined;
 
@@ -53,6 +67,10 @@ const defaultResponses: Record<string, Responder> = {
   "storage.pageInteractions.upsertContentEntityRelationship": nothing,
   "services.backendSentry.captureException": () => undefined,
   "services.logger.error": () => undefined,
+  "services.pageInteractions.fetchPublicUrlResponse": async () => ({
+    response: new Response(null, { headers: { "content-type": "text/html" } }),
+    bytes: new TextEncoder().encode(PAGE_HTML),
+  }),
   "services.mediaTranscriptionRunner.trigger": () => Effect.void,
   "workflow.contentProcessing.createContentProcessingRequest": async () => ({
     id: TEST_REQUEST_ID,
@@ -147,6 +165,67 @@ function withoutDeps(value: unknown): unknown {
   return input;
 }
 
+function createStorage({ db, objects }: TestDatabase) {
+  type StorageDeps = Parameters<typeof createBackendStorage>[0];
+  return createBackendStorage({
+    db,
+    initDb: () => undefined,
+    getServerTimestamp: Date.now,
+    ...objects,
+    xSync: {} as StorageDeps["xSync"],
+    searchQdrant: {} as StorageDeps["searchQdrant"],
+  });
+}
+
+/** The real Logic that prepares a save. The page check has no AI provider. */
+function createPreparation({
+  storage,
+  services,
+  pageInteractionsRuntimeWorkflow: { contentProcessing },
+}: FunctionHandlerDeps) {
+  const deps = { storage, services };
+  const saveTags = new SaveTagsLogic({ storage });
+  return {
+    preparation: new SaveContentPreparationLogic({
+      storage,
+      services,
+      skipAutoTaggingStage: (input) =>
+        contentProcessing.markContentProcessingStageSkipped({
+          ...input,
+          deps,
+          stage: "auto_tagging",
+        }),
+      resolveRequestedSaveTags: (params) =>
+        saveTags.resolveRequestedSaveTags(params),
+      uploadInlinePdfSourceForInitialization: () => {
+        throw new Error("These tests save no PDF file");
+      },
+      buildRequiredSocialIdentitySearchChunks,
+      hasRequiredSocialIdentitySearchChunks,
+    }),
+    pageRetrieval: new PageContentRetrievalLogic({
+      service: services.pageInteractions,
+      logger: services.logger,
+      backendSentry: services.backendSentry,
+      fetchPublicUrlContent,
+      evaluate: (async () => ({
+        answers: { content: { type: "choice", choice: "usable" } },
+      })) as never,
+      recordRetrievalSummary: async () => undefined,
+    }),
+  };
+}
+
+type TestDatabase = Awaited<ReturnType<typeof openIsolatedDatabase>>;
+
+export type TestSaveContentBackendOptions = {
+  userId?: string | null;
+  isServiceRequest?: boolean;
+  respond?: Record<string, Responder>;
+  /** Makes Storage and the preparation real. `respond` cannot replace them. */
+  database?: TestDatabase;
+};
+
 /**
  * The dependencies of one save request on in-memory answers. A call without an
  * answer fails, so a save that reaches the wrong Service or Storage fails too.
@@ -155,11 +234,8 @@ export function createTestSaveContentBackend({
   userId = TEST_USER_ID,
   isServiceRequest,
   respond = {},
-}: {
-  userId?: string | null;
-  isServiceRequest?: boolean;
-  respond?: Record<string, Responder>;
-} = {}) {
+  database,
+}: TestSaveContentBackendOptions = {}) {
   const calls: RecordedCall[] = [];
   const background: Promise<unknown>[] = [];
   const responses: Record<string, Responder> = {
@@ -196,7 +272,7 @@ export function createTestSaveContentBackend({
 
   const workOwnership = createTestWorkOwnership();
   const deps = {
-    storage: node("storage"),
+    storage: database ? createStorage(database) : node("storage"),
     services: new Proxy(
       {},
       {
@@ -219,6 +295,13 @@ export function createTestSaveContentBackend({
     userId,
     isServiceRequest,
   } as unknown as FunctionHandlerDeps;
+  if (database) {
+    const workflow = deps.pageInteractionsRuntimeWorkflow;
+    const real = createPreparation(deps);
+    deps.pageInteractionsRuntimeWorkflow = new Proxy(workflow, {
+      get: (_target, key) => Reflect.get(key in real ? real : workflow, key),
+    });
+  }
 
   return {
     deps,

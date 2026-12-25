@@ -19,6 +19,7 @@ import { queueSaveContentMediaTranscription } from "./queue-save-content-media-t
 import { refreshSavedContentMetadata } from "./refresh-saved-content-metadata";
 import { resolveLibrarySaveCharge } from "./resolve-library-save-charge";
 import type {
+  ContentEntity,
   FunctionHandlerDeps,
   SavedContentEntity,
   TweetContentEntity,
@@ -114,10 +115,23 @@ export function saveContentEntityCore(params: {
       authUserId,
       storage,
     });
+    // The charge and the write must use the same row.
+    const storedRowId =
+      existingBookContentId ??
+      (!initializedPdfSave && userId && externalId
+        ? yield* deps.pageInteractionsRuntimeWorkflow.preparation.findRowOfItemStoredTwice(
+            {
+              type: contentType as ContentEntity["type"],
+              externalId,
+              userId,
+            },
+          )
+        : null);
     const librarySaveChargeMicros = yield* resolveLibrarySaveCharge({
       payload,
       contentType,
       initializedPdfSave,
+      storedRowId,
       contentEntityId:
         initializedPdfSave?.contentEntityId ??
         existingEntity?.id ??
@@ -229,7 +243,7 @@ export function saveContentEntityCore(params: {
           contentType,
           entityData,
           initializedPdfSave,
-          existingBookContentId,
+          storedRowId,
           isPersonalWebHtmlFallback,
           userId,
           authUserId,
