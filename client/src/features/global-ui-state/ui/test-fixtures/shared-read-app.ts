@@ -3,11 +3,11 @@ import { App } from "@supabase/lite";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { Window } from "happy-dom";
 import {
-  createDatabaseTemplate,
   openTestDatabase,
+  readDatabaseTemplate,
 } from "../../../../../../testing/e2e/pglite/database";
 import {
-  connectTestServer,
+  takeTestServer,
   type TestServerAccess,
 } from "../../../../../../testing/e2e/pglite/test-server";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
@@ -45,14 +45,6 @@ let app: App;
 let server: TestServerAccess | undefined;
 let usesTestServer = false;
 
-/** Takes a server from the pool of the run, or gives this one back to it. */
-async function askServerPool(origin?: string) {
-  const query = origin ? `?origin=${encodeURIComponent(origin)}` : "";
-  const response = await fetch(`${inject("testServerPool")}/${query}`);
-  if (!response.ok) throw new Error(await response.text());
-  return response.json();
-}
-
 /**
  * Lets the tests of this file save through the server of the browser tests, on
  * its own database. Call it at the top level of the test file. The tests of a
@@ -64,10 +56,14 @@ export function runOnTestServer(): void {
 
 beforeAll(async () => {
   if (usesTestServer) {
-    server = connectTestServer(await askServerPool());
+    server = await takeTestServer(inject("testServerPool"));
     return;
   }
-  connection = await openTestDatabase(await createDatabaseTemplate());
+  const template = await fetch(`${inject("testServerPool")}/template`);
+  if (!template.ok) throw new Error(await template.text());
+  connection = await openTestDatabase(
+    await readDatabaseTemplate(await template.json()),
+  );
   app = new App({
     connection,
     auth: {
@@ -83,7 +79,7 @@ beforeAll(async () => {
   await app.init();
 }, 60000);
 afterAll(async () => {
-  if (server) await askServerPool(server.origin);
+  await server?.giveBack();
   await connection?.close();
 });
 

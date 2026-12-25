@@ -18,7 +18,11 @@ import {
   writeWebResponse,
 } from "../../../server/src/features/core/utils/node-http.ts";
 import { createAuthTokens } from "./auth-tokens.ts";
-import { createDatabaseTemplate, openTestDatabase } from "./database.ts";
+import {
+  createDatabaseTemplate,
+  openTestDatabase,
+  readDatabaseTemplate,
+} from "./database.ts";
 import { createTestObjectStorage } from "./object-storage.ts";
 import { servePostgresAddress } from "./postgres-address.ts";
 import { testPublishableKey as publishableKey } from "./project.ts";
@@ -175,7 +179,10 @@ const functions = createSelfHostedFunctionRuntime({
   }),
 });
 setExperimental("storage", true);
-const snapshot = await createDatabaseTemplate();
+const templateFile = process.env.MEMEX_E2E_DATABASE_TEMPLATE;
+const snapshot = await (templateFile
+  ? readDatabaseTemplate(templateFile)
+  : createDatabaseTemplate());
 
 async function createApplication() {
   const connection = await openTestDatabase(snapshot);
