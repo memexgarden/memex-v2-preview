@@ -175,9 +175,13 @@ export const collectQdrantCandidates = Effect.fnUntraced(function* (params: {
     });
   }
   if (embedding && strictNamedEntityContentIds?.length) {
-    // Check chunks from unscoped dense and anchor queries against the
-    // named-entity content_id filter without reading point payloads.
-    const uncheckedIds = [...denseById.keys(), ...anchorOnlyIds].filter(
+    // In grouped mode every dense hit's content_id was already checked via
+    // group.id above, so only anchor-only chunks still need membership checks.
+    const membershipCandidateIds =
+      groupResults.length > 0
+        ? anchorOnlyIds
+        : [...denseById.keys(), ...anchorOnlyIds];
+    const uncheckedIds = membershipCandidateIds.filter(
       (id) => !namedEntityDenseSet.has(id),
     );
     for (
