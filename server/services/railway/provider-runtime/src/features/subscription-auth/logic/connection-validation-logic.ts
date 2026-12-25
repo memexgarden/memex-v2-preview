@@ -33,6 +33,10 @@ export class ConnectionValidationLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
+  /**
+   * A caller that leaves stops this only before the provider gets the
+   * credential. The result of a check that started is always saved.
+   */
   validate(
     userId: string,
     connectionId: string,
@@ -43,16 +47,24 @@ export class ConnectionValidationLogic extends Logic<
         connectionId,
       );
       const { provider, authMode } = stored.connection;
-      const connection = yield* authMode === "subscription" &&
-      (provider === "codex" || provider === "claude" || provider === "muse")
-        ? this.validateLeased(userId, connectionId, provider)
-        : this.validateStored(userId, connectionId, stored);
-      if (
-        stored.connection.status !== "connected" &&
-        connection.status === "connected"
-      )
-        this.deps.onConnected(connection);
-      return connection;
+      const check =
+        authMode === "subscription" &&
+        (provider === "codex" || provider === "claude" || provider === "muse")
+          ? this.validateLeased(userId, connectionId, provider)
+          : this.validateStored(userId, connectionId, stored);
+      return yield* Effect.uninterruptible(
+        check.pipe(
+          Effect.tap((connection) =>
+            Effect.sync(() => {
+              if (
+                stored.connection.status !== "connected" &&
+                connection.status === "connected"
+              )
+                this.deps.onConnected(connection);
+            }),
+          ),
+        ),
+      );
     });
   }
 

@@ -56,7 +56,10 @@ function decodeId(match: RegExpMatchArray): Effect.Effect<string, unknown> {
   return now(() => decodeURIComponent(match[1]));
 }
 
-/** Answers the `/connections/…` routes. Returns false for another path. */
+/**
+ * Answers the `/connections/…` routes. Returns false for another path. A client
+ * that leaves ends the reads. An accepted command is uninterruptible.
+ */
 export function handleConnectionRequest(
   deps: ConnectionRouteDeps,
   { request, response, url, auth }: AuthenticatedRequest,
@@ -90,13 +93,15 @@ export function handleConnectionRequest(
         );
         return true;
       }
-      const { connection, created } = yield* deps.connections.connectApiKey({
-        userId: auth.userId,
-        provider,
-        apiKey,
-        label: body.label,
-        billingCredential: body.billingCredential,
-      });
+      const { connection, created } = yield* Effect.uninterruptible(
+        deps.connections.connectApiKey({
+          userId: auth.userId,
+          provider,
+          apiKey,
+          label: body.label,
+          billingCredential: body.billingCredential,
+        }),
+      );
       writeJson(response, created ? 201 : 200, { connection }, corsHeaders());
       return true;
     }
@@ -119,11 +124,13 @@ export function handleConnectionRequest(
           new Error(`${provider} does not support subscription login`),
         );
       }
-      const ceremony = yield* deps.subscriptionAuth.start({
-        userId: auth.userId,
-        provider,
-        displayName: body.label?.trim() || `${provider} subscription`,
-      });
+      const ceremony = yield* Effect.uninterruptible(
+        deps.subscriptionAuth.start({
+          userId: auth.userId,
+          provider,
+          displayName: body.label?.trim() || `${provider} subscription`,
+        }),
+      );
       writeJson(response, 202, { ceremony }, corsHeaders());
       return true;
     }
@@ -252,9 +259,9 @@ export function handleConnectionRequest(
 
     const connectionMatch = url.pathname.match(/^\/connections\/([^/]+)$/);
     if (request.method === "DELETE" && connectionMatch) {
-      yield* deps.connections.revoke(
-        auth.userId,
-        yield* decodeId(connectionMatch),
+      const connectionId = yield* decodeId(connectionMatch);
+      yield* Effect.uninterruptible(
+        deps.connections.revoke(auth.userId, connectionId),
       );
       writeJson(response, 200, { revoked: true }, corsHeaders());
       return true;

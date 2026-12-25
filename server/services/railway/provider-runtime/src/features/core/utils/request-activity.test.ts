@@ -1,11 +1,14 @@
 import { createServer, type ServerResponse } from "node:http";
+import { Effect } from "effect";
 import { expect, it } from "vitest";
 import { answerWithActivity } from "./request-activity";
 import { sendRequest } from "./request-test-helpers";
 
 function start(
   url: string,
-  handle: (response: ServerResponse) => Promise<void>,
+  handle: (
+    response: ServerResponse,
+  ) => Promise<void> | Effect.Effect<void, unknown>,
 ) {
   const activity = { started: 0, ended: 0 };
   let answered!: Promise<void>;
@@ -71,5 +74,30 @@ it("ends activity when the handler throws before it returns", async () => {
   });
   await run.answered;
   expect(run.response.destroyed).toBe(true);
+  expect(run.activity).toEqual({ started: 1, ended: 1 });
+});
+
+it("counts work that continues without its client as activity", async () => {
+  const work = Promise.withResolvers<void>();
+  let saved = false;
+  const run = start("/preferences/chat", () =>
+    Effect.uninterruptible(
+      Effect.andThen(
+        Effect.promise(() => work.promise),
+        Effect.sync(() => {
+          saved = true;
+        }),
+      ),
+    ),
+  );
+  const closed = new Promise((resolve) => run.response.once("close", resolve));
+  run.response.destroy();
+  await closed;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(run.activity).toEqual({ started: 1, ended: 0 });
+
+  work.resolve();
+  await run.answered;
+  expect(saved).toBe(true);
   expect(run.activity).toEqual({ started: 1, ended: 1 });
 });
