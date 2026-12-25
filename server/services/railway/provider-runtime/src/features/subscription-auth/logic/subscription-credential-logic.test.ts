@@ -337,50 +337,6 @@ describe("refreshIfNeeded", () => {
       "Subscription credential account mismatch",
     );
   });
-
-  it("sends no refresh when the runtime stops before the request", async () => {
-    const row = new ConnectionRow({
-      credential: claudeCredential("first", Date.now() + 1_000),
-    });
-    const { logic, refresher } = createLogic(row);
-    const { claimSubscriptionRefresh } = row;
-    row.claimSubscriptionRefresh = (params) =>
-      claimSubscriptionRefresh(params).pipe(
-        Effect.tap(() => Effect.sync(() => logic.shutdown())),
-      );
-
-    await expect(runRefresh(logic, OWNER)).rejects.toThrow(
-      "Provider runtime is shutting down",
-    );
-
-    expect(refresher.refresh).not.toHaveBeenCalled();
-    expect(row.released).toEqual(row.claimTokens);
-  });
-
-  it("lets one caller leave, and starts no other refresh at shutdown", async () => {
-    const row = new ConnectionRow({
-      credential: claudeCredential("first", Date.now() + 1_000),
-    });
-    const renewed = Promise.withResolvers<string>();
-    const { logic, refresher } = createLogic(row, () => renewed.promise);
-    const caller = new AbortController();
-    const first = runRefresh(logic, {
-      ...OWNER,
-      signal: caller.signal,
-    });
-    const second = runRefresh(logic, OWNER);
-    await vi.waitFor(() => expect(refresher.refresh).toHaveBeenCalled());
-
-    caller.abort(new Error("caller left"));
-    await expect(first).rejects.toThrow("caller left");
-    expect(logic.hasActiveRefreshes()).toBe(true);
-    logic.shutdown();
-    renewed.resolve(claudeCredential("rotated", Date.now() + 10 * HOUR));
-    expect((await second).refreshed).toBe(true);
-    await expect(runRefresh(logic, OWNER)).rejects.toThrow(
-      "Provider runtime is shutting down",
-    );
-  });
 });
 
 describe("acquire", () => {

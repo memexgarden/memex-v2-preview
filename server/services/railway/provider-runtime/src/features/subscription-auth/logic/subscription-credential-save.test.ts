@@ -28,6 +28,7 @@ import { SubscriptionTokenRefreshService } from "../services/subscription-token-
 import { SubscriptionCredentialLogic } from "./subscription-credential-logic";
 
 const ORIGIN = "http://127.0.0.1:54321";
+const CLAIM_PATH = "/rpc/claim_ai_runtime_subscription_refresh";
 const SAVE_PATH = "/rpc/update_ai_runtime_subscription_auth";
 const HOUR = 60 * 60_000;
 const encryption = new RuntimeEncryption("credential-save-test");
@@ -42,6 +43,8 @@ let output: ReturnType<typeof vi.spyOn>;
 /** The network between the runtime and the database, for each save. */
 let onSave: (send: Send, attempt: number) => Promise<Response>;
 let saveTimes: number[];
+/** The same network, for each claim of the refresh. */
+let onClaim: (send: Send) => Promise<Response>;
 let connectionId: string;
 /** Calls of the database and the files, which run in real time. */
 let realWork = 0;
@@ -92,10 +95,12 @@ beforeAll(async () => {
       fetch: async (input, init) => {
         const request = new Request(input, init);
         const send = () => inRealTime(async () => app.fetch(request));
-        if (!request.url.endsWith(SAVE_PATH)) return send();
+        const isClaim = request.url.endsWith(CLAIM_PATH);
+        if (!isClaim && !request.url.endsWith(SAVE_PATH)) return send();
         // The refresh of a failed test can still run during the next test.
         if (JSON.parse(String(init?.body)).p_connection_id !== connectionId)
           return send();
+        if (isClaim) return onClaim(send);
         saveTimes.push(Date.now());
         return onSave(send, saveTimes.length);
       },
@@ -112,6 +117,7 @@ beforeEach(async () => {
   tokens = [];
   saveTimes = [];
   onSave = (send) => send();
+  onClaim = (send) => send();
   output = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 });
@@ -194,13 +200,26 @@ async function connectClaude() {
       ),
     };
   };
+  const readClaim = async () => {
+    const [row] = await query<{ claim: unknown }>(
+      "select runtime_metadata -> 'subscriptionRefreshClaim' as claim from public.ai_runtime_connections where id = $1",
+      [id],
+    );
+    return row.claim ?? undefined;
+  };
   /** The lease of a stopped runtime runs out. */
   const endLease = () =>
     query(
       "update public.ai_runtime_connections set runtime_metadata = runtime_metadata - 'subscriptionRefreshClaim' where id = $1",
       [id],
     );
-  return { owner: { userId, connectionId: id }, first, readRow, endLease };
+  return {
+    owner: { userId, connectionId: id },
+    first,
+    readRow,
+    readClaim,
+    endLease,
+  };
 }
 
 /** One runtime process. All processes share the database and the volume. */
@@ -289,8 +308,9 @@ it("finishes the save when the runtime shuts down between two attempts", async (
   expect((await readRow()).token).toBe(renewed.token);
 });
 
-it("saves the renewed token when the runtime stops during the request for it", async () => {
-  const { owner, readRow } = await connectClaude();
+/** A runtime whose real refresh service waits for the answer of Claude. */
+function startRuntimeWithClaude() {
+  const requests: string[] = [];
   const asked = Promise.withResolvers<void>();
   const answer = Promise.withResolvers<Response>();
   const logic = new SubscriptionCredentialLogic({
@@ -298,6 +318,7 @@ it("saves the renewed token when the runtime stops during the request for it", a
     files: new TimedCredentialFiles(root, encryption),
     refresher: new SubscriptionTokenRefreshService({
       fetch: (_url, init) => {
+        requests.push(String(init!.body));
         init!.signal!.addEventListener("abort", () =>
           answer.reject(init!.signal!.reason),
         );
@@ -307,20 +328,78 @@ it("saves the renewed token when the runtime stops during the request for it", a
     }),
   });
   const renewed = credential(0).token;
+  const renew = () =>
+    answer.resolve(
+      Response.json({
+        access_token: "access",
+        refresh_token: renewed,
+        expires_in: 3_600,
+      }),
+    );
+  return { logic, asked: asked.promise, renew, renewed, requests };
+}
+
+it("saves the renewed token when the runtime stops during the request for it", async () => {
+  const { owner, readRow } = await connectClaude();
+  const { logic, asked, renew, renewed } = startRuntimeWithClaude();
 
   const refreshed = runRefresh(logic, owner);
-  await settle(asked.promise);
+  await settle(asked);
   logic.shutdown();
-  answer.resolve(
-    Response.json({
-      access_token: "access",
-      refresh_token: renewed,
-      expires_in: 3_600,
-    }),
-  );
+  renew();
   await settle(refreshed);
 
   expect((await readRow()).token).toBe(renewed);
+});
+
+it("sends no refresh when the runtime stops before the request", async () => {
+  const { owner, first, readRow, readClaim } = await connectClaude();
+  const { logic, renew, requests } = startRuntimeWithClaude();
+  renew();
+  const claimed = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<void>();
+  onClaim = async (send) => {
+    const answer = await send();
+    claimed.resolve();
+    await answered.promise;
+    return answer;
+  };
+
+  const refreshed = runRefresh(logic, owner);
+  await settle(claimed.promise);
+  expect(await readClaim()).toBeDefined();
+  logic.shutdown();
+  answered.resolve();
+
+  await expect(settle(refreshed)).rejects.toThrow(
+    "Provider runtime is shutting down",
+  );
+  expect(requests).toEqual([]);
+  expect(await readClaim()).toBeUndefined();
+  expect((await readRow()).token).toBe(first.token);
+});
+
+it("lets one caller leave, and starts no other refresh at shutdown", async () => {
+  const { owner, readRow } = await connectClaude();
+  const { logic, asked, renew, renewed, requests } = startRuntimeWithClaude();
+  const caller = new AbortController();
+  const first = runRefresh(logic, { ...owner, signal: caller.signal });
+  const second = runRefresh(logic, owner);
+  await settle(asked);
+
+  caller.abort(new Error("caller left"));
+  await expect(first).rejects.toThrow("caller left");
+  expect(logic.hasActiveRefreshes()).toBe(true);
+  logic.shutdown();
+  renew();
+  expect((await settle(second)).refreshed).toBe(true);
+  expect((await readRow()).token).toBe(renewed);
+
+  const other = await connectClaude();
+  await expect(settle(runRefresh(logic, other.owner))).rejects.toThrow(
+    "Provider runtime is shutting down",
+  );
+  expect(requests).toHaveLength(1);
 });
 
 it("recovers the renewed token after the process stopped during the save", async () => {
