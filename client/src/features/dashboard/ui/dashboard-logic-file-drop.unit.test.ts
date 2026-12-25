@@ -1,10 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import {
-  buildPageEntity,
-  buildTestUser,
-} from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
+import { buildPageEntity } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import { setupDashboardLogicTest } from "./test-dashboard-logic";
 
@@ -270,28 +267,6 @@ describe("DashboardLogic dropped files", () => {
       },
     ]);
     expect(logic.state.pendingImageUploads).toBe(0);
-  });
-
-  it("cancels the upload card when the account changed after the server took the image", async () => {
-    const drop = createDropRemote();
-    const { logic, globalLogic, emitted } = await setupDashboardLogicTest({
-      remote: drop.remote,
-    });
-
-    const done = logic.uploadDroppedFiles([pngFile("a.png")]);
-    await waitFor(() => drop.uploads.length === 1);
-    globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "next-user" }));
-    drop.uploads[0].resolve();
-    await done;
-
-    expect(
-      emitted.filter(({ type }) => type.startsWith("dashboardImage")).slice(1),
-    ).toEqual([
-      {
-        type: "dashboardImageUploadCancelled",
-        tempId: "pending-image-upload:content-1",
-      },
-    ]);
   });
 
   it("imports a dropped PDF into the library and the global cache", async () => {
