@@ -215,6 +215,7 @@ export function dismissStopError(
  * Stops a message that the background has. A message that it still prepares
  * does not start. For a started run the reply stays open until the server
  * accepts the stop, so a failed stop leaves the reply and its Stop button.
+ * Another press asks the server again, which stops a run only once.
  */
 function stopSubmittedReply(
   ctx: AIChatStopContext,
@@ -231,6 +232,7 @@ function stopSubmittedReply(
       isAccepted = answer.value;
     }
     if (!isAccepted) {
+      const isStarted = session.providerExecutionId !== undefined;
       const started = yield* Effect.tryPromise(
         async () => session.startedChat,
       ).pipe(
@@ -238,10 +240,18 @@ function stopSubmittedReply(
         Effect.orElseSucceed(() => null),
       );
       const executionId = started?.execution.id;
-      if (!executionId || session.cancelledExecutionId === executionId) return;
+      if (!executionId) return;
+      // An earlier press waited for the same start, and has asked by now.
+      if (!isStarted && session.cancelledExecutionId === executionId) return;
       session.cancelledExecutionId = executionId;
+      session.unansweredStops += 1;
       isAccepted = yield* cancelExecutionDirect(ctx, executionId);
-      if (!isAccepted) session.cancelledExecutionId = undefined;
+      session.unansweredStops -= 1;
+      if (!isAccepted) {
+        // The server can still accept the other request. Its answer decides.
+        if (session.unansweredStops > 0) return;
+        session.cancelledExecutionId = undefined;
+      }
     }
     showStopResult(ctx, session, isAccepted);
   });

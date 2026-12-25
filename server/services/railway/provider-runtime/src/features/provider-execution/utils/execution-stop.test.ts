@@ -159,6 +159,7 @@ describe("Stop of a provider run", () => {
     const scenario = await setupCoordinator(database);
     const process = await scenario.start();
     await scenario.stop();
+    await scenario.stop();
     expect(process.stops).toBe(1);
     expect(scenario.log).not.toContain("process.cancel");
     await scenario.settle();

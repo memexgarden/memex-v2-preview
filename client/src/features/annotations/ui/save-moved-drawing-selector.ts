@@ -1,10 +1,19 @@
 import { Cause, Effect } from "effect";
 import type { DrawingSelectorEntity } from "@app/common/features/page-interactions/types";
+import {
+  isLoggedDefect,
+  submitSelectorWrite,
+} from "@/features/core/utils/selector-write-order";
+import { trackAccount } from "@/features/core/utils/track-account";
 import type { HighlightAnchoringGlobalLogicPluginDependencies } from "./highlight-anchoring-types";
 
 type SaveMovedDrawingDeps = Pick<
   HighlightAnchoringGlobalLogicPluginDependencies,
-  "services" | "updateContentEntity" | "errorHandling"
+  | "services"
+  | "updateContentEntity"
+  | "errorHandling"
+  | "getGlobalState"
+  | "writeApp"
 > & {
   events: Pick<
     HighlightAnchoringGlobalLogicPluginDependencies["events"],
@@ -20,16 +29,20 @@ function reportMoveFailure(
   deps: SaveMovedDrawingDeps,
   selectorId: string,
   error: unknown,
+  isSameAccount: () => boolean,
 ): void {
-  deps.services.logger.error("Failed to persist moved drawing selector", {
-    selectorId,
-    error,
-  });
-  deps.errorHandling.events.emitDetached({
-    type: "captureError",
-    error,
-    options: { context: "annotations:move-drawing", errorClass: "red" },
-  });
+  if (!isLoggedDefect(error)) {
+    deps.services.logger.error("Failed to persist moved drawing selector", {
+      selectorId,
+      error,
+    });
+    deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "annotations:move-drawing", errorClass: "red" },
+    });
+  }
+  if (!isSameAccount()) return;
   deps.events.emitDetached({
     type: "showError",
     errorCategory: "red",
@@ -50,19 +63,45 @@ export function saveMovedDrawingSelectorEffect({
   signal: AbortSignal;
   updatedSelector: DrawingSelectorEntity;
 }): Effect.Effect<void, unknown> {
+  const { id, drawing, position } = updatedSelector;
+  const readShown = () => {
+    const shown = deps.getGlobalState().contentEntities[id];
+    return shown?.type === "selector" && shown.selector_type === "drawing"
+      ? shown
+      : null;
+  };
+  const isSameAccount = trackAccount(() => deps.writeApp.state);
+  // The drag has the drawing from its render, which can have an old color.
+  const selector = readShown() ?? updatedSelector;
   return Effect.uninterruptible(
-    Effect.gen(function* () {
-      yield* Effect.tryPromise({
-        try: () =>
-          deps.pageInteractions.updateSelector({ selector: updatedSelector }),
-        catch: (error) => error,
-      });
-      if (signal.aborted) return;
-      deps.updateContentEntity(updatedSelector);
+    submitSelectorWrite<void, DrawingSelectorEntity>({
+      globalLogic: deps.writeApp,
+      selectorId: id,
+      userId: deps.writeApp.state.user?.id,
+      stored: selector,
+      write: ({ writes }) => {
+        const base = writes.rebuilt && writes.stored ? writes.stored : selector;
+        const movedSelector = { ...base, drawing, position };
+        return Effect.tryPromise({
+          try: () =>
+            deps.pageInteractions.updateSelector({ selector: movedSelector }),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              writes.stored = movedSelector;
+              writes.rebuilt = true;
+              const shown = readShown();
+              if (signal.aborted || !shown || !isSameAccount()) return;
+              deps.updateContentEntity({ ...shown, drawing, position });
+            }),
+          ),
+        );
+      },
     }).pipe(
       Effect.tapCause((cause) =>
         Effect.sync(() =>
-          reportMoveFailure(deps, updatedSelector.id, Cause.squash(cause)),
+          reportMoveFailure(deps, id, Cause.squash(cause), isSameAccount),
         ),
       ),
     ),

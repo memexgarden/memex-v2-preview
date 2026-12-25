@@ -38,10 +38,8 @@ import {
   finalizeSavedEmbedPdfAnnotationSelector,
   savePdfSelectorReferenceAnnotation,
 } from "./embedpdf-selector-reference";
-import {
-  isLoggedDefect,
-  reportPdfViewerError,
-} from "./pdf-viewer-error-report";
+import { reportPdfViewerError } from "./pdf-viewer-error-report";
+import { isLoggedDefect } from "@/features/core/utils/selector-write-order";
 
 /** Saves the selector of an annotation that was created or changed in EmbedPDF. */
 

@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attemptSync, attemptWrite } from "../../core/utils/attempt";
 import type {
   AvatarMediaEntry,
   TweetContentEntity,
@@ -79,9 +79,10 @@ export function enrichTweetAuthorAvatar(params: {
 
   const assetPath = getTwitterAvatarAssetPath(authorHandle);
   return Effect.gen(function* () {
-    const isStored = yield* attempt(async () =>
-      profileAssets.hasStoredImageAssetPath({ deps, assetPath }),
-    );
+    const isStored = yield* profileAssets.hasStoredImageAssetPath({
+      deps,
+      assetPath,
+    });
     if (isStored) return false;
 
     const fallbackSourceUrl = yield* resolveTwitterAvatarFallbackSourceUrl({
@@ -89,19 +90,17 @@ export function enrichTweetAuthorAvatar(params: {
       authorHandle,
       provider: params.provider,
     });
-    yield* attemptWrite(async () =>
-      profileAssets.uploadRemoteProfileImageAssetFromSources({
-        deps,
-        sourceUrls: [
-          fallbackSourceUrl,
-          profileAssets.buildUnavatarUrl({
-            network: "twitter",
-            handle: authorHandle,
-          }),
-        ],
-        assetPath,
+    const unavatarUrl = yield* attemptSync(() =>
+      profileAssets.buildUnavatarUrl({
+        network: "twitter",
+        handle: authorHandle,
       }),
     );
+    yield* profileAssets.uploadRemoteProfileImageAssetFromSources({
+      deps,
+      sourceUrls: [fallbackSourceUrl, unavatarUrl],
+      assetPath,
+    });
     return true;
   }).pipe(
     Effect.catch((error) =>

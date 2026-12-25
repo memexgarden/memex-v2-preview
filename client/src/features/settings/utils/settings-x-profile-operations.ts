@@ -22,6 +22,7 @@ import {
   getProfileFromXErrorMessage,
   isMissingLinkedXProfileMetadataError,
 } from "./x-profile-errors";
+import { resetCachedProfileImage } from "./settings-profile-image-operations";
 import { showSavedMessage } from "./settings-route-operations";
 import {
   getCurrentProfileEditSnapshot,
@@ -266,12 +267,9 @@ function fetchProfileFromXEffect(
       const userId = ctx.deps.globalLogic.state.user?.id;
       const { profile, user } = yield* syncXProfileEffect(ctx, userId);
       if (profile.profileImageUrl && userId) {
-        yield* Effect.tryPromise({
-          try: () =>
-            ctx.deps.bgModules.imageSupport.invalidateImage(
-              getMemexUserAvatarUrl(userId, ctx.deps.services.runtimeConfig),
-            ),
-          catch: (error) => error,
+        yield* resetCachedProfileImage(ctx, {
+          getUrl: getMemexUserAvatarUrl,
+          userId,
         });
       }
       if (!(yield* showSavedUserEffect(ctx, { userId, user }))) return;

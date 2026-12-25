@@ -24,6 +24,8 @@ export interface ActiveChatStreamSession {
   cancelledExecutionId?: string;
   /** The user pressed Stop, and the server may still have to answer. */
   isStopRequested: boolean;
+  /** While one is open, a refused Stop shows no error: the server can still accept another. */
+  unansweredStops: number;
   termination: ChatStreamTermination | null;
   preservePartialResponse: boolean;
 }
@@ -50,6 +52,7 @@ export function createChatStreamSession(params: {
     providerExecutionId: undefined,
     cancelledExecutionId: undefined,
     isStopRequested: false,
+    unansweredStops: 0,
     termination: null,
     preservePartialResponse: false,
   };

@@ -3,14 +3,17 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import type { KindleClippingsToolModule } from "@/features/kindle-clippings/types";
+import type {
+  KindleClippingsToolModule,
+  LastManualImport,
+} from "@/features/kindle-clippings/types";
 
 type LandingLogic = InstanceType<KindleClippingsToolModule["LandingLogic"]>;
 
 interface DashboardKindleClippingsImportOverlayLogicDependencies {
   sourceText: string;
   manualImportStartedAt: number;
-  previousManualImportStartedAt: number | null;
+  previousManualImport: LastManualImport | null;
   uiContext: ExtUIContextType;
   onClose: () => void;
   tool: KindleClippingsToolModule;
@@ -55,9 +58,9 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
     }
     this.didProcess = true;
     this.currentInputs.onEnrichChange(true);
-    if (this.currentInputs.previousManualImportStartedAt != null) {
+    if (this.currentInputs.previousManualImport != null) {
       this.currentInputs.setDateFilterFromTimestamp(
-        this.currentInputs.previousManualImportStartedAt + 1,
+        this.currentInputs.previousManualImport.startedAt + 1,
       );
     }
     await this.executeTask("process", () =>
@@ -96,13 +99,15 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
         );
         const preparedImport = yield* request(() =>
           dashboardImport.prepareDashboardImport({
-            savedAt: inputs.manualImportStartedAt,
-            manualImportStartedAt: inputs.manualImportStartedAt,
-            previousManualImportStartedAt: inputs.previousManualImportStartedAt,
-            parsed,
-            bookMetadata: inputs.tool.getBookMetadataForStorage(
-              landingState.books,
-            ),
+            state: {
+              savedAt: inputs.manualImportStartedAt,
+              previousManualImport: inputs.previousManualImport,
+              parsed,
+              bookMetadata: inputs.tool.getBookMetadataForStorage(
+                landingState.books,
+              ),
+            },
+            contentLookup: inputs.uiContext.bgModules.pageInteractions,
           }),
         );
 
@@ -131,12 +136,6 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
                     { ...input, expectedUserId: userId },
                   ),
               },
-              contentLookup: {
-                getContentEntities: ({ contentIds }) =>
-                  inputs.uiContext.bgModules.pageInteractions.getContentEntities(
-                    { contentIds },
-                  ),
-              },
             }),
           ),
         );
@@ -149,11 +148,16 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             }),
           );
         });
-        yield* request(() =>
-          inputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImportStartedAt(
-            inputs.manualImportStartedAt,
-          ),
-        );
+        if (userId)
+          yield* request(() =>
+            inputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImport(
+              {
+                userId,
+                startedAt: inputs.manualImportStartedAt,
+                skippedBookKeys: preparedImport.skippedBookKeys,
+              },
+            ),
+          );
         if (signal.aborted) return;
         if (isSameAccount())
           this.emitMessage("green", "Imported Kindle clippings into Memex.");

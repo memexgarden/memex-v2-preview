@@ -26,6 +26,8 @@ export function bindDrawingDragHandlers(params: {
   }
 
   let currentSelector = params.selector;
+  let openMoves = 0;
+  let saved = { selector: currentSelector, left: 0, top: 0 };
   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
   let dragState: {
     active: boolean;
@@ -63,6 +65,16 @@ export function bindDrawingDragHandlers(params: {
   const releasePointerCapture = (pointerId: number) => {
     if (params.highlightEl.hasPointerCapture?.(pointerId)) {
       params.highlightEl.releasePointerCapture(pointerId);
+    }
+  };
+
+  const showSavedPlace = () => {
+    currentSelector = saved.selector;
+    params.highlightEl.style.left = `${saved.left}px`;
+    params.highlightEl.style.top = `${saved.top}px`;
+    if (dragState) {
+      dragState.startLeft = saved.left;
+      dragState.startTop = saved.top;
     }
   };
 
@@ -175,6 +187,13 @@ export function bindDrawingDragHandlers(params: {
       return;
     }
 
+    if (openMoves === 0) {
+      saved = {
+        selector: currentSelector,
+        left: completedDragState.startLeft,
+        top: completedDragState.startTop,
+      };
+    }
     try {
       const [basePdfX, basePdfY] = params.pageView.viewport.convertToPdfPoint(
         0,
@@ -189,16 +208,24 @@ export function bindDrawingDragHandlers(params: {
         deltaPdfX: movedPdfX - basePdfX,
         deltaPdfY: movedPdfY - basePdfY,
       });
-      await params.onDrawingMove?.(updatedSelector);
+      const left = readPixelValue(params.highlightEl.style.left);
+      const top = readPixelValue(params.highlightEl.style.top);
+      // The next drag can start before this save ends.
       currentSelector = updatedSelector;
+      openMoves += 1;
+      try {
+        await params.onDrawingMove?.(updatedSelector);
+      } finally {
+        openMoves -= 1;
+      }
+      saved = { selector: updatedSelector, left, top };
       params.onPostClick?.();
     } catch (error) {
       params.logger.error("Failed to move drawing selector", {
         selectorId: currentSelector.id,
         error,
       });
-      params.highlightEl.style.left = `${completedDragState.startLeft}px`;
-      params.highlightEl.style.top = `${completedDragState.startTop}px`;
+      showSavedPlace();
     }
   };
 

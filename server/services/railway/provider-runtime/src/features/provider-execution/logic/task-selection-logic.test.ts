@@ -9,6 +9,7 @@ import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import capture from "../../provider-models/logic/__fixtures__/shared-catalogs-capture.json" with { type: "json" };
 import { ModelCatalogRefreshLogic } from "../../provider-models/logic/model-catalog-refresh-logic";
 import { ProviderModelCatalogStorage } from "../../provider-models/storage/provider-model-catalog-storage";
+import { readAfterFirstFill } from "../../provider-models/utils/read-after-first-fill";
 import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storage";
 import type { CreateConnectionParams } from "../../provider-state/types";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
@@ -45,13 +46,11 @@ async function setup() {
     encryption: new RuntimeEncryption("task-selection-test"),
   });
   const offered = new Map<string, AiRuntimeModel[]>();
+  const providerModelCatalog = new ProviderModelCatalogStorage({
+    db: database.db,
+  });
   const catalog = new ModelCatalogRefreshLogic({
-    storage: {
-      aiRuntime: storage,
-      providerModelCatalog: new ProviderModelCatalogStorage({
-        db: database.db,
-      }),
-    },
+    storage: { aiRuntime: storage, providerModelCatalog },
     discover: ({ connectionId }) => {
       const models = offered.get(connectionId);
       return models
@@ -88,6 +87,8 @@ async function setup() {
     storage,
     listConnectionModels: (params) => catalog.list(params),
     listCachedConnectionModels: (connection) => catalog.listCached(connection),
+    readAfterFirstFill: (read) =>
+      readAfterFirstFill({ read, isFilled: providerModelCatalog.isFilled() }),
   });
   const preferences = new TaskPreferenceLogic({ storage });
   const resolve = (params: Parameters<TaskSelectionLogic["resolve"]>[0]) =>

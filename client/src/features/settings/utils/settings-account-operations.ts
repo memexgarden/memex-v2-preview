@@ -4,7 +4,6 @@ import {
   getErrorMessage,
   reportActionFailure,
   request,
-  showToSameAccount,
   type PurchaseRestore,
   type SettingsOperationContext,
 } from "./settings-operation-context";
@@ -384,10 +383,21 @@ function runKindleTask<Result>(
     showResult: (result: Result) => void;
   },
 ): Promise<void> {
+  const { globalLogic } = ctx.deps;
+  const userId = globalLogic.state.user?.id;
+  const isSameAccount = () => globalLogic.state.user?.id === userId;
   ctx.setState({ kindleManualSyncNotice: null });
   return ctx
     .runSettingsWrite("kindleManualSync", () =>
-      showToSameAccount(ctx, request(run), showResult),
+      request(run).pipe(
+        Effect.map((result) => {
+          if (isSameAccount()) showResult(result);
+        }),
+        // The Kindle import has already reported the failure.
+        Effect.catch((error) =>
+          isSameAccount() ? Effect.fail(error) : Effect.void,
+        ),
+      ),
     )
     .catch((error) => {
       ctx.setState({
