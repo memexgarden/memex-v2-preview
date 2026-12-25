@@ -15,16 +15,12 @@ import { mountSetupPage, type SetupPageApp } from "./mount";
 import { SIGN_UP_PROVIDERS, type SignUpProvider } from "../sign-up-providers";
 
 interface ProviderCheck {
-  verify(
-    provider: SignUpProvider,
-    accessToken: string,
-    signal: AbortSignal,
-  ): Promise<void>;
+  verify(provider: SignUpProvider, accessToken: string): Promise<void>;
 }
 
 export const providerCheck: ProviderCheck = {
-  verify: (provider, accessToken, signal) =>
-    runCacheRead(verifyProvider(provider, accessToken), signal),
+  verify: (provider, accessToken) =>
+    runCacheRead(verifyProvider(provider, accessToken)),
 };
 
 /** Reads who signed in, then closes that session also for a wrong provider. */
@@ -96,6 +92,12 @@ export class VerifySignInLogic extends Logic<
     return this.executeTask("verify", () => this.verifyEffect());
   }
 
+  /**
+   * The check closes the session of the token. So it runs once and to its end:
+   * a closed page does not stop it, and a page that shows again waits for it.
+   */
+  private check: Promise<void> | null = null;
+
   private verifyEffect(): Effect.Effect<void, Error> {
     const { accessToken, provider, service, errorHandling } = this.deps;
     if (!accessToken) {
@@ -105,22 +107,24 @@ export class VerifySignInLogic extends Logic<
         ),
       );
     }
+    this.check ??= service
+      .verify(provider, accessToken)
+      .catch((error: unknown) => {
+        const failure =
+          error instanceof Error
+            ? error
+            : new Error("The sign-in check failed.", { cause: error });
+        errorHandling.captureError(failure, {
+          context: "self-hosted-setup-verify-sign-in",
+          errorClass: "yellow",
+        });
+        throw failure;
+      });
+    const { check } = this;
     return Effect.tryPromise({
-      try: (signal) => service.verify(provider, accessToken, signal),
-      catch: (error) =>
-        error instanceof Error
-          ? error
-          : new Error("The sign-in check failed.", { cause: error }),
-    }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          errorHandling.captureError(error, {
-            context: "self-hosted-setup-verify-sign-in",
-            errorClass: "yellow",
-          });
-        }),
-      ),
-    );
+      try: () => check,
+      catch: (error) => error as Error,
+    });
   }
 }
 
