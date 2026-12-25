@@ -18,7 +18,7 @@ export function createProviderRuntimeService() {
       backendLogger.error("[provider-runtime] cancel_failed", {
         userId,
         executionId,
-        error,
+        ...error.details,
       });
       void captureBackendSentryException(error, {
         context: "ai-runtime.cancel-execution",

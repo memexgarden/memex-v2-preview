@@ -12,6 +12,45 @@ export class ExecutionAlreadyTerminalError extends Error {
   }
 }
 
+/** An answer with a failed status. The message holds the body of the answer. */
+class ProviderRuntimeResponseError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * A failed cancel command, for logs and error reports. It has no cause and no
+ * text of the first error, because that can hold the body of an answer.
+ */
+export class CancelCommandError extends Error {
+  readonly details: { errorName: string; status?: number; code?: string };
+
+  constructor(error: unknown) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    const details = {
+      errorName: error instanceof Error ? error.name : typeof error,
+      ...(error instanceof ProviderRuntimeResponseError
+        ? { status: error.status }
+        : {}),
+      // The code of a broken connection, such as ECONNREFUSED.
+      ...(cause instanceof Error &&
+      "code" in cause &&
+      typeof cause.code === "string"
+        ? { code: cause.code }
+        : {}),
+    };
+    super(
+      `Provider runtime cancel failed (${Object.values(details).join(", ")})`,
+    );
+    this.name = "CancelCommandError";
+    this.details = details;
+  }
+}
+
 /** Whether something between the client and the runtime wrote this answer. */
 export function isProxyFailure(response: Response): boolean {
   return (
@@ -43,7 +82,7 @@ export function createRuntimeError(status: number, body: string): Error {
         parsed.provider,
         parsed.connectionId,
       )
-    : new Error(message);
+    : new ProviderRuntimeResponseError(message, status);
 }
 
 function parseJson(body: string): unknown {

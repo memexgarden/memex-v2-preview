@@ -17,6 +17,7 @@ import type {
 } from "./types";
 import {
   assertOk,
+  CancelCommandError,
   ExecutionAlreadyTerminalError,
   readNdjsonStream,
 } from "../utils/provider-runtime-response";
@@ -35,10 +36,11 @@ interface ProviderRuntimeServiceDeps {
   fetch?: typeof fetch;
   /**
    * Gets the failed cancel command of a run whose caller has left. That run can
-   * continue at the provider, and nobody else sees the failure.
+   * continue at the provider, and nobody else sees the failure. The error holds
+   * nothing that must stay out of a log.
    */
   reportCancelFailure?(
-    error: unknown,
+    error: CancelCommandError,
     run: { userId: string; executionId: string },
   ): void;
 }
@@ -184,7 +186,7 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
               Effect.sync(() => {
                 // The run ended before its Stop arrived.
                 if (error instanceof ExecutionAlreadyTerminalError) return;
-                this.reportCancelFailure(error, {
+                this.reportCancelFailure(new CancelCommandError(error), {
                   userId: params.userId,
                   executionId,
                 });
@@ -262,13 +264,16 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
   }
 
   private reportCancelFailure(
-    error: unknown,
+    error: CancelCommandError,
     run: { userId: string; executionId: string },
   ): void {
     if (this.deps.reportCancelFailure) {
       this.deps.reportCancelFailure(error, run);
     } else {
-      console.error("[provider-runtime] cancel_failed", { ...run, error });
+      console.error("[provider-runtime] cancel_failed", {
+        ...run,
+        ...error.details,
+      });
     }
   }
 

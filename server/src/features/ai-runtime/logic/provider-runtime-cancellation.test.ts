@@ -6,6 +6,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { json } from "node:stream/consumers";
+import { inspect } from "node:util";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
   AiExecutionEvent,
@@ -49,6 +50,7 @@ const keepRunning: Answer = (response) => {
 /** A local HTTP server in place of the runtime, behind the real client. */
 async function startRuntime(
   answers: { start?: Answer; stream?: Answer; cancel?: Answer } = {},
+  { hasReceiver = true } = {},
 ) {
   const calls: string[] = [];
   const reports: { error: unknown; executionId: string }[] = [];
@@ -78,8 +80,12 @@ async function startRuntime(
   const service = new ProviderRuntimeService({
     serviceUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     internalToken: "runtime-token",
-    reportCancelFailure: (error, { executionId }) =>
-      reports.push({ error, executionId }),
+    ...(hasReceiver
+      ? {
+          reportCancelFailure: (error, { executionId }) =>
+            void reports.push({ error, executionId }),
+        }
+      : {}),
   });
   const execute = (options: {
     signal?: AbortSignal;
@@ -325,14 +331,14 @@ describe("a caller that leaves the events", () => {
     await expect.poll(() => runtime.reports).toHaveLength(1);
     expect(runtime.reports[0]).toMatchObject({
       executionId: "execution-1",
-      error: { name: "TimeoutError" },
+      error: { details: { errorName: "TimeoutError" } },
     });
   });
 
   it("reports a refused cancel command once", async () => {
     const runtime = await startRuntime({
       cancel: (response) => {
-        response.writeHead(500).end("Database is down");
+        response.writeHead(500).end("The invented page text");
       },
     });
     const caller = new AbortController();
@@ -352,9 +358,42 @@ describe("a caller that leaves the events", () => {
       {
         executionId: "execution-1",
         error: {
-          message: "Provider runtime returned 500: Database is down",
+          message: "Provider runtime cancel failed (Error, 500)",
+          details: { errorName: "Error", status: 500 },
         },
       },
+    ]);
+    // A receiver logs the error with its stack and its cause.
+    expect(inspect(runtime.reports, { depth: null })).not.toContain(
+      "invented page text",
+    );
+  });
+
+  it("logs a failed cancel command without the text of the answer", async () => {
+    const log = vi.spyOn(console, "error").mockReturnValue(undefined);
+    const runtime = await startRuntime(
+      {
+        cancel: (response) => {
+          response.writeHead(500).end('{"error":"The invented page text"}');
+        },
+      },
+      { hasReceiver: false },
+    );
+    const events = iterate(await runtime.execute({}));
+    await events.next();
+    await events.return!();
+
+    await expect.poll(() => log.mock.calls).toHaveLength(1);
+    expect(log.mock.calls).toEqual([
+      [
+        "[provider-runtime] cancel_failed",
+        {
+          userId: "user-1",
+          executionId: "execution-1",
+          errorName: "Error",
+          status: 500,
+        },
+      ],
     ]);
   });
 
