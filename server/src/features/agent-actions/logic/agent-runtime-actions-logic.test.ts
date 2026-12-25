@@ -1,9 +1,12 @@
+import { once } from "node:events";
+import { createServer, request } from "node:http";
+import type { AddressInfo } from "node:net";
 import { createClient } from "@supabase/supabase-js";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
 import { AIChatStorage } from "@app/common/features/ai-chat/storage/ai-chat-storage";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { Effect, Fiber } from "effect";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { ContentBodyStorage } from "../../content-bodies/storage/content-body-storage";
 import { createTestBackend } from "../../core/tests/api";
@@ -36,7 +39,7 @@ async function setup() {
         }),
       },
     } as unknown as FunctionHandlerDeps);
-  return { stack: backend.stack, user, threadId, createLogic };
+  return { stack: backend.stack, db: backend.db, user, threadId, createLogic };
 }
 
 it("gives a thread, and no thread for an ID that nothing has", async () => {
@@ -75,33 +78,88 @@ it("reports a refused read and does not call it a missing thread", async () => {
   ).rejects.toMatchObject({ code: expect.stringMatching(/^PGRST/) });
 });
 
-it("stops the open read of a thread's references with its caller", async () => {
-  const { stack, user, threadId, createLogic } = await setup();
-  const held = Promise.withResolvers<AbortSignal>();
-  // The answer to the read of the content row never comes.
-  const holdContentRow: typeof fetch = (input, init) => {
-    const { pathname } = new URL(input instanceof Request ? input.url : input);
-    if (!pathname.endsWith("/content_entities")) return fetch(input, init);
-    return new Promise((_resolve, reject) => {
-      const signal = init?.signal;
-      signal?.addEventListener("abort", () => reject(signal.reason));
-      held.resolve(signal ?? new AbortController().signal);
-    });
+/** Passes each request on to the API. `beforeContentRow` runs before that read. */
+async function startGateway(params: {
+  origin: string;
+  beforeContentRow: () => Promise<void>;
+}) {
+  const contentRowClosed = Promise.withResolvers<{ answered: boolean }>();
+  const gateway = createServer(async (incoming, response) => {
+    const url = new URL(incoming.url ?? "/", params.origin);
+    if (url.pathname.endsWith("/content_entities")) {
+      response.once("close", () =>
+        contentRowClosed.resolve({ answered: response.headersSent }),
+      );
+      await params.beforeContentRow();
+    }
+    const outgoing = request(
+      url,
+      {
+        method: incoming.method,
+        headers: { ...incoming.headers, host: url.host },
+      },
+      (answer) => {
+        response.writeHead(answer.statusCode ?? 502, answer.headers);
+        answer.pipe(response);
+      },
+    );
+    outgoing.on("error", () => response.destroy());
+    incoming.pipe(outgoing);
+  });
+  onTestFinished(() => {
+    gateway.close();
+    gateway.closeAllConnections();
+  });
+  gateway.listen(0, "127.0.0.1");
+  await once(gateway, "listening");
+  const { port } = gateway.address() as AddressInfo;
+  return {
+    origin: `http://127.0.0.1:${port}`,
+    contentRowClosed: contentRowClosed.promise,
   };
+}
+
+it("stops the open read of a thread's references with its caller", async () => {
+  const { stack, db, user, threadId, createLogic } = await setup();
+  const blocker = await db.connect();
+  // Also after a failure. The end of the connection gives the lock back.
+  onTestFinished(() => blocker.release(true));
+  const gateway = await startGateway({
+    origin: stack.baseUrl,
+    beforeContentRow: async () => {
+      await blocker.query("begin");
+      await blocker.query(
+        "lock table public.content_entities in access exclusive mode",
+      );
+    },
+  });
   const storage = createClient<CommonDatabase>(
-    stack.baseUrl,
+    gateway.origin,
     stack.publishableKey,
     {
       accessToken: async () => user.accessToken,
-      global: { fetch: withMemexApiRequests(holdContentRow, [stack.baseUrl]) },
+      global: { fetch: withMemexApiRequests(fetch, [gateway.origin]) },
     },
   );
 
   const read = Effect.runFork(
     createLogic(storage).listThreadReferences(threadId),
   );
-  const signal = await held.promise;
+  await vi.waitFor(async () => {
+    const { rows } = await db.query(
+      `select 1 from pg_locks
+        where relation = 'public.content_entities'::regclass and not granted`,
+    );
+    expect(rows).not.toHaveLength(0);
+  }, 10_000);
   await Effect.runPromise(Fiber.interrupt(read));
 
-  expect(signal.aborted).toBe(true);
+  // Without a stop, the request stays open until the database gives an answer.
+  expect(await gateway.contentRowClosed).toEqual({ answered: false });
+  const { rows } = await blocker.query(
+    `select granted from pg_locks
+      where relation = 'public.content_entities'::regclass
+        and pid = pg_backend_pid() and mode = 'AccessExclusiveLock'`,
+  );
+  expect(rows).toEqual([{ granted: true }]);
 });
