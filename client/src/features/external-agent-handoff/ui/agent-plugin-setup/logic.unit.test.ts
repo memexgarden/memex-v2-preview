@@ -146,11 +146,8 @@ async function setup() {
     openWebApp,
     answerSettingsReads: (answer: () => Promise<unknown>) =>
       app.cloud.setMockResponse("get-current-user-settings", answer),
-    connectedSettings: async () => ({
-      settings: {
-        ...(await app.storage.user.getCurrentUserSettings(app.firstUser.id)),
-        mcpConnected: { codex: false, claude: true, grok: false },
-      },
+    storedSettings: async () => ({
+      settings: await app.storage.user.getCurrentUserSettings(app.firstUser.id),
     }),
     holdSettingsAnswer: () =>
       holdCloudCalls(app.cloud, "get-current-user-settings").next(),
@@ -271,18 +268,18 @@ it("Back cancels the settings read that waits for the plugin", async () => {
   expect(t.logic.state.step).toBe("choose-destination");
 });
 
-it("keeps the tab when one settings read fails during the install", async () => {
+it("keeps the tab and the wait when one settings read fails", async () => {
   const t = await setup();
   let reads = 0;
   t.answerSettingsReads(async () => {
     reads += 1;
     if (reads === 1) throw new Error("The server is offline");
-    return t.connectedSettings();
+    return t.storedSettings();
   });
   const tab = await t.openWebApp();
-  await vi.waitFor(() => expect(t.logic.state.step).toBe("complete"), 4_000);
+  await vi.waitFor(() => expect(reads).toBe(3), 4_000);
 
-  expect(reads).toBe(2);
+  expect(t.logic.state.step).toBe("plugin-waiting");
   expect(tab.closed).toBe(false);
   expect(t.logic.state.connectionError).toBeNull();
   expect(t.capturedErrors).toEqual([]);
