@@ -30,6 +30,12 @@
             "testing/e2e/scenarios/agent-chat/stop-generating.e2e.ts"
           ]
         },
+        "leave-chat-while-message-prepares": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/leave-chat-while-message-prepares.e2e.ts"
+          ]
+        },
         "queued-follow-ups-steer-and-stop": {
           "status": "covered",
           "scenarios": [
