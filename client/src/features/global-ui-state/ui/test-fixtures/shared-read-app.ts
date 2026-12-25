@@ -458,13 +458,14 @@ export async function setupSharedReadApp(
     signedOut?: boolean;
   } & Pick<
       NonNullable<Parameters<typeof setupGlobalUILogicTest>[0]>,
-      "initialInputs"
+      "initialInputs" | "rpcTransport"
     >,
 ) {
   const bg = await setupSharedBackground(options);
   const ui = await setupGlobalUILogicTest({
     initialUser: options?.signedOut ? undefined : bg.firstUser,
     initialInputs: options?.initialInputs,
+    rpcTransport: options?.rpcTransport,
     modules: bg.modules,
   });
   return { ...ui, ...bg, uiServices: ui.services };
