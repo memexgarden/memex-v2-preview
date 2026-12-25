@@ -148,6 +148,32 @@ describe("AIChatLogic running reply", { timeout: 60_000 }, () => {
     );
   });
 
+  it("shows that the reply was stopped when another tab stops it", async () => {
+    const app = await setup();
+    const { logic, run } = app;
+    const otherTab = await app.openChat();
+    await otherTab.loadThread(run.threadId);
+    await app.waitForLiveText(otherTab, FIRST_PART);
+
+    await logic.stopStream({ preservePartialResponse: true });
+
+    await waitFor(() =>
+      expect(shownIn(otherTab)).toEqual({
+        turns: [
+          ["user", "What does Steve Jobs show first?"],
+          ["assistant", FIRST_PART],
+          ["assistant", "Response stopped"],
+        ],
+        live: null,
+        isStreaming: false,
+      }),
+    );
+    expect(app.reports).toEqual([]);
+    expect(app.server.requests.filter((path) => path === "cancel")).toEqual([
+      "cancel",
+    ]);
+  });
+
   it("keeps the reply after the return when the server refuses the stop", async () => {
     const app = await setup();
     const { logic, run } = app;

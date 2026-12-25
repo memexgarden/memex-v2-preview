@@ -103,12 +103,9 @@ export function followProviderRun(
       if (!ensureSessionActiveOrThrowStop(ctx, session)) {
         return "stop";
       }
-      if (
-        session.isStopRequested &&
-        event.type === "error" &&
-        event.error.code === "cancelled"
-      ) {
-        // The reply can end before the answer to the Stop arrives.
+      if (event.type === "error" && event.error.code === "cancelled") {
+        // The user stopped the run, here or in another tab. The reply can end
+        // before the answer to the Stop arrives.
         session.cancelledExecutionId = execution.id;
         endStoppedStream(ctx);
         return "stop";

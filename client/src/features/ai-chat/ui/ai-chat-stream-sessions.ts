@@ -221,7 +221,6 @@ function stopSubmittedReply(
   session: ActiveChatStreamSession,
 ): Effect.Effect<void> {
   return Effect.gen(function* () {
-    session.isStopRequested = true;
     dismissStopError(ctx);
     let isAccepted = false;
     const { submittedExecutionId } = session;
