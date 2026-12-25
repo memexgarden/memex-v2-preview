@@ -333,15 +333,19 @@ describe("background worker runners", () => {
         ),
       ),
       requestsOfRunner(() =>
-        services.saveContentBulkImportRunner.trigger({
-          parentRequestId: "request-1",
-        }),
+        runBoundaryEffect(
+          services.saveContentBulkImportRunner.trigger({
+            parentRequestId: "request-1",
+          }),
+        ),
       ),
       requestsOfRunner(() =>
-        services.mediaTranscriptionRunner.trigger({
-          contentEntityId: "content-1",
-          requestIds: ["request-1"],
-        }),
+        runBoundaryEffect(
+          services.mediaTranscriptionRunner.trigger({
+            contentEntityId: "content-1",
+            requestIds: ["request-1"],
+          }),
+        ),
       ),
     ]);
   }
