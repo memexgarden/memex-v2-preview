@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
 import {
   ONE_PIXEL_PNG,
@@ -201,6 +202,109 @@ it.each(PAGE_SAVES)(
 
     expect(await sidebar.saved(secondUser.id)).toEqual([]);
     expect(await sidebar.storedFiles(secondUser.id)).toEqual([]);
+  },
+  30_000,
+);
+
+/** A highlight and its note, which both accounts have on the same page. */
+async function openHighlightedPage() {
+  const sidebar = await openSidebar();
+  const { sql, firstUser, secondUser } = sidebar;
+  const { rows } = await sql.query<{ id: string }>(
+    "insert into public.content_entities (type, metadata, external_id) values ('web', $1, $2) returning id",
+    [
+      JSON.stringify({ url: PAGE_URL, title: "A story" }),
+      getContentIdForUrl(PAGE_URL),
+    ],
+  );
+  const page = rows[0].id;
+  const selector = {
+    id: crypto.randomUUID(),
+    type: "selector",
+    selector_type: "text_selector",
+    quote: "The text",
+    target_id: page,
+  };
+  const note = crypto.randomUUID();
+  await sql.query(
+    "insert into public.content_entities (id, user_id, type, metadata) values ($1, $3, 'selector', $4), ($2, $3, 'annotation', $5)",
+    [
+      selector.id,
+      note,
+      firstUser.id,
+      JSON.stringify(selector),
+      JSON.stringify({ content: { type: "doc", content: [] } }),
+    ],
+  );
+  await sql.query(
+    "insert into public.content_entities_relationships (source_id, target_id) values ($1, $3), ($1, $2), ($2, $3)",
+    [note, selector.id, page],
+  );
+  await sql.query(
+    "insert into public.user_content_entities (user_id, content_id) select u, c from unnest($1::uuid[]) u, unnest($2::uuid[]) c",
+    [
+      [firstUser.id, secondUser.id],
+      [page, selector.id, note],
+    ],
+  );
+  sidebar.app.openPage({ url: PAGE_URL, documentKey: "document-1" });
+  await vi.waitFor(
+    () =>
+      expect(sidebar.globalLogic.state.contentEntities).toHaveProperty(
+        selector.id,
+      ),
+    { timeout: 10_000 },
+  );
+  const libraries = async () => {
+    const stored = await sql.query(
+      "select user_id, content_id, highlight_color from public.user_content_entities where content_id = any($1::uuid[]) order by user_id, content_id",
+      [[selector.id, note]],
+    );
+    return stored.rows;
+  };
+  return { ...sidebar, selector, note, libraries };
+}
+
+type HighlightedPage = Awaited<ReturnType<typeof openHighlightedPage>>;
+
+const HIGHLIGHT_CHANGES: [
+  string,
+  string,
+  (page: HighlightedPage) => unknown,
+][] = [
+  [
+    "the color of a highlight",
+    "updateSelector",
+    ({ selector }) => ({ selector: { ...selector, color: 2 } }),
+  ],
+  [
+    "the delete of a highlight",
+    "deleteSelector",
+    ({ selector }) => ({ selectorContentId: selector.id }),
+  ],
+  [
+    "the delete of a note",
+    "deleteAnnotation",
+    ({ note }) => ({ annotationContentId: note }),
+  ],
+];
+
+it.each(HIGHLIGHT_CHANGES)(
+  "keeps %s out of the library of the next account",
+  async (_, method, buildParams) => {
+    const page = await openHighlightedPage();
+    const before = await page.libraries();
+    await page.changeSession();
+
+    const change = page.app.callFromPage(
+      "pageInteractions",
+      method,
+      buildParams(page),
+    );
+    await Promise.allSettled([change]);
+
+    expect(await page.libraries()).toEqual(before);
+    await expect(change).rejects.toThrow("Your account changed");
   },
   30_000,
 );

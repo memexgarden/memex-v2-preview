@@ -80,14 +80,30 @@ it("keeps a deleted highlight away when an older read of the notes ends", async 
   expect(contentEntities).not.toHaveProperty(app.selectorId);
 }, 30_000);
 
-it("keeps the note of an undone highlight away when an older read ends", async () => {
+it("keeps an undone highlight and its note away when an older read ends", async () => {
   const app = await setup();
   const endRead = await app.startOlderRead();
   await app.undoHighlight();
   await endRead();
 
   expect(app.shownNotes()).not.toContain(app.noteId);
-  expect(app.globalLogic.state.contentEntities).not.toHaveProperty(app.noteId);
+  const { contentEntities } = app.globalLogic.state;
+  expect(contentEntities).not.toHaveProperty(app.noteId);
+  expect(contentEntities).not.toHaveProperty(app.selectorId);
+}, 30_000);
+
+it("does not read an undone highlight again after the page opens anew", async () => {
+  const app = await setup();
+  const reopen = async () => {
+    await app.signInAgain();
+    await app.readNotes();
+    return Object.keys(app.globalLogic.state.contentEntities);
+  };
+  expect(await reopen()).toContain(app.selectorId);
+
+  await app.undoHighlight();
+
+  expect(await reopen()).not.toContain(app.selectorId);
 }, 30_000);
 
 it.each(["deleteHighlight", "undoHighlight"] as const)(

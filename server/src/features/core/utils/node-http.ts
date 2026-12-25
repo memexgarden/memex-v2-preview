@@ -178,6 +178,12 @@ export const sendWebResponse = Effect.fnUntraced(function* (
     target.end();
     return stopSource();
   }
+  // An event stream can stay silent for long, and Node holds the headers until
+  // the first write. Other answers keep them, so that a source that fails
+  // before its first part still gets an error status.
+  if (source.headers.get("content-type")?.startsWith("text/event-stream")) {
+    target.flushHeaders();
+  }
 
   yield* Effect.acquireUseRelease(
     attemptSync(() => body.getReader()),
