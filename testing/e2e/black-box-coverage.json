@@ -1298,6 +1298,12 @@
             "testing/e2e/scenarios/annotations/edit-note-after-failed-save.e2e.ts"
           ]
         },
+        "keep-note-edit-after-account-change": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/annotations/keep-note-edit-after-account-change.e2e.ts"
+          ]
+        },
         "shared-note-sources": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
