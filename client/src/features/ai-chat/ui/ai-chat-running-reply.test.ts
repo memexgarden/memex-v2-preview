@@ -34,47 +34,12 @@ const shownIn = ({ state }: AIChatLogic) => ({
   isStreaming: state.isStreaming,
 });
 
-type ChatApp = Awaited<ReturnType<typeof setupProviderRuntimeChat>>;
-
-/**
- * Gives the saved page of a message with its saved blocks. The function of the
- * server reads a computed column, which the test database does not have.
- */
-function giveSavedBlocks({ cloud, first, sql, storage }: ChatApp) {
-  cloud.setMockResponse(
-    "get-agent-reference-context",
-    async ({ contentIds: [pageId] }: { contentIds: string[] }) => {
-      const { rows } = await sql.query<{ id: string; text: string }>(
-        `select id, metadata->>'quote' as text from public.content_entities
-         where type = 'selector' order by metadata->'index'`,
-      );
-      const [page, ...blocks] =
-        await storage.pageInteractions.getContentEntities(first.user.id, [
-          pageId,
-          ...rows.map(({ id }) => id),
-        ]);
-      const url = page.url!;
-      const chunks = rows.map(({ id, text }) => ({
-        contentEntityId: id,
-        text,
-        url,
-      }));
-      return {
-        sources: [{ contentEntityId: pageId, title: "Plants", url, chunks }],
-        annotations: [],
-        contentEntities: [page, ...blocks],
-      };
-    },
-  );
-}
-
 /** A chat with a run that has written its first part. */
 async function setup({
   question = "What does Steve Jobs show first?",
   firstPart = FIRST_PART,
 } = {}) {
   const app = await setupProviderRuntimeChat();
-  giveSavedBlocks(app);
   // The preparation of each message logs how long it took.
   vi.spyOn(app.services.logger, "warn").mockReturnValue();
   const otherThreadId = await app.saveThread();

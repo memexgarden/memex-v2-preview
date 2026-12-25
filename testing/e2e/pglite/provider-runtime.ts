@@ -133,14 +133,8 @@ export async function startProviderRuntime({
   secretKey,
   sql,
 }: Pick<TestServerAccess, "origin" | "secretKey" | "sql">) {
-  // The test database ignores the condition of a unique index, so it would give
-  // one account for each user. The same rule with the provider avoids that.
   await sql.exec(
-    `drop index public.ai_runtime_one_connected_openrouter_per_user;
-     create unique index ai_runtime_one_connected_openrouter_per_user
-     on public.ai_runtime_connections (user_id, provider)
-     where provider = 'openrouter' and status = 'connected';
-     insert into storage.buckets (id, name, public)
+    `insert into storage.buckets (id, name, public)
      values ('ai-runtime-state', 'ai-runtime-state', false)
      on conflict do nothing`,
   );

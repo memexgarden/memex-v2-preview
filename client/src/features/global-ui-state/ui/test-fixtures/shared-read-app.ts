@@ -332,6 +332,7 @@ async function setupSharedBackground(options?: {
       "upload-user-avatar",
       "upload-user-banner",
       "sync-x-profile",
+      "get-agent-reference-context",
     ] as const)
       cloud.setMockResponse(name, ((
         input: never,
