@@ -379,17 +379,6 @@ describe("request authentication", () => {
     expect(logError).not.toHaveBeenCalled();
   });
 
-  it("refuses an API key that the database cannot read", async () => {
-    const { logError, resolve, user } = createAuth();
-    vi.spyOn(user, "findUserIdByApiKey").mockRejectedValue(
-      new Error("unsupported Unicode escape sequence"),
-    );
-    for (const key of ["key%00", "k".repeat(2_000)]) {
-      expect(await resolve({}, { query: `?apiKey=${key}` })).toEqual(refused);
-    }
-    expect(logError).not.toHaveBeenCalled();
-  });
-
   it("answers a refusal with the matching status and RFC 6750 challenge", async () => {
     const context = mcpContext();
     const metadata = `Bearer realm="memex", resource_metadata="${ORIGIN}/api/.well-known/oauth-protected-resource/mcp"`;

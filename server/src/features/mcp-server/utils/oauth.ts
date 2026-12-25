@@ -163,9 +163,9 @@ function isSessionRefusal(error: InstanceAuthError): boolean {
 /** One read that decides access. Its failure is an outage, not an answer. */
 function checkCredential<A>(params: {
   logFailure: (error: unknown) => void;
-  read: () => Promise<A>;
+  read: Effect.Effect<A, unknown>;
 }): Effect.Effect<A, AuthenticationUnavailableError> {
-  return attempt(params.read).pipe(
+  return params.read.pipe(
     Effect.tapError((error) => Effect.sync(() => params.logFailure(error))),
     Effect.mapError((error) => new AuthenticationUnavailableError(error)),
   );
@@ -189,11 +189,13 @@ function resolveUserIdFromJwt(params: {
   ) {
     return checkCredential({
       logFailure,
-      read: async () => {
-        const result = await authAdmin.getUserForAccessToken(accessToken);
-        if (result.error && !isSessionRefusal(result.error)) throw result.error;
-        return result;
-      },
+      read: attempt(() => authAdmin.getUserForAccessToken(accessToken)).pipe(
+        Effect.flatMap((result) =>
+          result.error && !isSessionRefusal(result.error)
+            ? Effect.fail(result.error)
+            : Effect.succeed(result),
+        ),
+      ),
     }).pipe(
       Effect.map(({ user, error }) =>
         error || !user?.id
@@ -212,7 +214,7 @@ function resolveUserIdFromJwt(params: {
 
   return checkCredential({
     logFailure,
-    read: async () => authAdmin.verifyAccessTokenClaims!(accessToken),
+    read: attempt(async () => authAdmin.verifyAccessTokenClaims!(accessToken)),
   }).pipe(
     Effect.map(({ userId, claims, error }) =>
       error || !userId
@@ -228,27 +230,28 @@ function resolveUserIdFromJwt(params: {
   );
 }
 
-async function resolveApiKeyUserId(
+const resolveApiKeyUserId = Effect.fnUntraced(function* (
   storage: WrapperDeps["storage"]["user"],
   apiKey: string,
   requestedUserId: string | null,
-): Promise<string | null> {
+): Effect.fn.Return<string | null, unknown> {
   // The database fails on a text with a NUL character. No key can have one.
   if (apiKey.length > MAX_API_KEY_LENGTH || apiKey.includes("\0")) return null;
   if (!requestedUserId) {
-    return storage.findUserIdByApiKey(apiKey);
+    return yield* attempt(() => storage.findUserIdByApiKey(apiKey));
   }
   // The database fails on an ID that is not a UUID. No user can have it.
   if (!USER_ID_PATTERN.test(requestedUserId)) return null;
 
-  const settings =
-    await storage.getUserSettingsForSettingsRoute(requestedUserId);
+  const settings = yield* attempt((signal) =>
+    storage.getUserSettingsForSettingsRoute(requestedUserId, { signal }),
+  );
   const expectedApiKey = settings?.mcpServer?.config?.apiKey;
   return typeof expectedApiKey === "string" &&
     constantTimeEquals(expectedApiKey, apiKey)
     ? requestedUserId
     : null;
-}
+});
 
 type AuthenticationParams = {
   request: Request;
@@ -332,8 +335,11 @@ const resolveRequestUser = Effect.fnUntraced(function* (
       const runtimeToken = yield* checkCredential({
         logFailure: (error) =>
           logger.error("Runtime MCP token lookup failed", { error }),
-        read: async () =>
-          storage.getRuntimeMcpTokenByHash(await sha256(bearerToken)),
+        read: attempt(() => sha256(bearerToken)).pipe(
+          Effect.flatMap((hash) =>
+            attempt(() => storage.getRuntimeMcpTokenByHash(hash)),
+          ),
+        ),
       });
       if (
         runtimeToken &&
@@ -371,8 +377,11 @@ const resolveRequestUser = Effect.fnUntraced(function* (
       const accessToken = yield* checkCredential({
         logFailure: (error) =>
           logger.error("OAuth token lookup failed", { error }),
-        read: async () =>
-          storage.getAccessTokenByHash(await sha256(bearerToken)),
+        read: attempt(() => sha256(bearerToken)).pipe(
+          Effect.flatMap((hash) =>
+            attempt(() => storage.getAccessTokenByHash(hash)),
+          ),
+        ),
       });
       if (
         accessToken &&
@@ -392,7 +401,9 @@ const resolveRequestUser = Effect.fnUntraced(function* (
         const client = yield* checkCredential({
           logFailure: (error) =>
             logger.error("OAuth client lookup failed", { error }),
-          read: () => storage.getClientByClientId(accessToken.client_id),
+          read: attempt(() =>
+            storage.getClientByClientId(accessToken.client_id),
+          ),
         });
         if (!client || client.disabled_at != null) {
           return {
@@ -439,12 +450,11 @@ const resolveRequestUser = Effect.fnUntraced(function* (
     const userId = yield* checkCredential({
       logFailure: (error) =>
         logger.error("API key authentication failed", { error }),
-      read: () =>
-        resolveApiKeyUserId(
-          params.deps.storage.user,
-          trimmedApiAuthKey,
-          trimmedApiAuthUserId,
-        ),
+      read: resolveApiKeyUserId(
+        params.deps.storage.user,
+        trimmedApiAuthKey,
+        trimmedApiAuthUserId,
+      ),
     });
     if (userId) {
       return {
