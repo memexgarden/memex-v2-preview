@@ -383,6 +383,27 @@ describe("SettingsLogic account actions", () => {
     expect(logic.state.instanceAdminAccess).toBe(false);
   });
 
+  it("gives no admin answer before the account is known", async () => {
+    const answer = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ state: "idle" }),
+    }));
+    vi.stubGlobal("fetch", answer);
+    const { logic, deps } = createSettingsLogic();
+    await logic.initialize();
+    expect(logic.state.instanceAdminAccess).toBeNull();
+
+    logic.receiveInputs({
+      ...deps.initialInputs,
+      instanceAdminContext: {
+        publicOrigin: "https://memex.example",
+        userId: "u1",
+      },
+    } as never);
+    expect(logic.state.instanceAdminAccess).toBeNull();
+    await vi.waitFor(() => expect(logic.state.instanceAdminAccess).toBe(true));
+  });
+
   it("listens to the new UI events after the events input changes", async () => {
     const { logic, deps, events } = createSettingsLogic();
     await logic.initialize();
