@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { build } from "esbuild";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
+import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import type { SaveOutboxStorage } from "@/features/save-outbox/storage/save-outbox-storage";
 import type {
   QueuedSaveRequest,
@@ -13,16 +14,18 @@ import type {
 // it need about 1 s.
 const BROWSER_START_TIMEOUT_MS = 120_000;
 const BROWSER_CLOSE_TIMEOUT_MS = 30_000;
-// The page script exports the storage and the Effect that runs it.
-declare const outbox: { Effect: typeof Effect };
+// The page script exports the storages and the Effect that runs them.
+declare const outbox: { Effect: typeof Effect; localArea: BrowserStorageArea };
 let browser: Browser;
 let script: string;
 
 beforeAll(async () => {
   const bundle = await build({
     stdin: {
-      contents: `export * from "../../save-outbox/storage/save-outbox-storage";
-        export { Effect } from "effect";`,
+      contents: `import { WebChromeLocalStorage } from "../../local-storage/storage/web-chrome-local-storage";
+        export * from "../../save-outbox/storage/save-outbox-storage";
+        export { Effect } from "effect";
+        export const localArea = new WebChromeLocalStorage({ storage: localStorage });`,
       resolveDir: import.meta.dirname,
     },
     bundle: true,
@@ -71,6 +74,18 @@ async function readRows(): Promise<QueuedSaveRequest[]> {
       db.close();
     };
   });
+}
+
+function fillLocalStorage(): void {
+  for (let size = 1024 * 1024; size >= 1; size = Math.floor(size / 2)) {
+    try {
+      for (let index = 0; ; index += 1) {
+        localStorage.setItem(`${size}-${index}`, "x".repeat(size));
+      }
+    } catch {
+      // The storage has no room for this size.
+    }
+  }
 }
 
 const attempt = <A>(run: () => Promise<A>) =>
@@ -175,8 +190,40 @@ export function createOutbox() {
         }, JSON.stringify({ params, rewrites }));
       }),
   };
+  /** The local storage area of the web app, in the same browser context. */
+  const localArea: BrowserStorageArea = {
+    get: async (keys) => {
+      const { page } = await open();
+      return page.evaluate((input) => outbox.localArea.get(input), keys);
+    },
+    set: async (values) => {
+      const { page } = await open();
+      // Playwright's payload types recurse through nested drafts.
+      await page.evaluate<void, unknown>(
+        (input) => outbox.localArea.set(input as typeof values),
+        values,
+      );
+    },
+    remove: async (keys) => {
+      const { page } = await open();
+      await page.evaluate((input) => outbox.localArea.remove(input), keys);
+    },
+  };
   return {
     storage,
+    localArea,
+    /** Reads the stored text without the storage classes of the app. */
+    localEntry: async (name: string): Promise<string | undefined> =>
+      (await open()).page.evaluate(
+        (suffix) =>
+          Object.entries(localStorage).find(([key]) =>
+            key.endsWith(suffix),
+          )?.[1],
+        name,
+      ),
+    /** The browser then refuses each new value in its local storage. */
+    fillLocalStorage: async () =>
+      (await open()).page.evaluate(fillLocalStorage),
     rows: async () => (await open()).page.evaluate(readRows),
     /** The browser then refuses each delete, so the real Storage fails. */
     refuseDeletes: async () =>

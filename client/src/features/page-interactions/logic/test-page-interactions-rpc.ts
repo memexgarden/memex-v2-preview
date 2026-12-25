@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import { vi } from "vitest";
-import { MockWebExtAPIs } from "@/features/app-runtime/utils/web-ext-apis-mock";
 import type { CommonClientServices } from "@/features/core/live/services/types";
 import { GlobalUIStorage } from "@/features/global-ui-state/storage/global-ui-storage";
 import { createOutbox } from "./test-save-outbox";
@@ -45,7 +44,7 @@ export function makePageInteractionsRpc(
     tag_ids: [],
     external_id: "12345",
   };
-  const { local: localArea } = new MockWebExtAPIs().storage;
+  const { localArea } = outbox;
   const annotationBackups = new GlobalUIStorage({
     storage: localArea,
     locks,

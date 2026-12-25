@@ -159,6 +159,10 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.boot.loadLibraryResourcesIntoGlobalCache(...args),
     loadNotesForContentId: (...args) =>
       parts.notesLoad.loadNotesForContentId(...args),
+    loadUnsavedAnnotationSavesFromLocalStorage: (...args) =>
+      parts.annotationSaveQueue.loadUnsavedAnnotationSavesFromLocalStorage(
+        ...args,
+      ),
     loadPersistedUIState: (...args) =>
       parts.preferences.loadPersistedUIState(...args),
     markDeferredLibraryResourcesPending: (...args) =>

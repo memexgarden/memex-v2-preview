@@ -54,6 +54,7 @@ interface SubmitSaveOptions<Input extends SaveContentFunctionInput> {
   retryPayload?: SaveContentItemInput;
   /** Keeps a failed save of `expectedUserId` also after an account change. */
   keepFailedSave?: boolean;
+  draftSavedAt?: number;
   /** Sends nothing when the save cannot be queued first. */
   requiresQueue?: boolean;
   /** Runs before the accepted save leaves the outbox. */
@@ -83,6 +84,7 @@ function submitSave<Input extends SaveContentFunctionInput>(
       payload: options.retryPayload ?? payload,
       source: "items" in payload ? "batch-save" : "direct-save",
       userId,
+      draftSavedAt: options.draftSavedAt,
     } as const;
     const stage = yield* Effect.result(stageSaveRequest(deps, queued));
     if (Result.isFailure(stage) && options.requiresQueue)
@@ -452,18 +454,19 @@ export function saveAnnotationWithRelationships(
               new Error("The saved draft has changed."),
             );
           }
+          const draftSavedAt = savedAt ?? params.draftSavedAt;
           const { result } = yield* submitSave(ctx, payload, {
             expectedUserId: userId,
             retryPayload: basePayload,
+            draftSavedAt,
             // An older queued revision could replace the text of this one.
             requiresQueue: rows.length > 0,
           });
-          const completedAt = savedAt ?? params.draftSavedAt;
-          if (completedAt !== undefined) {
+          if (draftSavedAt !== undefined) {
             const removed = yield* Effect.result(
               deps.annotationBackups.removeDraft({
                 ...key,
-                savedAt: completedAt,
+                savedAt: draftSavedAt,
               }),
             );
             if (Result.isFailure(removed))
