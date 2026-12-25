@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -464,26 +464,29 @@ export class VideoTranscriptionLogic extends Logic<
   }): Promise<void> {
     const signal = this.videoAction.start();
     const userId = this.deps.globalLogic.state.user?.id;
-    const outcome = await runTask({
+    await runTask({
       name,
       signal,
       deps: this.deps,
-      task: () => action(signal),
+      task: () =>
+        action(signal).pipe(
+          Effect.tapCause((cause) =>
+            Effect.sync(() => {
+              if (signal.aborted || Cause.hasInterruptsOnly(cause)) return;
+              this.deps.bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error: Cause.squash(cause),
+                options: {
+                  context: `video-transcription:${name}`,
+                  errorClass: "red",
+                },
+              });
+              if (this.deps.globalLogic.state.user?.id !== userId) return;
+              this.showError(failureMessage);
+            }),
+          ),
+        ),
     });
-    if (signal.aborted) return;
-    if (outcome.kind !== "error" && outcome.kind !== "defect") {
-      return;
-    }
-    this.deps.bgModules.errorHandling.events.emitDetached({
-      type: "captureError",
-      error: outcome.error,
-      options: {
-        context: `video-transcription:${name}`,
-        errorClass: "red",
-      },
-    });
-    if (this.deps.globalLogic.state.user?.id !== userId) return;
-    this.showError(failureMessage);
   }
 
   private ask(entry: VideoOverlay, shiftKey: boolean) {
