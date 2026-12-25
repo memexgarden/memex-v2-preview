@@ -164,7 +164,14 @@ export class AddContentPageObject {
       await this.addMenuButton.click();
     }
     await this.addMenuButton.click();
-    await this.addUrlsMenuItem.waitFor({ state: "visible" });
+    try {
+      await this.addUrlsMenuItem.waitFor({ state: "visible", timeout: 5_000 });
+    } catch {
+      // An import finished just before the press, which then only hid its
+      // summary.
+      await this.addMenuButton.click();
+      await this.addUrlsMenuItem.waitFor({ state: "visible" });
+    }
   }
 
   async openAddUrls(): Promise<void> {
