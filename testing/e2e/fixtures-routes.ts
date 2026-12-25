@@ -61,6 +61,10 @@ export const holdPdfUploads = (browser: Browser) =>
 export const holdReferenceContexts = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/get-agent-reference-context");
 
+/** Holds the pictures of MDN articles, which load from their own host. */
+export const holdMdnPictures = (browser: Browser) =>
+  holdAnswers(browser, "https://mdn.github.io/shared-assets/images/**");
+
 /** The first Stop of a reply reaches the server only after `release`. */
 export async function holdFirstStop(browser: Browser) {
   let release: () => void = () => {};
