@@ -217,7 +217,7 @@ function showTagError(
 function saveTagChange<Saved>(
   deps: TagWriteDeps,
   params: {
-    write: () => Promise<Saved>;
+    write: (expectedUserId: string | undefined) => Promise<Saved>;
     onSaved?: (saved: Saved) => void;
     context: string;
     failureMessage: string;
@@ -226,8 +226,9 @@ function saveTagChange<Saved>(
   return Effect.uninterruptible(
     Effect.suspend(() => {
       const isSameAccount = trackAccount(deps.getGlobalState);
+      const userId = deps.getGlobalState().user?.id;
       return cacheRead(() =>
-        deps.withTabBlocking(async () => params.write()),
+        deps.withTabBlocking(async () => params.write(userId)),
       ).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
@@ -269,7 +270,7 @@ function saveTag(
   return saveTagChange(deps, {
     context: "tags-plugin:persist-assignment",
     failureMessage: "Error adding tag: ",
-    write: () => {
+    write: (expectedUserId) => {
       const targetContentId = params.contentId;
 
       if (!targetContentId) {
@@ -307,6 +308,7 @@ function saveTag(
         contentType: contentEntity?.type,
         startSaveIfMissing:
           contentEntity?.unsaved === true || isCurrentContentEntityTarget,
+        expectedUserId,
       });
     },
     onSaved: (saved) => {
@@ -420,7 +422,7 @@ function saveTagRemoval(
   return saveTagChange(deps, {
     context: "tags-plugin:persist-removal",
     failureMessage: "Error removing tag: ",
-    write: () => {
+    write: (expectedUserId) => {
       const targetContentId = params.contentId;
 
       if (!targetContentId) {
@@ -434,6 +436,7 @@ function saveTagRemoval(
       return deps.pageInteractions.removeTagFromContentEntity({
         contentId: resolvedCanonicalId,
         tagId: params.tagId,
+        expectedUserId,
       });
     },
   });

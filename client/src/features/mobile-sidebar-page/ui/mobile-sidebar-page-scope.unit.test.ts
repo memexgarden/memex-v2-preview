@@ -160,7 +160,9 @@ describe("MobileSidebarPageLogic page scope", () => {
     notes.resolve(noteReferences([note]));
     await call;
     expect(globalLogic.state.currentContentEntity).toBe("saved-page");
-    expect(deleted).toEqual([{ annotationContentId: "note-1" }]);
+    expect(deleted).toEqual([
+      { annotationContentId: "note-1", expectedUserId: "user-1" },
+    ]);
   });
 
   it("waits for a notes load that another caller started", async () => {
