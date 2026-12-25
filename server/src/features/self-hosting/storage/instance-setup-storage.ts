@@ -8,7 +8,7 @@ import {
   replaceEnvFile,
   replaceFile,
   waitForEnvFile,
-} from "../../../../../client/touchpoints/self-hosting/ops/env-file.mjs";
+} from "../../../../launcher/env-file.mjs";
 import {
   parseEnvFile,
   updateEnvironment,

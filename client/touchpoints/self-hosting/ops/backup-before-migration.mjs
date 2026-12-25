@@ -7,7 +7,7 @@ import {
   acquireOperationsLock,
   messageOf,
   waitForTurn,
-} from "./operations-lock.mjs";
+} from "../../../../server/launcher/operations-lock.mjs";
 
 const ATTEMPTS = 60;
 

@@ -1,4 +1,4 @@
-/* global process, fetch, AbortSignal, URL, setTimeout, setInterval */
+/* global process, fetch, AbortSignal, URL, setInterval */
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -12,6 +12,7 @@ import {
   stat,
 } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import {
   applyRailwayPerformance,
@@ -21,13 +22,16 @@ import {
   createBackupLocation,
   readBackupSettings,
 } from "./backup-location.mjs";
-import { changeEnvFile, replaceFile } from "./env-file.mjs";
+import {
+  changeEnvFile,
+  replaceFile,
+} from "../../../../server/launcher/env-file.mjs";
 import { applyNativeRelease } from "./native-release.mjs";
 import {
   acquireOperationsLock,
   messageOf,
   runInTurn,
-} from "./operations-lock.mjs";
+} from "../../../../server/launcher/operations-lock.mjs";
 import { isSelfHostedOpsEnabled } from "./supervisor.mjs";
 
 const installRoot = path.resolve(
@@ -118,10 +122,6 @@ async function atomicJson(filePath, value) {
   await replaceFile(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-function sleep(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
 function positiveInteger(value, fallback, minimum = 1, maximum = Infinity) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed >= minimum
@@ -160,14 +160,11 @@ function postgresConnectionArguments(database, username) {
   ];
 }
 
-async function pathExists(filePath) {
-  try {
-    await access(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
+const pathExists = (filePath) =>
+  access(filePath).then(
+    () => true,
+    () => false,
+  );
 
 async function hasSystemdTarget() {
   if (process.platform !== "linux") return false;

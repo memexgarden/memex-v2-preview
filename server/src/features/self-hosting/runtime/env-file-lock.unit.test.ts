@@ -240,10 +240,10 @@ it.skipIf(isRoot)(
     await chmod(app.folder, 0o555);
     onTestFinished(() => chmod(app.folder, 0o755));
     for (const change of [
-      app.changeInRunner("rest.dbPool", 7),
-      app.saveInServer("OPENROUTER_API_KEY", "new-key"),
+      () => app.changeInRunner("rest.dbPool", 7),
+      () => app.saveInServer("OPENROUTER_API_KEY", "new-key"),
     ]) {
-      await expect(change).rejects.toMatchObject({
+      await expect(change()).rejects.toMatchObject({
         stderr: expect.stringMatching(
           /memex\.env\.lock cannot be used: EACCES/,
         ),

@@ -13,7 +13,7 @@ import {
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { changeEnvFile } from "./env-file.mjs";
+import { changeEnvFile } from "../../../../server/launcher/env-file.mjs";
 import { selectReleaseArtifact } from "./release-artifact.mjs";
 
 function timestamp() {
