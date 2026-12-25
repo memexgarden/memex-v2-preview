@@ -9,10 +9,7 @@ import {
   type ExtUIContextProviderProps,
 } from "@/features/core/live/ui/context-provider";
 import { OverlayEnvironmentProvider } from "@/features/core/ui/components/overlay/context";
-import {
-  buildSavedPage,
-  seedOwnNote,
-} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { seedOwnNote } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { WebChromeLocalStorage } from "@/features/local-storage/storage/web-chrome-local-storage";
 import { ThemeProvider } from "@/features/ui-theme/ui/provider";
 import type { Props } from "../types";
@@ -41,16 +38,18 @@ const BROWSER_NAMES = [
   "navigator",
 ] as const;
 
-const PAGE_TITLE = "Private page of the first account";
 const NOTE_TEXT = "Private note of the first account";
 const REPLY_TEXT = "Private reply to the first account";
 const SPACE_NAME = "Private space of the first account";
 const DRAFT_TEXT = "Private draft of the first account";
-const NEXT_TITLE = "Page of the next account";
+const NEXT_SPACE = "Space of the next account";
+// What the search shows without a search server. The dashboard is then open.
+const SEARCH_ENDED = "Search stream closed before completion";
 
 /**
- * The real dashboard of the first account on the in-process database. Only
- * the search server answers with prepared results.
+ * The real dashboard of the first account on the in-process database. It has
+ * no search server, so the search finds nothing. The browser scenario
+ * auth/switch-account-with-open-dashboard.e2e.ts covers the search results.
  */
 async function setupDashboard(options?: { isExtension?: boolean }) {
   const app = await setupChatAccounts();
@@ -65,18 +64,7 @@ async function setupDashboard(options?: { isExtension?: boolean }) {
   }
   // The app pages have a doctype, and the formula renderer needs one.
   Object.defineProperty(document, "compatMode", { value: "CSS1Compat" });
-  const { globalLogic, cloud, sql } = app;
-  const answerSearch = (page: string, title: string) => {
-    const meta = { returnedCount: 1, hasMore: false };
-    cloud.setMockResponse("stream-search", [
-      {
-        type: "results",
-        results: [{ ...buildSavedPage(page), title }],
-        meta,
-      },
-      { type: "complete", meta },
-    ]);
-  };
+  const { globalLogic, sql } = app;
   const own = await seedOwnNote(app);
   await sql.query(
     "update public.content_entities set metadata = $2 where id = $1",
@@ -92,14 +80,18 @@ async function setupDashboard(options?: { isExtension?: boolean }) {
       }),
     ],
   );
-  await app.storage.views.createView(app.firstUser.id, {
-    title: SPACE_NAME,
-    scope: { version: 1, expression: { type: "library" } },
-  });
+  const createSpace = (userId: string, title: string) =>
+    app.storage.views.createView(userId, {
+      title,
+      scope: { version: 1, expression: { type: "library" } },
+    });
+  await app.switchTo(app.second);
+  await createSpace(app.secondUser.id, NEXT_SPACE);
+  await app.switchTo(app.first);
+  await createSpace(app.firstUser.id, SPACE_NAME);
   const threadId = await app.saveThread(app.first, REPLY_TEXT);
   await app.modules.auth.initialize();
   await globalLogic.refreshGlobalState();
-  answerSearch(own.page, PAGE_TITLE);
   const uiCapabilities = createAppUICapabilities();
   // An extension page has no saved values in its own localStorage.
   if (options?.isExtension)
@@ -148,15 +140,28 @@ async function setupDashboard(options?: { isExtension?: boolean }) {
       ),
     ].join("\n");
   const waitUntilShown = (text: string) =>
-    vi.waitFor(() => expect(shown()).toContain(text), 4_000);
+    vi.waitFor(() => expect(shown()).toContain(text), 15_000);
+  const waitForSpace = async (title: string) => {
+    await waitUntilShown(SEARCH_ENDED);
+    await expect
+      .poll(() => globalLogic.plugins.views.state.views.map((v) => v.title), {
+        timeout: 4_000,
+      })
+      .toEqual([title]);
+  };
   /**
    * The second account signs in outside this dashboard, for example in another
    * tab. The dashboard gets only the event of the auth module.
    */
   const signInElsewhere = async () => {
-    const next = await seedOwnNote({ sql, firstUser: app.secondUser });
-    answerSearch(next.page, NEXT_TITLE);
     await app.signIn(app.second);
+  };
+  const openNotes = async () => {
+    globalLogic.events.emitDetached({
+      type: "showNotes",
+      contentEntityId: own.page,
+    });
+    await waitUntilShown(NOTE_TEXT);
   };
   const cachedIds = () => Object.keys(globalLogic.state.contentEntities);
   return {
@@ -167,31 +172,27 @@ async function setupDashboard(options?: { isExtension?: boolean }) {
     shown,
     cachedIds,
     waitUntilShown,
+    waitForSpace,
     signInElsewhere,
+    openNotes,
   };
 }
 
-it("shows the next account its own search results and spaces", async () => {
+it("shows the next account only its own spaces", async () => {
   const app = await setupDashboard();
-  const spaces = () =>
-    app.globalLogic.plugins.views.state.views.map(({ title }) => title);
   app.show();
-  await app.waitUntilShown(PAGE_TITLE);
-  await expect.poll(spaces).toContain(SPACE_NAME);
+  await app.waitForSpace(SPACE_NAME);
 
   await app.signInElsewhere();
 
-  await app.waitUntilShown(NEXT_TITLE);
-  expect(app.shown()).not.toContain(PAGE_TITLE);
-  expect(app.cachedIds()).not.toContain(app.page);
-  expect(spaces()).not.toContain(SPACE_NAME);
+  await app.waitForSpace(NEXT_SPACE);
 }, 30_000);
 
 it("closes the chat of the earlier account and its draft", async () => {
   const app = await setupDashboard();
   const { globalLogic } = app;
   app.show();
-  await app.waitUntilShown(PAGE_TITLE);
+  await app.waitForSpace(SPACE_NAME);
   globalLogic.events.emitDetached({
     type: "dashboardRouteRequested",
     route: "agent-chat",
@@ -211,7 +212,7 @@ it("closes the chat of the earlier account and its draft", async () => {
 
   await app.signInElsewhere();
 
-  await app.waitUntilShown(NEXT_TITLE);
+  await app.waitForSpace(NEXT_SPACE);
   expect(app.shown()).not.toContain(DRAFT_TEXT);
   expect(app.cachedIds()).not.toContain(app.threadId);
 }, 30_000);
@@ -219,16 +220,12 @@ it("closes the chat of the earlier account and its draft", async () => {
 it("closes the notes of the earlier account", async () => {
   const app = await setupDashboard();
   app.show();
-  await app.waitUntilShown(PAGE_TITLE);
-  app.globalLogic.events.emitDetached({
-    type: "showNotes",
-    contentEntityId: app.page,
-  });
-  await app.waitUntilShown(NOTE_TEXT);
+  await app.waitForSpace(SPACE_NAME);
+  await app.openNotes();
 
   await app.signInElsewhere();
 
-  await app.waitUntilShown(NEXT_TITLE);
+  await app.waitForSpace(NEXT_SPACE);
   expect(app.shown()).not.toContain(NOTE_TEXT);
   expect(app.cachedIds()).not.toContain(app.note);
   expect(app.globalLogic.state.referencesByContentEntityId).not.toHaveProperty(
@@ -239,11 +236,13 @@ it("closes the notes of the earlier account", async () => {
 it("drops the content when the session ends", async () => {
   const app = await setupDashboard();
   app.show();
-  await app.waitUntilShown(PAGE_TITLE);
+  await app.waitForSpace(SPACE_NAME);
+  await app.openNotes();
 
   await app.signOut();
 
-  expect(app.cachedIds()).not.toContain(app.page);
+  expect(app.cachedIds()).toEqual([]);
+  await expect.poll(app.shown).not.toContain(NOTE_TEXT);
 }, 30_000);
 
 it.each([{ host: "web app" }, { host: "extension" }])(
@@ -270,7 +269,7 @@ it.each([{ host: "web app" }, { host: "extension" }])(
     await app.signInElsewhere();
     app.show();
 
-    await app.waitUntilShown(NEXT_TITLE);
+    await app.waitForSpace(NEXT_SPACE);
     expect(app.shown()).not.toContain(DRAFT_TEXT);
     // The layout belongs to the device, so it stays.
     await dashboard.persistStateCachePatch({
