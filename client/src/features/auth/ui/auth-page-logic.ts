@@ -181,6 +181,7 @@ export class AuthPageLogic extends Logic<
       onSuccess: this.handleSuccess,
       instanceAdminSetup: this.instanceAdminSetup,
       oauthMode: runtimeConfig.oauthMode,
+      providerLeavesGuest: runtimeConfig.shouldUseHostedPopup,
       mobileOAuthBridge:
         runtimeConfig.oauthMode === "mobile-bridge"
           ? {
@@ -384,6 +385,8 @@ export class AuthPageLogic extends Logic<
               providerId,
               endpoints: this.endpoints,
               auth: this.deps.bgModules.auth,
+              userId: user?.uid,
+              isExtensionPage: runtimeConfig.isExtensionPage,
               pendingPopup: this.pendingHostedOAuthPopup,
             })
           : this.startOAuth({ providerId, isAnonymous: user?.isAnonymous });
