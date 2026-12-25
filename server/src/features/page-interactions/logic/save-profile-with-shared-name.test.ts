@@ -1,10 +1,20 @@
 /**
  * The database, Storage and all Logic are real. Outside services are doubles
  * that give recorded answers.
+ *
+ * Recordings, all used without a change:
+ * - NASA: an answer of the X API (twitter/testing/captures)
+ * - oli_tools: an answer of X (twitter/testing/preview-seeds)
+ * - bryanjohnson_ and chrisrburk: Instagram profiles (common testing fixtures)
+ * - DIa0MYJzM5I: an answer of YouTube (youtube/testing)
+ *
+ * No recorded X profile has the name of a recorded Instagram profile. The
+ * profile of the other service is therefore stored under the name of the
+ * profile that the test saves. Only this lookup key, `external_id`, is shared.
  */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createBackendStorage } from "../../core/live/backend-storage";
 import { openObjectStorage } from "../../core/live/object-storage";
@@ -26,8 +36,6 @@ beforeAll(async () => {
   database = await openIsolatedDatabase();
 }, 60_000);
 
-afterEach(() => database.query("truncate public.content_entities cascade", []));
-
 afterAll(() => database?.close());
 
 const urls = {
@@ -40,47 +48,63 @@ type ContentType = keyof typeof urls;
 
 const readJson = (path: string) =>
   JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-const xProfile = JSON.parse(
+const readInstagramProfile = (name: string) =>
+  readJson(
+    `../../../../../common/src/features/testing/instagram-profile-${name}.derived-fixture.json`,
+  ).owner;
+
+const nasaAnswer = JSON.parse(
   readJson("../../twitter/testing/captures/x-api-user-NASA.json").outcome.body,
 ).data;
-const { owner } = readJson(
-  "../../../../../common/src/features/testing/instagram-profile-bryanjohnson_.derived-fixture.json",
-);
+const oliToolsAnswer = readJson(
+  "../../twitter/testing/preview-seeds/oli_tools/profile.json",
+).result.data.user.result;
+const bryanJohnsonAnswer = readInstagramProfile("bryanjohnson_");
+const chrisBurkAnswer = readInstagramProfile("chrisrburk");
 
-/**
- * No two recorded profiles have the same name on X and Instagram. The recorded
- * Instagram profile keeps its own data and gets only the name of the X profile,
- * because these tests need two profiles with one name.
- */
-const sharedName: string = xProfile.username.toLowerCase();
-const instagramProfile = { ...owner, username: sharedName };
+type Recording = {
+  type: ContentType;
+  name: string;
+  author: string;
+  description: string;
+  avatar?: string;
+};
 
-const xMetadata = {
-  author_name: xProfile.name,
-  description: xProfile.description,
-  media: [{ type: "avatar", original_url: xProfile.profile_image_url }],
+const nasa: Recording = {
+  type: "twitterProfile",
+  name: nasaAnswer.username.toLowerCase(),
+  author: nasaAnswer.name,
+  description: nasaAnswer.description,
+  avatar: nasaAnswer.profile_image_url,
 };
-const instagramMetadata = {
-  author_name: instagramProfile.full_name,
-  description: instagramProfile.biography,
-  media: [{ type: "avatar", original_url: instagramProfile.profile_picture }],
+const oliTools: Recording = {
+  type: "twitterProfile",
+  name: oliToolsAnswer.core.screen_name,
+  author: oliToolsAnswer.core.name,
+  description: oliToolsAnswer.legacy.description,
+  avatar: oliToolsAnswer.avatar.image_url,
 };
-const videoMetadata = {
-  title: videoCapture.title,
-  author_name: videoCapture.channelTitle,
+const fromInstagram = (owner: typeof bryanJohnsonAnswer): Recording => ({
+  type: "instagramProfile",
+  name: owner.username,
+  author: owner.full_name,
+  description: owner.biography,
+  avatar: owner.profile_picture,
+});
+const bryanJohnson = fromInstagram(bryanJohnsonAnswer);
+const chrisBurk = fromInstagram(chrisBurkAnswer);
+// No Short is recorded with its metadata. Only the type differs here.
+const short: Recording = {
+  type: "youtubeShorts",
+  name: videoCapture.id,
+  author: videoCapture.channelTitle,
   description: videoCapture.description,
 };
-const recorded = {
-  twitterProfile: xMetadata,
-  instagramProfile: instagramMetadata,
-  youtube: videoMetadata,
-  // No Short is recorded with its metadata. Only the type differs here.
-  youtubeShorts: videoMetadata,
-};
 
-/** Content that an earlier save stored completely. */
-async function store(type: ContentType, name: string) {
-  const id = await mapSharedContentIdDeterministic({ type, externalId: name });
+/** Content that an earlier save stored completely, under the given key. */
+async function store(recording: Recording, externalId: string) {
+  const { type, name, author, description, avatar } = recording;
+  const id = await mapSharedContentIdDeterministic({ type, externalId });
   await database.query(
     `insert into public.content_entities
        (id, type, external_id, lifecycle_status, metadata)
@@ -88,8 +112,16 @@ async function store(type: ContentType, name: string) {
     [
       id,
       type,
-      name,
-      { ...recorded[type], url: urls[type] + name, author_handle: name },
+      externalId,
+      {
+        url: urls[type] + name,
+        author_name: author,
+        description,
+        ...(avatar && {
+          author_handle: name,
+          media: [{ type: "avatar", original_url: avatar }],
+        }),
+      },
     ],
   );
   return id;
@@ -106,15 +138,15 @@ async function save(type: ContentType, name: string) {
         overrides: {
           twitter: {
             fetchPublicXUserProfileByUsername: async () => ({
-              id: xProfile.id,
-              name: xProfile.name,
-              username: xProfile.username,
-              description: xProfile.description,
-              profileImageUrl: xProfile.profile_image_url,
+              id: nasaAnswer.id,
+              name: nasaAnswer.name,
+              username: nasaAnswer.username,
+              description: nasaAnswer.description,
+              profileImageUrl: nasaAnswer.profile_image_url,
             }),
           },
           instagram: {
-            fetchProfile: async () => ({ result: instagramProfile }),
+            fetchProfile: async () => ({ result: bryanJohnsonAnswer }),
           },
         },
       }),
@@ -167,48 +199,48 @@ async function save(type: ContentType, name: string) {
   return { entity, library };
 }
 
-const cases = [
-  { type: "twitterProfile", other: "instagramProfile" },
-  { type: "instagramProfile", other: "twitterProfile" },
-] as const;
+// Each test has its own key, so no test sees the rows of another one.
+test.each([
+  { saved: nasa, other: bryanJohnson },
+  { saved: bryanJohnson, other: nasa },
+])(
+  "saves the $saved.type when only the $other.type has this key",
+  async ({ saved, other }) => {
+    await store(other, saved.name);
 
-test.each(cases)(
-  "saves the $type when only the $other with this name is stored",
-  async ({ type, other }) => {
-    await store(other, sharedName);
-
-    const { entity, library } = await save(type, sharedName);
+    const { entity, library } = await save(saved.type, saved.name);
 
     expect(entity).toMatchObject({
-      type,
-      external_id: sharedName,
-      url: urls[type] + sharedName,
+      type: saved.type,
+      external_id: saved.name,
+      url: urls[saved.type] + saved.name,
     });
     expect(library).toEqual([
-      { id: entity.id, type, name: recorded[type].author_name },
+      { id: entity.id, type: saved.type, name: saved.author },
     ]);
   },
 );
 
-test.each(cases)(
-  "saves the stored $type when the $other with this name is stored too",
-  async ({ type, other }) => {
-    await store(other, sharedName);
-    const id = await store(type, sharedName);
+test.each([
+  { saved: oliTools, other: chrisBurk },
+  { saved: chrisBurk, other: oliTools },
+])(
+  "saves the stored $saved.type when the $other.type has this key too",
+  async ({ saved, other }) => {
+    await store(other, saved.name);
+    const id = await store(saved, saved.name);
 
-    const { entity, library } = await save(type, sharedName);
+    const { entity, library } = await save(saved.type, saved.name);
 
-    expect(entity).toMatchObject({ type, contentEntityId: id });
-    expect(library).toEqual([{ id, type, name: recorded[type].author_name }]);
+    expect(entity).toMatchObject({ type: saved.type, contentEntityId: id });
+    expect(library).toEqual([{ id, type: saved.type, name: saved.author }]);
   },
 );
 
 test("a save of a video still uses its stored Short", async () => {
-  const id = await store("youtubeShorts", videoCapture.id);
+  const id = await store(short, short.name);
 
-  const { library } = await save("youtube", videoCapture.id);
+  const { library } = await save("youtube", short.name);
 
-  expect(library).toEqual([
-    { id, type: "youtubeShorts", name: videoCapture.channelTitle },
-  ]);
+  expect(library).toEqual([{ id, type: short.type, name: short.author }]);
 });
