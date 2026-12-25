@@ -110,6 +110,18 @@ describe("Stop of a provider run", () => {
     });
   });
 
+  it("ends a provider that does not follow the Stop", async () => {
+    const scenario = await setupCoordinator(database);
+    const process = await scenario.start();
+    await scenario.stop();
+    expect(process.stops).toBe(1);
+    expect(scenario.log).not.toContain("process.cancel");
+    await scenario.settle();
+    expect(scenario.log).toContain("process.cancel");
+    expect((await scenario.storedExecution()).status).toBe("cancelled");
+    expect(await scenario.openFiles()).toEqual([]);
+  });
+
   it("ends the wait after a rate limit without another provider start", async () => {
     const scenario = await waitForRetry([rateLimited]);
     await scenario.stop();

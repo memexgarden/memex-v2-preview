@@ -205,7 +205,10 @@ describe("provider-runtime coordinator and attempt Effect scopes", () => {
       connectionId: await scenario.connect(),
     });
     const before = scenario.log.length;
+    const start = performance.now();
     await scenario.create(next);
+    // A Stop alone gives the provider 5 seconds.
+    expect(performance.now() - start).toBeLessThan(5_000);
     const restartLog = scenario.log.slice(before);
     expect(restartLog).toContain("process.cancel");
     // The old run ends before the chat gets its new session.
@@ -341,15 +344,22 @@ describe("provider-runtime stream subscriber Effect scopes", () => {
       .poll(() => harness.live.some(({ type }) => type === "message_delta"))
       .toBe(true);
     const lastSeen = harness.live.at(-1)!.sequence;
-    // The run ends, and its events are saved, before the replay is answered.
+    // The database saves the next event before it answers the replay.
     onReplay = async () => {
+      const count = harness.live.length;
       harness.process.delta("Replayed. ");
-      harness.process.answer(validAnswer);
-      await harness.settle();
+      await expect
+        .poll(async () => (await harness.storedEvents()).length)
+        .toBeGreaterThan(count);
     };
 
     const resumed = harness.openStream(lastSeen);
+    await expect
+      .poll(() => parseEvents(resumed.chunks).map(({ type }) => type))
+      .toEqual(["message_delta"]);
+    harness.process.answer(validAnswer);
     await resumed.finished;
+    await harness.settle();
     const stored = await harness.storedEvents();
     expect(stored.at(-1)?.type).toBe("completed");
     expect(outline(parseEvents(resumed.chunks))).toEqual(
