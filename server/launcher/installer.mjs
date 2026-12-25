@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { io, guarded, pathExists } from "./io.mjs";
+import { io, guarded, pathExists, writeSharedFile } from "./io.mjs";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -513,22 +513,19 @@ export const installSelfHostedNodeDependencies = Effect.fnUntraced(function* ({
         },
       ),
     );
-    yield* io(() => mkdir(nodeModulesDir, { recursive: true }));
-    yield* io(() =>
-      writeFile(
-        receiptPath,
-        `${JSON.stringify(
-          {
-            name: pkg.name,
-            fingerprint,
-            strategy: invoker.strategy,
-            installedAt: new Date().toISOString(),
-          },
-          null,
-          2,
-        )}\n`,
-        { mode: 0o644 },
-      ),
+    yield* writeSharedFile(
+      receiptPath,
+      `${JSON.stringify(
+        {
+          name: pkg.name,
+          fingerprint,
+          strategy: invoker.strategy,
+          installedAt: new Date().toISOString(),
+        },
+        null,
+        2,
+      )}\n`,
+      { mode: 0o644 },
     );
     if (pkg.linkRootNodeModules) {
       yield* ensureRootNodeModulesLink(repoRoot, nodeModulesDir, log);

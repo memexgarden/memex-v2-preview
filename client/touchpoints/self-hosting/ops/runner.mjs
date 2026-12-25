@@ -18,7 +18,7 @@ import { pathToFileURL } from "node:url";
 import {
   applyRailwayPerformance,
   applyRailwayRelease,
-} from "./railway-adapter.mjs";
+} from "./railway-operations.mjs";
 import {
   createBackupLocation,
   readBackupSettings,
@@ -429,7 +429,6 @@ async function applyUpdate(request) {
         ? await applyRailwayRelease({
             release,
             log,
-            sleep,
             recordPreviousVersion,
           })
         : await applyNativeRelease({
@@ -790,8 +789,6 @@ export async function applyPerformanceRequest(request, options = {}) {
         envVars: validated.envVars,
         restartServices: orderedRestartServices,
         log,
-        sleep,
-        client: options.railwayClient,
       });
     }
     if (options.skipReadinessCheck !== true) {
