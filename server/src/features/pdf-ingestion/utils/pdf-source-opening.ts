@@ -1,3 +1,4 @@
+import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/handlers/types";
 import type { PdfRenderingSession, PdfOpenedJobDocument } from "../types";
 import { normalizeError } from "./pdf-ingestion-errors";
 import type { PdfLoadedSource } from "./pdf-ingestion-helpers";
@@ -31,12 +32,13 @@ type PdfSourceOpeningDeps = Pick<
 
 async function fetchPdfSourceBytes(
   deps: PdfSourceOpeningDeps,
-  sourceUrl: string,
+  { sourceUrl, signal }: { sourceUrl: string; signal?: AbortSignal },
 ) {
   const response = await deps.safeOutboundRequests.fetchBytes(sourceUrl, {
     allowedProtocols: ["http:", "https:"],
     maxResponseBytes: PDF_SOURCE_MAX_BYTES,
     timeoutMs: deps.sourceFetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
+    signal,
   });
   if (response.status < 200 || response.status >= 300) {
     throw new Error(`PDF source fetch failed with status ${response.status}`);
@@ -58,12 +60,60 @@ async function fetchPdfSourceBytes(
   return sourceBytes;
 }
 
+/**
+ * An earlier run of the same save can have moved the upload to its final path
+ * before it stopped. The source of the job of that run is the same file.
+ */
+async function loadStoredPdfSource(
+  deps: PdfSourceOpeningDeps,
+  {
+    payload,
+    sourceStorage,
+  }: {
+    payload: PdfInitializeSourceOptions["payload"];
+    sourceStorage: PdfSourceStorageReference;
+  },
+): Promise<PdfLoadedSource> {
+  const { bucket } = sourceStorage;
+  const storagePath = sourceStorage.storagePath.trim();
+  try {
+    return {
+      sourceKind: "storage",
+      sourceStorage,
+      sourceBytes: await downloadPdfSourceStorageBytes(deps, {
+        bucket,
+        storagePath,
+      }),
+    };
+  } catch (error) {
+    const processingRequestId = payload.processingRequestId?.trim();
+    const jobSourcePath = processingRequestId
+      ? await deps.storage.findSourcePathOfRequest({
+          userId: payload.userId.trim(),
+          processingRequestId,
+        })
+      : null;
+    if (!jobSourcePath || jobSourcePath === storagePath) throw error;
+    return {
+      sourceKind: "storage",
+      sourceStorage: { ...sourceStorage, storagePath: jobSourcePath },
+      belongsToJob: true,
+      sourceBytes: await downloadPdfSourceStorageBytes(deps, {
+        bucket,
+        storagePath: jobSourcePath,
+      }),
+    };
+  }
+}
+
 export async function loadInitializePdfSourceBytes(
   deps: PdfSourceOpeningDeps,
   {
     payload,
+    signal,
   }: {
     payload: PdfInitializeSourceOptions["payload"];
+    signal?: AbortSignal;
   },
 ): Promise<PdfLoadedSource> {
   const sourceStorage = payload?.sourceStorage;
@@ -72,14 +122,7 @@ export async function loadInitializePdfSourceBytes(
     typeof sourceStorage.storagePath === "string" &&
     sourceStorage.storagePath.trim().length > 0
   ) {
-    return {
-      sourceKind: "storage",
-      sourceStorage,
-      sourceBytes: await downloadPdfSourceStorageBytes(deps, {
-        bucket: sourceStorage.bucket,
-        storagePath: sourceStorage.storagePath.trim(),
-      }),
-    };
+    return loadStoredPdfSource(deps, { payload, sourceStorage });
   }
 
   const sourceUrl = resolveInitializeSourceUrl(payload);
@@ -92,7 +135,7 @@ export async function loadInitializePdfSourceBytes(
   return {
     sourceKind: "url",
     sourceUrl,
-    sourceBytes: await fetchPdfSourceBytes(deps, sourceUrl),
+    sourceBytes: await fetchPdfSourceBytes(deps, { sourceUrl, signal }),
   };
 }
 
@@ -125,7 +168,7 @@ export async function openPdfSourceDocumentBytes(
 
 export async function openPdfIngestionJobDocument(
   deps: PdfSourceOpeningDeps,
-  { jobRow, rendererSession }: PdfOpenJobOptions,
+  { jobRow, rendererSession, signal }: PdfOpenJobOptions,
 ): Promise<PdfOpenedJobDocument> {
   const storage = deps.storage;
   let sourcePdfBytes = null;
@@ -174,7 +217,7 @@ export async function openPdfIngestionJobDocument(
         ? (await storage.getIngestionJob(jobRow.ingestion_job_id))?.user_id
         : jobRow.user_id;
     if (!userId) throw new Error("Missing PDF ingestion owner");
-    sourceBytes = await fetchPdfSourceBytes(deps, sourceUrl);
+    sourceBytes = await fetchPdfSourceBytes(deps, { sourceUrl, signal });
     await uploadPdfSourceBytes(deps, {
       userId,
       sourceStoragePath: jobRow.source_storage_path,

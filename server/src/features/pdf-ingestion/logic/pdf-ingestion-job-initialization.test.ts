@@ -196,6 +196,44 @@ describe("PDF job initialization", () => {
     );
   });
 
+  it("opens a PDF again when a stop lost what it shows", async () => {
+    const { logic, storage } = setupQueuedPaper();
+    storage.mergeContentEntityMetadata = async () => {
+      // The process ends here, so no later write of this run arrives.
+      storage.updateIngestionJob = async () => {};
+    };
+    await runBoundaryEffect(logic.initializePdfIngestionJob(input));
+    Reflect.deleteProperty(storage, "mergeContentEntityMetadata");
+    Reflect.deleteProperty(storage, "updateIngestionJob");
+
+    await runBoundaryEffect(logic.initializePdfIngestionJob(input));
+
+    expect(storage.entities.get("saved-paper")?.metadata).toMatchObject({
+      page_count: 12,
+      canonical_fingerprint: FINGERPRINT,
+    });
+  });
+
+  it("keeps a failed job open until its PDF shows the failure", async () => {
+    const { logic, storage } = setupQueuedPaper();
+    storage.objects.clear();
+    const lost = new Error("fetch failed");
+    for (let write = 0; write < 3; write += 1) {
+      storage.failNext("mergeContentEntityMetadata", lost);
+    }
+
+    await expect(
+      runBoundaryEffect(logic.initializePdfIngestionJob(input)),
+    ).rejects.toThrow("fetch failed");
+    expect(storage.jobs.get("job-1")?.status).toBe("running");
+
+    await runBoundaryEffect(logic.initializePdfIngestionJob(input));
+    expect(storage.jobs.get("job-1")?.status).toBe("failed");
+    expect(storage.entities.get("saved-paper")?.lifecycle_status).toBe(
+      "failed",
+    );
+  });
+
   describe("with a provisional identity", () => {
     const provisional = { provisional_content_entity_id: "saved-paper" };
 

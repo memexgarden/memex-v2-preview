@@ -76,6 +76,7 @@ export type PdfSinglePageOptions = {
 export type PdfOpenJobOptions = {
   jobRow: PdfJobDocumentRow;
   rendererSession?: PdfRenderingSession;
+  signal?: AbortSignal;
 };
 export type PdfInitializeJobOptions = {
   jobId: string;

@@ -12,7 +12,10 @@ import {
   patchPdfSourceFingerprintBestEffort,
 } from "./pdf-content-entity-operations";
 import { resolvePdfContentIdentity } from "./pdf-identity-resolution";
-import { getErrorMessage } from "./pdf-ingestion-errors";
+import {
+  getErrorMessage,
+  isUniqueConstraintError,
+} from "./pdf-ingestion-errors";
 import type {
   PdfIngestionOperationContext,
   PdfInitializeJobOptions,
@@ -49,6 +52,14 @@ export async function markPdfIngestionJobFailed(
     message: string;
   },
 ) {
+  // No run takes a failed job again, so the job is the last write.
+  await patchContentEntityMetadata(deps, {
+    contentEntityId: jobRow.content_entity_id,
+    metadataPatch: {
+      status: "failed",
+      ingestion_error: message,
+    },
+  });
   await deps.storage.updateIngestionJob(
     jobRow.id,
     {
@@ -58,14 +69,6 @@ export async function markPdfIngestionJobFailed(
     },
     "Failed to mark PDF ingestion job as failed",
   );
-
-  await patchContentEntityMetadata(deps, {
-    contentEntityId: jobRow.content_entity_id,
-    metadataPatch: {
-      status: "failed",
-      ingestion_error: message,
-    },
-  });
 }
 
 /** Leaves the page jobs that exist as they are, and skips pages with a text. */
@@ -118,13 +121,6 @@ function storeOpenedPdf(
     jobRow.content_entity_id = contentEntityId;
     jobRow.source_storage_path = identity.sourceStoragePath;
 
-    yield* databaseStep(() =>
-      deps.storage.updateIngestionJob(
-        jobRow.id,
-        { total_pages: totalPages },
-        "Failed to update PDF ingestion total page count",
-      ),
-    );
     if (!isProvisional) {
       yield* attempt(() =>
         patchPdfFileMetadataBestEffort(deps, {
@@ -145,6 +141,15 @@ function storeOpenedPdf(
         }),
       );
     }
+
+    // The page count marks the PDF as opened: a later run then only seeds pages.
+    yield* databaseStep(() =>
+      deps.storage.updateIngestionJob(
+        jobRow.id,
+        { total_pages: totalPages },
+        "Failed to update PDF ingestion total page count",
+      ),
+    );
 
     if (identity.identityStatus === "superseded") {
       return {
@@ -251,8 +256,12 @@ export function initializePdfIngestionJob(
       (rendererSession) =>
         onStop(
           Effect.interruptible(
-            attempt(() =>
-              openPdfIngestionJobDocument(deps, { jobRow, rendererSession }),
+            attempt((signal) =>
+              openPdfIngestionJobDocument(deps, {
+                jobRow,
+                rendererSession,
+                signal,
+              }),
             ),
           ),
           // The limit is for a PDF that ends the process, not for a stop.
@@ -316,23 +325,33 @@ export async function createPdfIngestionJobForInitialize(
     return existingJob.id;
   }
 
-  const insertedJob = await storage.insertIngestionJob({
-    content_entity_id: contentEntityId,
-    user_id: userId,
-    status: "pending",
-    model: DEFAULT_PDF_VISION_MODEL,
-    transcription_prompt: DEFAULT_PDF_VISION_PROMPT,
-    source_storage_path: sourceStoragePath,
-    include_extracted_images: true,
-    options: {
-      source_url: sourceUrl ?? null,
-      source_file_name: sourceFileName,
-      canonical_content_entity_id: contentEntityId,
-      processing_request_id: processingRequestId ?? null,
-    },
-  });
-  if (!insertedJob?.id) {
-    throw new Error("Failed to create PDF ingestion job");
+  try {
+    const insertedJob = await storage.insertIngestionJob({
+      content_entity_id: contentEntityId,
+      user_id: userId,
+      status: "pending",
+      model: DEFAULT_PDF_VISION_MODEL,
+      transcription_prompt: DEFAULT_PDF_VISION_PROMPT,
+      source_storage_path: sourceStoragePath,
+      include_extracted_images: true,
+      options: {
+        source_url: sourceUrl ?? null,
+        source_file_name: sourceFileName,
+        canonical_content_entity_id: contentEntityId,
+        processing_request_id: processingRequestId ?? null,
+      },
+    });
+    if (!insertedJob?.id) {
+      throw new Error("Failed to create PDF ingestion job");
+    }
+    return insertedJob.id;
+  } catch (error) {
+    // The database keeps one active job for a PDF. Another start stored it
+    // after the look above.
+    const activeJob = isUniqueConstraintError(error)
+      ? await storage.findActiveIngestionJob(contentEntityId)
+      : null;
+    if (activeJob) return activeJob.id;
+    throw error;
   }
-  return insertedJob.id;
 }

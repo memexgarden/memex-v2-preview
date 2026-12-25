@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { PdfNativeDocumentService } from "../services/pdf-native-document-service";
 import { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
 import {
@@ -21,10 +22,12 @@ function setupPdfIngestionTest() {
   const logic = new PdfIngestionLogic(test.deps);
   const startedJobs: string[] = [];
   const initializeSource = (payload: PdfIngestionInitializeInput) =>
-    logic.initializePdfSource({
-      payload,
-      startIngestion: (jobId) => startedJobs.push(jobId),
-    });
+    runBoundaryEffect(
+      logic.initializePdfSource({
+        payload,
+        startIngestion: (jobId) => startedJobs.push(jobId),
+      }),
+    );
   return { ...test, initializeSource, startedJobs };
 }
 
@@ -129,7 +132,11 @@ describe("PDF source initialization", () => {
 
     const kept = setupUploadedPaper();
     kept.storage.failNext("moveObject", new Error("move refused"));
-    kept.storage.failNext("uploadObject", new Error("upload refused"));
+    kept.storage.failNext(
+      "uploadObject",
+      new Error("upload refused"),
+      (input) => (input as { bucket: string }).bucket === "pdf-assets",
+    );
     const result = await kept.initializeSource(uploadedSource);
     expect(result.sourceStoragePath).toBe(PENDING_PATH);
     expect(kept.storage.jobs.get("job-1")?.source_storage_path).toBe(
@@ -329,5 +336,42 @@ describe("PDF source initialization", () => {
       error_message: "page jobs are unavailable",
     });
     expect(documents).toEqual({ opened: 1, destroyed: 1 });
+  });
+
+  describe("after an earlier run that failed", () => {
+    const save = { ...uploadedSource, processingRequestId: "request-1" };
+
+    it.each([
+      ["the entity", "insertContentEntity"],
+      ["the page jobs", "seedPageJobs"],
+    ] as const)("completes a save that lost %s", async (_part, method) => {
+      const { initializeSource, storage, startedJobs } = setupUploadedPaper();
+      storage.failNext(method, new Error("fetch failed"));
+      await expect(initializeSource(save)).rejects.toThrow("fetch failed");
+
+      const result = await initializeSource(save);
+
+      const path = `${result.contentEntityId}/${result.contentEntityId}.pdf`;
+      expect(result.sourceStoragePath).toBe(path);
+      expect(storage.object("pdf-assets", path)).toEqual(paperBytes);
+      expect(startedJobs).toEqual([result.jobId]);
+      expect(storage.jobs.get(result.jobId!)).toMatchObject({
+        status: "running",
+        total_pages: 12,
+      });
+    });
+
+    it("keeps the source of the job that still runs", async () => {
+      const { initializeSource, storage, startedJobs } = setupUploadedPaper();
+      const first = await initializeSource(save);
+
+      // The answer of the first run was lost, so the save starts again.
+      await initializeSource(save);
+
+      expect(storage.object("pdf-assets", first.sourceStoragePath!)).toEqual(
+        paperBytes,
+      );
+      expect(startedJobs).toEqual([first.jobId, first.jobId]);
+    });
   });
 });
