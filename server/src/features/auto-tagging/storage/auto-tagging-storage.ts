@@ -9,6 +9,8 @@ import type {
   AutoTaggingBackfillCandidate,
   AutoTaggingBackfillRow,
   AutoTaggingFailedStageRow,
+  AutoTaggingRunRow,
+  AutoTaggingUnstartedItem,
   AutoTaggingOutcomeRow,
   AutoTaggingConnectedAccountRow,
   AutoTaggingBackfillQueueUpsertResult,
@@ -63,6 +65,10 @@ import {
   listViewExpressionContentEntityIds,
   listConnectedAiRuntimeConnections,
 } from "./auto-tagging-backfill-target-storage";
+import {
+  listAutoTaggingRuns,
+  listUnstartedBackfillItems,
+} from "./auto-tagging-unstarted-storage";
 
 export type * from "./types";
 
@@ -239,6 +245,19 @@ export class AutoTaggingStorage {
     userId: string;
   }): Effect.Effect<AutoTaggingFailedStageRow[], unknown> {
     return listFailedAutoTaggingRows(this.deps.db, params);
+  }
+
+  listUnstartedBackfillItems(params: {
+    userId: string;
+  }): Effect.Effect<AutoTaggingUnstartedItem[], unknown> {
+    return listUnstartedBackfillItems(this.deps.db, params);
+  }
+
+  listAutoTaggingRuns(params: {
+    userId: string;
+    contentEntityIds: string[];
+  }): Effect.Effect<AutoTaggingRunRow[], unknown> {
+    return listAutoTaggingRuns(this.deps.db, params);
   }
 
   /** Reads the user's auto-tagging outcomes in ID batches, subject to the PostgREST row limit per query. */
