@@ -111,12 +111,22 @@ function createFakeDeps({
         hooks.tabRemoved = cb;
         return () => undefined;
       },
-      onNavigationCommitted: (cb: BrowserHooks["navigationCommitted"]) => {
-        hooks.navigationCommitted = cb;
+      onNavigationCommitted: (
+        cb: NonNullable<BrowserHooks["navigationCommitted"]>,
+      ) => {
+        const earlier = hooks.navigationCommitted;
+        hooks.navigationCommitted = (details) => {
+          earlier?.(details);
+          cb(details);
+        };
         return () => undefined;
       },
-      onRuntimeMessage: (cb: BrowserHooks["runtimeMessage"]) => {
-        hooks.runtimeMessage = cb;
+      onRuntimeMessage: ({
+        listener,
+      }: {
+        listener: BrowserHooks["runtimeMessage"];
+      }) => {
+        hooks.runtimeMessage = listener;
         return () => undefined;
       },
       getRuntimeId: () => "runtime-id",

@@ -12,6 +12,7 @@ import type { KindleImportNotebookDomResponse } from "../utils/messages";
 import { KINDLE_IMPORT_NOTEBOOK_DOM_RESPONSE_MESSAGE_TYPE } from "../utils/messages";
 import type {
   KindleImportBrowserServiceInterface,
+  KindleMessageListener,
   RuntimeMessageListener,
 } from "../services/types";
 import { KindleImportAlarmStorage } from "../storage/kindle-import-alarm-storage";
@@ -99,7 +100,7 @@ function createBrowserService(options: {
         alarmListeners.delete(listener);
       };
     }),
-    onRuntimeMessage: vi.fn((listener: RuntimeMessageListener) => {
+    onRuntimeMessage: vi.fn(({ listener }: KindleMessageListener) => {
       messageListeners.add(listener);
       return () => {
         messageListeners.delete(listener);
