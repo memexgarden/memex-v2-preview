@@ -1,6 +1,5 @@
 import { preserveGeneratedMedia } from "./preserve-generated-media";
 
-/** Returns the parts of the patch that differ from the stored metadata. */
 export function pickChangedMetadata(
   stored: unknown,
   patch: Record<string, unknown>,
