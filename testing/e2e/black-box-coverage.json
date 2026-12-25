@@ -1742,6 +1742,12 @@
             "testing/e2e/scenarios/settings/open-and-search-settings.e2e.ts"
           ]
         },
+        "settings-categories-on-phone": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/settings/categories-on-phone.e2e.ts"
+          ]
+        },
         "appearance": {
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/settings/appearance.e2e.ts"]

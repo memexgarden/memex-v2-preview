@@ -1,4 +1,4 @@
-import type { WebApp } from "@e2e-dev/web";
+import type { Browser, WebApp } from "@e2e-dev/web";
 import type { Locator, Screen } from "e2e";
 import { AppShellPageObject } from "./app-shell-page-object.ts";
 
@@ -68,6 +68,46 @@ export class SettingsPageObject {
 
   category(name: SettingsPageName | "General"): Locator {
     return this.categories.getByRole("button", { name, exact: true });
+  }
+
+  /** Whether the row of categories, which scrolls on a phone, shows all of one. */
+  async isCategoryInView(name: SettingsPageName): Promise<boolean> {
+    const row = await this.categories.boundingBox();
+    const category = await this.category(name).boundingBox();
+    return (
+      !!row &&
+      !!category &&
+      category.x >= row.x &&
+      category.x + category.width <= row.x + row.width
+    );
+  }
+
+  /**
+   * Whether the button that scrolls the categories to the right hides those
+   * behind it, or null before the page has the asked theme. A button without a
+   * solid color of its own needs one under it.
+   */
+  async isCategoryArrowSolid(
+    browser: Browser,
+    theme: "light" | "dark",
+  ): Promise<boolean | null> {
+    return browser.evaluate((theme) => {
+      const isDark = document.documentElement.classList.contains("dark");
+      if (isDark !== (theme === "dark")) return null;
+      const arrow = Array.from(document.getElementsByTagName("button")).find(
+        (button) =>
+          button.getAttribute("aria-label") ===
+            "Scroll settings categories right" && button.checkVisibility(),
+      );
+      if (!arrow) throw new Error("The categories have no arrow button.");
+      const context = document.createElement("canvas").getContext("2d")!;
+      return [arrow, arrow.parentElement!].some((element) => {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = getComputedStyle(element).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        return context.getImageData(0, 0, 1, 1).data[3] === 255;
+      });
+    }, theme);
   }
 
   async openPage(name: SettingsPageName): Promise<void> {

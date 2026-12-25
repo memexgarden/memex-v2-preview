@@ -28,6 +28,7 @@ import { Button } from "@/features/core/ui/coss/button";
 import { DialogHeader } from "@/features/core/ui/coss/dialog";
 import { SourceIcon } from "@/features/core/ui/components/source-icon";
 import { getNativeTitle } from "@/features/core/utils/native-title";
+import { showOpenCategory } from "../utils/show-open-category";
 import { SETTINGS_PAGE_ICONS, SETTINGS_PAGE_LABELS } from "./navigation";
 import {
   ChevronLeftIcon,
@@ -35,6 +36,10 @@ import {
   SearchIcon,
   XIcon,
 } from "@/features/icons/ui";
+
+/** The outline button is translucent in dark mode, so it needs a solid back. */
+const CATEGORY_ARROW_CLASS =
+  "invisible absolute top-1/2 z-10 -translate-y-1/2 rounded-lg bg-popover md:hidden";
 
 export interface SettingsShellProps {
   navGroups: SettingsNavGroup[];
@@ -125,15 +130,21 @@ export function SettingsShell({
                 isSearching && "max-md:hidden md:invisible",
               )}
             >
-              <Button
-                aria-label="Scroll settings categories left"
-                variant="outline"
-                size="icon-sm"
-                className="invisible absolute top-1/2 left-0 z-10 -translate-y-1/2 group-data-overflow-x-start:visible md:hidden"
-                onClick={() => viewLogic.scrollCategories(-1)}
+              <div
+                className={cn(
+                  CATEGORY_ARROW_CLASS,
+                  "left-0 group-data-overflow-x-start:visible",
+                )}
               >
-                <ChevronLeftIcon />
-              </Button>
+                <Button
+                  aria-label="Scroll settings categories left"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => viewLogic.scrollCategories(-1)}
+                >
+                  <ChevronLeftIcon />
+                </Button>
+              </div>
               <ScrollAreaPrimitive.Viewport
                 ref={categoryViewportRef}
                 data-slot="scroll-area-viewport"
@@ -162,6 +173,9 @@ export function SettingsShell({
                         {group.pages.map((page) => (
                           <Button
                             key={page}
+                            ref={
+                              activePage === page ? showOpenCategory : undefined
+                            }
                             variant={
                               activePage === page ? "secondary" : "ghost"
                             }
@@ -184,15 +198,21 @@ export function SettingsShell({
                   </div>
                 </ScrollAreaPrimitive.Content>
               </ScrollAreaPrimitive.Viewport>
-              <Button
-                aria-label="Scroll settings categories right"
-                variant="outline"
-                size="icon-sm"
-                className="invisible absolute top-1/2 right-0 z-10 -translate-y-1/2 group-data-overflow-x-end:visible md:hidden"
-                onClick={() => viewLogic.scrollCategories(1)}
+              <div
+                className={cn(
+                  CATEGORY_ARROW_CLASS,
+                  "right-0 group-data-overflow-x-end:visible",
+                )}
               >
-                <ChevronRightIcon />
-              </Button>
+                <Button
+                  aria-label="Scroll settings categories right"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => viewLogic.scrollCategories(1)}
+                >
+                  <ChevronRightIcon />
+                </Button>
+              </div>
               <ScrollBar className="max-md:hidden" />
               <ScrollBar orientation="horizontal" className="max-md:hidden" />
               <ScrollAreaPrimitive.Corner
