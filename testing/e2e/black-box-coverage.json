@@ -30,6 +30,12 @@
             "testing/e2e/scenarios/agent-chat/stop-generating.e2e.ts"
           ]
         },
+        "send-while-an-error-message-is-open": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/send-while-error-is-open.e2e.ts"
+          ]
+        },
         "queued-follow-ups-steer-and-stop": {
           "status": "covered",
           "scenarios": [

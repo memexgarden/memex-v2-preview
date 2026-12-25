@@ -37,6 +37,7 @@ import {
   getMemexUserBannerAssetPath,
 } from "../utils/user-avatar-url";
 import { UsersService } from "../services/users-service";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 /** A recorded answer for a public X profile. */
 const X_PROFILE = path.join(
@@ -205,10 +206,12 @@ async function addSearchablePageAndNote(account: TestUser, other: TestUser) {
        select unnest($1::uuid[]), $2 on conflict do nothing`,
       [members.map(({ id }) => id), contentId],
     );
-    await indexing.syncEntity({
-      entityId: contentId,
-      chunks: [{ id: crypto.randomUUID(), text, chunk_type: "text" }],
-    });
+    await runBoundaryEffect(
+      indexing.syncEntity({
+        entityId: contentId,
+        chunks: [{ id: crypto.randomUUID(), text, chunk_type: "text" }],
+      }),
+    );
     return contentId;
   };
   return {

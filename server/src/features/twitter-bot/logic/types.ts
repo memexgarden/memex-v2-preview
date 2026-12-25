@@ -121,7 +121,7 @@ export type TwitterBotMentionLogicDeps = {
   bindContentWorkflows(
     context: TwitterBotMentionRequestContext,
   ): TwitterBotMentionContentWorkflows;
-  syncSearchContentUserIds(contentId: string): Promise<void>;
+  syncSearchContentUserIds(contentId: string): Effect.Effect<void, unknown>;
   mentionConfig: {
     botHandle: string;
     replyAuthorName: string;

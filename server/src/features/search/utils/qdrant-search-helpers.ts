@@ -1,5 +1,5 @@
 import { QDRANT_DENSE_DIMENSIONS } from "./qdrant-search-types";
-import type { QdrantPoint } from "../types";
+import type { QdrantPayload, QdrantPoint } from "../types";
 
 export function record(value: unknown, label: string): Record<string, unknown> {
   if (typeof value !== "object" || value == null || Array.isArray(value)) {
@@ -73,4 +73,38 @@ export function validatePoints(points: QdrantPoint[]): void {
     if (!point.text.trim())
       throw new Error("Qdrant lexical input must not be empty");
   }
+}
+
+/** Refuses a field that does not belong in the search index. */
+export function normalizePayload(
+  payload: Partial<QdrantPayload>,
+): Partial<QdrantPayload> {
+  if (
+    Object.keys(payload).some(
+      (key) =>
+        !["content_id", "revision", "chunk_type", "user_ids"].includes(key),
+    )
+  ) {
+    throw new Error("Qdrant payload must not contain relational metadata");
+  }
+  const normalizedPayload: Partial<QdrantPayload> = { ...payload };
+  if (payload.content_id !== undefined) {
+    validateId(payload.content_id);
+  }
+  if (
+    payload.revision !== undefined &&
+    (!Number.isSafeInteger(payload.revision) || payload.revision < 0)
+  ) {
+    throw new Error("Qdrant point revision must be a nonnegative safe integer");
+  }
+  if (
+    payload.chunk_type !== undefined &&
+    typeof payload.chunk_type !== "string"
+  ) {
+    throw new Error("Invalid Qdrant chunk type");
+  }
+  if (payload.user_ids !== undefined) {
+    normalizedPayload.user_ids = validateUserIds(payload.user_ids);
+  }
+  return normalizedPayload;
 }

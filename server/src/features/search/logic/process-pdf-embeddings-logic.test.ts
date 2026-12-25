@@ -36,7 +36,7 @@ function createBatch({ refusals }: { refusals: number }) {
     metadata: null,
   }));
   const deps = {
-    searchWorkflow: { prepareSearchContentChunks: async () => {} },
+    searchWorkflow: { prepareSearchContentChunks: () => Effect.void },
     storage: {
       search: {
         getPdfEmbeddingJob: async () => ({ ...job }),
