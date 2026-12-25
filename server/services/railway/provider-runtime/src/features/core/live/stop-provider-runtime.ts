@@ -55,7 +55,7 @@ export function stopProviderRuntime(params: {
     runtime.autoTaggingRetry.stop();
     runtime.subscriptionAuth.shutdown();
     runtime.credentials.shutdown();
-    yield* Effect.promise(() => runtime.processes.shutdown());
+    yield* runtime.processes.shutdown();
     yield* Effect.all(
       [
         runtime.executionCoordinator.shutdown().pipe(Effect.ignore),

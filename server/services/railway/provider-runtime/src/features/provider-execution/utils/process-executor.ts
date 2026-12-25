@@ -158,13 +158,17 @@ export class NodeProcessExecutor implements ProcessExecutor {
     return this.active.size > 0;
   }
 
-  async shutdown(): Promise<void> {
-    this.stopping = true;
-    for (const [handle, spec] of this.active)
-      if (!spec.finishesAtShutdown) handle.cancel();
-    await Promise.allSettled(
-      Array.from(this.active.keys(), (handle) => handle.wait()),
-    );
+  shutdown(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      this.stopping = true;
+      for (const [handle, spec] of this.active)
+        if (!spec.finishesAtShutdown) handle.cancel();
+      return Effect.forEach(
+        Array.from(this.active.keys()),
+        (handle) => Effect.ignore(attempt(() => handle.wait())),
+        { concurrency: "unbounded", discard: true },
+      );
+    });
   }
 
   start(spec: ProcessLaunchSpec): Promise<RuntimeProcessHandle> {

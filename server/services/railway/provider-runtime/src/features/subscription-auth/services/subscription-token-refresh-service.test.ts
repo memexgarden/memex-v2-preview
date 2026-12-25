@@ -109,7 +109,7 @@ test("a shutdown waits for the Codex command that renews a login", async () => {
       .poll(() => existsSync(askedFile), { timeout: 4_000 })
       .toBe(true);
 
-    await processes.shutdown();
+    await runRuntimeEffect(processes.shutdown());
 
     expect(await refreshed).toBe(bundle(authFile("new")));
     expect(processes.hasActiveProcesses()).toBe(false);
