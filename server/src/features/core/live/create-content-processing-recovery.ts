@@ -178,6 +178,17 @@ function resumeSaveIndexing(params: {
       processingRequestId: request.id,
     });
     if (!resumed) {
+      const current = yield* attempt(() =>
+        deps.storage.contentProcessing.loadRequest(request.id),
+      );
+      // The indexing ended by itself after the recovery read the request.
+      if (
+        current &&
+        (current.overall_status !== "running" ||
+          !["pending", "running"].includes(current.indexing_status))
+      ) {
+        return;
+      }
       return yield* Effect.fail(
         new Error("The saved content no longer exists. Save the item again."),
       );

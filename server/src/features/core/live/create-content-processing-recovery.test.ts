@@ -56,6 +56,7 @@ async function setUp() {
   });
   const db = backend.serviceClient;
   const logger = new MemoryLoggerService();
+  const reported: string[] = [];
   const workOwnership = new PostgresWorkOwnershipService({
     createClient: async () =>
       new Client({ connectionString: backend.stack.databaseUrl }),
@@ -66,6 +67,13 @@ async function setUp() {
   });
   return {
     requestId,
+    /** The errors that the recovery logged and those that it reported. */
+    readErrors: () => ({
+      logged: logger.entries
+        .filter(({ level }) => level === "error")
+        .map(({ fields }) => (fields?.error as Error | undefined)?.message),
+      reported,
+    }),
     otherProcess: {
       storage: { contentProcessing: new ContentProcessingStorage({ db }) },
     },
@@ -76,6 +84,9 @@ async function setUp() {
           ...services,
           logger,
           workOwnership,
+          backendSentry: Object.assign(Object.create(services.backendSentry), {
+            captureException: (error: Error) => reported.push(error.message),
+          }),
         },
       });
       const contentProcessing = new InterleavedStorage({ db });
@@ -114,10 +125,11 @@ test("counts a resumed run beside a run that another process starts", async () =
   expect((await readRow()).indexing_attempts).toBe(3);
 });
 
-test("keeps the result of a save that ends while its recovery starts", async () => {
-  const { requestId, otherProcess, recover, readRow } = await setUp();
+test("a save that ends while its recovery starts is no failure", async () => {
+  const { requestId, otherProcess, recover, readErrors, readRow } =
+    await setUp();
 
-  await recover(() =>
+  const result = await recover(() =>
     markContentProcessingStageCompleted({
       deps: otherProcess,
       requestId,
@@ -125,10 +137,32 @@ test("keeps the result of a save that ends while its recovery starts", async () 
     }),
   );
 
+  expect(result).toMatchObject({
+    unfinishedRequestCount: 1,
+    failedRequestCount: 0,
+  });
+  expect(readErrors()).toEqual({ logged: [], reported: [] });
+
   expect(await readRow()).toMatchObject({
     overall_status: "completed",
     indexing_status: "completed",
     indexing_error: null,
     last_error_message: null,
+  });
+});
+
+test("an open save without its content is reported and fails", async () => {
+  const { recover, readErrors, readRow } = await setUp();
+  const message = "The saved content no longer exists. Save the item again.";
+
+  expect(await recover()).toMatchObject({ failedRequestCount: 1 });
+
+  const { logged, reported } = readErrors();
+  expect(logged).toContain(message);
+  expect(reported).toContain(message);
+  expect(await readRow()).toMatchObject({
+    overall_status: "failed",
+    indexing_status: "failed",
+    indexing_error: message,
   });
 });
