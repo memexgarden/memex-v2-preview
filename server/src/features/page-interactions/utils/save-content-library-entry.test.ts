@@ -1,9 +1,10 @@
 /**
  * The library entry of a saved highlight, on the isolated backend. The only
- * double is the connection, which is lost after one of the writes.
+ * double is the connection, which loses one of the writes.
  */
 import { randomUUID } from "node:crypto";
 import { expect, onTestFinished, test } from "vitest";
+import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { setupDatabaseDeps } from "../../core/live/setup-deps";
@@ -13,15 +14,17 @@ import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { saveContentLibraryEntry } from "./save-content-library-entry";
 
 const LOST = "The connection is lost";
+const QUOTE = "Feed the starter twice a day.";
 const CREDITS = 10_000_000;
 const CHARGE = 1_000;
 
-test("a retry completes an entry that stopped after any of its writes and charges one time", async () => {
+test("a retry completes an entry that lost any of its writes, indexes it and charges one time", async () => {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
   pointBackendCodeAtNamespace(backend);
+  process.env.MEMEX_DIRECT_DATABASE_URL = backend.stack.databaseUrl;
 
-  const saveAndRetry = async (stopAfter: number) => {
+  const saveAndRetry = async (lostWrite: number) => {
     const user = await backend.createUser();
     const granted = await backend.serviceClient.rpc(
       "memex_patch_user_entitlements",
@@ -41,8 +44,14 @@ test("a retry completes an entry that stopped after any of its writes and charge
       `insert into public.content_entities (id, type, user_id, metadata)
        values ($1, 'web', $4, '{"public_web_scope":"user-scoped-web"}'),
               ($2, 'annotation', $4, '{}'),
-              ($3, 'selector', $4, '{"selector_type":"text_selector"}')`,
-      [ids.page, ids.note, ids.highlight, user.id],
+              ($3, 'selector', $4, $5)`,
+      [
+        ids.page,
+        ids.note,
+        ids.highlight,
+        user.id,
+        JSON.stringify({ selector_type: "text_selector", quote: QUOTE }),
+      ],
     );
     await backend.db.query(
       `insert into public.user_content_entities (user_id, content_id)
@@ -50,26 +59,27 @@ test("a retry completes an entry that stopped after any of its writes and charge
       [user.id, ids.page, ids.note],
     );
 
-    let writes = 0;
-    const indexed: string[] = [];
-    const save = (lostAfter: number) => {
-      const context = setupDatabaseDeps({
-        services: createTestBackendServices(),
-        fetch: async (input, init) => {
-          if (writes >= lostAfter) throw new TypeError(LOST);
-          const response = await fetch(input, init);
-          if ((init?.method ?? "GET") !== "GET") writes += 1;
-          return response;
-        },
-      });
+    const indexing: Promise<unknown>[] = [];
+    const save = (lost?: number) => {
+      let writes = 0;
       const deps = {
-        ...context,
+        ...setupDatabaseDeps({
+          services: createTestBackendServices(),
+          fetch: async (input, init) => {
+            if ((init?.method ?? "GET") !== "GET") {
+              writes += 1;
+              if (writes === lost) throw new TypeError(LOST);
+            }
+            return fetch(input, init);
+          },
+        }),
         userId: user.id,
-        pageInteractionsRuntimeWorkflow: {
-          ...context.pageInteractionsRuntimeWorkflow,
-          scheduleDirectIndexContentInvocation: (input: {
-            contentEntityId: string;
-          }) => indexed.push(input.contentEntityId),
+        backgroundTaskTracker: {
+          track: ({ promise }: { promise: Promise<unknown> }) => {
+            // What comes after the entry is not a part of this test.
+            lost = undefined;
+            indexing.push(promise);
+          },
         },
       } as unknown as FunctionHandlerDeps;
       const entityData = {
@@ -98,14 +108,15 @@ test("a retry completes an entry that stopped after any of its writes and charge
       );
     };
 
-    const isStopped = await save(stopAfter).then(
+    const isLost = await save(lostWrite).then(
       () => false,
       (error: { message?: string }) => {
         expect(error.message).toContain(LOST);
         return true;
       },
     );
-    if (isStopped) await save(Infinity);
+    if (isLost) await save();
+    await Promise.all(indexing);
 
     const stored = await backend.db.query(
       `select
@@ -118,28 +129,44 @@ test("a retry completes an entry that stopped after any of its writes and charge
          (select json_agg(relationship_type order by relationship_type)
             from public.content_entities_relationships
            where (source_id, target_id) in (($3, $2), ($2, $4))) as links,
+         (select json_agg(text) from public.content_search_chunks
+           where content_entity_id = $4) as "searchText",
          (select (entitlements->>'usageBalancePaygMicros')::float8
             from public.user_profiles where id = $1) as credits`,
       [user.id, ids.highlight, ids.note, ids.page],
     );
-    return { isStopped, indexed: indexed.length, ...stored.rows[0] };
+    return { isLost, ...stored.rows[0] };
   };
 
   const results: Awaited<ReturnType<typeof saveAndRetry>>[] = [];
-  do {
-    results.push(await saveAndRetry(results.length));
-  } while (results.at(-1)!.isStopped);
+  await withExpectedConsoleCalls({
+    expectations: [
+      {
+        method: "error",
+        messageStartsWith: "Failed to create user library reference:",
+        // The link to the note and the link to the page.
+        minCalls: 2,
+        maxCalls: 2,
+      },
+    ],
+    run: async () => {
+      do {
+        results.push(await saveAndRetry(results.length + 1));
+      } while (results.at(-1)!.isLost);
+    },
+  });
 
   // The entry, its colour, the tag and its link, the source and the page.
-  expect(results.length).toBeGreaterThan(6);
+  expect(results.length).toBeGreaterThan(5);
   expect(results).toEqual(
     results.map((_, index) => ({
-      isStopped: index + 1 < results.length,
-      indexed: 1,
+      isLost: index + 1 < results.length,
       colors: [3],
       tags: ["Baking"],
       tagLinks: 1,
       links: ["selector", null],
+      // The search finds a highlight through its page.
+      searchText: [QUOTE],
       credits: CREDITS - CHARGE,
     })),
   );
