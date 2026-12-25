@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import { queueLibrary } from "./test-migration-library";
 import { stopTestMigrationWorker } from "./test-migration-worker";
 
@@ -9,7 +10,10 @@ afterEach(async () => {
 });
 
 it("saves each page again that it counts as retryable", async () => {
-  const library = await queueLibrary({ pages: 2 });
+  const library = await queueLibrary({
+    stackBackend: await createTestBackend(),
+    pages: 2,
+  });
   library.refuseDownloads();
   await Effect.runPromise(library.run());
   expect(await library.status()).toEqual({ status: "completed", failed: 2 });

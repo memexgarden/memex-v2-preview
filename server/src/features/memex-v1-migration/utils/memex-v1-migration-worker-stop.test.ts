@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import { queueLibrary } from "./test-migration-library";
 import { stopTestMigrationWorker } from "./test-migration-worker";
 
@@ -14,7 +15,10 @@ afterEach(async () => {
 it(
   "finishes the pages in progress at a stop and starts no other page",
   async () => {
-    const library = await queueLibrary({ pages: RUN_CONCURRENCY + 2 });
+    const library = await queueLibrary({
+      stackBackend: await createTestBackend(),
+      pages: RUN_CONCURRENCY + 2,
+    });
 
     await library.runUntil("answer to POST", "content_entities");
 
@@ -37,7 +41,11 @@ it(
 );
 
 it("stores the finished pages although another page is late", async () => {
-  const library = await queueLibrary({ pages: 3, realLimits: true });
+  const library = await queueLibrary({
+    stackBackend: await createTestBackend(),
+    pages: 3,
+    realLimits: true,
+  });
   library.hang(0);
 
   const startedAt = Date.now();
@@ -54,7 +62,11 @@ it("stores the finished pages although another page is late", async () => {
 it(
   "finishes the annotations in progress at a stop",
   async () => {
-    const library = await queueLibrary({ pages: 1, notes: 3 });
+    const library = await queueLibrary({
+      stackBackend: await createTestBackend(),
+      pages: 1,
+      notes: 3,
+    });
 
     await library.runUntil("answer to POST", "save_annotation", "Note 0");
 

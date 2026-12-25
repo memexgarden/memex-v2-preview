@@ -5,7 +5,7 @@ import { onTestFinished } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import { createMemexV1MigrationWorker } from "../../core/live/create-memex-v1-migration-worker";
 import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
-import { createTestBackend } from "../../core/tests/api";
+import type { TestBackend } from "../../core/tests/api";
 import { createStopPoint, describeRequest } from "../../core/tests/stop-point";
 import { createTestMigration } from "./test-migration-worker";
 
@@ -59,11 +59,13 @@ function createLockSessions(connectionString: string) {
  * recorded providers and the V1 library of the fixture answer the rest.
  */
 export async function queueLibrary(params: {
+  /** CI starts a stack only for a test file that creates this itself. */
+  stackBackend: TestBackend;
   pages: number;
   notes?: number;
   realLimits?: boolean;
 }) {
-  const stackBackend = await createTestBackend();
+  const { stackBackend } = params;
   onTestFinished(() => stackBackend.close());
   const { db, stack } = stackBackend;
   const user = await stackBackend.createUser();
