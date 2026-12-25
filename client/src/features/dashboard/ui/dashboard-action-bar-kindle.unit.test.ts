@@ -77,6 +77,22 @@ describe("DashboardActionBarLogic Kindle import settings", () => {
     });
   });
 
+  it("shows the message of a sync that left out highlights without a book", async () => {
+    const message = "2 Kindle highlights have no matching book";
+    const { logic } = await setupDashboardActionBarTest({
+      inputs: {
+        userId: "user-1",
+        userKindleImportConfig: { ...syncedSettings, errorMessage: message },
+      },
+    });
+
+    expect(kindleState(logic)).toMatchObject({
+      kindleImportNeedsAttention: true,
+      kindleImportAttentionMessage: message,
+      kindleImportAttentionKind: "unmatched",
+    });
+  });
+
   it("starts without Kindle settings when no user is given", async () => {
     const { logic } = await setupDashboardActionBarTest({
       inputs: { userKindleImportConfig: signedOutSettings },
@@ -268,7 +284,7 @@ describe("DashboardActionBarLogic Kindle import actions", () => {
 
   it("ends the syncing state when the sync fails after the action bar reopened", async () => {
     const { logic, uiCapabilities } = await setupDashboardActionBarTest();
-    const sync = Promise.withResolvers<void>();
+    const sync = Promise.withResolvers<string | undefined>();
     uiCapabilities.kindleImport.forceSync = () => sync.promise;
     logic.manualSyncKindleImport();
     expect(logic.state.isKindleImportSyncing).toBe(true);

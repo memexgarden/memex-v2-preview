@@ -484,13 +484,13 @@ it("ends an import after a sign-out during a poll and a new sign-in", async () =
 
 it("lets the next account sync Kindle when its status read fails", async () => {
   const ctx = await setupImportProgressTest({ initialUser: localUser });
-  const syncs: PromiseWithResolvers<void>[] = [];
+  const syncs: PromiseWithResolvers<string | undefined>[] = [];
   const uiCapabilities = {
     ...ctx.uiCapabilities,
     kindleImport: {
       ...ctx.uiCapabilities.kindleImport,
       forceSync: () => {
-        const sync = Promise.withResolvers<void>();
+        const sync = Promise.withResolvers<string | undefined>();
         syncs.push(sync);
         return sync.promise;
       },

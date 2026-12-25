@@ -71,6 +71,7 @@ export interface SettingsLogicState {
   unlinkXProfileError: string | null;
   restorePurchaseResult: MobileRestorePurchaseBridgeResult | null;
   kindleManualSyncError: string | null;
+  kindleManualSyncNotice: string | null;
   openRouterKeyError: string | null;
   xDeveloperCredentialStatus: XDeveloperCredentialStatus | null;
   xDeveloperCredentialError: string | null;
