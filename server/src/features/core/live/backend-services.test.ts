@@ -47,7 +47,10 @@ afterEach(() => {
 /** The URLs that a call requests. The fake answers fail most of the calls. */
 async function requestsOf(call: () => unknown): Promise<string[]> {
   sent = [];
-  await Promise.resolve(call()).catch(() => undefined);
+  const result = call();
+  await Promise.resolve(
+    Effect.isEffect(result) ? Effect.runPromise(result as never) : result,
+  ).catch(() => undefined);
   return sent.map((request) => request.url);
 }
 
@@ -130,6 +133,25 @@ describe("social content services", () => {
     expect(
       await requestsOf(() => services.twitter.fetchRemoteImageAsset(url)),
     ).toEqual([url]);
+  });
+
+  it("stops the load of a remote asset with its caller", async () => {
+    const services = createServices(SOCIALCRAWL);
+    respond = hang;
+    const url = "https://93.184.216.34/asset.jpg";
+
+    for (const { fetchRemoteAsset } of [
+      services.facebook,
+      services.instagram,
+    ]) {
+      sent = [];
+      const caller = new AbortController();
+      const load = runBoundaryEffect(fetchRemoteAsset(url), caller);
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      caller.abort();
+      await expect(load).rejects.toThrow("Request cancelled");
+      expect(sent[0]?.signal?.aborted).toBe(true);
+    }
   });
 
   it("sends the first configured X token to the provider", async () => {

@@ -103,7 +103,9 @@ const defaultResponses: Record<string, Responder> = {
 
 /** The operations that return an Effect. Their answers are plain functions too. */
 const EFFECT_OPERATIONS = [
-  "social.getLinkedInProfileSaveData",
+  "social.getFacebookPostData",
+  "social.getInstagram",
+  "social.getLinkedIn",
   "services.pageInteractions.",
   "workflow.enrichment.",
   "workflow.mediaTranscriptionQueue.",

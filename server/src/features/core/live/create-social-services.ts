@@ -1,10 +1,17 @@
+import { Effect } from "effect";
 import { fetchRemoteRasterImageEffect } from "../../images/services/remote-image-service";
-import type { FetchRasterImage } from "../../images/services/types";
+import type {
+  FetchRasterImage,
+  FetchRasterImageEffect,
+} from "../../images/services/types";
 import type { FacebookServiceInterface } from "../../facebook/types";
 import type { InstagramServiceInterface } from "../../instagram/types";
 import type { RedditServiceInterface } from "../../reddit/types";
 import type { SocialContentProviderService } from "../../social-content/services/social-content-provider-service";
-import type { AcquireSocialContent } from "../../social-content/types";
+import type {
+  AcquireSocialContent,
+  AcquireSocialContentEffect,
+} from "../../social-content/types";
 import { wrapFacebookService } from "../../social-content/utils/facebook";
 import { wrapInstagramService } from "../../social-content/utils/instagram";
 import type { SocialContentProviderConfig } from "../../social-content/utils/provider-config";
@@ -22,6 +29,7 @@ import type {
   YoutubeTranscriptServiceInterface,
 } from "../../youtube/types";
 import { SafeOutboundRequestService } from "../services/safe-outbound-request-service";
+import { attempt } from "../utils/attempt";
 import { runBoundaryEffect } from "../utils/boundary-effect";
 import { getEnv } from "../utils/env";
 import { memoizeAsyncFactory } from "../utils/lazy";
@@ -35,14 +43,18 @@ function createSocialOutboundRequests(): SafeOutboundRequestService {
   return new SafeOutboundRequestService((input, init) => fetch(input, init));
 }
 
-const fetchSocialRasterImage: FetchRasterImage = (sourceUrl, params) =>
-  runBoundaryEffect(
-    fetchRemoteRasterImageEffect(
-      createSocialOutboundRequests(),
-      sourceUrl,
-      params,
-    ),
+const fetchSocialRasterImageEffect: FetchRasterImageEffect = (
+  sourceUrl,
+  params,
+) =>
+  fetchRemoteRasterImageEffect(
+    createSocialOutboundRequests(),
+    sourceUrl,
+    params,
   );
+
+const fetchSocialRasterImage: FetchRasterImage = (sourceUrl, params) =>
+  runBoundaryEffect(fetchSocialRasterImageEffect(sourceUrl, params));
 
 export function createYoutubeTranscriptService(
   provider: SocialContentProviderService,
@@ -132,43 +144,56 @@ export function createTwitterService(
 }
 
 export function createFacebookService(
-  acquire: AcquireSocialContent,
+  acquire: AcquireSocialContentEffect,
 ): FacebookServiceInterface {
   const getFacebook = memoizeAsyncFactory(async () => {
     const { FacebookService } =
       await import("../../facebook/services/facebook-service.js");
     return wrapFacebookService({
       acquire,
-      legacy: new FacebookService({ fetchRasterImage: fetchSocialRasterImage }),
+      direct: new FacebookService({
+        fetchRasterImage: fetchSocialRasterImageEffect,
+      }),
     });
   });
   return {
-    fetchPost: async (postUrl) => (await getFacebook()).fetchPost(postUrl),
-    fetchRemoteAsset: async (sourceUrl) =>
-      (await getFacebook()).fetchRemoteAsset(sourceUrl),
+    fetchPost: (postUrl) =>
+      Effect.flatMap(attempt(getFacebook), (facebook) =>
+        facebook.fetchPost(postUrl),
+      ),
+    fetchRemoteAsset: (sourceUrl) =>
+      Effect.flatMap(attempt(getFacebook), (facebook) =>
+        facebook.fetchRemoteAsset(sourceUrl),
+      ),
   };
 }
 
 export function createInstagramService(
-  acquire: AcquireSocialContent,
+  acquire: AcquireSocialContentEffect,
 ): InstagramServiceInterface {
   const getInstagram = memoizeAsyncFactory(async () => {
     const { InstagramService } =
       await import("../../instagram/services/instagram-service.js");
     return wrapInstagramService({
       acquire,
-      legacy: new InstagramService({
-        fetchRasterImage: fetchSocialRasterImage,
+      direct: new InstagramService({
+        fetchRasterImage: fetchSocialRasterImageEffect,
       }),
     });
   });
   return {
-    fetchContent: async (contentUrl) =>
-      (await getInstagram()).fetchContent(contentUrl),
-    fetchProfile: async (username) =>
-      (await getInstagram()).fetchProfile(username),
-    fetchRemoteAsset: async (sourceUrl) =>
-      (await getInstagram()).fetchRemoteAsset(sourceUrl),
+    fetchContent: (contentUrl) =>
+      Effect.flatMap(attempt(getInstagram), (instagram) =>
+        instagram.fetchContent(contentUrl),
+      ),
+    fetchProfile: (username) =>
+      Effect.flatMap(attempt(getInstagram), (instagram) =>
+        instagram.fetchProfile(username),
+      ),
+    fetchRemoteAsset: (sourceUrl) =>
+      Effect.flatMap(attempt(getInstagram), (instagram) =>
+        instagram.fetchRemoteAsset(sourceUrl),
+      ),
   };
 }
 

@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { attempt } from "../utils/attempt";
+import { attempt, attemptSync } from "../utils/attempt";
 import type { BackendServicesModules } from "../types";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { createRuntimeConfig } from "@app/common/features/core/utils/runtime-config";
@@ -182,15 +182,18 @@ export class TestLinkedInService
   extends LinkedInService
   implements LinkedInServiceInterface
 {
-  async fetchPublicCompany(): Promise<never> {
-    throw new Error("LinkedIn companies require the Memex Social API");
+  fetchPublicCompany() {
+    return Effect.fail(
+      new Error("LinkedIn companies require the Memex Social API"),
+    );
   }
 
-  async fetchPublicPost(url: string) {
-    return extractLinkedInPostSaveDataFromHtml({
-      url,
-      html: await runBoundaryEffect(this.fetchPublicPostHtmlEffect(url)),
-    });
+  fetchPublicPost(url: string) {
+    return this.fetchPublicPostHtmlEffect(url).pipe(
+      Effect.flatMap((html) =>
+        attemptSync(() => extractLinkedInPostSaveDataFromHtml({ url, html })),
+      ),
+    );
   }
 }
 
