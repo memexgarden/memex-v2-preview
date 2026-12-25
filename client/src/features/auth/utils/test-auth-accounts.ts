@@ -94,6 +94,9 @@ export async function setupAuthAccounts(
     hasLink: options.hasLink === true,
     /** An expired token cannot be renewed. */
     isOffline: false,
+    /** Replaces the answer to a read of the session. */
+    answerSessionRead: null as (() => Response | Promise<Response>) | null,
+    sessionReads: 0,
   };
   /** Each account update that the auth server got, with the account of its token. */
   const accountUpdates: { accountId?: string; email?: string }[] = [];
@@ -121,6 +124,8 @@ export async function setupAuthAccounts(
         await answer("update");
         return Response.json({ ...caller!.user, is_anonymous: false });
       }
+      server.sessionReads += 1;
+      if (server.answerSessionRead) return server.answerSessionRead();
       await app.switchTo(caller!);
       return Response.json(caller!.user);
     }

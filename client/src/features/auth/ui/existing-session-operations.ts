@@ -11,6 +11,8 @@ import type {
   AuthSuccessPayload,
 } from "./logic-types";
 
+const SESSION_CHECK_TIMEOUT_MS = 5_000;
+
 /** Finishes the sign-in page for a user who has a session, after the extension sync. */
 export function completeExistingSessionEffect({
   isRecoveryMode,
@@ -74,6 +76,18 @@ export function completeExistingSessionEffect({
         isConvertingAnonymousUser: true,
       });
       return;
+    }
+
+    const checkStoredSession = preflight?.checkStoredSession;
+    if (user && !isRecoveryMode && checkStoredSession) {
+      // Without an answer in time, the stored session counts.
+      yield* Effect.tryPromise(checkStoredSession).pipe(
+        Effect.timeout(SESSION_CHECK_TIMEOUT_MS),
+        Effect.ignore,
+      );
+      if (signal.aborted) return;
+      user = yield* readUser();
+      if (signal.aborted) return;
     }
 
     if (user && !isRecoveryMode) {

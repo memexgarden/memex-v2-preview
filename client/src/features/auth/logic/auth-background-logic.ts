@@ -175,6 +175,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   remoteInterface: AuthBackgroundRemoteInterface = this.createRemoteInterface({
     getCurrentAuthUser: this.getCurrentAuthUser,
+    checkStoredSession: this.checkStoredSession,
     hydrateCurrentUserProfile: this.hydrateCurrentUserProfile,
     hydrateCurrentUserBootBundle: this.hydrateCurrentUserBootBundle,
     readCachedCurrentUserForBoot: this.readCachedCurrentUserForBoot,
@@ -340,6 +341,9 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   }
   getCurrentAuthUser(): Promise<AuthUser | null> {
     return getCurrentAuthUser(this.operationContext());
+  }
+  checkStoredSession(): Promise<void> {
+    return this.deps.services.auth.authStateReady();
   }
   async hydrateCurrentUserProfile(): Promise<UserDoc | null> {
     return Effect.runPromise(

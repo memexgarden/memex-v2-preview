@@ -432,7 +432,7 @@ describe("AuthBackgroundLogic provider sign-in", () => {
         "access",
       ),
       'function.sync-x-profile {"providerToken":"p"} {"accessToken":"access"}',
-      "function.claim-twitter-bot-account {}",
+      'function.claim-twitter-bot-account {} {"accessToken":"access"}',
       "user.profile a",
       ...saved("a"),
       "user.version a",
@@ -464,7 +464,12 @@ describe("AuthBackgroundLogic provider sign-in", () => {
     await t.logic.claimTwitterBotAccount({});
     const claim = "function.claim-twitter-bot-account {}";
     const read = ["user.profile a", "user.get a"];
-    expect(t.trace).toEqual([claim, claim, ...read, ...read]);
+    expect(t.trace).toEqual([
+      claim,
+      `${claim} {"accessToken":"access"}`,
+      ...read,
+      ...read,
+    ]);
   });
 });
 

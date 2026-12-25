@@ -17,6 +17,10 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { selectReleaseArtifact } from "./release-artifact.mjs";
 
+function timestamp() {
+  return new Date().toISOString().replace(/[:.]/g, "-").replace("T", "_");
+}
+
 function parseEnvironment(source) {
   return Object.fromEntries(
     source.split(/\r?\n/).flatMap((line) => {
@@ -70,7 +74,6 @@ export async function applyNativeRelease(params) {
     hasSystemdTarget,
     launcherCliPath,
     replaceEnvironmentValue,
-    timestamp,
   } = params;
   const artifact = selectReleaseArtifact(release);
   const previousEnvironment = (await pathExists(envPath))

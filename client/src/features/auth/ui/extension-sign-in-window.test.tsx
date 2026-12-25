@@ -2,6 +2,7 @@
 // @vitest-environment-options { "url": "chrome-extension://jafcdndekgfbdajgmkiogbjackacckdp/options.html#auth" }
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { createClient } from "@supabase/supabase-js";
+import { Effect } from "effect";
 import {
   afterAll,
   afterEach,
@@ -139,8 +140,8 @@ async function openSignInPage({ isGuest = false } = {}) {
     isWebApp: false,
     authModule: auth,
     adminUpdate: {
-      setupState: async () => ({ needsAdmin: false }) as never,
-      createSetupAdmin: async () => undefined as never,
+      setupState: () => Effect.succeed({ needsAdmin: false } as never),
+      createSetupAdmin: () => Effect.void,
     },
   });
   const { mobileOAuthBridge: _, ...props } = page.logic.getAuthPageProps();

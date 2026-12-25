@@ -1,4 +1,5 @@
 import { ClosedViewUpdates } from "@/features/core/utils/closed-view-updates";
+import { DeletedContent } from "../utils/deleted-content";
 import type { GlobalUIHost, GlobalUILinks } from "./global-ui-host";
 import { GlobalUIOverlayController } from "./global-ui-overlay-controller";
 import { GlobalUISaveNotificationController } from "./global-ui-save-notification-controller";
@@ -268,6 +269,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       isClosed: () => host.getSignal().aborted,
       getUserId: () => host.getState().user?.id,
     }),
+    deletedContent: new DeletedContent(),
   };
   const parts: GlobalUIParts = {
     overlays: new GlobalUIOverlayController(deps),

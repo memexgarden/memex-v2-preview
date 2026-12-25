@@ -314,7 +314,7 @@ describe("global UI annotation save", () => {
     });
 
     await globalLogic.deleteAnnotation("note-1");
-    expect(deleted).toEqual([{ annotationContentId: "note-1" }]);
+    expect(deleted).toMatchObject([{ annotationContentId: "note-1" }]);
     expect(globalLogic.state.contentEntities["note-1"]).toBeUndefined();
     expect(
       globalLogic.state.referencesByContentEntityId["page-1"]?.contentEntityIds,

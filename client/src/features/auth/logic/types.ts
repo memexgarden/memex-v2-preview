@@ -48,6 +48,8 @@ export type CurrentUserBootResult = {
 type AuthEmailPasswordResult = UserDoc & { isNewUser?: boolean };
 export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInterface<AuthBackgroundEvent> {
   getCurrentAuthUser(): Promise<AuthUser | null>;
+  /** Asks the auth server once, and ends a session that it does not know. */
+  checkStoredSession(): Promise<void>;
   hydrateCurrentUserProfile(): Promise<UserDoc | null>;
   /**
    * Confirms the session and reads the user's boot data in one call. Null

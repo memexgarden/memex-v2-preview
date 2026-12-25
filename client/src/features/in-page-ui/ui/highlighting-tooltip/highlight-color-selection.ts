@@ -46,6 +46,7 @@ function updateHighlightColorEffect(
   selectorId: string,
   colorId: number,
 ): Effect.Effect<void, unknown> {
+  const userId = ctx.deps.globalLogic.state.user?.id;
   const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
   return Effect.uninterruptible(
     Effect.gen(function* () {
@@ -73,7 +74,7 @@ function updateHighlightColorEffect(
       yield* submitSelectorWrite<void, SelectorEntity>({
         globalLogic,
         selectorId,
-        userId: globalLogic.state.user?.id,
+        userId,
         stored: selector,
         undo: (stored) => {
           const shown = globalLogic.state.contentEntities?.[selectorId];
@@ -94,6 +95,7 @@ function updateHighlightColorEffect(
             try: () =>
               ctx.deps.bgModules.pageInteractions.updateSelector({
                 selector: updatedSelector,
+                expectedUserId: userId,
               }),
             catch: (error) => error,
           }).pipe(
