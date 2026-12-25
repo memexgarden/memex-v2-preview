@@ -22,6 +22,7 @@ import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-
 import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
 import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import { setupStorage } from "@/features/core/live/storage";
+import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import {
@@ -83,6 +84,8 @@ async function setupSharedBackground(options?: {
   entitlements?: UsageEntitlement;
   /** The composer of the chat host that Memex runs in. */
   composerService?: ComposerServiceInterface;
+  /** Storage of a real browser, for a test of data that must persist. */
+  localArea?: BrowserStorageArea;
   /** Uses the database and the save function of this server. */
   server?: TestServer;
 }) {
@@ -186,6 +189,7 @@ async function setupSharedBackground(options?: {
     for (const notify of authListeners) notify(user);
   };
   const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: apiOrigin });
+  Object.assign(webExtAPIs.storage.local, options?.localArea);
   const transport = new DirectRpcTransport();
   const rpc = {
     contentScriptRpcClient:

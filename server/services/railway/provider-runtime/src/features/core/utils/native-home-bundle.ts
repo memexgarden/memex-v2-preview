@@ -236,6 +236,67 @@ export function captureMuseCredential(
   });
 }
 
+const CLI_LOGINS = {
+  grok: {
+    path: "auth.json",
+    isComplete: (login: object) =>
+      Object.values(login).some((entry) => hasText(entry?.key)),
+  },
+  kimi: {
+    path: "credentials/kimi-code.json",
+    isComplete: (login: object) =>
+      "access_token" in login && hasText(login.access_token),
+  },
+};
+
+function hasText(value: unknown): boolean {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+/** Takes only the login, because the CLI also writes caches in its home. */
+export function captureCliLogin(params: {
+  provider: keyof typeof CLI_LOGINS;
+  serialized: string;
+  nativeHome: string;
+}): Effect.Effect<string, unknown> {
+  const { provider, serialized, nativeHome } = params;
+  const { path, isComplete } = CLI_LOGINS[provider];
+  return captureCredentialFile({
+    provider,
+    path,
+    serialized,
+    nativeHome,
+    update: ({ bundle, content, credentials }) => {
+      if (
+        !credentials ||
+        typeof credentials !== "object" ||
+        !isComplete(credentials)
+      ) {
+        throw new InvalidSubscriptionCredentialError(
+          `${provider} subscription credentials are invalid`,
+        );
+      }
+      const existing = bundle.files.find((file) => file.path === path);
+      if (existing?.content === content) return serialized;
+      return JSON.stringify({
+        version: bundle.version,
+        files: [
+          ...bundle.files.filter((file) => file !== existing),
+          { path, content },
+        ],
+      } satisfies NativeHomeBundle);
+    },
+  }).pipe(
+    Effect.mapError((error) =>
+      error instanceof Error && "code" in error && error.code === "ENOENT"
+        ? new InvalidSubscriptionCredentialError(
+            `${provider} subscription credentials were removed`,
+          )
+        : error,
+    ),
+  );
+}
+
 export interface ClaudeOAuthCredential {
   accessToken?: string;
   refreshToken: string;

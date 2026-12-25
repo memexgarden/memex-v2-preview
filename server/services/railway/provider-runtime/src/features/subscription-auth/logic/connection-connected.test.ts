@@ -3,6 +3,7 @@ import type { AiRuntimeConnection } from "../../core/types";
 import { ConnectionValidationLogic } from "./connection-validation-logic";
 import { ProviderConnectionsLogic } from "./provider-connections-logic";
 import { Effect } from "effect";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 const connected = {
   id: "connection-1",
@@ -32,7 +33,9 @@ describe("a connection that becomes connected", () => {
       onConnected,
     } as unknown as ConstructorParameters<typeof ConnectionValidationLogic>[0]);
 
-    expect(await logic.validate("user-1", "connection-1")).toBe(connected);
+    expect(
+      await runRuntimeEffect(logic.validate("user-1", "connection-1")),
+    ).toBe(connected);
 
     expect(onConnected.mock.calls).toEqual(
       Array.from({ length: times }, () => [connected]),
@@ -56,9 +59,9 @@ describe("a connection that becomes connected", () => {
       onConnected,
     } as unknown as ConstructorParameters<typeof ConnectionValidationLogic>[0]);
 
-    await expect(logic.validate("user-1", "connection-1")).rejects.toThrow(
-      "rejected",
-    );
+    await expect(
+      runRuntimeEffect(logic.validate("user-1", "connection-1")),
+    ).rejects.toThrow("rejected");
     expect(onConnected).not.toHaveBeenCalled();
   });
 
@@ -72,11 +75,13 @@ describe("a connection that becomes connected", () => {
       onConnected,
     } as unknown as ConstructorParameters<typeof ProviderConnectionsLogic>[0]);
 
-    await logic.connectApiKey({
-      userId: "user-1",
-      provider: "claude",
-      apiKey: "key",
-    });
+    await runRuntimeEffect(
+      logic.connectApiKey({
+        userId: "user-1",
+        provider: "claude",
+        apiKey: "key",
+      }),
+    );
 
     expect(onConnected.mock.calls).toEqual([[connected]]);
   });

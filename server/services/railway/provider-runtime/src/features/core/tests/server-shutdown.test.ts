@@ -164,11 +164,13 @@ afterAll(async () => {
 it("ends only after a renewed credential and a finished login are saved", async () => {
   runtime.subscriptionKeepAlive.start();
   await refreshSave.reached;
-  await runtime.subscriptionAuth.start({
-    userId,
-    provider: "claude",
-    displayName: "Claude",
-  });
+  await runRuntimeEffect(
+    runtime.subscriptionAuth.start({
+      userId,
+      provider: "claude",
+      displayName: "Claude",
+    }),
+  );
   await loginSave.reached;
   const stopped = vi.fn();
   void runRuntimeEffect(

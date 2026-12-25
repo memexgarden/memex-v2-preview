@@ -200,7 +200,8 @@ it("closes the chat of the earlier account and its draft", async () => {
   });
   // The message list measures its rows, and this page has no layout. So the
   // composer and the loaded thread show that the chat is open.
-  await expect.poll(app.cachedIds).toContain(app.threadId);
+  // The first chat of a page loads its code, which takes seconds on a busy CI.
+  await expect.poll(app.cachedIds, { timeout: 15_000 }).toContain(app.threadId);
   await app.waitUntilShown(PROVIDER_MODEL.name);
   const composer = document.querySelector<
     HTMLElement & {

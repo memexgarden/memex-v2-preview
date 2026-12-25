@@ -95,8 +95,12 @@ describe("Stop of a provider run", () => {
       onProcessStart: () => processStart.promise,
       send: async (request) => {
         const answer = await database.answer(request);
-        const { pathname } = new URL(request.url);
-        if (request.method === "GET" && pathname.endsWith("_executions"))
+        const { pathname, searchParams } = new URL(request.url);
+        if (
+          request.method === "GET" &&
+          pathname.endsWith("_executions") &&
+          !searchParams.has("session_id")
+        )
           await statusRead.promise;
         return answer;
       },

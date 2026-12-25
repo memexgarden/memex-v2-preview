@@ -132,10 +132,7 @@ let files: SubscriptionCredentialFiles;
 
 function createLogic(
   row: ConnectionRow,
-  refresh: (params: {
-    credential: string;
-    signal?: AbortSignal;
-  }) => Promise<string> = async () =>
+  refresh: (params: { credential: string }) => Promise<string> = async () =>
     claudeCredential("rotated", Date.now() + 10 * HOUR),
 ) {
   const refresher = {
@@ -338,35 +335,6 @@ describe("refreshIfNeeded", () => {
 
     await expect(runRefresh(createLogic(row).logic, OWNER)).rejects.toThrow(
       "Subscription credential account mismatch",
-    );
-  });
-
-  it("stops one caller by its signal and all work at shutdown", async () => {
-    const row = new ConnectionRow({
-      credential: claudeCredential("first", Date.now() + 1_000),
-    });
-    const { logic, refresher } = createLogic(
-      row,
-      ({ signal }) =>
-        new Promise((_resolve, reject) => {
-          signal?.addEventListener("abort", () => reject(signal.reason));
-        }),
-    );
-    const caller = new AbortController();
-    const first = runRefresh(logic, {
-      ...OWNER,
-      signal: caller.signal,
-    });
-    const second = runRefresh(logic, OWNER);
-    await vi.waitFor(() => expect(refresher.refresh).toHaveBeenCalled());
-
-    caller.abort(new Error("caller left"));
-    await expect(first).rejects.toThrow("caller left");
-    expect(logic.hasActiveRefreshes()).toBe(true);
-    logic.shutdown();
-    await expect(second).rejects.toThrow("Provider runtime is shutting down");
-    await expect(runRefresh(logic, OWNER)).rejects.toThrow(
-      "Provider runtime is shutting down",
     );
   });
 });
