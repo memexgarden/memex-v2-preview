@@ -1,18 +1,17 @@
 import type { UpdateKindleImportSettingsInput } from "@app/common/features/books/types";
 import {
   KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE,
+  KINDLE_IMPORT_PERIOD_SELECTED_MESSAGE_TYPE,
   KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE,
   KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE,
 } from "./messages";
 import type { KindleImportSyncInput } from "../logic/types";
 import type {
   KindleImportBrowserServiceInterface,
+  KindleMessageListener,
   RuntimeMessageListener,
 } from "../services/types";
 import { DEFAULT_SYNCS_PER_DAY } from "./kindle-sync-schedule";
-
-const KINDLE_IMPORT_PERIOD_SELECTED_MESSAGE_TYPE =
-  "MEMEX_KINDLE_IMPORT_PERIOD_SELECTED";
 
 type KindleRuntimeMessageDeps = {
   browserService: Pick<
@@ -30,8 +29,8 @@ type KindleRuntimeMessageDeps = {
 
 export function createSyncPopupMessageListener(
   deps: Pick<KindleRuntimeMessageDeps, "browserService" | "updateSettings">,
-): RuntimeMessageListener {
-  return (message, sender, sendResponse) => {
+): KindleMessageListener {
+  const listener: RuntimeMessageListener = (message, sender, sendResponse) => {
     if (message?.type === KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE) {
       const willRespond = deps.browserService.readWindowIsPopup({
         windowId: sender.tab?.windowId,
@@ -68,6 +67,13 @@ export function createSyncPopupMessageListener(
       );
     return true;
   };
+  return {
+    types: [
+      KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE,
+      KINDLE_IMPORT_PERIOD_SELECTED_MESSAGE_TYPE,
+    ],
+    listener,
+  };
 }
 
 // Commands from a Memex web app page, relayed by the content script.
@@ -76,8 +82,8 @@ export function createCommandBridgeMessageListener(
     KindleRuntimeMessageDeps,
     "isCommandBridgeSender" | "manualSync" | "startLoginFlow"
   >,
-): RuntimeMessageListener {
-  return (message, sender, sendResponse) => {
+): KindleMessageListener {
+  const listener: RuntimeMessageListener = (message, sender, sendResponse) => {
     if (
       message?.type !== KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE &&
       message?.type !== KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE
@@ -134,5 +140,12 @@ export function createCommandBridgeMessageListener(
         }),
       );
     return true;
+  };
+  return {
+    types: [
+      KINDLE_IMPORT_FORCE_SYNC_MESSAGE_TYPE,
+      KINDLE_IMPORT_START_LOGIN_MESSAGE_TYPE,
+    ],
+    listener,
   };
 }
