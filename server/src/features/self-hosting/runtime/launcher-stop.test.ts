@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it, type TestContext } from "vitest";
-import { getFreePort, LAUNCHER } from "./test-core";
+import { getFreePort } from "../../core/tests/test-free-port";
+import { LAUNCHER } from "./test-core";
 
 const run = promisify(execFile);
 const cli = path.join(LAUNCHER, "cli.mjs");
