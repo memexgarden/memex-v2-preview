@@ -149,13 +149,14 @@ test("a change of the toolchain runs each job, also the hosted-only ones", (cont
 });
 
 test("the selection is the one of local shipping, without the maintainer's project checks", (context) => {
-  for (const files of [
+  const changes: Record<string, string>[] = [
     { "docs/change.md": "Change\n" },
     { "scripts/tool.ts": "export {};\n" },
     { "client/src/app.ts": "export {};\n" },
     { "testing/e2e/scenarios/a.e2e.ts": "export {};\n" },
     { "package.json": '{"scripts":{"ci:local:project":"echo"}}\n' },
-  ]) {
+  ];
+  for (const files of changes) {
     const setup = fixture(context);
     commit(setup.work, files, "change");
     const result = check(setup);
