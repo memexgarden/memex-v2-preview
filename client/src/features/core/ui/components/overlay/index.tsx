@@ -33,7 +33,7 @@ export type {
   OverlaySurface,
   VirtualAnchor,
 } from "./environment";
-export { OverlayEnvironmentProvider } from "./context";
+export { BottomSheetContext, OverlayEnvironmentProvider } from "./context";
 
 export function OverlayRegistryProvider({
   registry,

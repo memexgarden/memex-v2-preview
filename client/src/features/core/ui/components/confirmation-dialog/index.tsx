@@ -1,4 +1,10 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import {
   AlertDialog,
@@ -13,11 +19,17 @@ import {
 import { Button } from "@/features/core/ui/coss/button";
 import {
   Dialog,
+  DialogBackdrop,
   DialogPopup,
+  DialogPortal,
   DialogTitle,
   DialogDescription,
 } from "@/features/core/ui/coss/dialog";
-import { useOverlay, type OverlaySurface } from "../overlay";
+import {
+  BottomSheetContext,
+  useOverlay,
+  type OverlaySurface,
+} from "../overlay";
 import { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
 
 export { ConfirmationDialogPlugin } from "./confirmation-dialog-plugin";
@@ -43,8 +55,6 @@ export interface ConfirmationDialogViewProps extends ConfirmationDialogSurfacePr
   children?: ReactNode;
   /** The children hold a field: the text lines up with it on the left. */
   hasField?: boolean;
-  /** The dialog opens over a sheet. Base UI does not dim that sheet. */
-  opensOverSheet?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -65,7 +75,6 @@ export function ConfirmationDialogView({
   confirmDisabled = false,
   children,
   hasField = false,
-  opensOverSheet = false,
   onConfirm,
   onCancel,
   documentSurface,
@@ -73,6 +82,7 @@ export function ConfirmationDialogView({
   shadowRoot,
   zIndex,
 }: ConfirmationDialogViewProps) {
+  const isInSheet = useContext(BottomSheetContext);
   const titleId = useId();
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   // Focus the confirm action on open; while it is disabled (for example a
@@ -125,7 +135,7 @@ export function ConfirmationDialogView({
 
   return overlay.modal ? (
     <AlertDialog {...overlay.rootProps}>
-      {opensOverSheet && (
+      {isInSheet && (
         <AlertDialogPortal {...overlay.portalProps}>
           <AlertDialogBackdrop forceRender />
         </AlertDialogPortal>
@@ -143,6 +153,11 @@ export function ConfirmationDialogView({
     </AlertDialog>
   ) : (
     <Dialog {...overlay.rootProps} modal={false}>
+      {isInSheet && (
+        <DialogPortal {...overlay.portalProps}>
+          <DialogBackdrop forceRender />
+        </DialogPortal>
+      )}
       <DialogPopup
         {...overlay.popupProps}
         {...overlay.focusProps}

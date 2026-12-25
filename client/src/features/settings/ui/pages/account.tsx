@@ -15,7 +15,6 @@ export function AccountPage({
   logic,
   state,
   viewLogic,
-  isInSheet,
 }: SettingsPageProps) {
   const { setDeleteAccountButtonElement } = viewLogic;
   const { focusDeleteAccountConfirmationInput } = logic;
@@ -76,7 +75,6 @@ export function AccountPage({
         documentSurface={context.shadowRoot ? "injected" : "owned"}
         zIndex={2147483647}
         hasField
-        opensOverSheet={isInSheet}
       >
         <Field>
           <FieldLabel>

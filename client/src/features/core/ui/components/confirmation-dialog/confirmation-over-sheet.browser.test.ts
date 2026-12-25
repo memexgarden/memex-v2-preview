@@ -1,37 +1,53 @@
 import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { build } from "esbuild";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { expect, onTestFinished, test } from "vitest";
 
-// The parts of the account deletion in the settings of a phone.
+// The two confirmations that a phone opens from a sheet, and the same tag
+// deletion beside no sheet, as on a wide screen.
 const PAGE = `
   import { createElement as h, useState } from "react";
   import { createRoot } from "react-dom/client";
   import { ConfirmationDialogView } from "./index";
   import { OverlayEnvironmentProvider } from "../overlay";
   import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
-  import { Drawer, DrawerPopup } from "@/features/core/ui/coss/drawer";
+  import { MobileBottomSheetPortal } from "@/features/mobile-bottom-sheet/ui";
+  import { TagPickerItemConfirmation } from "@/features/tag-picker/ui/tag-picker-item-confirmation";
 
-  function Settings() {
-    const [open, setOpen] = useState(false);
-    const close = () => setOpen(false);
-    return h(Drawer, { defaultOpen: true },
-      h(DrawerPopup, { style: { height: "95vh" } },
-        h("button", { onClick: () => setOpen(true) }, "Delete"),
-        h(ConfirmationDialogView, {
-          open, hasField: true, opensOverSheet: true, title: "Delete account",
-          description: "This action is permanent.",
-          onConfirm: close, onCancel: close,
-        }, h("label", null, "Type Delete to confirm:"))));
+  const tag = { id: "t", name: "Old", type: "tag" };
+  function Confirmations({ documentSurface }) {
+    const [open, setOpen] = useState(null);
+    const close = () => setOpen(null);
+    return h("div", { style: { paddingTop: 48 } },
+      h("button", { onClick: () => setOpen("account") }, "Delete account"),
+      h("button", { onClick: () => setOpen("tag") }, "Delete tag"),
+      h(ConfirmationDialogView, {
+        open: open === "account", hasField: true, title: "Delete account",
+        description: "This action is permanent.",
+        onConfirm: close, onCancel: close,
+      }, h("label", null, "Type Delete to confirm:")),
+      h(TagPickerItemConfirmation, {
+        documentSurface,
+        state: { pendingDeleteItem: open === "tag" ? tag : undefined },
+        logic: { cancelPendingDeleteItem: close, confirmPendingDeleteItem: close },
+      }));
   }
   const root = document.querySelector("#root");
-  createRoot(root).render(
-    h(FrontendAppProvider, { app: { services: { logger: console } } },
-      h(OverlayEnvironmentProvider, { anchor: root }, h(Settings))));
+  const pointerTracking = { start() {}, getLastPointerDownViewportY: () => null };
+  window.show = ({ inSheet, documentSurface }) => createRoot(root).render(
+    h(FrontendAppProvider, { app: { services: { logger: console, pointerTracking } } },
+      h(OverlayEnvironmentProvider, { anchor: root }, inSheet
+        ? h(MobileBottomSheetPortal, { portalContainer: document.body, panelHeight: "95vh", documentSurface },
+            h(Confirmations, { documentSurface }))
+        : h(Confirmations, { documentSurface }))));
 `;
 
-async function openPage({ asOnIPhone = false } = {}) {
+async function openPage({
+  asOnIPhone = false,
+  inSheet = true,
+  documentSurface = undefined as "injected" | undefined,
+} = {}) {
   const src = new URL("../../../../../", import.meta.url).pathname;
   const bundle = await build({
     stdin: { resolveDir: import.meta.dirname, contents: PAGE },
@@ -74,38 +90,73 @@ async function openPage({ asOnIPhone = false } = {}) {
     `<!doctype html><style>${css}</style><div id="root"></div>`,
   );
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  await page.evaluate(
+    (options) =>
+      (window as unknown as { show(value: unknown): void }).show(options),
+    { inSheet, documentSurface },
+  );
   return page;
 }
 
-test("dims the sheet and aligns the text with the field on a phone", async () => {
+/** The dialog and sheet parts beside the dialog, from the front. */
+const getLayersBesideDialog = (page: Page) =>
+  page.evaluate(() =>
+    document
+      .elementsFromPoint(195, 700)
+      .map((element) => element.getAttribute("data-slot"))
+      .filter(
+        (slot) => slot != null && /^(alert-)?dialog|^drawer-popup/.test(slot),
+      ),
+  );
+
+test("aligns the text with the field on a phone", async () => {
   const page = await openPage();
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete account" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Delete account" });
-  await dialog.waitFor();
 
   const description = dialog.getByText("This action is permanent.");
+
   expect(
     await description.evaluate(
       (element) => getComputedStyle(element).textAlign,
     ),
   ).toBe("left");
+}, 60_000);
 
-  const layersBesideDialog = await page.evaluate(() =>
-    document
-      .elementsFromPoint(195, 700)
-      .map((element) => element.getAttribute("data-slot"))
-      .filter((slot) => slot != null),
-  );
-  expect(layersBesideDialog.slice(0, 3)).toEqual([
+test.each([
+  { name: "Delete account", documentSurface: undefined, kind: "alert-dialog" },
+  { name: "Delete tag", documentSurface: undefined, kind: "alert-dialog" },
+  { name: "Delete tag", documentSurface: "injected" as const, kind: "dialog" },
+])(
+  "dims the sheet behind $name ($kind)",
+  async ({ name, documentSurface, kind }) => {
+    const page = await openPage({ documentSurface });
+    await page.getByRole("button", { name }).click();
+    await page.getByRole("alertdialog", { name }).waitFor();
+
+    expect(await getLayersBesideDialog(page)).toEqual([
+      `${kind}-viewport`,
+      `${kind}-backdrop`,
+      "drawer-popup",
+    ]);
+  },
+  60_000,
+);
+
+test("dims the page once when there is no sheet", async () => {
+  const page = await openPage({ inSheet: false });
+  await page.getByRole("button", { name: "Delete tag" }).click();
+  await page.getByRole("alertdialog", { name: "Delete tag" }).waitFor();
+
+  expect(await getLayersBesideDialog(page)).toEqual([
     "alert-dialog-viewport",
     "alert-dialog-backdrop",
-    "drawer-popup",
   ]);
 }, 60_000);
 
 test("covers the whole screen with the backdrop on an iPhone", async () => {
   const page = await openPage({ asOnIPhone: true });
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "Delete account" }).click();
   await page.getByRole("alertdialog", { name: "Delete account" }).waitFor();
 
   const backdrop = page.locator('[data-slot="alert-dialog-backdrop"]');

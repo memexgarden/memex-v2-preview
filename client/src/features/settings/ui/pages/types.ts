@@ -15,6 +15,4 @@ export interface SettingsPageProps {
   settings: ReturnType<typeof hydrateUserSettingsFromStorage>;
   /** Hides what only works with a keyboard or in the browser extension. */
   isPhoneApp: boolean;
-  /** The settings are shown in a bottom sheet. */
-  isInSheet: boolean;
 }

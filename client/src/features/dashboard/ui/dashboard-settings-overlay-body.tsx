@@ -9,14 +9,12 @@ export const DashboardSettingsOverlayBody = forwardRef<
   {
     searchQuery?: string;
     initialRoute?: "main" | "billing";
-    isInSheet?: boolean;
     onClose?: () => void;
   }
 >(function DashboardSettingsOverlayBody(
   props: {
     searchQuery?: string;
     initialRoute?: "main" | "billing";
-    isInSheet?: boolean;
     onClose?: () => void;
   },
   ref,
@@ -39,7 +37,6 @@ export const DashboardSettingsOverlayBody = forwardRef<
       hideTitle
       initialSearchQuery={props.searchQuery}
       initialRoute={props.initialRoute}
-      isInSheet={props.isInSheet}
       onClose={props.onClose}
     />
   );
