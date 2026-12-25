@@ -468,8 +468,8 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async sendPasswordResetEmail(email: string) {
     await this.deps.services.auth.sendPasswordResetEmail(email);
   }
-  async updatePassword(password: string, params: { userId: string }) {
-    await this.deps.services.auth.updatePassword(password, params);
+  updatePassword(password: string, params: { userId: string }) {
+    return this.deps.services.auth.updatePassword(password, params);
   }
   async convertAnonymousUserWithEmailAndPassword(
     email: string,
@@ -523,7 +523,7 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       requestExtensionOAuth(this.operationContext(), provider, options),
     );
   }
-  async linkOAuthIdentity(
+  linkOAuthIdentity(
     provider: OAuthProviderId,
     options: OAuthLinkOptions,
   ): Promise<{

@@ -323,12 +323,15 @@ export class AuthService implements AppAuthServiceInterface {
         body: { email },
       });
     };
-  updatePassword: AppAuthServiceInterface["updatePassword"] = async (
+  updatePassword: AppAuthServiceInterface["updatePassword"] = (
     password,
     { userId },
-  ) => {
-    await this.auth.updateUser({ password }, { userId });
-  };
+  ) =>
+    runBoundaryEffect(
+      call(() => this.auth.updateUser({ password }, { userId })).pipe(
+        Effect.asVoid,
+      ),
+    );
 
   convertAnonymousUserWithEmailAndPassword: AppAuthServiceInterface["convertAnonymousUserWithEmailAndPassword"] =
     (email, password, { guestUserId, clientTimeZone }) => {
