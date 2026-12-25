@@ -1,13 +1,11 @@
 import { MEMEX_EXTENSION_PAIRING_MESSAGE } from "@app/common/features/self-hosting/utils/pairing-protocol";
 import {
+  FAILED_START,
   holdWakeEvent,
   holdWakeMessage,
 } from "@/features/web-extension-api/utils/wake-event";
 import { MEMEX_BACKEND_PROFILE_COMMAND } from "../backend-profile-command";
 import { MEMEX_SERVER_UPDATE_NOTICE_MESSAGE } from "./server-update-messages";
-
-const FAILED_START =
-  "The Memex extension could not start. Reload it and try again.";
 
 /**
  * The events of the backend profile runtime, which starts only after the active
@@ -35,6 +33,7 @@ export function holdBackendProfileWakeEvents(
   });
   return {
     contextMenuClicked: holdWakeEvent(browser.contextMenus.onClicked),
+    updateAvailable: holdWakeEvent(browser.runtime.onUpdateAvailable),
     updateNotice,
     command,
     pairing,

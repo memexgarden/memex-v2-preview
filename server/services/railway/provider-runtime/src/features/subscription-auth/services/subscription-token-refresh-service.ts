@@ -150,10 +150,10 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
     params: SubscriptionTokenRefreshInput,
   ): Effect.Effect<string, unknown> {
     if (params.provider === "claude") {
-      return this.refreshClaude(params.credential, params.signal);
+      return this.refreshClaude(params.credential);
     }
     if (params.provider === "codex") {
-      return this.refreshCodex(params.credential, params.signal);
+      return this.refreshCodex(params.credential);
     }
     return Effect.fail(
       new Error(
@@ -162,10 +162,7 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
     );
   }
 
-  private refreshClaude(
-    serialized: string,
-    signal?: AbortSignal,
-  ): Effect.Effect<string, unknown> {
+  private refreshClaude(serialized: string): Effect.Effect<string, unknown> {
     const fetchFn = this.deps.fetch ?? globalThis.fetch;
     const tokenUrl = this.deps.claudeTokenUrl ?? CLAUDE_OAUTH_TOKEN_URL;
     return Effect.gen(function* () {
@@ -194,7 +191,6 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
             signal: AbortSignal.any([
               interrupted,
               AbortSignal.timeout(CLAUDE_REFRESH_TIMEOUT_MS),
-              ...(signal ? [signal] : []),
             ]),
             redirect: "error",
           }),
@@ -225,10 +221,7 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
     });
   }
 
-  private refreshCodex(
-    serialized: string,
-    signal?: AbortSignal,
-  ): Effect.Effect<string, unknown> {
+  private refreshCodex(serialized: string): Effect.Effect<string, unknown> {
     const { processes, codexCommand } = this.deps;
     if (!processes || !codexCommand) {
       return Effect.fail(
@@ -243,10 +236,7 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
         catch: (error) => error,
       }),
       (nativeHome) => {
-        const processSignal = AbortSignal.any([
-          AbortSignal.timeout(CODEX_REFRESH_TIMEOUT_MS),
-          ...(signal ? [signal] : []),
-        ]);
+        const processSignal = AbortSignal.timeout(CODEX_REFRESH_TIMEOUT_MS);
         const refreshInProcess = Effect.acquireUseRelease(
           Effect.tryPromise({
             try: () =>
@@ -259,6 +249,7 @@ export class SubscriptionTokenRefreshService implements SubscriptionTokenRefresh
                   CODEX_HOME: nativeHome,
                 },
                 signal: processSignal,
+                finishesAtShutdown: true,
                 initialMessages: [
                   {
                     jsonrpc: "2.0",

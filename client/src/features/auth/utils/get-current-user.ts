@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type { AuthUser } from "@app/common/features/auth/services/types";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { UserDoc } from "@app/common/features/users/types";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { getMemexUrl } from "@/features/core/utils/memex-url-utils";
@@ -24,16 +25,6 @@ export function getCurrentUser(
   context: HydrationContext,
   openIfNotLoggedIn = false,
   options: GetCurrentUserOptions = {},
-): Promise<UserDoc | null> {
-  return Effect.runPromise(
-    getCurrentUserEffect(context, openIfNotLoggedIn, options),
-  );
-}
-
-function getCurrentUserEffect(
-  context: HydrationContext,
-  openIfNotLoggedIn: boolean,
-  options: GetCurrentUserOptions,
 ): Effect.Effect<UserDoc | null, unknown> {
   const { auth, authSession, currentUser } = context;
   return Effect.gen(function* () {
@@ -68,7 +59,7 @@ function getCurrentUserEffect(
     if (signal.aborted) {
       return authSession.authUser === undefined
         ? yield* Effect.fail(signal.reason)
-        : yield* getCurrentUserEffect(context, openIfNotLoggedIn, options);
+        : yield* getCurrentUser(context, openIfNotLoggedIn, options);
     }
     if (restoredUser) {
       if (shouldRevalidateCachedUser) {
@@ -89,15 +80,6 @@ function getCurrentUserEffect(
 export function refreshCurrentUser(
   context: HydrationContext,
   openIfNotLoggedIn = false,
-): Promise<UserDoc | null> {
-  return Effect.runPromise(
-    refreshCurrentUserEffect(context, openIfNotLoggedIn),
-  );
-}
-
-function refreshCurrentUserEffect(
-  context: HydrationContext,
-  openIfNotLoggedIn: boolean,
 ): Effect.Effect<UserDoc | null, unknown> {
   const { auth, authSession, currentUser } = context;
   return Effect.gen(function* () {
@@ -121,7 +103,7 @@ function refreshCurrentUserEffect(
     if (signal.aborted) {
       return authSession.authUser === undefined
         ? yield* Effect.fail(signal.reason)
-        : yield* refreshCurrentUserEffect(context, openIfNotLoggedIn);
+        : yield* refreshCurrentUser(context, openIfNotLoggedIn);
     }
     if (user) {
       currentUser.setUser(user);
@@ -218,7 +200,7 @@ function revalidateInBackground(
     return;
   }
   const signal = authSession.profileSignal(authUser.uid);
-  const revalidation = Effect.runPromise(
+  const revalidation = runBoundaryEffect(
     Effect.gen(function* () {
       const isStale = yield* isCachedCurrentUserStale(
         context,

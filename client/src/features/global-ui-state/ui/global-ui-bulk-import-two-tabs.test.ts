@@ -88,6 +88,31 @@ it("removes a restored import that this tab finished, and keeps the other one", 
   await vi.waitFor(async () => expect(await jobIds()).toEqual(imported));
 }, 30_000);
 
+it("does not store an import again that the other tab finished", async () => {
+  const { app, id, tab, otherTab, openBoth, jobIds, liveIds } =
+    await setupTwoTabs();
+  const earlier = await app.queueRequest(id, "https://example.com/earlier");
+  await app.storeProgress(id, storedImport(id, earlier));
+  await openBoth();
+  await app.sql.query(
+    "update public.content_processing_requests set overall_status = 'failed', fetch_status = 'failed' where id = $1",
+    [earlier],
+  );
+  await otherTab.hydrateSaveContentBulkImportProgressFromCache();
+  await vi.waitFor(async () => expect(await jobIds()).toEqual([]));
+  const stored = vi.spyOn(
+    app.modules.globalUI.remoteInterface,
+    "setSaveContentBulkImportProgressCache",
+  );
+
+  expect(liveIds(tab)).toEqual(["earlier"]);
+  tab.toggleSaveContentBulkImportFailures();
+
+  await vi.waitFor(() => expect(stored).toHaveBeenCalledOnce());
+  await stored.mock.results[0]!.value;
+  expect(await jobIds()).toEqual([]);
+}, 30_000);
+
 it("keeps the finished links of both tabs and removes a finished import", async () => {
   const { app, id } = await setupTwoTabs();
   const { globalUI } = app.modules;

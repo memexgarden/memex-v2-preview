@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 import { AutoTaggingRetryService } from "./auto-tagging-retry-service";
 
 const connection = { id: "connection-1", userId: "user-1" };
@@ -33,7 +34,7 @@ describe("AutoTaggingRetryService", () => {
 
     service.start(connection);
     expect(service.hasActiveWork()).toBe(true);
-    await service.settled();
+    await runRuntimeEffect(service.settled());
 
     expect(service.hasActiveWork()).toBe(false);
     expect(requests).toHaveLength(2);
@@ -51,7 +52,7 @@ describe("AutoTaggingRetryService", () => {
     const { requests, service } = setUp([503, 503, 503]);
 
     service.start(connection);
-    await service.settled();
+    await runRuntimeEffect(service.settled());
 
     expect(requests).toHaveLength(3);
     expect(log).toHaveBeenCalledWith(
@@ -70,7 +71,7 @@ describe("AutoTaggingRetryService", () => {
     service.start(connection);
     await expect.poll(() => requests.length).toBe(1);
     service.stop();
-    await service.settled();
+    await runRuntimeEffect(service.settled());
 
     expect(requests).toHaveLength(1);
     expect(log).toHaveBeenCalledWith(
@@ -90,7 +91,7 @@ describe("AutoTaggingRetryService", () => {
     service.start(connection);
     service.stop();
     let settled = false;
-    const end = service.settled().then(() => {
+    const end = runRuntimeEffect(service.settled()).then(() => {
       settled = true;
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -112,7 +113,7 @@ describe("AutoTaggingRetryService", () => {
     const { requests, service } = setUp([Promise.resolve(broken), 200]);
 
     service.start(connection);
-    await service.settled();
+    await runRuntimeEffect(service.settled());
 
     expect(requests).toHaveLength(1);
   });

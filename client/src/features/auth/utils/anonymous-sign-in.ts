@@ -29,7 +29,7 @@ export function ensureAnonymousUser(
       existingAuthUser ?? (yield* call(() => auth.signInAnonymously()));
     const requireSameAccount = requireAccountOf(authUser.uid);
     const existingUser = existingAuthUser
-      ? yield* call(() => getCurrentUser(context, false))
+      ? yield* getCurrentUser(context, false)
       : null;
     // The read follows the session, also to an account that signed in later.
     if (

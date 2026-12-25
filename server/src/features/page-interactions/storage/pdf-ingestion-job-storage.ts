@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { readDatabase } from "@app/common/features/core/storage/storage-read";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { attempt } from "../../core/utils/attempt";
 
 export function getLatestPdfIngestionSourcePath(
   db: BackendDatabaseClient,
@@ -17,4 +18,21 @@ export function getLatestPdfIngestionSourcePath(
     ),
     (data) => data?.[0]?.source_storage_path ?? null,
   );
+}
+
+export function hasUnfinishedPdfIngestionJob(
+  db: BackendDatabaseClient,
+  contentEntityId: string,
+): Effect.Effect<boolean, unknown> {
+  return attempt(async (signal) => {
+    const { data, error } = await db
+      .from("pdf_ingestion_jobs")
+      .select("id")
+      .eq("content_entity_id", contentEntityId)
+      .in("status", ["pending", "running"])
+      .limit(1)
+      .abortSignal(signal);
+    if (error) throw error;
+    return data.length > 0;
+  });
 }

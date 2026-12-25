@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { build } from "esbuild";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
+import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import type { SaveOutboxStorage } from "@/features/save-outbox/storage/save-outbox-storage";
 import type {
   QueuedSaveRequest,
@@ -13,16 +14,18 @@ import type {
 // it need about 1 s.
 const BROWSER_START_TIMEOUT_MS = 120_000;
 const BROWSER_CLOSE_TIMEOUT_MS = 30_000;
-// The page script exports the storage and the Effect that runs it.
-declare const outbox: { Effect: typeof Effect };
+// The page script exports the Effect that runs the storage.
+declare const outbox: { Effect: typeof Effect; localArea: BrowserStorageArea };
 let browser: Browser;
 let script: string;
 
 beforeAll(async () => {
   const bundle = await build({
     stdin: {
-      contents: `export * from "../../save-outbox/storage/save-outbox-storage";
-        export { Effect } from "effect";`,
+      contents: `import { WebChromeLocalStorage } from "../../local-storage/storage/web-chrome-local-storage";
+        export * from "../../save-outbox/storage/save-outbox-storage";
+        export { Effect } from "effect";
+        export const localArea = new WebChromeLocalStorage({ storage: localStorage });`,
       resolveDir: import.meta.dirname,
     },
     bundle: true,
@@ -73,6 +76,18 @@ async function readRows(): Promise<QueuedSaveRequest[]> {
   });
 }
 
+function fillLocalStorage(): void {
+  for (let size = 1024 * 1024; size >= 1; size = Math.floor(size / 2)) {
+    try {
+      for (let index = 0; ; index += 1) {
+        localStorage.setItem(`${size}-${index}`, "x".repeat(size));
+      }
+    } catch {
+      // The next smaller size can still fit.
+    }
+  }
+}
+
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
@@ -106,14 +121,33 @@ export function createOutbox() {
           params,
         );
       }),
-    async listDueSaveRequests(params) {
-      const { store } = await open();
-      reads.push(params.userId);
-      return store.evaluate(
-        (db, input) => db.listDueSaveRequests(input),
-        params,
-      );
-    },
+    claimSaveRequests: ({ isDue, ...params }) =>
+      attempt(async () => {
+        const { page, store } = await open();
+        reads.push(params.userId);
+        // A function cannot enter the page, so it gets the IDs of the due rows.
+        const dueIds = (await page.evaluate(readRows))
+          .filter(isDue)
+          .map(({ id }) => id);
+        return store.evaluate(
+          (db, input) =>
+            outbox.Effect.runPromise(
+              db.claimSaveRequests({
+                ...input.params,
+                isDue: ({ id }) => input.dueIds.includes(id),
+              }),
+            ),
+          { params, dueIds },
+        );
+      }),
+    getSaveRequest: (id) =>
+      attempt(async () => {
+        const { store } = await open();
+        return store.evaluate<QueuedSaveRequest | undefined, string>(
+          (db, input) => outbox.Effect.runPromise(db.getSaveRequest(input)),
+          id,
+        );
+      }),
     markSaveRequestFailed: (params) =>
       attempt(async () => {
         const { store } = await open();
@@ -167,9 +201,53 @@ export function createOutbox() {
         }, JSON.stringify({ params, rewrites }));
       }),
   };
+  const localArea: BrowserStorageArea = {
+    get: async (keys) => {
+      const { page } = await open();
+      return page.evaluate((input) => outbox.localArea.get(input), keys);
+    },
+    set: async (values) => {
+      const { page } = await open();
+      // Playwright's payload types recurse through nested drafts.
+      await page.evaluate<void, unknown>(
+        (input) => outbox.localArea.set(input as typeof values),
+        values,
+      );
+    },
+    remove: async (keys) => {
+      const { page } = await open();
+      await page.evaluate((input) => outbox.localArea.remove(input), keys);
+    },
+  };
   return {
     storage,
+    localArea,
+    /** Reads the stored text without the storage classes of the app. */
+    localEntry: async (name: string): Promise<string | undefined> =>
+      (await open()).page.evaluate(
+        (suffix) =>
+          Object.entries(localStorage).find(([key]) =>
+            key.endsWith(suffix),
+          )?.[1],
+        name,
+      ),
+    /** The browser then refuses each new value in its local storage. */
+    fillLocalStorage: async () =>
+      (await open()).page.evaluate(fillLocalStorage),
     rows: async () => (await open()).page.evaluate(readRows),
+    /** The browser then cannot open the database for this version of the app. */
+    upgradeDatabase: async () =>
+      (await open()).page.evaluate(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            const request = indexedDB.open("save-outbox", 1000);
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+              request.result.close();
+              resolve();
+            };
+          }),
+      ),
     /** The browser then refuses each delete, so the real Storage fails. */
     refuseDeletes: async () =>
       (await open()).page.evaluate(() => {

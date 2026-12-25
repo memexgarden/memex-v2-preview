@@ -88,14 +88,18 @@ export function restoreImportEffect(
   );
 }
 
-/** Finishes also after the page closes, so that the books are saved. */
+/**
+ * Saves nothing after the page closes: no user asked for this refresh, and
+ * another page can have a newer import by then.
+ */
 export function refreshRestoredImportEffect(
   ctx: KindleClippingsLandingOperationContext,
   options: EnrichmentOptions & { signal: AbortSignal },
 ): Effect.Effect<void, unknown> {
-  const { parsed, signal } = options;
+  const { parsed, save, signal } = options;
   return enrichImportEffect(ctx, {
-    ...options,
+    parsed,
+    save: (changes) => (signal.aborted ? Effect.void : save(changes)),
     onEnrichmentError: (error) =>
       Effect.sync(() => {
         // A restart takes this state change, so it ends the enriching status.

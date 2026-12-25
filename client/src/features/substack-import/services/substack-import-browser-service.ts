@@ -1,5 +1,7 @@
 import { Effect } from "effect";
 import { waitForTabLoad } from "@/features/web-extension-api/utils/tab-load";
+import { listenForMessages } from "@/features/web-extension-api/utils/wake-event";
+import type { WakeEvents } from "@/features/core/live/background-worker/wake-events";
 import { SUBSTACK_IMPORT_START_MESSAGE_TYPE } from "../utils/messages";
 import type { SubstackImportBrowserServiceInterface } from "./types";
 
@@ -15,6 +17,7 @@ export class SubstackImportBrowserService implements SubstackImportBrowserServic
         typeof chrome,
         "runtime" | "permissions" | "windows" | "tabs" | "scripting"
       >;
+      wakeMessages?: WakeEvents["messages"];
       isTrustedSender: (sender: chrome.runtime.MessageSender) => boolean;
     },
   ) {}
@@ -24,8 +27,8 @@ export class SubstackImportBrowserService implements SubstackImportBrowserServic
       SubstackImportBrowserServiceInterface["listenForStartImport"]
     >[0],
   ): () => void {
-    const event = this.deps.webExtension.runtime.onMessage;
-    const onMessage: Parameters<typeof event.addListener>[0] = (
+    const { runtime } = this.deps.webExtension;
+    const onMessage: Parameters<typeof runtime.onMessage.addListener>[0] = (
       message,
       sender,
       sendResponse,
@@ -43,8 +46,12 @@ export class SubstackImportBrowserService implements SubstackImportBrowserServic
       return listener(message, sendResponse);
     };
 
-    event?.addListener(onMessage);
-    return () => event?.removeListener(onMessage);
+    return listenForMessages({
+      runtime,
+      held: this.deps.wakeMessages,
+      types: [SUBSTACK_IMPORT_START_MESSAGE_TYPE],
+      listener: onMessage,
+    });
   }
 
   hasHostPermission(origin: string): Promise<boolean> {

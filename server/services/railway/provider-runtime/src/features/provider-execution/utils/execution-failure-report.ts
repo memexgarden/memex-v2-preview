@@ -13,6 +13,7 @@ import type { ExecutionLatencyRecorder } from "./execution-latency";
 import type { ExecutionResources } from "./execution-resources";
 import type { ProviderTurn } from "./provider-events";
 import { saveOutcome } from "./save-outcome";
+import { LEASE_LOST_EVENT_ID, SessionLeaseLostError } from "./session-lease";
 
 type AttemptFailure = ReturnType<typeof resolveExecutionFailure> & {
   error: unknown;
@@ -32,8 +33,8 @@ export function resolveAttemptFailure(params: {
     params.latency.record("failed");
     resources.process?.cancel();
     yield* Effect.ignore(attempt(() => resources.process?.wait()));
-    const providerError = yield* attempt(() =>
-      resources.subscriptionLease?.flush(),
+    const providerError = yield* (
+      resources.subscriptionLease?.flush ?? Effect.void
     ).pipe(
       Effect.match({
         onFailure: (credentialError) => credentialError,
@@ -137,14 +138,19 @@ export function reportAttemptFailure(
       status === "waiting_for_authentication" ||
       status === "waiting_for_quota"
     ) {
-      steps.push(attempt(() => events.append({ type: "status", status })));
+      steps.push(events.append({ type: "status", status }));
     }
     steps.push(
-      attempt(() => events.append({ type: "error", error: executionError })),
+      events.append(
+        { type: "error", error: executionError },
+        error instanceof SessionLeaseLostError
+          ? LEASE_LOST_EVENT_ID
+          : undefined,
+      ),
       attempt(() => events.flush()),
     );
     if (subscriptionLease && status === "waiting_for_authentication") {
-      steps.push(attempt(() => subscriptionLease.requireReauthentication()));
+      steps.push(subscriptionLease.requireReauthentication);
     }
     const exits = [];
     for (const step of steps) exits.push(yield* Effect.exit(step));

@@ -141,13 +141,19 @@ describe("ExecutionCoordinator admission", () => {
       turns: [answer],
     });
     const created = await fresh.run();
-    expect(created.request.conversationHistory).toEqual(history);
+    const sent = ({ processes: [process] }: typeof fresh) =>
+      process.context.execution.request.conversationHistory;
+    expect(sent(fresh)).toEqual(history);
+    expect(fresh.lastCall("listConversationTurns")).toMatchObject({
+      beforeMessageId: `${created.id}:user`,
+    });
     expect(created.request).toMatchObject({
       sessionBindingId: "session-1",
       metadata: { conversationRevision: 1 },
     });
     const resumed = setupCoordinator({ storage, turns: [answer] });
-    expect((await resumed.run()).request.conversationHistory).toBeUndefined();
+    await resumed.run();
+    expect(sent(resumed)).toBeUndefined();
   });
 
   it("starts the next run of a session after the first one has cleaned up", async () => {
@@ -222,6 +228,7 @@ describe("ExecutionCoordinator conversation restart", () => {
         "storage.persistChatExecution initial",
         "chat.index",
         "storage.startExecutionAttempt",
+        "storage.renewSessionLease",
         "event status running",
         "home.acquire",
         "workspace.acquire",
@@ -235,7 +242,6 @@ describe("ExecutionCoordinator conversation restart", () => {
         "event citation",
         "event citation",
         "event message_completed",
-        "storage.updateExecution checkpointing",
         "home.capture 3 without -",
         "storage.commitCheckpoint",
         "event checkpoint_created",

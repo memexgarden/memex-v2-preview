@@ -19,8 +19,6 @@ describe("tag picker of a card", () => {
     expect(logic.state).toMatchObject({
       isTagPickerOpen: true,
       isActionMenuOpen: false,
-      tagPickerAnchor: "button",
-      resolvedTagPickerPlacement: "left-start",
     });
     expect(logic.state.resolvedTagPickerTarget).toBe(button);
     expect(modules.tagPicker).toHaveBeenCalled();
@@ -58,12 +56,12 @@ describe("tag picker of a card", () => {
     expect(modules.tagPicker).not.toHaveBeenCalled();
   });
 
-  it("follows the anchor while it is open", async () => {
+  it("follows its trigger while it is open", async () => {
     const { logic, find } = await mountResultCard();
-    logic.setFirstTagPillElement(find("tag"));
-    logic.updateResolvedTagPickerTarget(true, "footer");
-    expect(logic.state.resolvedTagPickerTarget).toBe(find("tag"));
-    expect(logic.state.resolvedTagPickerPlacement).toBe("bottom-start");
+    const button = find("button");
+    fire(button, "click", logic.handleTagMenuClick, { on: button });
+    logic.updateResolvedTagPickerTarget(true);
+    expect(logic.state.resolvedTagPickerTarget).toBe(button);
     logic.updateResolvedTagPickerTarget(false);
     expect(logic.state.resolvedTagPickerTarget).toBeNull();
   });

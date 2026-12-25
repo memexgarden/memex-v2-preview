@@ -136,19 +136,17 @@ export function resolvePdfContentIdentity(
         ),
       );
 
-      yield* attemptWrite(() =>
-        storage.updateIngestionJob(
-          jobRow.id,
-          {
-            content_entity_id: finalContentEntityId,
-            source_storage_path: sourceStoragePath,
-            options: {
-              ...identityOptions,
-              identity_status: "resolved",
-            },
+      yield* storage.updateIngestionJob(
+        jobRow.id,
+        {
+          content_entity_id: finalContentEntityId,
+          source_storage_path: sourceStoragePath,
+          options: {
+            ...identityOptions,
+            identity_status: "resolved",
           },
-          "Failed to patch PDF job identity resolution",
-        ),
+        },
+        "Failed to patch PDF job identity resolution",
       );
 
       return {
@@ -192,22 +190,20 @@ export function resolvePdfContentIdentity(
       );
     }
 
-    yield* attemptWrite(() =>
-      storage.updateIngestionJob(
-        jobRow.id,
-        {
-          content_entity_id: finalExisting.id,
-          source_storage_path: sourceStoragePath,
-          status: "cancelled",
-          finished_at: new Date().toISOString(),
-          options: {
-            ...identityOptions,
-            final_content_entity_id: finalExisting.id,
-            identity_status: "superseded",
-          },
+    yield* storage.updateIngestionJob(
+      jobRow.id,
+      {
+        content_entity_id: finalExisting.id,
+        source_storage_path: sourceStoragePath,
+        status: "cancelled",
+        finished_at: new Date().toISOString(),
+        options: {
+          ...identityOptions,
+          final_content_entity_id: finalExisting.id,
+          identity_status: "superseded",
         },
-        "Failed to supersede duplicate PDF job",
-      ),
+      },
+      "Failed to supersede duplicate PDF job",
     );
 
     yield* attemptWrite(() =>

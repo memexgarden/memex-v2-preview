@@ -393,10 +393,14 @@ export class AuthBackgroundLogic extends LogicWithRPC<
       refreshIfStale?: boolean;
     } = {},
   ) {
-    return getCurrentUser(this.operationContext(), openIfNotLoggedIn, options);
+    return Effect.runPromise(
+      getCurrentUser(this.operationContext(), openIfNotLoggedIn, options),
+    );
   }
   async refreshCurrentUser(openIfNotLoggedIn = false) {
-    return refreshCurrentUser(this.operationContext(), openIfNotLoggedIn);
+    return Effect.runPromise(
+      refreshCurrentUser(this.operationContext(), openIfNotLoggedIn),
+    );
   }
   async ensureAnonymousUser(): Promise<UserDoc | null> {
     return Effect.runPromise(ensureAnonymousUser(this.operationContext()));
@@ -479,15 +483,20 @@ export class AuthBackgroundLogic extends LogicWithRPC<
     );
   }
   async setCurrentUserEntitlements(
+    userId: string,
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
-    return this.setCurrentUserEntitlementsInMemory(entitlements);
+    return this.setCurrentUserEntitlementsInMemory(userId, entitlements);
   }
   async setCurrentUserEntitlementsInMemory(
+    userId: string,
     entitlements: UsageEntitlement | null,
   ): Promise<void> {
     return Effect.runPromise(
-      setCurrentUserEntitlementsInMemory(this.operationContext(), entitlements),
+      setCurrentUserEntitlementsInMemory(this.operationContext(), {
+        userId,
+        entitlements,
+      }),
     );
   }
   async signOut() {

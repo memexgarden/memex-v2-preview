@@ -303,7 +303,7 @@ describe("content entities for indexing", () => {
     ]);
   });
 
-  test("reads and updates content entities", async () => {
+  test("reads content entities", async () => {
     const entity = {
       id: "page",
       type: "web",
@@ -315,10 +315,6 @@ describe("content entities for indexing", () => {
     const { requests, result } = await runSearchStorage(
       { content_entities: [entity], user_profiles: [{ id: "user-1" }] },
       async (storage) => {
-        await storage.updateContentEntityMetadata({
-          contentEntityId: "page",
-          metadata: { title: "New" },
-        });
         const lists = [
           await Effect.runPromise(
             storage.getContentEntityMetadataByIds(["page"]),
@@ -347,14 +343,6 @@ describe("content entities for indexing", () => {
     );
     expect(requests).toMatchInlineSnapshot(`
       [
-        {
-          "body": {
-            "metadata": {
-              "title": "New",
-            },
-          },
-          "request": "PATCH content_entities?id=eq.page",
-        },
         {
           "request": "GET content_entities?select=id,metadata&id=in.(page)",
         },

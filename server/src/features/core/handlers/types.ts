@@ -235,7 +235,7 @@ export type LinkedInTranscribeMedia = (
   params: Omit<
     MediaCandidateTranscriptionParams<LinkedInTranscript>,
     "deps" | "transcriptionWorkflow"
-  >,
+  > & { signal?: AbortSignal },
 ) => Promise<MediaCandidateTranscriptionResult<LinkedInTranscript>>;
 
 export type LinkedInWorkflow = {
