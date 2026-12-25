@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   afterAll,
   afterEach,
@@ -16,24 +19,34 @@ import {
   ScriptedProcess,
   setupCoordinator,
 } from "./test-execution-coordinator-scenario";
+import { openHomes } from "./test-native-homes";
 import { createStoredRequest } from "./test-stored-execution";
+import { ExecutionWorkspaceManager } from "./workspace-manager";
 
 // Each test uses a real database, which is slow on a loaded machine.
 vi.setConfig({ testTimeout: 20_000 });
 
 let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
+/** Holds the homes and the workspaces of the runs. */
+let root: string;
 
 beforeAll(async () => {
   database = await openIsolatedDatabase();
 }, 60_000);
 afterAll(() => database?.close());
 
-beforeEach(() => {
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "memex-run-messages-"));
+  vi.stubEnv("TMPDIR", root);
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  const left = await readdir(root);
+  await rm(root, { recursive: true, force: true });
+  expect(left).toEqual([]);
 });
 
 type Refuse = (request: Request) => Promise<boolean> | boolean;
@@ -52,8 +65,14 @@ async function setup(
         ? Response.json({ message: "The database is down" }, { status: 503 })
         : database.answer(request),
   });
+  const savedStates: string[] = [];
   const scenario = setupCoordinator({
     ...options,
+    stateHomes: openHomes(async (url) => {
+      savedStates.push(String(url));
+      return Response.json({});
+    }),
+    workspaces: new ExecutionWorkspaceManager(root),
     request: stored.request,
     realStorage: stored.storage,
   });
@@ -62,6 +81,11 @@ async function setup(
     scenario.processes[0].answer(chatCapture.validAnswer);
     await scenario.settle();
     expect((await stored.storedExecution()).status).toBe("completed");
+    const [session] = await database.query<{ path: string }>(
+      "select state_bundle_path as path from public.ai_runtime_sessions where user_id = $1",
+      [userId],
+    );
+    expect(savedStates).toEqual([expect.stringContaining(session.path)]);
   };
   return { ...stored, ...scenario, executionId, outage, finish, userId };
 }
@@ -130,6 +154,23 @@ describe("Approval of a provider request", () => {
     await scenario.decide("approved");
     expect(scenario.processes[0].written).toEqual([{ approval: "approved" }]);
     await scenario.finish();
+  });
+
+  it("comes before the answer of a provider that answers at once", async () => {
+    const scenario = await setupApproval();
+    const [process] = scenario.processes;
+    vi.spyOn(process, "write").mockImplementation(() =>
+      process.answer(chatCapture.validAnswer),
+    );
+    await scenario.decide("approved");
+    await scenario.settle();
+    const types = (await scenario.storedEvents()).map(({ type }) => type);
+    const start = types.indexOf("approval_requested") + 1;
+    expect(types.slice(start, start + 3)).toEqual([
+      "approval_decided",
+      "status",
+      "message_delta",
+    ]);
   });
 
   it("reaches the provider when its event is not saved", async () => {

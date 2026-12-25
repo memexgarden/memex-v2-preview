@@ -1,5 +1,5 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import type { Server } from "node:http";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,36 +9,14 @@ import { AiRuntimeStorage } from "../../provider-state/storage/ai-runtime-storag
 import type { CreateConnectionParams } from "../../provider-state/types";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
 import { RuntimeEncryption } from "../utils/encryption";
-import { sendRequest } from "../utils/request-test-helpers";
-import { runRuntimeEffect } from "../utils/runtime-scope";
-
-const captured = vi.hoisted(() => ({
-  server: undefined as unknown,
-  startBackgroundWork: () => {},
-}));
-// The service must not listen in a test.
-vi.mock(
-  "@app/common/features/core/utils/runtime-idle-sleep",
-  async (importOriginal: () => Promise<object>) => ({
-    ...(await importOriginal()),
-    listenServerWithSocketActivation: (
-      server: Server,
-      _params: object,
-      onListening: (target: object) => void,
-    ) => {
-      captured.server = server;
-      captured.startBackgroundWork = () =>
-        onListening({ kind: "port", port: 0 });
-    },
-  }),
-);
+import { createProviderRuntime } from "../live/create-provider-runtime";
+import { stopProviderRuntime } from "../live/stop-provider-runtime";
+import { createRuntimeScope, runRuntimeEffect } from "../utils/runtime-scope";
 
 const claudeLogin = (refreshToken: string) =>
   JSON.stringify({
     claudeAiOauth: { accessToken: "access", refreshToken, expiresAt: 1 },
   });
-const signalNames = ["SIGTERM", "SIGINT"] as const;
-const earlierListeners = signalNames.map((name) => process.listeners(name));
 const encryption = new RuntimeEncryption("server-shutdown-test");
 
 /** A request that waits until the test lets it reach the database. */
@@ -66,6 +44,8 @@ const loginSave = createHold(
 
 let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
 let directory: string;
+let runtime: ReturnType<typeof createProviderRuntime>;
+const processScope = createRuntimeScope();
 let userId: string;
 
 /** The gateway gives the paths and the key of the database library back. */
@@ -120,22 +100,40 @@ beforeAll(async () => {
     `#!/bin/sh\necho '${claudeLogin("login")}' > "$CLAUDE_CONFIG_DIR/.credentials.json"\n`,
     { mode: 0o755 },
   );
-  const env: Record<string, string> = {
-    MEMEX_API_URL: database.origin,
-    MEMEX_PUBLIC_ORIGIN: "",
-    AUTH_ORIGIN: "",
-    PROVIDER_RUNTIME_INTERNAL_TOKEN: "service-token",
-    PROVIDER_RUNTIME_ENCRYPTION_KEY: "server-shutdown-test",
-    PROVIDER_RUNTIME_AUTH_ROOT: join(directory, "auth"),
-    PROVIDER_RUNTIME_WORKSPACE_ROOT: join(directory, "workspaces"),
-    PROVIDER_RUNTIME_CLAUDE_COMMAND: loginCommand,
-    MEMEX_ANON_KEY: "anon",
-    MEMEX_SERVICE_ROLE_KEY: database.secretKey,
-    MEMEX_AUTH_KEY: "auth-key",
-    MEMEX_STORAGE_KEY: "storage-key",
-  };
-  for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
-  vi.stubGlobal("fetch", answerRequest);
+  runtime = createProviderRuntime(
+    {
+      port: 0,
+      idleSleepMinutes: null,
+      allowedOrigins: [],
+      internalServiceToken: "service-token",
+      apiUrl: database.origin,
+      authOrigin: "http://auth.test",
+      storageKey: "storage-key",
+      authCallbackUrl: "http://app.test/callback",
+      additionalAuthCallbackUrls: [],
+      publishableKey: "publishable-key",
+      serviceRoleKey: database.secretKey,
+      authKey: "auth-key",
+      encryptionKey: "server-shutdown-test",
+      stateRoot: join(directory, "state"),
+      authRoot: join(directory, "auth"),
+      workspaceRoot: join(directory, "workspaces"),
+      codexCommand: "unused",
+      claudeCommand: loginCommand,
+      grokCommand: "unused",
+      museCommand: "unused",
+      kimiCommand: "unused",
+      qwenCommand: "unused",
+      memexMcpUrl: "http://mcp.test",
+      maxConcurrentSummariesPerUser: 1,
+      maxConcurrentExecutionsPerUser: 1,
+      maxConcurrentExecutions: 1,
+      chatgptLogin: null,
+      claudeLogin: null,
+      grokLogin: null,
+    },
+    { processScope, fetch: answerRequest },
+  );
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   await runRuntimeEffect(
     new AiRuntimeStorage({ db: database.db, encryption }).createConnection({
@@ -155,55 +153,40 @@ beforeAll(async () => {
       capabilities: {} as CreateConnectionParams["capabilities"],
     }),
   );
-  await import("../../../server");
 }, 120_000);
 
 afterAll(async () => {
-  signalNames.forEach((name, index) => {
-    for (const listener of process.listeners(name)) {
-      if (!earlierListeners[index].includes(listener)) {
-        process.removeListener(name, listener);
-      }
-    }
-  });
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   await rm(directory, { recursive: true, force: true });
   await database.close();
 });
 
-it("exits only after a renewed credential and a finished login are saved", async () => {
-  const exit = vi
-    .spyOn(process, "exit")
-    .mockImplementation(() => undefined as never);
-  captured.startBackgroundWork();
+it("ends only after a renewed credential and a finished login are saved", async () => {
+  runtime.subscriptionKeepAlive.start();
   await refreshSave.reached;
-  sendRequest(
-    captured.server as Server,
-    "POST",
-    "/connections/subscription/start",
-    {
-      body: { provider: "claude" },
-      headers: {
-        "x-provider-runtime-token": "service-token",
-        "x-memex-user-id": userId,
-      },
-    },
-  );
+  await runtime.subscriptionAuth.start({
+    userId,
+    provider: "claude",
+    displayName: "Claude",
+  });
   await loginSave.reached;
-  const stop = process
-    .listeners("SIGTERM")
-    .find((listener) => !earlierListeners[0].includes(listener))!;
-  stop("SIGTERM");
+  const stopped = vi.fn();
+  void runRuntimeEffect(
+    stopProviderRuntime({
+      runtime,
+      server: createServer(),
+      pendingRequests: new Set(),
+      processScope,
+    }),
+  ).then(stopped);
 
   await delay(300);
-  expect(exit).not.toHaveBeenCalled();
+  expect(stopped).not.toHaveBeenCalled();
   refreshSave.release();
   await expect.poll(storedCredentials).toEqual(["renewed"]);
   await delay(300);
-  expect(exit).not.toHaveBeenCalled();
+  expect(stopped).not.toHaveBeenCalled();
   loginSave.release();
-  await expect.poll(() => exit.mock.calls).toEqual([[0]]);
+  await expect.poll(() => stopped.mock.calls.length).toBe(1);
   expect(await storedCredentials()).toEqual(["renewed", "login"]);
 }, 30_000);

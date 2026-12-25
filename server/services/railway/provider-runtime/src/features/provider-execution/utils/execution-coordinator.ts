@@ -4,6 +4,7 @@ import { parseAiExecutionSourceEffectsProtocolVersion } from "../../core/utils/c
 import { attempt } from "../../core/utils/attempt";
 import type {
   AiExecution,
+  AiExecutionEventPayload,
   AiExecutionApprovalDecision,
   AiExecutionRequest,
   AiRuntimeConnection,
@@ -325,6 +326,10 @@ export class ExecutionCoordinator {
     });
   }
 
+  private append(execution: AiExecution, payload: AiExecutionEventPayload) {
+    return attempt(() => this.events.append({ execution, payload }));
+  }
+
   private assertStillActive(
     active: ActiveExecution,
   ): Effect.Effect<void, unknown> {
@@ -387,19 +392,18 @@ export class ExecutionCoordinator {
       yield* this.assertStillActive(active);
       // The provider waits for the saved decision, so nothing that can fail
       // comes before this.
-      yield* attempt(() => process.write(protocol.encodeApproval(decision)));
-      // Both take their place now, before the next output of the provider.
-      yield* attempt(() =>
-        Promise.all([
-          this.events.append({
-            execution,
-            payload: { type: "approval_decided", decision },
-          }),
-          this.events.append({
-            execution,
-            payload: { type: "status", status: "running" },
-          }),
-        ]),
+      yield* Effect.try({
+        try: () => process.write(protocol.encodeApproval(decision)),
+        catch: (error) => error,
+      });
+      // An append takes its place when it starts. Concurrent work starts in its
+      // order and without a wait, so no output of the provider comes between.
+      yield* Effect.all(
+        [
+          this.append(execution, { type: "approval_decided", decision }),
+          this.append(execution, { type: "status", status: "running" }),
+        ],
+        { concurrency: "unbounded", discard: true },
       );
     });
   }
@@ -483,16 +487,11 @@ export class ExecutionCoordinator {
       yield* this.assertStillActive(active);
       yield* attempt(() => active.process.write(steer.command));
       yield* attempt(() => steer.accepted);
-      yield* attempt(() =>
-        this.events.append({
-          execution: active.execution,
-          payload: {
-            type: "user_message",
-            messageId: `${executionId}:steer:${randomUUID()}`,
-            input: { type: "text", text },
-          },
-        }),
-      );
+      yield* this.append(active.execution, {
+        type: "user_message",
+        messageId: `${executionId}:steer:${randomUUID()}`,
+        input: { type: "text", text },
+      });
     });
   }
 
