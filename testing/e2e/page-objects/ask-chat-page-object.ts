@@ -1,9 +1,11 @@
 import type { Browser, WebApp } from "@e2e-dev/web";
 import type { Locator, Screen } from "e2e";
 
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
- * The dashboard's Ask (AI chat) surface: composer, message timeline, chat
- * history, prompt templates and the "connect your AI" overlay.
+ * The dashboard's Ask (AI chat): composer, messages, history, prompt
+ * templates and the "connect your AI" overlay.
  */
 export class AskChatPageObject {
   readonly #app: WebApp;
@@ -16,7 +18,7 @@ export class AskChatPageObject {
     this.#browser = browser;
   }
 
-  /** Opens Ask the way a user does: the search box's mode menu → "Ask AI". */
+  /** Opens Ask from the search box's mode menu. */
   async gotoFromSearch(): Promise<void> {
     await this.#app.open("/dashboard");
     await this.chooseSearchMode("Ask AI");
@@ -104,10 +106,7 @@ export class AskChatPageObject {
     });
   }
 
-  /**
-   * The composer's model button showing Memex's default chat model
-   * (DeepSeek V4 Flash), as it does once an account offers that model.
-   */
+  /** The model button with Memex's default model, once an account offers it. */
   get modelSelectorButton(): Locator {
     return this.#screen.getByRole("button", { name: /DeepSeek V4 Flash/ });
   }
@@ -179,8 +178,17 @@ export class AskChatPageObject {
     await this.messageField.pressSequentially(text);
   }
 
+  // Without a provider, the button never changes.
+  async waitForModel(): Promise<void> {
+    await this.#screen
+      .getByRole("button", { name: "Loading model...", exact: true })
+      .waitFor({ state: "hidden", timeout: 10_000 })
+      .catch(() => undefined);
+  }
+
   async ask(text: string): Promise<void> {
     await this.typeMessage(text);
+    await this.waitForModel();
     await this.sendButton.click();
   }
 
@@ -365,14 +373,12 @@ export class AskChatPageObject {
     return this.#screen.getByPlaceholder("Search chats");
   }
 
-  /** A chat in the history list, by its title (the row adds its date). */
+  /** The row of a chat: "[Library ]<title> <date>". */
   historyThread(title: string | RegExp): Locator {
     return this.historyList.getByRole("button", {
       name:
         typeof title === "string"
-          ? new RegExp(
-              `^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`,
-            )
+          ? new RegExp(`^(?:Library )?${escaped(title)}(?:\\s|$)`)
           : title,
     });
   }
@@ -382,11 +388,9 @@ export class AskChatPageObject {
    * "<source> <title> <time>", where the source is what the chat is about.
    */
   sourceHistoryThread(source: string, title: string): Locator {
-    const escape = (text: string) =>
-      text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return this.#screen
       .getByRole("button", {
-        name: new RegExp(`^${escape(source)} ${escape(title)}`),
+        name: new RegExp(`^${escaped(source)} ${escaped(title)}`),
         disabled: false,
       })
       .first();
@@ -450,7 +454,7 @@ export class AskChatPageObject {
   /** The composer's model button, by the model it shows. */
   modelButton(model: string): Locator {
     return this.#screen.getByRole("button", {
-      name: new RegExp(`${model.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`),
+      name: new RegExp(`${escaped(model)}$`),
     });
   }
 
@@ -464,9 +468,7 @@ export class AskChatPageObject {
   /** A model of the open picker, by its name. */
   modelOption(model: string): Locator {
     return this.#screen.getByRole("option", {
-      name: new RegExp(
-        `^${model.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\s|$)`,
-      ),
+      name: new RegExp(`^${escaped(model)}(?:\\s|$)`),
     });
   }
 
@@ -558,9 +560,7 @@ export class AskChatPageObject {
     return this.#screen.getByRole("button", {
       name:
         typeof label === "string"
-          ? new RegExp(
-              `(?:^|: )${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-            )
+          ? new RegExp(`(?:^|: )${escaped(label)}$`)
           : label,
     });
   }
@@ -578,16 +578,14 @@ export class AskChatPageObject {
    */
   providerTab(label: string): Locator {
     return this.modelPicker.getByRole("tab", {
-      name: new RegExp(
-        `^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?::|$)`,
-      ),
+      name: new RegExp(`^${escaped(label)}(?::|$)`),
     });
   }
 
   /** A provider's tab while it warns that an account needs reconnecting. */
   providerTabWithWarning(label: string): Locator {
     return this.modelPicker.getByRole("tab", {
-      name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: .+`),
+      name: new RegExp(`^${escaped(label)}: .+`),
     });
   }
 
@@ -694,6 +692,7 @@ export class AskChatPageObject {
   /** Picks a model row of the open picker. */
   async pickModel(model: string): Promise<void> {
     await this.modelOption(model).click();
+    await this.waitForModel();
   }
 
   get sortModelsButton(): Locator {
