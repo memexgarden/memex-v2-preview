@@ -21,6 +21,7 @@ import type {
   BackgroundModuleDeps,
   BackgroundModuleRemoteInterface,
 } from "@/features/core/live/background-worker/common";
+import type { RpcCallOptions } from "@/features/web-extension-rpc/types";
 import type { AuthExtensionSessionLinkStorage } from "../storage/auth-extension-session-link-storage";
 import type { AuthCurrentUserCacheStorage } from "../storage/auth-current-user-cache-storage";
 import type { AuthExtensionBrowserServiceInterface } from "../services/types";
@@ -111,6 +112,7 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
   requestOAuth(
     provider: OAuthProviderId,
     options?: OAuthRequestOptions,
+    rpcOptions?: RpcCallOptions,
   ): Promise<{
     isNewUser?: boolean;
     url?: string;
@@ -118,6 +120,7 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
   linkOAuthIdentity(
     provider: OAuthProviderId,
     options?: OAuthRequestOptions,
+    rpcOptions?: RpcCallOptions,
   ): Promise<{
     url?: string;
   } | void>;
