@@ -306,7 +306,11 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       return saved;
     });
   }
-  private publishSettings(userId: string, settings: UserSettings) {
+  private publishSettings(
+    userId: string,
+    settings: UserSettings,
+    hasOldConnections = false,
+  ) {
     return Effect.gen({ self: this }, function* () {
       const update = this.deps.updateCachedCurrentUserSettings;
       if (update) yield* cacheRead(() => update({ userId, settings }));
@@ -314,7 +318,12 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
         this.deps.services.auth.getCurrentUser(),
       );
       if (currentUser?.uid === userId) {
-        this.events.emitDetached({ type: "settingsChanged", userId, settings });
+        this.events.emitDetached({
+          type: "settingsChanged",
+          userId,
+          settings,
+          ...(hasOldConnections && { hasOldConnections }),
+        });
       }
     });
   }
@@ -375,7 +384,8 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
           deps: this.deps,
           account,
           input,
-          publish: (settings) => this.publishSettings(account.userId, settings),
+          publish: (settings, hasOldConnections) =>
+            this.publishSettings(account.userId, settings, hasOldConnections),
         }),
       options?.expectedUserId,
     );

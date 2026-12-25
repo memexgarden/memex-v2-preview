@@ -139,7 +139,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
       if (user) {
         this.unsubscribeSettingsListener = listenToUserSettingsChanges({
           deps: this.deps,
-          onSettingsChanged: (eventSettings) => {
+          onSettingsChanged: (eventSettings, hasOldConnections) => {
             const { backfilledSettings, settings } =
               getSettingsFromChangedEvent(
                 eventSettings,
@@ -149,6 +149,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
             this.syncParentUserSettings(settings);
             this.settingsUserId = this.deps.getUser()?.id;
             this.setState({ settings });
+            if (hasOldConnections) this.readConnectionsAgain();
           },
         });
         this.unsubscribeAiExecutionsListener =
@@ -207,6 +208,12 @@ export class SettingsGlobalPlugin extends LogicPlugin<
    */
   refreshDeferredSettings(): Promise<void> {
     return runCacheRead(this.refreshDeferredSettingsEffect());
+  }
+  private readConnectionsAgain(): void {
+    const deferred = this.deferredSettingsRefresh;
+    if (deferred?.attempt !== this.settingsRefreshAttempt) return;
+    deferred.promise = undefined;
+    void this.refreshDeferredSettings();
   }
   private refreshDeferredSettingsEffect(): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {

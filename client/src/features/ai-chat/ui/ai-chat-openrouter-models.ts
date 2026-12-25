@@ -16,10 +16,11 @@ import {
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { reportChatError } from "./ai-chat-error-report";
 import { trackAccount } from "./ai-chat-read-scope";
-import { getLiveGlobalState } from "./ai-chat-view-source";
+import { getLiveGlobalState, selectedModelSource } from "./ai-chat-view-source";
 import {
   loadModelsForCurrentRuntime,
   loadProviderRuntimeModels,
+  type AIChatProviderModelsContext,
 } from "./ai-chat-provider-models";
 
 export type AIChatOpenRouterModelsContext = Pick<
@@ -59,6 +60,11 @@ export async function setModelPickerOpen(
   if (isOpen && ctx.getState().availableModelsLoadState !== "running") {
     if (ctx.hasValidOpenRouterApiKey()) {
       await loadAvailableModels(ctx);
+      if (!selectedModelSource(ctx)) {
+        await loadModelsForCurrentRuntime(ctx, {
+          connectionsFromSettings: true,
+        });
+      }
     } else {
       await loadModelsForCurrentRuntime(ctx);
     }
@@ -66,10 +72,8 @@ export async function setModelPickerOpen(
 }
 
 export async function saveOpenRouterKeyAndLoadModels(
-  ctx: Pick<
-    AIChatOperationContext,
-    "deps" | "executeTask" | "fields" | "getSignal" | "getState" | "setState"
-  >,
+  ctx: AIChatProviderModelsContext &
+    Pick<AIChatOperationContext, "executeTask">,
 ) {
   if (!AI_CHAT_CAN_USE_CUSTOM_AI_MODELS) {
     await requestUpgradeForModelSelection(ctx);
@@ -96,6 +100,12 @@ export async function saveOpenRouterKeyAndLoadModels(
     ctx.getState().openRouterKeySaveState === "success"
   ) {
     await loadAvailableModels(ctx);
+    if (
+      ctx.deps.globalLogic.plugins.settings.state
+        .aiProviderConnectionsLoadState !== "success"
+    ) {
+      await loadModelsForCurrentRuntime(ctx, { connectionsFromSettings: true });
+    }
   }
 }
 
