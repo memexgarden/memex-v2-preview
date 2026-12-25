@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { App } from "@supabase/lite";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -167,7 +168,7 @@ async function createLibrary() {
     xSync: {} as Parameters<typeof createBackendStorage>[0]["xSync"],
     searchQdrant: {
       syncPoints: async () => pass("search index"),
-      updateDenseVectors: async () => undefined,
+      updateDenseVectors: () => Effect.succeed([]),
       deleteContentPoints: async () => undefined,
     } as unknown as FunctionHandlerDeps["storage"]["searchQdrant"],
   });
