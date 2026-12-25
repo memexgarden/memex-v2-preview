@@ -27,7 +27,8 @@ export interface SearchFailedUrlInboxContext extends Pick<
 export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
   const reads = new LatestRequest(ctx.getSignal);
   const removed = new Set<string>();
-  let owner: string | null | undefined;
+  let owner: string | undefined;
+  let isWanted = false;
 
   /** Old app versions stored a share key as a failed URL. Overlapping reads send one delete. */
   const removeShareKeyEntry = (
@@ -59,14 +60,21 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
       );
     }).pipe(Effect.uninterruptible);
 
+  /** Without a known user this only notes that the list is wanted. */
   const loadFailedUrlInboxEntries = async (): Promise<void> => {
     const signal = reads.start();
     if (signal.aborted) return;
+    isWanted = true;
     const userId = ctx.deps.globalLogic.state.user?.id;
-    if (owner !== undefined && owner !== (userId ?? null)) {
-      ctx.setState({ failedUrlInboxEntries: [] });
+    if (owner !== userId) {
+      ctx.setState({
+        failedUrlInboxEntries: [],
+        failedUrlInboxLoadState: "pristine",
+        failedUrlInboxLoadError: null,
+      });
     }
-    owner = userId ?? null;
+    owner = userId;
+    if (userId === undefined) return;
     const active = () =>
       !signal.aborted && ctx.deps.globalLogic.state.user?.id === userId;
     const { pageInteractions, errorHandling } = ctx.deps.bgModules;
@@ -117,6 +125,11 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
       failedUrlInboxLoadState: "error",
       failedUrlInboxLoadError: result.message,
     });
+  };
+
+  /** Loads the list of the user who is known now, once the page has asked for one. */
+  const reloadFailedUrlInboxForAccount = (): void => {
+    if (isWanted) void loadFailedUrlInboxEntries();
   };
 
   const shouldLoadFailedUrlInboxEntries = (): boolean => {
@@ -317,6 +330,7 @@ export function createSearchFailedUrlInbox(ctx: SearchFailedUrlInboxContext) {
 
   return {
     loadFailedUrlInboxEntries,
+    reloadFailedUrlInboxForAccount,
     shouldLoadFailedUrlInboxEntries,
     retryFailedUrlInboxEntry,
     failedUrlInboxAnchor,
