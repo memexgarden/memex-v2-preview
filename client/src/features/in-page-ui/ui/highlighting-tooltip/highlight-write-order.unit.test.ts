@@ -1,12 +1,15 @@
-import { Effect } from "effect";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type { DrawingSelectorEntity } from "@app/common/features/page-interactions/types";
-import type { HighlightElement } from "@/features/annotations/utils/highlighter";
+import type { PDFPageView } from "@/features/annotations/types";
+import {
+  registerViewerAnnotationIntegration,
+  unregisterViewerAnnotationIntegration,
+  type ViewerAnnotationIntegration,
+} from "@/features/core/utils/viewer-annotation-integration";
 import { keyDown, primaryModifier } from "./test-highlighting-tooltip";
 import { setupTooltipApp } from "./test-tooltip-app";
 
 type TooltipApp = Awaited<ReturnType<typeof setupTooltipApp>>;
-type Move = (selector: DrawingSelectorEntity) => Promise<void> | void;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -32,9 +35,48 @@ async function setupClickedHighlight() {
   };
 }
 
+/** A PDF viewer with one page, whose PDF space is the space of the screen. */
+function showPdfPage(): void {
+  const page = document.createElement("div");
+  document.body.append(page);
+  vi.spyOn(page, "getBoundingClientRect").mockReturnValue({
+    width: 400,
+    height: 400,
+  } as DOMRect);
+  const viewport = {
+    convertToViewportPoint: (x: number, y: number) => [x, y],
+    convertToPdfPoint: (x: number, y: number) => [x, y],
+  };
+  const integration: ViewerAnnotationIntegration = {
+    viewerKey: "test",
+    anchor: async () => ({
+      anchor: page,
+      shape: { type: "rect", left: 0, top: 0, right: 1, bottom: 1 },
+      coordinates: "anchor",
+    }),
+    describe: async () => [],
+    resolvePdfPageView: () => ({ div: page, viewport }) as never as PDFPageView,
+  };
+  registerViewerAnnotationIntegration(integration);
+  onTestFinished(() => unregisterViewerAnnotationIntegration(integration));
+}
+
 async function setupDrawing() {
   const app = await setupTooltipApp();
   const { sql, firstUser, globalLogic, uiServices } = app;
+  showPdfPage();
+  const at = (x: number) => ({
+    opacity: 1,
+    strokes: [
+      {
+        width: 2,
+        points: [
+          { x, y: 10 },
+          { x: x + 10, y: 20 },
+        ],
+      },
+    ],
+  });
   const drawing = {
     id: crypto.randomUUID(),
     type: "selector",
@@ -44,9 +86,15 @@ async function setupDrawing() {
     color: 1,
     pageStart: 1,
     pageEnd: 1,
-    drawing: {
-      opacity: 1,
-      strokes: [{ width: 2, points: [{ x: 10, y: 10 }] }],
+    drawing: at(10),
+    position: {
+      selectors: [
+        { type: "PageSelector", index: 0 },
+        {
+          type: "ShapeSelector",
+          shape: { type: "rect", left: 10, top: 10, right: 20, bottom: 20 },
+        },
+      ],
     },
   } as unknown as DrawingSelectorEntity;
   const { id, type: _type, ...metadata } = drawing;
@@ -59,30 +107,38 @@ async function setupDrawing() {
     [firstUser.id, id],
   );
   globalLogic.addContentEntitiesToCache([drawing]);
-  let onDrawingMove: Move | undefined;
-  uiServices.annotations.renderHighlights = (selectors) => {
-    onDrawingMove = selectors.find((input) => input.id === id)?.onDrawingMove;
-    const element = document.createElement("memex-highlight");
-    element.setAttribute("data-content-id", id);
-    document.body.append(element);
-    return Effect.succeed(new Map([[id, [element as HighlightElement]]]));
-  };
   await globalLogic.plugins.highlightAnchoring.renderHighlights([drawing]);
-  await app.tooltip.handleHighlightClick({ contentId: id });
-  const at = (x: number) => ({
-    ...drawing.drawing,
-    strokes: [{ width: 2, points: [{ x, y: 10 }] }],
-  });
+  const clickDrawing = () =>
+    app.tooltip.handleHighlightClick({ contentId: id });
+  await clickDrawing();
+  const mark = () => uiServices.annotations.findHighlightsByContentId(id)[0];
+  /** The place of the first point. The mark has an edge of 10 pixels. */
+  const shownPlace = () => Number.parseFloat(mark().style.left) + 10;
   return {
     ...app,
-    drawing,
     at,
-    /** The page gives the drawing from its render with only a new place. */
-    moveTo: (x: number) =>
-      Promise.resolve(onDrawingMove!({ ...drawing, drawing: at(x) })).then(
-        () => "saved",
-        () => "failed",
-      ),
+    clickDrawing,
+    shownPlace,
+    /** Drags the mark to this place with the mouse. */
+    drag: (x: number) => {
+      const element = mark();
+      const clientX = x - shownPlace();
+      for (const [type, init] of [
+        ["pointerdown", {}],
+        ["pointermove", { clientX }],
+        ["pointerup", { clientX }],
+      ] as const) {
+        element.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            pointerId: 1,
+            pointerType: "mouse",
+            ...init,
+          }),
+        );
+      }
+    },
     shown: () => globalLogic.state.contentEntities[id],
     stored: async () => {
       const { rows } = await sql.query<{ metadata: Record<string, unknown> }>(
@@ -104,7 +160,7 @@ it("shows the stored color again after a color change fails", async () => {
   expect(shownColor(app, selectorId)).toBe(3);
   expect(pageColor()).not.toEqual(before);
   await expect.poll(() => updates.length).toBe(1);
-  updates[0].fail(new Error("offline"));
+  updates[0].fail();
   await changing;
 
   expect(await storedColor()).toBe(1);
@@ -148,7 +204,7 @@ it("shows the color of the first change after the second one fails", async () =>
   updates[0].release();
   await first;
   await expect.poll(() => updates.length).toBe(2);
-  updates[1].fail(new Error("offline"));
+  updates[1].fail();
   await second;
 
   expect(await storedColor()).toBe(2);
@@ -173,7 +229,7 @@ it.each([
     const deleting = tooltip.deleteHighlight();
     await settle();
     expect(await app.storedIds()).toContain(selectorId);
-    if (fails) updates[0].fail(new Error("offline"));
+    if (fails) updates[0].fail();
     else updates[0].release();
     await Promise.all([changing, deleting]);
 
@@ -195,7 +251,7 @@ it("does not send a waiting color change for the next account", async () => {
   await expect.poll(() => updates.length).toBeGreaterThan(0);
   await app.switchTo(app.second);
   globalLogic.acceptAuthenticatedUser(app.secondUser);
-  updates[0].fail(new Error("offline"));
+  updates[0].fail();
   await settle();
   for (const { release } of updates) release();
   await Promise.all([first, second]);
@@ -262,22 +318,27 @@ it.each(["color first", "move first"])(
   async (order) => {
     const app = await setupDrawing();
     const updates = app.holdUpdates();
-    const actions = [
-      () => app.tooltip.selectColor(3),
-      () => app.moveTo(70),
-    ] as (() => Promise<unknown>)[];
-    if (order === "move first") actions.reverse();
-
-    const running = actions.map((run) => run());
+    const changeColor = () => app.tooltip.selectColor(3);
+    let coloring: Promise<void>;
+    if (order === "color first") {
+      coloring = changeColor();
+      app.drag(70);
+    } else {
+      app.drag(70);
+      // The drag closes the toolbar, so the person clicks the drawing again.
+      await app.clickDrawing();
+      coloring = changeColor();
+    }
     for (const index of [0, 1]) {
       await expect.poll(() => updates.length).toBeGreaterThan(index);
       updates[index].release();
     }
-    await Promise.all(running);
+    await coloring;
 
     const expected = { color: 3, drawing: app.at(70) };
-    expect(await app.stored()).toMatchObject(expected);
-    expect(app.shown()).toMatchObject(expected);
+    await expect.poll(app.stored).toMatchObject(expected);
+    await expect.poll(app.shown).toMatchObject(expected);
+    expect(app.shownPlace()).toBe(70);
     expect(app.errors).toEqual([]);
   },
   30_000,
@@ -287,17 +348,18 @@ it("reports a failed move of a drawing and keeps its stored place", async () => 
   const app = await setupDrawing();
   const updates = app.holdUpdates();
 
-  const first = app.moveTo(70);
-  const second = app.moveTo(90);
+  app.drag(70);
+  app.drag(90);
+  expect(app.shownPlace()).toBe(90);
   await expect.poll(() => updates.length).toBeGreaterThan(0);
-  updates[0].fail(new Error("offline"));
+  updates[0].fail();
   await settle();
   for (const { release } of updates) release();
 
-  expect(await Promise.all([first, second])).toEqual(["failed", "failed"]);
+  await expect
+    .poll(() => app.errors)
+    .toEqual(Array(2).fill("Failed to move drawing. Please try again."));
   expect((await app.stored()).drawing).toEqual(app.at(10));
   expect(app.shown()).toMatchObject({ drawing: app.at(10) });
-  expect(app.errors).toEqual(
-    Array(2).fill("Failed to move drawing. Please try again."),
-  );
+  await expect.poll(app.shownPlace).toBe(10);
 }, 30_000);

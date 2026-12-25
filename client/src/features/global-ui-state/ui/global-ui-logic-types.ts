@@ -75,6 +75,6 @@ export interface ExtUIPlugins extends Record<string, LogicPluginLifecycle> {
   autoTagging: AutoTaggingGlobalPluginInterface;
   highlightAnchoring: HighlightAnchoringGlobalPluginInterface;
   onboarding: OnboardingGlobalPluginInterface;
-  /** The writes of PDF highlights. They can run longer than their viewer. */
+  /** The writes of PDF and page highlights. They can outlive their viewer. */
   highlightSaves: KeyedSavesPlugin;
 }

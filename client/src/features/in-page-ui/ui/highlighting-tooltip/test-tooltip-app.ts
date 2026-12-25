@@ -26,6 +26,7 @@ function stubPageGlobals(): void {
     "HTMLElement",
     "KeyboardEvent",
     "MouseEvent",
+    "PointerEvent",
   ]) {
     vi.stubGlobal(name, page[name]);
   }
@@ -80,22 +81,6 @@ export async function setupTooltipApp() {
   onTestFinished(() => tooltip.cleanup());
   await tooltip.initialize();
 
-  /** Holds each selector update before it goes to the database. */
-  const holdUpdates = () => {
-    const { pageInteractions } = app.storage;
-    const send = pageInteractions.updateSelector.bind(pageInteractions);
-    const updates: { release(): void; fail(error: Error): void }[] = [];
-    vi.spyOn(pageInteractions, "updateSelector").mockImplementation(
-      async (params) => {
-        const held = Promise.withResolvers<void>();
-        onTestFinished(() => held.resolve());
-        updates.push({ release: held.resolve, fail: held.reject });
-        await held.promise;
-        await send(params);
-      },
-    );
-    return updates;
-  };
   const storedHighlights = async () => {
     const stored = await sql.query<{
       id: string;
@@ -113,7 +98,9 @@ export async function setupTooltipApp() {
     server,
     errors,
     notifications,
-    holdUpdates,
+    /** Holds each request that changes the color or the place of a highlight. */
+    holdUpdates: () =>
+      app.holdRequests("PATCH", ["user_content_entities", "content_entities"]),
     storedHighlights,
     storedIds: async () => (await storedHighlights()).map(({ id }) => id),
     storedSettings: async () => {
