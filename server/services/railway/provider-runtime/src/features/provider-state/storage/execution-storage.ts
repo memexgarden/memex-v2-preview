@@ -25,6 +25,15 @@ import {
 /** PostgREST gives this code when a single row was asked for and none exists. */
 const NO_ROWS_CODE = "PGRST116";
 const ONE_ACTIVE_RUN_INDEX = "ai_runtime_executions_one_active_session_idx";
+const LEASE_REFUSED = "Session lease unavailable";
+/** The statuses in which the database gives a run the lease of its session. */
+const LEASABLE_STATUSES = [
+  "queued",
+  "starting",
+  "running",
+  "waiting_for_input",
+  "waiting_for_approval",
+];
 
 export function getExecutionIfExists(
   db: SupabaseClient,
@@ -199,18 +208,56 @@ export function startExecutionAttempt(
   db: SupabaseClient,
   params: StartExecutionAttemptParams,
 ): Effect.Effect<AiRuntimeEncryptedConnectionCredential, unknown> {
-  return attempt(async () => {
+  return Effect.gen(function* () {
+    const { data, error } = yield* attempt(() =>
+      db
+        .rpc("start_ai_runtime_execution_attempt", {
+          p_user_id: params.userId,
+          p_connection_id: params.connectionId,
+          p_session_id: params.sessionId,
+          p_execution_id: params.executionId,
+          p_expected_generation: params.expectedGeneration,
+          p_lease_token: params.leaseToken,
+        })
+        .single<DatabaseRow>(),
+    );
+    if (
+      error?.message.includes(LEASE_REFUSED) &&
+      (yield* canStartLater(db, params))
+    ) {
+      return yield* Effect.fail(new SessionBusyError());
+    }
+    return yield* attempt(() =>
+      mapEncryptedConnectionCredential(requiredData(data, error)),
+    );
+  });
+}
+
+/**
+ * The database refuses a lease with one text for every reason. When the run and
+ * its session are still valid, only another run can have held the session. That
+ * run can give it back before this read, so the lease itself proves nothing.
+ */
+function canStartLater(
+  db: SupabaseClient,
+  params: StartExecutionAttemptParams,
+): Effect.Effect<boolean, unknown> {
+  return attempt(async (signal) => {
     const { data, error } = await db
-      .rpc("start_ai_runtime_execution_attempt", {
-        p_user_id: params.userId,
-        p_connection_id: params.connectionId,
-        p_session_id: params.sessionId,
-        p_execution_id: params.executionId,
-        p_expected_generation: params.expectedGeneration,
-        p_lease_token: params.leaseToken,
-      })
-      .single<DatabaseRow>();
-    return mapEncryptedConnectionCredential(requiredData(data, error));
+      .from("ai_runtime_executions")
+      .select(
+        "id, ai_runtime_sessions!ai_runtime_executions_session_id_fkey!inner(id)",
+      )
+      .eq("id", params.executionId)
+      .eq("user_id", params.userId)
+      .in("status", LEASABLE_STATUSES)
+      .eq("ai_runtime_sessions.id", params.sessionId)
+      .eq("ai_runtime_sessions.state_generation", params.expectedGeneration)
+      .neq("ai_runtime_sessions.status", "closed")
+      .abortSignal(signal)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data !== null;
   });
 }
 
