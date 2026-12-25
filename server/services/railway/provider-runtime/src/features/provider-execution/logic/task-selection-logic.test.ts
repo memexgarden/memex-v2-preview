@@ -79,24 +79,28 @@ async function setup() {
         modelIds.map((id) => ({ id, name: id, provider, isDefault: false })),
       );
     }
-    await catalog.refresh({ userId, connectionId }).catch(() => undefined);
+    await runRuntimeEffect(
+      catalog.refresh({ userId, connectionId }).pipe(Effect.ignore),
+    );
     return connectionId;
   };
-  const selection = new TaskSelectionLogic({
+  const logic = new TaskSelectionLogic({
     storage,
     listConnectionModels: (params) => catalog.list(params),
     listCachedConnectionModels: (connection) => catalog.listCached(connection),
   });
   const preferences = new TaskPreferenceLogic({ storage });
-  return { connect, preferences, selection, userId };
+  const resolve = (params: Parameters<TaskSelectionLogic["resolve"]>[0]) =>
+    runRuntimeEffect(logic.resolve(params));
+  return { connect, preferences, resolve, userId };
 }
 
 it("reports a failed model list instead of a missing model", async () => {
-  const { connect, selection, userId } = await setup();
+  const { connect, resolve, userId } = await setup();
   await connect("claude", ["claude-other"]);
   await connect("claude");
   await expect(
-    selection.resolve({
+    resolve({
       userId,
       taskKind: "chat",
       requestedModel: createProviderRuntimeModelSelectionValue(
@@ -108,11 +112,11 @@ it("reports a failed model list instead of a missing model", async () => {
 });
 
 it("finds the model on another account when one list failed", async () => {
-  const { connect, selection, userId } = await setup();
+  const { connect, resolve, userId } = await setup();
   const connectionId = await connect("claude", [MODEL_ID]);
   await connect("claude");
   expect(
-    await selection.resolve({
+    await resolve({
       userId,
       taskKind: "chat",
       requestedModel: createProviderRuntimeModelSelectionValue(
@@ -124,7 +128,7 @@ it("finds the model on another account when one list failed", async () => {
 });
 
 it("runs a background task on the next account when one list failed", async () => {
-  const { connect, preferences, selection, userId } = await setup();
+  const { connect, preferences, resolve, userId } = await setup();
   await runRuntimeEffect(
     preferences.put({
       userId,
@@ -138,7 +142,7 @@ it("runs a background task on the next account when one list failed", async () =
   const connectionId = await connect("claude", [MODEL_ID]);
   const request = { userId, taskKind: "content_summary" } as const;
   const failing = await connect("codex");
-  expect(await selection.resolve(request)).toMatchObject({
+  expect(await resolve(request)).toMatchObject({
     connection: { id: connectionId },
     modelId: MODEL_ID,
   });
@@ -146,5 +150,5 @@ it("runs a background task on the next account when one list failed", async () =
     "update public.ai_runtime_connections set status = 'revoked' where user_id = $1 and id <> $2",
     [userId, failing],
   );
-  await expect(selection.resolve(request)).rejects.toThrow(LIST_FAILURE);
+  await expect(resolve(request)).rejects.toThrow(LIST_FAILURE);
 });

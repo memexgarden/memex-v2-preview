@@ -25,15 +25,13 @@ export function handlePreferenceRequest(
     );
     if (request.method === "GET" && selectionMatch) {
       const taskKind = yield* readTaskKind(selectionMatch[1]);
-      const selection = yield* attempt(() =>
-        deps.taskSelection.resolve({
-          userId,
-          taskKind,
-          requestedConnectionId:
-            url.searchParams.get("connectionId") ?? undefined,
-          requestedModel: url.searchParams.get("modelId") ?? undefined,
-        }),
-      );
+      const selection = yield* deps.taskSelection.resolve({
+        userId,
+        taskKind,
+        requestedConnectionId:
+          url.searchParams.get("connectionId") ?? undefined,
+        requestedModel: url.searchParams.get("modelId") ?? undefined,
+      });
       writeJson(response, 200, { selection }, corsHeaders());
       return true;
     }

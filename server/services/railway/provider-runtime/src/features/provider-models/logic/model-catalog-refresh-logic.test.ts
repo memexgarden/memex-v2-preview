@@ -3,6 +3,7 @@ import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types"
 import capture from "./__fixtures__/shared-catalogs-capture.json" with { type: "json" };
 import { ModelCatalogRefreshLogic } from "./model-catalog-refresh-logic";
 import { Effect } from "effect";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 const { openRouterModel, aiIqCatalog } = capture;
 
@@ -62,7 +63,9 @@ it("lists an account's models without the shared catalogs, and prices them after
     discover: () => Effect.die(new Error("The cached list is enough")),
   });
   const list = () =>
-    logic.list({ userId: "user-1", connectionId: "connection-1" });
+    runRuntimeEffect(
+      logic.list({ userId: "user-1", connectionId: "connection-1" }),
+    );
 
   const [unpriced] = await list();
   expect(unpriced).toMatchObject({ id: "claude-opus-5.5" });

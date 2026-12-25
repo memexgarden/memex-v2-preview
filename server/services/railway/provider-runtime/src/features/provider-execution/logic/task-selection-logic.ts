@@ -29,8 +29,6 @@ import { AGENT_CHAT_DEFAULT_MODEL_ID } from "@app/common/features/ai-chat/types"
 import { resolveCatalogModel } from "@app/common/features/core/utils/ai/ai-runtime-model-catalog";
 
 import { AiConnectionUnavailableError } from "../utils/ai-connection-unavailable-error";
-import { attempt } from "../../core/utils/attempt";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 interface TaskSelectionParams {
   userId: string;
   taskKind: AiExecutionRequest["taskKind"];
@@ -60,11 +58,11 @@ interface TaskSelectionLogicDeps {
     connection?: AiRuntimeConnection;
     /** Required for OpenRouter, whose shared catalog is never listed in full. */
     modelIds?: string[];
-  }) => Promise<AiRuntimeModel[]>;
+  }) => Effect.Effect<AiRuntimeModel[], unknown>;
   /** The cached models of a connection that is not connected right now. */
   listCachedConnectionModels: (
     connection: AiRuntimeConnection,
-  ) => Promise<AiRuntimeModel[]>;
+  ) => Effect.Effect<AiRuntimeModel[], unknown>;
 }
 
 /** Resolves every task's provider/model choice through the user's linked accounts. */
@@ -76,17 +74,7 @@ export class TaskSelectionLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  resolve(params: TaskSelectionParams): Promise<AiRuntimeTaskSelection> {
-    return runRuntimeEffect(this.resolveSelection(params));
-  }
-
-  resolveForExecution(
-    params: TaskSelectionParams,
-  ): Promise<ExecutionSelection> {
-    return runRuntimeEffect(this.selectForExecution(params));
-  }
-
-  private resolveSelection(
+  resolve(
     params: TaskSelectionParams,
   ): Effect.Effect<AiRuntimeTaskSelection, unknown> {
     return this.deps.storage
@@ -99,20 +87,18 @@ export class TaskSelectionLogic extends Logic<
     connection: AiRuntimeConnection;
     modelIds?: string[];
   }): Effect.Effect<AiRuntimeModel[], unknown> {
-    return attempt(() =>
-      this.deps.listConnectionModels({
-        ...params,
-        connectionId: params.connection.id,
-      }),
-    );
+    return this.deps.listConnectionModels({
+      ...params,
+      connectionId: params.connection.id,
+    });
   }
 
-  private selectForExecution(
+  resolveForExecution(
     params: TaskSelectionParams,
   ): Effect.Effect<ExecutionSelection, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { userId } = params;
-      const selection = yield* this.resolveSelection(params);
+      const selection = yield* this.resolve(params);
       const requestedThinkingLevel =
         params.requestedThinkingLevel ??
         (params.taskKind === "content_summary" ? "none" : undefined);
@@ -346,9 +332,7 @@ export class TaskSelectionLogic extends Logic<
           unavailable
             ? modelCapability(
                 resolveCatalogModel(
-                  yield* attempt(() =>
-                    this.deps.listCachedConnectionModels(unavailable),
-                  ),
+                  yield* this.deps.listCachedConnectionModels(unavailable),
                   modelId,
                 ),
               )

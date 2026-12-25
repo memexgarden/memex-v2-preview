@@ -3,17 +3,20 @@ import {
   AuthServiceUnavailableError,
   authenticateRuntimeRequest,
 } from "./request-auth";
+import { runRuntimeEffect } from "./runtime-scope";
 
 const authenticate = (status: number, body: object = {}) => {
   vi.stubGlobal("fetch", async () => Response.json(body, { status }));
-  return authenticateRuntimeRequest({
-    bearerToken: "user-token",
-    serviceToken: "",
-    serviceUserId: "",
-    expectedServiceToken: "service-token",
-    authOrigin: "http://auth.test",
-    publishableKey: "publishable",
-  });
+  return runRuntimeEffect(
+    authenticateRuntimeRequest({
+      bearerToken: "user-token",
+      serviceToken: "",
+      serviceUserId: "",
+      expectedServiceToken: "service-token",
+      authOrigin: "http://auth.test",
+      publishableKey: "publishable",
+    }),
+  );
 };
 
 afterEach(() => {

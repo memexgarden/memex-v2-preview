@@ -1,4 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { Effect } from "effect";
+import { attempt } from "./attempt";
 
 const AUTH_FETCH_TIMEOUT_MS = 5_000;
 const MAX_JWT_LENGTH = 32_768;
@@ -113,7 +115,7 @@ function verifyLocalHs256Jwt(
   return { status: "valid", userId: payload.sub };
 }
 
-export async function authenticateRuntimeRequest(params: {
+export function authenticateRuntimeRequest(params: {
   bearerToken: string;
   serviceToken: string;
   serviceUserId: string;
@@ -122,66 +124,69 @@ export async function authenticateRuntimeRequest(params: {
   publishableKey: string;
   jwtSecret?: string;
   publicOrigin?: string;
-}): Promise<RuntimeRequestAuth> {
-  if (
-    params.serviceToken &&
-    secureEquals(params.serviceToken, params.expectedServiceToken)
-  ) {
-    if (!params.serviceUserId)
-      throw new Error("Missing internal service user id");
-    return { userId: params.serviceUserId, isServiceAuthenticated: true };
-  }
-
-  if (!params.bearerToken) throw new Error("Missing bearer token");
-
-  const localJwtSecret = params.jwtSecret?.trim() ?? "";
-  if (Buffer.byteLength(localJwtSecret) >= 32) {
-    const localResult = verifyLocalHs256Jwt(
-      params.bearerToken,
-      localJwtSecret,
-      params.publicOrigin,
-    );
-    if (localResult.status === "valid") {
-      return {
-        userId: localResult.userId,
-        isServiceAuthenticated: false,
-      };
+}): Effect.Effect<RuntimeRequestAuth, Error> {
+  return Effect.gen(function* () {
+    if (
+      params.serviceToken &&
+      secureEquals(params.serviceToken, params.expectedServiceToken)
+    ) {
+      if (!params.serviceUserId)
+        return yield* Effect.fail(
+          new Error("Missing internal service user id"),
+        );
+      return { userId: params.serviceUserId, isServiceAuthenticated: true };
     }
-    if (localResult.status === "invalid") {
-      throw new Error("Invalid bearer token");
-    }
-  }
 
-  let response: Response;
-  try {
-    response = await fetch(new URL("/api/v1/auth/user", params.authOrigin), {
-      headers: {
-        "x-memex-key": params.publishableKey,
-        authorization: `Bearer ${params.bearerToken}`,
-      },
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(AUTH_FETCH_TIMEOUT_MS),
-    });
-  } catch {
-    throw new AuthServiceUnavailableError();
-  }
-  // Only an answer about the token itself can say that it is invalid.
-  if (response.status >= 500 || [408, 429].includes(response.status)) {
-    throw new AuthServiceUnavailableError(
-      `Authentication service failed (${response.status})`,
+    if (!params.bearerToken)
+      return yield* Effect.fail(new Error("Missing bearer token"));
+
+    const localJwtSecret = params.jwtSecret?.trim() ?? "";
+    if (Buffer.byteLength(localJwtSecret) >= 32) {
+      const localResult = verifyLocalHs256Jwt(
+        params.bearerToken,
+        localJwtSecret,
+        params.publicOrigin,
+      );
+      if (localResult.status === "valid") {
+        return {
+          userId: localResult.userId,
+          isServiceAuthenticated: false,
+        };
+      }
+      if (localResult.status === "invalid")
+        return yield* Effect.fail(new Error("Invalid bearer token"));
+    }
+
+    const response = yield* attempt((interrupted) =>
+      fetch(new URL("/api/v1/auth/user", params.authOrigin), {
+        headers: {
+          "x-memex-key": params.publishableKey,
+          authorization: `Bearer ${params.bearerToken}`,
+        },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.any([
+          interrupted,
+          AbortSignal.timeout(AUTH_FETCH_TIMEOUT_MS),
+        ]),
+      }),
+    ).pipe(Effect.mapError(() => new AuthServiceUnavailableError()));
+    // Only an answer about the token itself can say that it is invalid.
+    if (response.status >= 500 || [408, 429].includes(response.status))
+      return yield* Effect.fail(
+        new AuthServiceUnavailableError(
+          `Authentication service failed (${response.status})`,
+        ),
+      );
+    if (!response.ok)
+      return yield* Effect.fail(new Error("Invalid bearer token"));
+    const user = yield* attempt<unknown>(() => response.json()).pipe(
+      Effect.mapError(() => new AuthServiceUnavailableError()),
     );
-  }
-  if (!response.ok) throw new Error("Invalid bearer token");
-  let user: unknown;
-  try {
-    user = await response.json();
-  } catch {
-    throw new AuthServiceUnavailableError();
-  }
-  const userId =
-    user && typeof user === "object" && "id" in user ? user.id : null;
-  if (typeof userId !== "string" || !userId)
-    throw new Error("Invalid bearer token");
-  return { userId, isServiceAuthenticated: false };
+    const userId =
+      user && typeof user === "object" && "id" in user ? user.id : null;
+    if (typeof userId !== "string" || !userId)
+      return yield* Effect.fail(new Error("Invalid bearer token"));
+    return { userId, isServiceAuthenticated: false };
+  });
 }
