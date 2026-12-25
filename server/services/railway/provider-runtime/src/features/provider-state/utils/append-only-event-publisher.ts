@@ -25,6 +25,8 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
     string,
     PendingMessageDelta
   >();
+  /** How many parts of a run can still publish its events. */
+  private readonly publishingParts = new Map<string, number>();
   private readonly persistenceTails = new Map<string, Promise<number>>();
   private readonly lastSequences = new Map<string, number>();
   private readonly persistenceFailures = new Set<string>();
@@ -107,6 +109,48 @@ export class DurableEventPublisher implements AppendOnlyEventPublisher {
       }
     }
     return sequence;
+  }
+
+  duringRun<A, E>(
+    executionId: string,
+    work: Effect.Effect<A, E>,
+  ): Effect.Effect<A, E> {
+    const countPart = (change: 1 | -1) =>
+      Effect.sync(() => {
+        const parts = (this.publishingParts.get(executionId) ?? 0) + change;
+        if (parts > 0) {
+          this.publishingParts.set(executionId, parts);
+          return;
+        }
+        this.publishingParts.delete(executionId);
+        this.forgetWhenSaved(executionId);
+      });
+    return Effect.acquireUseRelease(
+      countPart(1),
+      () => work,
+      () => countPart(-1),
+    );
+  }
+
+  /**
+   * Removes what is only for the next event of a run. The unsaved events stay,
+   * because a reader that connects later gets them from here.
+   */
+  private forgetWhenSaved(executionId: string): void {
+    const lastSave = this.persistenceTails.get(executionId);
+    const forget = () => {
+      if (this.publishingParts.has(executionId)) return;
+      if (this.persistenceTails.get(executionId) !== lastSave) {
+        this.forgetWhenSaved(executionId);
+        return;
+      }
+      this.persistenceTails.delete(executionId);
+      this.lastSequences.delete(executionId);
+      this.persistenceFailures.delete(executionId);
+      this.audioDeltaPersistenceTimings.delete(executionId);
+    };
+    if (lastSave) void lastSave.then(forget, forget);
+    else forget();
   }
 
   private dispatchPendingMessageDelta(executionId: string): void {
