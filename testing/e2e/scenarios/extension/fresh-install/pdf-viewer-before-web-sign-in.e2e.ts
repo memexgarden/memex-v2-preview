@@ -41,6 +41,9 @@ test("a PDF opened through the extension viewer link before the web app has the 
   const signIn = new ExtensionSignInPageObject(screen);
   await expect(signIn.heading).toBeVisible();
   await signIn.logInWithEmail(extensionUser.email, extensionUser.password);
+  // The login ends by opening the web app in this tab. Leaving earlier would
+  // let it replace the reader.
+  await browser.waitForURL(new RegExp(`^${extension.namespace.serverOrigin}/`));
   await expect.poll(() => refusedRestores).toBeGreaterThan(0);
   restorePhase = "hold";
 
