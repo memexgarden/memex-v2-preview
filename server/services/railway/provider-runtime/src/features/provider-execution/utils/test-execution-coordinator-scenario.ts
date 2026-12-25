@@ -63,8 +63,10 @@ async function openRunFiles(): Promise<string> {
 }
 
 /** The HTTP side of the object storage. It keeps the saved states. */
-function createObjectStorage(log: string[]): typeof fetch {
-  const objects = new Map<string, string>();
+function createObjectStorage(
+  objects: Map<string, string>,
+  log: string[],
+): typeof fetch {
   return async (url, init) => {
     const key = String(url);
     if (init?.method === "POST") {
@@ -123,6 +125,7 @@ export async function setupCoordinator(
     turns: options.turns,
     onStart: options.onProcessStart,
   });
+  const savedStates = new Map<string, string>();
   const events = new DurableEventPublisher(storage);
   const live: AiExecutionEvent[] = [];
   events.subscribe(request.executionId, (event) => {
@@ -136,7 +139,7 @@ export async function setupCoordinator(
       new CodexAppServerAdapter("codex", new CodexSessionStateStorage()),
     ]),
     new RailwayProviderProcessRunner(executor),
-    openHomes(options.objectStorage ?? createObjectStorage(log)),
+    openHomes(options.objectStorage ?? createObjectStorage(savedStates, log)),
     new ExecutionWorkspaceManager(files),
     events,
     options.memexMcpUrl ?? "http://127.0.0.1:9/mcp-server",
@@ -178,6 +181,8 @@ export async function setupCoordinator(
     launches: executor.launches,
     processes: executor.processes,
     files,
+    /** The address and the encrypted content of each saved state. */
+    savedStates,
     /** The homes and workspaces that are on the disk. */
     openFiles: () => readdir(files),
     settle,

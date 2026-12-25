@@ -10,6 +10,21 @@ import type { openIsolatedDatabase } from "../../provider-state/utils/test-isola
 
 export type IsolatedDatabase = Awaited<ReturnType<typeof openIsolatedDatabase>>;
 
+/** What Codex stores after a sign-in with a ChatGPT account. */
+export const subscriptionCredential = JSON.stringify({
+  version: 1,
+  files: [
+    {
+      path: "auth.json",
+      content: btoa(
+        JSON.stringify({
+          tokens: { access_token: "access", refresh_token: "refresh" },
+        }),
+      ),
+    },
+  ],
+});
+
 /** A real chat request with its sources, and valid and rejected answers to it. */
 export const chatCapture = JSON.parse(
   readFileSync(
@@ -34,6 +49,30 @@ export function toolFreeRequest(
     sessionBindingId: undefined,
     mcpPolicy: { servers: [], memexGatewayEnabled: false },
     ...overrides,
+  };
+}
+
+/** The database refuses the matching writes to a table or function. */
+export function refuseWrites(
+  database: IsolatedDatabase,
+  params: {
+    target: string;
+    matches?: (body: Record<string, unknown>) => boolean;
+    times?: number;
+    message?: string;
+  },
+): IsolatedDatabase["answer"] {
+  const { target, matches = () => true, message = "refused" } = params;
+  let left = params.times ?? Infinity;
+  return async (request) => {
+    if (
+      request.method !== "GET" &&
+      new URL(request.url).pathname.endsWith(`/${target}`) &&
+      matches((await request.clone().json()) as Record<string, unknown>) &&
+      left-- > 0
+    )
+      return Response.json({ message }, { status: 500 });
+    return database.answer(request);
   };
 }
 

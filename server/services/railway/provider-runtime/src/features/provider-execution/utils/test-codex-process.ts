@@ -44,10 +44,13 @@ export class CodexProcess implements RuntimeProcessHandle {
     [Symbol.asyncIterator]: () => ({
       next: async () => {
         while (this.queue.length === 0 && !this.exit) {
-          // The runtime has handled each earlier line.
-          this.onTurnRead?.();
-          this.onTurnRead = undefined;
-          if (this.queue.length > 0) break;
+          if (this.onTurnRead) {
+            // The runtime has handled each earlier line.
+            const startTurn = this.onTurnRead;
+            this.onTurnRead = undefined;
+            startTurn();
+            continue;
+          }
           await new Promise<void>((resolve) => {
             this.notify = resolve;
           });
