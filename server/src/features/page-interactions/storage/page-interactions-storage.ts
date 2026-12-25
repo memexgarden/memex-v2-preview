@@ -18,6 +18,7 @@ import * as contentProcessingRequests from "./content-processing-request-storage
 import * as failureInbox from "./failure-inbox-storage";
 import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
 import * as storedEntities from "./stored-content-entity-storage";
+import * as threadSummaries from "./thread-summary-storage";
 import type { ContentEntityRow } from "../types";
 import type {
   CommonPageLookups,
@@ -464,39 +465,8 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     return failureInbox.deleteFailureInboxEntry(this.deps.db, params);
   }
 
-  getThreadSummarySelectorIds(params: {
-    userId: string;
-    threadId: string;
-  }): Effect.Effect<string[], unknown> {
-    const { db } = this.deps;
-    return Effect.gen(function* () {
-      const relationshipRows = yield* readPostgrestEffect((signal) =>
-        db
-          .from("content_entities_relationships")
-          .select("target_id")
-          .eq("source_id", params.threadId)
-          .abortSignal(signal),
-      );
-      const targetIds = relationshipRows
-        .map((row) => row.target_id)
-        .filter((id): id is string => typeof id === "string" && id.length > 0);
-
-      const selectorRows = yield* readByIdsEffect(targetIds, (batch, signal) =>
-        db
-          .from("content_entities")
-          .select("id, metadata")
-          .in("id", batch)
-          .eq("type", "selector")
-          .eq("user_id", params.userId)
-          .abortSignal(signal),
-      );
-      return selectorRows
-        .filter(
-          (row) =>
-            isRecord(row.metadata) && row.metadata.selector_type === "summary",
-        )
-        .map((row) => row.id);
-    });
+  getThreadSummarySelectorIds(params: { userId: string; threadId: string }) {
+    return threadSummaries.getThreadSummarySelectorIds(this.deps.db, params);
   }
 
   /** Adds the link, or gives an existing one the time of this save. */
