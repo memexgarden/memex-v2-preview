@@ -472,15 +472,13 @@ export async function confirmPendingDeleteItem(
   }
 }
 
-const MEMBER_REMOVAL_MESSAGE = "Could not remove the item from favourites.";
-
 function getFailureMessage(
   item: { type: "tag" | "folder"; folderId?: string },
   error: unknown,
 ): string {
   const failure =
     item.folderId != null
-      ? MEMBER_REMOVAL_MESSAGE
+      ? `Could not remove the ${item.type} from the folder.`
       : `Could not delete the ${item.type}.`;
   return isFetchTransportError(error)
     ? `${failure} Connection failed. Try again.`
@@ -501,7 +499,7 @@ function showFailure(
 export function showMemberRemovalError(
   ctx: Pick<TagPickerEntryOperationsDeps, "getInputs">,
 ): void {
-  showFailure(ctx, MEMBER_REMOVAL_MESSAGE);
+  showFailure(ctx, "Could not remove the item from favourites.");
 }
 
 export function removeMemberFromFolder(

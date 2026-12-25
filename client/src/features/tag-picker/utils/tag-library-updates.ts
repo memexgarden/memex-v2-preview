@@ -335,20 +335,65 @@ export function removeFromTagFolder(
   };
 }
 
+interface ShownChange<Value> {
+  before: Value;
+  shown: Value;
+}
+
+/** Undoes the fields that still have the value of the change. */
+function undoFields<Entry extends object>(
+  current: Entry,
+  { before, shown }: ShownChange<Entry>,
+): Entry {
+  const entry = { ...current };
+  for (const key of Object.keys(before) as Array<keyof Entry>)
+    if (before[key] !== shown[key] && current[key] === shown[key])
+      entry[key] = before[key];
+  return entry;
+}
+
+/** Undoes the change of a folder that changed again after it. */
+function undoFolder(
+  current: TagFolder,
+  { before, shown }: ShownChange<TagFolder>,
+): TagFolder {
+  const has = (folder: TagFolder, member: TagFolder["members"][number]) =>
+    folder.members.some(({ id }) => id === member.id);
+  return {
+    ...undoFields(current, { before, shown }),
+    members: [
+      ...current.members.filter(
+        (member) => has(before, member) || !has(shown, member),
+      ),
+      ...before.members.filter(
+        (member) => !has(shown, member) && !has(current, member),
+      ),
+    ].sort((a, b) => a.position - b.position),
+  };
+}
+
 function undoEntries<Entry>(
   current: Record<string, Entry>,
-  { before, shown }: Record<"before" | "shown", Record<string, Entry>>,
+  { before, shown }: ShownChange<Record<string, Entry>>,
+  undoEntry: (current: Entry, change: ShownChange<Entry>) => Entry,
 ): Record<string, Entry> {
   const entries = { ...current };
   for (const id of Object.keys({ ...before, ...shown })) {
-    if (before[id] === shown[id] || current[id] !== shown[id]) continue;
-    if (id in before) entries[id] = before[id];
-    else delete entries[id];
+    if (before[id] === shown[id]) continue;
+    if (current[id] === shown[id]) {
+      if (id in before) entries[id] = before[id];
+      else delete entries[id];
+    } else if (before[id] && shown[id] && current[id]) {
+      entries[id] = undoEntry(current[id], {
+        before: before[id],
+        shown: shown[id],
+      });
+    }
   }
   return entries;
 }
 
-/** Takes a shown change back. Entries that changed after it stay as they are. */
+/** Takes a shown change back. Later changes stay. */
 export function undoInTagLibrary(
   current: TagLibrary,
   { before, shown }: { before: TagLibrary; shown: Partial<TagLibrary> },
@@ -356,16 +401,18 @@ export function undoInTagLibrary(
   const { tagFolders, tagEntities } = shown;
   return {
     tagFolders: tagFolders
-      ? undoEntries(current.tagFolders, {
-          before: before.tagFolders,
-          shown: tagFolders,
-        })
+      ? undoEntries(
+          current.tagFolders,
+          { before: before.tagFolders, shown: tagFolders },
+          undoFolder,
+        )
       : current.tagFolders,
     tagEntities: tagEntities
-      ? undoEntries(current.tagEntities, {
-          before: before.tagEntities,
-          shown: tagEntities,
-        })
+      ? undoEntries(
+          current.tagEntities,
+          { before: before.tagEntities, shown: tagEntities },
+          undoFields,
+        )
       : current.tagEntities,
   };
 }

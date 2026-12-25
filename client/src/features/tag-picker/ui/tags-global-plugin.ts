@@ -1,4 +1,5 @@
 import { Effect, Result } from "effect";
+import { getFailureReason } from "@/features/core/utils/is-fetch-transport-error";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -157,7 +158,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
     this.deps.events.emitDetached({
       type: "showError",
       errorCategory: "red",
-      message: message + (error as Error).message,
+      message: message + getFailureReason(error),
     });
   }
 

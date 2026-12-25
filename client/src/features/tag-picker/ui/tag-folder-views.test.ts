@@ -248,17 +248,67 @@ it.each([
   },
 );
 
-it("keeps a later change when it takes a failed deletion back", async () => {
+it.each(["from", "to"] as const)(
+  "keeps a later change of the folder '%s' when it takes a failed deletion back",
+  async (folder) => {
+    const app = await setup();
+    const { from, tag, child } = app.ids;
+    const id = app.ids[folder];
+    app.failRequests("user_tags");
+    app.failRequests("list_library_resources");
+    await Promise.all([
+      expect(
+        app.tags.deleteTagOrFolder({ id: tag, type: "tag" }),
+      ).rejects.toThrow("Failed to fetch"),
+      app.tags.renameTagOrFolder({ id, name: "Later", type: "folder" }),
+    ]);
+    expect(app.tags.state.tagFolders[id].name).toBe("Later");
+    expect(app.shownTags().map((row) => row.parent_id)).toEqual([from]);
+    expect(
+      app.tags.state.tagFolders[from].members.map((member) => member.id),
+    ).toEqual([tag, child]);
+  },
+);
+
+it("takes two failed changes of one folder back", async () => {
   const app = await setup();
-  const { from, to, tag } = app.ids;
-  app.failRequests("user_tags");
-  app.failRequests("list_library_resources");
+  const { from, tag } = app.ids;
+  const before = app.tags.state.tagFolders[from];
+  for (const request of ["user_tags", "user_folders", "list_library_resources"])
+    app.failRequests(request);
   await Promise.all([
     expect(
       app.tags.deleteTagOrFolder({ id: tag, type: "tag" }),
     ).rejects.toThrow("Failed to fetch"),
-    app.tags.renameTagOrFolder({ id: to, name: "Later", type: "folder" }),
+    app.tags.renameTagOrFolder({ id: from, name: "Later", type: "folder" }),
   ]);
-  expect(app.tags.state.tagFolders[to].name).toBe("Later");
+  expect(app.tags.state.tagFolders[from]).toMatchObject({
+    name: before.name,
+    members: before.members,
+  });
+});
+
+it("shows a plain message when a change has no connection", async () => {
+  const app = await setup();
+  const { from, tag } = app.ids;
+  app.failRequests("user_tags");
+  app.failRequests("user_folders");
+  await app.tags.renameTagOrFolder({ id: tag, name: "Beta", type: "tag" });
+  await app.moveTag();
+  expect(app.messages).toEqual([
+    "Error renaming tag/folder: Connection failed. Try again.",
+    "Error moving tag/folder: Connection failed. Try again.",
+  ]);
+
+  app.picker.requestRemoveMember({
+    id: tag,
+    name: "Alpha",
+    type: "tag",
+    folderId: from,
+  });
+  await app.picker.confirmPendingDeleteItem();
+  expect(app.picker.state.deletePendingItemError).toBe(
+    "Could not remove the tag from the folder. Connection failed. Try again.",
+  );
   expect(app.shownTags().map((row) => row.parent_id)).toEqual([from]);
 });
