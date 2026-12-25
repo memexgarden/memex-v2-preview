@@ -10,7 +10,7 @@ import { ExtensionSignInPageObject } from "../../../page-objects/extension-sign-
 import { ProviderPageObject } from "../../../page-objects/provider-page-object.ts";
 
 const CLOSED =
-  "The sign-in window closed before the sign-in finished. Please try again.";
+  "The sign-in did not finish. Finish it in the sign-in window if that is still open, or try again.";
 
 async function openSignInPage(
   browser: Browser,
@@ -138,7 +138,7 @@ test("a person sees that the browser blocked the window", async ({
   await signIn.continueWithProvider.tap();
 
   await expect(signIn.error).toHaveText(
-    "The browser blocked the sign-in window. Allow pop-ups for this page and try again.",
+    "The browser blocked the sign-in window. Allow pop-ups for Memex, then try again.",
   );
   await evidence.capture("window-blocked", signIn.error, { layout: true });
 });

@@ -445,6 +445,7 @@ export class AuthPageLogic extends Logic<
   };
 
   openEmailForm = () => {
+    this.closedWindowWait.cancel();
     this.setState({ isEmailFormOpen: true });
   };
 
@@ -453,6 +454,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     this.setState({
       mode: this.state.mode === "signup" ? "login" : "signup",
       passwordConfirm: "",
@@ -471,6 +473,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     this.setState({
       mode,
       password: "",
@@ -611,7 +614,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
-    this.setState({ success: true, isLoading: false });
+    this.setState({ success: true, isLoading: false, error: null });
 
     if (this.currentInputs.onSuccess) {
       this.currentInputs.onSuccess(successParams);

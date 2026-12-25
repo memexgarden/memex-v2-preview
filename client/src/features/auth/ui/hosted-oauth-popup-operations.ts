@@ -192,7 +192,7 @@ function openHostedPopup({
   );
   if (!popup) {
     throw new Error(
-      "The browser blocked the sign-in window. Allow pop-ups for this page and try again.",
+      "The browser blocked the sign-in window. Allow pop-ups for Memex, then try again.",
     );
   }
   return popup;
@@ -236,7 +236,7 @@ function waitForPopupSession({
       resume(
         Effect.fail(
           new Error(
-            "The sign-in window closed before the sign-in finished. Please try again.",
+            "The sign-in did not finish. Finish it in the sign-in window if that is still open, or try again.",
           ),
         ),
       );

@@ -36,9 +36,9 @@ import { closeAuthPages, createAuthPageLogic } from "./test-auth-page-logic";
 
 const PUBLIC_ORIGIN = "https://memex.example";
 const CLOSED =
-  "The sign-in window closed before the sign-in finished. Please try again.";
+  "The sign-in did not finish. Finish it in the sign-in window if that is still open, or try again.";
 const BLOCKED =
-  "The browser blocked the sign-in window. Allow pop-ups for this page and try again.";
+  "The browser blocked the sign-in window. Allow pop-ups for Memex, then try again.";
 const cleanups: (() => void)[] = [];
 
 let testServer: TestServer;
@@ -289,7 +289,38 @@ it("signs in through the link also after the message about the window", async ()
   await act(() =>
     vi.waitFor(() => expect(page.onSuccess).toHaveBeenCalledOnce()),
   );
+  expect(screen.queryByRole("heading", { name: "Login successful" })).not.toBe(
+    null,
+  );
+  expect(alertText()).toBeUndefined();
 });
+
+const EMAIL = /Continue with email/;
+const LOG_IN = /Already have an account/;
+
+it.each([
+  { step: "opens the email form", before: [], next: EMAIL },
+  { step: "goes to the log-in", before: [EMAIL], next: LOG_IN },
+  {
+    step: "asks for a new password",
+    before: [EMAIL, LOG_IN],
+    next: /Forgot password/,
+  },
+])(
+  "shows no message about the window when the person $step",
+  async ({ before, next }) => {
+    const page = await openSignInPage();
+    for (const button of before) await page.click(button);
+    await page.click(/Google/);
+    page.windows[0]!.close();
+    await wait(1_000);
+
+    await page.click(next);
+    await wait(60_000);
+
+    expect(alertText()).toBeUndefined();
+  },
+);
 
 it("starts again during the wait, and ignores the window before", async () => {
   const page = await openSignInPage();
