@@ -114,7 +114,7 @@ describe("a saved page", () => {
       </span>
       </span>
       </div>
-      <div data-testid="list-metadata-tags" class="flex items-center min-w-0 max-w-full *:min-w-0 result-card-header-tags">
+      <div data-testid="list-metadata-tags" class="flex items-center grow basis-48 min-w-0 result-card-header-tags">
       <b>tag</b>
       </div>
       </div>
