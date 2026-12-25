@@ -51,7 +51,7 @@ const FOLLOWED_STATUSES: ReadonlySet<AiExecutionStatus> = new Set([
 ]);
 
 /** The server stores the answer and the last event of a run when it ends. */
-function findUnansweredMessage(
+export function findUnansweredMessage(
   thread: ChatThreadEntity,
 ): { messageId: string; executionId: string } | undefined {
   const message = thread.messages.findLast(isChatMessageConversationVisible);
@@ -129,16 +129,12 @@ function showRunningReply(
       return Effect.void;
     }
 
-    // The reply takes the ID of the draft, as when a message is sent.
-    const reply: ChatMessageEntity = { id: draft.id, content: EMPTY_DOC };
-    const nextDraft: ChatMessageEntity = {
-      id: draft.id + 1,
-      content:
-        ctx.deps.globalLogic
-          .getEditor(ctx.getEditorCacheId(String(draft.id)))
-          ?.getEditorJSONState() ?? draft.content,
+    // The draft keeps its ID, and so its editor with the focus of the user.
+    const reply: ChatMessageEntity = {
+      id: Number(draft.id) - 1,
+      content: EMPTY_DOC,
     };
-    const nextMessages = [...messages.slice(0, -1), reply, nextDraft];
+    const nextMessages = [...messages.slice(0, -1), reply, draft];
     const session = createStreamSession(ctx, {
       threadId,
       isConversationRestart: false,
@@ -175,7 +171,7 @@ function showRunningReply(
               type: "complete",
               threadId,
               assistantMessageId: reply.id,
-              nextDraftMessageId: nextDraft.id,
+              nextDraftMessageId: draft.id,
               hydratedUserContentEntityIds: [],
             },
             onEvent,

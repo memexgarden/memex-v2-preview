@@ -42,7 +42,7 @@ import { resetComposerInstantExecute } from "./ai-chat-composer-state";
 import { loadModelsForCurrentRuntimeEffect } from "./ai-chat-provider-models";
 import { startThreadReads } from "./ai-chat-read-scope";
 import { cacheContentEntities } from "./ai-chat-references";
-import { followStoredRun } from "./ai-chat-stored-run";
+import { findUnansweredMessage, followStoredRun } from "./ai-chat-stored-run";
 import type { AIChatStreamResponseContext } from "./ai-chat-stream-response";
 import { detachActiveStream } from "./ai-chat-stream-sessions";
 import { showThreadHistory } from "./ai-chat-thread-history-sidebar";
@@ -306,7 +306,9 @@ function showLoadedThread(
     ? messagesArray.filter((message) => message.llmMessage != null)
     : params.readOnly
       ? messagesArray
-      : ensureTrailingDraftMessage(messagesArray);
+      : ensureTrailingDraftMessage(messagesArray, {
+          awaitsReply: findUnansweredMessage(thread) != null,
+        });
   const { allReferences, existingReferenceIds } = resolveLoadedThreadReferences(
     {
       references,

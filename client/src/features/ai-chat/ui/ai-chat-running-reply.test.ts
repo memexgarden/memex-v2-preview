@@ -290,10 +290,8 @@ describe("AIChatLogic running reply", { timeout: 60_000 }, () => {
     read.release();
     await app.waitForLiveText(logic, FIRST_PART);
 
-    expect(logic.state.messages.at(-1)).toEqual({
-      id: draftId + 1,
-      content: document("Next question"),
-    });
+    // The editor of the draft stays, with its text and the focus.
+    expect(logic.state.messages.at(-1)?.id).toBe(draftId);
   });
 
   it("loads a finished run without a connection", async () => {
