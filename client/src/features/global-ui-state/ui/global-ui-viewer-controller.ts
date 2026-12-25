@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ReaderDocumentPagePart } from "@/features/in-page-ui/ui/phone-shell/types";
 import type { ContentEntityTags } from "@/features/page-interactions/logic/types";
 import type { ExtGlobalUIState } from "../types";
@@ -59,7 +60,7 @@ export class GlobalUIViewerController {
       )
         return;
       const signal = this.signal;
-      void Effect.runPromise(
+      void runBoundaryEffect(
         Effect.tryPromise({
           try: () =>
             part.anchorAndScrollToSelector({ contentId: event.contentId }),
