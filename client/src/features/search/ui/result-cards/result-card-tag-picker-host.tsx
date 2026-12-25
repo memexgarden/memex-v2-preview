@@ -55,7 +55,7 @@ export const ResultCardTagPickerHost = ({
     <LazyResultCardTagPicker
       contentIds={[tagPickerContentId]}
       targetRef={state.resolvedTagPickerTarget}
-      placement={state.resolvedTagPickerPlacement}
+      placement="left-start"
       onEscape={() => logic.closeTagPicker()}
       onSurfaceElementChange={logic.setTagPickerSurfaceElement}
       errorHandling={bgModules?.errorHandling}
