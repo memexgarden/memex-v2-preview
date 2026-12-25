@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { QdrantPoint, QdrantSearchQuery } from "../types";
 import { QdrantSearchStorage } from "./qdrant-search-storage";
 import { testQdrantHttp } from "../utils/test-qdrant-http";
@@ -131,30 +132,20 @@ describe("Qdrant points", () => {
     });
   });
 
-  test("reads existing point IDs and dense vectors", async () => {
-    const { storage, requests } = createTestQdrantHttp(({ body }) =>
-      (body as { with_vector: unknown }).with_vector
-        ? [
-            { id: uuid(1), vector: { dense: vector(3) } },
-            { id: uuid(3), vector: {} },
-          ]
-        : [{ id: uuid(1) }],
-    );
+  test("reads existing point IDs", async () => {
+    const { storage, requests } = createTestQdrantHttp(() => [{ id: uuid(1) }]);
     await expect(
       storage.getExistingPointIds([uuid(1), uuid(3)]),
     ).resolves.toEqual(new Set([uuid(1)]));
-    await expect(storage.getDenseVectors([uuid(1), uuid(3)])).resolves.toEqual(
-      new Map([[uuid(1), vector(3)]]),
-    );
     expect(requests.map(({ body }) => body)).toEqual([
       { ids: [uuid(1), uuid(3)], with_payload: false, with_vector: false },
-      { ids: [uuid(1), uuid(3)], with_payload: false, with_vector: ["dense"] },
     ]);
   });
 
   test("updates vectors and payload, and deletes points", async () => {
     const { storage, requests } = createTestQdrantHttp();
     await storage.updateDenseVectors([{ id: uuid(1), dense: vector(2) }]);
+    await runBoundaryEffect(storage.deleteDenseVector(uuid(1)));
     await storage.deleteContentPoints(uuid(2), [uuid(1)], 4);
     await storage.deletePoints([uuid(1)]);
     await storage.setPayloadByContentId(
@@ -168,6 +159,14 @@ describe("Qdrant points", () => {
         method: "PUT",
         path: `${COLLECTION}/points/vectors${suffix}`,
         body: { points: [{ id: uuid(1), vector: { dense: vector(2) } }] },
+      },
+      {
+        method: "POST",
+        path: `${COLLECTION}/points/vectors/delete${suffix}`,
+        body: {
+          filter: { must: [{ has_id: [uuid(1)] }] },
+          vector: ["dense"],
+        },
       },
       {
         method: "POST",
@@ -210,7 +209,6 @@ describe("Qdrant points", () => {
     await storage.updateDenseVectors([]);
     await storage.deletePoints([]);
     await storage.getExistingPointIds([]);
-    await storage.getDenseVectors([]);
     await storage.queryBatch([]);
     expect(requests).toEqual([]);
   });

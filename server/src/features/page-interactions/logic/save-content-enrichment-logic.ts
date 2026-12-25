@@ -10,7 +10,6 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { attempt } from "../../core/utils/attempt";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { hydrateUnloadedTranscripts } from "../../core/utils/hydrate-content-entity-bodies";
 import { getContentEntityById } from "../utils/get-content-entity-by-id";
 import { getPreferredNumber } from "../utils/get-preferred-number";
@@ -98,20 +97,12 @@ export class SaveContentEnrichmentLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  invokeEnrichContentFunction(
-    params: SaveContentEnrichmentInput & {
-      invokeEnrichment: EnrichContentInvocation;
-    },
-  ): Promise<EnrichContentOutput | null> {
-    return runBoundaryEffect(this.enrichEffect(params));
-  }
-
   /**
    * Starts the enrichment stage, enriches, then records the result. Each step
    * has its own attempts: enrichment costs credits, so neither a result that
    * was not recorded nor a failed indexing run may enrich again.
    */
-  private enrichEffect(
+  invokeEnrichContentFunction(
     params: SaveContentEnrichmentInput & {
       invokeEnrichment: EnrichContentInvocation;
     },
@@ -145,12 +136,10 @@ export class SaveContentEnrichmentLogic extends Logic<
   private startStage(
     params: SaveContentEnrichmentInput,
   ): Effect.Effect<void, unknown> {
-    return attempt(() =>
-      waitForContentEntityVisibility({
-        deps: this.deps,
-        contentEntityId: params.contentEntityId,
-      }),
-    ).pipe(
+    return waitForContentEntityVisibility({
+      deps: this.deps,
+      contentEntityId: params.contentEntityId,
+    }).pipe(
       Effect.andThen(
         attempt(() =>
           this.deps.markStageRunning({ requestId: params.processingRequestId }),
@@ -284,116 +273,129 @@ export class SaveContentEnrichmentLogic extends Logic<
     });
   }
 
-  async ensureContentEntityRequiredEnrichment(params: {
+  ensureContentEntityRequiredEnrichment(params: {
     invokeEnrichment: EnrichContentInvocation;
     entity: ContentEntity;
     allowUnavailableTranscripts?: boolean;
-  }): Promise<ContentEntity> {
-    const readinessOptions = {
-      allowUnavailableTranscripts: params.allowUnavailableTranscripts,
-    };
-    if (
-      !this.deps.needsRequiredMediaEnrichment(params.entity, readinessOptions)
-    ) {
-      return params.entity;
-    }
+  }): Effect.Effect<ContentEntity, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const readinessOptions = {
+        allowUnavailableTranscripts: params.allowUnavailableTranscripts,
+      };
+      if (
+        !this.deps.needsRequiredMediaEnrichment(params.entity, readinessOptions)
+      ) {
+        return params.entity;
+      }
 
-    const contentEntityId =
-      ("contentEntityId" in params.entity &&
-        typeof params.entity.contentEntityId === "string" &&
-        params.entity.contentEntityId.trim().length > 0 &&
-        params.entity.contentEntityId) ||
-      params.entity.id;
+      const contentEntityId =
+        ("contentEntityId" in params.entity &&
+          typeof params.entity.contentEntityId === "string" &&
+          params.entity.contentEntityId.trim().length > 0 &&
+          params.entity.contentEntityId) ||
+        params.entity.id;
 
-    const enrichResult = await this.invokeEnrichContentFunction({
-      invokeEnrichment: params.invokeEnrichment,
-      contentEntityId,
-      contentType: params.entity.type,
-      reason: "update",
-      waitForEnrichment: true,
+      const enrichResult = yield* this.invokeEnrichContentFunction({
+        invokeEnrichment: params.invokeEnrichment,
+        contentEntityId,
+        contentType: params.entity.type,
+        reason: "update",
+        waitForEnrichment: true,
+      });
+
+      const enriched = enrichResult?.entity;
+      if (!enriched) {
+        return yield* Effect.fail(
+          new Error(
+            `Failed to resolve required enrichment for content entity ${contentEntityId}`,
+          ),
+        );
+      }
+
+      // The enriched media replaces the loaded media, so its stored
+      // transcripts are loaded too.
+      const enrichedEntity = {
+        ...params.entity,
+        ...(yield* attempt(() =>
+          hydrateUnloadedTranscripts(this.deps.storage.contentBodies, enriched),
+        )),
+        id: params.entity.id,
+        ...("contentEntityId" in params.entity ? { contentEntityId } : {}),
+      } as ContentEntity;
+
+      if (
+        this.deps.needsRequiredMediaEnrichment(enrichedEntity, readinessOptions)
+      ) {
+        return yield* Effect.fail(
+          new Error(
+            `Required image or video analysis is incomplete for content entity ${contentEntityId}`,
+          ),
+        );
+      }
+
+      return enrichedEntity;
     });
-
-    if (!enrichResult?.entity) {
-      throw new Error(
-        `Failed to resolve required enrichment for content entity ${contentEntityId}`,
-      );
-    }
-
-    // The enriched media replaces the loaded media, so its stored
-    // transcripts are loaded too.
-    const enrichedEntity = {
-      ...params.entity,
-      ...(await hydrateUnloadedTranscripts(
-        this.deps.storage.contentBodies,
-        enrichResult.entity,
-      )),
-      id: params.entity.id,
-      ...("contentEntityId" in params.entity ? { contentEntityId } : {}),
-    } as ContentEntity;
-
-    if (
-      this.deps.needsRequiredMediaEnrichment(enrichedEntity, readinessOptions)
-    ) {
-      throw new Error(
-        `Required image or video analysis is incomplete for content entity ${contentEntityId}`,
-      );
-    }
-
-    return enrichedEntity;
   }
 
-  async hydrateMediaRangeSelectorForSave(params: {
+  hydrateMediaRangeSelectorForSave(params: {
     invokeEnrichment: EnrichContentInvocation;
     userId: string;
     selector: Partial<SelectorEntity> & {
       type: "selector";
       selector_type: "media_range";
     };
-  }): Promise<Partial<SelectorEntity>> {
-    const startTime = getPreferredNumber(params.selector.start_time) ?? null;
-    const endTime = getPreferredNumber(params.selector.end_time) ?? null;
-    const existingText = getPreferredString(params.selector.text);
+  }): Effect.Effect<Partial<SelectorEntity>, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const startTime = getPreferredNumber(params.selector.start_time) ?? null;
+      const endTime = getPreferredNumber(params.selector.end_time) ?? null;
+      const existingText = getPreferredString(params.selector.text);
 
-    const targetEntity =
-      typeof params.selector.target_id === "string"
-        ? await getContentEntityById({
-            deps: this.deps,
-            userId: params.userId,
-            contentEntityId: params.selector.target_id,
-          })
-        : null;
-    const hydratedTargetEntity =
-      (targetEntity?.type === "youtube" ||
-        targetEntity?.type === "youtubeShorts") &&
-      existingText == null &&
-      this.deps.needsRequiredMediaEnrichment(targetEntity)
-        ? await this.ensureContentEntityRequiredEnrichment({
-            invokeEnrichment: params.invokeEnrichment,
-            entity: targetEntity,
-          })
-        : targetEntity;
-    const transcriptText =
-      hydratedTargetEntity?.type === "youtube" ||
-      hydratedTargetEntity?.type === "youtubeShorts"
-        ? resolveMediaRangeTextFromYoutubeEntity({
-            entity: {
-              ...hydratedTargetEntity,
-              ...(await this.deps.storage.contentBodies.hydrateBodies(
-                { media: hydratedTargetEntity.media },
-                { transcripts: true },
-              )),
-            },
-            startTime,
-            endTime,
-          })
-        : null;
-    const nextText = transcriptText ?? existingText;
+      const targetId = params.selector.target_id;
+      const targetEntity =
+        typeof targetId === "string"
+          ? yield* attempt(() =>
+              getContentEntityById({
+                deps: this.deps,
+                userId: params.userId,
+                contentEntityId: targetId,
+              }),
+            )
+          : null;
+      const hydratedTargetEntity =
+        (targetEntity?.type === "youtube" ||
+          targetEntity?.type === "youtubeShorts") &&
+        existingText == null &&
+        this.deps.needsRequiredMediaEnrichment(targetEntity)
+          ? yield* this.ensureContentEntityRequiredEnrichment({
+              invokeEnrichment: params.invokeEnrichment,
+              entity: targetEntity,
+            })
+          : targetEntity;
+      const transcriptText =
+        hydratedTargetEntity?.type === "youtube" ||
+        hydratedTargetEntity?.type === "youtubeShorts"
+          ? resolveMediaRangeTextFromYoutubeEntity({
+              entity: {
+                ...hydratedTargetEntity,
+                ...(yield* attempt(() =>
+                  this.deps.storage.contentBodies.hydrateBodies(
+                    { media: hydratedTargetEntity.media },
+                    { transcripts: true },
+                  ),
+                )),
+              },
+              startTime,
+              endTime,
+            })
+          : null;
+      const nextText = transcriptText ?? existingText;
 
-    return nextText != null
-      ? {
-          ...params.selector,
-          text: nextText,
-        }
-      : params.selector;
+      return nextText != null
+        ? {
+            ...params.selector,
+            text: nextText,
+          }
+        : params.selector;
+    });
   }
 }

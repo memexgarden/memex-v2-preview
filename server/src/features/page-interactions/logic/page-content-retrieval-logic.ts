@@ -1,3 +1,5 @@
+import { Effect, Result } from "effect";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { BackendSentryServiceInterface } from "~/features/error-handling/types";
@@ -48,200 +50,252 @@ export class PageContentRetrievalLogic extends Logic<
    * primary copy; fallbacks run only when it is found to have failed: a
    * browser copy is saved as a personal copy, and Firecrawl, which is paid,
    * runs only as a last resort for failures it can fix. A paywalled teaser
-   * is saved as a personal copy. Throws when no copy can be saved.
+   * is saved as a personal copy. Fails when no copy can be saved.
    */
-  async retrieve(
+  retrieve(
     params: PageRetrievalRequest,
     fetchPublicUrlContent = this.deps.fetchPublicUrlContent,
-  ): Promise<PageContentRetrievalResult> {
-    const { userId, processingRequestId, billingContext } = params;
+  ): Effect.Effect<PageContentRetrievalResult, unknown> {
+    const { processingRequestId } = params;
     const browserHtml = params.browserHtml?.trim()
       ? params.browserHtml
       : undefined;
-    const summary: WebRetrievalSummary = {
-      hadBrowserCopy: browserHtml !== undefined,
-      originOutcome: "unknown",
-      firecrawlAttempted: false,
-    };
-    try {
-      let result: PageContentRetrievalResult;
-      try {
-        result = await this.retrieveCopy(
-          { ...params, browserHtml },
-          summary,
-          fetchPublicUrlContent,
-        );
-      } catch (error) {
-        if (
-          !(error instanceof WebFetchFailedError) ||
-          !params.loadStoredPersonalCopy
-        ) {
-          throw error;
-        }
-        const stored = await params.loadStoredPersonalCopy(error);
-        if (!stored) throw error;
-        result = {
-          kind: "personal",
-          winner: "memex_v1_personal",
-          html: await this.validatePersonalCopy({
-            url: params.url,
-            html: stored.html,
-            title: params.title,
-            userId,
-            billingContext,
-          }),
-          sourceHtml: stored.html,
-          memexV1SourceId: stored.sourceId,
-          failure: error,
-          evidence: this.getFailureEvidence(error, summary),
-        };
-      }
-      summary.winner =
-        result.kind === "personal"
-          ? result.winner
-          : summary.firecrawlOutcome === "passed"
-            ? "provider"
-            : "origin";
-      if (processingRequestId) {
-        await this.deps.recordRetrievalSummary(processingRequestId, summary);
-      }
-      return result;
-    } catch (error) {
-      if (processingRequestId) {
-        await this.deps.recordRetrievalSummary(processingRequestId, summary);
-      }
-      if (error instanceof WebFetchFailedError) {
-        this.deps.backendSentry.captureException(error, {
-          context: "page-content:retrieval-failed",
-          extras: {
-            domain: getDomain(params.url),
-            status: error.status,
-            source: error.source,
-            reasonCode: error.reasonCode,
-            hadBrowserCopy: summary.hadBrowserCopy,
-            firecrawlAttempted: summary.firecrawlAttempted,
-            proseContainment: summary.proseContainment,
-            fullContainment: summary.fullContainment,
-            jsonLdContainment: summary.jsonLdContainment,
-            jevDecision: summary.jevDecision,
-          },
-        });
-      }
-      throw error;
-    }
+    return Effect.suspend(() => {
+      const summary: WebRetrievalSummary = {
+        hadBrowserCopy: browserHtml !== undefined,
+        originOutcome: "unknown",
+        firecrawlAttempted: false,
+      };
+      const recordSummary = processingRequestId
+        ? this.recordSummary(processingRequestId, summary)
+        : Effect.void;
+      return this.retrieveCopy(
+        { ...params, browserHtml },
+        summary,
+        fetchPublicUrlContent,
+      ).pipe(
+        Effect.catch((error) =>
+          this.retrieveStoredCopy(params, summary, error),
+        ),
+        Effect.catchDefect((defect) => Effect.fail(defect)),
+        Effect.tap((result) => {
+          summary.winner =
+            result.kind === "personal"
+              ? result.winner
+              : summary.firecrawlOutcome === "passed"
+                ? "provider"
+                : "origin";
+          return recordSummary;
+        }),
+        Effect.tapError((error) =>
+          Effect.andThen(
+            recordSummary,
+            Effect.sync(() => this.reportFailure(params.url, error, summary)),
+          ),
+        ),
+      );
+    });
   }
 
-  private async retrieveCopy(
+  /** The summary is only for diagnosis, so it does not decide the save. */
+  private recordSummary(
+    processingRequestId: string,
+    summary: WebRetrievalSummary,
+  ): Effect.Effect<void> {
+    return attemptWrite(() =>
+      this.deps.recordRetrievalSummary(processingRequestId, summary),
+    ).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          this.deps.backendSentry.captureException(error, {
+            context: "page-content:retrieval-summary-failed",
+            extras: { processingRequestId },
+          });
+        }),
+      ),
+    );
+  }
+
+  private retrieveStoredCopy(
+    params: PageRetrievalRequest,
+    summary: WebRetrievalSummary,
+    error: unknown,
+  ): Effect.Effect<PageContentRetrievalResult, unknown> {
+    const { loadStoredPersonalCopy } = params;
+    if (!(error instanceof WebFetchFailedError) || !loadStoredPersonalCopy) {
+      return Effect.fail(error);
+    }
+    return Effect.gen({ self: this }, function* () {
+      const stored = yield* loadStoredPersonalCopy(error);
+      if (!stored) return yield* Effect.fail(error);
+      return {
+        kind: "personal",
+        winner: "memex_v1_personal",
+        html: yield* this.validatePersonalCopy({
+          url: params.url,
+          html: stored.html,
+          title: params.title,
+          userId: params.userId,
+          billingContext: params.billingContext,
+        }),
+        sourceHtml: stored.html,
+        memexV1SourceId: stored.sourceId,
+        failure: error,
+        evidence: this.getFailureEvidence(error, summary),
+      };
+    });
+  }
+
+  private reportFailure(
+    url: string,
+    error: unknown,
+    summary: WebRetrievalSummary,
+  ): void {
+    if (!(error instanceof WebFetchFailedError)) return;
+    this.deps.backendSentry.captureException(error, {
+      context: "page-content:retrieval-failed",
+      extras: {
+        domain: getDomain(url),
+        status: error.status,
+        source: error.source,
+        reasonCode: error.reasonCode,
+        hadBrowserCopy: summary.hadBrowserCopy,
+        firecrawlAttempted: summary.firecrawlAttempted,
+        proseContainment: summary.proseContainment,
+        fullContainment: summary.fullContainment,
+        jsonLdContainment: summary.jsonLdContainment,
+        jevDecision: summary.jevDecision,
+      },
+    });
+  }
+
+  private retrieveCopy(
     params: PageRetrievalRequest,
     summary: WebRetrievalSummary,
     fetchPublicUrlContent: FetchPublicUrlContentOperation,
-  ): Promise<PageContentRetrievalResult> {
+  ): Effect.Effect<PageContentRetrievalResult, unknown> {
     const { userId, billingContext } = params;
-    // Self-hosted: the browser copy is what the user saw, so it is saved
-    // as their private copy without fetching the page again.
-    if (this.deps.isSelfHosted && params.browserHtml) {
-      this.assertPersonalCopyOwner(userId);
-      summary.originOutcome = "skipped";
-      const html = await cleanHtmlForSave(params.browserHtml);
-      return {
-        kind: "personal",
-        winner: "browser_self_hosted",
-        html: html.trim() ? html : undefined,
-        sourceHtml: params.browserHtml,
-        evidence: { type: "self-hosted-browser-copy" },
-      };
-    }
-    let originContent: FetchedPublicUrlContent | undefined;
-    let originFailure: WebFetchFailedError;
-    try {
-      originContent = await fetchPublicUrlContent({
-        url: params.url,
-        service: this.deps.service,
-        logger: this.deps.logger,
-      });
-      summary.originStatus = originContent.status;
-      const content = params.browserHtml
-        ? await validateOriginAgainstBrowserCopy({
-            url: params.url,
-            content: originContent,
-            browserHtml: params.browserHtml,
-            summary,
-            billingContext,
-            deps: this.deps,
-          })
-        : await validateUrlOnlyCopy({
-            url: params.url,
-            content: originContent,
-            source: "origin",
-            summary,
-            billingContext,
-            deps: this.deps,
-          });
-      summary.originOutcome = "passed";
-      return { kind: "public", content };
-    } catch (error) {
-      if (!(error instanceof WebFetchFailedError)) throw error;
-      originFailure = error;
-      summary.originOutcome = error.reasonCode;
-      summary.originStatus ??= error.status;
-    }
-
-    if (params.browserHtml) {
-      const html = await this.validatePersonalCopy({
-        url: params.url,
-        html: params.browserHtml,
-        title: params.title,
-        userId,
-        billingContext,
-      });
-      if (html === undefined && originFailure.providerFallbackEligible) {
-        try {
-          return {
-            kind: "public",
-            content: await this.fetchProviderCopy({
-              url: params.url,
-              originFailure,
-              summary,
-              billingContext,
-            }),
-          };
-        } catch (error) {
-          if (!(error instanceof WebFetchFailedError)) throw error;
-        }
+    return Effect.gen({ self: this }, function* () {
+      // Self-hosted: the browser copy is what the user saw, so it is saved
+      // as their private copy without fetching the page again.
+      if (this.deps.isSelfHosted && params.browserHtml) {
+        yield* this.requirePersonalCopyOwner(userId);
+        const { browserHtml } = params;
+        summary.originOutcome = "skipped";
+        const html = yield* attempt(() => cleanHtmlForSave(browserHtml));
+        return {
+          kind: "personal",
+          winner: "browser_self_hosted",
+          html: html.trim() ? html : undefined,
+          sourceHtml: browserHtml,
+          evidence: { type: "self-hosted-browser-copy" },
+        };
       }
-      return {
-        kind: "personal",
-        winner: "browser_personal",
-        html,
-        sourceHtml: params.browserHtml,
-        failure: originFailure,
-        evidence: this.getFailureEvidence(originFailure, summary),
-      };
-    }
-
-    if (originFailure.reasonCode === "paywalled" && originContent?.html) {
-      this.assertPersonalCopyOwner(userId);
-      const html = await cleanHtmlForSave(originContent.html);
-      return {
-        kind: "personal",
-        winner: "origin_paywalled_personal",
-        html: html.trim() ? html : undefined,
-        sourceHtml: originContent.html,
-        originContent,
-        failure: originFailure,
-        evidence: this.getFailureEvidence(originFailure, summary),
-      };
-    }
-
-    return {
-      kind: "public",
-      content: await this.fetchProviderCopy({
+      let originContent: FetchedPublicUrlContent | undefined;
+      const origin = yield* Effect.result(
+        fetchPublicUrlContent({
+          url: params.url,
+          service: this.deps.service,
+          logger: this.deps.logger,
+        }).pipe(
+          Effect.tap((content) =>
+            Effect.sync(() => {
+              originContent = content;
+              summary.originStatus = content.status;
+            }),
+          ),
+          Effect.flatMap((content) =>
+            this.validateOriginCopy(params, content, summary),
+          ),
+        ),
+      );
+      if (Result.isSuccess(origin)) {
+        summary.originOutcome = "passed";
+        return { kind: "public", content: origin.success };
+      }
+      const originFailure = origin.failure;
+      if (!(originFailure instanceof WebFetchFailedError)) {
+        return yield* Effect.fail(originFailure);
+      }
+      summary.originOutcome = originFailure.reasonCode;
+      summary.originStatus ??= originFailure.status;
+      const fetchProviderCopy = this.fetchProviderCopy({
         url: params.url,
         originFailure,
         summary,
         billingContext,
-      }),
-    };
+      }).pipe(Effect.map((content) => ({ kind: "public" as const, content })));
+
+      if (params.browserHtml) {
+        const html = yield* this.validatePersonalCopy({
+          url: params.url,
+          html: params.browserHtml,
+          title: params.title,
+          userId,
+          billingContext,
+        });
+        const personalCopy: PageContentRetrievalResult = {
+          kind: "personal",
+          winner: "browser_personal",
+          html,
+          sourceHtml: params.browserHtml,
+          failure: originFailure,
+          evidence: this.getFailureEvidence(originFailure, summary),
+        };
+        if (html !== undefined || !originFailure.providerFallbackEligible) {
+          return personalCopy;
+        }
+        return yield* fetchProviderCopy.pipe(
+          Effect.catch((error) =>
+            error instanceof WebFetchFailedError
+              ? Effect.succeed(personalCopy)
+              : Effect.fail(error),
+          ),
+        );
+      }
+
+      const teaserHtml = originContent?.html;
+      if (originFailure.reasonCode === "paywalled" && teaserHtml) {
+        yield* this.requirePersonalCopyOwner(userId);
+        const html = yield* attempt(() => cleanHtmlForSave(teaserHtml));
+        return {
+          kind: "personal",
+          winner: "origin_paywalled_personal",
+          html: html.trim() ? html : undefined,
+          sourceHtml: teaserHtml,
+          originContent,
+          failure: originFailure,
+          evidence: this.getFailureEvidence(originFailure, summary),
+        };
+      }
+
+      return yield* fetchProviderCopy;
+    });
+  }
+
+  private validateOriginCopy(
+    params: PageRetrievalRequest,
+    content: FetchedPublicUrlContent,
+    summary: WebRetrievalSummary,
+  ): Effect.Effect<FetchedPublicUrlContent, unknown> {
+    const { url, browserHtml, billingContext } = params;
+    return browserHtml
+      ? validateOriginAgainstBrowserCopy({
+          url,
+          content,
+          browserHtml,
+          summary,
+          billingContext,
+          deps: this.deps,
+        })
+      : validateUrlOnlyCopy({
+          url,
+          content,
+          source: "origin",
+          summary,
+          billingContext,
+          deps: this.deps,
+        });
   }
 
   private getFailureEvidence(
@@ -261,123 +315,134 @@ export class PageContentRetrievalLogic extends Logic<
     };
   }
 
-  private assertPersonalCopyOwner(
+  private requirePersonalCopyOwner(
     userId: PageRetrievalRequest["userId"],
-  ): void {
-    if (!userId) {
-      throw new Error("Authentication required for a personal page copy");
-    }
+  ): Effect.Effect<void, Error> {
+    return userId
+      ? Effect.void
+      : Effect.fail(
+          new Error("Authentication required for a personal page copy"),
+        );
   }
 
   /**
    * Returns the cleaned page HTML to save, or undefined when the copy has no
    * readable content: the page is then saved with its metadata only.
-   * Throws when the copy is an access barrier, whose metadata would be wrong.
+   * Fails when the copy is an access barrier, whose metadata would be wrong.
    */
-  private async validatePersonalCopy(params: {
+  private validatePersonalCopy(params: {
     url: string;
     html: string;
     title?: string;
     userId: PageRetrievalRequest["userId"];
     billingContext: PageRetrievalRequest["billingContext"];
-  }): Promise<string | undefined> {
-    this.assertPersonalCopyOwner(params.userId);
-    const decision = await assessPageHtml({
-      requestedUrl: params.url,
-      content: {
-        url: params.url,
-        html: params.html,
-        title: params.title,
-      },
-      integrity: await inspectFetchedHtmlIntegrity(params.html),
-      redirected: false,
-      billingContext: params.billingContext,
-      deps: this.deps,
+  }): Effect.Effect<string | undefined, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.requirePersonalCopyOwner(params.userId);
+      const decision = yield* assessPageHtml({
+        requestedUrl: params.url,
+        content: {
+          url: params.url,
+          html: params.html,
+          title: params.title,
+        },
+        integrity: yield* attempt(() =>
+          inspectFetchedHtmlIntegrity(params.html),
+        ),
+        redirected: false,
+        billingContext: params.billingContext,
+        deps: this.deps,
+      });
+      if (decision === "blocked") {
+        return yield* Effect.fail(
+          new WebFetchFailedError(
+            "The site blocked access to this page",
+            undefined,
+            "unknown",
+            { reasonCode: "blocked", providerFallbackEligible: false },
+          ),
+        );
+      }
+      if (decision !== "usable" && decision !== "paywalled") {
+        return undefined;
+      }
+      const html = yield* attempt(() => cleanHtmlForSave(params.html));
+      return html.trim() ? html : undefined;
     });
-    if (decision === "blocked") {
-      throw new WebFetchFailedError(
-        "The site blocked access to this page",
-        undefined,
-        "unknown",
-        { reasonCode: "blocked", providerFallbackEligible: false },
-      );
-    }
-    if (decision !== "usable" && decision !== "paywalled") {
-      return undefined;
-    }
-    const html = await cleanHtmlForSave(params.html);
-    return html.trim() ? html : undefined;
   }
 
-  private async fetchProviderCopy(params: {
+  private fetchProviderCopy(params: {
     url: string;
     originFailure: WebFetchFailedError;
     summary: WebRetrievalSummary;
     billingContext: PageRetrievalRequest["billingContext"];
-  }): Promise<FetchedPublicUrlContent> {
+  }): Effect.Effect<FetchedPublicUrlContent, unknown> {
     const { url, originFailure, summary, billingContext } = params;
-    summary.firecrawlAttempted = originFailure.providerFallbackEligible;
-    try {
-      const content = await fetchPublicUrlContentWithFirecrawlFallback({
+    const { service } = this.deps;
+    const validateContent = (content: FetchedPublicUrlContent) =>
+      validateUrlOnlyCopy({
         url,
-        service: this.deps.service,
+        content,
+        source: "provider",
+        billingContext,
+        deps: this.deps,
+      });
+    return Effect.suspend(() => {
+      summary.firecrawlAttempted = originFailure.providerFallbackEligible;
+      return fetchPublicUrlContentWithFirecrawlFallback({
+        url,
+        service,
         originError: originFailure,
-        validateContent: async (providerContent) => {
-          try {
-            return await validateUrlOnlyCopy({
-              url,
-              content: providerContent,
-              source: "provider",
-              billingContext,
-              deps: this.deps,
-            });
-          } catch (error) {
-            if (
-              !(error instanceof WebFetchFailedError) ||
-              error.reasonCode !== "still_loading"
-            ) {
-              throw error;
-            }
-            return validateUrlOnlyCopy({
-              url,
-              content: await this.deps.service.fetchFirecrawlWebContent(url, {
-                waitForMs: FIRECRAWL_LOADING_WAIT_MS,
-                maxAgeMs: 0,
-              }),
-              source: "provider",
-              billingContext,
-              deps: this.deps,
-            });
-          }
-        },
+        validateContent: (content) =>
+          validateContent(content).pipe(
+            Effect.catch((error) =>
+              error instanceof WebFetchFailedError &&
+              error.reasonCode === "still_loading"
+                ? service
+                    .fetchFirecrawlWebContentEffect(url, {
+                      waitForMs: FIRECRAWL_LOADING_WAIT_MS,
+                      maxAgeMs: 0,
+                    })
+                    .pipe(Effect.flatMap(validateContent))
+                : Effect.fail(error),
+            ),
+          ),
       });
-      summary.firecrawlOutcome = "passed";
-      return content;
-    } catch (error) {
-      if (!(error instanceof WebFetchFailedError) || error === originFailure) {
-        throw error;
-      }
-      summary.firecrawlOutcome = error.reasonCode;
-      this.deps.backendSentry.captureException(error, {
-        context: "page-content:provider-fallback-failed",
-        extras: {
-          domain: getDomain(url),
-          status: error.status,
-          source: error.source,
-          reasonCode: error.reasonCode,
-          originReasonCode: originFailure.reasonCode,
-          hadBrowserCopy: summary.hadBrowserCopy,
-        },
-      });
-      throw new WebFetchFailedError(
-        `${originFailure.message}; Firecrawl fallback failed: ${error.message}`,
-        error.status ?? originFailure.status,
-        error.status === undefined ? originFailure.source : error.source,
-        {
-          reasonCode: originFailure.reasonCode,
-          providerFallbackEligible: false,
-        },
-      );
-    }
+    }).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          summary.firecrawlOutcome = "passed";
+        }),
+      ),
+      Effect.mapError((error) => {
+        if (
+          !(error instanceof WebFetchFailedError) ||
+          error === originFailure
+        ) {
+          return error;
+        }
+        summary.firecrawlOutcome = error.reasonCode;
+        this.deps.backendSentry.captureException(error, {
+          context: "page-content:provider-fallback-failed",
+          extras: {
+            domain: getDomain(url),
+            status: error.status,
+            source: error.source,
+            reasonCode: error.reasonCode,
+            originReasonCode: originFailure.reasonCode,
+            hadBrowserCopy: summary.hadBrowserCopy,
+          },
+        });
+        return new WebFetchFailedError(
+          `${originFailure.message}; Firecrawl fallback failed: ${error.message}`,
+          error.status ?? originFailure.status,
+          error.status === undefined ? originFailure.source : error.source,
+          {
+            reasonCode: originFailure.reasonCode,
+            providerFallbackEligible: false,
+          },
+        );
+      }),
+    );
   }
 }

@@ -48,21 +48,6 @@ export class MediaTranscriptionStorage {
     }
   }
 
-  async getTranscription(id: string): Promise<MediaTranscription | null> {
-    const { data, error } = await this.deps.storage
-      .from("media_transcriptions")
-      .select("data")
-      .eq("id", id)
-      .maybeSingle();
-    if (error) {
-      throw error;
-    }
-    if (!data) {
-      return null;
-    }
-    return asMediaTranscription(data.data);
-  }
-
   async findTranscriptionByIdentifiers(
     identifiers: string[],
     requestOptions?: { signal?: AbortSignal },

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import { buildYoutubeEntityForSave } from "./build-youtube-entity-for-save";
 import { hasPlayableYoutubeMedia } from "./has-playable-youtube-media";
 import { hasYoutubeChannelSeedMetadata } from "./has-youtube-channel-seed-metadata";
@@ -15,146 +17,161 @@ import type {
   SaveContentHydrationInput,
 } from "./save-content-hydration-types";
 
-export async function hydrateYoutubeVideoForSave(
+export function hydrateYoutubeVideoForSave(
   params: Omit<SaveContentHydrationInput, "externalId"> & {
     externalId: string;
     deps: FunctionHandlerDeps;
   },
-): Promise<SaveContentHydration> {
-  const { payload, contentType, externalId, existingEntity, authUserId, deps } =
-    params;
-  const existingYoutubeEntity =
-    existingEntity?.type === "youtube" ||
-    existingEntity?.type === "youtubeShorts"
-      ? existingEntity
-      : null;
-  const youtubeContentType =
-    contentType === "youtubeShorts" ? "youtubeShorts" : "youtube";
-  const incomingYoutubeEntity =
-    payload.data as Partial<YoutubeVideoLikeContentEntity>;
-  const youtubeContentEntityId =
-    existingYoutubeEntity?.id ??
-    (await mapSharedContentIdDeterministic({
-      type: "youtube",
-      externalId: externalId as string,
-    }));
-  if (
-    existingYoutubeEntity &&
-    isIndexedYoutubeEntityForSave(existingYoutubeEntity) &&
-    existingYoutubeEntity.type === youtubeContentType
-  ) {
-    return { entityData: existingYoutubeEntity };
-  }
-  let youtubeMetadata: Partial<YoutubeContentEntity>;
-  try {
-    youtubeMetadata =
-      await deps.youtubeSaveEnrichmentWorkflow.getYoutubeMetadataAndTranscriptForSave(
+): Effect.Effect<SaveContentHydration, unknown> {
+  return Effect.gen(function* () {
+    const {
+      payload,
+      contentType,
+      externalId,
+      existingEntity,
+      authUserId,
+      deps,
+    } = params;
+    const existingYoutubeEntity =
+      existingEntity?.type === "youtube" ||
+      existingEntity?.type === "youtubeShorts"
+        ? existingEntity
+        : null;
+    const youtubeContentType =
+      contentType === "youtubeShorts" ? "youtubeShorts" : "youtube";
+    const incomingYoutubeEntity =
+      payload.data as Partial<YoutubeVideoLikeContentEntity>;
+    const youtubeContentEntityId =
+      existingYoutubeEntity?.id ??
+      (yield* attempt(() =>
+        mapSharedContentIdDeterministic({
+          type: "youtube",
+          externalId: externalId as string,
+        }),
+      ));
+    if (
+      existingYoutubeEntity &&
+      isIndexedYoutubeEntityForSave(existingYoutubeEntity) &&
+      existingYoutubeEntity.type === youtubeContentType
+    ) {
+      return { entityData: existingYoutubeEntity };
+    }
+    const youtubeMetadata: Partial<YoutubeContentEntity> = yield* attempt(() =>
+      deps.youtubeSaveEnrichmentWorkflow.getYoutubeMetadataAndTranscriptForSave(
         {
           deps,
-          youtubeId: externalId as string,
+          youtubeId: externalId,
           contentEntityId: youtubeContentEntityId,
           currentEntity: {
             ...(existingYoutubeEntity ?? {}),
             id: youtubeContentEntityId,
           },
         },
-      );
-  } catch (error) {
-    // The provider's response (its account and key details) stays
-    // in the error system; the client gets a short message only.
-    deps.services.backendSentry.captureException(error, {
-      context: "save-content-entity youtube metadata fetch failed",
-      extras: {
-        externalId,
-        userId: authUserId || null,
-      },
-    });
-    throw new Error(
-      "Couldn't save this video right now. Please try again later.",
+      ),
+    ).pipe(
+      Effect.mapError((error) => {
+        // The provider's response (its account and key details) stays
+        // in the error system; the client gets a short message only.
+        deps.services.backendSentry.captureException(error, {
+          context: "save-content-entity youtube metadata fetch failed",
+          extras: {
+            externalId,
+            userId: authUserId || null,
+          },
+        });
+        return new Error(
+          "Couldn't save this video right now. Please try again later.",
+        );
+      }),
     );
-  }
-  if (
-    hasPlayableYoutubeMedia(existingYoutubeEntity?.media) &&
-    !hasPlayableYoutubeMedia(youtubeMetadata.media)
-  ) {
-    youtubeMetadata.media = existingYoutubeEntity?.media;
-  }
-  return {
-    entityData: buildYoutubeEntityForSave({
-      type: youtubeContentType,
-      externalId: externalId as string,
-      incomingEntity: incomingYoutubeEntity,
-      existingEntity: existingYoutubeEntity,
-      resolvedEntity: youtubeMetadata,
-    }),
-  };
+    if (
+      hasPlayableYoutubeMedia(existingYoutubeEntity?.media) &&
+      !hasPlayableYoutubeMedia(youtubeMetadata.media)
+    ) {
+      youtubeMetadata.media = existingYoutubeEntity?.media;
+    }
+    return {
+      entityData: buildYoutubeEntityForSave({
+        type: youtubeContentType,
+        externalId: externalId as string,
+        incomingEntity: incomingYoutubeEntity,
+        existingEntity: existingYoutubeEntity,
+        resolvedEntity: youtubeMetadata,
+      }),
+    };
+  });
 }
 
-export async function hydrateYoutubeChannelForSave(
+export function hydrateYoutubeChannelForSave(
   params: Omit<SaveContentHydrationInput, "externalId"> & {
     externalId: string;
     deps: FunctionHandlerDeps;
   },
-): Promise<SaveContentHydration | null> {
-  const { payload, externalId, existingEntity, authUserId, deps } = params;
-  const { storage } = deps;
-  const incomingYoutubeChannelEntity =
-    payload.data as Partial<YoutubeChannelContentEntity>;
-  const existingYoutubeChannelEntity =
-    existingEntity?.type === "youtubeChannel" ? existingEntity : null;
-  if (hasYoutubeChannelSeedMetadata(incomingYoutubeChannelEntity)) {
-    const entityData = {
-      ...(existingYoutubeChannelEntity ?? {}),
-      ...incomingYoutubeChannelEntity,
-      type: "youtubeChannel",
-      external_id: externalId as string,
-    } satisfies Partial<YoutubeChannelContentEntity>;
-    return {
-      entityData,
-      ...(existingYoutubeChannelEntity
-        ? { metadataToRefresh: entityData }
-        : {}),
-    };
-  }
-  if (needsYoutubeChannelMetadataRefresh(existingYoutubeChannelEntity)) {
-    const fetchedChannelData =
-      await deps.youtubeSaveEnrichmentWorkflow.getYoutubeChannelData(
-        externalId as string,
-        deps,
-      );
-    const canonicalExistingEntity =
-      fetchedChannelData.external_id &&
-      fetchedChannelData.external_id !==
-        existingYoutubeChannelEntity?.external_id
-        ? await storage.pageInteractions.getContentEntityByExternalId(
-            fetchedChannelData.external_id,
-            authUserId,
-          )
-        : existingYoutubeChannelEntity;
-
-    if (
-      canonicalExistingEntity?.type === "youtubeChannel" &&
-      !needsYoutubeChannelMetadataRefresh(canonicalExistingEntity)
-    ) {
-      return { entityData: canonicalExistingEntity };
+): Effect.Effect<SaveContentHydration | null, unknown> {
+  return Effect.gen(function* () {
+    const { payload, externalId, existingEntity, authUserId, deps } = params;
+    const { storage } = deps;
+    const incomingYoutubeChannelEntity =
+      payload.data as Partial<YoutubeChannelContentEntity>;
+    const existingYoutubeChannelEntity =
+      existingEntity?.type === "youtubeChannel" ? existingEntity : null;
+    if (hasYoutubeChannelSeedMetadata(incomingYoutubeChannelEntity)) {
+      const entityData = {
+        ...(existingYoutubeChannelEntity ?? {}),
+        ...incomingYoutubeChannelEntity,
+        type: "youtubeChannel",
+        external_id: externalId as string,
+      } satisfies Partial<YoutubeChannelContentEntity>;
+      return {
+        entityData,
+        ...(existingYoutubeChannelEntity
+          ? { metadataToRefresh: entityData }
+          : {}),
+      };
     }
-    const entityData = {
-      ...(canonicalExistingEntity?.type === "youtubeChannel"
-        ? canonicalExistingEntity
-        : {}),
-      ...fetchedChannelData,
-      ...(canonicalExistingEntity?.type === "youtubeChannel"
-        ? { id: canonicalExistingEntity.id }
-        : {}),
-    };
-    return {
-      entityData,
-      ...(canonicalExistingEntity?.type === "youtubeChannel"
-        ? { metadataToRefresh: entityData }
-        : {}),
-    };
-  }
-  return existingYoutubeChannelEntity
-    ? { entityData: existingYoutubeChannelEntity }
-    : null;
+    if (needsYoutubeChannelMetadataRefresh(existingYoutubeChannelEntity)) {
+      const fetchedChannelData = yield* attempt(() =>
+        deps.youtubeSaveEnrichmentWorkflow.getYoutubeChannelData(
+          externalId as string,
+          deps,
+        ),
+      );
+      const fetchedExternalId = fetchedChannelData.external_id;
+      const canonicalExistingEntity =
+        fetchedExternalId &&
+        fetchedExternalId !== existingYoutubeChannelEntity?.external_id
+          ? yield* attempt(() =>
+              storage.pageInteractions.getContentEntityByExternalId(
+                fetchedExternalId,
+                authUserId,
+              ),
+            )
+          : existingYoutubeChannelEntity;
+
+      if (
+        canonicalExistingEntity?.type === "youtubeChannel" &&
+        !needsYoutubeChannelMetadataRefresh(canonicalExistingEntity)
+      ) {
+        return { entityData: canonicalExistingEntity };
+      }
+      const entityData = {
+        ...(canonicalExistingEntity?.type === "youtubeChannel"
+          ? canonicalExistingEntity
+          : {}),
+        ...fetchedChannelData,
+        ...(canonicalExistingEntity?.type === "youtubeChannel"
+          ? { id: canonicalExistingEntity.id }
+          : {}),
+      };
+      return {
+        entityData,
+        ...(canonicalExistingEntity?.type === "youtubeChannel"
+          ? { metadataToRefresh: entityData }
+          : {}),
+      };
+    }
+    return existingYoutubeChannelEntity
+      ? { entityData: existingYoutubeChannelEntity }
+      : null;
+  });
 }

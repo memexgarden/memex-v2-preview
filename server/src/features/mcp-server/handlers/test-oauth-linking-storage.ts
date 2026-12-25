@@ -1,8 +1,5 @@
 import { createHash } from "node:crypto";
-import type {
-  Database,
-  Json,
-} from "@app/common/features/core/database/database.types";
+import type { Database } from "@app/common/features/core/database/database.types";
 import type { McpOAuthClientSource } from "../types";
 import type { McpServerStorageInterface } from "../storage/types";
 
@@ -81,13 +78,6 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
     const now = new Date().toISOString();
     const key = `${consent.client_id}::${consent.user_id}::${consent.resource}`;
     this.consents.set(key, { ...consent, granted_at: now });
-  }
-
-  async getConsent(
-    params: Pick<OAuthConsentRow, "client_id" | "user_id" | "resource">,
-  ): Promise<OAuthConsentRow | null> {
-    const key = `${params.client_id}::${params.user_id}::${params.resource}`;
-    return this.consents.get(key) ?? null;
   }
 
   async createAuthorizationCode(
@@ -286,14 +276,6 @@ export class InMemoryMcpOAuthStorage implements McpServerStorageInterface {
     const row = this.refreshTokens.get(tokenHash);
     if (row) {
       row.revoked_at = new Date().toISOString();
-    }
-  }
-
-  async updateClientMetadata(clientId: string, metadata: Json): Promise<void> {
-    const client = this.clients.get(clientId);
-    if (client) {
-      client.metadata = metadata;
-      client.updated_at = new Date().toISOString();
     }
   }
 

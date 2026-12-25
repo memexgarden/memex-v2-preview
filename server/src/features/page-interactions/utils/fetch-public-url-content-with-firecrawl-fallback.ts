@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FetchedPublicUrlContent,
   WebFetchFailedError,
@@ -8,9 +9,9 @@ import type { PageInteractionsServiceInterface } from "../services/types";
 /**
  * Retrieves the page through Firecrawl after the origin copy failed. Firecrawl
  * is paid, so it runs only when the origin failure allows a provider fallback;
- * otherwise the origin failure is rethrown. A Firecrawl failure is thrown as is.
+ * otherwise the origin failure is the result. A Firecrawl failure stays as is.
  */
-export async function fetchPublicUrlContentWithFirecrawlFallback({
+export function fetchPublicUrlContentWithFirecrawlFallback({
   url,
   service,
   originError,
@@ -21,12 +22,14 @@ export async function fetchPublicUrlContentWithFirecrawlFallback({
   originError: WebFetchFailedError;
   validateContent: (
     content: FetchedPublicUrlContent,
-  ) => Promise<FetchedPublicUrlContent>;
-}): Promise<FetchedPublicUrlContent> {
-  if (!originError.providerFallbackEligible) {
-    throw originError;
-  }
+  ) => Effect.Effect<FetchedPublicUrlContent, unknown>;
+}): Effect.Effect<FetchedPublicUrlContent, unknown> {
+  return Effect.gen(function* () {
+    if (!originError.providerFallbackEligible) {
+      return yield* Effect.fail(originError);
+    }
 
-  const content = await service.fetchFirecrawlWebContent(url);
-  return validateContent(content);
+    const content = yield* service.fetchFirecrawlWebContentEffect(url);
+    return yield* validateContent(content);
+  });
 }

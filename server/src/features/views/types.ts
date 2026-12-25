@@ -39,7 +39,7 @@ export type ViewsWorkflow = Pick<
   shareView(
     input: ShareViewInput,
     context: FunctionHandlerDeps,
-  ): Promise<ShareViewOutput>;
+  ): Effect.Effect<ShareViewOutput, unknown>;
   executeViewSearch(
     input: ExecuteViewSearchInput,
     context: FunctionHandlerDeps,
