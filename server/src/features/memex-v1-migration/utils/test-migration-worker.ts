@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { vi } from "vitest";
 import type { BackendSentryCaptureOptions } from "../../error-handling/types";
+import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { TestMigrationBackend } from "./test-migration-backend";
 import type { TestRow } from "./test-migration-database-functions";
 
@@ -307,6 +308,21 @@ export async function waitForQuietBackend(
   }
 }
 
+/** One process with one session, so the in-memory database grants each lock. */
+function createWorkOwnership(): PostgresWorkOwnershipService {
+  return new PostgresWorkOwnershipService({
+    createClient: async () => ({
+      on: () => undefined,
+      connect: async () => undefined,
+      query: async () => ({ rows: [{ acquired: true }] }),
+      end: async () => undefined,
+    }),
+    onError: (error) => {
+      throw error;
+    },
+  });
+}
+
 let activeBackend: TestMigrationBackend | undefined;
 
 /**
@@ -339,6 +355,7 @@ export function createTestMigration(run: TestRow = {}) {
   const fetch: typeof globalThis.fetch = (input, init) =>
     backend.transport(input, init);
   vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal(Symbol.for("memex.workOwnership"), createWorkOwnership());
   addProviderRoutes(backend);
   addLibraryDocuments(backend);
   const row: TestRow = {
