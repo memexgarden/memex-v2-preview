@@ -148,6 +148,14 @@ export function createGlobalUIPluginFactories(
             annotationService.refreshHighlightColor(...args),
         },
         pageInteractions: deps.bgModules.pageInteractions,
+        writeApp: {
+          get state() {
+            return getHost().getState();
+          },
+          get plugins() {
+            return getHost().plugins;
+          },
+        },
         webExtension: deps.services.webExtension,
         errorHandling: deps.bgModules.errorHandling,
         runtimeConfig: deps.services.runtimeConfig,

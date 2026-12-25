@@ -26,9 +26,11 @@ function stubPageGlobals(): void {
     "HTMLElement",
     "KeyboardEvent",
     "MouseEvent",
+    "PointerEvent",
   ]) {
     vi.stubGlobal(name, page[name]);
   }
+  vi.stubGlobal("getComputedStyle", window.getComputedStyle.bind(window));
 }
 
 /** The real tooltip with the real app, server and database, on a saved page. */
@@ -56,6 +58,7 @@ export async function setupTooltipApp() {
     findHighlightsByContentId: dom.findHighlightsByContentId.bind(dom),
     removeHighlights: dom.removeHighlights.bind(dom),
     selectHighlight: dom.selectHighlight.bind(dom),
+    refreshHighlightColor: dom.refreshHighlightColor.bind(dom),
   });
   globalLogic.addContentEntitiesToCache([buildSavedPage(pageId, externalId)]);
   globalLogic.activateViewerContent(pageId, { readyForStorageOps: true });
@@ -95,6 +98,9 @@ export async function setupTooltipApp() {
     server,
     errors,
     notifications,
+    /** Holds each request that changes the color or the place of a highlight. */
+    holdUpdates: () =>
+      app.holdRequests("PATCH", ["user_content_entities", "content_entities"]),
     storedHighlights,
     storedIds: async () => (await storedHighlights()).map(({ id }) => id),
     storedSettings: async () => {
@@ -112,6 +118,18 @@ export async function setupTooltipApp() {
       );
       const idOf = (type: string) => added.find((row) => row.type === type)!.id;
       return { noteId: idOf("annotation"), selectorId: idOf("selector") };
+    },
+    refuseDelete: async (contentId: string) => {
+      await sql.query(
+        "create or replace function public.refuse_delete() returns trigger language plpgsql as $$ begin raise exception 'delete refused'; end $$",
+      );
+      await sql.query(
+        `create or replace trigger refuse_delete before delete on public.user_content_entities for each row when (old.content_id = '${contentId}') execute function public.refuse_delete()`,
+      );
+      const consoleCalls = installExpectedConsoleCallTracker([
+        { method: "error", messageIncludes: "delete refused" },
+      ]);
+      onTestFinished(() => consoleCalls.restore());
     },
     refuseSettingSaves: async () => {
       await sql.query(
