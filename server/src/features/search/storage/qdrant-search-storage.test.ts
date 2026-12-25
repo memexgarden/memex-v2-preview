@@ -202,6 +202,18 @@ describe("Qdrant points", () => {
     ]);
   });
 
+  test("keeps a refused vector update an error when every point exists", async () => {
+    const { storage, requests } = createTestQdrantHttp(({ method }) =>
+      method === "PUT"
+        ? new Response(null, { status: 404 })
+        : [{ id: uuid(1) }],
+    );
+    await expect(
+      storage.updateDenseVectors([{ id: uuid(1), dense: vector() }]),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(requests).toHaveLength(2);
+  });
+
   test("sends no request for empty input", async () => {
     const { storage, requests } = createTestQdrantHttp();
     await storage.upsertPoints([]);

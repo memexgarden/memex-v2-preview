@@ -16,6 +16,7 @@ import {
   QDRANT_LEXICAL_VECTOR,
 } from "../utils/qdrant-search-types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { QdrantHttpError } from "../../core/utils/qdrant-http-error";
 import * as collections from "./qdrant-collection-storage";
 import {
   allowsPrivateHttp,
@@ -237,18 +238,41 @@ export class QdrantSearchStorage {
     );
   }
 
-  async updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void> {
-    if (updates.length === 0) return;
+  /**
+   * Returns the IDs that have no point. A concurrent sync can delete a point
+   * while its text is embedded, and Qdrant then refuses the whole request.
+   */
+  async updateDenseVectors(
+    updates: QdrantDenseVectorUpdate[],
+  ): Promise<string[]> {
+    if (updates.length === 0) return [];
     for (const update of updates) {
       validateId(update.id);
       validateVector(update.dense);
     }
-    await this.write("PUT", "/points/vectors", {
-      points: updates.map((update) => ({
-        id: update.id,
-        vector: { [QDRANT_DENSE_VECTOR]: update.dense },
-      })),
-    });
+    try {
+      await this.write("PUT", "/points/vectors", {
+        points: updates.map((update) => ({
+          id: update.id,
+          vector: { [QDRANT_DENSE_VECTOR]: update.dense },
+        })),
+      });
+      return [];
+    } catch (error) {
+      if (!(error instanceof QdrantHttpError) || error.status !== 404)
+        throw error;
+      const existing = await this.getExistingPointIds(
+        updates.map(({ id }) => id),
+      );
+      const missing = updates.filter(({ id }) => !existing.has(id));
+      if (missing.length === 0) throw error;
+      return [
+        ...missing.map(({ id }) => id),
+        ...(await this.updateDenseVectors(
+          updates.filter(({ id }) => existing.has(id)),
+        )),
+      ];
+    }
   }
 
   /** Keeps the point, so the search still finds it by its words. */

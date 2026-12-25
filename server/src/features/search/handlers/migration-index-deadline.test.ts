@@ -167,7 +167,7 @@ async function createLibrary() {
     xSync: {} as Parameters<typeof createBackendStorage>[0]["xSync"],
     searchQdrant: {
       syncPoints: async () => pass("search index"),
-      updateDenseVectors: async () => undefined,
+      updateDenseVectors: async () => [],
       deleteContentPoints: async () => undefined,
     } as unknown as FunctionHandlerDeps["storage"]["searchQdrant"],
   });

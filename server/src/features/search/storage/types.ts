@@ -368,7 +368,7 @@ export interface QdrantSearchStorageInterface {
   ): Promise<void>;
   syncPoints(points: QdrantPoint[]): Promise<void>;
   getExistingPointIds(ids: string[]): Promise<Set<string>>;
-  updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void>;
+  updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<string[]>;
   deleteDenseVector(id: string): Effect.Effect<void, unknown>;
   deleteContentPoints(
     contentId: string,

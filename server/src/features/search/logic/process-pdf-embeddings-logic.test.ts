@@ -60,7 +60,7 @@ function createBatch({ refusals }: { refusals: number }) {
         },
         listPdfProcessingRequestIds: () => Effect.succeed(["request-1"]),
       },
-      searchQdrant: { updateDenseVectors: async () => {} },
+      searchQdrant: { updateDenseVectors: async () => [] },
       contentProcessing: {},
       pageInteractions: {
         setContentEntityMetadataStatus: async (input: { status: string }) => {

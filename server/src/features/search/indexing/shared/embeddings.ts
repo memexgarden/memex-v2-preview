@@ -265,7 +265,7 @@ export function storeEmbeddings(
     );
   return Effect.gen(function* () {
     if (rows.length === 0) return false;
-    yield* attempt(async () =>
+    const missingIds = yield* attempt(async () =>
       requireQdrantSearchStorage(params).updateDenseVectors(
         rows.map((row) => ({ id: row.searchChunkId, dense: row.embedding })),
       ),
@@ -274,6 +274,8 @@ export function storeEmbeddings(
     let updated = false;
     const errors: unknown[] = [];
     for (const row of rows) {
+      // Without its vector, a chunk that still exists must stay pending.
+      if (missingIds.includes(row.searchChunkId)) continue;
       const stored = yield* Effect.result(store(row));
       if (Result.isSuccess(stored)) {
         updated = stored.success || updated;

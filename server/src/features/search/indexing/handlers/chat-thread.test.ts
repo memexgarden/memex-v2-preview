@@ -43,7 +43,7 @@ async function setUp(modelVersions: Array<string | null>) {
           return true;
         },
       },
-      searchQdrant: { updateDenseVectors: async () => undefined },
+      searchQdrant: { updateDenseVectors: async () => [] },
     },
   } as unknown as IndexingContext["deps"];
   const contentRow = { id: THREAD, type: "chatThread", messages };

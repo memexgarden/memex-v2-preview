@@ -91,6 +91,7 @@ function createPage(chunks: Chunk[], { away = [] }: { away?: string[] } = {}) {
           updates: Array<{ id: string; dense: unknown }>,
         ) => {
           for (const { id, dense } of updates) vectors[id] = dense;
+          return [];
         },
       },
     },

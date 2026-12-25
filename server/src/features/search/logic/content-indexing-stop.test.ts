@@ -1,5 +1,6 @@
 /**
- * Indexing that stops in the middle, and the run that continues it. Logic,
+ * Indexing that stops in the middle, the run that continues it, and a passage
+ * that another run removes meanwhile. Logic,
  * Storage, the database and the search index are real. The only double is the
  * model that makes the embeddings, because each embedding costs credits.
  */
@@ -16,6 +17,8 @@ import { createDeterministicEmbedding } from "../../core/tests/test-open-router-
 import { createTestBackendServices } from "../../core/tests/test-services";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { loadYoutubeTweetReferenceFixture } from "../../youtube/testing/fixtures";
+import type { QdrantFilter } from "../types";
+import { QDRANT_DENSE_VECTOR } from "../utils/qdrant-search-types";
 import { indexContentEffect } from "../handlers/index-content";
 import { resumeContentIndexing } from "../utils/resume-content-indexing";
 
@@ -195,6 +198,56 @@ it.each([
         must: [{ key: "content_id", match: { value: chat.contentId } }],
       }),
     ).toBe(count + 1);
+  },
+  60_000,
+);
+
+it.each([
+  ["replaced", true],
+  ["not yet in the search index again", false],
+])(
+  "finishes a chat when one passage is %s during the embedding",
+  async (_case, isReplaced) => {
+    const messages = MESSAGES.slice(0, 3);
+    const chat = await createChat(TITLE, messages);
+    let removed = false;
+    const { deps } = chat.startProcess(async () => {
+      if (removed) return;
+      removed = true;
+      const { rows } = await backend.db.query<{ id: string }>(
+        `select c.id from public.content_search_chunks c
+         where c.content_entity_id = $1 and public.chunk_text(c) = $2`,
+        [chat.contentId, messages[1]],
+      );
+      await deps.storage.searchQdrant!.deletePoints([rows[0]!.id]);
+      if (isReplaced)
+        await backend.db.query(
+          "delete from public.content_search_chunks where id = $1",
+          [rows[0]!.id],
+        );
+    });
+
+    await expect(
+      runBoundaryEffect(
+        indexContentEffect({ content_entity_id: chat.contentId }, deps),
+      ),
+    ).resolves.toMatchObject({ success: true, embeddingUpdated: true });
+
+    const chunks = await chat.readChunks();
+    expect(chunks.filter(({ done }) => done).map(({ text }) => text)).toEqual([
+      TITLE,
+      messages[0],
+      messages[2],
+    ]);
+    expect(chunks).toHaveLength(isReplaced ? 3 : 4);
+    expect(
+      await deps.storage.searchQdrant!.countPoints({
+        must: [
+          { key: "content_id", match: { value: chat.contentId } },
+          { has_vector: QDRANT_DENSE_VECTOR },
+        ],
+      } as QdrantFilter),
+    ).toBe(3);
   },
   60_000,
 );
