@@ -1,21 +1,24 @@
 import { Effect } from "effect";
 import { attempt } from "./attempt";
 
-/** The server gives up earlier: its longest request waits 45 seconds in all. */
+/**
+ * Longer than the first setup needs (45 seconds). An S3 backup save or a search
+ * backfill can take longer.
+ */
 const REQUEST_TIMEOUT_MS = 60_000;
 
 class InstanceTimeoutError extends Error {
   constructor() {
     super(
-      "The server did not answer in time. If you made a change, check if it was saved before you try again.",
+      "The server did not answer in time. If you made a change, reload the page to check if it was saved before you try again.",
     );
   }
 }
 
 /**
  * Sends one request to an instance and reads its answer. The time limit covers
- * both. The server finishes a change that it accepted, so nothing may send the
- * change again by itself.
+ * both. The server finishes an accepted admin or setup write, so nothing may
+ * send it again by itself.
  */
 export function requestInstance<A>({
   url,
