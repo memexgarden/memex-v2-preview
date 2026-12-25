@@ -1,9 +1,9 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import { enablePrivateBetaFeature, signIn, test } from "../../fixtures.ts";
+import { enablePrivateBetaFeature, test } from "../../fixtures.ts";
+import { signInWithLaterAccountChange } from "../../fixtures-account-change.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { SettingsPageObject } from "../../page-objects/settings-page-object.ts";
-import { SignInPageObject } from "../../page-objects/sign-in-page-object.ts";
 
 const SECTION = "X Integration";
 const ACCOUNT_CHANGED =
@@ -20,25 +20,16 @@ describe("connecting X after another tab took another account", () => {
       accounts,
       evidence,
     }) => {
-      const other = await accounts.create({ name: "Second Tester" });
       const owner = await accounts.create();
+      const other = await accounts.create();
       await enablePrivateBetaFeature(owner, "xSync");
-      // `signIn` signs its account in once in each new tab. The first tab
-      // forgets that session before the app starts in it, and the owner of the
-      // settings signs in there. A new tab then changes the account of the
-      // browser without a sign-out between the two.
-      await signIn(app, browser, other);
-      await app.open("/runtime-config.js");
-      await browser.evaluate(() => {
-        localStorage.clear();
-        return true;
+      const changeAccountInNewTab = await signInWithLaterAccountChange({
+        app,
+        browser,
+        first: owner,
+        second: other,
       });
       const appShell = new AppShellPageObject(app, screen);
-      const signInPage = new SignInPageObject(app, screen);
-      await appShell.goto();
-      await signInPage.openEmailLogIn();
-      await signInPage.signIn(owner);
-      await expect(appShell.accountMenuButton).toBeVisible({ timeout: 30_000 });
       const settings = new SettingsPageObject(app, screen);
       if (isPhone) {
         await browser.setViewport({ width: 390, height: 844 });
@@ -68,8 +59,7 @@ describe("connecting X after another tab took another account", () => {
         linkRequests++;
         return route.continue();
       });
-      await browser.newTab();
-      await appShell.goto();
+      await changeAccountInNewTab();
       await settingsTab!.activate();
       // One read from each tab.
       await expect.poll(() => heldProfiles).toBeGreaterThan(1);
