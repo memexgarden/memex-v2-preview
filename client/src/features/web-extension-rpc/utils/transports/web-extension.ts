@@ -162,7 +162,9 @@ export class WebExtensionRpcTransport implements RpcTransport {
       id,
       moduleName,
       methodName,
-      args,
+      // Chrome sends JSON, which turns undefined into null. Without the last
+      // undefined arguments, the method uses its own defaults.
+      args: args.slice(0, args.findLastIndex((arg) => arg !== undefined) + 1),
     };
     const maxRetries = options?.extraRetries ?? 3;
     const retryDelayMs = 1000;

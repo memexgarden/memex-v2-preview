@@ -65,6 +65,17 @@ afterEach(() => {
 });
 
 describe("WebExtensionRpcTransport.call", () => {
+  it("leaves out the last undefined arguments, which Chrome sends as null", () => {
+    const { transport, connections } = setup();
+    void transport.call("ai", "select", ["chat", undefined]);
+    void transport.call("ai", "select", [undefined, "chat", undefined]);
+
+    expect(connections[0].requests).toMatchObject([{ args: ["chat"] }]);
+    expect(connections[1].requests).toMatchObject([
+      { args: [undefined, "chat"] },
+    ]);
+  });
+
   it("sends one request and closes the port after the result", async () => {
     const { transport, connections } = setup();
     const call = transport.call("notes", "load", ["a", 1]);
