@@ -24,7 +24,7 @@ export interface ActiveChatStreamSession {
   cancelledExecutionId?: string;
   /** The user pressed Stop, and the server may still have to answer. */
   isStopRequested: boolean;
-  /** The Stop requests that the server has not answered. */
+  /** While one is open, a refused Stop shows no error: the server can still accept another. */
   unansweredStops: number;
   termination: ChatStreamTermination | null;
   preservePartialResponse: boolean;

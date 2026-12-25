@@ -109,7 +109,6 @@ describe("stop an answer while it is generated", () => {
       ]);
       await ask.typeMessage("Thanks");
       await expect(ask.sendButton).toBeEnabled();
-      // The only message is that the reply stopped.
       await expect(ask.errorAlert).toHaveText(
         "Response interrupted Response stopped",
       );
