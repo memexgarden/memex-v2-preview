@@ -7,7 +7,7 @@
 //   node scripts/ci/run-tests.mjs browser [--forbid-only]
 //   node scripts/ci/run-tests.mjs live-start
 //
-// Hosted jobs split client files across shards 1 to 3. Shards 2 and 3 also
+// Hosted jobs split client files across shards 1 to 3. Shards 1 and 2 also
 // run the other tests without a backend. Only shard 4 starts the backend.
 // Local runs without --shard and the original two-way split still work.
 //
@@ -89,24 +89,25 @@ async function runTestsWithoutBackend(clientShard) {
   if (clientShard) args.push(`--shard=${clientShard}/3`);
   await run("pnpm", ["run", "test:ext", ...args]);
 
-  // Two shards share these suites. One shard with all of them was the slowest.
+  // Shards 1 and 2 share the other suites: the client files of shard 3 often
+  // take the longest.
+  if (!clientShard || clientShard === 1) {
+    const files = backendTestFiles().filter(
+      (file) => !USES_STACK.test(readSource(file)),
+    );
+    await run("pnpm", [
+      "--filter",
+      "server",
+      "exec",
+      "vitest",
+      "run",
+      ...inServer(files),
+    ]);
+  }
   if (!clientShard || clientShard === 2) {
     await run("pnpm", ["run", "test:mobile"]);
     await run("pnpm", ["--filter", "memex-provider-runtime", "run", "test"]);
   }
-  if (clientShard && clientShard !== 3) return;
-
-  const files = backendTestFiles().filter(
-    (file) => !USES_STACK.test(readSource(file)),
-  );
-  await run("pnpm", [
-    "--filter",
-    "server",
-    "exec",
-    "vitest",
-    "run",
-    ...inServer(files),
-  ]);
 }
 
 async function runBackendTests() {
