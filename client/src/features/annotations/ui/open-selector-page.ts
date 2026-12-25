@@ -49,6 +49,11 @@ interface OpenSelectorPageRequest {
 
 const OPEN_PAGE_ERROR_CONTEXT = "annotations:open-page-and-scroll-to-selector";
 
+const OPEN_PAGE_ERROR_MESSAGE = "Could not open the page of the highlight.";
+
+/** A reason that the user can read. The error message shows it. */
+class HighlightPageError extends Error {}
+
 /**
  * Opens the page of a selector that is not on the current page, and scrolls to
  * the selector there. Without the extension, a text fragment link shows the
@@ -99,7 +104,10 @@ function reportOpenFailure(
   deps.events.emitDetached({
     type: "showError",
     errorCategory: "red",
-    message: "Could not open the page of the highlight.",
+    message:
+      error instanceof HighlightPageError
+        ? `${OPEN_PAGE_ERROR_MESSAGE} ${error.message}`
+        : OPEN_PAGE_ERROR_MESSAGE,
   });
 }
 
@@ -179,7 +187,13 @@ function openTextFragment({
   deps: OpenTextFragmentDeps;
 }): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    if (!isTextSelector(selector)) return;
+    if (!isTextSelector(selector)) {
+      return yield* Effect.fail(
+        new HighlightPageError(
+          "Only the Memex extension can open this highlight.",
+        ),
+      );
+    }
     let contentEntity =
       resolveEntityFromCache(getContentEntities(), selector.target_id) ??
       (selector.target_entity as ContentEntity | undefined);
@@ -193,10 +207,18 @@ function openTextFragment({
       });
       contentEntity = entities[0];
     }
-    if (!contentEntity || signal.aborted) return;
-    const url = getContentEntityUrl(contentEntity, deps.runtimeConfig);
-    if (url) {
-      deps.browser.openInNewTab(appendHighlightFragment(url, selector));
+    if (signal.aborted) return;
+    if (!contentEntity) {
+      return yield* Effect.fail(
+        new HighlightPageError("The page was not found."),
+      );
     }
+    const url = getContentEntityUrl(contentEntity, deps.runtimeConfig);
+    if (!url) {
+      return yield* Effect.fail(
+        new HighlightPageError("The page has no web address."),
+      );
+    }
+    deps.browser.openInNewTab(appendHighlightFragment(url, selector));
   });
 }

@@ -10,7 +10,10 @@ const MESSAGE = "Could not open the page of the highlight.";
 const CONTEXT = "annotations:open-page-and-scroll-to-selector";
 
 /** Opens a highlight whose page is not cached, with the real app and database. */
-async function setup(options: { isWebApp: boolean }) {
+async function setup(options: {
+  isWebApp: boolean;
+  selector?: Parameters<typeof createTestSelector>[1];
+}) {
   const app = await setupSharedReadApp();
   const { globalLogic, bgModules, uiServices } = app;
   const shown: string[] = [];
@@ -36,7 +39,10 @@ async function setup(options: { isWebApp: boolean }) {
         }),
       },
       getContentEntities: () => globalLogic.state.contentEntities,
-      selector: createTestSelector(crypto.randomUUID(), { target_id: pageId }),
+      selector: createTestSelector(crypto.randomUUID(), {
+        target_id: pageId,
+        ...options.selector,
+      }),
       signal: new AbortController().signal,
     });
   return {
@@ -93,6 +99,30 @@ describe("the page of a highlight that does not open", () => {
     ]);
     expect(app.openedUrls).toEqual([]);
   }, 30_000);
+
+  it.each([
+    { reason: "The page was not found.", selector: {} },
+    {
+      reason: "The page has no web address.",
+      selector: { target_entity: { type: "web" } },
+    },
+    {
+      reason: "Only the Memex extension can open this highlight.",
+      selector: { selector_type: "image" },
+    },
+  ])(
+    "shows in the web app: $reason",
+    async ({ reason, selector }) => {
+      const app = await setup({ isWebApp: true, selector });
+
+      await app.open();
+
+      expect(app.shown).toEqual([`${MESSAGE} ${reason}`]);
+      expect(app.captured()).toEqual([{ context: CONTEXT, message: reason }]);
+      expect(app.openedUrls).toEqual([]);
+    },
+    30_000,
+  );
 
   it("shows and captures the error of the link that replaces the extension", async () => {
     const app = await setup({ isWebApp: true });

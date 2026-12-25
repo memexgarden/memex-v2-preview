@@ -204,9 +204,9 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
     ).toMatchObject({ external_id: "example.com--second-page" });
   });
 
-  it("reports a jump to a highlight that cannot be drawn", async () => {
+  it("shows and reports a jump to a highlight that cannot be drawn", async () => {
     const contentEntities: SelectorEntity[] = [];
-    const { logic, services, capturedErrors } =
+    const { logic, services, capturedErrors, eventsOfType } =
       await setupContentScriptLogicTest({
         url: "https://example.com/highlight",
         remote: {
@@ -239,10 +239,17 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
       expect.objectContaining({
         type: "captureError",
         options: {
-          context: "annotations:render-highlights",
+          context: "annotations:scroll-to-highlight",
           errorClass: "yellow",
         },
       }),
+    ]);
+    expect(eventsOfType("showError")).toEqual([
+      {
+        type: "showError",
+        errorCategory: "red",
+        message: "Could not scroll to this highlight. anchoring failed",
+      },
     ]);
   });
 });
