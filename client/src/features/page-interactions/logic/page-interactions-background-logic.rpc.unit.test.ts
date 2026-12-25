@@ -443,6 +443,25 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
     await logic.cleanup();
   });
 
+  it("keeps a failed batch queued for its account after the account changes", async () => {
+    const { logic, callFunction, getCurrentUser, user, outbox } = make();
+    const failure = new Error("offline");
+    callFunction.mockImplementationOnce(async () => {
+      getCurrentUser.mockResolvedValue({ uid: "another-account" });
+      throw failure;
+    });
+    const items = [{ data: { url: "https://example.com/a" } }];
+
+    await expect(
+      logic.saveContentEntityBatch({ items, expectedUserId: user.uid }),
+    ).rejects.toBe(failure);
+
+    expect(await outbox.rows()).toMatchObject([
+      { userId: user.uid, payload: { items } },
+    ]);
+    await logic.cleanup();
+  });
+
   it("transfers a submitted receipt save to the outbox after disconnect", async () => {
     const { logic, callFunction, user, outbox } = make();
     const port = new AbortController();

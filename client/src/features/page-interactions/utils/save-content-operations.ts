@@ -243,6 +243,7 @@ function saveContentEntityBatchEffect(
   return Effect.gen(function* () {
     const { result, userId } = yield* submitSave(ctx, params, {
       expectedUserId,
+      keepFailedSave: true,
       onAccepted: ({ results }, userId) =>
         Effect.forEach(
           results,

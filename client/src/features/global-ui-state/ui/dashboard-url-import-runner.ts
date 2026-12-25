@@ -237,6 +237,7 @@ export function runDashboardUrlImportEffect(
             },
             ...(tagIds.length > 0 ? { tag_ids: tagIds } : {}),
           })),
+          expectedUserId: owner,
         }),
       );
       receivedSaveResult = true;
