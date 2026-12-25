@@ -1,5 +1,19 @@
+import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished } from "vitest";
 import { createTestBackend, type TestUser } from "../../core/tests/api";
+
+/** Two public web pages, recorded on 2026-12-24 (see the source in the file). */
+const [echidna, meter] = (
+  JSON.parse(
+    readFileSync(
+      new URL(
+        "../../../../../testing/e2e/captures/web-pages-two-domains.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as { pages: { url: string; title: string }[] }
+).pages;
 
 /** A view of web pages that its owner made public, with one page and two notes. */
 async function createPublicView() {
@@ -12,7 +26,7 @@ async function createPublicView() {
     {
       as: owner,
       body: {
-        title: "Web pages",
+        title: echidna.title,
         scope: {
           version: 1,
           expression: { type: "contentType", contentType: "web" },
@@ -27,27 +41,32 @@ async function createPublicView() {
   await backend.db.query(
     `insert into public.content_entities (id, type, user_id, metadata)
      values ($1, 'web', $2, $3::jsonb)`,
-    [pageId, owner.id, JSON.stringify({ title: "The Memex" })],
+    [
+      pageId,
+      owner.id,
+      JSON.stringify({ title: echidna.title, url: echidna.url }),
+    ],
   );
   await backend.db.query(
     `insert into public.user_content_entities (user_id, content_id)
      values ($1, $2) on conflict do nothing`,
     [owner.id, pageId],
   );
-  for (const note of ["Read this again", "Private thought"]) {
+  const addNote = async (note: string) => {
     const added = await backend.callFunction<{ entity: { id: string } }>(
       "add-note-to-content",
       { as: owner, body: { content_id: pageId, note } },
     );
     expect(added.status, JSON.stringify(added.body)).toBe(200);
-    if (note === "Private thought") {
-      await backend.db.query(
-        `update public.content_entities
-            set metadata = metadata || '{"private": true}' where id = $1`,
-        [added.body.entity.id],
-      );
-    }
-  }
+    return added.body.entity.id;
+  };
+  const noteId = await addNote(echidna.title);
+  const privateNoteId = await addNote(meter.title);
+  await backend.db.query(
+    `update public.content_entities
+        set metadata = metadata || '{"private": true}' where id = $1`,
+    [privateNoteId],
+  );
   const setPublic = async (isPublic: boolean) => {
     const { error } = await owner.client.rpc("set_view_public", {
       p_view_id: viewId,
@@ -72,11 +91,21 @@ async function createPublicView() {
     );
     return { status: response.status, text: await response.text() };
   };
-  return { backend, owner, other, viewId, pageId, setPublic, search };
+  return {
+    backend,
+    other,
+    viewId,
+    pageId,
+    noteId,
+    privateNoteId,
+    setPublic,
+    search,
+  };
 }
 
 it("opens a public view for a signed-in person as for a visitor", async () => {
-  const { backend, other, viewId, pageId, search } = await createPublicView();
+  const { backend, other, viewId, pageId, noteId, privateNoteId, search } =
+    await createPublicView();
 
   const getView = (as?: TestUser) =>
     backend.callFunction("get-view", { as, body: { viewId } });
@@ -96,8 +125,9 @@ it("opens a public view for a signed-in person as for a visitor", async () => {
       const { status, text } = await read(reader);
       expect(status, text).toBe(200);
       expect(text).toContain(pageId);
-      expect(text).toContain("Read this again");
-      expect(text).not.toContain("Private thought");
+      expect(text).toContain(noteId);
+      expect(text).not.toContain(privateNoteId);
+      expect(text).not.toContain(meter.title);
     }
   }
 });
@@ -110,7 +140,7 @@ it("lets a signed-in person only read a public view, and only while it is public
   expect((await search(other)).status).toBe(200);
 
   for (const [name, body] of [
-    ["update-view", { viewId, title: "Taken over" }],
+    ["update-view", { viewId, title: meter.title }],
     ["delete-view", { viewId }],
     ["share-view", { viewId, accessMode: "public_link" }],
     ["add-content-to-view", { viewId, contentEntityId: pageId }],
@@ -129,7 +159,7 @@ it("lets a signed-in person only read a public view, and only while it is public
       where v.id = $1 group by v.id`,
     [viewId],
   );
-  expect(rows).toEqual([{ title: "Web pages", grants: 0 }]);
+  expect(rows).toEqual([{ title: echidna.title, grants: 0 }]);
 
   await setPublic(false);
   await backend.waitFor(async () => (await search(other)).status >= 400, {

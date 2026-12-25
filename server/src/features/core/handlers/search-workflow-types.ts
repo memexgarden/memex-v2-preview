@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { SearchEntitiesFilters } from "@app/common/features/search/types";
 import type { ProviderRuntimeTaskWorkflow } from "../../ai-runtime/types";
 import type { ViewKeywordOperations } from "../../search/types";
@@ -105,15 +106,15 @@ export type SearchRuntimeWorkflow = {
   assertViewsAccessible: (
     deps: FunctionHandlerDeps,
     viewIds: string[],
-  ) => Promise<void>;
+  ) => Effect.Effect<void, unknown>;
   readsViewAsVisitor: (
     deps: FunctionHandlerDeps,
     viewId: string,
-  ) => Promise<boolean>;
+  ) => Effect.Effect<boolean, unknown>;
   executeViewSearch: (
     deps: FunctionHandlerDeps,
     input: ExecuteViewSearchInput,
-  ) => Promise<ExecuteViewSearchOutput>;
+  ) => Effect.Effect<ExecuteViewSearchOutput, unknown>;
   createJevEvaluator: (
     deps: JevEvaluationLogicDeps,
   ) => Pick<

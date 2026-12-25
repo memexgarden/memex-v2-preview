@@ -62,69 +62,112 @@ const buildStreamResultEntities = (
     };
   });
 
-async function streamSearch(
+function streamSearch(
   input: StreamSearchInput,
   deps: FunctionHandlerDeps,
   options?: {
     /** The search of a public shared search scope: no server timing. */
     isPublicSharedSearch?: boolean;
   },
-): Promise<Response> {
-  deps.searchWorkflow.searchSessionStore.startInvalidation(deps);
-  const serverRequest = options?.isPublicSharedSearch
-    ? undefined
-    : startSearchServerRequest(deps.searchWorkflow.functionRegion);
-  if (input.warmUp === true) {
-    if (input.warmConnections !== false) {
-      await warmUpSearchConnections(deps);
+): Effect.Effect<Response, unknown> {
+  return Effect.gen(function* () {
+    deps.searchWorkflow.searchSessionStore.startInvalidation(deps);
+    const serverRequest = options?.isPublicSharedSearch
+      ? undefined
+      : startSearchServerRequest(deps.searchWorkflow.functionRegion);
+    if (input.warmUp === true) {
+      if (input.warmConnections !== false) {
+        yield* attempt(() => warmUpSearchConnections(deps));
+      }
+      return new Response(null, { status: 204 });
     }
-    return new Response(null, { status: 204 });
-  }
 
-  const publicToken = input.publicToken?.trim();
-  if (publicToken) {
-    const publicAccessContext =
-      await deps.sharingAccessWorkflow.resolvePublicSharedAccessContext({
-        deps,
-        publicToken,
-      });
+    const publicToken = input.publicToken?.trim();
+    if (publicToken) {
+      const publicAccessContext =
+        yield* deps.sharingAccessWorkflow.resolvePublicSharedAccessContextEffect(
+          {
+            deps,
+            publicToken,
+          },
+        );
 
-    if (publicAccessContext.resourceType === "search_scope") {
-      const sharedSearchInput =
-        deps.sharingAccessWorkflow.buildSharedSearchInput({
-          definition: publicAccessContext.searchDefinition,
-          refinement: {
-            tag_ids: input.tag_ids,
+      if (publicAccessContext.resourceType === "search_scope") {
+        const sharedSearchInput = yield* attemptSync(() =>
+          deps.sharingAccessWorkflow.buildSharedSearchInput({
+            definition: publicAccessContext.searchDefinition,
+            refinement: {
+              tag_ids: input.tag_ids,
+              contentTypes: input.contentTypes,
+              timeRange: input.timeRange,
+              sortBy: input.sortBy,
+              offset: input.offset,
+              limit: input.limit,
+              includeNotes: input.includeNotes,
+            },
+          }),
+        );
+
+        return yield* streamSearch(
+          {
+            ...sharedSearchInput,
+            searchMode: input.searchMode,
+            enableExperimentalCoverageRanking:
+              input.enableExperimentalCoverageRanking,
+            // A visitor's search stores no result list for the owner.
+            persistSearchSession: false,
+          },
+          {
+            ...deps,
+            userId: publicAccessContext.ownerUserId,
+          },
+          { isPublicSharedSearch: true },
+        );
+      }
+
+      if (publicAccessContext.resourceType === "view") {
+        return streamRawSearchOutput(
+          yield* deps.searchRuntimeWorkflow.executeViewSearch(deps, {
+            token: publicToken,
+            query: input.query,
+            tagIds: input.tag_ids,
             contentTypes: input.contentTypes,
             timeRange: input.timeRange,
             sortBy: input.sortBy,
             offset: input.offset,
             limit: input.limit,
-            includeNotes: input.includeNotes,
-          },
-        });
+          }),
+        );
+      }
 
-      return streamSearch(
-        {
-          ...sharedSearchInput,
-          searchMode: input.searchMode,
-          enableExperimentalCoverageRanking:
-            input.enableExperimentalCoverageRanking,
-          // A visitor's search stores no result list for the owner.
-          persistSearchSession: false,
-        },
-        {
-          ...deps,
-          userId: publicAccessContext.ownerUserId,
-        },
-        { isPublicSharedSearch: true },
+      return yield* Effect.fail(
+        new Error("Public token is not valid for streamed search"),
       );
     }
 
-    if (publicAccessContext.resourceType === "view") {
+    const effectiveSearchUser = yield* resolveEffectiveSearchUser({
+      deps,
+      twitterBotDashboardTid: input.twitterBotDashboardTid,
+      demoSlug: input.demoSlug,
+    });
+    const userId = effectiveSearchUser.effectiveUserId;
+    const onlyViewId =
+      !input.twitterBotDashboardTid?.trim() &&
+      !input.demoSlug?.trim() &&
+      input.viewIds?.length === 1
+        ? input.viewIds[0]?.trim()
+        : undefined;
+    if (
+      onlyViewId &&
+      (!userId ||
+        (yield* deps.searchRuntimeWorkflow.readsViewAsVisitor(
+          deps,
+          onlyViewId,
+        )))
+    ) {
       return streamRawSearchOutput(
-        await deps.searchRuntimeWorkflow.executeViewSearch(deps, {
-          token: publicToken,
+        yield* deps.searchRuntimeWorkflow.executeViewSearch(deps, {
+          viewId: onlyViewId,
           query: input.query,
           tagIds: input.tag_ids,
           contentTypes: input.contentTypes,
@@ -135,237 +178,207 @@ async function streamSearch(
         }),
       );
     }
+    if (!userId) {
+      return yield* Effect.fail(new Error("User not authenticated"));
+    }
+    const isTwitterBotPreview = effectiveSearchUser.isTwitterBotPreview;
+    const isDemoSearch =
+      "isDemo" in effectiveSearchUser && effectiveSearchUser.isDemo === true;
+    const effectiveDeps: FunctionHandlerDeps = {
+      ...deps,
+      userId,
+    };
+    if (input.viewIds?.length) {
+      yield* deps.searchRuntimeWorkflow.assertViewsAccessible(
+        effectiveDeps,
+        input.viewIds,
+      );
+    }
 
-    throw new Error("Public token is not valid for streamed search");
-  }
-
-  const effectiveSearchUser = await resolveEffectiveSearchUser({
-    deps,
-    twitterBotDashboardTid: input.twitterBotDashboardTid,
-    demoSlug: input.demoSlug,
-  });
-  const userId = effectiveSearchUser.effectiveUserId;
-  const onlyViewId =
-    !input.twitterBotDashboardTid?.trim() &&
-    !input.demoSlug?.trim() &&
-    input.viewIds?.length === 1
-      ? input.viewIds[0]?.trim()
-      : undefined;
-  if (
-    onlyViewId &&
-    (!userId ||
-      (await deps.searchRuntimeWorkflow.readsViewAsVisitor(deps, onlyViewId)))
-  ) {
-    return streamRawSearchOutput(
-      await deps.searchRuntimeWorkflow.executeViewSearch(deps, {
-        viewId: onlyViewId,
-        query: input.query,
-        tagIds: input.tag_ids,
-        contentTypes: input.contentTypes,
-        timeRange: input.timeRange,
-        sortBy: input.sortBy,
-        offset: input.offset,
-        limit: input.limit,
-      }),
+    let cancelled = false;
+    const streamCancelled = new AbortController();
+    const streamSignal = AbortSignal.any(
+      [streamCancelled.signal, deps.request?.signal].filter(
+        (signal) => !!signal,
+      ),
     );
-  }
-  if (!userId) {
-    throw new Error("User not authenticated");
-  }
-  const isTwitterBotPreview = effectiveSearchUser.isTwitterBotPreview;
-  const isDemoSearch =
-    "isDemo" in effectiveSearchUser && effectiveSearchUser.isDemo === true;
-  const effectiveDeps: FunctionHandlerDeps = {
-    ...deps,
-    userId,
-  };
-  if (input.viewIds?.length) {
-    await deps.searchRuntimeWorkflow.assertViewsAccessible(
-      effectiveDeps,
-      input.viewIds,
-    );
-  }
-
-  let cancelled = false;
-  const streamCancelled = new AbortController();
-  const streamSignal = AbortSignal.any(
-    [streamCancelled.signal, deps.request?.signal].filter((signal) => !!signal),
-  );
-  const stream = new ReadableStream({
-    cancel() {
-      cancelled = true;
-      streamCancelled.abort();
-    },
-    start(controller) {
-      void (async () => {
-        let buildSearchSession: (() => Promise<void>) | undefined;
-        let deferredChunkContextsPromise:
-          Promise<DeferredSearchChunkContexts> | undefined;
-        let searchPhaseTimings: SearchServerPhaseTimings | undefined;
-        try {
-          if (
-            input.streamLibraryBrowse === true &&
-            !options?.isPublicSharedSearch &&
-            !isDemoSearch &&
-            !isTwitterBotPreview &&
-            deps.userId === userId
-          ) {
-            await runBoundaryEffect(
-              streamLibraryBrowse(
-                input,
-                effectiveDeps,
-                userId,
-                (event) => controller.enqueue(encodeLine(event)),
-                serverRequest,
-              ),
-              { signal: streamSignal },
-            );
-            return;
-          }
-          const searchDeps = {
-            ...effectiveDeps,
-            request: new Request(deps.request.url, {
-              method: deps.request.method,
-              headers: deps.request.headers,
-              signal: streamSignal,
-            }),
-          };
-          const output = await runSearchFlow(input, searchDeps, {
-            userId,
-            compactCards: true,
-            limitLooseResults: true,
-            isDemoSearch,
-            isTwitterBotPreview,
-            isPublicSharedSearch: options?.isPublicSharedSearch,
-            onSearchSessionBuild: (build) => {
-              buildSearchSession = build;
-            },
-            onDeferredChunkContexts: (promise) => {
-              deferredChunkContextsPromise = promise;
-            },
-            onServerTimings: (timings) => {
-              searchPhaseTimings = timings;
-            },
-          });
-          const serverTiming =
-            serverRequest &&
-            buildSearchServerTiming({
-              request: serverRequest,
-              output,
-              phaseTimings: searchPhaseTimings,
-            });
-
-          const compactTagOwnerUserId =
-            !options?.isPublicSharedSearch &&
-            !isDemoSearch &&
-            !isTwitterBotPreview &&
-            deps.userId === userId &&
-            (deps.authClaims === undefined
-              ? true
-              : typeof deps.authClaims?.sub === "string" &&
-                deps.authClaims.sub === userId)
-              ? userId
-              : undefined;
-
-          if (cancelled) return;
-          enqueueRawSearchResults(controller, output, compactTagOwnerUserId);
-
-          if (deferredChunkContextsPromise) {
-            try {
-              const deferredChunkContexts = await deferredChunkContextsPromise;
-              const compactedChunkMatchContextsByResultId =
-                compactStreamChunkMatchContextsByResultId(
-                  deferredChunkContexts.chunkMatchContextsByResultId,
-                );
-              const chunkContextsByResultId =
-                filterDefinedChunkContextsByResultId(
-                  deferredChunkContexts.chunkContextsByResultId,
-                );
-              const hasChunkMatchContexts =
-                Object.keys(compactedChunkMatchContextsByResultId).length > 0;
-              const hasChunkContexts =
-                Object.keys(chunkContextsByResultId).length > 0;
-
-              if (!cancelled && (hasChunkMatchContexts || hasChunkContexts)) {
-                enqueueRawSearchChunkContexts(controller, {
-                  chunkContextsByResultId: hasChunkContexts
-                    ? chunkContextsByResultId
-                    : undefined,
-                  chunkMatchContextsByResultId: hasChunkMatchContexts
-                    ? compactedChunkMatchContextsByResultId
-                    : undefined,
-                  meta: {
-                    offset: output.meta.offset,
-                    limit: output.meta.limit,
-                  },
-                });
-              }
-            } catch (chunkContextError) {
-              effectiveDeps.services.logger.error(
-                "[stream-search] Deferred chunk context loading failed",
-                { error: chunkContextError },
+    const stream = new ReadableStream({
+      cancel() {
+        cancelled = true;
+        streamCancelled.abort();
+      },
+      start(controller) {
+        void (async () => {
+          let buildSearchSession: (() => Promise<void>) | undefined;
+          let deferredChunkContextsPromise:
+            Promise<DeferredSearchChunkContexts> | undefined;
+          let searchPhaseTimings: SearchServerPhaseTimings | undefined;
+          try {
+            if (
+              input.streamLibraryBrowse === true &&
+              !options?.isPublicSharedSearch &&
+              !isDemoSearch &&
+              !isTwitterBotPreview &&
+              deps.userId === userId
+            ) {
+              await runBoundaryEffect(
+                streamLibraryBrowse(
+                  input,
+                  effectiveDeps,
+                  userId,
+                  (event) => controller.enqueue(encodeLine(event)),
+                  serverRequest,
+                ),
+                { signal: streamSignal },
               );
+              return;
+            }
+            const searchDeps = {
+              ...effectiveDeps,
+              request: new Request(deps.request.url, {
+                method: deps.request.method,
+                headers: deps.request.headers,
+                signal: streamSignal,
+              }),
+            };
+            const output = await runSearchFlow(input, searchDeps, {
+              userId,
+              compactCards: true,
+              limitLooseResults: true,
+              isDemoSearch,
+              isTwitterBotPreview,
+              isPublicSharedSearch: options?.isPublicSharedSearch,
+              onSearchSessionBuild: (build) => {
+                buildSearchSession = build;
+              },
+              onDeferredChunkContexts: (promise) => {
+                deferredChunkContextsPromise = promise;
+              },
+              onServerTimings: (timings) => {
+                searchPhaseTimings = timings;
+              },
+            });
+            const serverTiming =
+              serverRequest &&
+              buildSearchServerTiming({
+                request: serverRequest,
+                output,
+                phaseTimings: searchPhaseTimings,
+              });
+
+            const compactTagOwnerUserId =
+              !options?.isPublicSharedSearch &&
+              !isDemoSearch &&
+              !isTwitterBotPreview &&
+              deps.userId === userId &&
+              (deps.authClaims === undefined
+                ? true
+                : typeof deps.authClaims?.sub === "string" &&
+                  deps.authClaims.sub === userId)
+                ? userId
+                : undefined;
+
+            if (cancelled) return;
+            enqueueRawSearchResults(controller, output, compactTagOwnerUserId);
+
+            if (deferredChunkContextsPromise) {
               try {
-                effectiveDeps.services?.backendSentry?.captureException(
-                  chunkContextError instanceof Error
-                    ? chunkContextError
-                    : new Error(normalizeSearchError(chunkContextError)),
-                  {
-                    context: "stream-search:deferred-chunk-contexts",
-                  },
+                const deferredChunkContexts =
+                  await deferredChunkContextsPromise;
+                const compactedChunkMatchContextsByResultId =
+                  compactStreamChunkMatchContextsByResultId(
+                    deferredChunkContexts.chunkMatchContextsByResultId,
+                  );
+                const chunkContextsByResultId =
+                  filterDefinedChunkContextsByResultId(
+                    deferredChunkContexts.chunkContextsByResultId,
+                  );
+                const hasChunkMatchContexts =
+                  Object.keys(compactedChunkMatchContextsByResultId).length > 0;
+                const hasChunkContexts =
+                  Object.keys(chunkContextsByResultId).length > 0;
+
+                if (!cancelled && (hasChunkMatchContexts || hasChunkContexts)) {
+                  enqueueRawSearchChunkContexts(controller, {
+                    chunkContextsByResultId: hasChunkContexts
+                      ? chunkContextsByResultId
+                      : undefined,
+                    chunkMatchContextsByResultId: hasChunkMatchContexts
+                      ? compactedChunkMatchContextsByResultId
+                      : undefined,
+                    meta: {
+                      offset: output.meta.offset,
+                      limit: output.meta.limit,
+                    },
+                  });
+                }
+              } catch (chunkContextError) {
+                effectiveDeps.services.logger.error(
+                  "[stream-search] Deferred chunk context loading failed",
+                  { error: chunkContextError },
                 );
-              } catch (captureError) {
-                effectiveDeps.services.logger.warn(
-                  "[stream-search] Failed to capture deferred chunk context error",
-                  { error: captureError },
-                );
+                try {
+                  effectiveDeps.services?.backendSentry?.captureException(
+                    chunkContextError instanceof Error
+                      ? chunkContextError
+                      : new Error(normalizeSearchError(chunkContextError)),
+                    {
+                      context: "stream-search:deferred-chunk-contexts",
+                    },
+                  );
+                } catch (captureError) {
+                  effectiveDeps.services.logger.warn(
+                    "[stream-search] Failed to capture deferred chunk context error",
+                    { error: captureError },
+                  );
+                }
               }
             }
-          }
 
-          if (cancelled) return;
-          enqueueRawSearchCompletion(
-            controller,
-            serverTiming ? { ...output.meta, serverTiming } : output.meta,
-          );
-          if (!isDemoSearch && !isReadOnlyDemoSearch(effectiveDeps)) {
-            const recorded = runBoundaryEffect(
-              recordSearchOutputTrace({
-                input,
-                output,
-                deps: effectiveDeps,
-                userId,
-              }),
+            if (cancelled) return;
+            enqueueRawSearchCompletion(
+              controller,
+              serverTiming ? { ...output.meta, serverTiming } : output.meta,
             );
-            effectiveDeps.services.edgeRuntime.getWaitUntil()?.(recorded);
+            if (!isDemoSearch && !isReadOnlyDemoSearch(effectiveDeps)) {
+              const recorded = runBoundaryEffect(
+                recordSearchOutputTrace({
+                  input,
+                  output,
+                  deps: effectiveDeps,
+                  userId,
+                }),
+              );
+              effectiveDeps.services.edgeRuntime.getWaitUntil()?.(recorded);
+            }
+          } catch (error) {
+            if (!streamSignal.aborted && input.streamLibraryBrowse === true) {
+              deps.services.backendSentry.captureException(error, {
+                context: "stream-search:library-browse",
+              });
+            }
+            if (!cancelled)
+              controller.enqueue(
+                encodeLine({ error: normalizeSearchError(error) }),
+              );
+          } finally {
+            if (!cancelled) controller.close();
+            // A building session may already have waiters even if its
+            // originating stream was cancelled before completion.
+            if (buildSearchSession) {
+              const task = buildSearchSession();
+              effectiveDeps.services.edgeRuntime.getWaitUntil()?.(task);
+            }
           }
-        } catch (error) {
-          if (!streamSignal.aborted && input.streamLibraryBrowse === true) {
-            deps.services.backendSentry.captureException(error, {
-              context: "stream-search:library-browse",
-            });
-          }
-          if (!cancelled)
-            controller.enqueue(
-              encodeLine({ error: normalizeSearchError(error) }),
-            );
-        } finally {
-          if (!cancelled) controller.close();
-          // A building session may already have waiters even if its
-          // originating stream was cancelled before completion.
-          if (buildSearchSession) {
-            const task = buildSearchSession();
-            effectiveDeps.services.edgeRuntime.getWaitUntil()?.(task);
-          }
-        }
-      })();
-    },
-  });
+        })();
+      },
+    });
 
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "application/x-ndjson",
-    },
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "application/x-ndjson",
+      },
+    });
   });
 }
 
