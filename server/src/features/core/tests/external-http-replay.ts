@@ -191,7 +191,8 @@ export function createExternalHttpReplay(
     if (exchange.capture.outcome.type === "network-error") {
       throw new TypeError(exchange.capture.outcome.message);
     }
-    return exchange.response!.clone();
+    // Each exchange answers one time. A clone could not end `body.cancel()`.
+    return exchange.response!;
   };
 
   return {
