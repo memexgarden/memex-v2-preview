@@ -50,6 +50,11 @@ function saveLibraryEntry(rows: ReadRows, input: TestRow): TestRow {
  * key is the camelCase name of the function.
  */
 export const databaseFunctions: Record<string, DatabaseFunction> = {
+  /** All test rows belong to the one user of the migration. */
+  memexAccessibleContentIds(_rows, input) {
+    return { data: input.p_content_ids };
+  },
+
   seedMigrationProcessingRequests(rows, input) {
     const requests = rows("content_processing_requests");
     for (const seed of input.p_requests as TestRow[]) {

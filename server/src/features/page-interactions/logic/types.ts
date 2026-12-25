@@ -180,6 +180,8 @@ export type SaveContentOperations = {
 
 export type SaveContentEntityOptions = {
   source?: string;
+  /** The save that contains this one checked its share and its targets. */
+  isAuthorized?: boolean;
 };
 
 export interface AnnotationSaveLogicInterface {

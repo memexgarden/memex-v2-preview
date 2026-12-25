@@ -190,6 +190,22 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     threadId: string;
   }): Effect.Effect<string[], unknown>;
+  /**
+   * The items that the user can open: own items, items without an owner, the
+   * library, shared items and items of shared views. A view with a text query
+   * gives no access here, because only the search index knows its items.
+   */
+  listAccessibleContentIds(params: {
+    userId: string;
+    contentIds: string[];
+  }): Effect.Effect<string[], unknown>;
+  listLinkedContentIds(sourceId: string): Effect.Effect<string[], unknown>;
+  listNotesThatLinkTo(
+    contentEntityId: string,
+  ): Effect.Effect<
+    Array<{ user_id: string | null; private: boolean }>,
+    unknown
+  >;
   saveSelectorTarget(params: {
     selectorId: string;
     targetId: string;

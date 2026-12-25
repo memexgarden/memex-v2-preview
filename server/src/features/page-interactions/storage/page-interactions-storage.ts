@@ -14,6 +14,7 @@ import {
   offloadContentBodies,
   type PageBodyStorage,
 } from "../utils/offload-content-bodies";
+import * as contentAccess from "./content-access-storage";
 import * as contentProcessingRequests from "./content-processing-request-storage";
 import * as failureInbox from "./failure-inbox-storage";
 import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
@@ -467,6 +468,18 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
 
   getThreadSummarySelectorIds(params: { userId: string; threadId: string }) {
     return threadSummaries.getThreadSummarySelectorIds(this.deps.db, params);
+  }
+
+  listAccessibleContentIds(params: { userId: string; contentIds: string[] }) {
+    return contentAccess.listAccessibleContentIds(this.deps.db, params);
+  }
+
+  listLinkedContentIds(sourceId: string) {
+    return contentAccess.listLinkedContentIds(this.deps.db, sourceId);
+  }
+
+  listNotesThatLinkTo(contentEntityId: string) {
+    return contentAccess.listNotesThatLinkTo(this.deps.db, contentEntityId);
   }
 
   /** Adds the link, or gives an existing one the time of this save. */
