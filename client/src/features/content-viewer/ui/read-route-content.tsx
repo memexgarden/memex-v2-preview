@@ -9,10 +9,10 @@ import {
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { MessagePanel } from "@/features/core/ui/components/message-panel";
-import { MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH } from "@/features/in-page-ui/ui/phone-shell/types";
 import type { ViewerPageProps } from "./page";
 import { ReadRouteLogic } from "./read-route-logic";
 import { goBack } from "./viewer-back-navigation";
+import { getViewerViewState } from "./viewer-view-state";
 
 const loadImportUrlToLibrary = () => import("../utils/import-url-to-library");
 
@@ -72,8 +72,8 @@ export const ReadRouteContent: FC<{
         title="Could not open this link"
         subtitle="Check your connection and try again."
         primaryAction={{
-          // Not `loading`: it disables the button, which loses the focus.
-          label: isRetrying ? "Trying again…" : "Try again",
+          label: "Try again",
+          loading: isRetrying,
           onClick: readRouteLogic.retry,
         }}
         secondaryAction={{
@@ -81,15 +81,10 @@ export const ReadRouteContent: FC<{
           onClick: () =>
             goBack(
               { navigate, onLastBack },
-              (globalState.deviceInfo?.viewportWidth ?? window.innerWidth) <=
-                MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH,
+              getViewerViewState(globalState.deviceInfo).isMobilePhone,
             ),
         }}
-      >
-        <span role="status" className="sr-only">
-          {isRetrying ? "Trying again…" : null}
-        </span>
-      </MessagePanel>
+      />
     );
   }
   if (!resolution) {
