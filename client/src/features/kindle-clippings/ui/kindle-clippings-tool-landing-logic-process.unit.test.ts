@@ -99,6 +99,22 @@ describe("KindleClippingsToolLandingLogic processText", () => {
     });
   });
 
+  it("shows a book whole that the last import skipped", async () => {
+    const { logic } = createLandingLogic({
+      inputs: { wholeBookKeys: [THINKING_KEY] },
+    });
+    logic.setDateFilterFromTimestamp(new Date(2099, 0, 1).getTime());
+
+    await logic.processText(CLIPPINGS_TEXT);
+
+    expect(
+      logic.state.books.map(({ clientBookKey, highlights }) => [
+        clientBookKey,
+        highlights.length,
+      ]),
+    ).toEqual([[THINKING_KEY, 2]]);
+  });
+
   it("filters the clippings by the date range", async () => {
     const { logic } = createLandingLogic();
     logic.setDateFilterFromTimestamp(new Date(2026, 0, 1).getTime());

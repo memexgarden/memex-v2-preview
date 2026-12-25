@@ -2,9 +2,11 @@ import { Effect } from "effect";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { OAuthProviderId } from "@app/common/features/auth/services/types";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
+import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog";
 import { formatAuthError } from "@/features/auth/utils/auth-form-errors";
 import {
   getPasswordValidationError,
@@ -42,6 +44,13 @@ import type {
   AuthSuccessPayload,
 } from "./logic-types";
 
+/**
+ * A window that a person closed and a window that a page of the provider cut
+ * off from this page look the same. In both cases the sign-in link can still
+ * bring the session, so the message about the closed window waits for it.
+ */
+const SESSION_LINK_WAIT_MS = 5_000;
+
 export class AuthPageLogic extends Logic<
   {
     services: { logger: LoggerServiceInterface };
@@ -49,7 +58,7 @@ export class AuthPageLogic extends Logic<
   },
   AuthPageLogicState,
   never,
-  { loginCancels: KeyedSavesPlugin }
+  { loginCancels: KeyedSavesPlugin; confirmation: ConfirmationDialogPlugin }
 > {
   /** Each ends on cancel, on a new login of the provider and on cleanup. */
   private readonly loginRuns = {
@@ -57,6 +66,8 @@ export class AuthPageLogic extends Logic<
     claude: new LatestRequest(() => this.signal),
     grok: new LatestRequest(() => this.signal),
   };
+  /** Ends with the next sign-in, a finished sign-in and on cleanup. */
+  private readonly closedWindowWait = new LatestRequest(() => this.signal);
   private claudeLoginSignal: AbortSignal | undefined;
   private loginCancelCount = 0;
   private readonly subscriptionLoginFrame: { current: AbortController | null } =
@@ -73,6 +84,7 @@ export class AuthPageLogic extends Logic<
       deps,
       plugins: {
         loginCancels: ({ services }) => new KeyedSavesPlugin({ services }),
+        confirmation: () => new ConfirmationDialogPlugin({}),
       },
       initialState: {
         mode: "signup",
@@ -95,6 +107,7 @@ export class AuthPageLogic extends Logic<
         migrationState: "idle",
         preflightStage: "checking-auth",
         isConvertingAnonymousUser: false,
+        isLeavingGuest: false,
         isEmailFormOpen: false,
         helpState: "pristine",
         helpError: null,
@@ -140,28 +153,13 @@ export class AuthPageLogic extends Logic<
     const runSignal = this.signal;
     return Effect.gen({ self: this }, function* () {
       try {
-        if (this.currentInputs.chatgptLogin?.resume()) {
+        for (const provider of ["chatgpt", "claude", "grok"] as const) {
+          if (!this.currentInputs[`${provider}Login`]?.resume()) continue;
           this.setState({
             initializeState: "success",
             preflightStage: "ready",
           });
-          this.resumeLogin("chatgpt");
-          return;
-        }
-        if (this.currentInputs.claudeLogin?.resume()) {
-          this.setState({
-            initializeState: "success",
-            preflightStage: "ready",
-          });
-          this.resumeLogin("claude");
-          return;
-        }
-        if (this.currentInputs.grokLogin?.resume()) {
-          this.setState({
-            initializeState: "success",
-            preflightStage: "ready",
-          });
-          this.resumeLogin("grok");
+          this.resumeLogin(provider);
           return;
         }
       } catch (error) {
@@ -435,6 +433,7 @@ export class AuthPageLogic extends Logic<
   };
 
   openEmailForm = () => {
+    this.closedWindowWait.cancel();
     this.setState({ isEmailFormOpen: true });
   };
 
@@ -443,6 +442,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     this.setState({
       mode: this.state.mode === "signup" ? "login" : "signup",
       passwordConfirm: "",
@@ -461,6 +461,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     this.setState({
       mode,
       password: "",
@@ -486,6 +487,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     await this.executeTask("resetPassword", () =>
       requestPasswordReset({
         authService: this.currentInputs.authService,
@@ -512,6 +514,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     const { email, password } = this.state;
     await this.executeTask("signIn", () =>
       signInWithEmail({
@@ -552,12 +555,16 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
+    this.closedWindowWait.cancel();
     await this.executeTask("oauth", () =>
       performOAuthSignIn({
         providerId,
         signal: this.signal,
         getInputs: () => this.currentInputs,
         setState: this.applyPatch,
+        confirmLeavingGuest: this.state.isConvertingAnonymousUser
+          ? this.plugins.confirmation.request
+          : undefined,
         startLoginInFrame: (subscriptionProviderId, loginUrl) =>
           startSubscriptionLoginInFrame({
             providerId: subscriptionProviderId,
@@ -569,11 +576,24 @@ export class AuthPageLogic extends Logic<
             resumeLogin: (loginProviderId) => this.resumeLogin(loginProviderId),
           }),
         setSuccessAndClose: (params) => this.setSuccessAndClose(params),
+        onWindowClosed: (message) => this.showClosedWindowLater(message),
       }),
     );
   };
 
+  private showClosedWindowLater(error: string): void {
+    // The sign-in link can finish the sign-in before the window closes.
+    if (this.state.success) return;
+    const signal = this.closedWindowWait.start();
+    void runBoundaryEffect(
+      Effect.sync(() => {
+        if (!signal.aborted && !this.state.success) this.setState({ error });
+      }).pipe(Effect.delay(SESSION_LINK_WAIT_MS)),
+    );
+  }
+
   private setSuccessAndClose(params?: AuthSuccessPayload) {
+    this.closedWindowWait.cancel();
     const isPageClosed = this.signal.aborted;
     if (this.state.success) {
       return;
@@ -587,7 +607,7 @@ export class AuthPageLogic extends Logic<
       return;
     }
 
-    this.setState({ success: true, isLoading: false });
+    this.setState({ success: true, isLoading: false, error: null });
 
     if (this.currentInputs.onSuccess) {
       this.currentInputs.onSuccess(successParams);

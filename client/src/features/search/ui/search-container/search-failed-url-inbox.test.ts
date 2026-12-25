@@ -1,13 +1,20 @@
 import { expect, it, onTestFinished } from "vitest";
 import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { setupSearchApp } from "./test-search-app";
 
+runOnTestServer();
+
 const pageUrl = "https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal";
+const nextPageUrl = "https://developer.mozilla.org/en-US/docs/Web/API/Event";
 const shareKeyUrl = "memexShareKey";
 
 /** A signed-in dashboard with stored failed URLs in the real database. */
-async function setupInbox(urls: string[]) {
-  const app = await setupSearchApp();
+async function setupInbox(
+  urls: string[],
+  options?: Parameters<typeof setupSearchApp>[0],
+) {
+  const app = await setupSearchApp(options);
   const { sql, logic } = app;
   const userId = app.firstUser.id;
   for (const url of urls) {
@@ -81,4 +88,70 @@ it("shows the failed URL again when its retry reply cannot be used", async () =>
 
   expect(app.shownUrls()).toEqual([pageUrl]);
   expect(app.inboxErrors()).toEqual(["failed-url-inbox-retry"]);
+}, 30_000);
+
+const INBOX = "content_processing_requests";
+
+it("shows the failed URLs when the user becomes known during the start", async () => {
+  const app = await setupInbox([pageUrl], { signedOut: true });
+  const read = app.holdNext(INBOX);
+  await app.logic.initialize();
+
+  app.globalLogic.acceptAuthenticatedUser(app.firstUser);
+  read.release();
+
+  await expect.poll(app.shownUrls).toEqual([pageUrl]);
+  expect(app.logic.state.failedUrlInboxLoadState).toBe("success");
+  expect(app.paths.filter((path) => path === INBOX)).toHaveLength(1);
+}, 30_000);
+
+it("shows each account only its own failed URLs", async () => {
+  const app = await setupInbox([pageUrl]);
+  await app.start();
+  expect(app.shownUrls()).toEqual([pageUrl]);
+  await app.sql.query(
+    `insert into public.content_processing_requests
+       (user_id, original_payload, overall_status, fetch_status, last_error_stage)
+     values ($1, jsonb_build_object('data', jsonb_build_object('url', $2::text)), 'failed', 'failed', 'fetch')`,
+    [app.secondUser.id, nextPageUrl],
+  );
+
+  await app.switchTo(app.second);
+  app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+
+  expect(app.shownUrls()).toEqual([]);
+  await expect.poll(app.shownUrls).toEqual([nextPageUrl]);
+}, 30_000);
+
+it("drops the failed URLs that arrive after an account change", async () => {
+  const app = await setupInbox([pageUrl]);
+  const read = app.holdNext(INBOX);
+  await app.logic.initialize();
+  await read.reached;
+
+  await app.switchTo(app.second);
+  app.globalLogic.acceptAuthenticatedUser(app.secondUser);
+  await expect
+    .poll(() => app.logic.state.failedUrlInboxLoadState)
+    .toBe("success");
+  read.release();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+
+  expect(app.shownUrls()).toEqual([]);
+}, 30_000);
+
+it("reports a failed read once, and the next read shows the failed URLs", async () => {
+  const app = await setupInbox([pageUrl]);
+  const answerAgain = app.failRequests(INBOX);
+  await app.logic.initialize();
+  await expect
+    .poll(() => app.logic.state.failedUrlInboxLoadState)
+    .toBe("error");
+  expect(app.inboxErrors()).toEqual(["search-failed-url-inbox-load-failed"]);
+
+  answerAgain();
+  app.globalLogic.events.emitDetached({ type: "queuedSavesReplayed" });
+
+  await expect.poll(app.shownUrls).toEqual([pageUrl]);
+  expect(app.logic.state.failedUrlInboxLoadState).toBe("success");
 }, 30_000);

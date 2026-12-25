@@ -188,7 +188,9 @@ describe("AIChatLogic OpenRouter key", () => {
         "saveState": "error",
       }
     `);
-    expect(errorContexts()).toMatchInlineSnapshot(`[]`);
+    expect(errorContexts()).toEqual([
+      "agent-chat-openrouter-key-remove-failed",
+    ]);
   });
 });
 

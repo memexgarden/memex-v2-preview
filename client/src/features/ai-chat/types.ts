@@ -40,7 +40,7 @@ export interface AIChatModelPickerSource {
 
 export interface ProviderConnectionGateProps extends Pick<
   ExtUIContextType,
-  "bgModules" | "services"
+  "bgModules" | "globalLogic" | "services"
 > {
   isDashboard: boolean;
   /** `dialog` drops the header block (the dialog supplies it) and the page's vertical centring. */

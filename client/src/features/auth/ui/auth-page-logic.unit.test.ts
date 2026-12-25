@@ -415,11 +415,11 @@ describe("hosted popup", () => {
     const { authService } = logic.getAuthPageProps();
 
     await expect(authService.signInWithOAuth("google")).rejects.toThrow(
-      "Failed to open OAuth popup window",
+      "The browser blocked the sign-in window. Allow popups for Memex, then try again.",
     );
     const closed = expect(
       authService.signInWithOAuth("google"),
-    ).rejects.toThrow("OAuth popup closed before login completed");
+    ).rejects.toThrow("The sign-in did not finish. Please try again.");
     await vi.advanceTimersByTimeAsync(250);
     popup.closed = true;
     await vi.advanceTimersByTimeAsync(250);

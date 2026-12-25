@@ -32,6 +32,7 @@ import {
   isTransientFunctionError,
 } from "../utils/cloud-function-errors";
 import {
+  getFailedRequestMessage,
   normalizeFunctionInvokeErrorEffect,
   normalizeReachabilityError,
   readResponseErrorEffect,
@@ -184,11 +185,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
             ),
           catch: (error) => error,
         });
-      }).pipe(
-        Effect.mapError((error) =>
-          normalizeReachabilityError(error, functionName),
-        ),
-      );
+      }).pipe(Effect.mapError((error) => normalizeReachabilityError(error)));
     const readError = (response: Response) =>
       readResponseErrorEffect(response, this.getResponseErrorDeps(signal));
     const failStream = (
@@ -197,9 +194,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
     ) =>
       Effect.fail(
         Object.assign(
-          new Error(
-            `Stream function failed: ${response.status} ${response.statusText}${message ? ` ${message}` : ""}`,
-          ),
+          new Error(getFailedRequestMessage(response, message)),
           errorCode ? { errorCode } : {},
           provider ? { provider } : {},
         ),
@@ -224,9 +219,7 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
         });
       const refreshed = mayRefresh
         ? yield* this.callTokenEffect({}, true).pipe(
-            Effect.mapError((error) =>
-              normalizeReachabilityError(error, functionName),
-            ),
+            Effect.mapError((error) => normalizeReachabilityError(error)),
           )
         : undefined;
       if (!refreshed) return yield* failStream(response, details);
@@ -403,7 +396,6 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
           const deps = this.getResponseErrorDeps(signal);
           const normalized = yield* normalizeFunctionInvokeErrorEffect(
             error,
-            name,
             deps,
           );
           if (options.captureError) {
@@ -497,7 +489,6 @@ export class CloudFunctionsService implements CloudFunctionsServiceInterface {
         return yield* Effect.fail(
           yield* normalizeFunctionInvokeErrorEffect(
             error,
-            name,
             this.getResponseErrorDeps(callerSignal),
           ),
         );

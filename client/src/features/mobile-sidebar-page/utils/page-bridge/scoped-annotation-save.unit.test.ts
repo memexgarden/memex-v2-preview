@@ -168,6 +168,7 @@ describe("the note save of a page", () => {
 
     expect(page.saves).toEqual([
       {
+        expectedUserId: "user-1",
         annotationId,
         annotationMetadata: { content, private: true },
         unsavedReferences: [

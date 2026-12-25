@@ -68,14 +68,12 @@ export const useSidebarMobileBrowserState = (
   const isSidebarOpen = state.mode === "sidebar" || isTagPickerSidebarOpen;
   const isStandardSidebarOpen =
     state.mode === "sidebar" && !isTagPickerSidebarOpen;
-  // The phone in-app browser renders its sheets inside the runtime's shadow root, where its styles live.
-  const mobileTagPickerPortalContainer = isMobileBrowserPhoneShell
-    ? (props.portalRoot ?? null)
-    : typeof document === "undefined"
+  // In a website the styles are only in the shadow root of the in-page UI.
+  const sheetPortalContainer =
+    props.portalRoot ??
+    (isMobileBrowserPhoneShell || typeof document === "undefined"
       ? null
-      : document.body;
-  const phoneShellPortalContainer =
-    props.portalRoot ?? mobileTagPickerPortalContainer;
+      : document.body);
   const isDocumentFlowSidepanel =
     shouldUseDocumentFlowSidepanel && isStandardSidebarOpen;
   const canToggleInPageDisplayMode = !isObsidianHost;
@@ -183,8 +181,7 @@ export const useSidebarMobileBrowserState = (
     isTagPickerSidebarOpen,
     isSidebarOpen,
     isStandardSidebarOpen,
-    mobileTagPickerPortalContainer,
-    phoneShellPortalContainer,
+    sheetPortalContainer,
     isDocumentFlowSidepanel,
     canToggleInPageDisplayMode,
     canPickLayout,

@@ -81,80 +81,100 @@ export const WebMetadataLine = ({
   ) {
     return null;
   }
+  const hasSource =
+    showFaviconSkeleton ||
+    hasFavicon ||
+    metadataParts.length > 0 ||
+    trailing != null;
   return (
     <div
       className={cn(
-        "flex items-center gap-1.5 min-w-0",
+        "flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0",
         "w-full box-border min-h-0",
         !omitTextSpacing && "mb-3",
       )}
     >
-      {showFaviconSkeleton ? (
-        <Skeleton
-          data-testid="pending-import-favicon-skeleton"
-          className="block w-4.5 h-4.5 shrink-0"
-        />
-      ) : (
-        hasFavicon &&
-        faviconCandidates && (
-          <span
-            className={cn(
-              "inline-flex items-center justify-center w-4.5 h-4.5 shrink-0 overflow-hidden",
-            )}
-          >
-            <CachedImage
-              src={faviconCandidates.src}
-              fallbackSrcs={faviconCandidates.fallbackSrcs}
-              retryUnavailable={{
-                maxAttempts: 5,
-                intervalMs: 5_000,
-              }}
-              retryUnavailableFallbackSrcs={
-                faviconCandidates.retryUnavailableFallbackSrcs
-              }
-              maxAgeMs={FAVICON_IMAGE_CACHE_TTL_MS}
-              component="img"
-              loadingFallback={<WebFaviconLoadingFallback height="18px" />}
-              shouldResolve={shouldResolveImages}
-              bgModules={bgModules}
-              className="w-4.5 h-4.5 shrink-0 object-contain"
+      {hasSource && (
+        <div className="flex items-center gap-1.5 min-w-0 max-w-full">
+          {showFaviconSkeleton ? (
+            <Skeleton
+              data-testid="pending-import-favicon-skeleton"
+              className="block w-4.5 h-4.5 shrink-0"
             />
-          </span>
-        )
-      )}
-      {metadataParts.length > 0 && (
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 min-w-0 text-sm leading-none font-normal text-foreground/70",
-          )}
-        >
-          {metadataParts.map((part, index) => (
-            <span
-              key={`${part}-${index}`}
-              className={cn("inline-flex items-center gap-1.5 min-w-0")}
-            >
-              {index > 0 && (
-                <span aria-hidden="true" className={cn("flex-none")}>
-                  ·
-                </span>
-              )}
+          ) : (
+            hasFavicon &&
+            faviconCandidates && (
               <span
                 className={cn(
-                  "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap",
+                  "inline-flex items-center justify-center w-4.5 h-4.5 shrink-0 overflow-hidden",
                 )}
               >
-                {part}
+                <CachedImage
+                  src={faviconCandidates.src}
+                  fallbackSrcs={faviconCandidates.fallbackSrcs}
+                  retryUnavailable={{
+                    maxAttempts: 5,
+                    intervalMs: 5_000,
+                  }}
+                  retryUnavailableFallbackSrcs={
+                    faviconCandidates.retryUnavailableFallbackSrcs
+                  }
+                  maxAgeMs={FAVICON_IMAGE_CACHE_TTL_MS}
+                  component="img"
+                  loadingFallback={<WebFaviconLoadingFallback height="18px" />}
+                  shouldResolve={shouldResolveImages}
+                  bgModules={bgModules}
+                  className="w-4.5 h-4.5 shrink-0 object-contain"
+                />
               </span>
+            )
+          )}
+          {metadataParts.length > 0 && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 min-w-0 text-sm leading-none font-normal text-foreground/70",
+              )}
+            >
+              {metadataParts.map((part, index) => (
+                <span
+                  key={`${part}-${index}`}
+                  className={cn("inline-flex items-center gap-1.5 min-w-0")}
+                >
+                  {index > 0 && (
+                    <span aria-hidden="true" className={cn("flex-none")}>
+                      ·
+                    </span>
+                  )}
+                  <span
+                    className={cn(
+                      "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap",
+                    )}
+                  >
+                    {part}
+                  </span>
+                </span>
+              ))}
             </span>
-          ))}
-        </span>
+          )}
+          {trailing}
+        </div>
       )}
-      {trailing}
       {listMetadataTags ? (
         <div
           data-testid="list-metadata-tags"
           className={cn(
-            "flex items-center flex-1 min-w-0 ml-1.5 result-card-header-tags",
+            // Beside the source when all tags fit there or 192px are free.
+            "flex items-center grow basis-48 min-w-0 max-w-max result-card-header-tags",
+            "[&_[data-result-card-tag-pill='true']]:items-center",
+            // The card cuts what is outside its text box, so the ring is inside.
+            "**:focus-visible:ring-inset **:focus-visible:ring-offset-0",
+            // A tag gives its remove button the room that the line lacks.
+            "*:min-w-0 [&_[data-slot='group']]:max-w-full [&_[data-slot='group']>button:first-child]:min-w-0",
+            "[&_[data-slot='group']>button:first-child]:shrink [&_[data-slot='group']>button:first-child]:justify-start",
+            "[&_[data-slot='group']>button:first-child]:overflow-x-clip",
+            // Counts the remove button before it shows, so that the tags do
+            // not move below the source while the pointer is on one.
+            "after:w-7.25 after:grow after:basis-0 has-[[aria-label^='Remove_']]:after:hidden",
           )}
         >
           {listMetadataTags}

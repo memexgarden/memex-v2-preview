@@ -1,4 +1,5 @@
 import { Effect, Result } from "effect";
+import { getFailureReason } from "@/features/core/utils/is-fetch-transport-error";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -21,7 +22,11 @@ import {
   removeTagForContentEntity,
   removeTagFromContentEntityCache,
 } from "../ui/content-entity-tag-operations";
-import { saveLibraryChange, type LibraryChange } from "../ui/library-change";
+import {
+  saveLibraryChange,
+  type LibraryChange,
+  type PendingLibraryChange,
+} from "../ui/library-change";
 import { saveNewTagOrFolder } from "../ui/new-tag-operations";
 import type { TagsGlobalLogicPluginDependencies } from "../ui/tags-global-plugin-types";
 import { isInFolder, MOVE_INTO_ITSELF_MESSAGE } from "../utils/folder-tree";
@@ -51,6 +56,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
   private loadAllTagsPromise: Promise<TagEntity[] | undefined> | null = null;
   /** The failure of a shared load that no caller has reported yet. */
   private unreportedLoadError: unknown;
+  private readonly pendingLibraryChanges = new Set<PendingLibraryChange>();
 
   applyViewerBridgeSnapshot(update: Partial<TagsGlobalLogicPluginState>): void {
     this.setState(update);
@@ -131,6 +137,8 @@ export class TagsGlobalPlugin extends LogicPlugin<
     return saveLibraryChange(
       {
         getUserId: () => this.deps.getGlobalState().user?.id,
+        getState: () => this.state,
+        pendingChanges: this.pendingLibraryChanges,
         show: (shown) => this.setState(shown),
         reload: () => this.loadAllTagsIntoCache({ force: true }),
         showError: (message, error) => this.showWriteError(message, error),
@@ -156,7 +164,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
     this.deps.events.emitDetached({
       type: "showError",
       errorCategory: "red",
-      message: message + (error as Error).message,
+      message: message + getFailureReason(error),
     });
   }
 

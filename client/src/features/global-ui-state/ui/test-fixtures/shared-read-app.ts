@@ -136,6 +136,11 @@ async function setupSharedBackground(options?: {
     (response: Response, request: Request) => Promise<Response>
   >();
   const failing = new Set<string>();
+  const requestHolds: {
+    method: string;
+    names: string[];
+    requests: { release(): void; fail(): void }[];
+  }[] = [];
   const paths: string[] = [];
   const db = createClient<CommonDatabase>(apiOrigin, key, {
     auth: {
@@ -150,6 +155,19 @@ async function setupSharedBackground(options?: {
         const path = new URL(request.url).pathname.split("/").at(-1)!;
         paths.push(path);
         if (failing.has(path)) throw new TypeError("Failed to fetch");
+        const requestHold = requestHolds.find(
+          ({ method, names }) =>
+            method === request.method && names.includes(path),
+        );
+        if (requestHold) {
+          const sent = Promise.withResolvers<void>();
+          onTestFinished(() => sent.resolve());
+          requestHold.requests.push({
+            release: sent.resolve,
+            fail: () => sent.reject(new TypeError("Failed to fetch")),
+          });
+          await sent.promise;
+        }
         const hold = held.get(path);
         held.delete(path);
         const response = await (server ?? app).fetch(request);
@@ -171,6 +189,12 @@ async function setupSharedBackground(options?: {
       release: release.resolve,
       fail: release.reject,
     };
+  };
+  /** Holds each request to these tables before it goes to the server. */
+  const holdRequests = (method: string, names: string[]) => {
+    const requests: { release(): void; fail(): void }[] = [];
+    requestHolds.push({ method, names, requests });
+    return requests;
   };
   /** Each request fails until the returned function runs. */
   const failRequests = (path: string) => {
@@ -298,6 +322,9 @@ async function setupSharedBackground(options?: {
       "upload-image",
       "prepare-pdf-source-upload",
       "delete-content-entity",
+      "upload-user-avatar",
+      "upload-user-banner",
+      "sync-x-profile",
     ] as const)
       cloud.setMockResponse(name, ((
         input: never,
@@ -351,6 +378,7 @@ async function setupSharedBackground(options?: {
     secondUser,
     switchTo,
     holdNext,
+    holdRequests,
     failRequests,
     paths,
     modules,

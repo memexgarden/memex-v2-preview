@@ -62,6 +62,7 @@ export function setupCoreBackgroundModules(
     }),
     extensionSessionLinkStorage: new AuthExtensionSessionLinkStorage({
       storage: deps.webExtAPIs.storage.local,
+      locks: navigator.locks,
     }),
     currentUserCacheStorage: new AuthCurrentUserCacheStorage({
       storage: deps.webExtAPIs.storage.local,
@@ -370,8 +371,8 @@ export function setupCoreBackgroundModules(
         getLastImportState: "call",
         saveLastImportState: "call",
         deleteLastImportState: "call",
-        getLastManualImportStartedAt: "call",
-        saveLastManualImportStartedAt: "call",
+        getLastManualImport: "call",
+        saveLastManualImport: "call",
       },
     ).module,
     tutorial: lazyBackgroundModule(

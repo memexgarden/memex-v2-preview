@@ -126,11 +126,13 @@ function createWorld(answers: Record<string, unknown> = {}) {
           { type: "avatar", original_url: "https://pbs.twimg.com/avatar.jpg" },
         ],
       })),
-      "socialProfileAssetsWorkflow.hasStoredImageAssetPath": async () => false,
+      "socialProfileAssetsWorkflow.hasStoredImageAssetPath": Effect.promise(
+        async () => false,
+      ),
       "socialProfileAssetsWorkflow.buildUnavatarUrl":
         "https://unavatar.io/x/Author",
       "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-        async () => undefined,
+        Effect.void,
       ...answers,
     },
   });
@@ -469,7 +471,7 @@ it("reports each failed step and still finishes the tweet", async () => {
       new Error("profile failed"),
     ),
     "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-      refuse("avatar"),
+      Effect.fail(new Error("avatar failed")),
     enrichVideoMediaSummaries: async ({
       media,
       onError,
@@ -566,7 +568,7 @@ it("does nothing for a tweet that is complete", async () => {
     "storage.twitter.getTweetContentEntity": settledRow,
     "storage.twitter.getTweetMetadata": settledRow.metadata,
     "pageInteractionsRuntimeWorkflow.saveContentEntity": { isNew: false },
-    "socialProfileAssetsWorkflow.hasStoredImageAssetPath": async () => true,
+    "socialProfileAssetsWorkflow.hasStoredImageAssetPath": Effect.succeed(true),
   });
 
   expect(await enrich(world)).toEqual({

@@ -87,6 +87,83 @@ describe("AuthBackgroundLogic sign-in link", () => {
     ]);
   });
 
+  it("tells the extension once about a new link of the web app", async () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal("window", {
+      location: { origin, href: `${origin}/`, pathname: "/", search: "" },
+      history: { state: { key: "route" }, replaceState },
+    });
+    const t = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      isWebApp: true,
+      sessionLink: true,
+      signedInAs: authUser("a"),
+      users: [userDoc("a")],
+    });
+    const release = t.hold("auth.linkExtensionSession");
+    await t.logic.initialize();
+    await settle();
+    expect(replaceState).not.toHaveBeenCalled();
+
+    release();
+    await t.logic.waitForSync();
+    expect(replaceState.mock.calls).toEqual([[{ key: "route" }, ""]]);
+
+    // The same session again, then the next page load of the web app.
+    t.authListeners.send(t.server.authUser);
+    await settle();
+    const next = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      isWebApp: true,
+      sessionLink: true,
+      signedInAs: authUser("a"),
+      users: [userDoc("a")],
+      linkedSessionId: "session-1",
+    });
+    await next.logic.initialize();
+    await next.logic.waitForSync();
+    expect(replaceState).toHaveBeenCalledOnce();
+    expect(
+      [...t.trace, ...next.trace].filter(
+        (entry) => entry === "auth.linkExtensionSession",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("records one link for a sign-in that two tabs of the web app see", async () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal("window", {
+      location: { origin, href: `${origin}/`, pathname: "/", search: "" },
+      history: { state: null, replaceState },
+    });
+    const sharedBrowser = {
+      storage: new Map<string, unknown>(),
+      locks: navigator.locks,
+    };
+    const tabs = [1, 2].map(() =>
+      createAuthBackground({
+        getActiveBackendProfile: activeProfile,
+        isWebApp: true,
+        sessionLink: true,
+        signedInAs: authUser("a"),
+        users: [userDoc("a")],
+        sharedBrowser,
+      }),
+    );
+    const releases = tabs.map((tab) => tab.hold("auth.linkExtensionSession"));
+    await Promise.all(tabs.map((tab) => tab.logic.initialize()));
+    await settle();
+    releases.forEach((release) => release());
+    await Promise.all(tabs.map((tab) => tab.logic.waitForSync()));
+
+    expect(
+      tabs
+        .flatMap((tab) => tab.trace)
+        .filter((entry) => entry === "auth.linkExtensionSession"),
+    ).toHaveLength(1);
+    expect(replaceState).toHaveBeenCalledOnce();
+  });
+
   it("does not link an anonymous session, but remembers it", async () => {
     const t = await start({
       signedInAs: authUser("anon", { isAnonymous: true }),

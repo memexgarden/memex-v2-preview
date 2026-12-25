@@ -116,7 +116,7 @@ async function saveProfile() {
     storedImages: () =>
       Promise.all(
         assetPaths.map((assetPath) =>
-          storage.social.hasImageAsset({ assetPath }),
+          Effect.runPromise(storage.social.hasImageAsset({ assetPath })),
         ),
       ),
   };
@@ -179,27 +179,30 @@ it("reports a profile image that cannot be stored and keeps the rest", async () 
   ]);
 });
 
-it("stops the request of an image with the enrichment", async () => {
-  const profile = await saveProfile();
-  profile.services.openRouter!.chat = async () => ({
-    content: "a person in a suit",
-  });
-  const requested = Promise.withResolvers<void>();
-  const closed = Promise.withResolvers<void>();
-  profile.services.twitter.fetchRemoteImageAsset = () =>
-    Effect.callback(() => {
-      requested.resolve();
-      return Effect.sync(() => closed.resolve());
-    });
-  const caller = new AbortController();
-  const enrichment = profile.enrich(false, caller.signal);
-  await Promise.race([requested.promise, enrichment]);
-  caller.abort();
+it.each(["avatar", "banner"] as const)(
+  "stops the request of the %s with the enrichment",
+  async (image) => {
+    const profile = await saveProfile();
+    const { openRouter, social, twitter } = profile.services;
+    openRouter!.chat = async () => ({ content: "a person in a suit" });
+    const requested = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
+    (image === "avatar" ? social : twitter).fetchRemoteImageAsset = () =>
+      Effect.callback(() => {
+        requested.resolve();
+        return Effect.sync(() => closed.resolve());
+      });
+    const caller = new AbortController();
+    const enrichment = profile.enrich(false, caller.signal);
+    await Promise.race([requested.promise, enrichment]);
+    caller.abort();
 
-  await expect(enrichment).rejects.toThrow("Request cancelled");
-  await closed.promise;
-  expect((await profile.storedImages())[1]).toBe(false);
-});
+    await expect(enrichment).rejects.toThrow("Request cancelled");
+    await closed.promise;
+    const [avatar, banner] = await profile.storedImages();
+    expect(image === "avatar" ? avatar : banner).toBe(false);
+  },
+);
 
 it("gives a waiting caller the described profile and stores its images after that", async () => {
   const profile = await saveProfile();
