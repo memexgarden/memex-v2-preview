@@ -137,32 +137,24 @@ export class FetchSocialContentLogic extends Logic<
         return this.fetchInstagram(url, externalId);
       case "instagramProfile":
         return this.only(
-          this.fromPromise(() =>
-            this.deps.providers.getInstagramProfileData({
-              sourceUrl: url,
-              handle: externalId,
-            }),
-          ),
+          this.deps.providers.getInstagramProfileData({
+            sourceUrl: url,
+            handle: externalId,
+          }),
         );
       case "facebook":
         return this.only(
-          this.fromPromise(() =>
-            this.deps.providers.getFacebookPostData({
-              sourceUrl: url,
-              sourceExternalId: externalId,
-            }),
-          ),
+          this.deps.providers.getFacebookPostData({
+            sourceUrl: url,
+            sourceExternalId: externalId,
+          }),
         );
       case "linkedin":
         return this.fetchLinkedInPost(url);
       case "linkedinProfile":
         return this.only(this.deps.providers.getLinkedInProfileSaveData(url));
       case "linkedinCompany":
-        return this.only(
-          this.fromPromise(() =>
-            this.deps.providers.getLinkedInCompanySaveData(url),
-          ),
-        );
+        return this.only(this.deps.providers.getLinkedInCompanySaveData(url));
       case "reddit":
         return this.fetchReddit(url);
       case "rumble":
@@ -293,19 +285,15 @@ export class FetchSocialContentLogic extends Logic<
     shortcode: string,
   ): Effect.Effect<Fetched, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const post = yield* this.fromPromise(() =>
-        this.deps.providers.getInstagramPostData({
-          sourceUrl: url,
-          shortcode,
-        }),
-      );
+      const post = yield* this.deps.providers.getInstagramPostData({
+        sourceUrl: url,
+        shortcode,
+      });
       const relatedEntities: Related = [];
       const handle = post.author_handle?.trim();
       if (handle) {
         yield* this.related(relatedEntities, "author", () =>
-          this.fromPromise(() =>
-            this.deps.providers.getInstagramProfileData({ handle }),
-          ),
+          this.deps.providers.getInstagramProfileData({ handle }),
         );
       }
       return { entity: post, relatedEntities };
@@ -315,9 +303,7 @@ export class FetchSocialContentLogic extends Logic<
   private fetchLinkedInPost(url: string): Effect.Effect<Fetched, unknown> {
     return Effect.gen({ self: this }, function* () {
       const relatedEntities: Related = [];
-      const main = yield* this.fromPromise(() =>
-        this.deps.providers.getLinkedInPostSaveData(url),
-      );
+      const main = yield* this.deps.providers.getLinkedInPostSaveData(url);
       const authorUrls = new Set<string>();
       const addAuthor = (post: Entity) => {
         const author = buildLinkedInProfileSaveEntity(
@@ -334,9 +320,8 @@ export class FetchSocialContentLogic extends Logic<
         quotedUrl = undefined;
         yield* this.related(relatedEntities, "quoted-post", () =>
           Effect.gen({ self: this }, function* () {
-            const quoted = yield* this.fromPromise(() =>
-              this.deps.providers.getLinkedInPostSaveData(next),
-            );
+            const quoted =
+              yield* this.deps.providers.getLinkedInPostSaveData(next);
             addAuthor(quoted.entity);
             quotedUrl = quoted.quotedPostUrl ?? undefined;
             return quoted.entity;

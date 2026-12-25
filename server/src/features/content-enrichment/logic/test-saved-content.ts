@@ -6,6 +6,7 @@ import { createInstagramContentDataLogic } from "../../core/live/create-instagra
 import { TestFacebookService } from "../../core/tests/test-facebook-service";
 import { TestInstagramService } from "../../core/tests/test-instagram-service";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { getFacebookPostData } from "../../facebook/handlers/get-facebook-post-data";
 import { extractLinkedInPostSaveDataFromHtml } from "../../linkedIn/handlers/get-linkedin-post-data";
 import {
@@ -66,10 +67,12 @@ function toLinkedInContent(entity: object): SavedContent {
 /** Recorded posts, profiles and videos, before their enrichment. */
 export const savedContent = {
   async facebook(): Promise<SavedContent> {
-    const reel = await getFacebookPostData({
-      deps: { services: { facebook: new TestFacebookService() } },
-      sourceUrl: loadFacebookReelFixture().url,
-    });
+    const reel = await runBoundaryEffect(
+      getFacebookPostData({
+        deps: { services: { facebook: new TestFacebookService() } },
+        sourceUrl: loadFacebookReelFixture().url,
+      }),
+    );
     return { type: "facebook", metadata: toMetadata(reel) };
   },
 
@@ -112,13 +115,15 @@ export const savedContent = {
         "utf8",
       ),
     );
-    const post = await createInstagramContentDataLogic({
-      instagram: new TestInstagramService({
-        fetchContent: async () => recorded,
+    const post = await runBoundaryEffect(
+      createInstagramContentDataLogic({
+        instagram: new TestInstagramService({
+          fetchContent: async () => recorded,
+        }),
+      }).getInstagramPostData({
+        sourceUrl: "https://www.instagram.com/p/DaOJhJIklSi/",
       }),
-    }).getInstagramPostData({
-      sourceUrl: "https://www.instagram.com/p/DaOJhJIklSi/",
-    });
+    );
     return { type: "instagram", metadata: toMetadata(post) };
   },
 

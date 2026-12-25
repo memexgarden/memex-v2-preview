@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   FacebookContentEntity,
   ImageMediaEntry,
@@ -15,6 +16,7 @@ import {
   isUnsupportedFacebookStoryUrl,
 } from "@app/common/features/social-media/utils/facebook-url";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 
 type FacebookApiObject = Record<string, unknown>;
 
@@ -460,18 +462,27 @@ export function mergeFacebookEntityForSave(params: {
   };
 }
 
-export async function getFacebookPostData(params: {
+export function getFacebookPostData(params: {
   deps: { services: Pick<FunctionHandlerDeps["services"], "facebook"> };
   sourceUrl: string;
   sourceExternalId?: string;
-}): Promise<FacebookContentEntity> {
+}): Effect.Effect<FacebookContentEntity, unknown> {
   if (isUnsupportedFacebookStoryUrl(params.sourceUrl)) {
-    throw new Error(FACEBOOK_STORY_UNSUPPORTED_ERROR);
+    return Effect.fail(new Error(FACEBOOK_STORY_UNSUPPORTED_ERROR));
   }
+  return params.deps.services.facebook
+    .fetchPost(params.sourceUrl)
+    .pipe(
+      Effect.flatMap((payload) =>
+        attempt(() => toFacebookPostEntity(payload, params)),
+      ),
+    );
+}
 
-  const payload = await params.deps.services.facebook.fetchPost(
-    params.sourceUrl,
-  );
+async function toFacebookPostEntity(
+  payload: unknown,
+  params: { sourceUrl: string; sourceExternalId?: string },
+): Promise<FacebookContentEntity> {
   const result = asObject(asObject(payload)?.results);
   if (!result) {
     throw new Error("Facebook API response missing results payload");

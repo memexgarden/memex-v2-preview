@@ -70,21 +70,23 @@ export type FetchSocialContentDependencies = {
     getInstagramPostData: (params: {
       sourceUrl: string;
       shortcode: string;
-    }) => Promise<Entity & { author_handle?: string | null }>;
+    }) => Effect.Effect<Entity & { author_handle?: string | null }, unknown>;
     getInstagramProfileData: (params: {
       sourceUrl?: string;
       handle: string;
-    }) => Promise<Entity>;
+    }) => Effect.Effect<Entity, unknown>;
     getFacebookPostData: (params: {
       sourceUrl: string;
       sourceExternalId?: string;
-    }) => Promise<Entity>;
-    getLinkedInPostSaveData: (url: string) => Promise<{
-      entity: Entity;
-      quotedPostUrl?: string | null;
-    }>;
+    }) => Effect.Effect<Entity, unknown>;
+    getLinkedInPostSaveData: (
+      url: string,
+    ) => Effect.Effect<
+      { entity: Entity; quotedPostUrl?: string | null },
+      unknown
+    >;
     getLinkedInProfileSaveData: (url: string) => Effect.Effect<Entity, unknown>;
-    getLinkedInCompanySaveData: (url: string) => Promise<Entity>;
+    getLinkedInCompanySaveData: (url: string) => Effect.Effect<Entity, unknown>;
     fetchRedditPostByUrl: (url: string) => Promise<{
       entity: Entity & { subreddit_name?: string | null };
     }>;

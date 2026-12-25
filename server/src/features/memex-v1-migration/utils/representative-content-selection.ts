@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { MemexV1Projection } from "./contracts";
 import {
@@ -19,10 +20,13 @@ export async function selectRepresentativeContent(
     run,
     fullProjection,
     preferredSourceIds,
+    signal,
   }: {
     run: Pick<MigrationRun, "destination_user_id">;
     fullProjection: MemexV1Projection;
     preferredSourceIds?: Partial<Record<string, string>>;
+    /** Stops the provider requests. */
+    signal: AbortSignal;
   },
 ) {
   const annotationsByParent = new Map<
@@ -125,7 +129,7 @@ export async function selectRepresentativeContent(
 
   const findReachableRepresentative = async <T>(
     sourceContentType: string,
-    preflight: (url: string) => Promise<T>,
+    preflight: (url: string) => Effect.Effect<T, unknown>,
     accept: (value: T) => boolean = () => true,
   ): Promise<{
     item: (typeof uniqueContent)[number];
@@ -144,7 +148,9 @@ export async function selectRepresentativeContent(
     for (const item of candidates.slice(0, 20)) {
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         try {
-          const value = await preflight(item.url);
+          const value = await runBoundaryEffect(preflight(item.url), {
+            signal,
+          });
           if (!accept(value)) break;
           return { item, value };
         } catch {

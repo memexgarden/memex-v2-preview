@@ -1,12 +1,20 @@
+import type { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../core/handlers/types";
+import type { ImagesFetchedAsset } from "../images/services/types";
 import type { FacebookContentEntity } from "@app/common/features/page-interactions/types";
 
 export interface FacebookServiceInterface {
-  fetchPost(postUrl: string): Promise<unknown>;
+  fetchPost(postUrl: string): Effect.Effect<unknown, unknown>;
   fetchRemoteAsset(
     sourceUrl: string,
-  ): Promise<{ bytes: Uint8Array; contentType: string }>;
+  ): Effect.Effect<ImagesFetchedAsset, unknown>;
 }
+
+/** Requests that go to Facebook without the social content provider. */
+export interface DirectFacebookServiceInterface extends Pick<
+  FacebookServiceInterface,
+  "fetchRemoteAsset"
+> {}
 
 export type { FacebookContentEnrichmentCollaborators } from "./utils/content-enrichment";
 
@@ -15,7 +23,7 @@ export type FacebookPostOperations = {
     deps: { services: Pick<FunctionHandlerDeps["services"], "facebook"> };
     sourceUrl: string;
     sourceExternalId?: string;
-  }) => Promise<FacebookContentEntity>;
+  }) => Effect.Effect<FacebookContentEntity, unknown>;
   mergeFacebookEntityForSave: (params: {
     existingEntity: FacebookContentEntity | null;
     incomingEntity: FacebookContentEntity;

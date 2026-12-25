@@ -112,11 +112,12 @@ export function runRepresentativeContentSample(
       selectedContent,
       contentTagRelationships,
       sampleProjection,
-    } = yield* attempt(() =>
+    } = yield* attempt((signal) =>
       selectRepresentativeContent(context, {
         run,
         fullProjection,
         preferredSourceIds: options.preferredSourceIds,
+        signal,
       }),
     );
 

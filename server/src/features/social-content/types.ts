@@ -40,6 +40,11 @@ export type AcquireSocialContent = (
   options?: SocialContentProviderAcquireOptions,
 ) => Promise<unknown>;
 
+/** A stop of the Effect also stops the provider request. */
+export type AcquireSocialContentEffect = (
+  ...input: Parameters<AcquireSocialContent>
+) => Effect.Effect<unknown, unknown>;
+
 export interface SocialContentProviderServiceInterface {
   acquire: AcquireSocialContent;
 }

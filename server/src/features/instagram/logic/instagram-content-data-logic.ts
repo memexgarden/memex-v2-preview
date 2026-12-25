@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   ImageMediaEntry,
@@ -14,7 +15,11 @@ import {
   getInstagramPostShortcodeFromUrl,
   getInstagramProfileHandleFromUrl,
 } from "@app/common/features/social-media/utils/instagram-url";
-import type { InstagramServiceInterface } from "../types";
+import { attempt, attemptSync } from "../../core/utils/attempt";
+import type {
+  InstagramContentDataLogicInterface,
+  InstagramServiceInterface,
+} from "../types";
 
 type InstagramApiObject = Record<string, unknown>;
 
@@ -219,37 +224,76 @@ async function mapInstagramMedia(params: {
   );
 }
 
+type InstagramPostRequest = Parameters<
+  InstagramContentDataLogicInterface["getInstagramPostData"]
+>[0];
+type InstagramProfileRequest = Parameters<
+  InstagramContentDataLogicInterface["getInstagramProfileData"]
+>[0];
+
+function resolveInstagramPost(params: InstagramPostRequest): {
+  sourceUrl: string;
+  shortcode: string;
+} {
+  const sourceUrl = resolveInstagramPostSourceUrl(params);
+  const shortcode =
+    getInstagramPostShortcodeFromUrl(sourceUrl) ??
+    params.shortcode?.trim() ??
+    params.existingEntity?.shortcode?.trim();
+  if (!shortcode) {
+    throw new Error("Instagram post shortcode is required");
+  }
+  return { sourceUrl, shortcode };
+}
+
+function resolveInstagramProfile(params: InstagramProfileRequest): {
+  sourceUrl: string;
+  requestedHandle: string;
+} {
+  const sourceUrl = resolveInstagramProfileSourceUrl(params);
+  const requestedHandle =
+    getInstagramProfileHandleFromUrl(sourceUrl) ??
+    normalizeHandle(params.handle) ??
+    normalizeHandle(params.existingEntity?.author_handle);
+  if (!requestedHandle) {
+    throw new Error("Instagram profile handle is required");
+  }
+  return { sourceUrl, requestedHandle };
+}
+
 type InstagramContentDataLogicDeps = {
   services: { instagram: InstagramServiceInterface };
   getAvatarAssetPath: (handle: string) => string;
 };
 
-export class InstagramContentDataLogic extends Logic<
-  InstagramContentDataLogicDeps,
-  Record<string, never>
-> {
+export class InstagramContentDataLogic
+  extends Logic<InstagramContentDataLogicDeps, Record<string, never>>
+  implements InstagramContentDataLogicInterface
+{
   constructor(deps: InstagramContentDataLogicDeps) {
     super({ deps, initialState: {} });
   }
 
-  async getInstagramPostData(params: {
-    sourceUrl?: string;
-    shortcode?: string;
-    kind?: "post" | "reel";
-    existingEntity?: Partial<InstagramContentEntity> | null;
-  }): Promise<InstagramContentEntity> {
-    const sourceUrl = resolveInstagramPostSourceUrl(params);
-    const shortcode =
-      getInstagramPostShortcodeFromUrl(sourceUrl) ??
-      params.shortcode?.trim() ??
-      params.existingEntity?.shortcode?.trim();
-    if (!shortcode) {
-      throw new Error("Instagram post shortcode is required");
-    }
+  getInstagramPostData(
+    params: InstagramPostRequest,
+  ): Effect.Effect<InstagramContentEntity, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const post = yield* attemptSync(() => resolveInstagramPost(params));
+      const answer = yield* this.deps.services.instagram.fetchContent(
+        post.sourceUrl,
+      );
+      return yield* attempt(() =>
+        this.toInstagramPost({ ...params, ...post, answer }),
+      );
+    });
+  }
 
-    const payload = asObject(
-      await this.deps.services.instagram.fetchContent(sourceUrl),
-    );
+  private async toInstagramPost(
+    params: InstagramPostRequest &
+      ReturnType<typeof resolveInstagramPost> & { answer: unknown },
+  ): Promise<InstagramContentEntity> {
+    const { sourceUrl, shortcode } = params;
+    const payload = asObject(params.answer);
     if (!payload) {
       throw new Error("Instagram API response missing payload");
     }
@@ -310,23 +354,26 @@ export class InstagramContentDataLogic extends Logic<
     };
   }
 
-  async getInstagramProfileData(params: {
-    sourceUrl?: string;
-    handle?: string;
-    existingEntity?: Partial<InstagramProfileContentEntity> | null;
-  }): Promise<InstagramProfileContentEntity> {
-    const sourceUrl = resolveInstagramProfileSourceUrl(params);
-    const requestedHandle =
-      getInstagramProfileHandleFromUrl(sourceUrl) ??
-      normalizeHandle(params.handle) ??
-      normalizeHandle(params.existingEntity?.author_handle);
-    if (!requestedHandle) {
-      throw new Error("Instagram profile handle is required");
-    }
+  getInstagramProfileData(
+    params: InstagramProfileRequest,
+  ): Effect.Effect<InstagramProfileContentEntity, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const profile = yield* attemptSync(() => resolveInstagramProfile(params));
+      const answer = yield* this.deps.services.instagram.fetchProfile(
+        profile.requestedHandle,
+      );
+      return yield* attempt(() =>
+        this.toInstagramProfile({ ...params, ...profile, answer }),
+      );
+    });
+  }
 
-    const payload = asObject(
-      await this.deps.services.instagram.fetchProfile(requestedHandle),
-    );
+  private async toInstagramProfile(
+    params: InstagramProfileRequest &
+      ReturnType<typeof resolveInstagramProfile> & { answer: unknown },
+  ): Promise<InstagramProfileContentEntity> {
+    const { sourceUrl, requestedHandle } = params;
+    const payload = asObject(params.answer);
     if (!payload) {
       throw new Error("Instagram API response missing payload");
     }
