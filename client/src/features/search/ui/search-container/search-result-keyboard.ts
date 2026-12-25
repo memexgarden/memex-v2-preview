@@ -47,6 +47,7 @@ export function createSearchResultKeyboard(ctx: SearchResultKeyboardContext) {
     return {
       displayContext: ctx.getInputs().displayContext,
       dashboardViewType: ctx.getInputs().dashboardViewType,
+      isSharedPage: ctx.getInputs().sharedSearchScope != null,
       globalLogic: ctx.deps.globalLogic,
       runtimeConfig: ctx.deps.services.runtimeConfig,
     };

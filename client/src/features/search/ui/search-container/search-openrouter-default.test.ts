@@ -35,6 +35,14 @@ it("saves OpenRouter as the default when it is chosen in the agent setup", async
   await expect
     .poll(storedDefault)
     .toEqual({ provider: "openrouter", destination: "web" });
+  // The next Ask reads the app's copy, which changes after the stored one.
+  await expect
+    .poll(
+      () =>
+        globalLogic.plugins.settings.state.settings?.aiChat.config
+          .externalAgentLaunchPreference,
+    )
+    .toEqual({ provider: "openrouter", destination: "web" });
 
   // The key is not connected here, so the next Ask asks for it and nothing else.
   await logic.openConfiguredExternalAgentChat();

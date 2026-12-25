@@ -38,7 +38,7 @@ describe("expand a card", () => {
     const tab = await browser.waitForPopup(() =>
       library.openCard(page!.title!),
     );
-    expect(await tab.url()).toBe(PAGE);
+    expect(new URL(await tab.url()).pathname).toBe(`/read/${page!.id}`);
     await tab.close();
   });
 });

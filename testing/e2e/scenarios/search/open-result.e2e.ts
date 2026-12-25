@@ -16,10 +16,6 @@ describe("open a result", () => {
     screen,
     accounts,
   }) => {
-    test.fail(
-      true,
-      "Memex opens the original site, not the reader (open question)",
-    );
     const account = await accounts.create();
     const [page] = await savePages(account, [PAGE]);
     await signIn(app, browser, account);
