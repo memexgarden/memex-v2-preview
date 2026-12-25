@@ -51,14 +51,15 @@ export function setupBrowserPage({
     });
     const classNames = new Scanner({
       sources: [
-        "core/ui/coss",
-        "core/ui/registry/toast",
-        "core/ui/components",
-        "core/ui/project-registry",
-        "in-page-ui/ui",
-      ].map((folder) => ({
-        base: `${src}features/${folder}`,
-        pattern: "**/*",
+        "core/ui/coss/**/*",
+        "core/ui/registry/toast/**/*",
+        "core/ui/components/**/*",
+        "core/ui/project-registry/**/*",
+        "core/ui/mobile-glass.ts",
+        "in-page-ui/ui/**/*",
+      ].map((pattern) => ({
+        base: `${src}features`,
+        pattern,
         negated: false,
       })),
     }).scan();
