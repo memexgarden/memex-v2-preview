@@ -56,7 +56,12 @@ export function createErrorResponse(
     message = String(error);
   }
   const status = httpStatus ?? 500;
-  const publicMessage = status >= 500 ? "Internal server error" : message;
+  const publicMessage =
+    status === 503
+      ? "Service Unavailable"
+      : status >= 500
+        ? "Internal server error"
+        : message;
   if (status >= 500) {
     console.error("Function error:", message, error);
   }
