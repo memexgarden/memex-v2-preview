@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://www.reddit.com/r/memex/"}
+import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import { RedditContentScriptLogic } from "./reddit-content-script-logic";
 
@@ -22,7 +23,13 @@ function setup(
       errorHandling: { events: { emitDetached: captureError } },
       pageInteractions: { createPageFromData },
     },
-    redditHttp: { getPostDataByPermalink },
+    redditHttp: {
+      getPostDataByPermalink: () =>
+        Effect.tryPromise({
+          try: getPostDataByPermalink,
+          catch: (error) => error,
+        }),
+    },
   } as unknown as ConstructorParameters<typeof RedditContentScriptLogic>[0]);
   document.body.innerHTML = `
     <article data-testid="reddit-post">

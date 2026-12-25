@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
 import { AnnotationHighlightingService } from "@/features/annotations/services/annotation-highlighting-service";
@@ -75,10 +76,11 @@ it("stores the highlight, its image and its note after the tooltip closes", asyn
     bytesBase64: string;
     mimeType: string;
   }>();
-  services.contentExtraction.fetchImage = () => {
-    requested.resolve();
-    return picture.promise;
-  };
+  services.contentExtraction.fetchImage = () =>
+    Effect.promise(() => {
+      requested.resolve();
+      return picture.promise;
+    });
 
   const saving = tooltip.createHighlight({ range: pictureRange() });
   await requested.promise;
