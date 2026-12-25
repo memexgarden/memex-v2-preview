@@ -317,6 +317,7 @@ export abstract class BaseGlobalUILogic<
       if (this.state.user) {
         this.parts.currentUserLoad.invalidateBootRead();
         this.emitSharedEvent({ type: "clearErrors" });
+        this.parts.overlays.closeDialogOfEarlierAccount();
       }
       this.parts.boot.resetLibrary();
       this.parts.contentCache.cancelPendingReads();

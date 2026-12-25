@@ -210,6 +210,23 @@ describe("global UI entitlements after an account change", () => {
     await t.expectSecondAccountUntouched();
   });
 
+  it("closes the purchase result when the account changes", async () => {
+    const t = await setup();
+    t.buyNatively();
+    t.setSync("up_to_date", FIRST_ACCOUNT_CREDITS);
+
+    const upgrade = t.globalLogic.requestUpgradeFlow({ source: "action-gate" });
+    await vi.waitFor(() =>
+      expect(t.globalLogic.fullScreenOverlayStore.getSnapshot()).toMatchObject({
+        props: { mode: "success", usageBalanceMicrosTotal: 5_000_000 },
+      }),
+    );
+    await t.switchAccount();
+
+    await t.expectSecondAccountUntouched();
+    await expect(upgrade).resolves.toEqual(PURCHASED);
+  });
+
   it("keeps the purchase overlay of the next account open", async () => {
     const t = await setup();
     t.buyNatively();
