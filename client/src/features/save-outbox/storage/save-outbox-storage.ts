@@ -61,8 +61,14 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
       };
 
       request.onsuccess = (event) => {
-        this.db = (event.target as IDBOpenDBRequest).result;
-        resolve(this.db);
+        const db = (event.target as IDBOpenDBRequest).result;
+        this.db = db;
+        // The browser can close it, for example when the user clears the site
+        // data. The next request then opens a new connection.
+        db.onclose = () => {
+          if (this.db === db) this.db = null;
+        };
+        resolve(db);
       };
 
       request.onerror = () => {
