@@ -1,5 +1,4 @@
 import { Effect, Result } from "effect";
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { InstanceFeatureSettings } from "@app/common/features/self-hosting/utils/feature-settings";
 import type {
   AdminUpdateCredentials,
@@ -44,17 +43,13 @@ export function waitForRestartEffect({
       );
       if (signal.aborted) return null;
       const outcome = yield* Effect.result(
-        Effect.tryPromise({
-          try: (requestSignal) =>
-            service.getFeatures({
-              ...credentials,
-              signal: combineSignals(signal, requestSignal),
-            }),
-          catch: (error) => error,
-        }),
+        Effect.raceFirst(
+          service.getFeatures(credentials),
+          Effect.as(waitForAbort(signal), null),
+        ),
       );
       if (Result.isSuccess(outcome)) {
-        if (outcome.success.startedAt !== startedAt) {
+        if (outcome.success?.startedAt !== startedAt) {
           return outcome.success;
         }
       } else {

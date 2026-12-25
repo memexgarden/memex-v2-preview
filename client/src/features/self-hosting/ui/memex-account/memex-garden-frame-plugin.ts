@@ -69,10 +69,8 @@ export class MemexGardenFramePlugin extends LogicPlugin<
       const { signal } = this;
       const credentials = yield* session.credentials();
       if (signal.aborted) return;
-      const { connectUrl } = yield* Effect.tryPromise({
-        try: () => this.deps.adminUpdate.requestMemexServices(credentials),
-        catch: (error) => error,
-      });
+      const { connectUrl } =
+        yield* this.deps.adminUpdate.requestMemexServices(credentials);
       this.session = session;
       this.connection = null;
       this.setState({
@@ -126,14 +124,8 @@ export class MemexGardenFramePlugin extends LogicPlugin<
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
         const credentials = yield* session.credentials();
-        const { balanceMicros } = yield* Effect.tryPromise({
-          try: (requestSignal) =>
-            this.deps.adminUpdate.confirmMemexServices({
-              ...credentials,
-              signal: requestSignal,
-            }),
-          catch: (error) => error,
-        });
+        const { balanceMicros } =
+          yield* this.deps.adminUpdate.confirmMemexServices(credentials);
         if (balanceMicros === null) {
           return yield* Effect.fail(
             new Error("memex.garden does not know this server yet. Try again."),

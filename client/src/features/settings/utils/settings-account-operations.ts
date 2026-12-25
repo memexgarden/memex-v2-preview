@@ -57,14 +57,9 @@ function readInstanceAdminAccess(
         bgModules.auth.refreshIdToken(),
       );
       if (signal.aborted) return;
-      const status = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          services.adminUpdate.status({
-            publicOrigin,
-            accessToken,
-            signal: requestSignal,
-          }),
-        catch: (error) => error,
+      const status = yield* services.adminUpdate.status({
+        publicOrigin,
+        accessToken,
       });
       if (signal.aborted) return;
       if (isSameAccount()) setState({ instanceAdminAccess: status != null });

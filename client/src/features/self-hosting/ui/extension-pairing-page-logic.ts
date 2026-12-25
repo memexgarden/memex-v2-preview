@@ -67,16 +67,12 @@ export class ExtensionPairingPageLogic extends Logic<
           try: () => deps.auth.refreshIdToken(),
           catch: (error) => error,
         });
-        const { code } = yield* Effect.tryPromise({
-          try: () =>
-            deps.extensionPairing.createCode({
-              publicOrigin: runtime.publicOrigin,
-              extensionId: runtime.extensionId,
-              instanceId,
-              nonce,
-              session,
-            }),
-          catch: (error) => error,
+        const { code } = yield* deps.extensionPairing.createCode({
+          publicOrigin: runtime.publicOrigin,
+          extensionId: runtime.extensionId,
+          instanceId,
+          nonce,
+          session,
         });
         const response = yield* sendPairingRequestToExtension({
           type: MEMEX_EXTENSION_PAIRING_MESSAGE,

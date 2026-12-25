@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import type { InstanceStorageSettings } from "@app/common/features/self-hosting/utils/storage-settings";
 import { StorageCardLogic } from "./storage-card-logic";
@@ -14,7 +15,7 @@ const ORIGIN = "https://memex.example";
 
 function setup() {
   const adminUpdate = {
-    getStorage: vi.fn().mockResolvedValue(LOCAL),
+    getStorage: vi.fn(() => Effect.succeed(LOCAL)),
     saveStorage: vi.fn(),
   };
   const captureError = vi.fn();
@@ -36,7 +37,6 @@ it("loads and saves the storage settings with the given Service", async () => {
   expect(adminUpdate.getStorage).toHaveBeenCalledExactlyOnceWith({
     publicOrigin: ORIGIN,
     accessToken: "token-1",
-    signal: expect.any(AbortSignal),
   });
 
   const saved: InstanceStorageSettings = {
@@ -45,7 +45,7 @@ it("loads and saves the storage settings with the given Service", async () => {
     bucket: "files",
     restartRequired: true,
   };
-  adminUpdate.saveStorage.mockResolvedValue(saved);
+  adminUpdate.saveStorage.mockReturnValue(Effect.succeed(saved));
   logic.setMode("s3");
   logic.setField("bucket", "files");
   await logic.save();
@@ -73,7 +73,7 @@ it("reads the current storage settings after a restart", async () => {
   await logic.cleanup();
 
   const settings = { ...LOCAL, editable: false };
-  adminUpdate.getStorage.mockResolvedValueOnce(settings);
+  adminUpdate.getStorage.mockReturnValueOnce(Effect.succeed(settings));
   await logic.initialize();
 
   expect(logic.state).toEqual({ ...before, settings });
@@ -84,7 +84,7 @@ it("shows and reports a failed save, and keeps the last settings", async () => {
   const { logic, adminUpdate, captureError } = setup();
   await logic.initialize();
   const error = new Error("The bucket is not reachable");
-  adminUpdate.saveStorage.mockRejectedValue(error);
+  adminUpdate.saveStorage.mockReturnValue(Effect.fail(error));
   await logic.save();
   expect(logic.state.saveError).toBe("The bucket is not reachable");
   expect(logic.state.settings).toEqual(LOCAL);

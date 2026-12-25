@@ -141,22 +141,16 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
     action: "load",
     errorField: "loadErrorByOrigin",
     valueField: "featuresByOrigin",
-    request: (credentials, signal) =>
-      this.deps.services.adminUpdate.getFeatures({
-        ...credentials,
-        signal,
-      }),
+    request: (credentials) =>
+      this.deps.services.adminUpdate.getFeatures(credentials),
   });
   private readonly memexAccountLoad = this.createAuthenticatedLoad({
     task: "loadMemexAccount",
     action: "memex-account-load",
     errorField: "memexAccountLoadErrorByOrigin",
     valueField: "memexAccountByOrigin",
-    request: (credentials, signal) =>
-      this.deps.services.adminUpdate.getMemexServices({
-        ...credentials,
-        signal,
-      }),
+    request: (credentials) =>
+      this.deps.services.adminUpdate.getMemexServices(credentials),
   });
   private readonly pricesLoad = new CachedLoad<string, MemexPrices>({
     signal: () => this.signal,
@@ -167,10 +161,7 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
         action: "prices-load",
         errorField: "pricesLoadErrorByOrigin",
         publicOrigin,
-        work: this.deps.services.adminUpdate.getPrices({
-          publicOrigin,
-          signal,
-        }),
+        work: this.deps.services.adminUpdate.getPrices(publicOrigin),
       }),
     store: (publicOrigin, prices) =>
       this.storeByOrigin("pricesByOrigin", publicOrigin, prices),
@@ -180,11 +171,8 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
     action: "backups-load",
     errorField: "backupsLoadErrorByOrigin",
     valueField: "backupsByOrigin",
-    request: (credentials, signal) =>
-      this.deps.services.adminUpdate.getBackups({
-        ...credentials,
-        signal,
-      }),
+    request: (credentials) =>
+      this.deps.services.adminUpdate.getBackups(credentials),
   });
 
   constructor(deps: App) {
@@ -214,8 +202,7 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
     valueField: Field;
     request: (
       credentials: AdminUpdateCredentials,
-      signal: AbortSignal,
-    ) => Promise<FeatureSettingsGlobalState[Field][string]>;
+    ) => Effect.Effect<FeatureSettingsGlobalState[Field][string], unknown>;
   }): CachedLoad<string, FeatureSettingsGlobalState[Field][string]> {
     return new CachedLoad({
       signal: () => this.signal,
@@ -226,13 +213,9 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
           action,
           errorField,
           publicOrigin,
-          work: Effect.gen({ self: this }, function* () {
-            const credentials = yield* this.credentialsEffect(publicOrigin);
-            return yield* Effect.tryPromise({
-              try: () => request(credentials, signal),
-              catch: (error) => error,
-            });
-          }),
+          work: this.credentialsEffect(publicOrigin).pipe(
+            Effect.flatMap(request),
+          ),
         }),
       store: (publicOrigin, value) =>
         this.storeByOrigin(valueField, publicOrigin, value),
@@ -353,15 +336,12 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
       Effect.gen({ self: this }, function* () {
         const resets = this.resets;
         const credentials = yield* this.credentialsEffect(publicOrigin);
-        const account = yield* Effect.tryPromise({
-          try: () =>
-            // Rule W: a user's key save finishes after unmount.
-            this.deps.services.adminUpdate.saveMemexServicesApiKey({
-              ...credentials,
-              apiKey,
-            }),
-          catch: (error) => error,
-        });
+        // Rule W: a user's key save finishes after unmount.
+        const account =
+          yield* this.deps.services.adminUpdate.saveMemexServicesApiKey({
+            ...credentials,
+            apiKey,
+          });
         if (resets !== this.resets) return;
         this.storeByOrigin("memexAccountByOrigin", publicOrigin, account);
         this.memexAccountLoad.writeMerged();
@@ -384,14 +364,10 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
       return Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
           const credentials = yield* this.credentialsEffect(publicOrigin);
-          yield* Effect.tryPromise({
-            try: () =>
-              // Rule W: a user's disconnect finishes after unmount.
-              this.deps.services.adminUpdate.disconnectMemexServices(
-                credentials,
-              ),
-            catch: (error) => error,
-          });
+          // Rule W: a user's disconnect finishes after unmount.
+          yield* this.deps.services.adminUpdate.disconnectMemexServices(
+            credentials,
+          );
         }).pipe(
           Effect.tapError(() =>
             Effect.sync(() => {
@@ -418,14 +394,10 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
       Effect.gen({ self: this }, function* () {
         const resets = this.resets;
         const credentials = yield* this.credentialsEffect(publicOrigin);
-        const settings = yield* Effect.tryPromise({
-          try: () =>
-            // Rule W: a user's setting save finishes after unmount.
-            this.deps.services.adminUpdate.saveFeature({
-              ...credentials,
-              payload,
-            }),
-          catch: (error) => error,
+        // Rule W: a user's setting save finishes after unmount.
+        const settings = yield* this.deps.services.adminUpdate.saveFeature({
+          ...credentials,
+          payload,
         });
         if (resets !== this.resets) return;
         this.storeByOrigin("featuresByOrigin", publicOrigin, settings);
@@ -443,14 +415,10 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
       Effect.gen({ self: this }, function* () {
         const resets = this.resets;
         const credentials = yield* this.credentialsEffect(publicOrigin);
-        const settings = yield* Effect.tryPromise({
-          try: () =>
-            // Rule W: a user's backup location save finishes after unmount.
-            this.deps.services.adminUpdate.saveBackups({
-              ...credentials,
-              payload,
-            }),
-          catch: (error) => error,
+        // Rule W: a user's backup location save finishes after unmount.
+        const settings = yield* this.deps.services.adminUpdate.saveBackups({
+          ...credentials,
+          payload,
         });
         if (resets === this.resets) {
           const existing = this.state.backupsByOrigin[publicOrigin];
@@ -480,12 +448,8 @@ export class FeatureSettingsGlobalPlugin extends LogicPlugin<
       const credentials = yield* Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
           const nextCredentials = yield* this.credentialsEffect(publicOrigin);
-          yield* Effect.tryPromise({
-            try: () =>
-              // Rule W: a chosen restart finishes after unmount.
-              this.deps.services.adminUpdate.restart(nextCredentials),
-            catch: (error) => error,
-          });
+          // Rule W: a chosen restart finishes after unmount.
+          yield* this.deps.services.adminUpdate.restart(nextCredentials);
           return nextCredentials;
         }),
       );

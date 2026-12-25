@@ -122,14 +122,9 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
         catch: (error) => error,
       });
       if (signal.aborted) return;
-      const settings = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          this.deps.adminUpdate.getStorage({
-            publicOrigin,
-            accessToken: session.accessToken,
-            signal: requestSignal,
-          }),
-        catch: (error) => error,
+      const settings = yield* this.deps.adminUpdate.getStorage({
+        publicOrigin,
+        accessToken: session.accessToken,
       });
       if (signal.aborted) return;
       this.sync(settings);
@@ -189,14 +184,10 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
           try: () => auth.refreshIdToken(),
           catch: (error) => error,
         });
-        const saved = yield* Effect.tryPromise({
-          try: () =>
-            this.deps.adminUpdate.saveStorage({
-              publicOrigin,
-              accessToken: session.accessToken,
-              payload: update,
-            }),
-          catch: (error) => error,
+        const saved = yield* this.deps.adminUpdate.saveStorage({
+          publicOrigin,
+          accessToken: session.accessToken,
+          payload: update,
         });
         if (
           this.signal.aborted ||

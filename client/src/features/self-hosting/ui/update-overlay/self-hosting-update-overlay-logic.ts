@@ -92,7 +92,6 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
       const prompt = yield* this.deps.adminUpdate.check({
         publicOrigin,
         accessToken,
-        signal,
       });
       if (signal.aborted) return;
       yield* Effect.try({
@@ -191,25 +190,17 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
           );
         }
         const accessToken = yield* this.accessTokenEffect();
-        yield* Effect.tryPromise({
-          try: () =>
-            this.deps.adminUpdate.saveChoice({
-              publicOrigin,
-              accessToken,
-              choice: {
-                autoUpdates,
-                dismissedVersion: null,
-              },
-            }),
-          catch: (error) => error,
+        yield* this.deps.adminUpdate.saveChoice({
+          publicOrigin,
+          accessToken,
+          choice: {
+            autoUpdates,
+            dismissedVersion: null,
+          },
         });
-        yield* Effect.tryPromise({
-          try: () =>
-            this.deps.adminUpdate.requestUpdate({
-              publicOrigin,
-              accessToken,
-            }),
-          catch: (error) => error,
+        yield* this.deps.adminUpdate.requestUpdate({
+          publicOrigin,
+          accessToken,
         });
         this.hidePrompt(publicOrigin);
       }),
@@ -248,17 +239,13 @@ export class SelfHostingUpdateOverlayLogic extends Logic<
           );
         }
         const accessToken = yield* this.accessTokenEffect();
-        yield* Effect.tryPromise({
-          try: () =>
-            this.deps.adminUpdate.saveChoice({
-              publicOrigin,
-              accessToken,
-              choice: {
-                autoUpdates,
-                dismissedVersion,
-              },
-            }),
-          catch: (error) => error,
+        yield* this.deps.adminUpdate.saveChoice({
+          publicOrigin,
+          accessToken,
+          choice: {
+            autoUpdates,
+            dismissedVersion,
+          },
         });
         this.hidePrompt(publicOrigin);
       }),

@@ -2,7 +2,6 @@ import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { AuthServiceInterface } from "@app/common/features/auth/services/types";
-import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type {
   MemexPerformanceCatalogue,
   MemexPerformanceOperationResult,
@@ -231,14 +230,9 @@ export class PerformanceCardLogic extends Logic<
         catch: (error) => error,
       });
       if (signal.aborted) return;
-      const response = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          this.deps.adminUpdate.getPerformance({
-            publicOrigin,
-            accessToken: session.accessToken,
-            signal: requestSignal,
-          }),
-        catch: (error) => error,
+      const response = yield* this.deps.adminUpdate.getPerformance({
+        publicOrigin,
+        accessToken: session.accessToken,
       });
       if (signal.aborted) return;
       yield* Effect.try({
@@ -467,14 +461,10 @@ export class PerformanceCardLogic extends Logic<
           try: () => this.currentInputs.auth.refreshIdToken(),
           catch: (error) => error,
         });
-        const response = yield* Effect.tryPromise({
-          try: () =>
-            this.deps.adminUpdate.savePerformance({
-              publicOrigin,
-              accessToken: session.accessToken,
-              payload,
-            }),
-          catch: (error) => error,
+        const response = yield* this.deps.adminUpdate.savePerformance({
+          publicOrigin,
+          accessToken: session.accessToken,
+          payload,
         });
         if (this.signal.aborted) return;
         yield* Effect.try({
@@ -592,18 +582,23 @@ export class PerformanceCardLogic extends Logic<
         catch: (error) => error,
       });
       if (signal.aborted) return;
-      const response = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          this.deps.adminUpdate.getPerformance({
-            publicOrigin,
-            accessToken: session.accessToken,
-            signal: combineSignals(
-              requestSignal,
-              AbortSignal.timeout(PENDING_POLL_TIMEOUT_MS),
-            ),
+      const response = yield* this.deps.adminUpdate
+        .getPerformance({
+          publicOrigin,
+          accessToken: session.accessToken,
+        })
+        .pipe(
+          Effect.timeoutOrElse({
+            duration: PENDING_POLL_TIMEOUT_MS,
+            orElse: () =>
+              Effect.fail(
+                new DOMException(
+                  "The operation was aborted due to timeout",
+                  "TimeoutError",
+                ),
+              ),
           }),
-        catch: (error) => error,
-      });
+        );
       if (signal.aborted) return;
       const finishedNow =
         this.state.pending !== null && response.pending === null;

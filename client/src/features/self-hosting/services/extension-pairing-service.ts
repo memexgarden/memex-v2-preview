@@ -1,6 +1,7 @@
+import { Effect } from "effect";
 import { memexCreatePairingCodeResponseSchema } from "@app/common/features/self-hosting/utils/pairing";
 import type { ExtensionPairingServiceInterface } from "../types";
-import { limitRequest } from "../utils/limit-request";
+import { readJson, requestInstance } from "../utils/request-instance";
 
 export class ExtensionPairingService implements ExtensionPairingServiceInterface {
   constructor(private readonly deps: { fetch: typeof globalThis.fetch }) {}
@@ -12,34 +13,41 @@ export class ExtensionPairingService implements ExtensionPairingServiceInterface
     nonce,
     session,
   }: Parameters<ExtensionPairingServiceInterface["createCode"]>[0]) {
-    return limitRequest(async (signal) => {
-      const response = await this.deps.fetch(
-        `${publicOrigin}/api/auth/extension-pairing/code`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${session.accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            extensionId,
-            instanceId,
-            nonce,
-            session: {
-              accessToken: session.accessToken,
-              refreshToken: session.refreshToken,
-              expiresAt: session.expiresAt,
-            },
-          }),
-          signal,
+    return requestInstance({
+      fetch: this.deps.fetch,
+      url: `${publicOrigin}/api/auth/extension-pairing/code`,
+      init: {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`,
+          "Content-Type": "application/json",
         },
-      );
-      if (!response.ok) {
-        throw new Error(
-          `The server rejected pairing (HTTP ${response.status})`,
-        );
-      }
-      return memexCreatePairingCodeResponseSchema.parse(await response.json());
+        body: JSON.stringify({
+          extensionId,
+          instanceId,
+          nonce,
+          session: {
+            accessToken: session.accessToken,
+            refreshToken: session.refreshToken,
+            expiresAt: session.expiresAt,
+          },
+        }),
+      },
+      read: (response) =>
+        Effect.gen(function* () {
+          if (!response.ok) {
+            return yield* Effect.fail(
+              new Error(
+                `The server rejected pairing (HTTP ${response.status})`,
+              ),
+            );
+          }
+          const body = yield* readJson(response);
+          return yield* Effect.try({
+            try: () => memexCreatePairingCodeResponseSchema.parse(body),
+            catch: (error) => error,
+          });
+        }),
     });
   }
 }

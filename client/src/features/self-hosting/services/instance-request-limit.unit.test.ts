@@ -1,7 +1,10 @@
+import { Effect } from "effect";
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { runCacheRead } from "@/features/core/utils/cache-read";
 import { AdminUpdateService } from "./admin-update-service";
 import { ExtensionPairingService } from "./extension-pairing-service";
 
@@ -34,7 +37,11 @@ const admin = new AdminUpdateService();
 const pairing = new ExtensionPairingService({ fetch });
 const accessToken = "token-1";
 /** Each write with the status whose body it reads. */
-const writes: [string, number, (publicOrigin: string) => Promise<unknown>][] = [
+const writes: [
+  string,
+  number,
+  (publicOrigin: string) => Effect.Effect<unknown, unknown>,
+][] = [
   [
     "PUT /api/admin/features",
     200,
@@ -85,7 +92,7 @@ it.each(
   "ends $request that $answer, and sends it one time",
   async ({ request, send, sendStart }) => {
     const server = await startSlowServer(sendStart);
-    const outcome = send(server.publicOrigin).then(
+    const outcome = runBoundaryEffect(send(server.publicOrigin)).then(
       () => "answered",
       (error: Error) => error.message,
     );
@@ -106,14 +113,15 @@ it.each(
 it("keeps the reason of a caller that stops first", async () => {
   const server = await startSlowServer(() => undefined);
   const caller = new AbortController();
-  const read = admin.getFeatures({
-    publicOrigin: server.publicOrigin,
-    accessToken,
-    signal: caller.signal,
-  });
-  await server.received;
+  const read = runCacheRead(
+    admin.setupState(server.publicOrigin),
+    caller.signal,
+  );
+  const response = await server.received;
+  const closed = once(response, "close");
   const reason = new Error("The page closed");
   caller.abort(reason);
   await expect(read).rejects.toBe(reason);
+  await closed;
   expect(vi.getTimerCount()).toBe(0);
 });
