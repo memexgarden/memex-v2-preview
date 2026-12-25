@@ -29,6 +29,8 @@ type WrapperDeps = FunctionHandlerDeps;
 
 type McpAuthContext = OAuthResourceContext;
 
+// A Memex key is a UUID. A longer text can exceed the limit of the database URL.
+const MAX_API_KEY_LENGTH = 1_024;
 const USER_ID_PATTERN = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 export function buildApiAuthContext(request: Request): OAuthResourceContext {
@@ -231,6 +233,8 @@ async function resolveApiKeyUserId(
   apiKey: string,
   requestedUserId: string | null,
 ): Promise<string | null> {
+  // The database fails on a text with a NUL character. No key can have one.
+  if (apiKey.length > MAX_API_KEY_LENGTH || apiKey.includes("\0")) return null;
   if (!requestedUserId) {
     return storage.findUserIdByApiKey(apiKey);
   }

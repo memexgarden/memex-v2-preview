@@ -59,11 +59,18 @@ function isUuid(value: unknown): value is string {
 }
 
 function readVerificationKey() {
-  return createPublicKey({
+  const key = createPublicKey({
     key: Buffer.from(getEnv("MEMEX_AUTH_PUBLIC_KEY"), "base64"),
     format: "der",
     type: "spki",
   });
+  if (
+    key.asymmetricKeyType !== "ec" ||
+    key.asymmetricKeyDetails?.namedCurve !== "prime256v1"
+  ) {
+    throw new Error("MEMEX_AUTH_PUBLIC_KEY is not an EC P-256 key");
+  }
+  return key;
 }
 
 function readAcceptedIssuers(): [string, string] {
@@ -139,14 +146,13 @@ function verifyAccessTokenClaimsLocallyEffect(
         audience: AUTHENTICATED_AUDIENCE,
       });
     } catch (error) {
-      if (error instanceof jwt.JsonWebTokenError) {
-        return {
-          userId: null,
-          claims: null,
-          error,
-        };
-      }
-      return yield* Effect.fail(error);
+      // The key and the issuers are valid here, so the fault is in the token.
+      // The library throws other error classes for some malformed tokens.
+      return {
+        userId: null,
+        claims: null,
+        error: error instanceof Error ? error : new Error(String(error)),
+      };
     }
 
     if (!claims || typeof claims !== "object") {

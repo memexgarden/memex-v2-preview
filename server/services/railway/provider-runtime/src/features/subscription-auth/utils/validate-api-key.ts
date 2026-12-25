@@ -22,7 +22,8 @@ class ApiKeyRejectedError extends Error {
 
 /**
  * Returns the credential to store. Fails with a rejection only when the
- * provider refuses the key, because a rejection invalidates a saved connection.
+ * provider refuses the key or no request can carry it, because a rejection
+ * invalidates a saved connection.
  */
 export function validateApiKey(
   provider: AiRuntimeProvider,
@@ -52,7 +53,7 @@ export function validateApiKey(
             : provider === "muse"
               ? "https://api.meta.ai/v1/models"
               : "https://api.x.ai/v1/models";
-    const status = yield* requestKeyCheck(endpoint, {
+    yield* checkKey(provider, endpoint, {
       redirect: "error",
       headers:
         provider === "claude"
@@ -62,7 +63,6 @@ export function validateApiKey(
             }
           : { Authorization: `Bearer ${apiKey}` },
     });
-    yield* requireAcceptedKey(provider, status);
     return apiKey;
   });
 }
@@ -92,25 +92,35 @@ function validateCompatibleApiEndpoint(
   provider: CompatibleApiProvider,
   credential: { apiKey: string; baseUrl: string },
 ): Effect.Effect<void, unknown> {
-  return requestKeyCheck(`${credential.baseUrl}/models`, {
+  return checkKey(provider, `${credential.baseUrl}/models`, {
     headers: { Authorization: `Bearer ${credential.apiKey}` },
-  }).pipe(Effect.flatMap((status) => requireAcceptedKey(provider, status)));
+  });
 }
 
-function requestKeyCheck(
+function checkKey(
+  provider: AiRuntimeProvider,
   url: string,
-  init: Omit<RequestInit, "signal">,
-): Effect.Effect<number, unknown> {
-  return attempt(async (signal) => {
-    const response = await fetch(url, {
-      ...init,
-      signal: AbortSignal.any([
-        signal,
-        AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS),
-      ]),
+  init: { headers: Record<string, string>; redirect?: RequestRedirect },
+): Effect.Effect<void, unknown> {
+  return Effect.gen(function* () {
+    // A key that no header can carry is wrong. The provider is not at fault.
+    const headers = yield* Effect.try({
+      try: () => new Headers(init.headers),
+      catch: () => new ApiKeyRejectedError(provider),
     });
-    await response.body?.cancel();
-    return response.status;
+    const status = yield* attempt(async (signal) => {
+      const response = await fetch(url, {
+        ...init,
+        headers,
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS),
+        ]),
+      });
+      await response.body?.cancel();
+      return response.status;
+    });
+    yield* requireAcceptedKey(provider, status);
   });
 }
 

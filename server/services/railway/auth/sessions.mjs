@@ -34,6 +34,9 @@ export function createSessionTransport({
     format: "der",
     type: "pkcs8",
   });
+  if (privateKey.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+    throw new Error("The session signing key is not an EC P-256 key");
+  }
   const publicKey = createPublicKey(privateKey);
   const issuer = new URL("/api/v1/auth", publicOrigin).href;
   // TEMPORARY: also accept tokens issued before the API moved to /api/v1.
@@ -177,9 +180,10 @@ export function createSessionTransport({
         issuer: acceptedIssuers,
         audience,
       });
-    } catch (error) {
-      if (error instanceof jwt.JsonWebTokenError) return null;
-      throw error;
+    } catch {
+      // The key is valid here, so the fault is in the token. The library
+      // throws other error classes for some malformed tokens.
+      return null;
     }
     if (
       claims.role !== "authenticated" ||

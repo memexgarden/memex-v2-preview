@@ -8,6 +8,8 @@ const { privateKey, publicKey } = generateKeyPairSync("ec", {
   namedCurve: "P-256",
 });
 
+const NO_JSON = Buffer.from("no JSON").toString("base64url");
+
 const signToken = (key = privateKey) =>
   jwt.sign(
     {
@@ -41,6 +43,38 @@ describe("local access token verification", () => {
     expect(
       await verifyAccessTokenClaimsLocally(signToken(other.privateKey)),
     ).toMatchObject({ userId: null, error: { message: "invalid signature" } });
+  });
+
+  it.each([
+    ["a short signature", (header, payload) => [header, payload, "AAAA"]],
+    ["a header that is no JSON", (_, ...rest) => [NO_JSON, ...rest]],
+    [
+      "a payload that is no JSON",
+      (header, _, signature) => [header, NO_JSON, signature],
+    ],
+  ] satisfies [string, (...parts: string[]) => string[]][])(
+    "answers with a refusal for %s",
+    async (_, change) => {
+      const token = change(...signToken().split(".")).join(".");
+      expect(await verifyAccessTokenClaimsLocally(token)).toMatchObject({
+        userId: null,
+        claims: null,
+        error: expect.any(Error),
+      });
+    },
+  );
+
+  it.each([
+    ["RSA", generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey],
+    ["P-384", generateKeyPairSync("ec", { namedCurve: "P-384" }).publicKey],
+  ])("rejects when the configured key is a %s key", async (_, key) => {
+    vi.stubEnv(
+      "MEMEX_AUTH_PUBLIC_KEY",
+      key.export({ format: "der", type: "spki" }).toString("base64"),
+    );
+    await expect(verifyAccessTokenClaimsLocally(signToken())).rejects.toThrow(
+      "MEMEX_AUTH_PUBLIC_KEY is not an EC P-256 key",
+    );
   });
 
   it("rejects when it cannot read the session of a valid token", async () => {

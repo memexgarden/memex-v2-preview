@@ -44,6 +44,19 @@ describe("validateApiKey", () => {
     );
   });
 
+  it.each(["claude", "openrouter", "kimi"] as const)(
+    "rejects a key of %s that no header can carry",
+    async (provider) => {
+      const requested = answerWith({ any: 200 });
+      for (const key of ["ключ", "a\nb"]) {
+        await expect(validate(provider, key)).rejects.toThrow(
+          `${provider} rejected the supplied API key`,
+        );
+      }
+      expect(requested).toEqual([]);
+    },
+  );
+
   it("reports a region without an answer instead of a rejected key", async () => {
     answerWith({
       [INTERNATIONAL]: new TypeError("fetch failed"),
