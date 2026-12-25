@@ -104,6 +104,14 @@ export interface SetConnectionValidationParams {
   error?: string;
 }
 
+export interface ReplaceConnectionCredentialParams {
+  userId: string;
+  connectionId: string;
+  /** Names the credential that the new one replaces. */
+  credentialIv: string;
+  credential: string;
+}
+
 export interface SaveSubscriptionCredentialParams {
   userId: string;
   connectionId: string;
@@ -390,6 +398,10 @@ export interface AiRuntimeStorageInterface {
     userId: string,
     connectionId: string,
   ): Effect.Effect<AiRuntimeConnectionCredential, unknown>;
+  /** Gives false when the connection has another credential by now. */
+  replaceConnectionCredential(
+    params: ReplaceConnectionCredentialParams,
+  ): Effect.Effect<boolean, unknown>;
   saveSubscriptionCredential(
     params: SaveSubscriptionCredentialParams,
   ): Effect.Effect<void, unknown>;

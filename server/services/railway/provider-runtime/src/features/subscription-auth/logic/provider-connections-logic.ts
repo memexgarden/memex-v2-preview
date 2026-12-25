@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Schedule } from "effect";
 import type {
   OpenRouterBillingCredential,
   AiRuntimeModel,
@@ -12,7 +12,13 @@ import type {
   AiRuntimeConnection,
   AiRuntimeProvider,
 } from "../../core/types";
-import type { AiRuntimeStorageInterface } from "../../provider-state/types";
+import {
+  IncompleteSubscriptionCredentialError,
+  InvalidSubscriptionCredentialError,
+  type AiRuntimeConnectionCredential,
+  type AiRuntimeStorageInterface,
+} from "../../provider-state/types";
+import { captureCliLogin } from "../../core/utils/native-home-bundle";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 interface ProviderConnectionsDeps {
@@ -24,6 +30,7 @@ interface ProviderConnectionsDeps {
     | "revokeConnection"
     | "saveOpenRouterCredential"
     | "createConnection"
+    | "replaceConnectionCredential"
   >;
   validateApiKey: (
     provider: AiRuntimeProvider,
@@ -41,6 +48,7 @@ interface ProviderConnectionsDeps {
     connection: AiRuntimeConnection;
     credential: string;
     nativeHome?: string;
+    onNativeHomeUpdated?: (nativeHome: string) => Effect.Effect<void, unknown>;
     signal?: AbortSignal;
   }): Promise<AiRuntimeModel[]>;
 }
@@ -142,7 +150,13 @@ export class ProviderConnectionsLogic extends Logic<
           stored.connection.provider === "muse");
       if (!refreshableSubscription) {
         return yield* Effect.tryPromise({
-          try: () => this.deps.listModels({ ...stored, signal }),
+          try: () =>
+            this.deps.listModels({
+              ...stored,
+              onNativeHomeUpdated: (nativeHome) =>
+                this.saveRenewedLogin(stored, nativeHome),
+              signal,
+            }),
           catch: (error) => error,
         });
       }
@@ -159,6 +173,56 @@ export class ProviderConnectionsLogic extends Logic<
           }),
       );
     });
+  }
+
+  /**
+   * The CLIs of Grok and Kimi renew their login during a discovery, and the
+   * provider can refuse the old one after that.
+   */
+  private saveRenewedLogin(
+    stored: AiRuntimeConnectionCredential,
+    nativeHome: string,
+  ): Effect.Effect<void, unknown> {
+    const { connection, credential, credentialIv } = stored;
+    const { id: connectionId, userId, provider } = connection;
+    if (
+      connection.authMode !== "subscription" ||
+      (provider !== "grok" && provider !== "kimi")
+    )
+      return Effect.void;
+    const report = (reason: string) =>
+      Effect.sync(() =>
+        console.warn("[provider-runtime] renewed_login_not_saved", {
+          connectionId,
+          provider,
+          reason,
+        }),
+      );
+    return Effect.gen({ self: this }, function* () {
+      const renewed = yield* captureCliLogin({
+        provider,
+        serialized: credential,
+        nativeHome,
+      });
+      if (renewed === credential) return;
+      const isSaved = yield* this.deps.storage
+        .replaceConnectionCredential({
+          userId,
+          connectionId,
+          credentialIv,
+          credential: renewed,
+        })
+        .pipe(Effect.retry({ times: 2, schedule: Schedule.exponential(250) }));
+      if (!isSaved) yield* report("The connection changed");
+    }).pipe(
+      Effect.catch((error) =>
+        // An incomplete file can hold a renewed login, so its loss is a failure.
+        error instanceof InvalidSubscriptionCredentialError &&
+        !(error instanceof IncompleteSubscriptionCredentialError)
+          ? report(error.message)
+          : Effect.fail(error),
+      ),
+    );
   }
 
   private listLeasedModels(
