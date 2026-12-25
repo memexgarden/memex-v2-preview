@@ -160,10 +160,7 @@ function openPageWithoutExtension(
     deps.events.emitDetached({
       type: "showError",
       errorCategory: "red",
-      message:
-        error instanceof Error
-          ? error.message
-          : "The extension could not open the page",
+      message: OPEN_PAGE_ERROR_MESSAGE,
     });
     return Effect.void;
   });
