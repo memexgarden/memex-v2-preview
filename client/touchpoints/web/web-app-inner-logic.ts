@@ -59,6 +59,8 @@ export type WebAppInnerLogicInputs = {
   navigate: NavigateFunction;
   /** The route found a stored session and renders during the global load. */
   renderBeforeLoad: boolean;
+  /** An account signed out while the app was open. */
+  hasAccountLeft: boolean;
 };
 
 export type WebAppInnerLogicState = {

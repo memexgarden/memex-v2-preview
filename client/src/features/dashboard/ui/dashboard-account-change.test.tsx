@@ -108,7 +108,7 @@ async function setupDashboard(options?: { isExtension?: boolean }) {
     lifecycle: "external",
   } as unknown as Omit<ExtUIContextProviderProps, "children"> & Props;
   // Without act, React updates the page in its own time, as in a browser.
-  const show = () => {
+  const show = (props?: Pick<Props, "context" | "initialRoute">) => {
     const root = createRoot(
       document.body.appendChild(document.createElement("div")),
     );
@@ -123,7 +123,7 @@ async function setupDashboard(options?: { isExtension?: boolean }) {
       <OverlayEnvironmentProvider anchor={document.body}>
         <ExtUIContextProvider {...context}>
           <ThemeProvider theme="dark">
-            <Dashboard {...context} />
+            <Dashboard {...context} {...props} />
           </ThemeProvider>
         </ExtUIContextProvider>
       </OverlayEnvironmentProvider>,
@@ -232,6 +232,49 @@ it("closes the notes of the earlier account", async () => {
   expect(app.globalLogic.state.referencesByContentEntityId).not.toHaveProperty(
     app.page,
   );
+}, 30_000);
+
+it("closes the search in a sidebar", async () => {
+  const app = await setupDashboard();
+  app.show({ context: "sidebar", initialRoute: "search" });
+  await app.waitForSpace(SPACE_NAME);
+  // From now on the search server answers, without results.
+  app.cloud.setMockResponse("stream-search", {
+    stream: [{ type: "complete" }],
+  });
+  const field = document.querySelector<HTMLInputElement>(
+    "[aria-label='Search']:is(input, textarea)",
+  )!;
+  // React sees only a value that the setter of the element itself gives.
+  const { set } = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(field),
+    "value",
+  )!;
+  set!.call(field, DRAFT_TEXT);
+  field.dispatchEvent(new window.Event("input", { bubbles: true }) as never);
+  field.dispatchEvent(
+    new window.KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+    }) as never,
+  );
+  await app.waitUntilShown(DRAFT_TEXT);
+
+  await app.signInElsewhere();
+
+  await expect.poll(app.shown).not.toContain(DRAFT_TEXT);
+}, 30_000);
+
+it("closes the notes in a sidebar", async () => {
+  const app = await setupDashboard();
+  app.show({ context: "sidebar", initialRoute: "search" });
+  await app.waitForSpace(SPACE_NAME);
+  await app.openNotes();
+
+  await app.signInElsewhere();
+
+  await app.waitForSpace(NEXT_SPACE);
+  expect(app.shown()).not.toContain(NOTE_TEXT);
 }, 30_000);
 
 it("drops the content when the session ends", async () => {

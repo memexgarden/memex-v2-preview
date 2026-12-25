@@ -90,9 +90,9 @@ export function saveExecutionCheckpoint(
 
     const checkpointStartedAt = performance.now();
     yield* attempt(() => signal.throwIfAborted());
-    yield* attempt(() => resources.subscriptionLease?.flush());
+    if (resources.subscriptionLease) yield* resources.subscriptionLease.flush;
     if (params.authenticationRetry)
-      yield* attempt(() => resources.subscriptionLease?.confirmValidation());
+      yield* resources.subscriptionLease?.confirmValidation ?? Effect.void;
     const { nativeSessionId } = params.turn;
     if (session.capabilities.supportsSessionResume && !nativeSessionId) {
       return yield* Effect.fail(

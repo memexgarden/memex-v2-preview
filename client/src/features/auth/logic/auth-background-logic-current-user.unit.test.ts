@@ -74,7 +74,7 @@ describe("AuthBackgroundLogic start", () => {
 });
 
 describe("AuthBackgroundLogic auth changes", () => {
-  it("loads the new account, and clears the profile after a sign-out", async () => {
+  it("loads the new account, and announces and clears it after a sign-out", async () => {
     const t = createAuthBackground({
       signedInAs: authUser("a"),
       users: [userDoc("a"), userDoc("b")],
@@ -95,7 +95,7 @@ describe("AuthBackgroundLogic auth changes", () => {
     t.server.authUser = null;
     t.authListeners.send(null);
     await settle();
-    expect(t.takeTrace()).toEqual(["cache.remove"]);
+    expect(t.takeTrace()).toEqual(["cache.remove", "event null false"]);
     await expect(t.logic.getCachedCurrentUser()).resolves.toBeNull();
   });
 

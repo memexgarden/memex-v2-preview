@@ -174,6 +174,7 @@ async function profileTestUser(
  */
 export async function createExtensionTestAccount(
   namespace: ExtensionNamespace,
+  name = "Extension E2E Peer",
 ): Promise<ExtensionTestUser> {
   const env = await namespaceEnvironment(namespace);
   const email = `extension-e2e-peer-${Date.now().toString(36)}-${randomUUID().slice(0, 8)}@testing.memex.garden`;
@@ -195,7 +196,7 @@ export async function createExtensionTestAccount(
         app_metadata: { ui_e2e_managed: true },
         user_metadata: {
           ui_e2e_managed: true,
-          full_name: "Extension E2E Peer",
+          full_name: name,
         },
       }),
       operation: "Peer test account creation",

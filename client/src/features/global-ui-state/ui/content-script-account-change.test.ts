@@ -115,3 +115,35 @@ it("keeps nothing of the saved page after a sign-out", async () => {
   expect(logic.state.contentEntities).toEqual({});
   expect(logic.state.referencesByContentEntityId).toEqual({});
 }, 30_000);
+
+it("loads the saved page again when the same account signs in after a sign-out", async () => {
+  const app = await openSavedPage("same-account");
+  const { logic, note, firstUser } = app;
+  const { events } = app.modules.auth;
+  events.emitDetached({
+    type: "authStateChanged",
+    user: null,
+    hasAuthSession: false,
+  });
+  await eventually(() => expect(logic.state.csLoadState).toBe("error"));
+
+  events.emitDetached({
+    type: "authStateChanged",
+    user: firstUser,
+    hasAuthSession: true,
+  });
+
+  await eventually(() =>
+    expect(logic.state.contentEntities).toHaveProperty(note),
+  );
+}, 30_000);
+
+it("keeps the saved page when the session of the account is refreshed", async () => {
+  const app = await openSavedPage("refreshed-session");
+  const { contentEntities } = app.logic.state;
+
+  await app.switchTo(app.first);
+  await app.logic.refreshGlobalState({ force: true });
+
+  expect(app.logic.state.contentEntities).toBe(contentEntities);
+}, 30_000);
