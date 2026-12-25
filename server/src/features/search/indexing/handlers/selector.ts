@@ -22,42 +22,21 @@ export const indexSelectorContent: IndexingHandler = (context) =>
       }),
     );
 
-    // The old chunk is removed before the new one is stored, in both stores.
+    // A stop between the chunk and its point would leave them different.
     const manualSearchChunk = yield* Effect.gen(function* () {
       const { deps, row } = context;
       if (row.user_id == null) return null;
       if (searchableContent == null) {
-        yield* attempt(() =>
-          deleteManualSelectorSearchChunks({ deps, selectorId: row.id }),
-        );
+        yield* deleteManualSelectorSearchChunks({ deps, selectorId: row.id });
         return null;
       }
-      const chunk = yield* attempt(() =>
-        persistManualSelectorSearchChunk({
-          deps,
-          selectorId: row.id,
-          contentRow: context.contentRow,
-          selectorType: searchableContent.selectorType,
-          text: searchableContent.text,
-        }),
-      );
-      if (chunk != null) {
-        // Write the selector chunk's Qdrant point in this call, also when
-        // embeddings are off; embeddings below only add the dense vector.
-        const chunks = yield* attempt(() =>
-          deps.storage.search.getSearchChunks({
-            contentEntityId: chunk.parentContentEntityId,
-            searchChunkIds: [chunk.searchChunkId],
-          }),
-        );
-        yield* attempt(() =>
-          deps.searchWorkflow.prepareSearchContentChunks({
-            entityId: chunk.parentContentEntityId,
-            chunks,
-          }),
-        );
-      }
-      return chunk;
+      return yield* persistManualSelectorSearchChunk({
+        deps,
+        selectorId: row.id,
+        contentRow: context.contentRow,
+        selectorType: searchableContent.selectorType,
+        text: searchableContent.text,
+      });
     }).pipe(Effect.uninterruptible);
 
     let embeddingUpdated = false;

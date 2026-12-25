@@ -82,10 +82,8 @@ function storeHighlightImage(
   const originalUrl: string = attrs.src;
   return Effect.uninterruptible(
     Effect.gen(function* () {
-      const { bytesBase64, mimeType } = yield* Effect.tryPromise({
-        try: () => ctx.deps.services.contentExtraction.fetchImage(originalUrl),
-        catch: (error) => error,
-      });
+      const { bytesBase64, mimeType } =
+        yield* ctx.deps.services.contentExtraction.fetchImage(originalUrl);
       yield* Effect.tryPromise({
         try: async () =>
           ctx.deps.globalLogic.addTempImageContentToCache({

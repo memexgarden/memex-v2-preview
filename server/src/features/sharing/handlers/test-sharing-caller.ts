@@ -52,6 +52,7 @@ export function createSharingCaller({
   step,
   signal,
   overrides,
+  reported,
 }: {
   backend: TestBackend;
   userId: string | null;
@@ -59,6 +60,8 @@ export function createSharingCaller({
   /** Aborts when the request ends. */
   signal?: AbortSignal;
   overrides?: TestBackendServiceOverrides;
+  /** Receives each error that the backend reports. */
+  reported?: unknown[];
 }) {
   pointBackendCodeAtNamespace(backend);
   Object.assign(process.env, {
@@ -71,6 +74,11 @@ export function createSharingCaller({
     buildDeps: (callerDb) => {
       const db = step ? createSteppedDatabase(backend, step) : callerDb;
       const services = createTestBackendServices({ db, overrides });
+      if (reported) {
+        services.backendSentry.captureException = (error) => {
+          reported.push(error);
+        };
+      }
       const storage = createConfiguredBackendStorage({
         initDb: () => {
           throw new Error("No direct database access");

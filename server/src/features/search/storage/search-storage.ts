@@ -40,14 +40,6 @@ export class SearchStorage {
     return query("SELECT 1");
   }
 
-  getBrowseTags(...args: Args<typeof resultPages.getBrowseTags>) {
-    return resultPages.getBrowseTags(this.deps.db, ...args);
-  }
-
-  getBrowseReferences(...args: Args<typeof resultPages.getBrowseReferences>) {
-    return resultPages.getBrowseReferences(this.deps.db, ...args);
-  }
-
   async getSavedSocialTargetIds(sourceLibraryId: string): Promise<string[]> {
     const { data, error } = await this.deps.db
       .from("user_content_entity_references")
@@ -256,12 +248,6 @@ export class SearchStorage {
     return indexingWork.getPdfDocumentPages(this.deps.db, ...args);
   }
 
-  countPdfDocumentPages(
-    ...args: Args<typeof indexingWork.countPdfDocumentPages>
-  ) {
-    return indexingWork.countPdfDocumentPages(this.deps.db, ...args);
-  }
-
   enqueueNamedEntityIndexingJob(
     ...args: Args<typeof indexingWork.enqueueNamedEntityIndexingJob>
   ) {
@@ -289,12 +275,6 @@ export class SearchStorage {
     return entities.getContentEntitiesForSourceContext(this.deps.db, ...args);
   }
 
-  getContentEntitiesForAnnotation(
-    ...args: Args<typeof entities.getContentEntitiesForAnnotation>
-  ) {
-    return entities.getContentEntitiesForAnnotation(this.deps.db, ...args);
-  }
-
   getSelectorRows(...args: Args<typeof entities.getSelectorRows>) {
     return entities.getSelectorRows(this.deps.db, ...args);
   }
@@ -303,12 +283,6 @@ export class SearchStorage {
     ...args: Args<typeof entities.getSelectorMetadataRows>
   ) {
     return entities.getSelectorMetadataRows(this.deps.db, ...args);
-  }
-
-  getExistingContentEntityIds(
-    ...args: Args<typeof entities.getExistingContentEntityIds>
-  ) {
-    return entities.getExistingContentEntityIds(this.deps.db, ...args);
   }
 
   getContentEntityId(...args: Args<typeof entities.getContentEntityId>) {

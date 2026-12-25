@@ -15,15 +15,18 @@ export interface TranscriptionRequestHandlerOptions {
   transcribeMediaUrlDirect?: InjectedOperation;
 }
 
-export function ensureFfmpegAvailable(requestId?: string): Promise<void>;
+/** Ends all work: waits for open requests up to `drainMs`, then cuts them. */
+type StopWork = (options?: { drainMs?: number }) => Promise<void>;
+
+export function ensureFfmpegAvailable(): Promise<void>;
 export function createServer(
   options?: TranscriptionRequestHandlerOptions,
-): Server;
+): Server & { stopWork: StopWork };
 export function createTranscriptionRequestHandler(
   options?: TranscriptionRequestHandlerOptions,
-): (
+): ((
   request: IncomingMessage,
   response: ServerResponse,
   url?: URL,
   requestId?: string | string[],
-) => Promise<void>;
+) => Promise<void>) & { stop: StopWork };

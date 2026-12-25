@@ -235,7 +235,13 @@ function stopAccountReads(ctx: AIChatInitializationContext): StoppedReads {
   ctx.setState({
     defaultChatSelection: undefined,
     defaultChatSelectionError: null,
-    ...(availableModelsLoadState === "running"
+    openRouterKeyDraft: "",
+    openRouterKeySaveState: "pristine",
+    openRouterKeySaveError: null,
+    openRouterKeyMutationResult: null,
+    openRouterKeyOptimisticStatus: null,
+    availableModelsLoadError: null,
+    ...(availableModelsLoadState !== "success"
       ? { availableModelsLoadState: "pristine" }
       : {}),
     ...(loadingThreadId

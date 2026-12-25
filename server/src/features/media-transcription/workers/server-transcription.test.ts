@@ -38,6 +38,30 @@ async function start() {
   return { mediaHost, url: `${mediaHost.origin}/audio.m4a`, worker };
 }
 
+// The real master playlist names its renditions by absolute paths.
+const AUDIO_PLAYLIST_PATH =
+  "/amplify_video/2037746665428516864/pl/mp4a/64000/l9RUFs8K53cCO96C.m3u8";
+
+/** A host with an HLS video of about nine minutes. */
+async function startVideoHost() {
+  const fixtureAudio = await readFile(
+    new URL(`./test-fixtures/${SHORT_FIXTURE_ID}/audio.m3u8`, import.meta.url),
+    "utf8",
+  );
+  const videoHost = await startMediaHost({
+    "/video.m3u8": {
+      body: SOURCE_MASTER_PLAYLIST,
+      contentType: "application/x-mpegURL",
+    },
+    [AUDIO_PLAYLIST_PATH]: {
+      body: fixtureAudio.replaceAll("../primitives/", "/primitives/"),
+      contentType: "application/x-mpegURL",
+    },
+  });
+  stops.push(videoHost.stop);
+  return videoHost;
+}
+
 const uploadedFile = (call: ProviderCall) => formOf(call).get("file") as File;
 
 beforeEach(stubWorkerEnvironment);
@@ -113,26 +137,7 @@ describe("Groq transcription", () => {
   it("transcribes the audio rendition of an HLS video", async () => {
     const calls = stubProviders(() => groqReply(SPEECH));
     const { worker } = await start();
-    // The real master playlist names its renditions by absolute paths.
-    const audioRoot = "/amplify_video/2037746665428516864/pl/mp4a";
-    const fixtureAudio = await readFile(
-      new URL(
-        `./test-fixtures/${SHORT_FIXTURE_ID}/audio.m3u8`,
-        import.meta.url,
-      ),
-      "utf8",
-    );
-    const videoHost = await startMediaHost({
-      "/video.m3u8": {
-        body: SOURCE_MASTER_PLAYLIST,
-        contentType: "application/x-mpegURL",
-      },
-      [`${audioRoot}/64000/l9RUFs8K53cCO96C.m3u8`]: {
-        body: fixtureAudio.replaceAll("../primitives/", "/primitives/"),
-        contentType: "application/x-mpegURL",
-      },
-    });
-    stops.push(videoHost.stop);
+    const videoHost = await startVideoHost();
 
     const response = await worker.post("/transcribe", {
       url: `${videoHost.origin}/video.m3u8`,
@@ -144,7 +149,7 @@ describe("Groq transcription", () => {
     expect(new Set(videoHost.requests)).toEqual(
       new Set([
         "/video.m3u8",
-        `${audioRoot}/64000/l9RUFs8K53cCO96C.m3u8`,
+        AUDIO_PLAYLIST_PATH,
         "/primitives/init.mp4",
         "/primitives/sound.m4s",
       ]),
@@ -357,6 +362,22 @@ describe("transcription with speakers", () => {
     expect(transcription.text).toBe(`${SPEECH_TEXT} ${SPEECH_TEXT}`);
     expect(transcription.transcription_info.language).toBe("en");
     expect(formOf(calls[0]).get("diarize")).toBe("false");
+    expect(uploadedFile(calls[0]).type).toBe("audio/wav");
+  });
+
+  it("transcribes the audio rendition of an HLS video with xAI", async () => {
+    const calls = stubProviders(() => diarizedReply(SPEECH));
+    const { worker } = await start();
+    const videoHost = await startVideoHost();
+
+    const response = await worker.post("/transcribe", {
+      url: `${videoHost.origin}/video.m3u8`,
+      provider: "xai",
+    });
+    expect(worker.failures).toEqual([]);
+    expect(response.status).toBe(200);
+    expect((await response.json()).text).toBe(SPEECH_TEXT);
+    expect(calls).toHaveLength(1);
     expect(uploadedFile(calls[0]).type).toBe("audio/wav");
   });
 

@@ -202,7 +202,7 @@ function saveContentEntityEffect(
 function hydrateTranscripts<
   Output extends SaveContentOutput | SaveContentUrlOutput,
 >(output: Output, deps: FunctionHandlerDeps): Effect.Effect<Output, unknown> {
-  return attempt(() => hydrateSaveOutputTranscripts(output, deps));
+  return hydrateSaveOutputTranscripts(output, deps);
 }
 
 export function saveContentEntityWithProcessingRequest(
@@ -246,18 +246,16 @@ function saveOwnedContentEntity(
       );
     }
 
-    yield* attempt(() =>
-      workflow.sharing.ensurePublicSharedGrantForSaveRequest({
-        payload,
-        userId: deps.userId,
-        ensureGrantForToken: async (publicToken) => {
-          await deps.sharingAccessWorkflow.ensurePublicSharedGrantForToken({
-            deps,
-            publicToken,
-          });
-        },
-      }),
-    );
+    yield* workflow.sharing.ensurePublicSharedGrantForSaveRequest({
+      payload,
+      userId: deps.userId,
+      ensureGrantForToken: async (publicToken) => {
+        await deps.sharingAccessWorkflow.ensurePublicSharedGrantForToken({
+          deps,
+          publicToken,
+        });
+      },
+    });
 
     if (isSaveContentUrlInput(payload)) {
       const result = yield* workflow.saveContentUrl({
@@ -351,7 +349,7 @@ function normalizeSaveContentItem(params: {
 function saveAuthorizedContentBatch(params: {
   payload: SaveContentBatchInput;
   deps: FunctionHandlerDeps;
-}): Promise<SaveContentBatchOutput> {
+}): Effect.Effect<SaveContentBatchOutput, unknown> {
   return params.deps.pageInteractionsRuntimeWorkflow.saveContentEntityBatch(
     {
       ...params.payload,
@@ -369,7 +367,7 @@ export function saveContentBatch(params: {
   deps: FunctionHandlerDeps;
 }): Promise<SaveContentBatchOutput> {
   assertCanSaveContent(params.deps);
-  return saveAuthorizedContentBatch(params);
+  return runBoundaryEffect(saveAuthorizedContentBatch(params));
 }
 
 export function saveContentEntityFunction(
@@ -415,12 +413,10 @@ function runSaveFunction(
 ): Effect.Effect<SaveContentFunctionOutput, unknown> {
   return Effect.gen(function* () {
     if (isProcessQueuedSaveContentBulkImportItemInput(payload)) {
-      return yield* attempt(() =>
-        processQueuedSaveContentBulkImportItemCommand(
-          payload,
-          deps,
-          saveContentEntityWithProcessingRequest,
-        ),
+      return yield* processQueuedSaveContentBulkImportItemCommand(
+        payload,
+        deps,
+        saveContentEntityWithProcessingRequest,
       );
     }
 
@@ -434,9 +430,7 @@ function runSaveFunction(
     }
 
     if (isSaveContentBatchInput(payload)) {
-      return yield* attempt(() =>
-        saveAuthorizedContentBatch({ payload, deps }),
-      );
+      return yield* saveAuthorizedContentBatch({ payload, deps });
     }
 
     const item = normalizeSaveContentItem({ item: payload, deps });

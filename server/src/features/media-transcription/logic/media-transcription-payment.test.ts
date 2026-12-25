@@ -9,6 +9,7 @@ import { setupDatabaseDeps } from "../../core/live/setup-deps";
 import { createTestBackend } from "../../core/tests/api";
 import { createStopPoint, describeRequest } from "../../core/tests/stop-point";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { loadTweetVideoTranscriptFixture } from "../../twitter/testing/fixtures";
 import { parseTweetPayload } from "../../twitter/utils/parse-tweet-payload";
@@ -121,24 +122,26 @@ async function queueRecordedVideo(
        values ('test', $1, $2, 'twitter', '{}') returning id`,
     [user.id, contentEntityId],
   );
-  const { requestIds } = await createFunctionDeps(
-    user.id,
-  ).pageInteractionsRuntimeWorkflow.mediaTranscriptionQueue.ensureMediaTranscriptionProcessingRequests(
-    {
-      userId: user.id,
-      parentRequestId: parent.rows[0]!.id,
-      contentEntityId,
-      contentType: "twitter",
-      media: [
-        {
-          version: 1,
-          kind: "mediaTranscription",
-          mediaIndex: 0,
-          source: { type: "url", urls: [video!.audio_url!] },
-        },
-      ],
-      reason: "insert",
-    },
+  const { requestIds } = await runBoundaryEffect(
+    createFunctionDeps(
+      user.id,
+    ).pageInteractionsRuntimeWorkflow.mediaTranscriptionQueue.ensureMediaTranscriptionProcessingRequests(
+      {
+        userId: user.id,
+        parentRequestId: parent.rows[0]!.id,
+        contentEntityId,
+        contentType: "twitter",
+        media: [
+          {
+            version: 1,
+            kind: "mediaTranscription",
+            mediaIndex: 0,
+            source: { type: "url", urls: [video!.audio_url!] },
+          },
+        ],
+        reason: "insert",
+      },
+    ),
   );
 
   if (params.isOwnRequest) {

@@ -1,3 +1,4 @@
+import { Effect, Result } from "effect";
 import {
   DEEPINFRA_SPEECH_MODEL,
   TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS,
@@ -8,118 +9,135 @@ import {
 } from "./speech-audio.mjs";
 import { logStage, runLoggedStep } from "./stage-log.mjs";
 import {
+  attempt,
+  attemptSync,
+  fetchResponse,
+  withTimeLimit,
+} from "./worker-effects.mjs";
+import {
   DeepInfraUpstreamError,
   createStageError,
-  createTimeoutError,
   resolveErrorStage,
   serializeErrorDetails,
 } from "./worker-errors.mjs";
 import { normalizeDeepInfraResponse } from "./whisper-responses.mjs";
-import { delay, isRetryableOperationError } from "./operation-retry.mjs";
+import { isRetryableOperationError } from "./operation-retry.mjs";
 
 const DEEPINFRA_AUDIO_TRANSCRIPTION_URL = `https://api.deepinfra.com/v1/inference/${DEEPINFRA_SPEECH_MODEL}`;
 const DEEPINFRA_TRANSCRIPTION_FETCH_TIMEOUT_MS = 75 * 1000;
 
-async function transcribeChunkBufferWithDeepInfra({
-  audioBuffer,
-  chunkIndex = null,
-  contentType,
-  deepinfraApiKey,
-  fileName,
-  requestId,
-}) {
-  const preparedAudio = await prepareAudioForSpeechTranscription({
-    audioBuffer,
-    requestId,
-  });
-  if (
-    preparedAudio.speechDurationMs < TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS
-  ) {
-    logStage(
-      requestId,
-      "Skipped DeepInfra transcription for non-speech audio",
-      {
-        chunkIndex,
-        speechDurationMs: preparedAudio.speechDurationMs,
-      },
-    );
-    return createNoSpeechTranscriptionResponse(preparedAudio.speechDurationMs);
-  }
+function buildDeepInfraForm(preparedAudio) {
+  const formData = new FormData();
+  formData.set(
+    "audio",
+    new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
+      type: preparedAudio.contentType,
+    }),
+  );
+  return formData;
+}
 
-  return runLoggedStep({
-    requestId,
-    step: "deepinfra-chunk-transcription",
-    details: {
-      chunkIndex,
+function requestDeepInfraTranscription({ deepinfraApiKey, preparedAudio }) {
+  const failStage = (stage, error) =>
+    createStageError(stage, error, {
       contentType: preparedAudio.contentType,
       fileName: preparedAudio.fileName,
-      audioBytes: preparedAudio.audioBuffer.length,
-      model: DEEPINFRA_SPEECH_MODEL,
-      timeoutMs: DEEPINFRA_TRANSCRIPTION_FETCH_TIMEOUT_MS,
-    },
-    successDetails: (result) => ({
-      chunkIndex,
-      hasText: Boolean(result.text?.trim()),
-      segmentCount: result.segments?.length ?? 0,
-    }),
-    operation: async () => {
-      const formData = new FormData();
-      formData.set(
-        "audio",
-        new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
-          type: preparedAudio.contentType,
-        }),
+    });
+
+  return withTimeLimit(
+    Effect.gen(function* () {
+      const body = yield* attemptSync(() => buildDeepInfraForm(preparedAudio));
+      const response = yield* fetchResponse(DEEPINFRA_AUDIO_TRANSCRIPTION_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${deepinfraApiKey}`,
+        },
+        body,
+      }).pipe(
+        Effect.mapError((error) =>
+          failStage("deepinfra-audio-transcription-fetch", error),
+        ),
       );
 
-      let response;
-      const controller = new AbortController();
-      const timeoutHandle = setTimeout(() => {
-        controller.abort(
-          createTimeoutError(
-            `DeepInfra transcription fetch timed out after ${DEEPINFRA_TRANSCRIPTION_FETCH_TIMEOUT_MS}ms`,
+      if (!response.ok) {
+        const errorBody = yield* attempt(() => response.text());
+        return yield* Effect.fail(
+          new DeepInfraUpstreamError(
+            response.status,
+            errorBody,
+            response.headers.get("x-request-id"),
           ),
         );
-      }, DEEPINFRA_TRANSCRIPTION_FETCH_TIMEOUT_MS);
-      try {
-        response = await fetch(DEEPINFRA_AUDIO_TRANSCRIPTION_URL, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${deepinfraApiKey}`,
-          },
-          body: formData,
-          signal: controller.signal,
-        });
-      } catch (error) {
-        throw createStageError("deepinfra-audio-transcription-fetch", error, {
-          contentType: preparedAudio.contentType,
-          fileName: preparedAudio.fileName,
-        });
-      } finally {
-        clearTimeout(timeoutHandle);
       }
 
-      if (!response.ok) {
-        const body = await response.text();
-        throw new DeepInfraUpstreamError(
-          response.status,
-          body,
-          response.headers.get("x-request-id"),
-        );
-      }
-
-      try {
-        return normalizeDeepInfraResponse(await response.json());
-      } catch (error) {
-        throw createStageError("deepinfra-audio-transcription-parse", error, {
-          contentType: preparedAudio.contentType,
-          fileName: preparedAudio.fileName,
-        });
-      }
+      return yield* attempt(() => response.json()).pipe(
+        Effect.flatMap((parsed) =>
+          attemptSync(() => normalizeDeepInfraResponse(parsed)),
+        ),
+        Effect.mapError((error) =>
+          failStage("deepinfra-audio-transcription-parse", error),
+        ),
+      );
+    }).pipe(Effect.scoped),
+    {
+      message: "DeepInfra transcription fetch timed out",
+      milliseconds: DEEPINFRA_TRANSCRIPTION_FETCH_TIMEOUT_MS,
+      toError: (error) =>
+        failStage("deepinfra-audio-transcription-fetch", error),
     },
+  );
+}
+
+function transcribeChunkBufferWithDeepInfra({
+  audioBuffer,
+  chunkIndex = null,
+  deepinfraApiKey,
+  requestId,
+}) {
+  return Effect.gen(function* () {
+    const preparedAudio = yield* prepareAudioForSpeechTranscription({
+      audioBuffer,
+      requestId,
+    });
+    if (
+      preparedAudio.speechDurationMs < TRANSCRIPTION_VAD_MIN_SPEECH_DURATION_MS
+    ) {
+      logStage(
+        requestId,
+        "Skipped DeepInfra transcription for non-speech audio",
+        {
+          chunkIndex,
+          speechDurationMs: preparedAudio.speechDurationMs,
+        },
+      );
+      return createNoSpeechTranscriptionResponse(
+        preparedAudio.speechDurationMs,
+      );
+    }
+
+    return yield* runLoggedStep({
+      requestId,
+      step: "deepinfra-chunk-transcription",
+      details: {
+        chunkIndex,
+        contentType: preparedAudio.contentType,
+        fileName: preparedAudio.fileName,
+        audioBytes: preparedAudio.audioBuffer.length,
+        model: DEEPINFRA_SPEECH_MODEL,
+        timeoutMs: DEEPINFRA_TRANSCRIPTION_FETCH_TIMEOUT_MS,
+      },
+      successDetails: (result) => ({
+        chunkIndex,
+        hasText: Boolean(result.text?.trim()),
+        segmentCount: result.segments?.length ?? 0,
+      }),
+      operation: () =>
+        requestDeepInfraTranscription({ deepinfraApiKey, preparedAudio }),
+    });
   });
 }
 
-export async function transcribeChunkBufferWithDeepInfraRetry({
+export function transcribeChunkBufferWithDeepInfraRetry({
   audioBuffer,
   chunkIndex,
   contentType,
@@ -128,55 +146,58 @@ export async function transcribeChunkBufferWithDeepInfraRetry({
   maxAttempts,
   requestId,
 }) {
-  let attempt = 0;
-  let lastError = null;
+  return Effect.gen(function* () {
+    let attempts = 0;
+    let lastError = null;
 
-  while (attempt < maxAttempts) {
-    try {
-      return await transcribeChunkBufferWithDeepInfra({
-        audioBuffer,
-        chunkIndex,
-        contentType,
-        deepinfraApiKey,
-        fileName,
-        requestId,
-      });
-    } catch (error) {
+    while (attempts < maxAttempts) {
+      const outcome = yield* Effect.result(
+        transcribeChunkBufferWithDeepInfra({
+          audioBuffer,
+          chunkIndex,
+          deepinfraApiKey,
+          requestId,
+        }),
+      );
+      if (Result.isSuccess(outcome)) {
+        return outcome.success;
+      }
+
+      const error = outcome.failure;
       lastError = error;
-      const status =
-        error instanceof DeepInfraUpstreamError ? error.status : null;
+      attempts += 1;
       const retryable =
-        attempt + 1 < maxAttempts && isRetryableOperationError(error);
-      const stage = resolveErrorStage(error);
-
+        attempts < maxAttempts && isRetryableOperationError(error);
       logStage(requestId, "DeepInfra chunk upload failed", {
-        attempt: attempt + 1,
+        attempt: attempts,
         chunkIndex,
-        status,
+        status: error instanceof DeepInfraUpstreamError ? error.status : null,
         retryable,
-        stage,
+        stage: resolveErrorStage(error),
         message: error instanceof Error ? error.message : String(error),
         errorDetails: serializeErrorDetails(error),
       });
-
-      attempt += 1;
-      if (!retryable || attempt >= maxAttempts) {
+      if (!retryable) {
         break;
       }
 
-      await delay(200 * 2 ** (attempt - 1) + Math.floor(Math.random() * 120));
+      yield* Effect.sleep(
+        200 * 2 ** (attempts - 1) + Math.floor(Math.random() * 120),
+      );
     }
-  }
 
-  throw createStageError(
-    "deepinfra-chunk-transcription-retry-exhausted",
-    lastError ?? new Error("DeepInfra chunk upload failed"),
-    {
-      attempts: attempt,
-      chunkIndex,
-      contentType,
-      fileName,
-      retryBudget: maxAttempts,
-    },
-  );
+    return yield* Effect.fail(
+      createStageError(
+        "deepinfra-chunk-transcription-retry-exhausted",
+        lastError ?? new Error("DeepInfra chunk upload failed"),
+        {
+          attempts,
+          chunkIndex,
+          contentType,
+          fileName,
+          retryBudget: maxAttempts,
+        },
+      ),
+    );
+  });
 }

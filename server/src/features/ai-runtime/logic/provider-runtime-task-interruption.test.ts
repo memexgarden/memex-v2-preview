@@ -2,6 +2,8 @@ import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { json } from "node:stream/consumers";
+import { setImmediate } from "node:timers/promises";
+import { Effect, References } from "effect";
 import { expect, it, onTestFinished } from "vitest";
 import type {
   AiExecutionEvent,
@@ -9,7 +11,11 @@ import type {
 } from "@app/common/features/ai-runtime/services/types";
 import { ProviderRuntimeService } from "@app/common/features/ai-runtime/services/provider-runtime-service";
 import { createProviderRuntimeTaskExecutor } from "~/features/core/live/create-provider-runtime-task-executor";
-import { RequestCancelledError } from "~/features/core/utils/boundary-effect";
+import { ProviderRuntimeTaskLogic } from "./provider-runtime-task-logic";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "~/features/core/utils/boundary-effect";
 
 type Step = "start" | "stream" | "event";
 
@@ -85,22 +91,22 @@ async function startRuntime(holdAt?: Step) {
     server.closeAllConnections();
   });
 
-  const execute = createProviderRuntimeTaskExecutor({
-    providerRuntime: new ProviderRuntimeService({
-      serviceUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-      internalToken: "runtime-token",
-    }),
+  const providerRuntime = new ProviderRuntimeService({
+    serviceUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    internalToken: "runtime-token",
   });
-  const run = (signal?: AbortSignal) =>
-    execute({
-      userId: "user-1",
-      taskKind: "chat",
-      input: "Rank these pages",
-      instructionProfile: { id: "rank", version: "1", instructions: "Rank" },
-      signal,
-    });
+  const execute = createProviderRuntimeTaskExecutor({ providerRuntime });
+  const input = {
+    userId: "user-1",
+    taskKind: "chat" as const,
+    input: "Rank these pages",
+    instructionProfile: { id: "rank", version: "1", instructions: "Rank" },
+  };
+  const run = (signal?: AbortSignal) => execute({ ...input, signal });
   return {
     run,
+    input,
+    providerRuntime,
     accepted,
     cancelled,
     held: held.promise,
@@ -147,4 +153,56 @@ it("returns the answer of one run under its accepted ID and cancels nothing", as
     outputText: "A paid answer",
   });
   expect(runtime.cancelled).toEqual([]);
+});
+
+/** Stops a task some steps after its start gave the events. */
+async function leaveAfterStart(steps: number) {
+  const runtime = await startRuntime("event");
+  const caller = new AbortController();
+  const seen = { startWasStopped: false, reads: 0 };
+  const leave = async () => {
+    for (let step = 0; step < steps; step += 1) await setImmediate();
+    caller.abort();
+  };
+  const executeTaskForUser: ProviderRuntimeService["executeTaskForUser"] =
+    async (params) => {
+      const events = await runtime.providerRuntime.executeTaskForUser(params);
+      const iterator = events[Symbol.asyncIterator]();
+      const next = iterator.next.bind(iterator);
+      iterator.next = () => {
+        seen.reads += 1;
+        return next();
+      };
+      params.signal?.addEventListener("abort", () => {
+        seen.startWasStopped = true;
+      });
+      void leave();
+      return events;
+    };
+  const logic = new ProviderRuntimeTaskLogic({
+    services: { providerRuntime: { executeTaskForUser } as never },
+  });
+  await expect(
+    runBoundaryEffect(
+      logic
+        .executeProviderRuntimeTask(runtime.input)
+        // The task pauses after each step, so that a stop can come between them.
+        .pipe(Effect.provideService(References.MaxOpsBeforeYield, 1)),
+      { signal: caller.signal },
+    ),
+  ).rejects.toBeInstanceOf(RequestCancelledError);
+  await runtime.firstCancel;
+  expect(runtime.accepted).toHaveLength(1);
+  expect(runtime.cancelled).toEqual(runtime.accepted);
+  return seen;
+}
+
+it("cancels a run at each step between the end of its start and its first read", async () => {
+  const stops: Awaited<ReturnType<typeof leaveAfterStart>>[] = [];
+  while (!stops.at(-1)?.reads && stops.length < 50)
+    stops.push(await leaveAfterStart(stops.length));
+
+  // At least one stop came after the start and before the first read.
+  expect(stops).toContainEqual({ startWasStopped: false, reads: 0 });
+  expect(stops.at(-1)?.reads).toBeGreaterThan(0);
 });

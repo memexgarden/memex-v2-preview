@@ -409,7 +409,7 @@ export function setupCoordinator(
         log.push("chat.index");
         indexedChats.push(chat);
       },
-      settled: async () => undefined,
+      settled: () => Effect.void,
     },
     options.capacity,
     options.processScope,

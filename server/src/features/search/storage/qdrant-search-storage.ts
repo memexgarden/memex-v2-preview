@@ -237,41 +237,6 @@ export class QdrantSearchStorage {
     );
   }
 
-  async getDenseVectors(ids: string[]): Promise<Map<string, number[]>> {
-    if (ids.length === 0) return new Map();
-    ids.forEach(validateId);
-    const result = await this.request("POST", `${this.collectionPath}/points`, {
-      ids,
-      with_payload: false,
-      with_vector: [QDRANT_DENSE_VECTOR],
-    });
-    if (!Array.isArray(result)) {
-      throw new Error("Invalid Qdrant point retrieval response");
-    }
-    const vectors = new Map<string, number[]>();
-    for (const value of result) {
-      const point = record(value, "retrieved point");
-      if (typeof point.id !== "string") {
-        throw new Error("Invalid Qdrant retrieved point ID");
-      }
-      validateId(point.id);
-      if (point.vector == null) continue;
-      const dense = record(point.vector, "retrieved vectors")[
-        QDRANT_DENSE_VECTOR
-      ];
-      if (dense == null) continue;
-      if (
-        !Array.isArray(dense) ||
-        !dense.every((item) => typeof item === "number")
-      ) {
-        throw new Error("Invalid Qdrant retrieved dense vector");
-      }
-      validateVector(dense);
-      vectors.set(point.id, dense);
-    }
-    return vectors;
-  }
-
   async updateDenseVectors(updates: QdrantDenseVectorUpdate[]): Promise<void> {
     if (updates.length === 0) return;
     for (const update of updates) {
@@ -283,6 +248,18 @@ export class QdrantSearchStorage {
         id: update.id,
         vector: { [QDRANT_DENSE_VECTOR]: update.dense },
       })),
+    });
+  }
+
+  /** Keeps the point, so the search still finds it by its words. */
+  deleteDenseVector(id: string): Effect.Effect<void, unknown> {
+    return submitWrite(async () => {
+      validateId(id);
+      // A filter also accepts an ID that has no point.
+      await this.write("POST", "/points/vectors/delete", {
+        filter: { must: [{ has_id: [id] }] },
+        vector: [QDRANT_DENSE_VECTOR],
+      });
     });
   }
 

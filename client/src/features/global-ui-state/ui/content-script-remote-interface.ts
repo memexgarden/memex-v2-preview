@@ -34,14 +34,13 @@ function fetchImageAsBase64Effect(
     return Effect.succeed(imageUrl);
   }
 
-  return Effect.tryPromise({
-    try: () => services.contentExtraction.fetchImage(imageUrl),
-    catch: (error) => error,
-  }).pipe(
-    Effect.map(({ bytesBase64, mimeType }) =>
-      base64ToDataUrl(bytesBase64, mimeType),
-    ),
-  );
+  return services.contentExtraction
+    .fetchImage(imageUrl)
+    .pipe(
+      Effect.map(({ bytesBase64, mimeType }) =>
+        base64ToDataUrl(bytesBase64, mimeType),
+      ),
+    );
 }
 
 /** The upload that the open sidebar shows. A closed sidebar has none. */
@@ -67,6 +66,21 @@ function showSidebarUpload(
     fileName: getImageFileName(image),
     createdAt: upload.createdAt,
     progress: 0,
+  });
+}
+
+function reportHighlightFailure(
+  deps: ContentScriptRemoteInterfaceDeps,
+  error: unknown,
+): void {
+  if (deps.getSignal().aborted) return;
+  deps.bgModules.errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: {
+      context: "annotations:render-highlights",
+      errorClass: "yellow",
+    },
   });
 }
 
@@ -255,11 +269,20 @@ export function createContentScriptRemoteInterface(
       },
     },
     ui: {
-      anchorAndScrollToSelector: async ({ contentId }) => {
-        await deps.plugins.highlightAnchoring
-          .anchorAndScrollToSelector(contentId)
-          .catch(() => {});
-      },
+      anchorAndScrollToSelector: ({ contentId }) =>
+        runBoundaryEffect(
+          Effect.tryPromise({
+            try: () =>
+              deps.plugins.highlightAnchoring.anchorAndScrollToSelector(
+                contentId,
+              ),
+            catch: (error) => error,
+          }).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => reportHighlightFailure(deps, error)),
+            ),
+          ),
+        ),
       openSidebar: async ({
         tab,
         forceOpen,

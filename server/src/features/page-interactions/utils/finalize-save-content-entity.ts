@@ -88,14 +88,13 @@ function finalizePdfSave(
       deps,
     } = params;
     const { contentProcessing } = deps.pageInteractionsRuntimeWorkflow;
-    const skippedAutoTagging = yield* attempt(() =>
-      deps.pageInteractionsRuntimeWorkflow.preparation.completeAutoTaggingSkippedIfNoActiveRules(
+    const skippedAutoTagging =
+      yield* deps.pageInteractionsRuntimeWorkflow.preparation.completeAutoTaggingSkippedIfNoActiveRules(
         {
           userId: authUserId,
           processingRequestId,
         },
-      ),
-    );
+      );
     yield* attempt(() =>
       contentProcessing.markContentProcessingStageSkipped({
         deps,
@@ -150,22 +149,20 @@ function enrichSavedContentAndWait(
     const { isNew, isUpdate } = params.entity;
     const ownsTranscription = mediaTranscription.requestIds.length > 0;
     let responseEntity = params.entity;
-    const enrichResult = yield* attempt(() =>
-      invokeEnrichContentFunction({
-        deps,
-        contentEntityId,
-        contentType,
-        reason: params.enrichReason,
-        waitForEnrichment: true,
-        waitForIndexing: payload.waitForIndexing,
-        deferIndexing: ownsTranscription,
-        deferProcessingStageCompletion: ownsTranscription,
-        skipMediaTranscription: ownsTranscription,
-        skipBilling: payload.skipBilling,
-        provider: payload.provider,
-        processingRequestId,
-      }),
-    );
+    const enrichResult = yield* invokeEnrichContentFunction({
+      deps,
+      contentEntityId,
+      contentType,
+      reason: params.enrichReason,
+      waitForEnrichment: true,
+      waitForIndexing: payload.waitForIndexing,
+      deferIndexing: ownsTranscription,
+      deferProcessingStageCompletion: ownsTranscription,
+      skipMediaTranscription: ownsTranscription,
+      skipBilling: payload.skipBilling,
+      provider: payload.provider,
+      processingRequestId,
+    });
 
     if (ownsTranscription) {
       yield* mediaTranscription.completeParentEnrichment();
@@ -372,7 +369,7 @@ function finalizeSaveWithoutEnrichment(
     if (activeProcessingRequest && autoTagging.mustWaitForMedia) {
       autoTagAfterActiveRequest(params, activeProcessingRequest.id);
     } else if (!autoTagging.handledAfterFetch) {
-      yield* attempt(() => autoTagSavedContent(params));
+      yield* autoTagSavedContent(params);
     }
     yield* mediaTranscription.trigger();
   });
@@ -403,7 +400,7 @@ function autoTagAfterActiveRequest(
         ),
       ),
     ),
-    Effect.andThen(attempt(() => autoTagSavedContent(params))),
+    Effect.andThen(autoTagSavedContent(params)),
   );
   scheduleBackgroundSaveTask({
     deps,

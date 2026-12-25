@@ -1,5 +1,7 @@
+import { Effect } from "effect";
 import { safeJsonParse } from "./request-values.mjs";
 import { logStage } from "./stage-log.mjs";
+import { attempt, attemptSync } from "./worker-effects.mjs";
 import { serializeErrorDetails } from "./worker-errors.mjs";
 
 export function sendJson(response, status, body, headers = {}) {
@@ -142,9 +144,12 @@ function readRequestBody(request) {
   });
 }
 
-export async function readJsonBody(request) {
-  const body = await readRequestBody(request);
-  return body.trim().length === 0 ? {} : JSON.parse(body);
+export function readJsonBody(request) {
+  return attempt(() => readRequestBody(request)).pipe(
+    Effect.flatMap((body) =>
+      attemptSync(() => (body.trim().length === 0 ? {} : JSON.parse(body))),
+    ),
+  );
 }
 
 export function readRequestBuffer(request, { maxBytes }) {

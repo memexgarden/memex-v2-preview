@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
 import { getContentMediaForTranscriptionProcessing } from "./media-transcription-processing-queue";
+import { MediaTranscriptionQueueError } from "./media-transcription-queue-error";
 import type {
   FunctionHandlerDeps,
   SavedContentEntity,
@@ -21,6 +22,33 @@ export type QueuedMediaTranscription = {
     wait?: TranscriptionWait,
   ) => Effect.Effect<void, unknown>;
 };
+
+/**
+ * Starts the requests that were queued before another one failed, because
+ * nothing else does. The save still fails with the first error, and a retry
+ * uses the same requests.
+ */
+function startQueuedRequests(params: {
+  deps: FunctionHandlerDeps;
+  contentEntityId: string;
+  error: unknown;
+}): Effect.Effect<never, unknown> {
+  const { deps, contentEntityId, error } = params;
+  if (!(error instanceof MediaTranscriptionQueueError)) {
+    return Effect.fail(error);
+  }
+  return attempt(() =>
+    triggerMediaTranscriptionWorker({
+      deps,
+      contentEntityId,
+      requestIds: error.requestIds,
+    }),
+  ).pipe(
+    // The trigger reports its own failure.
+    Effect.ignore,
+    Effect.andThen(Effect.fail(error.cause)),
+  );
+}
 
 /** Creates the transcription requests for the media of the saved content. */
 export function queueSaveContentMediaTranscription(params: {
@@ -43,19 +71,21 @@ export function queueSaveContentMediaTranscription(params: {
     });
     const requests =
       media.length > 0
-        ? yield* attempt(() =>
-            workflow.mediaTranscriptionQueue.ensureMediaTranscriptionProcessingRequests(
-              {
-                userId: deps.userId,
-                parentRequestId: processingRequestId,
-                contentEntityId,
-                contentType,
-                media,
-                reason: params.reason,
-                skipBilling: params.skipBilling,
-              },
-            ),
-          )
+        ? yield* workflow.mediaTranscriptionQueue
+            .ensureMediaTranscriptionProcessingRequests({
+              userId: deps.userId,
+              parentRequestId: processingRequestId,
+              contentEntityId,
+              contentType,
+              media,
+              reason: params.reason,
+              skipBilling: params.skipBilling,
+            })
+            .pipe(
+              Effect.catch((error) =>
+                startQueuedRequests({ deps, contentEntityId, error }),
+              ),
+            )
         : null;
     const requestIds = requests?.requestIds ?? [];
     const createdRequestIds = requests?.createdRequestIds ?? [];
