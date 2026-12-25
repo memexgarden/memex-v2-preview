@@ -55,9 +55,11 @@ export function markPdfIngestionJobFailed(
   {
     jobRow,
     message,
+    onlyUnchanged,
   }: {
     jobRow: PdfIngestionJobRow;
     message: string;
+    onlyUnchanged?: boolean;
   },
 ): Effect.Effect<void, unknown> {
   // No run takes a failed job again, so the job is the last write.
@@ -78,6 +80,7 @@ export function markPdfIngestionJobFailed(
             finished_at: new Date().toISOString(),
           },
           "Failed to mark PDF ingestion job as failed",
+          onlyUnchanged ? jobRow.updated_at : undefined,
         ),
       ),
     ),

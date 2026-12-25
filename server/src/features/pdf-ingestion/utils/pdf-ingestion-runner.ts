@@ -1,5 +1,6 @@
 import { Effect, Semaphore } from "effect";
-import { databaseStep } from "../../core/utils/attempt";
+import { DATABASE_RETRY, databaseStep } from "../../core/utils/attempt";
+import { endOldItems, OLD_ITEM_LIMIT } from "../../core/utils/end-old-items";
 import { JOB_STOP_LIMIT, stopWithin } from "../../core/utils/stop-within";
 import type {
   PdfIngestionCall,
@@ -22,6 +23,10 @@ import { PDF_PAGE_CONCURRENCY } from "./pdf-page-scheduling";
 
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PAGE_RETRY_BASE_DELAY_MS = 2_000;
+
+const getOwnershipKey = (jobId: string) => `pdf-ingestion:${jobId}`;
+const getRecoveryStart = () =>
+  new Date(Date.now() - RECOVERY_WINDOW_MS).toISOString();
 
 export function createPdfIngestionRunner(
   deps: PdfIngestionOperationContext,
@@ -121,16 +126,54 @@ export function createPdfIngestionRunner(
   const isFinished = (job: PdfIngestionJobRow) =>
     job.status !== "pending" && job.status !== "running";
 
+  const endOldJob = (jobId: string, updatedBefore: string) =>
+    Effect.gen(function* () {
+      const job = yield* loadJob(jobId);
+      if (
+        !job ||
+        isFinished(job) ||
+        Date.parse(job.updated_at) >= Date.parse(updatedBefore)
+      ) {
+        return false;
+      }
+      yield* failPdfIngestion(deps, {
+        job,
+        error: new Error(
+          "The reading of this PDF stopped before it finished. Save the PDF again to retry.",
+        ),
+        onlyUnchanged: true,
+      });
+      return true;
+    });
+
   return {
     listUnfinishedJobIds: () =>
-      Effect.suspend(() => {
-        const updatedSince = new Date(
-          Date.now() - RECOVERY_WINDOW_MS,
-        ).toISOString();
-        return databaseStep(() =>
-          deps.storage.listUnfinishedIngestionJobs(updatedSince),
-        );
-      }).pipe(Effect.map((jobs) => jobs.map(({ id }) => id))),
+      databaseStep(() =>
+        deps.storage.listUnfinishedIngestionJobs(getRecoveryStart()),
+      ).pipe(Effect.map((jobs) => jobs.map(({ id }) => id))),
+
+    endOldJobs: () =>
+      Effect.gen(function* () {
+        const updatedBefore = getRecoveryStart();
+        const ids = yield* deps.storage
+          .listOldIngestionJobs({ updatedBefore, limit: OLD_ITEM_LIMIT })
+          .pipe(Effect.retry(DATABASE_RETRY));
+        yield* endOldItems({
+          kind: "pdf-ingestion",
+          ids,
+          services: {
+            logger: deps.logger,
+            backendSentry: deps.saveContentEntityDeps.services.backendSentry,
+          },
+          end: (jobId) =>
+            deps.workOwnership
+              .runIfFree(
+                getOwnershipKey(jobId),
+                endOldJob(jobId, updatedBefore),
+              )
+              .pipe(Effect.map((owned) => owned.acquired && owned.result)),
+        });
+      }),
 
     run({
       jobId,
@@ -164,7 +207,7 @@ export function createPdfIngestionRunner(
             ),
         }),
       );
-      const key = `pdf-ingestion:${jobId}`;
+      const key = getOwnershipKey(jobId);
       return Effect.gen(function* () {
         if (!recovery) return yield* deps.workOwnership.hold(key, work);
         const owned = yield* deps.workOwnership.runIfFree(key, work);

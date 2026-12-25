@@ -263,6 +263,22 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
       .map(({ id }) => ({ id }));
   }
 
+  listOldIngestionJobs({
+    updatedBefore,
+    limit,
+  }: Parameters<PdfIngestionStorageInterface["listOldIngestionJobs"]>[0]) {
+    return attempt(async () =>
+      [...this.jobs.values()]
+        .filter(
+          (row) =>
+            ["pending", "running"].includes(row.status) &&
+            row.updated_at < updatedBefore,
+        )
+        .slice(0, limit)
+        .map(({ id }) => id),
+    );
+  }
+
   async insertIngestionJob(row: JobInsert) {
     this.throwFailure("insertIngestionJob", row);
     if (this.activeJobOf(row.content_entity_id)) {

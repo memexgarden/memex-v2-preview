@@ -119,7 +119,16 @@ export function completePdfIngestionJob(
 /** Shows a final failure on the PDF and on the saves that wait for it. */
 export function failPdfIngestion(
   deps: Parameters<typeof markPdfIngestionJobFailed>[0],
-  { job, error }: { job: PdfIngestionJobRow; error: unknown },
+  {
+    job,
+    error,
+    onlyUnchanged,
+  }: {
+    job: PdfIngestionJobRow;
+    error: unknown;
+    /** Keeps a job that changed after it was read. */
+    onlyUnchanged?: boolean;
+  },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     const requests = yield* listProcessingRequests(deps, job);
@@ -142,6 +151,7 @@ export function failPdfIngestion(
     yield* markPdfIngestionJobFailed(deps, {
       jobRow: job,
       message: getErrorMessage(error),
+      onlyUnchanged,
     });
   });
 }
