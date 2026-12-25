@@ -1,6 +1,10 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import {
+  READ_PAGE_SIZE,
+  readAllRowsEffect,
+  readPostgrestEffect,
+} from "../../core/storage/backend-read-query";
 import {
   normalizeStringIds,
   chunkArray,
@@ -62,16 +66,19 @@ export function getTagIdsByContentEntityIds(
       normalizedIds,
       BACKFILL_IN_FILTER_CHUNK_SIZE,
     )) {
-      const data = yield* readPostgrestEffect((signal) =>
+      const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
         db
           .from("user_content_entity_tags")
-          .select("content_entity_id, tag_id")
+          .select("id, content_entity_id, tag_id")
           .eq("user_id", params.userId)
           .in("content_entity_id", chunk)
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
           .abortSignal(signal),
       );
 
-      for (const row of data ?? []) {
+      for (const row of rows) {
         if (!row.content_entity_id || !row.tag_id) {
           continue;
         }
@@ -142,15 +149,20 @@ export function getRelevanceClassificationsByContentEntityIds(
       contentEntityIds,
       BACKFILL_IN_FILTER_CHUNK_SIZE,
     )) {
-      const data = yield* readPostgrestEffect((signal) =>
+      const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
         db
           .from("view_ai_filter_classifications")
-          .select("content_entity_id, classification_revision, relevance_score")
+          .select(
+            "id, content_entity_id, classification_revision, relevance_score",
+          )
           .eq("auto_tagging_rule_id", params.ruleId)
           .in("content_entity_id", chunk)
+          .gt("id", afterId)
+          .order("id")
+          .limit(READ_PAGE_SIZE)
           .abortSignal(signal),
       );
-      for (const row of data ?? []) {
+      for (const row of rows) {
         const current = result.get(row.content_entity_id);
         if (!current || row.classification_revision > current.revision) {
           result.set(row.content_entity_id, {

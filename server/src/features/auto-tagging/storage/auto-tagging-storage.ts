@@ -261,11 +261,11 @@ export class AutoTaggingStorage {
     return listFailedAutoTaggingRows(this.deps.db, params);
   }
 
-  /** Reads the user's auto-tagging outcomes in ID batches, subject to the PostgREST row limit per query. */
+  /** Reads the user's auto-tagging outcomes in ID batches. */
   listAutoTaggingOutcomeRows(params: {
     userId: string;
     contentEntityIds: string[];
-  }): Promise<AutoTaggingOutcomeRow[]> {
+  }): Effect.Effect<AutoTaggingOutcomeRow[], unknown> {
     return listAutoTaggingOutcomeRows(this.deps.db, params);
   }
 

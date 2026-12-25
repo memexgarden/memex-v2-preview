@@ -1,6 +1,10 @@
 import { Effect } from "effect";
 import type { BackendDatabaseClient } from "../../core/database/database";
-import { readPostgrestEffect } from "../../core/storage/backend-read-query";
+import {
+  READ_PAGE_SIZE,
+  readAllRowsEffect,
+  readPostgrestEffect,
+} from "../../core/storage/backend-read-query";
 import {
   toCommonJson,
   toRecord,
@@ -110,7 +114,7 @@ export function listViewExpressionContentEntityIds(
   },
 ): Effect.Effect<string[], unknown> {
   return Effect.gen(function* () {
-    const data = yield* readPostgrestEffect((signal) =>
+    const rows = yield* readAllRowsEffect(({ afterId, signal }) =>
       db
         .rpc("memex_search_view_expression_content_ids", {
           p_expression: toCommonJson(params.expression),
@@ -118,14 +122,14 @@ export function listViewExpressionContentEntityIds(
           p_tag_user_ids: normalizeStringIds(params.tagUserIds),
           p_universe_content_ids: params.universeContentEntityIds,
         })
+        .select("id:content_id")
+        .gt("content_id", afterId)
+        .order("content_id")
+        .limit(READ_PAGE_SIZE)
         .abortSignal(signal),
     );
 
-    return normalizeStringIds(
-      (data ?? [])
-        .map((row) => row.content_id)
-        .filter((id): id is string => typeof id === "string"),
-    );
+    return normalizeStringIds(rows.map((row) => row.id));
   });
 }
 

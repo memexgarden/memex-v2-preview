@@ -148,12 +148,10 @@ export function retryConnectionFailedAutoTagging(
     }
 
     result.retryContentEntityIds = selectRetryContentEntityIds({
-      outcomes: yield* readEffect(() =>
-        storage.listAutoTaggingOutcomeRows({
-          userId,
-          contentEntityIds: failedContentEntityIds,
-        }),
-      ),
+      outcomes: yield* storage.listAutoTaggingOutcomeRows({
+        userId,
+        contentEntityIds: failedContentEntityIds,
+      }),
       connectedAt,
     });
     return {

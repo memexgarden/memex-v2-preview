@@ -183,7 +183,9 @@ describe("AutoTaggingStorage content", () => {
     await expect(
       Effect.runPromise(storage.listReadableContentEntityIds(user)),
     ).rejects.toBe(error);
-    await expect(storage.listAutoTaggingOutcomeRows(user)).rejects.toBe(error);
+    await expect(
+      Effect.runPromise(storage.listAutoTaggingOutcomeRows(user)),
+    ).rejects.toBe(error);
     await expect(
       Effect.runPromise(storage.listContentEntityRows(["c1"])),
     ).rejects.toBe(error);
