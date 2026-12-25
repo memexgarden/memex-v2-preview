@@ -17,7 +17,8 @@ const COUNT = 450;
 
 async function setup() {
   const backend = await createTestBackend();
-  onTestFinished(() => backend.close());
+  // The cleanup deletes each view with its own request.
+  onTestFinished(() => backend.close(), 60_000);
   pointBackendCodeAtNamespace(backend);
   const user = await backend.createUser({ initialize: false });
   const { storage } = setupDatabaseDeps({
