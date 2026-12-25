@@ -10,6 +10,7 @@ import type {
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AdminUpdateServiceInterface } from "../services/types";
+import { submitInstanceWrite } from "./submit-instance-write";
 
 type Inputs = {
   auth: Pick<AuthServiceInterface, "refreshIdToken">;
@@ -122,14 +123,9 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
         catch: (error) => error,
       });
       if (signal.aborted) return;
-      const settings = yield* Effect.tryPromise({
-        try: (requestSignal) =>
-          this.deps.adminUpdate.getStorage({
-            publicOrigin,
-            accessToken: session.accessToken,
-            signal: requestSignal,
-          }),
-        catch: (error) => error,
+      const settings = yield* this.deps.adminUpdate.getStorage({
+        publicOrigin,
+        accessToken: session.accessToken,
       });
       if (signal.aborted) return;
       this.sync(settings);
@@ -185,18 +181,17 @@ export class StorageCardLogic extends Logic<Dependencies, State> {
     // Rule W: the admin saved these storage settings, so the save must finish after the card closes.
     return Effect.uninterruptible(
       Effect.gen({ self: this }, function* () {
-        const session = yield* Effect.tryPromise({
-          try: () => auth.refreshIdToken(),
-          catch: (error) => error,
-        });
-        const saved = yield* Effect.tryPromise({
-          try: () =>
+        const saved = yield* submitInstanceWrite({
+          signIn: Effect.tryPromise({
+            try: () => auth.refreshIdToken(),
+            catch: (error) => error,
+          }),
+          write: ({ accessToken }) =>
             this.deps.adminUpdate.saveStorage({
               publicOrigin,
-              accessToken: session.accessToken,
+              accessToken,
               payload: update,
             }),
-          catch: (error) => error,
         });
         if (
           this.signal.aborted ||
