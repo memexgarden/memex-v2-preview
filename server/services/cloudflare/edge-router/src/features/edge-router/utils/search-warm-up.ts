@@ -6,7 +6,10 @@ const WARM_UP_TIMEOUT_MS = 120_000;
 
 export const SEARCH_WARM_UP_FUNCTION_PATH = "/api/v1/functions/stream-search";
 
-const warmUp = ({
+// Keeps one search function instance and its upstream Qdrant/PostgREST
+// connections warm in the pinned region, so a search after a quiet period
+// does not wait for cold starts or TLS handshakes.
+export const warmUpSearchFunction = ({
   origin,
   publishableKey,
 }: {
@@ -36,11 +39,3 @@ const warmUp = ({
       );
     }
   });
-
-// Keeps one search function instance and its upstream Qdrant/PostgREST
-// connections warm in the pinned region, so a search after a quiet period
-// does not wait for cold starts or TLS handshakes.
-export const warmUpSearchFunction = (target: {
-  origin: string;
-  publishableKey: string;
-}): Promise<void> => Effect.runPromise(warmUp(target));
