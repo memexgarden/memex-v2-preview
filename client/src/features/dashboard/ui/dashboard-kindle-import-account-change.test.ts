@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
 import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
@@ -131,12 +132,21 @@ it.each(imports)(
   30_000,
 );
 
-const SKIPPED_TITLES = [
-  "The Life and Strange Surprizing Adventures of Robinson Crusoe, of York, Mariner",
-  "The Personal History, Adventures, Experience and Observation of David Copperfield",
-  "The Strange Case of Dr. Jekyll and Mr. Hyde, and Other Stories",
-  ...Array.from({ length: 40 }, (_, index) => `Collected Works ${index + 1}`),
-];
+/**
+ * Real titles, the longest first: the recorded Open Library answer to
+ * `search.json?q=Have Space Suit Will Travel`. Its rules and source are in
+ * server/src/features/books/services/testing/TESTING_STRATEGY.md.
+ */
+const SKIPPED_TITLES = (
+  JSON.parse(
+    readFileSync(
+      "../server/src/features/books/services/testing/fixtures/openlibrary-query-have-space-suit-will-travel.json",
+      "utf8",
+    ),
+  ) as { docs: { title: string }[] }
+).docs
+  .map(({ title }) => title)
+  .toSorted((a, b) => b.length - a.length);
 
 it("counts all books that an import skipped and names the first ones", async () => {
   const app = await setup();
@@ -156,6 +166,6 @@ it("counts all books that an import skipped and names the first ones", async () 
 
   // The error box cuts a longer message, so this is all that a person reads.
   expect(shown()).toEqual([
-    "43 Kindle books were skipped because no ISBN was found: The Life and Strange Surprizing Adventu…, The Personal History, Adventures, Exper…, The Strange Case of Dr. Jekyll and Mr.… and 40 more. Contact support for help.",
+    "8 Kindle books were skipped because no ISBN was found: Have Space Suit Will Travel & Waldo and…, The Magazine of Fantasy and Science Fic…, Have Space Suit _ Will Travel Digital G… and 5 more. Contact support for help.",
   ]);
 }, 30_000);
