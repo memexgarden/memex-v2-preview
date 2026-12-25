@@ -72,8 +72,8 @@ export const ReadRouteContent: FC<{
         title="Could not open this link"
         subtitle="Check your connection and try again."
         primaryAction={{
-          label: "Try again",
-          loading: isRetrying,
+          // Not `loading`: it disables the button, which loses the focus.
+          label: isRetrying ? "Trying again…" : "Try again",
           onClick: readRouteLogic.retry,
         }}
         secondaryAction={{
@@ -85,7 +85,11 @@ export const ReadRouteContent: FC<{
                 MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH,
             ),
         }}
-      />
+      >
+        <span role="status" className="sr-only">
+          {isRetrying ? "Trying again…" : null}
+        </span>
+      </MessagePanel>
     );
   }
   if (!resolution) {

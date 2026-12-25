@@ -212,7 +212,7 @@ it.each([
 );
 
 it("keeps the failure on the page while a retry runs and after it fails", async () => {
-  const { page, open, holdNext, capturedErrors } = await setupReader();
+  const { page, open, holdNext, paths, capturedErrors } = await setupReader();
   const first = holdNext(OWN_ENTRY);
   const { logic } = await open();
   await first.reached;
@@ -223,6 +223,10 @@ it("keeps the failure on the page while a retry runs and after it fails", async 
   logic.retry();
   await second.reached;
   expect(logic.state).toMatchObject({ hasFailed: true, isRetrying: true });
+  const started = paths.length;
+  logic.retry();
+  await settle();
+  expect(paths.slice(started)).toEqual([]);
   second.fail(new Error("offline"));
   await expect.poll(() => capturedErrors).toHaveLength(2);
   expect(logic.state).toMatchObject({ hasFailed: true, isRetrying: false });

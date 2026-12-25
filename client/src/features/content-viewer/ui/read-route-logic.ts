@@ -141,7 +141,10 @@ export class ReadRouteLogic extends Logic<
     this.openOwnLibraryEntry({ contentId, signal });
   };
 
-  retry = (): void => this.resolveTarget({ isRetry: true });
+  retry = (): void => {
+    if (this.state.isRetrying) return;
+    this.resolveTarget({ isRetry: true });
+  };
 
   private resolveTarget({ isRetry = false } = {}): void {
     const signal = this.targetRequest.start();
