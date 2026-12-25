@@ -207,6 +207,7 @@ Run commands from repo root unless noted.
   - `pnpm run lint:common`
   - `pnpm run check:common`
   - `pnpm run check:common:tests`
+  - `pnpm run test:common`
 - Database:
   - `pnpm run db:start`
   - `pnpm run db:reset`
