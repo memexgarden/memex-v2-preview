@@ -90,9 +90,10 @@ describe("another account signs in while the reader saves a link", () => {
     await expect.poll(saves.delivered).toBe(1);
     expect(await savedVideoIds(backend, first)).toEqual([VIDEO_ID]);
     expect(await savedVideoIds(backend, second)).toEqual([]);
+    // The page of the first account closed with its sign-out.
     await expect(viewer.title(VIDEO_TITLE)).toBeHidden();
     // The next account saves the link when it opens the link itself.
-    await browser.reload();
+    await viewer.openLink(VIDEO_URL);
     await expect(viewer.title(VIDEO_TITLE)).toBeVisible();
     await expect
       .poll(() => savedVideoIds(backend, second), { timeout: 30_000 })
@@ -110,6 +111,7 @@ describe("another account signs in while the reader saves a link", () => {
     const second = await accounts.create();
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
+    const library = new AddContentPageObject(app, screen);
     const [readerTab] = browser.tabs();
     const reads = await holdContentLookups(browser);
     const saves = await holdContentSaves(browser);
@@ -119,14 +121,13 @@ describe("another account signs in while the reader saves a link", () => {
 
     await new SecondTabPageObject(app, browser, screen).switchAccount(second);
     await readerTab!.activate();
-    await expect(viewer.noNotesYet).toBeHidden();
     reads.release();
 
-    await expect(viewer.noNotesYet).toBeVisible();
+    await expect(library.emptyLibraryMessage).toBeVisible();
     expect(await savedVideoIds(backend, first)).toEqual([]);
     expect(await savedVideoIds(backend, second)).toEqual([]);
     // The next account opens the link itself. This is the only save.
-    await browser.reload();
+    await viewer.openLink(VIDEO_URL, { contentId: MISSING_CONTENT_ID });
     await expect(viewer.title(VIDEO_TITLE)).toBeVisible({ timeout: 30_000 });
     expect(saves.sent()).toBe(1);
     expect(await savedVideoIds(backend, second)).toEqual([VIDEO_ID]);
@@ -145,6 +146,7 @@ describe("another account signs in while the reader saves a local PDF", () => {
     const second = await accounts.create();
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
+    const library = new AddContentPageObject(app, screen);
     const [readerTab] = browser.tabs();
     const uploads = await holdPdfUploads(browser);
     const saves = await holdContentSaves(browser);
@@ -159,11 +161,13 @@ describe("another account signs in while the reader saves a local PDF", () => {
     await readerTab!.activate();
     uploads.release();
 
-    await expect(viewer.savePageButton).toBeVisible({ timeout: 30_000 });
+    await expect(library.emptyLibraryMessage).toBeVisible();
+    // The page asks before it closes until the upload has ended.
+    await expect.poll(() => viewer.canLeave()).toBe(true);
     expect(saves.sent()).toBe(0);
     expect(await savedPdfIds(backend, second)).toEqual([]);
     // The next account opens the PDF itself. This is the only save.
-    await browser.reload();
+    await viewer.openLink(`file://${PAPER_FILE}`);
     await expect(viewer.pageCount(PAPER_PAGES)).toBeVisible();
     await expect
       .poll(async () => (await savedPdfIds(backend, second)).length, {
@@ -186,6 +190,7 @@ describe("another account signs in while the reader saves a local PDF", () => {
     const second = await accounts.create();
     await signIn(app, browser, first);
     const viewer = new ViewerPageObject(app, screen, browser);
+    const library = new AddContentPageObject(app, screen);
     const [readerTab] = browser.tabs();
     const saves = await holdContentSaves(browser);
     await viewer.openLink(`file://${PAPER_FILE}`);
@@ -196,11 +201,11 @@ describe("another account signs in while the reader saves a local PDF", () => {
     await readerTab!.activate();
     saves.release();
 
-    await expect(viewer.savePageButton).toBeVisible();
+    await expect(library.emptyLibraryMessage).toBeVisible();
     expect(await savedPdfIds(backend, first)).toHaveLength(1);
     expect(await savedPdfIds(backend, second)).toEqual([]);
     // The next account saves the PDF when it opens the PDF itself.
-    await browser.reload();
+    await viewer.openLink(`file://${PAPER_FILE}`);
     await expect(viewer.pageCount(PAPER_PAGES)).toBeVisible();
     await expect
       .poll(async () => (await savedPdfIds(backend, second)).length, {
