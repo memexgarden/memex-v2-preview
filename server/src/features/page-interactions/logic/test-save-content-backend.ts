@@ -107,6 +107,8 @@ const EFFECT_OPERATIONS = [
   "social.getInstagram",
   "social.getLinkedIn",
   "social.getRumble",
+  "social.getTweet",
+  "social.getTwitter",
   "tiktok.",
   "services.reddit.",
   "services.pageInteractions.",

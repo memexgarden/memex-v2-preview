@@ -80,7 +80,7 @@ describe("social content services", () => {
       () => youtubeChannels.fetchChannelVideoPage!("channel-1", {}),
       () => youtubeChannels.fetchChannelVideos("channel-1"),
       () => twitter.fetchTweet("12"),
-      () => twitter.fetchUserProfileByUsername("someone"),
+      () => twitter.fetchPublicXUserProfileByUsername("someone"),
       () => facebook.fetchPost("https://www.facebook.com/a/posts/1"),
       () => instagram.fetchContent("https://www.instagram.com/p/a/"),
       () => instagram.fetchProfile("someone"),
@@ -140,11 +140,12 @@ describe("social content services", () => {
     respond = hang;
     const url = "https://93.184.216.34/asset.jpg";
 
-    for (const { fetchRemoteAsset } of [
-      services.facebook,
-      services.instagram,
-      services.tiktok,
-      services.reddit,
+    for (const fetchRemoteAsset of [
+      services.facebook.fetchRemoteAsset,
+      services.instagram.fetchRemoteAsset,
+      services.tiktok.fetchRemoteAsset,
+      services.reddit.fetchRemoteAsset,
+      services.twitter.fetchRemoteImageAsset,
     ]) {
       sent = [];
       const caller = new AbortController();
@@ -175,9 +176,9 @@ describe("social content services", () => {
     const services = createServices({ TWITTER_REQUEST_TIMEOUT_MS: "5" });
     respond = hang;
 
-    await expect(services.twitter.fetchBroadcast("12")).rejects.toThrow(
-      "timed out after 5ms",
-    );
+    await expect(
+      runBoundaryEffect(services.twitter.fetchBroadcast("12")),
+    ).rejects.toThrow("timed out after 5ms");
   });
 });
 

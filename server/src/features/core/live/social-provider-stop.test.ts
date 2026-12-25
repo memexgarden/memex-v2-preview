@@ -8,10 +8,12 @@ import { selectRepresentativeContent } from "../../memex-v1-migration/utils/repr
 import { hydrateSaveContentEntity } from "../../page-interactions/utils/hydrate-save-content-entity";
 import type { BackendDatabaseClient } from "../database/database";
 import type { FunctionHandlerDeps } from "../handlers/types";
+import type { BackendStorageModules } from "../types";
 import { runBoundaryEffect } from "../utils/boundary-effect";
 import { createBackendServices } from "./backend-services";
 import { createInstagramContentDataLogic } from "./create-instagram-content-data";
 import { createSocialSaveWorkflow } from "./create-social-save-workflow";
+import { createTwitterLogic } from "./x-workflows";
 import { TiktokSaveLogic } from "../../tiktok/logic/tiktok-save-logic";
 
 /** The composed Services in front of a social provider that never answers. */
@@ -42,7 +44,10 @@ async function startSilentProvider() {
     socialSaveWorkflow: createSocialSaveWorkflow({
       services,
       instagramContentData: createInstagramContentDataLogic(services),
-      twitter: {} as never,
+      twitter: createTwitterLogic({
+        services,
+        storage: {} as BackendStorageModules,
+      }),
     }),
     tiktokSaveWorkflow: new TiktokSaveLogic({ tiktok: services.tiktok }),
   } as unknown as FunctionHandlerDeps;
@@ -78,6 +83,8 @@ it.each([
     "https://www.tiktok.com/@scout2015/video/6718335390845095173",
     "6718335390845095173",
   ],
+  ["twitter", "https://x.com/jack/status/20", "20"],
+  ["twitterProfile", "https://x.com/jack", "jack"],
   ["rumble", "https://rumble.com/v1abcd-title.html", "v1abcd"],
   ["rumbleChannel", "https://rumble.com/c/memex", "c/memex"],
 ])(

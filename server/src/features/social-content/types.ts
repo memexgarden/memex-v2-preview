@@ -45,7 +45,7 @@ export type AcquireSocialContentEffect = (
   ...input: Parameters<AcquireSocialContent>
 ) => Effect.Effect<unknown, unknown>;
 
-export interface SocialContentProviderServiceInterface {
+interface SocialContentProviderServiceInterface {
   acquire: AcquireSocialContent;
 }
 
