@@ -51,14 +51,21 @@ import {
   setExtensionCommandBridgeErrorHandling,
   setupExtensionCommandBridgeOriginCheck,
 } from "@/features/web-extension-api/utils/command-bridge";
+import { FAILED_START } from "@/features/web-extension-api/utils/wake-event";
 import { holdWakeEvents } from "@/features/core/live/background-worker/wake-events";
 import { createWakeAccount } from "@/features/web-extension-api/utils/wake-event-checks";
+import { holdRpcWakeEvents } from "@/features/core/live/background-worker/wake-rpc";
 import { ExtensionAuthSessionStorage } from "@/features/auth/storage/extension-auth-session-storage";
 import { readStoredAccount } from "@/features/auth/utils/read-stored-account";
 
 const logger = new ConsoleLoggerService({ minLevel: "debug" });
 const wakeAccount = createWakeAccount();
 const wakeEvents = holdWakeEvents(chrome, wakeAccount);
+const rpcWakeEvents = holdRpcWakeEvents({
+  runtime: chrome.runtime,
+  account: wakeAccount,
+  failedStart: FAILED_START,
+});
 const backendProfileWakeEvents = holdBackendProfileWakeEvents(chrome);
 
 function formatRpcErrorContext(params: {
@@ -136,6 +143,7 @@ function setupBackground({
             }),
     });
   const rpcTransport = new WebExtensionRpcTransport({
+    runtimeEvents: rpcWakeEvents.runtimeEvents,
     onError: (error, { moduleName, methodName, event }) => {
       services.errorHandling.captureError(error, {
         context: formatRpcErrorContext({
@@ -307,6 +315,7 @@ const startBackground: Effect.Effect<void> = Effect.gen(function* () {
   Effect.ensuring(
     Effect.sync(() => {
       backendProfileWakeEvents.failStart();
+      rpcWakeEvents.failStart();
       wakeEvents.failStart();
     }),
   ),

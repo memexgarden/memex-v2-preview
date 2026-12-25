@@ -27,6 +27,11 @@ vi.mock("./generated-static-sync-token", () => ({
   extensionStaticSyncToken: "test",
 }));
 
+const captureException = vi.hoisted(() => vi.fn());
+vi.mock("@/features/error-handling/utils/sentry-client", () => ({
+  createBackgroundSentryClient: () => ({ captureException }),
+}));
+
 const TAB = 7;
 const FAILED_START =
   "The Memex extension could not start. Reload it and try again.";
@@ -97,6 +102,21 @@ async function changeAccountInStart() {
   return profileStore;
 }
 
+/** One RPC call of a page, with all answers that it gets. */
+function callWorker(moduleName: string, methodName: string) {
+  const port = pages.connect(undefined, { name: "rpc-call:1" });
+  const answers: unknown[] = [];
+  port.onMessage.addListener((answer) => void answers.push(answer));
+  port.postMessage({
+    type: "RPC_REQUEST",
+    id: "1",
+    moduleName,
+    methodName,
+    args: [{}],
+  });
+  return { port, answers };
+}
+
 const withFailedStart = (run: () => Promise<void>) =>
   withExpectedConsoleCalls({
     expectations: [
@@ -119,6 +139,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await endExtensionLocks();
   vi.restoreAllMocks();
+  captureException.mockReset();
   disposeBackendProfileRuntime();
 });
 
@@ -146,6 +167,68 @@ it("installs the extension update that wakes it", async () => {
   ).toBeUndefined();
   // Both listeners reload the extension: the one of the server and this one.
   expect(runtime.browser.reload).toHaveBeenCalledTimes(2);
+});
+
+it("answers the RPC call that wakes it one time", async () => {
+  const profileStore = await wakeWorker();
+  const { answers } = callWorker("onboarding", "getTabId");
+  profileStore.resolve();
+  await settle();
+
+  expect(answers).toEqual([{ type: "RPC_RESPONSE", id: "1", result: TAB }]);
+});
+
+it("does not run the RPC call of a page that closed during the start", async () => {
+  const profileStore = await wakeWorker();
+  const { port, answers } = callWorker("onboarding", "openOptionsPage");
+  await Promise.resolve();
+  port.disconnect();
+  profileStore.resolve();
+  await settle();
+
+  expect(answers).toEqual([]);
+  expect(runtime.browser.openedTabs).toEqual([]);
+});
+
+it("does not run an RPC call for another account", async () => {
+  await withUnknownAccounts(async () => {
+    const profileStore = await changeAccountInStart();
+    const { answers } = callWorker("onboarding", "openOptionsPage");
+    profileStore.resolve();
+    await settle();
+
+    expect(answers).toEqual([
+      expect.objectContaining({
+        error: expect.objectContaining({ errorCode: "ACCOUNT_CHANGED" }),
+      }),
+    ]);
+    expect(runtime.browser.openedTabs).toEqual([]);
+  });
+});
+
+it("reports the error of a page that wakes it", async () => {
+  vi.stubEnv("MODE", "production");
+  vi.stubEnv("VITE_SENTRY_DSN", "https://key@errors.example/1");
+  const profileStore = await wakeWorker();
+  void sendFromPage({
+    type: "RPC_EVENT",
+    moduleName: "errorHandling",
+    event: "event",
+    args: [
+      {
+        type: "captureError",
+        error: new Error("The page is broken"),
+        options: {},
+      },
+    ],
+  });
+  profileStore.resolve();
+  await settle();
+
+  expect(captureException).toHaveBeenCalledWith(
+    new Error("The page is broken"),
+    expect.anything(),
+  );
 });
 
 it("opens the page of a command that wakes it", async () => {
@@ -246,19 +329,27 @@ it("does not run a command for another account", async () => {
   });
 });
 
-it("answers messages when the start fails", async () => {
+it("answers messages and RPC calls when the start fails", async () => {
   await withFailedStart(async () => {
     const profileStore = await wakeWorker();
     const messages = [
       sendFromPage({ type: openPageWithSidebar }),
       sendFromPage({ type: KINDLE_IMPORT_WINDOW_CONTEXT_MESSAGE_TYPE }),
     ];
+    const { answers } = callWorker("onboarding", "getTabId");
     profileStore.reject(new Error("Storage is broken"));
 
     expect(await Promise.all(messages)).toEqual([
       { status: "error", message: FAILED_START },
       { isPopup: false },
     ]);
+    await vi.waitFor(() =>
+      expect(answers).toEqual([
+        expect.objectContaining({
+          error: expect.objectContaining({ message: FAILED_START }),
+        }),
+      ]),
+    );
   });
 });
 
