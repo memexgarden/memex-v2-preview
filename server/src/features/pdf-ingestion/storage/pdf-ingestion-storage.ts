@@ -1,5 +1,7 @@
+import type { Effect } from "effect";
 import type { Database } from "@app/common/features/core/database/database.types";
 import type { BackendDatabaseClient } from "../../core/database/database";
+import { attempt } from "../../core/utils/attempt";
 import { toCommonJson } from "../../core/utils/to-common-json";
 import type { PdfMetadata } from "../types";
 import type { ObjectStorageServiceInterface } from "@app/common/features/object-storage/types";
@@ -152,7 +154,7 @@ export class PdfIngestionStorage {
    * Writes only the named fields, so that a field that another run stored in
    * the meantime stays. Without the entity there is nothing to write.
    */
-  async mergeContentEntityMetadata({
+  mergeContentEntityMetadata({
     contentEntityId,
     previousMetadata,
     metadata,
@@ -164,20 +166,22 @@ export class PdfIngestionStorage {
     metadata: PdfMetadata;
     writeKeys: string[];
     status?: string;
-  }) {
-    const { error } = await this.deps.db.rpc(
-      "memex_write_content_entity_metadata",
-      {
-        p_content_entity_id: contentEntityId,
-        p_previous_metadata: toCommonJson(previousMetadata),
-        p_metadata: toCommonJson(metadata),
-        p_write_keys: writeKeys,
-        p_updated_at: new Date().toISOString(),
-        ...(status ? { p_status: status } : {}),
-      },
-    );
-    if (error?.message.startsWith("Content entity not found")) return;
-    throwStorageError(error, "Failed to patch content entity metadata");
+  }): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      const { error } = await this.deps.db.rpc(
+        "memex_write_content_entity_metadata",
+        {
+          p_content_entity_id: contentEntityId,
+          p_previous_metadata: toCommonJson(previousMetadata),
+          p_metadata: toCommonJson(metadata),
+          p_write_keys: writeKeys,
+          p_updated_at: new Date().toISOString(),
+          ...(status ? { p_status: status } : {}),
+        },
+      );
+      if (error?.message.startsWith("Content entity not found")) return;
+      throwStorageError(error, "Failed to patch content entity metadata");
+    });
   }
 
   async findPdfContentEntityById(contentEntityId: string) {
@@ -239,20 +243,22 @@ export class PdfIngestionStorage {
   }
 
   /** Where an earlier run of the same save put the source of its PDF. */
-  async findSourcePathOfRequest(params: {
+  findSourcePathOfRequest(params: {
     userId: string;
     processingRequestId: string;
-  }) {
-    const { data, error } = await this.deps.db
-      .from("pdf_ingestion_jobs")
-      .select("source_storage_path")
-      .eq("user_id", params.userId)
-      .eq("options->>processing_request_id", params.processingRequestId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    throwStorageError(error, "Failed to look up the PDF source of a save");
-    return data?.source_storage_path ?? null;
+  }): Effect.Effect<string | null, unknown> {
+    return attempt(async () => {
+      const { data, error } = await this.deps.db
+        .from("pdf_ingestion_jobs")
+        .select("source_storage_path")
+        .eq("user_id", params.userId)
+        .eq("options->>processing_request_id", params.processingRequestId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      throwStorageError(error, "Failed to look up the PDF source of a save");
+      return data?.source_storage_path ?? null;
+    });
   }
 
   async listUnfinishedIngestionJobs(updatedSince: string) {

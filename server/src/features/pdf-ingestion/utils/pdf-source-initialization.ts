@@ -112,26 +112,22 @@ function startPdfJob(
   const { payload, openedDocument, pageJobMaxAttempts } = run;
   const { contentEntityId, sourceStoragePath, isNew } = params;
   return Effect.gen(function* () {
-    const jobId = yield* databaseStep(() =>
-      createPdfIngestionJobForInitialize(deps, {
-        contentEntityId,
-        userId: run.userId,
-        sourceStoragePath,
-        sourceUrl: run.loadedSource.sourceUrl,
-        sourceFileName: `${contentEntityId}.pdf`,
-        processingRequestId:
-          typeof payload.processingRequestId === "string"
-            ? payload.processingRequestId
-            : undefined,
-      }),
-    );
+    const jobId = yield* createPdfIngestionJobForInitialize(deps, {
+      contentEntityId,
+      userId: run.userId,
+      sourceStoragePath,
+      sourceUrl: run.loadedSource.sourceUrl,
+      sourceFileName: `${contentEntityId}.pdf`,
+      processingRequestId:
+        typeof payload.processingRequestId === "string"
+          ? payload.processingRequestId
+          : undefined,
+    });
     if (params.hasFailed) {
-      yield* databaseStep(() =>
-        patchContentEntityMetadata(deps, {
-          contentEntityId,
-          metadataPatch: { status: "indexing-started", ingestion_error: null },
-        }),
-      );
+      yield* patchContentEntityMetadata(deps, {
+        contentEntityId,
+        metadataPatch: { status: "indexing-started", ingestion_error: null },
+      });
     }
     const initialization = yield* initializePdfIngestionJob(deps, {
       jobId,
@@ -264,14 +260,12 @@ function initializeNewPdf(
       ),
     );
     if (!racedEntity) {
-      yield* attemptWrite(() =>
-        savePdfCoverImageBestEffort(deps, {
-          contentEntityId,
-          renderCoverImage: () => openedDocument.renderer.renderCover(),
-          jobId: "initialize",
-          patchMetadata: false,
-        }),
-      );
+      yield* savePdfCoverImageBestEffort(deps, {
+        contentEntityId,
+        renderCoverImage: () => openedDocument.renderer.renderCover(),
+        jobId: "initialize",
+        patchMetadata: false,
+      });
     }
     // A retry of the save reads the upload again, so the upload moves only when
     // the job that takes it over is the next write.
@@ -304,9 +298,7 @@ export function initializePdfSource(
       );
     }
 
-    const loadedSource = yield* attempt((signal) =>
-      loadInitializePdfSourceBytes(deps, { payload, signal }),
-    );
+    const loadedSource = yield* loadInitializePdfSourceBytes(deps, { payload });
     return yield* Effect.acquireUseRelease(
       attempt(() =>
         openPdfSourceDocumentBytes(deps, {

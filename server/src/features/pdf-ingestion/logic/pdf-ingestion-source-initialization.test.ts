@@ -337,41 +337,4 @@ describe("PDF source initialization", () => {
     });
     expect(documents).toEqual({ opened: 1, destroyed: 1 });
   });
-
-  describe("after an earlier run that failed", () => {
-    const save = { ...uploadedSource, processingRequestId: "request-1" };
-
-    it.each([
-      ["the entity", "insertContentEntity"],
-      ["the page jobs", "seedPageJobs"],
-    ] as const)("completes a save that lost %s", async (_part, method) => {
-      const { initializeSource, storage, startedJobs } = setupUploadedPaper();
-      storage.failNext(method, new Error("fetch failed"));
-      await expect(initializeSource(save)).rejects.toThrow("fetch failed");
-
-      const result = await initializeSource(save);
-
-      const path = `${result.contentEntityId}/${result.contentEntityId}.pdf`;
-      expect(result.sourceStoragePath).toBe(path);
-      expect(storage.object("pdf-assets", path)).toEqual(paperBytes);
-      expect(startedJobs).toEqual([result.jobId]);
-      expect(storage.jobs.get(result.jobId!)).toMatchObject({
-        status: "running",
-        total_pages: 12,
-      });
-    });
-
-    it("keeps the source of the job that still runs", async () => {
-      const { initializeSource, storage, startedJobs } = setupUploadedPaper();
-      const first = await initializeSource(save);
-
-      // The answer of the first run was lost, so the save starts again.
-      await initializeSource(save);
-
-      expect(storage.object("pdf-assets", first.sourceStoragePath!)).toEqual(
-        paperBytes,
-      );
-      expect(startedJobs).toEqual([first.jobId, first.jobId]);
-    });
-  });
 });

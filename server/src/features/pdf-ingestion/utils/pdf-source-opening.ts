@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
 import type { PdfSourceStorageReference } from "@app/common/features/page-interactions/handlers/types";
 import type { PdfRenderingSession, PdfOpenedJobDocument } from "../types";
 import { normalizeError } from "./pdf-ingestion-errors";
@@ -30,16 +32,30 @@ type PdfSourceOpeningDeps = Pick<
   | "sourceStorageBucket"
 >;
 
-async function fetchPdfSourceBytes(
+function fetchPdfSourceBytes(
   deps: PdfSourceOpeningDeps,
-  { sourceUrl, signal }: { sourceUrl: string; signal?: AbortSignal },
-) {
-  const response = await deps.safeOutboundRequests.fetchBytes(sourceUrl, {
-    allowedProtocols: ["http:", "https:"],
-    maxResponseBytes: PDF_SOURCE_MAX_BYTES,
-    timeoutMs: deps.sourceFetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
-    signal,
-  });
+  sourceUrl: string,
+): Effect.Effect<Uint8Array, unknown> {
+  return attempt((signal) =>
+    deps.safeOutboundRequests.fetchBytes(sourceUrl, {
+      allowedProtocols: ["http:", "https:"],
+      maxResponseBytes: PDF_SOURCE_MAX_BYTES,
+      timeoutMs: deps.sourceFetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
+      signal,
+    }),
+  ).pipe(
+    Effect.flatMap((response) =>
+      attemptSync(() => readPdfResponse(response, sourceUrl)),
+    ),
+  );
+}
+
+function readPdfResponse(
+  response: Awaited<
+    ReturnType<PdfSourceOpeningDeps["safeOutboundRequests"]["fetchBytes"]>
+  >,
+  sourceUrl: string,
+): Uint8Array {
   if (response.status < 200 || response.status >= 300) {
     throw new Error(`PDF source fetch failed with status ${response.status}`);
   }
@@ -64,7 +80,7 @@ async function fetchPdfSourceBytes(
  * An earlier run of the same save can have moved the upload to its final path
  * before it stopped. The source of the job of that run is the same file.
  */
-async function loadStoredPdfSource(
+function loadStoredPdfSource(
   deps: PdfSourceOpeningDeps,
   {
     payload,
@@ -73,49 +89,47 @@ async function loadStoredPdfSource(
     payload: PdfInitializeSourceOptions["payload"];
     sourceStorage: PdfSourceStorageReference;
   },
-): Promise<PdfLoadedSource> {
+): Effect.Effect<PdfLoadedSource, unknown> {
   const { bucket } = sourceStorage;
   const storagePath = sourceStorage.storagePath.trim();
-  try {
-    return {
+  const processingRequestId = payload.processingRequestId?.trim();
+  const download = (path: string) =>
+    attempt(() =>
+      downloadPdfSourceStorageBytes(deps, { bucket, storagePath: path }),
+    );
+  return download(storagePath).pipe(
+    Effect.map((sourceBytes): PdfLoadedSource => ({
       sourceKind: "storage",
       sourceStorage,
-      sourceBytes: await downloadPdfSourceStorageBytes(deps, {
-        bucket,
-        storagePath,
+      sourceBytes,
+    })),
+    Effect.catch((error) =>
+      Effect.gen(function* () {
+        const jobSourcePath = processingRequestId
+          ? yield* deps.storage.findSourcePathOfRequest({
+              userId: payload.userId.trim(),
+              processingRequestId,
+            })
+          : null;
+        if (!jobSourcePath || jobSourcePath === storagePath) {
+          return yield* Effect.fail(error);
+        }
+        return {
+          sourceKind: "storage" as const,
+          sourceStorage: { ...sourceStorage, storagePath: jobSourcePath },
+          belongsToJob: true,
+          sourceBytes: yield* download(jobSourcePath),
+        };
       }),
-    };
-  } catch (error) {
-    const processingRequestId = payload.processingRequestId?.trim();
-    const jobSourcePath = processingRequestId
-      ? await deps.storage.findSourcePathOfRequest({
-          userId: payload.userId.trim(),
-          processingRequestId,
-        })
-      : null;
-    if (!jobSourcePath || jobSourcePath === storagePath) throw error;
-    return {
-      sourceKind: "storage",
-      sourceStorage: { ...sourceStorage, storagePath: jobSourcePath },
-      belongsToJob: true,
-      sourceBytes: await downloadPdfSourceStorageBytes(deps, {
-        bucket,
-        storagePath: jobSourcePath,
-      }),
-    };
-  }
+    ),
+  );
 }
 
-export async function loadInitializePdfSourceBytes(
+/** A stop ends the request for the PDF. */
+export function loadInitializePdfSourceBytes(
   deps: PdfSourceOpeningDeps,
-  {
-    payload,
-    signal,
-  }: {
-    payload: PdfInitializeSourceOptions["payload"];
-    signal?: AbortSignal;
-  },
-): Promise<PdfLoadedSource> {
+  { payload }: { payload: PdfInitializeSourceOptions["payload"] },
+): Effect.Effect<PdfLoadedSource, unknown> {
   const sourceStorage = payload?.sourceStorage;
   if (
     sourceStorage &&
@@ -127,16 +141,18 @@ export async function loadInitializePdfSourceBytes(
 
   const sourceUrl = resolveInitializeSourceUrl(payload);
   if (!sourceUrl) {
-    throw new Error(
-      "PDF initialization requires a storage source or HTTP(S) URL",
+    return Effect.fail(
+      new Error("PDF initialization requires a storage source or HTTP(S) URL"),
     );
   }
 
-  return {
-    sourceKind: "url",
-    sourceUrl,
-    sourceBytes: await fetchPdfSourceBytes(deps, { sourceUrl, signal }),
-  };
+  return fetchPdfSourceBytes(deps, sourceUrl).pipe(
+    Effect.map((sourceBytes) => ({
+      sourceKind: "url",
+      sourceUrl,
+      sourceBytes,
+    })),
+  );
 }
 
 export async function openPdfSourceDocumentBytes(
@@ -166,45 +182,18 @@ export async function openPdfSourceDocumentBytes(
   };
 }
 
-export async function openPdfIngestionJobDocument(
+/** Without the stored source, the job reads its URL again. */
+function restorePdfSource(
   deps: PdfSourceOpeningDeps,
-  { jobRow, rendererSession, signal }: PdfOpenJobOptions,
-): Promise<PdfOpenedJobDocument> {
-  const storage = deps.storage;
-  let sourcePdfBytes = null;
-  let sourceDownloadError = null;
-  const sourceBucket = deps.sourceStorageBucket;
-  ({ data: sourcePdfBytes, error: sourceDownloadError } =
-    await storage.downloadObject({
-      bucket: sourceBucket,
-      path: jobRow.source_storage_path,
-    }));
-  if (
-    sourceDownloadError &&
-    sourceBucket !== LEGACY_PDF_SOURCE_STORAGE_BUCKET
-  ) {
-    deps.logger.warn(
-      "[pdf-ingestion-runner] Source download failed; trying legacy bucket",
-      {
-        sourceBucket,
-        legacyBucket: LEGACY_PDF_SOURCE_STORAGE_BUCKET,
-        storagePath: jobRow.source_storage_path,
-      },
-    );
-    ({ data: sourcePdfBytes, error: sourceDownloadError } =
-      await storage.downloadObject({
-        bucket: LEGACY_PDF_SOURCE_STORAGE_BUCKET,
-        path: jobRow.source_storage_path,
-      }));
-  }
-
-  let sourceBytes = null;
-  if (sourceDownloadError) {
+  jobRow: PdfOpenJobOptions["jobRow"],
+  downloadError: unknown,
+): Effect.Effect<Uint8Array, unknown> {
+  const { storage } = deps;
+  return Effect.gen(function* () {
     const sourceUrl = getPdfIngestionJobSourceUrl(jobRow);
     if (!sourceUrl) {
-      throw normalizeError(
-        sourceDownloadError,
-        "Failed to download source PDF",
+      return yield* Effect.fail(
+        normalizeError(downloadError, "Failed to download source PDF"),
       );
     }
 
@@ -214,23 +203,56 @@ export async function openPdfIngestionJobDocument(
     );
     const userId =
       "ingestion_job_id" in jobRow
-        ? (await storage.getIngestionJob(jobRow.ingestion_job_id))?.user_id
+        ? (yield* attempt(() =>
+            storage.getIngestionJob(jobRow.ingestion_job_id),
+          ))?.user_id
         : jobRow.user_id;
-    if (!userId) throw new Error("Missing PDF ingestion owner");
-    sourceBytes = await fetchPdfSourceBytes(deps, { sourceUrl, signal });
-    await uploadPdfSourceBytes(deps, {
-      userId,
-      sourceStoragePath: jobRow.source_storage_path,
-      bytes: sourceBytes,
-    });
-  } else {
-    if (!sourcePdfBytes)
-      throw new Error("Source PDF download returned no data");
-    sourceBytes = new Uint8Array(await sourcePdfBytes.arrayBuffer());
-  }
+    if (!userId) {
+      return yield* Effect.fail(new Error("Missing PDF ingestion owner"));
+    }
+    const bytes = yield* fetchPdfSourceBytes(deps, sourceUrl);
+    yield* attemptWrite(() =>
+      uploadPdfSourceBytes(deps, {
+        userId,
+        sourceStoragePath: jobRow.source_storage_path,
+        bytes,
+      }),
+    );
+    return bytes;
+  });
+}
 
-  return openPdfSourceDocumentBytes(deps, {
-    sourceBytes,
-    rendererSession,
+export function openPdfIngestionJobDocument(
+  deps: PdfSourceOpeningDeps,
+  { jobRow, rendererSession }: PdfOpenJobOptions,
+): Effect.Effect<PdfOpenedJobDocument, unknown> {
+  const sourceBucket = deps.sourceStorageBucket;
+  const path = jobRow.source_storage_path;
+  const download = (bucket: string) =>
+    attempt(() => deps.storage.downloadObject({ bucket, path }));
+  return Effect.gen(function* () {
+    let stored = yield* download(sourceBucket);
+    if (stored.error && sourceBucket !== LEGACY_PDF_SOURCE_STORAGE_BUCKET) {
+      deps.logger.warn(
+        "[pdf-ingestion-runner] Source download failed; trying legacy bucket",
+        {
+          sourceBucket,
+          legacyBucket: LEGACY_PDF_SOURCE_STORAGE_BUCKET,
+          storagePath: path,
+        },
+      );
+      stored = yield* download(LEGACY_PDF_SOURCE_STORAGE_BUCKET);
+    }
+
+    const { data, error } = stored;
+    const sourceBytes = error
+      ? yield* restorePdfSource(deps, jobRow, error)
+      : yield* attempt(async () => {
+          if (!data) throw new Error("Source PDF download returned no data");
+          return new Uint8Array(await data.arrayBuffer());
+        });
+    return yield* attempt(() =>
+      openPdfSourceDocumentBytes(deps, { sourceBytes, rendererSession }),
+    );
   });
 }

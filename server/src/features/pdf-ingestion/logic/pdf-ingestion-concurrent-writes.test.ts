@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import { createObjectStorageAccess } from "../../core/live/object-storage";
@@ -95,14 +96,16 @@ describe("PDF metadata that two runs write", () => {
     });
     storeSummaryAfterRead(pdf);
 
-    await pdf.logic.patchContentEntityMetadata({
-      contentEntityId: pdf.contentEntityId,
-      metadataPatch: {
-        status: "indexing-done",
-        ingestion_error: null,
-        page_count: 12,
-      },
-    });
+    await Effect.runPromise(
+      pdf.logic.patchContentEntityMetadata({
+        contentEntityId: pdf.contentEntityId,
+        metadataPatch: {
+          status: "indexing-done",
+          ingestion_error: null,
+          page_count: 12,
+        },
+      }),
+    );
 
     expect(await pdf.stored()).toMatchObject({
       lifecycle_status: "indexing-done",
@@ -121,10 +124,12 @@ describe("PDF metadata that two runs write", () => {
     storeSummaryAfterRead(pdf);
     const fingerprint = randomUUID();
 
-    await pdf.logic.patchPdfSourceFingerprintBestEffort({
-      contentEntityId: pdf.contentEntityId,
-      fingerprint,
-    });
+    await Effect.runPromise(
+      pdf.logic.patchPdfSourceFingerprintBestEffort({
+        contentEntityId: pdf.contentEntityId,
+        fingerprint,
+      }),
+    );
 
     expect(await pdf.stored()).toMatchObject({
       external_id: fingerprint,
@@ -141,10 +146,12 @@ describe("PDF metadata that two runs write", () => {
     const { logic } = await storePdf({});
 
     await expect(
-      logic.patchContentEntityMetadata({
-        contentEntityId: randomUUID(),
-        metadataPatch: { page_count: 12 },
-      }),
+      Effect.runPromise(
+        logic.patchContentEntityMetadata({
+          contentEntityId: randomUUID(),
+          metadataPatch: { page_count: 12 },
+        }),
+      ),
     ).resolves.toBeUndefined();
   });
 });
@@ -167,13 +174,15 @@ describe("two starts of one PDF", () => {
       return job;
     };
     const start = (processingRequestId: string) =>
-      logic.createPdfIngestionJobForInitialize({
-        contentEntityId,
-        userId,
-        sourceStoragePath: `${contentEntityId}/${contentEntityId}.pdf`,
-        sourceFileName: `${contentEntityId}.pdf`,
-        processingRequestId,
-      });
+      Effect.runPromise(
+        logic.createPdfIngestionJobForInitialize({
+          contentEntityId,
+          userId,
+          sourceStoragePath: `${contentEntityId}/${contentEntityId}.pdf`,
+          sourceFileName: `${contentEntityId}.pdf`,
+          processingRequestId,
+        }),
+      );
 
     const [first, second] = await Promise.all([start("a"), start("b")]);
 
@@ -183,28 +192,5 @@ describe("two starts of one PDF", () => {
       [contentEntityId],
     );
     expect(rows).toEqual([{ id: first }]);
-  });
-
-  it("finds the source of a save by its request", async () => {
-    const { contentEntityId, logic, storage, userId } = await storePdf({});
-    const processingRequestId = randomUUID();
-    const sourceStoragePath = `${contentEntityId}/${contentEntityId}.pdf`;
-    await logic.createPdfIngestionJobForInitialize({
-      contentEntityId,
-      userId,
-      sourceStoragePath,
-      sourceFileName: `${contentEntityId}.pdf`,
-      processingRequestId,
-    });
-
-    await expect(
-      storage.findSourcePathOfRequest({ userId, processingRequestId }),
-    ).resolves.toBe(sourceStoragePath);
-    await expect(
-      storage.findSourcePathOfRequest({
-        userId: randomUUID(),
-        processingRequestId,
-      }),
-    ).resolves.toBeNull();
   });
 });

@@ -1,3 +1,5 @@
+import type { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type { PdfIngestionStorageInterface } from "./pdf-ingestion-storage";
 import type { PdfMetadata, PdfStoredContentEntity } from "../types";
 
@@ -170,19 +172,23 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
     return { error: null };
   }
 
-  async mergeContentEntityMetadata(input: Input<"mergeContentEntityMetadata">) {
-    this.throwFailure("mergeContentEntityMetadata", input);
-    const row = this.entities.get(input.contentEntityId);
-    if (!row) return;
-    const metadata = { ...(row.metadata as PdfMetadata) };
-    for (const key of input.writeKeys) {
-      if (input.metadata[key] === undefined) delete metadata[key];
-      else metadata[key] = input.metadata[key];
-    }
-    this.entities.set(row.id, {
-      ...row,
-      metadata: metadata as PdfStoredContentEntity["metadata"],
-      lifecycle_status: input.status ?? row.lifecycle_status,
+  mergeContentEntityMetadata(
+    input: Input<"mergeContentEntityMetadata">,
+  ): Effect.Effect<void, unknown> {
+    return attempt(async () => {
+      this.throwFailure("mergeContentEntityMetadata", input);
+      const row = this.entities.get(input.contentEntityId);
+      if (!row) return;
+      const metadata = { ...(row.metadata as PdfMetadata) };
+      for (const key of input.writeKeys) {
+        if (input.metadata[key] === undefined) delete metadata[key];
+        else metadata[key] = input.metadata[key];
+      }
+      this.entities.set(row.id, {
+        ...row,
+        metadata: metadata as PdfStoredContentEntity["metadata"],
+        lifecycle_status: input.status ?? row.lifecycle_status,
+      });
     });
   }
 
@@ -219,14 +225,18 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
       : null;
   }
 
-  async findSourcePathOfRequest(input: Input<"findSourcePathOfRequest">) {
-    const job = [...this.jobs.values()].findLast(
-      ({ options, user_id }) =>
-        user_id === input.userId &&
-        (options as PdfMetadata).processing_request_id ===
-          input.processingRequestId,
-    );
-    return job?.source_storage_path ?? null;
+  findSourcePathOfRequest(
+    input: Input<"findSourcePathOfRequest">,
+  ): Effect.Effect<string | null, unknown> {
+    return attempt(async () => {
+      const job = [...this.jobs.values()].findLast(
+        ({ options, user_id }) =>
+          user_id === input.userId &&
+          (options as PdfMetadata).processing_request_id ===
+            input.processingRequestId,
+      );
+      return job?.source_storage_path ?? null;
+    });
   }
 
   async listUnfinishedIngestionJobs(updatedSince: string) {
