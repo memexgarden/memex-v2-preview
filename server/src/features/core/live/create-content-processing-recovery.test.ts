@@ -10,15 +10,32 @@ import {
   markContentProcessingStageCompleted,
   markContentProcessingStageRunning,
 } from "../../content-processing/utils/processing-requests";
+import { SearchStorage } from "../../search/storage/search-storage";
 import { PostgresWorkOwnershipService } from "../services/postgres-work-ownership-service";
 import { createTestBackend } from "../tests/api";
 import { createTestBackendServices } from "../tests/test-services";
 import { createContentProcessingRecoveryLogic } from "./create-content-processing-recovery";
 import { setupDatabaseDeps } from "./setup-deps";
 
-/** Lets another process write once, between the read and the write of a count. */
+/**
+ * Leaves the open saves of the other tests in this database alone, and lets
+ * another process write once, between the read and the write of a count.
+ */
 class InterleavedStorage extends ContentProcessingStorage {
+  requestId = "";
   beforeCount: () => Promise<void> = async () => {};
+
+  override listInterruptedRequests(
+    ...args: Parameters<ContentProcessingStorage["listInterruptedRequests"]>
+  ) {
+    return super
+      .listInterruptedRequests(...args)
+      .pipe(
+        Effect.map((requests) =>
+          requests.filter(({ id }) => id === this.requestId),
+        ),
+      );
+  }
 
   override updateRequestIfAttemptsUnchanged(
     ...args: Parameters<
@@ -30,6 +47,13 @@ class InterleavedStorage extends ContentProcessingStorage {
     return Effect.promise(change).pipe(
       Effect.andThen(super.updateRequestIfAttemptsUnchanged(...args)),
     );
+  }
+}
+
+/** The save of this test has no page, so each pending page is another test's. */
+class OtherPagesLeftAloneStorage extends SearchStorage {
+  override async listEntitiesWithPendingSearchChunkEmbeddings() {
+    return [];
   }
 }
 
@@ -89,10 +113,18 @@ async function setUp() {
         },
       });
       const contentProcessing = new InterleavedStorage({ db });
+      contentProcessing.requestId = requestId;
       contentProcessing.beforeCount = beforeCount;
       const logic = createContentProcessingRecoveryLogic({
         ...deps,
-        storage: { ...deps.storage, contentProcessing },
+        storage: {
+          ...deps.storage,
+          contentProcessing,
+          search: new OtherPagesLeftAloneStorage({
+            db,
+            directQueries: deps.storage.search.directQueries,
+          }),
+        },
         userId: null,
         isServiceRequest: true,
         request: new Request(backend.stack.apiUrl),
