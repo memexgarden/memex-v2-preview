@@ -1,4 +1,5 @@
 import type { AuthBackgroundRemoteInterface } from "@/features/auth/logic/types";
+import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { PageInteractionsBackgroundRemoteInterface } from "@/features/page-interactions/logic/types";
 
 export type SupportedLanguage = "en" | "de";
@@ -56,6 +57,7 @@ type ToolPageInteractions = Pick<
 export interface ToolWebPlatform {
   bgModules: {
     auth: Pick<AuthBackgroundRemoteInterface, "ensureAnonymousUser">;
+    errorHandling: Pick<ErrorHandlingBackgroundRemoteInterface, "events">;
     pageInteractions: ToolPageInteractions;
   };
 }

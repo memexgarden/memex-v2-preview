@@ -33,26 +33,17 @@ export function enableFeed(
   userId: string,
   feed: XSyncFeed,
 ): Effect.Effect<void, unknown> {
-  return Effect.gen(function* () {
-    const settings = yield* attempt(() =>
-      deps.storage.user.getUserSettingsForSettingsRoute(userId),
-    );
-    if (!settings) {
-      return;
-    }
-    const { xIntegration } = settings;
-    yield* attempt(() =>
-      deps.storage.user.updateUserSettings(userId, {
-        xIntegration: {
-          ...xIntegration,
-          config: {
-            ...xIntegration.config,
-            enabledSaveTypes: [
-              ...new Set([...xIntegration.config.enabledSaveTypes, feed]),
-            ],
-          },
+  return deps.storage.user
+    .updateUserSettings(userId, ({ xIntegration }) => ({
+      xIntegration: {
+        ...xIntegration,
+        config: {
+          ...xIntegration.config,
+          enabledSaveTypes: [
+            ...new Set([...xIntegration.config.enabledSaveTypes, feed]),
+          ],
         },
-      }),
-    );
-  }).pipe(Effect.uninterruptible);
+      },
+    }))
+    .pipe(Effect.asVoid);
 }

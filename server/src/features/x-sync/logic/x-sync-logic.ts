@@ -64,7 +64,7 @@ export interface XSyncLogicDeps {
   // Decides Memex keys versus the user's own keys; see
   // server/src/features/twitter/AGENTS.md.
   resolveXApiAccess(userId: string): Promise<UserXApiAccess>;
-  getUsageBalanceMicros(userId: string): Promise<number>;
+  getUsageBalanceMicros(userId: string): Effect.Effect<number, unknown>;
 }
 
 export class XSyncLogic extends Logic<XSyncLogicDeps, Record<string, never>> {

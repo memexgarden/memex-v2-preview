@@ -419,6 +419,13 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
     );
   }
 
+  hasUnfinishedPdfIngestionJob(contentEntityId: string) {
+    return pdfIngestionJobs.hasUnfinishedPdfIngestionJob(
+      this.deps.db,
+      contentEntityId,
+    );
+  }
+
   getFailureInboxContentEntity(contentEntityId: string) {
     return failureInbox.getFailureInboxContentEntity(
       this.deps.db,

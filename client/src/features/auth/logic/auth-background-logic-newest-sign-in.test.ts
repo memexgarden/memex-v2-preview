@@ -244,7 +244,10 @@ describe(
         await t.signIn(t.first);
         await settle();
         const store = t.holdProfileStore();
-        const update = t.logic.setCurrentUserEntitlements(entitlements);
+        const update = t.logic.setCurrentUserEntitlements(
+          t.first.user.id,
+          entitlements,
+        );
         await store.reached;
         if (change === "the user signs out") await t.logic.signOut();
         else await t.signIn(t.second);
@@ -265,6 +268,21 @@ describe(
         });
       },
     );
+
+    it("does not give late entitlements to the account that signed in since", async () => {
+      const t = await setupAuthAccounts();
+      await t.signIn(t.first);
+      await t.signIn(t.second);
+      await settle();
+      const before = await t.logic.getCachedCurrentUser();
+      const events = t.events.length;
+
+      await t.logic.setCurrentUserEntitlements(t.first.user.id, entitlements);
+
+      expect(before?.id).toBe(t.second.user.id);
+      expect(await t.logic.getCachedCurrentUser()).toEqual(before);
+      expect(t.events.slice(events)).toEqual([]);
+    });
 
     it("keeps the profile of an account that signs in during a deletion", async () => {
       const t = await setupAuthAccounts();

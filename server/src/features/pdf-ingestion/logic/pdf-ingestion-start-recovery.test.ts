@@ -141,6 +141,8 @@ async function uploadPaper() {
                 const own = yield* Effect.promise(readJobs);
                 return ids.filter((id) => own.some((job) => job.id === id));
               }),
+            // This test has no old job. Those in the database are not its own.
+            endOldJobs: () => Effect.void,
           };
         },
       },

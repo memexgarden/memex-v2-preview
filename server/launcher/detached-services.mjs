@@ -16,7 +16,7 @@ import {
 import { assertRuntimeAccess } from "./service-access.mjs";
 import { privateWrite, readJson } from "./config.mjs";
 import { resolveServiceIdleSleepMinutes } from "./performance.mjs";
-import { STOP_WINDOW_MS } from "./stop-windows.mjs";
+import { serviceStopWindowMs } from "./stop-windows.mjs";
 import {
   assertPortAvailable,
   assertServicePortsAvailable,
@@ -210,7 +210,7 @@ export const spawnDetachedService = Effect.fnUntraced(
       cwd: service.cwd ?? config.repoRoot,
       env: {
         ...buildChildEnv(service.env),
-        MEMEX_STOP_WINDOW_MS: String(STOP_WINDOW_MS.supervisor),
+        MEMEX_STOP_WINDOW_MS: String(serviceStopWindowMs(service)),
       },
       detached: true,
       stdio: ["ignore", outStream, outStream],
@@ -255,7 +255,11 @@ export const spawnDetachedService = Effect.fnUntraced(
           .catch(() => ""),
       );
       yield* Effect.ignore(
-        stopProcessTree(child.pid, service.stopSignal ?? "SIGTERM"),
+        stopProcessTree(
+          child.pid,
+          service.stopSignal ?? "SIGTERM",
+          serviceStopWindowMs(service),
+        ),
       );
       yield* Effect.ignore(io(() => rm(pidPath, { force: true })));
       return yield* Effect.fail(

@@ -25,6 +25,7 @@ import {
   AuthServiceUnavailableError,
   authenticateRuntimeRequest,
 } from "./features/core/utils/request-auth";
+import { describeError } from "./features/core/utils/describe-error";
 import { loadEnv } from "./features/core/utils/env";
 import { getBearerToken, writeJson } from "./features/core/utils/http";
 import { ModelCatalogPendingError } from "./features/provider-models/utils/model-catalog-pending-error";
@@ -187,8 +188,7 @@ function handleRequest(
             return;
           }
           if (writeExecutionError(response, error)) return;
-          const message =
-            error instanceof Error ? error.message : String(error);
+          const message = describeError(error);
           const status = /bearer token|service token/i.test(message)
             ? 401
             : 400;

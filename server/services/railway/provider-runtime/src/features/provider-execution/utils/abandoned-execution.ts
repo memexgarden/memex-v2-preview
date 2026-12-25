@@ -9,7 +9,7 @@ import {
   getPreparedSourceEffects,
   mergeExecutionStateChanges,
 } from "./execution-coordinator-helpers";
-import { STOPPABLE_STATUSES } from "./execution-limits";
+import { EXECUTION_CANCELLED, STOPPABLE_STATUSES } from "./execution-limits";
 import { LEASE_LOST_EVENT_ID, SessionLeaseLostError } from "./session-lease";
 
 /** What the readers of the run had received when its process ended. */
@@ -25,21 +25,23 @@ function readStoredAnswer(events: AiExecutionEvent[]) {
   return { text, reasoning };
 }
 
+export type AbandonedExecutionStorage = Pick<
+  AiRuntimeStorageInterface,
+  | "appendEvent"
+  | "claimAbandonedExecution"
+  | "listEvents"
+  | "persistChatExecution"
+  | "releaseSessionLease"
+  | "updateExecution"
+>;
+
 /**
  * Ends the run that a dead process left in a session, and keeps its partial
  * answer. Gives false when no such run exists or when its owner can be alive.
  * The status changes last, so that the next message repeats an unfinished end.
  */
 export function endAbandonedExecution(
-  storage: Pick<
-    AiRuntimeStorageInterface,
-    | "appendEvent"
-    | "claimAbandonedExecution"
-    | "listEvents"
-    | "persistChatExecution"
-    | "releaseSessionLease"
-    | "updateExecution"
-  >,
+  storage: AbandonedExecutionStorage,
   target: AbandonedExecutionTarget,
 ): Effect.Effect<boolean, unknown> {
   return Effect.gen(function* () {
@@ -54,17 +56,23 @@ export function endAbandonedExecution(
       // Only the status was missing: the chat already has the whole answer.
       outcome = { status: "completed", result: completed.result };
     } else {
-      const error: NonNullable<AiExecution["error"]> = {
-        code: "internal_error",
-        message: new SessionLeaseLostError().message,
-        retryable: false,
-      };
-      outcome = { status: "interrupted", error };
-      yield* storage.appendEvent({
-        execution,
-        payload: { type: "error", error },
-        providerEventId: LEASE_LOST_EVENT_ID,
-      });
+      const isStopped = execution.status === "cancelled";
+      const error: NonNullable<AiExecution["error"]> = isStopped
+        ? EXECUTION_CANCELLED
+        : {
+            code: "internal_error",
+            message: new SessionLeaseLostError().message,
+            retryable: false,
+          };
+      outcome = { status: isStopped ? "cancelled" : "interrupted", error };
+      // The process of a stopped run can end after it reported the Stop.
+      if (!events.some((event) => event.type === "error")) {
+        yield* storage.appendEvent({
+          execution,
+          payload: { type: "error", error },
+          providerEventId: LEASE_LOST_EVENT_ID,
+        });
+      }
       const chat = {
         execution,
         session,

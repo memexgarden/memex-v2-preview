@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import {
   afterAll,
   afterEach,
@@ -6,6 +7,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
@@ -79,6 +81,9 @@ function nextMessage(
     turns: [turn],
   });
 }
+
+const sentHistory = ({ processes }: ReturnType<typeof nextMessage>) =>
+  processes[0].context.execution.request.conversationHistory;
 
 async function leaseSeconds({ userId }: StoredRequest) {
   const [row] = await database.query<{ seconds: number }>(
@@ -157,13 +162,11 @@ describe("the next message after a killed runtime", () => {
       { run: "next", role: "assistant", text: expect.any(String) },
     ]);
     // The new provider session gets the earlier turns, with the partial answer.
-    const created = next.lastCall("createExecution") as {
-      request: StoredRequest["request"];
-    };
-    expect(created.request.conversationHistory).toContainEqual({
-      role: "assistant",
-      text: PARTIAL_ANSWER,
-    });
+    expect(sentHistory(next)).toEqual([
+      question,
+      { role: "assistant", text: PARTIAL_ANSWER },
+      { role: "assistant", text: STOPPED },
+    ]);
   });
 
   it("keeps the partial answer when the chat moves to another provider", async () => {
@@ -423,5 +426,118 @@ describe("the owner of a run", () => {
       error: { message: STOPPED },
     });
     expect(await readConversation(stored)).toEqual(abandonedTurn);
+  });
+});
+
+describe("a Stop of a run whose process is dead", () => {
+  /** The process of the run sends nothing more, also not its renewals. */
+  async function stopDeadRun(send = database.answer) {
+    let isDead = false;
+    const stored = await createStoredRequest(database, {
+      send: (request) =>
+        isDead ? new Promise<never>(() => undefined) : database.answer(request),
+    });
+    await startRun(stored);
+    isDead = true;
+    const { storage } = await createStoredRequest(database, { send });
+    const living = { ...stored, storage };
+    const { coordinator } = setupCoordinator({
+      request: stored.request,
+      realStorage: storage,
+    });
+    const { userId, executionId } = stored.request;
+    await runRuntimeEffect(coordinator.cancel(userId, executionId));
+    onTestFinished(() => runRuntimeEffect(coordinator.shutdown()));
+    return living;
+  }
+  const stoppedTurn = abandonedTurn.slice(0, 2);
+
+  it("lets the next message start as soon as the lease ends", async () => {
+    const stored = await stopDeadRun();
+    const next = nextMessage(stored);
+    await next.create();
+    await vi.waitFor(
+      () => expect(next.log).toContain("storage.claimAbandonedExecution"),
+      { timeout: 10_000 },
+    );
+    expect(next.processes).toEqual([]);
+    expect(await readConversation(stored)).toEqual([
+      stoppedTurn[0],
+      { run: "next", ...question },
+    ]);
+
+    await setLeaseEnd(stored, "-1 second");
+    await next.settle();
+    await expect(
+      stored.storedExecution(next.request.executionId),
+    ).resolves.toEqual({ status: "completed", error: null });
+    expect(await readConversation(stored)).toEqual([
+      ...stoppedTurn,
+      { run: "next", ...question },
+      { run: "next", role: "assistant", text: expect.any(String) },
+    ]);
+    expect(sentHistory(next)).toEqual([
+      question,
+      { role: "assistant", text: PARTIAL_ANSWER },
+    ]);
+  });
+
+  it("logs a failed save of the partial answer without its text", async () => {
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    let isBroken = true;
+    const stored = await stopDeadRun(async (request) => {
+      if (isBroken && request.url.includes("persist_ai_runtime_chat_messages"))
+        return Response.json(
+          { message: "private database text", code: "XX000" },
+          { status: 500 },
+        );
+      return database.answer(request);
+    });
+    await setLeaseEnd(stored, "-1 second");
+    const message = "Stopped provider run could not be ended";
+    await vi.waitFor(
+      () =>
+        expect(logged).toHaveBeenCalledWith(message, {
+          sessionId: expect.any(String),
+          errorType: "Error",
+        }),
+      { timeout: 10_000 },
+    );
+    isBroken = false;
+    expect(inspect(logged.mock.calls, { depth: 5 })).not.toContain(
+      "private database text",
+    );
+  });
+
+  it("keeps the partial answer when no message follows", async () => {
+    const stored = await stopDeadRun();
+    await setLeaseEnd(stored, "-1 second");
+    await vi.waitFor(
+      async () => expect(await readConversation(stored)).toEqual(stoppedTurn),
+      { timeout: 10_000 },
+    );
+    await expect(stored.storedExecution()).resolves.toMatchObject({
+      status: "cancelled",
+      error: { code: "cancelled" },
+    });
+    expect((await stored.storedEvents()).at(-1)?.type).toBe("error");
+  });
+
+  it("does not hold a next message that is stopped too", async () => {
+    const stored = await stopDeadRun();
+    const next = nextMessage(stored);
+    const { id, userId } = await next.create();
+    await vi.waitFor(
+      () => expect(next.log).toContain("storage.claimAbandonedExecution"),
+      { timeout: 10_000 },
+    );
+    await runRuntimeEffect(next.coordinator.cancel(userId, id));
+    await next.settle();
+    expect(next.processes).toEqual([]);
+    await expect(stored.storedExecution(id)).resolves.toMatchObject({
+      status: "cancelled",
+    });
   });
 });

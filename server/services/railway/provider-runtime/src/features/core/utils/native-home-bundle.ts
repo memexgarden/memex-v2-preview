@@ -469,17 +469,13 @@ function codexCredentialExpiresAt(serialized: string): number | undefined {
     if (!file) return undefined;
     const auth = JSON.parse(Buffer.from(file.content, "base64").toString()) as {
       tokens?: { access_token?: unknown };
-      last_refresh?: unknown;
     };
     const accessExpMs = parseJwtExpMs(auth.tokens?.access_token);
-    const lastRefreshMs =
-      typeof auth.last_refresh === "string"
-        ? Date.parse(auth.last_refresh)
-        : NaN;
+    const renewedAt = codexTokensRenewedAt(serialized);
     const proactiveRefreshAt =
-      Number.isFinite(lastRefreshMs) && lastRefreshMs > 0
-        ? lastRefreshMs + CODEX_PROACTIVE_REFRESH_INTERVAL_MS
-        : undefined;
+      renewedAt === undefined
+        ? undefined
+        : renewedAt + CODEX_PROACTIVE_REFRESH_INTERVAL_MS;
     if (accessExpMs !== undefined && proactiveRefreshAt !== undefined) {
       return Math.min(accessExpMs, proactiveRefreshAt);
     }
@@ -527,6 +523,25 @@ export function readSubscriptionRefreshToken(
         : undefined;
     }
     return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** When Codex got these tokens, at the login or at a renewal. */
+export function codexTokensRenewedAt(serialized: string): number | undefined {
+  try {
+    const bundle = JSON.parse(serialized) as NativeHomeBundle;
+    const file = bundle.files?.find((entry) => entry.path === "auth.json");
+    if (!file) return undefined;
+    const auth = JSON.parse(Buffer.from(file.content, "base64").toString()) as {
+      last_refresh?: unknown;
+    };
+    const renewedAt =
+      typeof auth.last_refresh === "string"
+        ? Date.parse(auth.last_refresh)
+        : NaN;
+    return renewedAt > 0 ? renewedAt : undefined;
   } catch {
     return undefined;
   }

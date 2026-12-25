@@ -46,13 +46,13 @@ export function completePdfIngestionJob(
           .pipe(Effect.retry(DISPATCH_RETRY)),
       ).pipe(
         Effect.andThen(
-          databaseStep(() =>
-            deps.storage.updateIngestionJob(
+          deps.storage
+            .updateIngestionJob(
               job.id,
               { options: { ...options, indexed_at: new Date().toISOString() } },
               "Failed to mark a PDF as indexed",
-            ),
-          ).pipe(Effect.ignore),
+            )
+            .pipe(Effect.ignore),
         ),
         Effect.uninterruptible,
       );
@@ -102,16 +102,14 @@ export function completePdfIngestionJob(
     );
     if (Result.isFailure(indexed)) return yield* Effect.fail(indexed.failure);
 
-    yield* databaseStep(() =>
-      deps.storage.updateIngestionJob(
-        job.id,
-        {
-          status: "completed",
-          finished_at: new Date().toISOString(),
-          options,
-        },
-        "Failed to mark PDF ingestion job as completed",
-      ),
+    yield* deps.storage.updateIngestionJob(
+      job.id,
+      {
+        status: "completed",
+        finished_at: new Date().toISOString(),
+        options,
+      },
+      "Failed to mark PDF ingestion job as completed",
     );
   });
 }

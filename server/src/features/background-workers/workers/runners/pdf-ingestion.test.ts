@@ -11,6 +11,7 @@ function setUp(unfinishedJobIds: string[] = []) {
   const logic = {
     createRunner: () => ({
       listUnfinishedJobIds: () => Effect.succeed(unfinishedJobIds),
+      endOldJobs: () => Effect.void,
       run: (call: PdfIngestionCall) =>
         Effect.promise(
           () =>
