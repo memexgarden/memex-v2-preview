@@ -33,6 +33,7 @@ import {
   hasQueryDerivedSearchFilters,
 } from "./search-session-view";
 import { startSearchSessionBuild, wasStopped } from "./search-session-build";
+import { withRequestSignal } from "./shared-work";
 import type { retrieveFreshSearchCandidates } from "./retrieve-fresh-search-candidates";
 import type { SearchFlowInput } from "../logic/types";
 import type {
@@ -134,14 +135,7 @@ function startSearchSessionListBuild({
   const { signal } = listBuild;
   // Another query can cancel this build before the stream starts it.
   signal.addEventListener("abort", list.stop, { once: true });
-  const listDeps: FunctionHandlerDeps = {
-    ...deps,
-    request: new Request(deps.request.url, {
-      method: deps.request.method,
-      headers: deps.request.headers,
-      signal,
-    }),
-  };
+  const listDeps = withRequestSignal(deps, signal);
   const completeList = Effect.gen(function* () {
     const filters = deferDeepList
       ? executedSearch.executedSearchParams.filters

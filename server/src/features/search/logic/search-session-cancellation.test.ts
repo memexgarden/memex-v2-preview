@@ -14,20 +14,22 @@ const scopeRead = "qdrant_search_content_scope_v1";
 const reranked = { enableRerank: true, rerankProfile: "source-discovery" };
 const savedThisYear = { timeRange: { start: Date.parse("2026-01-01") } };
 
-/** Holds the first rerank call. The later calls keep the order they get. */
+/** Holds the first rerank call until its signal or `answer` ends it. */
 function holdRerank() {
   const signals: Array<AbortSignal | undefined> = [];
+  const ranked = { content: '{"rankedIds":["c1","c2","c3"]}' };
+  const answered = Promise.withResolvers<void>();
   const chat: OpenRouterServiceInterface["chat"] = (options) => {
     signals.push(options.signal);
-    if (signals.length > 1)
-      return Promise.resolve({ content: '{"rankedIds":["c1","c2","c3"]}' });
-    return new Promise((_resolve, reject) => {
+    if (signals.length > 1) return Promise.resolve(ranked);
+    return new Promise((resolve, reject) => {
+      void answered.promise.then(() => resolve(ranked));
       options.signal?.addEventListener("abort", () =>
         reject(new Error("The model call stopped")),
       );
     });
   };
-  return { signals, chat };
+  return { signals, chat, answer: answered.resolve };
 }
 
 async function setup(rerankModel?: OpenRouterServiceInterface["chat"]) {
@@ -88,18 +90,21 @@ test("a reader gets its page when the reader that rebuilds the session leaves", 
   await vi.waitFor(() => expect(world.held.length).toBeGreaterThan(0));
   const second = await world.stream({ offset: 2, searchSessionId });
   await settled();
-  world.control.hold = undefined;
+  const rankings = world.held.length;
 
   await first.body?.cancel();
+  await settled();
+  expect(world.held.some((signal) => signal?.aborted)).toBe(false);
+  world.release();
 
   const [page] = parseEvents(await second.text());
   expect(world.library).toContain(page.results[0].id);
-  expect(world.held.every((signal) => signal?.aborted)).toBe(true);
+  expect(world.held).toHaveLength(rankings);
   expect(world.reported).toEqual([]);
 });
 
 test("a reader gets its page when the reader that rebuilds a ranked block leaves", async () => {
-  const { signals, chat } = holdRerank();
+  const { signals, chat, answer } = holdRerank();
   const world = await setup(chat);
   const input = {
     ...reranked,
@@ -112,10 +117,13 @@ test("a reader gets its page when the reader that rebuilds a ranked block leaves
   expect(signals).toHaveLength(1);
 
   await first.body?.cancel();
+  await settled();
+  expect(signals[0]?.aborted).toBe(false);
+  answer();
 
   const [page] = parseEvents(await second.text());
   expect(world.library).toContain(page.results[0].id);
-  expect(signals[0]?.aborted).toBe(true);
+  expect(signals).toHaveLength(1);
   expect(world.reported).toEqual([]);
 });
 
