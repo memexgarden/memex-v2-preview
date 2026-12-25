@@ -64,7 +64,13 @@ describe("content save workflow", () => {
   test("a receipt returns before the save and keeps the request of the save", async () => {
     const waitUntil = vi.fn();
     const backend = createFakeBackend({
-      services: { edgeRuntime: { getWaitUntil: () => waitUntil } },
+      services: {
+        edgeRuntime: { getWaitUntil: () => waitUntil },
+        workOwnership: {
+          runIfFree: (_key: string, work: Effect.Effect<unknown>) =>
+            Effect.map(work, (result) => ({ acquired: true, result })),
+        },
+      },
     });
     const createContentProcessingRequest = vi.fn(async () => ({
       id: "request-1",

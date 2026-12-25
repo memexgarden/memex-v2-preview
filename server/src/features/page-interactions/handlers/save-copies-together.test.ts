@@ -232,3 +232,47 @@ it(
     expect(await readAccount(user)).toEqual(SAVED_ONE_TIME);
   },
 );
+
+const NOTE_WITH_A_NEW_PAGE = {
+  data: { type: "annotation", id: randomUUID(), text: "Feed it twice" },
+  unsavedReferences: [
+    {
+      clientReferenceId: "page",
+      data: { url: "https://example.com/sourdough" },
+    },
+  ],
+};
+
+it.each([
+  ["page", { data: { url: `https://example.com/${randomUUID()}` } }],
+  ["note with a new page", NOTE_WITH_A_NEW_PAGE],
+])(
+  "does not accept a %s while the lock is down",
+  { timeout: 60_000 },
+  async (_name, payload) => {
+    const user = await createPayingUser();
+    const receipt = runFunctionHandler({
+      handler: saveContentEntityFunction as never,
+      options: saveContentEntityOptions,
+      input: { ...payload, responseMode: "receipt" },
+      deps: {
+        ...setupDatabaseDeps({
+          services: {
+            ...createTestBackendServices(),
+            workOwnership: createServer("postgres://localhost:1/none"),
+          },
+        }),
+        userId: user.id,
+        request: new Request("https://memex.test/function", { method: "POST" }),
+      } as FunctionHandlerDeps,
+    });
+
+    await expect(receipt).rejects.toMatchObject({ httpStatus: 503 });
+
+    const { rows } = await backend.db.query(
+      "select id from public.content_processing_requests where user_id = $1",
+      [user.id],
+    );
+    expect(rows).toEqual([]);
+  },
+);

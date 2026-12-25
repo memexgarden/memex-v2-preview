@@ -1,5 +1,6 @@
 import { Effect } from "effect";
-import { attempt, attemptWrite } from "../../core/utils/attempt";
+import { attempt, attemptSync, attemptWrite } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import {
@@ -22,6 +23,7 @@ import {
 import { getBatchSaveErrorMessage } from "../utils/get-batch-save-error-message";
 import { getSaveContentProcessingRequestSource } from "../utils/get-save-content-processing-request-source";
 import { mapMutationsWithConcurrencyEffect } from "../../core/utils/map-with-concurrency";
+import { requireSaveTurns } from "../utils/run-in-save-turn";
 import { scheduleReceiptModeSaveTask } from "../utils/schedule-receipt-mode-save-task";
 import { shouldQueueSaveContentBatch } from "../utils/should-queue-save-content-batch";
 import { summarizeSaveContentBulkImportChildren } from "../utils/summarize-save-content-bulk-import-children";
@@ -241,7 +243,7 @@ export class SaveContentBatchLogic extends Logic<
     });
   }
 
-  async saveContentEntityReceipt(
+  saveContentEntityReceipt(
     payload: SaveContentItemInput,
     runtime: {
       createRequest: SaveBatchProcessingOperations["createRequest"];
@@ -252,30 +254,35 @@ export class SaveContentBatchLogic extends Logic<
       }) => ReturnType<SaveContentEntityWithProcessingRequestOperation>;
     },
   ): Promise<SaveContentReceiptOutput> {
-    assertReceiptModeCanRun(payload);
+    const { services } = this.deps;
+    return runBoundaryEffect(
+      Effect.gen(function* () {
+        yield* attemptSync(() => assertReceiptModeCanRun(payload));
+        yield* requireSaveTurns(payload, services);
 
-    const processingRequest = await runtime.createRequest({
-      payload,
-      retryFailedMatchingPayload: true,
-      source: getSaveContentProcessingRequestSource(payload),
-    });
-    const retryPayload = processingRequest.retried
-      ? withForcedRetryProcessing(payload)
-      : payload;
+        const processingRequest = yield* attemptWrite(() =>
+          runtime.createRequest({
+            payload,
+            retryFailedMatchingPayload: true,
+            source: getSaveContentProcessingRequestSource(payload),
+          }),
+        );
+        const retryPayload = processingRequest.retried
+          ? withForcedRetryProcessing(payload)
+          : payload;
 
-    scheduleReceiptModeSaveTask({
-      edgeRuntime: this.deps.services.edgeRuntime,
-      promise: runtime.save({
-        payload: retryPayload,
-        processingRequestId: processingRequest.id,
-      }),
-      backgroundTaskTracker: runtime.backgroundTaskTracker,
-      processingRequestId: processingRequest.id,
-    });
+        scheduleReceiptModeSaveTask({
+          edgeRuntime: services.edgeRuntime,
+          promise: runtime.save({
+            payload: retryPayload,
+            processingRequestId: processingRequest.id,
+          }),
+          backgroundTaskTracker: runtime.backgroundTaskTracker,
+          processingRequestId: processingRequest.id,
+        });
 
-    return {
-      ok: true,
-      processingRequestId: processingRequest.id,
-    };
+        return { ok: true as const, processingRequestId: processingRequest.id };
+      }).pipe(Effect.uninterruptible),
+    );
   }
 }

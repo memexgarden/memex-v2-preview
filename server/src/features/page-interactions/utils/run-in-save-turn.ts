@@ -1,9 +1,11 @@
 import { Effect } from "effect";
 import { DATABASE_RETRY } from "../../core/utils/attempt";
+import { isSaveContentUrlInput } from "../../core/utils/is-save-content-url-input";
 import type {
   ContentEntity,
   FunctionHandlerDeps,
   PageEntity,
+  SaveContentItemInput,
 } from "./save-content-entity-shared";
 import { isSharedContentType } from "./save-content-entity-shared";
 
@@ -40,6 +42,63 @@ function getSaveTurnKey(
   return `save-content:${owner}:${type}:${externalId}`;
 }
 
+type SaveTurnServices = Pick<
+  FunctionHandlerDeps["services"],
+  "backendSentry" | "workOwnership"
+>;
+
+function refuse(services: SaveTurnServices, error: SaveUnavailableError) {
+  return Effect.suspend(() => {
+    services.backendSentry.captureException(error, {
+      context: "save-content:turn",
+    });
+    return Effect.fail(error);
+  });
+}
+
+/** Only the lock is tried again, so the work must not fail. */
+function tryTurn<A>(
+  services: SaveTurnServices,
+  key: string,
+  work: Effect.Effect<A>,
+) {
+  return services.workOwnership.runIfFree(key, work).pipe(
+    Effect.retry(DATABASE_RETRY),
+    Effect.catch((cause) =>
+      refuse(services, new SaveUnavailableError({ cause })),
+    ),
+  );
+}
+
+/** A note, a selector or a PDF takes no turn, but a new page of a note does. */
+function savesWithTurn(payload: SaveContentItemInput): boolean {
+  if (isSaveContentUrlInput(payload)) return true;
+  const { type } = payload.data;
+  return (
+    !(type === "annotation" || type === "selector" || type === "pdf") ||
+    Boolean(payload.unsavedReferences?.length)
+  );
+}
+
+/**
+ * Refuses a save that could get no turn before the server accepts it. The
+ * client still has the save then, and a later failure would be easy to miss.
+ */
+export function requireSaveTurns(
+  payload: SaveContentItemInput,
+  services: SaveTurnServices,
+): Effect.Effect<void, SaveUnavailableError> {
+  return savesWithTurn(payload)
+    ? Effect.asVoid(
+        tryTurn(
+          services,
+          `save-content:check:${crypto.randomUUID()}`,
+          Effect.void,
+        ),
+      )
+    : Effect.void;
+}
+
 /**
  * Lets copies of one save store their content one after the other, so that the
  * later copies find the row and the library entry of the first. The work must
@@ -48,34 +107,18 @@ function getSaveTurnKey(
 export function runInSaveTurn<A>(params: {
   entityData: Partial<ContentEntity>;
   userId: string | null | undefined;
-  services: Pick<
-    FunctionHandlerDeps["services"],
-    "backendSentry" | "workOwnership"
-  >;
+  services: SaveTurnServices;
   work: Effect.Effect<A, unknown>;
 }): Effect.Effect<A, unknown> {
   const { services, work } = params;
   const key = getSaveTurnKey(params.entityData, params.userId);
   if (!key) return work;
-  const refuse = (error: SaveUnavailableError) =>
-    Effect.suspend(() => {
-      services.backendSentry.captureException(error, {
-        context: "save-content:turn",
-      });
-      return Effect.fail(error);
-    });
   return Effect.gen(function* () {
     for (let poll = 0; poll < MAX_POLLS; poll += 1) {
-      // A failed save is a result here, so only the lock is tried again.
-      const turn = yield* services.workOwnership
-        .runIfFree(key, Effect.result(work))
-        .pipe(
-          Effect.retry(DATABASE_RETRY),
-          Effect.catch((cause) => refuse(new SaveUnavailableError({ cause }))),
-        );
+      const turn = yield* tryTurn(services, key, Effect.result(work));
       if (turn.acquired) return yield* Effect.fromResult(turn.result);
       yield* Effect.sleep(POLL_INTERVAL);
     }
-    return yield* refuse(new SaveUnavailableError());
+    return yield* refuse(services, new SaveUnavailableError());
   });
 }
