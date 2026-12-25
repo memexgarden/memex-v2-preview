@@ -63,7 +63,7 @@ describe("DashboardFileDropLogic Kindle clippings", () => {
     expect(logic.state.droppedKindleImport).toMatchObject({
       fileName: "My Clippings.txt",
       sourceText: "clippings",
-      previousManualImportStartedAt: null,
+      previousManualImport: null,
     });
     expect(errors).toEqual([]);
   });

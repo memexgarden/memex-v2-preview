@@ -230,6 +230,8 @@ export function createKindleImportBackgroundLogic(
     /** Results for successive save-content-entity calls; default: all ok. */
     saveFailures?: string[][];
     isCommandBridgeSender?: (sender: chrome.runtime.MessageSender) => boolean;
+    /** The real Storage, for a sync that looks for its highlights in Memex. */
+    aiChat?: Deps["storage"]["aiChat"];
     /** Runs the sync with the real accounts, server double and database. */
     app?: {
       services: Pick<Deps["services"], "auth" | "cloudFunctions">;
@@ -325,9 +327,7 @@ export function createKindleImportBackgroundLogic(
         getUserSettings: vi.fn(async () => structuredClone(storedSettings)),
         updateUserSettings,
       },
-      aiChat: {
-        getContentEntitiesByAnyIds: () => Effect.succeed([]),
-      },
+      aiChat: options.aiChat,
     },
     kindleImportStorage: new KindleImportStorage({
       storage: localStorageArea,

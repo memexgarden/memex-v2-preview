@@ -53,7 +53,7 @@ export const STORED_IMPORT: Omit<StoredKindleClippingsImportState, "id"> = {
   notice: null,
 };
 
-function newIsbn(): string {
+export function newIsbn(): string {
   const digits = `978${String(crypto.getRandomValues(new Uint32Array(1))[0])
     .padStart(9, "0")
     .slice(-9)}`;
@@ -129,6 +129,7 @@ export async function setupKindleImportApp() {
       kindleClippingsTool,
     },
     messages,
+    clippingsStorage: clippings.storage,
     storedRows: clippings.rows,
     reports: () =>
       capturedErrors.filter(

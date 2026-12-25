@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { SaveContentBatchInput } from "@app/common/features/page-interactions/handlers/types";
 import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
@@ -67,6 +68,7 @@ const savedRows = ({ first }: Awaited<ReturnType<typeof setup>>) => [
   {
     id: `last-manual-import-started-at:${first.user.id}`,
     startedAt: 1_500,
+    skippedBookKeys: [],
   },
 ];
 const entitiesIn = (saveState: string | undefined) => [
@@ -137,6 +139,37 @@ it("does not submit an import when the dashboard closes before the save", async 
   expect(page.saves.calls).toEqual([]);
   expect(page.importedEntities()).toEqual([]);
   expect(page.messages).toEqual([]);
+  expect(page.reports()).toEqual([]);
+}, 30_000);
+
+it("prepares no import when the dashboard closes during the read of the last import time", async () => {
+  const page = await setup();
+  const { clippingsStorage, uiCapabilities } = page;
+  const dashboardImport =
+    await uiCapabilities.kindleImport.loadDashboardImport();
+  const prepareDashboardImport = vi.fn(dashboardImport.prepareDashboardImport);
+  vi.spyOn(
+    uiCapabilities.kindleImport,
+    "loadDashboardImport",
+  ).mockResolvedValue({ ...dashboardImport, prepareDashboardImport });
+  const readTime = clippingsStorage.getLastManualImport.bind(clippingsStorage);
+  const reached = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<void>();
+  vi.spyOn(clippingsStorage, "getLastManualImport").mockImplementation(
+    (userId) =>
+      Effect.promise(() => {
+        reached.resolve();
+        return answer.promise;
+      }).pipe(Effect.andThen(readTime(userId)), Effect.uninterruptible),
+  );
+  page.finishLoad();
+  await reached.promise;
+
+  await page.logic.cleanup();
+  answer.resolve();
+  await settle();
+
+  expect(prepareDashboardImport).not.toHaveBeenCalled();
   expect(page.reports()).toEqual([]);
 }, 30_000);
 

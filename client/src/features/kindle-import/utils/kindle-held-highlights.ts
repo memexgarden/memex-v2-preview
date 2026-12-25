@@ -7,7 +7,6 @@ import type { KindleHeldHighlights } from "../storage/types";
 import { readExistingNoteIds } from "./existing-content";
 import type { KindleHighlightSave } from "./kindle-payload-save";
 
-/** The fingerprint of each highlight. */
 type KindleFingerprints = Map<KindleImportAnnotation, string>;
 
 /**

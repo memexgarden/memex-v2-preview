@@ -32,19 +32,20 @@ export function filterKindleClippingsByDateRange(input: {
   parsed: KindleClippingsParseResult;
   fromTimestamp?: number;
   toTimestamp?: number;
+  wholeBookKeys?: string[];
   now?: Date;
 }): KindleClippingsParseResult {
   const highlights = input.parsed.highlights.filter((highlight) => {
     const clippingTimestamp = getClippingTimestamp(highlight);
+    const fromTimestamp = input.wholeBookKeys?.includes(highlight.bookKey)
+      ? undefined
+      : input.fromTimestamp;
 
     if (clippingTimestamp == null) {
-      return input.fromTimestamp == null;
+      return fromTimestamp == null;
     }
 
-    if (
-      input.fromTimestamp != null &&
-      clippingTimestamp < input.fromTimestamp
-    ) {
+    if (fromTimestamp != null && clippingTimestamp < fromTimestamp) {
       return false;
     }
 

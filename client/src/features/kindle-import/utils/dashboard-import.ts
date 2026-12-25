@@ -27,6 +27,7 @@ import type {
   SaveContentBatchOutput,
   SaveContentInput,
 } from "@app/common/features/page-interactions/handlers/types";
+import type { LastManualImport } from "@/features/kindle-clippings/types";
 import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import type {
   CachedContentEntity,
@@ -58,7 +59,7 @@ export type KindleImportSkippedBook = {
 export type StoredKindleClippingsImportStateForDashboard = {
   savedAt: number;
   manualImportStartedAt?: number;
-  previousManualImportStartedAt?: number | null;
+  previousManualImport?: LastManualImport | null;
   parsed: KindleClippingsParseResult;
   bookMetadata: KindleClippingBookMetadata[];
 };
@@ -71,6 +72,8 @@ export interface PreparedKindleDashboardImport {
   importContentEntityIds: string[];
   bookContentEntityIds: string[];
   skippedBooks: KindleImportSkippedBook[];
+  /** Also the books of earlier files that Memex still could not save. */
+  skippedBookKeys: string[];
   bookBatch: SaveContentBatchInput;
   annotationBatch: SaveContentBatchInput;
 }
@@ -196,14 +199,13 @@ function getClippingTimestamp(clipping: KindleClippingEntry): number {
 
 function isClippingAfterImportWatermark(params: {
   clipping: KindleClippingEntry;
-  previousManualImportStartedAt?: number | null;
+  previousManualImport?: LastManualImport | null;
 }): boolean {
-  if (params.previousManualImportStartedAt == null) {
-    return true;
-  }
-
+  const { clipping, previousManualImport } = params;
   return (
-    getClippingTimestamp(params.clipping) > params.previousManualImportStartedAt
+    previousManualImport == null ||
+    previousManualImport.skippedBookKeys.includes(clipping.bookKey) ||
+    getClippingTimestamp(clipping) > previousManualImport.startedAt
   );
 }
 
@@ -446,7 +448,7 @@ export function prepareKindleDashboardImport({
         .filter((clipping) =>
           isClippingAfterImportWatermark({
             clipping,
-            previousManualImportStartedAt: state.previousManualImportStartedAt,
+            previousManualImport: state.previousManualImport,
           }),
         ),
       contentLookup,
@@ -551,6 +553,16 @@ export function prepareKindleDashboardImport({
       }
     }
 
+    const savedBookKeys = new Set(
+      books
+        .filter((book) => getBookIsbns(book).length > 0)
+        .map(({ clientBookKey }) => clientBookKey),
+    );
+    const skippedBookKeys = new Set([
+      ...(state.previousManualImport?.skippedBookKeys ?? []),
+      ...skippedBooks.map(({ clientBookKey }) => clientBookKey),
+    ]);
+
     return {
       key: `kindle-import:${state.savedAt}`,
       contentEntities,
@@ -559,6 +571,9 @@ export function prepareKindleDashboardImport({
       importContentEntityIds,
       bookContentEntityIds,
       skippedBooks,
+      skippedBookKeys: [...skippedBookKeys].filter(
+        (key) => !savedBookKeys.has(key),
+      ),
       bookBatch: { items: bookSaveInputs },
       annotationBatch: { items: annotationSaveInputs },
     };

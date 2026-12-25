@@ -130,21 +130,19 @@ export async function openKindleClippingsStorage() {
           clippings.Effect.runPromise(db.deleteLastImportState()),
         ),
       ),
-    getLastManualImportStartedAt: (userId) =>
+    getLastManualImport: (userId) =>
       Effect.promise(() =>
         store.evaluate(
           (db, input) =>
-            clippings.Effect.runPromise(db.getLastManualImportStartedAt(input)),
+            clippings.Effect.runPromise(db.getLastManualImport(input)),
           userId,
         ),
       ),
-    saveLastManualImportStartedAt: (params) =>
+    saveLastManualImport: (params) =>
       Effect.promise(() =>
         store.evaluate(
           (db, input) =>
-            clippings.Effect.runPromise(
-              db.saveLastManualImportStartedAt(input),
-            ),
+            clippings.Effect.runPromise(db.saveLastManualImport(input)),
           params,
         ),
       ),

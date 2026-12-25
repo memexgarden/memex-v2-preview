@@ -2,7 +2,11 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { DashboardBootLogic } from "./dashboard-boot-logic";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
-import { STORED_IMPORT, setupKindleImportApp } from "./test-kindle-import-app";
+import {
+  STORED_IMPORT,
+  newIsbn,
+  setupKindleImportApp,
+} from "./test-kindle-import-app";
 import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 
 runOnTestServer();
@@ -32,14 +36,18 @@ async function setup() {
 type App = Awaited<ReturnType<typeof setup>>;
 
 async function importFromOverlay(
-  { storedImport, uiContext, uiCapabilities }: App,
+  { storedImport, uiContext, uiCapabilities, bgModules, globalLogic }: App,
   parsed = storedImport.parsed,
 ) {
+  const previousManualImport =
+    await bgModules.kindleClippingsTool.getLastManualImport(
+      globalLogic.state.user!.id,
+    );
   const logic = new DashboardKindleClippingsImportOverlayLogic({
     initialInputs: {
       sourceText: "clippings",
       manualImportStartedAt: STORED_IMPORT.manualImportStartedAt,
-      previousManualImportStartedAt: null,
+      previousManualImport,
       uiContext,
       onClose: () => {},
       tool: await uiCapabilities.kindleClippingsTool.load(),
@@ -54,7 +62,14 @@ async function importFromOverlay(
   return logic.handleImport();
 }
 
-async function importAfterSignIn({ uiContext, uiCapabilities }: App) {
+async function importAfterSignIn(
+  { storedImport, uiContext, uiCapabilities, bgModules }: App,
+  parsed = storedImport.parsed,
+) {
+  await bgModules.kindleClippingsTool.saveLastImportState({
+    ...storedImport,
+    parsed,
+  });
   window.history.replaceState(null, "", "/dashboard?kindleImport=auth");
   const logic = new DashboardBootLogic({
     initialInputs: {
@@ -75,7 +90,7 @@ async function importAfterSignIn({ uiContext, uiCapabilities }: App) {
   );
 }
 
-const imports: [string, (app: App) => Promise<void>][] = [
+const imports: [string, typeof importFromOverlay][] = [
   ["from the overlay", importFromOverlay],
   ["after the sign-in", importAfterSignIn],
 ];
@@ -122,6 +137,7 @@ it.each(imports)(
     expect(await app.storedRows()).toContainEqual({
       id: `last-manual-import-started-at:${app.first.user.id}`,
       startedAt: STORED_IMPORT.manualImportStartedAt,
+      skippedBookKeys: [],
     });
     expect(await app.savedTypes(app.first.user.id)).toEqual([
       "annotation",
@@ -135,20 +151,115 @@ it.each(imports)(
 );
 
 it.each(imports)(
-  "does not send a highlight again that Memex already has %s",
+  "keeps an edited note when its highlight is imported again %s",
   async (_name, start) => {
     const app = await setup();
     await importFromOverlay(app);
-    const saves = () => app.calls.filter((name) => name === SAVE).length;
-    expect(saves()).toBe(2);
+    await app.sql.query(
+      `update public.content_entities c
+          set metadata = jsonb_set(c.metadata, '{content}', $2::jsonb)
+         from public.user_content_entities u
+        where u.content_id = c.id and u.user_id = $1 and c.type = 'annotation'`,
+      [
+        app.first.user.id,
+        JSON.stringify({
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Edited in Memex" }],
+            },
+          ],
+        }),
+      ],
+    );
     // The clippings of this file have no dates, so the import time keeps them.
     await start(app);
 
-    // A second save would replace a note that changed in Memex.
-    expect(saves()).toBe(2);
+    const { rows } = await app.sql.query<{ content: string }>(
+      `select c.metadata->>'content' as content
+         from public.user_content_entities u
+         join public.content_entities c on c.id = u.content_id
+        where u.user_id = $1 and c.type = 'annotation'`,
+      [app.first.user.id],
+    );
+    expect(rows).toEqual([
+      { content: expect.stringContaining("Edited in Memex") },
+    ]);
     expect(app.captured()).toEqual([]);
   },
   30_000,
+);
+
+it.each(imports)(
+  "imports a skipped book whole once it has an ISBN and keeps a deleted note away %s",
+  async (_name, start) => {
+    const app = await setup();
+    const { parsed } = structuredClone(app.storedImport);
+    const [book] = parsed.books;
+    const highlight = {
+      ...parsed.highlights[0],
+      // Before the time of the first import.
+      addedOn: new Date(1_000).toISOString(),
+    };
+    const lateHighlight = {
+      ...highlight,
+      id: crypto.randomUUID(),
+      bookKey: "late",
+      content: "A highlight of the skipped book",
+    };
+    const file = {
+      ...parsed,
+      books: [book, { ...book, clientBookKey: "late", isbn_13: [] }],
+      highlights: [highlight, lateHighlight],
+    };
+    const readQuotes = async () => {
+      const { rows } = await app.sql.query<{ quote: string }>(
+        `select s.metadata->>'quote' as quote
+           from public.user_content_entities u
+           join public.content_entities c on c.id = u.content_id
+           join public.content_entities s
+             on c.metadata->>'content' like '%' || s.id || '%'
+          where u.user_id = $1 and c.type = 'annotation'
+            and s.type = 'selector'`,
+        [app.first.user.id],
+      );
+      return rows.map(({ quote }) => quote);
+    };
+    const readLastImport = () =>
+      app.bgModules.kindleClippingsTool.getLastManualImport(app.first.user.id);
+    const startedAt = STORED_IMPORT.manualImportStartedAt;
+
+    await importFromOverlay(app, file);
+    expect(await readQuotes()).toEqual([highlight.content]);
+    expect(await readLastImport()).toEqual({
+      startedAt,
+      skippedBookKeys: ["late"],
+    });
+
+    await app.sql.query(
+      `delete from public.user_content_entities u
+        using public.content_entities c
+        where c.id = u.content_id and u.user_id = $1
+          and c.type in ('annotation', 'selector')`,
+      [app.first.user.id],
+    );
+    // A file without the skipped book does not forget it.
+    await importFromOverlay(app, {
+      ...file,
+      books: [book],
+      highlights: [highlight],
+    });
+    expect(await readLastImport()).toMatchObject({ skippedBookKeys: ["late"] });
+
+    await start(app, {
+      ...file,
+      books: [book, { ...file.books[1], isbn_13: [newIsbn()] }],
+    });
+    expect(await readQuotes()).toEqual([lateHighlight.content]);
+    expect(await readLastImport()).toEqual({ startedAt, skippedBookKeys: [] });
+  },
+  60_000,
 );
 
 it("imports another highlight at the position of an earlier one", async () => {
@@ -177,23 +288,10 @@ it("keeps the import time for its account", async () => {
   await importFromOverlay(app);
   const { kindleClippingsTool } = app.bgModules;
   const read = (userId: string) =>
-    kindleClippingsTool.getLastManualImportStartedAt(userId);
+    kindleClippingsTool.getLastManualImport(userId);
 
-  expect(await read(app.first.user.id)).toBe(
-    STORED_IMPORT.manualImportStartedAt,
-  );
+  expect(await read(app.first.user.id)).toMatchObject({
+    startedAt: STORED_IMPORT.manualImportStartedAt,
+  });
   expect(await read(app.second.user.id)).toBeNull();
-}, 30_000);
-
-it("stores no import time when a book was skipped", async () => {
-  const app = await setup();
-  const { parsed } = structuredClone(app.storedImport);
-  parsed.books[0].isbn_13 = [];
-  await importFromOverlay(app, parsed);
-
-  expect(
-    await app.bgModules.kindleClippingsTool.getLastManualImportStartedAt(
-      app.first.user.id,
-    ),
-  ).toBeNull();
 }, 30_000);

@@ -293,13 +293,13 @@ export class DashboardBootLogic extends Logic<
         kindleImport.loadDashboardImport(),
       ).pipe(reportFailure("Failed to load the Kindle import"));
       if (signal.aborted || !isSameAccount()) return;
-      const preparedImport = yield* request(async () =>
+      const previousManualImport = yield* request(() =>
+        importStateStorage.getLastManualImport(userId),
+      ).pipe(reportFailure("Failed to prepare the Kindle import"));
+      if (signal.aborted || !isSameAccount()) return;
+      const preparedImport = yield* request(() =>
         dashboardImport.prepareDashboardImport({
-          state: {
-            ...storedImport,
-            previousManualImportStartedAt:
-              await importStateStorage.getLastManualImportStartedAt(userId),
-          },
+          state: { ...storedImport, previousManualImport },
           contentLookup: bgModules.pageInteractions,
         }),
       ).pipe(reportFailure("Failed to prepare the Kindle import"));
@@ -350,15 +350,14 @@ export class DashboardBootLogic extends Logic<
           ),
         );
         yield* attempt(() => markImportEntities());
-        // Without a new time, the next import tries the skipped books again.
-        if (preparedImport.skippedBooks.length === 0)
-          yield* request(() =>
-            importStateStorage.saveLastManualImportStartedAt({
-              userId,
-              startedAt:
-                storedImport.manualImportStartedAt ?? storedImport.savedAt,
-            }),
-          );
+        yield* request(() =>
+          importStateStorage.saveLastManualImport({
+            userId,
+            startedAt:
+              storedImport.manualImportStartedAt ?? storedImport.savedAt,
+            skippedBookKeys: preparedImport.skippedBookKeys,
+          }),
+        );
       }).pipe(
         reportFailure("Failed to save the Kindle import"),
         Effect.tapError((error) =>

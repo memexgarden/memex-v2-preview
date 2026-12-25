@@ -155,11 +155,9 @@ export class DashboardFileDropLogic extends Logic<
       deps: this.deps,
       task: () =>
         Effect.gen({ self: this }, function* () {
-          const previousManualImportStartedAt = yield* Effect.tryPromise({
+          const previousManualImport = yield* Effect.tryPromise({
             try: async () =>
-              userId
-                ? kindleClippingsTool.getLastManualImportStartedAt(userId)
-                : null,
+              userId ? kindleClippingsTool.getLastManualImport(userId) : null,
             catch: (error) => error,
           });
           const sourceText = yield* Effect.tryPromise({
@@ -171,7 +169,7 @@ export class DashboardFileDropLogic extends Logic<
               fileName: file.name,
               sourceText,
               manualImportStartedAt: Date.now(),
-              previousManualImportStartedAt,
+              previousManualImport,
             },
           });
         }),

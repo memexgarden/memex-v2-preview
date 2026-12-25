@@ -30,7 +30,8 @@ export type KindleClippingsLandingOperationContext = {
   setState: (update: Partial<KindleClippingsToolLandingLogicState>) => void;
   inputs: Required<
     Pick<KindleClippingsToolLandingLogicDependencies, "enrichBooks">
-  >;
+  > &
+    Pick<KindleClippingsToolLandingLogicDependencies, "wholeBookKeys">;
   deps: {
     logger: Pick<LoggerServiceInterface, "warn">;
   };
