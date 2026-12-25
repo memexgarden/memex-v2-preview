@@ -543,5 +543,7 @@ it("does not delete an account whose session starts before the page shows it", a
 
   expect(calls.calls).toEqual([]);
   expect(page.leftBehind).toEqual([]);
-  expect(page.logic.state.deleteAccountError).toBe("Your account changed.");
+  expect(page.logic.state.deleteAccountError).toBe(
+    "Your account changed. Check which account is signed in, then try again.",
+  );
 }, 30000);
