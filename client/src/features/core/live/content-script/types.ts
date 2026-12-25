@@ -23,6 +23,7 @@ export interface CSContextType extends ExtUIContextType<
 export interface ContentScriptRemoteInterface extends RemotelyCallableInterface<ContentScriptEvent> {
   auth: {
     setCurrentUserEntitlements(
+      userId: string,
       entitlements: UsageEntitlement | null,
     ): Promise<void>;
   };

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { VerifySignInLogic, providerCheck } from "./verify-sign-in";
 
@@ -8,11 +9,15 @@ function createCheck({ accessToken = "token" as string | null } = {}) {
     accessToken,
     provider: "google",
     service: {
-      verify: () => {
-        const check = Promise.withResolvers<void>();
-        checks.push(check);
-        return check.promise;
-      },
+      verify: () =>
+        Effect.tryPromise({
+          try: () => {
+            const check = Promise.withResolvers<void>();
+            checks.push(check);
+            return check.promise;
+          },
+          catch: (error) => error,
+        }),
     },
     errorHandling: { captureError },
   });
@@ -59,18 +64,17 @@ describe("VerifySignInLogic", () => {
     expect(captureError).not.toHaveBeenCalled();
   });
 
-  it("ignores the stopped check when the page shows again", async () => {
+  it("waits for the same check when the page shows again", async () => {
     const { logic, checks, captureError } = createCheck();
 
     void logic.initialize().catch(() => {});
     await vi.waitFor(() => expect(checks).toHaveLength(1));
     void logic.cleanup();
     const reopened = logic.initialize();
-    checks[0]?.reject(new Error("The request was aborted"));
-    await vi.waitFor(() => expect(checks).toHaveLength(2));
-    checks[1]?.resolve();
+    checks[0]?.resolve();
     await reopened;
 
+    expect(checks).toHaveLength(1);
     expect(captureError).not.toHaveBeenCalled();
     expect(logic.state).toEqual({ verifyState: "success", verifyError: null });
   });
@@ -88,8 +92,8 @@ describe("providerCheck", () => {
     onTestFinished(() => void vi.unstubAllGlobals());
     return request;
   }
-  const verify = (signal = new AbortController().signal) =>
-    providerCheck.verify("google", "token", signal);
+  const verify = () =>
+    Effect.runPromise(providerCheck.verify("google", "token"));
 
   it("names the wrong provider also when the logout fails", async () => {
     stubAuth("github", async () => new Response(null, { status: 500 }));
@@ -108,15 +112,31 @@ describe("providerCheck", () => {
     );
   });
 
-  it("stops the running request when the page closes", async () => {
-    const request = stubAuth("google", () => new Promise(() => {}));
-    const page = new AbortController();
-    const check = verify(page.signal);
-    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  it("closes the session when the page closes during the check", async () => {
+    const request = stubAuth(
+      "google",
+      async () => new Response(null, { status: 204 }),
+    );
+    const user = Promise.withResolvers<Response>();
+    request.mockReturnValueOnce(user.promise);
+    const logic = new VerifySignInLogic({
+      accessToken: "token",
+      provider: "google",
+      service: providerCheck,
+      errorHandling: { captureError: vi.fn() },
+    });
+    void logic.initialize().catch(() => {});
+    await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
 
-    page.abort(new Error("closed"));
+    await logic.cleanup();
+    user.resolve(Response.json({ app_metadata: { provider: "google" } }));
 
-    await expect(check).rejects.toThrow("closed");
-    expect(request.mock.calls[1]?.[1].signal?.aborted).toBe(true);
+    await vi.waitFor(() =>
+      expect(request).toHaveBeenLastCalledWith(
+        expect.stringContaining("/logout"),
+        expect.anything(),
+      ),
+    );
+    expect(request.mock.lastCall?.[1].signal?.aborted).toBe(false);
   });
 });
