@@ -113,18 +113,14 @@ function handleRequest(
     }
 
     yield* Effect.gen(function* () {
-      const auth = yield* Effect.tryPromise({
-        try: () =>
-          authenticateRuntimeRequest({
-            bearerToken: getBearerToken(request),
-            serviceToken: header(request, "x-provider-runtime-token"),
-            serviceUserId: header(request, "x-memex-user-id"),
-            expectedServiceToken: env.internalServiceToken,
-            authOrigin: env.authOrigin,
-            publishableKey: env.publishableKey,
-            publicOrigin: env.publicOrigin,
-          }),
-        catch: (error) => error,
+      const auth = yield* authenticateRuntimeRequest({
+        bearerToken: getBearerToken(request),
+        serviceToken: header(request, "x-provider-runtime-token"),
+        serviceUserId: header(request, "x-memex-user-id"),
+        expectedServiceToken: env.internalServiceToken,
+        authOrigin: env.authOrigin,
+        publishableKey: env.publishableKey,
+        publicOrigin: env.publicOrigin,
       });
 
       if (request.method === "GET" && url.pathname === "/connections") {
@@ -151,22 +147,10 @@ function handleRequest(
       });
 
       const authenticated = { request, response, url, auth };
-      if (
-        yield* Effect.tryPromise({
-          try: () => handleConnectionRequest(connectionRoutes, authenticated),
-          catch: (error) => error,
-        })
-      ) {
+      if (yield* handleConnectionRequest(connectionRoutes, authenticated))
         return;
-      }
-      if (
-        yield* Effect.tryPromise({
-          try: () => handlePreferenceRequest(preferenceRoutes, authenticated),
-          catch: (error) => error,
-        })
-      ) {
+      if (yield* handlePreferenceRequest(preferenceRoutes, authenticated))
         return;
-      }
       if (yield* handleExecutionRequest(executionRoutes, authenticated)) return;
 
       writeJson(response, 404, { error: "Not found" }, corsHeaders());
