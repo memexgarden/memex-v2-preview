@@ -75,7 +75,8 @@ function createWorld(answers: Record<string, unknown> = {}) {
       "contentBillingWorkflow.hasUsageBalanceToStartStep": true,
       "contentProcessingWorkflow.recordSummaryAiConnectionUnavailable":
         undefined,
-      "pageInteractionsRuntimeWorkflow.syncSearchContentUserIds": undefined,
+      "pageInteractionsRuntimeWorkflow.syncSearchContentUserIds": () =>
+        Effect.void,
       "pageInteractionsRuntimeWorkflow.saveContentEntity": ({
         data,
       }: {

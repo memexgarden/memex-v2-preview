@@ -18,6 +18,7 @@ import type { BackendDatabase } from "../../core/database/database";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { createBackendStorage } from "../../core/live/backend-storage";
 import { createFakeBackend } from "../../core/live/test-fake-backend";
+import { attempt } from "../../core/utils/attempt";
 
 type MigrationState = {
   migratedCounts: Record<string, number>;
@@ -167,9 +168,9 @@ async function createLibrary() {
     },
     xSync: {} as Parameters<typeof createBackendStorage>[0]["xSync"],
     searchQdrant: {
-      syncPoints: async () => pass("search index"),
+      syncPoints: () => attempt(() => pass("search index")),
       updateDenseVectors: () => Effect.succeed([]),
-      deleteContentPoints: async () => undefined,
+      deleteContentPoints: () => Effect.void,
     } as unknown as FunctionHandlerDeps["storage"]["searchQdrant"],
   });
   // Only the outside services are test doubles.

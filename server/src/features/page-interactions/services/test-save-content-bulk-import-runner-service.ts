@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   SaveContentBulkImportRunnerServiceInterface,
   SaveContentBulkImportRunnerTriggerInput,
@@ -6,7 +7,9 @@ import type {
 export class TestSaveContentBulkImportRunnerService implements SaveContentBulkImportRunnerServiceInterface {
   readonly triggers: SaveContentBulkImportRunnerTriggerInput[] = [];
 
-  async trigger(input: SaveContentBulkImportRunnerTriggerInput): Promise<void> {
-    this.triggers.push(input);
+  trigger(input: SaveContentBulkImportRunnerTriggerInput): Effect.Effect<void> {
+    return Effect.sync(() => {
+      this.triggers.push(input);
+    });
   }
 }

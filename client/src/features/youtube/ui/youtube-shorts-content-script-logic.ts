@@ -9,6 +9,7 @@ import {
   isYoutubeShortsUrl,
 } from "@app/common/features/social-media/utils/youtube-url";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
+import { isAccountChangedError } from "@/features/core/utils/require-current-account";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
 import { reportFeedSaveFailureEffect } from "@/features/social-media/utils/report-feed-save-failure";
 
@@ -160,6 +161,7 @@ export class YoutubeShortsContentScriptLogic extends Logic<
       // The save and its result finish also after the script stops.
       yield* Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
+          const account = yield* this.deps.readSaveAccount();
           const storedSettings = yield* Effect.tryPromise({
             try: () =>
               this.deps.bgModules.settings.getSettingsForSettingsRoute(),
@@ -176,6 +178,7 @@ export class YoutubeShortsContentScriptLogic extends Logic<
           ) {
             return;
           }
+          yield* account.requireSame();
 
           const pendingRequest = { id: generateUUID(), url };
           saveRequest = pendingRequest;
@@ -190,6 +193,7 @@ export class YoutubeShortsContentScriptLogic extends Logic<
               this.deps.bgModules.pageInteractions.saveYoutubeShortFromFeed({
                 url,
                 saveType,
+                expectedUserId: account.userId,
               }),
             catch: (error) => error,
           });
@@ -218,12 +222,15 @@ export class YoutubeShortsContentScriptLogic extends Logic<
     saveRequest: { id: string; url: string } | undefined,
   ): Effect.Effect<void> {
     return Effect.suspend(() => {
-      this.uiEvents?.emitDetached({
-        type: "showSaveNotification",
-        notificationType: "youtubeShorts",
-        status: "error",
-        saveRequest,
-      });
+      // The next account does not see a failure of this one.
+      if (saveRequest || !isAccountChangedError(error)) {
+        this.uiEvents?.emitDetached({
+          type: "showSaveNotification",
+          notificationType: "youtubeShorts",
+          status: "error",
+          saveRequest,
+        });
+      }
       return reportFeedSaveFailureEffect({
         error,
         context: "cs-youtube-short-save",

@@ -67,6 +67,7 @@ const runWatchdog = Effect.fnUntraced(function* () {
       pid: childPid,
       supervisorPid: process.pid,
       port: spec.port ?? null,
+      stopSignal,
       command: spec.command,
       args: spec.args,
       logPath: spec.logPath,

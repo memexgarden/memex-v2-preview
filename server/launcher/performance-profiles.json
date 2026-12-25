@@ -197,6 +197,10 @@
         { "value": "disk", "label": "On disk (least RAM)" },
         { "value": "tenant", "label": "On demand by library" },
         {
+          "value": "tenant-ram",
+          "label": "By library with compressed vectors in RAM"
+        },
+        {
           "value": "balanced",
           "label": "Balanced (compressed vectors in RAM)"
         },

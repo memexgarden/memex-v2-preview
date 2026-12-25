@@ -1,4 +1,9 @@
-import type { InstagramServiceInterface } from "~/features/instagram/types";
+import { Effect } from "effect";
+import { attemptSync } from "../../core/utils/attempt";
+import type {
+  DirectInstagramServiceInterface,
+  InstagramServiceInterface,
+} from "~/features/instagram/types";
 import {
   asRecord,
   getVideoDurationSeconds,
@@ -9,7 +14,7 @@ import {
   extractProviderPost,
   normalizeMediaEntries,
 } from "./payload-helpers";
-import type { AcquireSocialContent } from "../types";
+import type { AcquireSocialContentEffect } from "../types";
 
 function toInstagramPostPayload(payload: unknown): unknown {
   const instagram = asRecord(firstValue(payload, ["instagram"]));
@@ -136,20 +141,26 @@ function toInstagramProfilePayload(payload: unknown): unknown {
 }
 
 export function wrapInstagramService(params: {
-  acquire: AcquireSocialContent;
-  legacy: InstagramServiceInterface;
+  acquire: AcquireSocialContentEffect;
+  direct: DirectInstagramServiceInterface;
 }): InstagramServiceInterface {
   return {
-    fetchContent: async (contentUrl) =>
-      toInstagramPostPayload(
-        await params.acquire("instagram-post", { url: contentUrl }),
-      ),
-    fetchProfile: async (username) =>
-      toInstagramProfilePayload(
-        await params.acquire("instagram-profile", {
-          handle: username,
-        }),
-      ),
-    fetchRemoteAsset: (sourceUrl) => params.legacy.fetchRemoteAsset(sourceUrl),
+    fetchContent: (contentUrl) =>
+      params
+        .acquire("instagram-post", { url: contentUrl })
+        .pipe(
+          Effect.flatMap((payload) =>
+            attemptSync(() => toInstagramPostPayload(payload)),
+          ),
+        ),
+    fetchProfile: (username) =>
+      params
+        .acquire("instagram-profile", { handle: username })
+        .pipe(
+          Effect.flatMap((payload) =>
+            attemptSync(() => toInstagramProfilePayload(payload)),
+          ),
+        ),
+    fetchRemoteAsset: (sourceUrl) => params.direct.fetchRemoteAsset(sourceUrl),
   };
 }

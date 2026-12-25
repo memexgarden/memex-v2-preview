@@ -22,9 +22,7 @@ export function uploadRemoteAsset(params: {
   assetPath: string;
 }): Effect.Effect<void, unknown> {
   const { services, storage } = params.deps;
-  return attempt(async () =>
-    services.facebook.fetchRemoteAsset(params.sourceUrl),
-  ).pipe(
+  return services.facebook.fetchRemoteAsset(params.sourceUrl).pipe(
     Effect.flatMap(({ bytes, contentType }) =>
       Effect.uninterruptible(
         attempt(async () =>

@@ -3,6 +3,7 @@ import { io, guarded } from "./io.mjs";
 import { readFile, rename } from "node:fs/promises";
 import net from "node:net";
 import process from "node:process";
+import { LAUNCHER_ONLY_ENV_KEYS } from "./socket-sleep.mjs";
 import { withoutInstallationAccess } from "./service-access.mjs";
 import { privateWrite } from "./config.mjs";
 import {
@@ -65,10 +66,7 @@ export function buildChildEnv(serviceEnv) {
     ...withoutInstallationAccess(process.env),
     ...(serviceEnv ?? {}),
   };
-  for (const key of [
-    "MEMEX_IDLE_SLEEP_MINUTES",
-    "MEMEX_REALTIME_IDLE_SLEEP_MINUTES",
-  ]) {
+  for (const key of LAUNCHER_ONLY_ENV_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(serviceEnv ?? {}, key)) {
       delete env[key];
     }

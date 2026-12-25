@@ -91,7 +91,16 @@ export type CommonPageOperations = Pick<
   | "hybridSearch"
 >;
 
+/** The operations that the backend Storage offers as Effects. */
+export type CommonPageLookups = Pick<
+  CommonPageInteractionsStorage,
+  "lookupContentEntityIdForSave"
+>;
+
 export interface PageInteractionsStorageInterface extends CommonPageOperations {
+  lookupContentEntityIdForSave(
+    ...args: Parameters<CommonPageLookups["lookupContentEntityIdForSave"]>
+  ): Effect.Effect<string | null, unknown>;
   assignContentOwnerIfUnownedOrMatching(params: {
     contentEntityId: string;
     contentType: ContentEntityRow["type"];
@@ -181,7 +190,23 @@ export interface PageInteractionsStorageInterface extends CommonPageOperations {
     userId: string;
     threadId: string;
   }): Effect.Effect<string[], unknown>;
+  saveSelectorTarget(params: {
+    selectorId: string;
+    targetId: string;
+  }): Effect.Effect<void, unknown>;
+  listSelectorTargets(
+    selectorId: string,
+  ): Effect.Effect<SelectorTargetLink[], unknown>;
+  isInSeveralLibraries(
+    contentEntityId: string,
+  ): Effect.Effect<boolean, unknown>;
+  deleteSelectorTargets(params: {
+    linkIds: string[];
+    savedBefore: string;
+  }): Effect.Effect<void, unknown>;
 }
+
+type SelectorTargetLink = { id: string; created_at: string };
 
 export type ContentEntityLookupRow = Pick<
   ContentEntityRow,

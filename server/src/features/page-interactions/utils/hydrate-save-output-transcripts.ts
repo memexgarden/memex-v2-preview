@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { attempt } from "../../core/utils/attempt";
 import { hydrateUnloadedTranscripts } from "../../core/utils/hydrate-content-entity-bodies";
 import type {
   ContentEntity,
@@ -18,10 +17,7 @@ export function hydrateSaveOutputTranscripts<T extends SaveContentOutput>(
   const entities = [...new Set([output.entity, ...output.entities])];
   return Effect.forEach(
     entities,
-    (entity) =>
-      attempt(() =>
-        hydrateUnloadedTranscripts(deps.storage.contentBodies, entity),
-      ),
+    (entity) => hydrateUnloadedTranscripts(deps.storage.contentBodies, entity),
     { concurrency: "unbounded" },
   ).pipe(
     Effect.map((loaded) => {

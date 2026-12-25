@@ -16,6 +16,7 @@ import { createAcceptedWork, stopParts, waitUntil } from "./core-stop.mjs";
 import { applyBackendNetworkDefaults } from "./network-defaults.mjs";
 import { createServerClose } from "./server-close.mjs";
 import { resolveStopLimitMs } from "./stop-windows.mjs";
+import { createLocalActivityTracker } from "./idle-activity.mjs";
 import {
   startIdleRestartIfEnabled,
   startIdleWakerIfEnabled,
@@ -585,10 +586,12 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
       finish: waitUntil(() => !mod.hasBackgroundTasks()),
     });
   }
+  let localActivityTracker = null;
   let stopping = false;
   function shutdown() {
     if (stopping) return;
     stopping = true;
+    localActivityTracker?.stop();
     stopResuming();
     void Effect.runPromise(
       stopParts({
@@ -604,11 +607,20 @@ export const startCoreRuntimeEffect = Effect.fnUntraced(function* (
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
 
+  const coreServers = modules.map((mod) => mod.server);
+  const coreHasBackgroundTasks = () =>
+    hasFunctionTasks() || modules.some((mod) => mod.hasBackgroundTasks?.());
+
+  localActivityTracker = createLocalActivityTracker({
+    activityFile: env.MEMEX_LOCAL_IDLE_ACTIVITY_FILE,
+    servers: coreServers,
+    hasBackgroundTasks: coreHasBackgroundTasks,
+  });
+
   const idleRestart = yield* startIdleRestartIfEnabled(env, {
     socketActivated: listenFds !== null,
-    servers: modules.map((mod) => mod.server),
-    hasBackgroundTasks: () =>
-      hasFunctionTasks() || modules.some((mod) => mod.hasBackgroundTasks?.()),
+    servers: coreServers,
+    hasBackgroundTasks: coreHasBackgroundTasks,
     onIdle: ({ idleMinutes }) => {
       process.stdout.write(
         `[core] idle for ${idleMinutes} min after use; exiting so the supervisor restarts core with fresh memory\n`,

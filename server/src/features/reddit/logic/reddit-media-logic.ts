@@ -54,11 +54,15 @@ export class RedditMediaLogic extends Logic<
     assetPath: string,
   ): Effect.Effect<RedditRemoteAsset, unknown> {
     const { services, storage } = this.deps;
-    return attempt(() => services.reddit.fetchRemoteAsset(sourceUrl)).pipe(
+    return services.reddit.fetchRemoteAsset(sourceUrl).pipe(
       Effect.tap(({ bytes, contentType }) =>
         Effect.uninterruptible(
           attempt(() =>
-            storage.reddit.uploadMediaAsset({ assetPath, bytes, contentType }),
+            storage.reddit.uploadMediaAsset({
+              assetPath,
+              bytes,
+              contentType,
+            }),
           ),
         ),
       ),
@@ -66,13 +70,7 @@ export class RedditMediaLogic extends Logic<
   }
 }
 
-/** The Promise contract of the asset uploads. */
-export type RedditMediaWorkflow = {
-  uploadRedditImageAsset(params: {
-    media: ImageMediaEntry;
-  }): Promise<RedditRemoteAsset>;
-  uploadRedditVideoAsset(params: {
-    assetId: string;
-    sourceUrl: string;
-  }): Promise<RedditRemoteAsset>;
-};
+export type RedditMediaWorkflow = Pick<
+  RedditMediaLogic,
+  "uploadRedditImageAsset" | "uploadRedditVideoAsset"
+>;
