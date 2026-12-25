@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
+import { ObjectStorageNativeStateCheckpointStore } from "../../provider-state/utils/object-storage-state-checkpoint-store";
 import type { AiExecution } from "../types";
+import { RuntimeEncryption } from "../utils/encryption";
+import { runRuntimeEffect } from "../utils/runtime-scope";
 import { createStoredRequest } from "../../provider-execution/utils/test-stored-execution";
-import { openServerProcesses } from "./test-server-process";
+import { openServerProcesses, PROVIDER_STATE } from "./test-server-process";
 
+/** The key with which the stored request encrypts its credential. */
+const ENCRYPTION_KEY = "stored-execution-test";
 const QUESTION = "Which RFC defines HTTP 202?";
 const STOPPED =
   "The answer stopped because the AI service restarted or lost its connection. Send your message again to continue.";
@@ -13,7 +21,7 @@ type Service = Awaited<ReturnType<Services["start"]>>;
 let services: Services;
 
 beforeAll(async () => {
-  services = await openServerProcesses("stored-execution-test");
+  services = await openServerProcesses(ENCRYPTION_KEY);
 }, 60_000);
 afterAll(() => services?.close());
 
@@ -83,4 +91,33 @@ it("answers the next message of a chat after a kill of the service", async () =>
     { role: "assistant", text: answer },
   ]);
   expect(answer.startsWith(messages[1].text)).toBe(true);
+
+  // The checkpoint of the answer names a saved state that can be read back.
+  const [{ checksum, ...bundle }] = await database.query<{
+    objectPath: string;
+    generation: number;
+    checksum: string;
+  }>(
+    `select state_bundle_path as "objectPath", state_generation::int as generation,
+        state_bundle_checksum as checksum
+      from public.ai_runtime_sessions where user_id = $1`,
+    [userId],
+  );
+  expect(checksum).toMatch(/^[0-9a-f]{64}$/);
+  const store = new ObjectStorageNativeStateCheckpointStore(
+    () =>
+      new ObjectStorageService({
+        fetch,
+        publicOrigin: services.apiUrl,
+        serviceKey: "storage-key",
+      }),
+    new RuntimeEncryption(ENCRYPTION_KEY),
+  );
+  const restored = join(services.directory, "restored");
+  // This also compares the checksum of the read bytes.
+  await runRuntimeEffect(store.restore({ ...bundle, checksum }, restored));
+  expect(await readFile(join(restored, "state.txt"), "utf8")).toBe(
+    PROVIDER_STATE,
+  );
+  expect(services.unknownRequests).toEqual([]);
 }, 120_000);
