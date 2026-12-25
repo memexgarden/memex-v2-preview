@@ -1,4 +1,4 @@
-import { Cause, Deferred, Effect, Exit } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import type { SearchContentRawOutput } from "@app/common/features/cloud-functions/services/types";
 import type {
   SearchSessionRankedList,
@@ -24,7 +24,11 @@ import {
   applySharedSearch,
   collectSearchEffects,
 } from "./shared-search-execution";
-import { withRequestSignal } from "./shared-work";
+import {
+  startSharedWork,
+  waitForSharedWork,
+  withRequestSignal,
+} from "./shared-work";
 import type { MemorySearchSession, SearchFlowOutput } from "./types";
 
 /** Answers a request from its session, or searches again. */
@@ -260,6 +264,24 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
   };
   const fresh = () =>
     executeFreshSearch(context, options, effectiveDeps, freshSession);
+  /** Ranks a block for every request that waits for it. */
+  const executeSharedBlock = (
+    signal: AbortSignal,
+    rebuildingBlock?: MemorySearchSession,
+  ) => {
+    const shared = collectSearchEffects(options);
+    // The block can outlive this request, so it has its own writer.
+    const blockWriter = searchSessionStore.beginWrite(userId, signal);
+    return executeFreshSearch(
+      context,
+      shared.options,
+      withRequestSignal(effectiveDeps, signal),
+      { ...freshSession, writer: blockWriter, rebuildingBlock },
+    ).pipe(
+      Effect.map(shared.toShared),
+      Effect.ensuring(Effect.sync(blockWriter.finish)),
+    );
+  };
   if (
     rebuilding &&
     rerankSessionKey &&
@@ -274,21 +296,8 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
       userId,
       key: rerankSessionKey,
       id: input.searchSessionId,
-      execute: (build, signal) => {
-        const shared = collectSearchEffects(options);
-        // The block can outlive this request, so it has its own writer.
-        const blockWriter = searchSessionStore.beginWrite(userId, signal);
-        return executeFreshSearch(
-          context,
-          shared.options,
-          withRequestSignal(effectiveDeps, signal),
-          {
-            ...freshSession,
-            writer: blockWriter,
-            rebuildingBlock: build.session,
-          },
-        ).pipe(
-          Effect.map(shared.toShared),
+      execute: (build, signal) =>
+        executeSharedBlock(signal, build.session).pipe(
           Effect.tap(() =>
             Effect.sync(() => {
               const { state } = build.session;
@@ -302,9 +311,7 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
               }
             }),
           ),
-          Effect.ensuring(Effect.sync(blockWriter.finish)),
-        );
-      },
+        ),
       onFailure: reportBlockFailure,
     });
     return applySharedSearch(result, options);
@@ -334,26 +341,27 @@ export const executeSearchFlow = Effect.fnUntraced(function* (
     pending;
     pending = builds.get(candidateBlockStart)
   ) {
-    yield* Deferred.await(pending);
+    const block = pending;
+    yield* waitForSharedWork(() => block);
     const output = yield* outputFromRankedBlock(extendingSession);
     if (output && writer?.valid()) {
       reportSession("memory");
       return output;
     }
   }
-  const published = Deferred.makeUnsafe<void, unknown>();
-  builds.set(candidateBlockStart, published);
-  return yield* fresh().pipe(
-    Effect.onExit((exit) =>
-      Effect.sync(() => {
-        if (builds.get(candidateBlockStart) === published)
+  // A change that ended this write also ends the write of the block. A new
+  // writer would not know about it.
+  if (!writer?.valid()) return yield* fresh();
+  const result = yield* waitForSharedWork(() => {
+    const work = startSharedWork({
+      execute: (signal) => executeSharedBlock(signal),
+      onEnd: () => {
+        if (builds.get(candidateBlockStart) === work)
           builds.delete(candidateBlockStart);
-        // After a stop, a request that waits finds no block and builds it.
-        Deferred.doneUnsafe(
-          published,
-          wasStopped(exit) ? Effect.void : Exit.asVoid(exit),
-        );
-      }),
-    ),
-  );
+      },
+    });
+    builds.set(candidateBlockStart, work);
+    return work;
+  });
+  return applySharedSearch(result, options);
 });

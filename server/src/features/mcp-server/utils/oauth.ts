@@ -332,9 +332,7 @@ const resolveRequestUser = Effect.fnUntraced(function* (
         logFailure: (error) =>
           logger.error("Runtime MCP token lookup failed", { error }),
         read: attempt(() => sha256(bearerToken)).pipe(
-          Effect.flatMap((hash) =>
-            attempt(() => storage.getRuntimeMcpTokenByHash(hash)),
-          ),
+          Effect.flatMap((hash) => storage.getRuntimeMcpTokenByHash(hash)),
         ),
       });
       if (
@@ -374,9 +372,7 @@ const resolveRequestUser = Effect.fnUntraced(function* (
         logFailure: (error) =>
           logger.error("OAuth token lookup failed", { error }),
         read: attempt(() => sha256(bearerToken)).pipe(
-          Effect.flatMap((hash) =>
-            attempt(() => storage.getAccessTokenByHash(hash)),
-          ),
+          Effect.flatMap((hash) => storage.getAccessTokenByHash(hash)),
         ),
       });
       if (
@@ -397,9 +393,7 @@ const resolveRequestUser = Effect.fnUntraced(function* (
         const client = yield* checkCredential({
           logFailure: (error) =>
             logger.error("OAuth client lookup failed", { error }),
-          read: attempt(() =>
-            storage.getClientByClientId(accessToken.client_id),
-          ),
+          read: storage.getClientByClientId(accessToken.client_id),
         });
         if (!client || client.disabled_at != null) {
           return {

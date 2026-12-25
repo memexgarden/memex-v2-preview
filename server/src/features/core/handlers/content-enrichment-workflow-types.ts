@@ -44,6 +44,7 @@ export type ContentEnrichmentWorkflow = {
   enrichAnnotationContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichTiktokContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -53,10 +54,12 @@ export type ContentEnrichmentWorkflow = {
   enrichRumbleContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichRumbleChannelContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichFacebookContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -72,6 +75,7 @@ export type ContentEnrichmentWorkflow = {
   enrichBookContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichYoutubeContent: (
     payload: EnrichYoutubeContentInput,
@@ -81,6 +85,7 @@ export type ContentEnrichmentWorkflow = {
   enrichYoutubeChannelContent: (
     payload: ContentEnrichmentEnricherInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichTwitterContent: (
     payload: ContentEnrichmentEnricherInput,
@@ -91,14 +96,17 @@ export type ContentEnrichmentWorkflow = {
   enrichTwitterProfileContent: (
     payload: ContentEnrichmentEnricherInput,
     userId: string | null,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichLinkedInContent: (
     payload: EnrichLinkedInContentInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichLinkedInProfileContent: (
     payload: EnrichLinkedInProfileContentInput,
     deps: FunctionHandlerDeps,
+    options?: EnrichmentStopOptions,
   ) => Promise<EnrichContentResult>;
   enrichInstagramContent: (
     payload: EnrichInstagramContentInput,
@@ -182,8 +190,11 @@ export type MediaEnrichmentWorkflow = {
 };
 
 export type BookEnrichmentWorkflow = {
-  enrichBook: (params: {
-    entity: Partial<BookContentEntity>;
-    services: Pick<BackendServicesModules, "books">;
-  }) => Promise<BookMetadataPatch>;
+  enrichBook: (
+    params: {
+      entity: Partial<BookContentEntity>;
+      services: Pick<BackendServicesModules, "books">;
+    },
+    options?: EnrichmentStopOptions,
+  ) => Promise<BookMetadataPatch>;
 };

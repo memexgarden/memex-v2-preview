@@ -9,7 +9,7 @@ import type { EnrichContentOutput } from "@app/common/features/cloud-functions/s
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 
 export type EnrichYoutubeChannelContentInput = {
   entity_id?: string;
@@ -187,7 +187,7 @@ function persistYoutubeChannelMedia(params: {
           if (alreadyUploaded || !trimToUndefined(entry.original_url)) {
             return false;
           }
-          yield* attempt(() =>
+          yield* attemptWrite(() =>
             deps.uploadRemoteProfileImageAssetFromSources({
               deps,
               sourceUrls: [entry.original_url],

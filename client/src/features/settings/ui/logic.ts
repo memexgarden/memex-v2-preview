@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type {
   LogicPluginFactories,
@@ -123,6 +123,7 @@ import {
   bindOp,
   createSettingsRuntime,
   reportEarlierAccountFailure,
+  request,
   type SettingsOperationContext,
 } from "../utils/settings-operation-context";
 export type {
@@ -142,45 +143,33 @@ export class SettingsLogic<
 > {
   private readonly runtime = createSettingsRuntime();
   private stopUIEventListener: (() => void) | undefined;
-  private readonly pendingSettingsTasks = new Map<
+  /** Tasks with the same name run one after the other. */
+  private readonly taskLocks = new Map<
     TaskName<SettingsLogicState>,
-    Promise<void>
+    Semaphore.Semaphore
   >();
+  /** A started or queued task also finishes after the page closes. */
   protected runSettingsTask<Result>(
     name: TaskName<SettingsLogicState>,
     task: () => Promise<Result>,
   ): Promise<Result> {
-    const run = async (): Promise<Result> => {
-      if (this.signal.aborted) return task();
-      let result!: Result;
-      let failure:
-        | {
-            error: unknown;
-          }
-        | undefined;
-      await this.executeTask(name, async () => {
-        try {
-          result = await task();
-        } catch (error) {
-          failure = {
-            error,
-          };
-          throw error;
-        }
-      });
-      if (failure) throw failure.error;
-      return result;
-    };
-    return this.enqueueSettingsTask(name, run);
+    const work = request(task);
+    return this.runInOrder(name, () =>
+      this.signal.aborted
+        ? work
+        : this.showTask(name, work, Effect.uninterruptible),
+    );
   }
   /** Like `runSettingsTask`, but the close of the page interrupts the work. */
   protected runSettingsEffect(
     name: TaskName<SettingsLogicState>,
     task: () => Effect.Effect<void, unknown>,
   ): Promise<void> {
-    return this.enqueueSettingsTask(name, async () => {
-      if (!this.signal.aborted) await this.executeSettingsEffect(name, task);
-    });
+    return this.runInOrder(name, () =>
+      this.signal.aborted
+        ? Effect.void
+        : this.showTask(name, Effect.suspend(task)),
+    );
   }
   /**
    * A queued write starts and finishes also after the page closes, but only
@@ -192,60 +181,58 @@ export class SettingsLogic<
   ): Promise<void> {
     const { globalLogic, bgModules } = this.deps;
     const userId = globalLogic.state.user?.id;
-    return this.enqueueSettingsTask(name, async () => {
+    return this.runInOrder(name, () => {
       if (globalLogic.state.user?.id !== userId) {
         reportEarlierAccountFailure(
           bgModules.errorHandling,
           new Error("Another account signed in before a setting was saved"),
         );
-        return;
+        return Effect.void;
       }
-      await (this.signal.aborted
-        ? runBoundaryEffect(write())
-        : this.executeSettingsEffect(name, write, Effect.uninterruptible));
+      const work = Effect.suspend(write);
+      return this.signal.aborted
+        ? work
+        : this.showTask(name, work, Effect.uninterruptible);
     });
   }
   /**
-   * Runs a task and gives its failure also to the caller. `protect` covers
-   * the capture of the failure too, so a close does not lose it.
+   * Shows the state of a task and gives its result also to the caller.
+   * `protect` covers the capture of the result too, so a close does not lose it.
    */
-  private async executeSettingsEffect(
+  private showTask<Result>(
     name: TaskName<SettingsLogicState>,
-    task: () => Effect.Effect<void, unknown>,
-    protect: typeof Effect.uninterruptible = (work) => work,
-  ): Promise<void> {
-    let failure: { error: unknown } | undefined;
-    await this.executeTask(name, () =>
-      protect(
-        task().pipe(
-          Effect.tapError((error) =>
-            Effect.sync(() => {
-              failure = { error };
-            }),
-          ),
+    work: Effect.Effect<Result, unknown>,
+    protect: typeof Effect.uninterruptible = (task) => task,
+  ): Effect.Effect<Result, unknown> {
+    return Effect.suspend(() => {
+      let result!: Result;
+      let failure: { error: unknown } | undefined;
+      const capture = work.pipe(
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            failure = { error };
+          }),
         ),
-      ),
-    );
-    if (failure) throw failure.error;
-  }
-  /** Tasks with the same name run one after the other. */
-  private enqueueSettingsTask<Result>(
-    name: TaskName<SettingsLogicState>,
-    run: () => Promise<Result>,
-  ): Promise<Result> {
-    const previous = this.pendingSettingsTasks.get(name);
-    const current = previous ? previous.then(run) : run();
-    const settled = current.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.pendingSettingsTasks.set(name, settled);
-    void settled.then(() => {
-      if (this.pendingSettingsTasks.get(name) === settled) {
-        this.pendingSettingsTasks.delete(name);
-      }
+        Effect.map((value) => {
+          result = value;
+        }),
+      );
+      return Effect.promise(() =>
+        this.executeTask(name, () => protect(capture)),
+      ).pipe(
+        Effect.flatMap(() =>
+          failure ? Effect.fail(failure.error) : Effect.succeed(result),
+        ),
+      );
     });
-    return current;
+  }
+  private runInOrder<Result>(
+    name: TaskName<SettingsLogicState>,
+    start: () => Effect.Effect<Result, unknown>,
+  ): Promise<Result> {
+    const lock = this.taskLocks.get(name) ?? Semaphore.makeUnsafe(1);
+    this.taskLocks.set(name, lock);
+    return runBoundaryEffect(lock.withPermit(Effect.suspend(start)));
   }
   private readonly instanceAdminAccessRequest = new LatestRequest(
     () => this.signal,
@@ -278,51 +265,85 @@ export class SettingsLogic<
         }
       }),
     );
-    await Promise.all([
-      this.checkInstanceAdminAccess(),
-      this.loadStoredSettings(),
-      refreshEntitlements(this.ctx).catch((error) => {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed entitlements refresh is logged also when the page has closed.
-        this.deps.services.logger.error(
-          "Failed to refresh entitlements for settings",
-          { error },
-        );
-      }),
-      this.refreshAiRuntimeSettings()
-        .then(() =>
-          this.refreshAiRuntimeModels({
-            onlyMissing: true,
-          }),
-        )
-        .catch(() => undefined),
-      this.refreshXDeveloperCredentialStatus().catch(() => undefined),
-      this.refreshXSync().catch(() => undefined),
-    ]);
+    await runBoundaryEffect(this.loadPageEffect());
   }
+  private loadPageEffect(): Effect.Effect<void, unknown> {
+    const { logger } = this.deps.services;
+    return Effect.all(
+      [
+        request(() => this.checkInstanceAdminAccess()),
+        this.loadStoredSettingsEffect(),
+        this.logFailure(
+          (error) =>
+            logger.error("Failed to refresh entitlements for settings", {
+              error,
+            }),
+          request(() => refreshEntitlements(this.ctx)),
+        ),
+        this.loadAiRuntimeEffect(),
+        Effect.ignore(request(() => this.refreshXDeveloperCredentialStatus())),
+        Effect.ignore(request(() => this.refreshXSync())),
+      ],
+      { concurrency: "unbounded", discard: true },
+    );
+  }
+  retryLoad = (): void => {
+    const { services, globalLogic } = this.deps;
+    void runBoundaryEffect(
+      this.logFailure(
+        (error) =>
+          services.logger.error("Failed to load the settings again", { error }),
+        request(() => globalLogic.plugins.settings.loadSettings()),
+      ),
+    );
+    this.loadNextAccount();
+  };
   private loadNextAccount(): void {
-    const { user } = this.deps.globalLogic.state;
-    void this.loadStoredSettings();
-    if (!user) return;
-    void this.refreshAiRuntimeSettings().catch(() => undefined);
+    const { state, plugins } = this.deps.globalLogic;
+    void runBoundaryEffect(this.loadStoredSettingsEffect());
+    if (!state.user) return;
+    void plugins.settings.refreshDeferredSettings();
+    void runBoundaryEffect(this.loadAiRuntimeEffect());
     void this.refreshXDeveloperCredentialStatus().catch(() => undefined);
     void runXSyncAction(this.ctx, { action: "status" });
   }
-  private async loadStoredSettings(): Promise<void> {
-    await Promise.all([
-      loadSettingsForSettingsRoute(this.ctx).catch((error) => {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed settings read is logged also when the page has closed.
-        this.deps.services.logger.error(
-          "Failed to load full settings for settings route",
-          { error },
-        );
-      }),
-      loadSensitiveSettingHints(this.ctx).catch((error) => {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed hints read is logged also when the page has closed.
-        this.deps.services.logger.error("Failed to load stored secret hints", {
-          error,
-        });
-      }),
-    ]);
+  /** Both parts show and report their own failure. */
+  private loadAiRuntimeEffect(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const { signal } = this;
+      const { globalLogic } = this.deps;
+      const userId = globalLogic.state.user?.id;
+      yield* request(() => this.refreshAiRuntimeSettings());
+      if (signal.aborted || globalLogic.state.user?.id !== userId) return;
+      yield* request(() => this.refreshAiRuntimeModels({ onlyMissing: true }));
+    }).pipe(Effect.ignore);
+  }
+  private loadStoredSettingsEffect(): Effect.Effect<void> {
+    const { logger } = this.deps.services;
+    return Effect.all(
+      [
+        this.logFailure(
+          (error) =>
+            logger.error("Failed to load full settings for settings route", {
+              error,
+            }),
+          request(() => loadSettingsForSettingsRoute(this.ctx)),
+        ),
+        this.logFailure(
+          (error) =>
+            logger.error("Failed to load stored secret hints", { error }),
+          request(() => loadSensitiveSettingHints(this.ctx)),
+        ),
+      ],
+      { concurrency: "unbounded", discard: true },
+    );
+  }
+  /** Each load logs its own failure and does not stop the others. */
+  private logFailure(
+    log: (error: unknown) => void,
+    work: Effect.Effect<void, unknown>,
+  ): Effect.Effect<void> {
+    return Effect.catch(work, (error) => Effect.sync(() => log(error)));
   }
   protected onInputsChange(previous: Readonly<Props>): void {
     if (

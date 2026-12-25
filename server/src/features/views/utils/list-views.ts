@@ -4,7 +4,6 @@ import {
   type ListViewsOutput,
 } from "@app/common/features/views/types";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import { readEffect } from "~/features/core/utils/read-effect";
 import { viewRowToEntity } from "../storage/views-storage";
 import type { ViewsStorageInterface } from "../storage/types";
 import { buildViewAccessSummary, isPublicLinkAccessMode } from "./view-helpers";

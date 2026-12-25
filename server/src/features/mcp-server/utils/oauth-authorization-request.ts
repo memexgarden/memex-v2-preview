@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
 import { MCP_DEFAULT_SCOPES } from "./constants";
 import { resolveOAuthResourceContext } from "./oauth";
 import type { OAuthResourceContext } from "./oauth-endpoints";
@@ -141,7 +140,7 @@ export function handleAuthorizationRequest(
     }
 
     const storage = deps.storage.mcpServer;
-    const client = yield* attempt(() => storage.getClientByClientId(clientId));
+    const client = yield* storage.getClientByClientId(clientId);
 
     if (!client || client.disabled_at != null) {
       return htmlResponse("<h1>Unknown connector client</h1>", 400);
@@ -266,9 +265,7 @@ export function handleAuthorizationClientLookup(
     const clientId = searchParams.get("client_id");
     const redirectUri = searchParams.get("redirect_uri");
     const client = clientId
-      ? yield* attempt(() =>
-          deps.storage.mcpServer.getClientByClientId(clientId),
-        )
+      ? yield* deps.storage.mcpServer.getClientByClientId(clientId)
       : null;
 
     if (

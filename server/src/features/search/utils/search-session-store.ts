@@ -1,7 +1,10 @@
-import { Effect } from "effect";
+import type { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { readEffect } from "../../core/utils/read-effect";
-import { startSharedWork, type SharedWork } from "./shared-work";
+import {
+  startSharedWork,
+  waitForSharedWork,
+  type SharedWork,
+} from "./shared-work";
 import type {
   SharedSearchExecution,
   SearchSessionSnapshotPayloadV2,
@@ -149,15 +152,8 @@ export class SearchSessionStore {
     ) => Effect.Effect<SharedSearchExecution, unknown>,
   ): Effect.Effect<SharedSearchExecution, unknown> {
     const key = userId + ":" + hash;
-    return Effect.acquireUseRelease(
-      Effect.sync(() => {
-        const flight =
-          this.requests.get(key) ?? this.startRequest(key, execute);
-        flight.enter();
-        return flight;
-      }),
-      (flight) => readEffect(() => flight.promise),
-      (flight) => Effect.sync(flight.leave),
+    return waitForSharedWork(
+      () => this.requests.get(key) ?? this.startRequest(key, execute),
     );
   }
 

@@ -1,7 +1,8 @@
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import { MEMEX_PUBLIC_ENDPOINT_PATHS } from "@app/common/features/core/utils/public-endpoints";
 import { getPublishableKey } from "@/features/core/utils/api-url";
+import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { Alert, AlertDescription } from "@/features/core/ui/coss/alert";
 import { Spinner } from "@/features/core/ui/coss/spinner";
@@ -21,36 +22,57 @@ interface ProviderCheck {
   ): Promise<void>;
 }
 
-const providerCheck: ProviderCheck = {
-  async verify(provider, accessToken, signal) {
-    const headers = {
-      "x-memex-key": getPublishableKey(),
-      authorization: `Bearer ${accessToken}`,
-    };
-    const authApi = MEMEX_PUBLIC_ENDPOINT_PATHS.authApi;
-    const options = { headers, signal, credentials: "omit" as const };
-    const response = await fetch(`${authApi}/user`, options);
+export const providerCheck: ProviderCheck = {
+  verify: (provider, accessToken, signal) =>
+    runCacheRead(verifyProvider(provider, accessToken), signal),
+};
+
+/** Reads who signed in, then closes that session also for a wrong provider. */
+const verifyProvider = Effect.fnUntraced(function* (
+  provider: SignUpProvider,
+  accessToken: string,
+): Effect.fn.Return<void, unknown> {
+  const headers = {
+    "x-memex-key": getPublishableKey(),
+    authorization: `Bearer ${accessToken}`,
+  };
+  const authApi = MEMEX_PUBLIC_ENDPOINT_PATHS.authApi;
+  const user = yield* cacheRead(async (signal) => {
+    const response = await fetch(`${authApi}/user`, {
+      headers,
+      signal,
+      credentials: "omit",
+    });
     if (!response.ok)
       throw new Error("The instance could not verify the sign-in result.");
-    const user = (await response.json()) as {
-      app_metadata?: { provider?: string };
-    };
-    if (signal.aborted) return;
-    const logout = await fetch(`${authApi}/logout?scope=local`, {
-      ...options,
-      method: "POST",
-    });
-    if (!logout.ok)
-      throw new Error("The verification session could not be closed.");
-    const signedInWith = user.app_metadata?.provider;
-    if (
-      signedInWith !== provider &&
-      !(provider === "twitter" && signedInWith === "x")
-    ) {
-      throw new Error("The sign-in completed with a different provider.");
-    }
-  },
-};
+    return (await response.json()) as { app_metadata?: { provider?: string } };
+  });
+  const logout = yield* Effect.exit(
+    cacheRead(async (signal) => {
+      const response = await fetch(`${authApi}/logout?scope=local`, {
+        method: "POST",
+        headers,
+        signal,
+        credentials: "omit",
+      });
+      if (!response.ok)
+        throw new Error("The verification session could not be closed.");
+    }),
+  );
+  const signedInWith = user.app_metadata?.provider;
+  if (
+    signedInWith !== provider &&
+    !(provider === "twitter" && signedInWith === "x")
+  ) {
+    return yield* Effect.fail(
+      new Error(
+        "The sign-in completed with a different provider.",
+        Exit.isFailure(logout) ? { cause: Cause.squash(logout.cause) } : {},
+      ),
+    );
+  }
+  yield* logout;
+});
 
 type CheckDependencies = {
   accessToken: string | null;
@@ -75,7 +97,6 @@ export class VerifySignInLogic extends Logic<
   }
 
   private verifyEffect(): Effect.Effect<void, Error> {
-    const { signal } = this;
     const { accessToken, provider, service, errorHandling } = this.deps;
     if (!accessToken) {
       return Effect.fail(
@@ -85,7 +106,7 @@ export class VerifySignInLogic extends Logic<
       );
     }
     return Effect.tryPromise({
-      try: () => service.verify(provider, accessToken, signal),
+      try: (signal) => service.verify(provider, accessToken, signal),
       catch: (error) =>
         error instanceof Error
           ? error
@@ -93,7 +114,6 @@ export class VerifySignInLogic extends Logic<
     }).pipe(
       Effect.tapError((error) =>
         Effect.sync(() => {
-          if (signal.aborted) return;
           errorHandling.captureError(error, {
             context: "self-hosted-setup-verify-sign-in",
             errorClass: "yellow",

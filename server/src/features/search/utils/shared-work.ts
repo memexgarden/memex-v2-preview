@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import { readEffect } from "../../core/utils/read-effect";
 
 /**
  * Work that belongs to none of the requests that wait for it. Each of them
@@ -44,6 +45,20 @@ export function startSharedWork<A>(params: {
     },
   };
 }
+
+/** Waits for the work that `find` returns, as one of its requests. */
+export const waitForSharedWork = <A>(
+  find: () => SharedWork<A>,
+): Effect.Effect<A, unknown> =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const work = find();
+      work.enter();
+      return work;
+    }),
+    (work) => readEffect(() => work.promise),
+    (work) => Effect.sync(work.leave),
+  );
 
 /** The same request, but stopped by `signal` and not by its own client. */
 export const withRequestSignal = (

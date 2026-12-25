@@ -105,7 +105,7 @@ export function WebApp(props: Props) {
       {!isExtensionPairingRoute && !isAuthRelay && hasAuthSession === true ? (
         <SelfHostingUpdateOverlay auth={props.bgModules.auth} />
       ) : null}
-      <ResponsiveToastProvider>
+      <ResponsiveToastProvider isAboveOverlays>
         <ErrorBox />
       </ResponsiveToastProvider>
     </MemexThemeProvider>

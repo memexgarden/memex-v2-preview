@@ -6,10 +6,13 @@ import {
   createDatabaseTemplate,
   openTestDatabase,
 } from "../../../../../../testing/e2e/pglite/database";
+import type { TestServer } from "../../../../../../testing/e2e/pglite/test-server";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
+import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
 import type { UsageEntitlement } from "@app/common/features/entitlements/storage/types";
 import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
+import { CloudFunctionsService } from "@/features/cloud-functions/services/cloud-functions-service";
 import { TestCloudFunctionsService } from "@/features/cloud-functions/services/test-cloud-functions-service";
 import type { ComposerServiceInterface } from "@/features/chatgpt-composer/types";
 import { AuthService } from "@/features/auth/services/auth-service";
@@ -19,6 +22,7 @@ import type { OptionsScriptRemoteInterface } from "@/features/core/live/options-
 import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
 import { createDatabaseService } from "@/features/core/live/storage/database-service";
 import { setupStorage } from "@/features/core/live/storage";
+import type { BrowserStorageArea } from "@/features/local-storage/storage/types";
 import { createRpcClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import {
@@ -80,9 +84,16 @@ async function setupSharedBackground(options?: {
   entitlements?: UsageEntitlement;
   /** The composer of the chat host that Memex runs in. */
   composerService?: ComposerServiceInterface;
+  /** Storage of a real browser, for a test of data that must persist. */
+  localArea?: BrowserStorageArea;
+  /** Uses the database and the save function of this server. */
+  server?: TestServer;
 }) {
+  const { server } = options ?? {};
+  const apiOrigin = server?.origin ?? origin;
+  const sql: TestServer["sql"] = server?.sql ?? connection.driver;
   // Keep the Node test environment for PGlite's migration files.
-  const page = new Window({ url: origin });
+  const page = new Window({ url: apiOrigin });
   vi.stubGlobal("window", page);
   vi.stubGlobal("document", page.document);
   vi.stubGlobal("localStorage", page.localStorage);
@@ -96,8 +107,9 @@ async function setupSharedBackground(options?: {
     string,
     (response: Response, request: Request) => Promise<Response>
   >();
+  const failing = new Set<string>();
   const paths: string[] = [];
-  const db = createClient<CommonDatabase>(origin, key, {
+  const db = createClient<CommonDatabase>(apiOrigin, key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
@@ -109,9 +121,10 @@ async function setupSharedBackground(options?: {
         const request = namesContentKey(new Request(input, init));
         const path = new URL(request.url).pathname.split("/").at(-1)!;
         paths.push(path);
+        if (failing.has(path)) throw new TypeError("Failed to fetch");
         const hold = held.get(path);
         held.delete(path);
-        const response = await app.fetch(request);
+        const response = await (server ?? app).fetch(request);
         return hold ? hold(response, request) : response;
       },
     },
@@ -131,6 +144,11 @@ async function setupSharedBackground(options?: {
       fail: release.reject,
     };
   };
+  /** Each request fails until the returned function runs. */
+  const failRequests = (path: string) => {
+    failing.add(path);
+    return () => failing.delete(path);
+  };
   const signUp = async () => {
     const email = crypto.randomUUID() + "@example.com";
     const { data, error } = await db.auth.signUp({
@@ -139,11 +157,11 @@ async function setupSharedBackground(options?: {
     });
     if (error || !data.session) throw error ?? new Error("Missing session");
     const id = data.session.user.id;
-    await connection.driver.query(
-      'insert into memex_auth."user" (id, name, email, "emailVerified") values ($1,$2,$2,true)',
+    await sql.query(
+      'insert into memex_auth."user" (id, name, email, "emailVerified") values ($1,$2,$2,true) on conflict (id) do nothing',
       [id, email],
     );
-    await connection.driver.query(
+    await sql.query(
       "insert into public.user_profiles (id, email, entitlements) values ($1, $2, coalesce($3::jsonb, '{}'::jsonb)) on conflict (id) do nothing",
       [
         id,
@@ -151,7 +169,7 @@ async function setupSharedBackground(options?: {
         options?.entitlements ? JSON.stringify(options.entitlements) : null,
       ],
     );
-    await connection.driver.query(
+    await sql.query(
       "insert into public.user_public_profiles (user_id, display_name) values ($1, $2) on conflict (user_id) do nothing",
       [id, email],
     );
@@ -170,7 +188,8 @@ async function setupSharedBackground(options?: {
     const user = await services.auth.getCurrentUser();
     for (const notify of authListeners) notify(user);
   };
-  const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: origin });
+  const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: apiOrigin });
+  Object.assign(webExtAPIs.storage.local, options?.localArea);
   const transport = new DirectRpcTransport();
   const rpc = {
     contentScriptRpcClient:
@@ -183,8 +202,8 @@ async function setupSharedBackground(options?: {
     webExtAPIs,
     db,
     getPublishableKey: () => key,
-    getApiUrl: () => origin,
-    getFunctionsUrl: () => origin,
+    getApiUrl: () => apiOrigin,
+    getFunctionsUrl: () => apiOrigin,
   };
   const services = setupBackgroundTestServices(deps);
   // PGlite does not run a Realtime WebSocket server.
@@ -232,6 +251,26 @@ async function setupSharedBackground(options?: {
   cloud.setMockResponse("get-current-user-settings", async () => ({
     settings: await storage.user.getCurrentUserSettings(session.user.id),
   }));
+  if (server) {
+    const serverFunctions = new CloudFunctionsService({
+      ...deps,
+      getServices: () => services,
+      getFunctionsUrl: () => server.origin,
+      getAuthClient: () => ({
+        getSession: async () => session as never,
+        refreshSession: async () => session as never,
+      }),
+    } as never);
+    cloud.setMockResponse("save-content-entity", ((
+      input: SaveContentInput,
+      callOptions?: { accessToken?: string },
+    ) =>
+      serverFunctions.callFunction(
+        "save-content-entity",
+        input,
+        callOptions,
+      )) as never);
+  }
   const modules = setupCoreBackgroundModules({
     ...rpc,
     webExtAPIs,
@@ -274,13 +313,14 @@ async function setupSharedBackground(options?: {
     secondUser,
     switchTo,
     holdNext,
+    failRequests,
     paths,
     modules,
     services,
     storage,
     webExtAPIs,
     db,
-    sql: connection.driver,
+    sql,
   };
 }
 

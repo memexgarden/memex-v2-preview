@@ -1,9 +1,10 @@
-import type { Scope } from "effect";
+import { Effect, type Scope } from "effect";
 import { validateApiKey } from "../../subscription-auth/utils/validate-api-key";
 import type { handleExecutionRequest } from "../../provider-execution/handlers/execution-routes";
 import { createLoginBridges } from "../../subscription-auth/adapters/login-bridges";
 import { createClient } from "@supabase/supabase-js";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
+import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
 import { ProviderConnectionsLogic } from "../../subscription-auth/logic/provider-connections-logic";
@@ -159,8 +160,7 @@ export function createProviderRuntime(
     storage,
     createForTask: (userId, taskKind, prepareRequest) =>
       executionCoordinator.createForTask(userId, taskKind, prepareRequest),
-    resolveForExecution: (params) =>
-      runRuntimeEffect(taskSelection.resolveForExecution(params)),
+    resolveForExecution: (params) => taskSelection.resolveForExecution(params),
   });
   const autoTaggingRetry = new AutoTaggingRetryService({
     fetch: withMemexApiRequests(fetch, [env.apiUrl]),
@@ -194,6 +194,7 @@ export function createProviderRuntime(
   );
 
   const connections = new ProviderConnectionsLogic({
+    logger: new ConsoleLoggerService({ minLevel: "info" }),
     storage,
     validateApiKey,
     capabilities: (provider) => adapters.get(provider).capabilities,
@@ -219,14 +220,12 @@ export function createProviderRuntime(
     storage,
     credentials,
     subscriptions: {
-      async validate(params) {
-        if (params.provider === "grok") {
-          await grokIdentity.verifyFreshLogin(params.credential);
-        } else if (params.provider === "kimi") {
-          await kimiValidation.validate(params);
-        } else {
-          await nativeValidation.validate(params);
-        }
+      validate(params) {
+        if (params.provider === "grok")
+          return Effect.asVoid(grokIdentity.verifyLogin(params.credential));
+        return params.provider === "kimi"
+          ? kimiValidation.validate(params)
+          : nativeValidation.validate(params);
       },
     },
     validateApiKey,

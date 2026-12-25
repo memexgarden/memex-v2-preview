@@ -1,0 +1,155 @@
+import { existsSync } from "node:fs";
+import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import { Effect } from "effect";
+import { afterEach, expect, it, vi } from "vitest";
+import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import {
+  ScriptedProcessExecutor,
+  type ProcessScript,
+} from "../../provider-models/utils/test-scripted-process";
+import {
+  SubscriptionAuthCoordinator,
+  type SubscriptionAuthCeremony,
+} from "./subscription-auth-coordinator";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const prints = (exitCode: number, ...lines: string[]): ProcessScript => ({
+  prints: {
+    exitCode,
+    lines: lines.map((line) => ({ channel: "stdout", line })),
+  },
+});
+
+/** One login that gives its credential to its caller. The command of the provider is scripted. */
+async function logIn(params: {
+  script: ProcessScript;
+  /** What the command does in its home before it prints. */
+  inHome?: (home: string) => Promise<void>;
+}) {
+  const userId = "user-1";
+  const received = vi.fn();
+  const processes = new ScriptedProcessExecutor(params.script);
+  const start = processes.start.bind(processes);
+  vi.spyOn(processes, "start").mockImplementation(async (spec) => {
+    await params.inHome?.(spec.cwd);
+    return start(spec);
+  });
+  const coordinator = new SubscriptionAuthCoordinator(
+    processes,
+    {} as never,
+    { grok: "grok-bin" } as never,
+    {} as never,
+    () => undefined,
+  );
+  const { id } = await runRuntimeEffect(
+    coordinator.start({
+      userId,
+      provider: "grok",
+      displayName: "Grok",
+      onCredentials: (credential) => Effect.sync(() => received(credential)),
+    }),
+  );
+  const seen: SubscriptionAuthCeremony[] = [];
+  const ended = new Promise<SubscriptionAuthCeremony>((resolve) => {
+    coordinator.subscribe(userId, id, (ceremony) => {
+      seen.push(ceremony);
+      if (!["pending", "waiting_for_user"].includes(ceremony.status))
+        resolve(ceremony);
+    });
+  });
+  /** The moment in which a shutdown no longer waits for the login. */
+  const released = async () => {
+    while (coordinator.hasActiveCeremonies()) await nextTurn();
+  };
+  return { ended, processes, received, released, seen };
+}
+
+it("stays active until the home of a finished login is removed", async () => {
+  const { ended, processes, received, released } = await logIn({
+    script: prints(0),
+    inHome: async (home) => {
+      await writeFile(join(home, "auth.json"), "{}");
+      await Promise.all(
+        Array.from({ length: 300 }, (_, index) =>
+          writeFile(join(home, `cache-${index}`), ""),
+        ),
+      );
+    },
+  });
+
+  expect((await ended).status).toBe("completed");
+  expect(JSON.parse(received.mock.calls[0][0]).files).toContainEqual({
+    path: "auth.json",
+    content: btoa("{}"),
+  });
+  await released();
+
+  expect(existsSync(processes.launches[0].cwd)).toBe(false);
+});
+
+it("reports a home that it cannot remove", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const { ended, processes, released } = await logIn({
+    script: prints(0),
+    inHome: async (home) => {
+      const locked = join(home, "locked");
+      await mkdir(locked);
+      await writeFile(join(locked, "auth.json"), "{}");
+      await chmod(locked, 0o500);
+    },
+  });
+
+  expect((await ended).status).toBe("completed");
+  await released();
+
+  expect(log.mock.calls).toEqual([
+    [
+      "Provider run clean-up failed",
+      { provider: "grok", resource: "login home", errorType: "EACCES" },
+    ],
+  ]);
+  const kept = processes.launches[0].cwd;
+  await chmod(join(kept, "locked"), 0o700);
+  await rm(kept, { recursive: true });
+});
+
+it("shows the address and the code, and reports the failure of the command", async () => {
+  const { ended, released, seen } = await logIn({
+    script: prints(
+      3,
+      "Open \u001b[1mhttps://accounts.x.ai/device\u001b[0m",
+      "Code: ABCD-1234",
+    ),
+  });
+
+  expect(await ended).toMatchObject({
+    status: "failed",
+    error: "Provider login exited with code 3",
+  });
+  expect(seen).toContainEqual(
+    expect.objectContaining({
+      status: "waiting_for_user",
+      verificationUrl: "https://accounts.x.ai/device",
+      userCode: "ABCD-1234",
+    }),
+  );
+  await released();
+});
+
+it("reports a command that does not start", async () => {
+  const { ended, released } = await logIn({
+    script: prints(0),
+    inHome: () => Promise.reject(new Error("spawn ENOENT")),
+  });
+
+  expect(await ended).toMatchObject({
+    status: "failed",
+    error: "spawn ENOENT",
+  });
+  await released();
+});

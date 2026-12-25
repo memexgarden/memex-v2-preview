@@ -7,9 +7,10 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { getRumbleChannelExternalIdFromUrl } from "@app/common/features/social-media/utils/rumble-url";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { reportAsyncEnrichmentIssue } from "../../core/utils/async-enrichment-error-reporting";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { EnrichmentStopOptions } from "../../core/utils/deferred-enrichment";
 import {
   getRumbleChannelAvatarAssetPath,
   getRumbleVideoThumbnailAssetPath,
@@ -56,7 +57,7 @@ function storeRumbleChannelAvatar(params: {
   const assetPath = getRumbleChannelAvatarAssetPath(channelContentId);
   return Effect.gen(function* () {
     if (yield* hasStoredAsset(deps, assetPath)) return false;
-    yield* attempt(async () =>
+    yield* attemptWrite(async () =>
       deps.socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources(
         { deps, sourceUrls: [avatarUrl], assetPath },
       ),
@@ -108,7 +109,7 @@ function storeRumbleVideoThumbnail(params: {
     if (yield* hasStoredAsset(deps, assetPath)) {
       return thumbnail.asset_id === entityId ? undefined : nextMedia;
     }
-    yield* attempt(async () =>
+    yield* attemptWrite(async () =>
       deps.mediaEnrichmentWorkflow.uploadRemoteImageWithRailwayFallback({
         deps,
         sourceUrl: thumbnailUrl,
@@ -282,14 +283,16 @@ function enrichRumbleContentEffect(
 export function enrichRumbleContent(
   payload: EnrichRumbleContentInput,
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput> {
-  return runBoundaryEffect(enrichRumbleContentEffect(payload, deps));
+  return runBoundaryEffect(enrichRumbleContentEffect(payload, deps), options);
 }
 
 /** Stores the avatar of a Rumble channel saved on its own. */
 export function enrichRumbleChannelContent(
   payload: EnrichRumbleContentInput,
   deps: FunctionHandlerDeps,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput> {
   return runBoundaryEffect(
     Effect.gen(function* () {
@@ -310,5 +313,6 @@ export function enrichRumbleChannelContent(
       });
       return { success: true, updated };
     }),
+    options,
   );
 }

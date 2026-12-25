@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { normalizeKindleCoverUrl } from "@app/common/features/core/utils/content/kindle-cover-url";
 import type { SafeOutboundRequestServiceInterface } from "../../core/services/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { readEffect } from "../../core/utils/read-effect";
 
 import type {
@@ -59,10 +58,10 @@ const OPEN_LIBRARY_SEARCH_FIELDS = [
 export class GoogleBooksService implements BookMetadataProviderServiceInterface {
   constructor(private readonly deps: GoogleBooksServiceConfig) {}
 
-  async searchOpenLibrary(params: {
+  searchOpenLibrary(params: {
     query: OpenLibrarySearchQuery;
     limit: number;
-  }): Promise<OpenLibraryDoc[]> {
+  }): Effect.Effect<OpenLibraryDoc[], unknown> {
     const url = new URL(OPEN_LIBRARY_SEARCH_URL);
     url.searchParams.set("fields", OPEN_LIBRARY_SEARCH_FIELDS);
     url.searchParams.set("limit", String(params.limit));
@@ -76,15 +75,15 @@ export class GoogleBooksService implements BookMetadataProviderServiceInterface 
       url.searchParams.set("author", params.query.author);
     }
 
-    return this.fetchJson<OpenLibraryResponse>(url, "OpenLibrary").then(
-      (payload) => payload.docs ?? [],
+    return this.fetchJson<OpenLibraryResponse>(url, "OpenLibrary").pipe(
+      Effect.map((payload) => payload.docs ?? []),
     );
   }
 
-  async searchOpenLibraryAuthors(params: {
+  searchOpenLibraryAuthors(params: {
     author: string;
     limit: number;
-  }): Promise<OpenLibraryAuthorDoc[]> {
+  }): Effect.Effect<OpenLibraryAuthorDoc[], unknown> {
     const url = new URL(OPEN_LIBRARY_AUTHOR_SEARCH_URL);
     url.searchParams.set("q", params.author);
     url.searchParams.set("limit", String(params.limit));
@@ -92,10 +91,10 @@ export class GoogleBooksService implements BookMetadataProviderServiceInterface 
     return this.fetchJson<OpenLibraryAuthorResponse>(
       url,
       "OpenLibrary author",
-    ).then((payload) => payload.docs ?? []);
+    ).pipe(Effect.map((payload) => payload.docs ?? []));
   }
 
-  fetchBookCoverEffect(sourceUrl: string): Effect.Effect<BookCover, unknown> {
+  fetchBookCover(sourceUrl: string): Effect.Effect<BookCover, unknown> {
     return Effect.suspend(() => {
       const protocolNormalizedUrl = sourceUrl.startsWith("//")
         ? `https:${sourceUrl}`
@@ -141,23 +140,24 @@ export class GoogleBooksService implements BookMetadataProviderServiceInterface 
     });
   }
 
-  private fetchJson<T>(url: URL, requestName: string): Promise<T> {
-    return runBoundaryEffect(
-      // One step, so that the time limit covers the headers and the body.
-      readEffect(async (signal) => {
-        const response = await this.deps.fetch(url, { signal });
-        if (!response.ok) {
-          throw new Error(
-            `${requestName} request failed with status ${response.status}`,
-          );
-        }
-        return (await response.json()) as T;
-      }).pipe(
-        Effect.timeoutOrElse({
-          duration: this.deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
-          orElse: () => Effect.fail(new Error("This operation was aborted")),
-        }),
-      ),
+  private fetchJson<T>(
+    url: URL,
+    requestName: string,
+  ): Effect.Effect<T, unknown> {
+    // One step, so that the time limit covers the headers and the body.
+    return readEffect(async (signal) => {
+      const response = await this.deps.fetch(url, { signal });
+      if (!response.ok) {
+        throw new Error(
+          `${requestName} request failed with status ${response.status}`,
+        );
+      }
+      return (await response.json()) as T;
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: this.deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+        orElse: () => Effect.fail(new Error("This operation was aborted")),
+      }),
     );
   }
 }

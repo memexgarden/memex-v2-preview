@@ -14,12 +14,10 @@ import {
   getGlobalImageAssetPath,
   getPublicAssetUrl,
 } from "~/features/core/utils/image-url";
-import type {
-  FunctionHandlerDeps,
-  FunctionHandlerOptions,
-} from "../../core/handlers/types";
+import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { attempt, attemptSync } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { EnrichmentStopOptions } from "../../core/utils/deferred-enrichment";
 
 type EnrichBookContentInput = {
   entity_id?: string;
@@ -145,9 +143,8 @@ function persistBookCover(params: {
   }
 
   return Effect.gen(function* () {
-    const { bytes, contentType } = yield* attempt(async () =>
-      deps.services.books.fetchBookCover(coverUrl),
-    );
+    const { bytes, contentType } =
+      yield* deps.services.books.fetchBookCover(coverUrl);
     const storagePath = getBookCoverStoragePath(contentEntityId);
     yield* Effect.uninterruptible(
       attempt(async () =>
@@ -174,9 +171,9 @@ function persistBookCover(params: {
 export function enrichBookContent(
   payload: EnrichBookContentInput,
   deps: FunctionHandlerDeps,
-  _options?: FunctionHandlerOptions,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput> {
-  return runBoundaryEffect(enrichBookContentEffect(payload, deps));
+  return runBoundaryEffect(enrichBookContentEffect(payload, deps), options);
 }
 
 /**
@@ -334,11 +331,11 @@ function enrichBookContentEffect(
     let bookEnrichmentError: unknown;
     if (!hasFetchedKindleBookMetadata(metadata)) {
       const lookup = yield* Effect.result(
-        attempt(async () =>
-          deps.bookEnrichmentWorkflow.enrichBook({
-            entity: metadata,
-            services: deps.services,
-          }),
+        attempt(async (signal) =>
+          deps.bookEnrichmentWorkflow.enrichBook(
+            { entity: metadata, services: deps.services },
+            { signal },
+          ),
         ),
       );
       if (Result.isSuccess(lookup)) {

@@ -298,7 +298,11 @@ const WebsiteProviders: FC<{
   );
 };
 const RouteToastProvider: FC<{ children: ReactNode }> = ({ children }) => (
-  <ResponsiveToastProvider {...getRouteToastLayout(useLocation())}>
+  // The notes panel and the sheets open over the place of the toasts.
+  <ResponsiveToastProvider
+    {...getRouteToastLayout(useLocation())}
+    isAboveOverlays
+  >
     {children}
   </ResponsiveToastProvider>
 );
