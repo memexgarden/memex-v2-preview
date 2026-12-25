@@ -252,7 +252,7 @@ function stopAccountReads(ctx: AIChatInitializationContext): StoppedReads {
       ? { loadingThreadId: undefined, threadLoadState: "pristine" }
       : {}),
   });
-  clearAccountChat(ctx);
+  clearAccountChat(ctx, { isThreadLoading: loadingThreadId !== undefined });
   return { threadReads, loadingThreadId, targetMessageId };
 }
 

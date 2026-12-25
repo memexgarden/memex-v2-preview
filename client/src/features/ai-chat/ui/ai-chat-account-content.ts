@@ -6,7 +6,8 @@ import { getLiveGlobalState } from "./ai-chat-view-source";
 /**
  * Empties the chat when its account leaves. The whole state starts again, so
  * a new field cannot show content to the next account. Only what describes
- * the view stays.
+ * the view stays. The next account reads a thread that still loads, so its
+ * address stays too.
  */
 export function clearAccountChat(
   ctx: Pick<
@@ -19,6 +20,7 @@ export function clearAccountChat(
     | "plugins"
     | "setState"
   >,
+  { isThreadLoading }: { isThreadLoading: boolean },
 ): void {
   const { deps, fields, plugins } = ctx;
   const inputs = ctx.getInputs();
@@ -63,8 +65,7 @@ export function clearAccountChat(
       state.threadHistorySidebarAvailableWidth,
     threadComposerOverlayHeight: state.threadComposerOverlayHeight,
   });
-  // The next account reads a thread that still loads, so its address stays.
-  if (state.threadId && !state.loadingThreadId) {
+  if (state.threadId && !isThreadLoading) {
     inputs.onAgentSessionChange?.(undefined);
   }
 }

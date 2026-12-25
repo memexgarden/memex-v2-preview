@@ -429,13 +429,15 @@ export async function setupSharedReadApp(
   return { ...ui, ...bg, uiServices: ui.services };
 }
 
-export async function setupSharedContentScriptApp(
-  options: Omit<
-    Parameters<typeof setupContentScriptLogicTest>[0],
-    "modules" | "user"
-  >,
-) {
+export async function setupSharedContentScriptApp({
+  server,
+  ...options
+}: Omit<
+  Parameters<typeof setupContentScriptLogicTest>[0],
+  "modules" | "user"
+> & { server?: TestServer }) {
   const bg = await setupSharedBackground({
+    server,
     entitlements: buildTestEntitlements(),
   });
   const cs = await setupContentScriptLogicTest({

@@ -1,11 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { checkAISubscriptionSetupIfMissing } from "@/features/ai-runtime/ui/provider-connection-required";
 import type { MemexEditorRef } from "@/features/editor/types";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import {
+  startTestServer,
+  type TestServer,
+} from "../../../../../testing/e2e/pglite/test-server";
+import type { AIChatLogic } from "./ai-chat-logic";
 import { PROVIDER_CONNECTION } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
-import { setupSidebarChatAccounts } from "./test-fixtures/ai-chat-accounts-app";
+import {
+  setupChatAccounts,
+  setupSidebarChatAccounts,
+} from "./test-fixtures/ai-chat-accounts-app";
 
 const PAGE_URL = "https://en.wikipedia.org/wiki/Echidna";
+// The server saves these posts without a check of the page by an AI provider.
+const POST_URL = "https://x.com/BecomingCritter/status/2042103586167955910";
+const LINKED_POST_URL =
+  "https://x.com/BecomingCritter/status/2049510063183044888";
+const SETTINGS_READ = "memex_get_current_user_settings";
 const REPLY = "Private reply to the first account";
 const DRAFT = "Private draft of the first account";
 const ANSWER = "Private answer to the first account";
@@ -15,21 +27,24 @@ const document = (text: string) => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
+/** Everything of the chat that the page can show. */
+const shownIn = ({ state, plugins }: AIChatLogic) =>
+  JSON.stringify([state, plugins.threadHistory.state.sections]);
+
 /** The chat of the first account in the sidebar of an open web page. */
-async function setup(options?: { withoutProvider: true }) {
-  const app = await setupSidebarChatAccounts(PAGE_URL);
-  // A message that is sent from the sidebar saves the open page first.
-  const pages = serveContentSaves(app);
-  app.cloud.setMockResponse("get-agent-reference-context", {
-    sources: [],
-    annotations: [],
-    contentEntities: [],
+async function setup(options?: {
+  withoutProvider?: true;
+  /** Saves the open page. Without it nothing in the chat can be sent. */
+  server?: TestServer;
+}) {
+  const app = await setupSidebarChatAccounts({
+    url: options?.server ? POST_URL : PAGE_URL,
+    server: options?.server,
   });
   // The preparation of each message logs how long it took.
   vi.spyOn(app.services.logger, "warn").mockReturnValue();
   if (options?.withoutProvider)
     app.server.answers.connections = { connections: [] };
-  const threadId = await app.saveThread(app.first, REPLY);
   const logic = await app.openChat({
     signedOut: options?.withoutProvider,
   });
@@ -47,14 +62,10 @@ async function setup(options?: { withoutProvider: true }) {
     Object.values(logic.plugins.threadHistory.state.sections).flatMap(
       ({ threads }) => threads.map(({ id }) => id),
     );
-  /** Everything of the chat that the sidebar can show. */
-  const chat = () =>
-    JSON.stringify([logic.state, logic.plugins.threadHistory.state.sections]);
+  const chat = () => shownIn(logic);
   return {
     ...app,
-    pages,
     logic,
-    threadId,
     typeDraft,
     historyTitles,
     chat,
@@ -63,7 +74,8 @@ async function setup(options?: { withoutProvider: true }) {
 
 async function setupOpenThread() {
   const app = await setup();
-  const { logic, threadId } = app;
+  const { logic } = app;
+  const threadId = await app.saveThread(app.first, REPLY);
   await logic.loadThread(threadId);
   app.typeDraft(DRAFT);
   logic.plugins.threadHistory.toggleSection("allChats");
@@ -71,10 +83,16 @@ async function setupOpenThread() {
   await vi.waitFor(() => expect(app.historyTitles()).toContain(threadId));
   expect(app.chat()).toContain(REPLY);
   expect(app.chat()).toContain(DRAFT);
-  return app;
+  return { ...app, threadId };
 }
 
-describe("the chat in the sidebar", { timeout: 10_000 }, () => {
+describe("the chat in the sidebar", { timeout: 30_000 }, () => {
+  let contentServer: TestServer;
+  beforeAll(async () => {
+    contentServer = await startTestServer();
+  }, 60_000);
+  afterAll(() => contentServer?.stop());
+
   it.each(["another account signs in", "the account signs out"])(
     "drops the thread, the draft and the history when %s",
     async (change) => {
@@ -106,40 +124,11 @@ describe("the chat in the sidebar", { timeout: 10_000 }, () => {
     expect(app.historyTitles()).toContain(app.threadId);
   });
 
-  it("writes no late answer into the chat of the next account", async () => {
-    const app = await setup();
-    const { logic, server } = app;
-    const sending = logic.sendMessage(1, {
-      queuedContent: document(DRAFT),
-      bypassClientActionGate: true,
-    });
-    await vi.waitFor(() => expect(server.runs).toHaveLength(1), 5_000);
-    const [run] = server.runs;
-    await run.write(ANSWER);
-    await vi.waitFor(() => expect(app.chat()).toContain(ANSWER));
-
-    await app.signIn(app.second);
-    void run.write(" and its end").catch(() => undefined);
-    await sending;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    for (const text of [ANSWER, DRAFT, "and its end"])
-      expect(app.chat()).not.toContain(text);
-    expect(JSON.stringify(app.globalLogic.state.contentEntities)).not.toContain(
-      ANSWER,
-    );
-    // The server finishes the run for its owner.
-    expect(run.request.userId).toBe(app.first.user.id);
-    expect(server.requests).not.toContain("cancel");
-  });
-
   it("sends no message that waits for the AI provider as the next account", async () => {
     const app = await setup({ withoutProvider: true });
-    const { logic, pages, server } = app;
+    const { logic, server } = app;
     await app.signIn(app.first);
-    const settingsRead = "get-current-user-settings";
-    const reads = pages.calls.filter((name) => name === settingsRead).length;
-    const providers = pages.holdRequest(settingsRead, reads + 1);
+    const providers = app.holdNext(SETTINGS_READ);
     const sending = logic.sendMessage(1, {
       queuedContent: document(DRAFT),
       bypassAuthGate: true,
@@ -159,13 +148,11 @@ describe("the chat in the sidebar", { timeout: 10_000 }, () => {
   });
 
   it("reports no failed check of the AI connection after a sign-out", async () => {
-    const { globalLogic, pages, signIn, signOut, first } = await setup({
+    const { globalLogic, holdNext, signIn, signOut, first } = await setup({
       withoutProvider: true,
     });
     await signIn(first);
-    const settingsRead = "get-current-user-settings";
-    const reads = pages.calls.filter((name) => name === settingsRead).length;
-    const settings = pages.holdRequest(settingsRead, reads + 1);
+    const settings = holdNext(SETTINGS_READ);
     const emitDetached = vi.fn();
     const check = checkAISubscriptionSetupIfMissing(globalLogic, {
       emitErrorToast: { emitDetached },
@@ -181,12 +168,12 @@ describe("the chat in the sidebar", { timeout: 10_000 }, () => {
   });
 
   it("sends no message that waits for the save of the page as the next account", async () => {
-    const app = await setup();
-    const { logic, pages, server } = app;
-    const save = pages.holdRequest("save-content-entity");
+    const app = await setup({ server: contentServer });
+    const { logic, server } = app;
+    const save = app.holdNext("save-content-entity");
     const sending = logic.sendMessage(1, {
       // The address in the text is saved first, and then the open page.
-      queuedContent: document(`${DRAFT} https://memex.garden/pricing`),
+      queuedContent: document(`${DRAFT} ${LINKED_POST_URL}`),
       bypassClientActionGate: true,
     });
     await save.reached;
@@ -198,6 +185,41 @@ describe("the chat in the sidebar", { timeout: 10_000 }, () => {
     expect(server.runs).toEqual([]);
     expect(app.chat()).not.toContain(DRAFT);
     expect(logic.state.sendMessageError).toBeNull();
-    expect(await pages.saved(app.second.user.id)).toEqual([]);
+    const { rows } = await app.sql.query(
+      "select content_id from public.user_content_entities where user_id = $1",
+      [app.second.user.id],
+    );
+    expect(rows).toEqual([]);
   });
 });
+
+it("writes no late answer into the chat of the next account", async () => {
+  // A chat without a page saves nothing before the message goes to the provider.
+  const app = await setupChatAccounts();
+  vi.spyOn(app.services.logger, "warn").mockReturnValue();
+  const { server } = app;
+  const logic = await app.openChat();
+  const chat = () => shownIn(logic);
+  const sending = logic.sendMessage(1, {
+    queuedContent: document(DRAFT),
+    bypassClientActionGate: true,
+  });
+  await vi.waitFor(() => expect(server.runs).toHaveLength(1), 10_000);
+  const [run] = server.runs;
+  await run.write(ANSWER);
+  await vi.waitFor(() => expect(chat()).toContain(ANSWER));
+
+  await app.signIn(app.second);
+  void run.write(" and its end").catch(() => undefined);
+  await sending;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  for (const text of [ANSWER, DRAFT, "and its end"])
+    expect(chat()).not.toContain(text);
+  expect(JSON.stringify(app.globalLogic.state.contentEntities)).not.toContain(
+    ANSWER,
+  );
+  // The server finishes the run for its owner.
+  expect(run.request.userId).toBe(app.first.user.id);
+  expect(server.requests).not.toContain("cancel");
+}, 30_000);

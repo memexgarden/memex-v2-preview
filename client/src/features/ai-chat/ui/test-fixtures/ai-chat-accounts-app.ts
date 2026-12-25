@@ -145,8 +145,13 @@ export const setupChatAccounts = async () =>
   addChatAccounts(await setupSharedReadApp(), "dashboard");
 
 /** The same accounts with the chat in the sidebar of the web page `url`. */
-export async function setupSidebarChatAccounts(url: string) {
-  const { logic, ...app } = await setupSharedContentScriptApp({ url });
+export async function setupSidebarChatAccounts(
+  options: Pick<
+    Parameters<typeof setupSharedContentScriptApp>[0],
+    "url" | "server"
+  >,
+) {
+  const { logic, ...app } = await setupSharedContentScriptApp(options);
   return addChatAccounts({ ...app, globalLogic: logic }, "sidebar");
 }
 
@@ -219,7 +224,10 @@ async function addChatAccounts<
     );
     return rows[0].config;
   };
-  const openChat = async (options?: { signedOut?: boolean }) => {
+  const openChat = async (options?: {
+    signedOut?: boolean;
+    onAgentSessionChange?: (threadId: string | undefined) => void;
+  }) => {
     await modules.auth.initialize();
     await globalLogic.refreshGlobalState();
     if (options?.signedOut) await signOut();
@@ -235,6 +243,7 @@ async function addChatAccounts<
         displayContext,
         hasUser: !options?.signedOut,
         hasAuthSession: !options?.signedOut,
+        onAgentSessionChange: options?.onAgentSessionChange,
       },
     });
     await logic.initialize();
