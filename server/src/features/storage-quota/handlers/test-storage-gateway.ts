@@ -21,7 +21,6 @@ const gatewaySecret = randomUUID();
 const callerKey = randomUUID();
 const bucket = "memex-test";
 
-/** One request that a double received, with the moment its connection closed. */
 export type Received = {
   method: string;
   path: string;
@@ -173,7 +172,6 @@ export async function startGateway(
     quota,
     store,
     worker,
-    /** A request of a client that can leave and can send its body in parts. */
     request(
       method: string,
       path: string,

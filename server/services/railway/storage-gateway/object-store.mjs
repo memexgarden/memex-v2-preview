@@ -122,7 +122,6 @@ export function createObjectStore(env) {
       ),
     );
 
-  /** One page of the sizes under a prefix, and the token of the next page. */
   const listObjectSizes = Effect.fnUntraced(function* (prefix, pageToken) {
     const page = yield* send(
       (sdk) =>

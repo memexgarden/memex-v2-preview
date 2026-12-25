@@ -4,11 +4,7 @@ import * as Effect from "effect/Effect";
 import { attempt, attemptSync } from "./effects.mjs";
 import { imageProcessingError } from "./config.mjs";
 
-/**
- * Sends the headers and streams the body, which belongs to the scope of the
- * request. A body that fails closes the connection, because the client already
- * has the status.
- */
+// A body that fails closes the connection: the client already has the status.
 export const sendObject = Effect.fnUntraced(function* (
   res,
   { status, headers, body },

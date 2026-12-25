@@ -2,13 +2,9 @@
 // loads all of Effect, which costs the self-hosted core about 30 MB.
 import * as Effect from "effect/Effect";
 
-/**
- * A Promise operation. Its failure keeps the original error, and `run` gets a
- * signal that aborts when nobody waits for the result any more.
- */
+// Callers read the status and code of the original error, so it stays as it is.
 export const attempt = (run) =>
   Effect.tryPromise({ try: (signal) => run(signal), catch: (error) => error });
 
-/** Synchronous work that can throw. */
 export const attemptSync = (run) =>
   Effect.try({ try: run, catch: (error) => error });

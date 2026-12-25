@@ -40,7 +40,6 @@ function parseJson(body) {
   return value;
 }
 
-/** `parse` turns the JSON object of the body into the input of the route. */
 export const readJson = (req, parse) =>
   Effect.flatMap(readBody(req, 1024 * 1024), (body) =>
     attemptSync(() => parse(parseJson(body))),
