@@ -22,6 +22,8 @@ export interface ActiveChatStreamSession {
   /** Its answer. Null when a Stop prevented the start of the run. */
   startedChat?: Promise<Pick<ProviderRuntimeChatStarted, "execution"> | null>;
   cancelledExecutionId?: string;
+  /** While one is open, a refused Stop shows no error: the server can still accept another. */
+  unansweredStops: number;
   termination: ChatStreamTermination | null;
   preservePartialResponse: boolean;
 }
@@ -47,6 +49,7 @@ export function createChatStreamSession(params: {
     providerIterator: null,
     providerExecutionId: undefined,
     cancelledExecutionId: undefined,
+    unansweredStops: 0,
     termination: null,
     preservePartialResponse: false,
   };

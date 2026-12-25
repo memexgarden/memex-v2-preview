@@ -5,6 +5,8 @@ import type {
   KindleClippingsToolLandingLogic,
 } from "./ui/kindle-clippings-tool-landing-logic";
 
+export type { LastManualImport } from "./storage/types";
+
 /** The Kindle clippings tool logic, which only the import overlay uses. */
 export type KindleClippingsToolModule = {
   createLandingLogicDependencies: typeof createKindleClippingsToolLandingLogicDependencies;

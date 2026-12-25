@@ -1,6 +1,9 @@
 import { Cause, Effect } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { DEFAULT_HIGHLIGHT_COLORS } from "@app/common/features/users/types";
+import type { SelectorEntity } from "@app/common/features/page-interactions/types";
+import { submitSelectorWrite } from "@/features/core/utils/selector-write-order";
+import { trackAccount } from "@/features/core/utils/track-account";
 import {
   getHighlightColorValue,
   toHighlightColorList,
@@ -15,6 +18,22 @@ type ColorSelectionContext = Pick<
   createHighlightEffect(props: { color: number }): Effect.Effect<void, unknown>;
 };
 
+function colorOf(selector: SelectorEntity): number | undefined {
+  return "color" in selector ? selector.color : undefined;
+}
+
+function showSelectorColor(
+  globalLogic: HighlightingTooltipCore["deps"]["globalLogic"],
+  selector: SelectorEntity,
+  color: number | undefined,
+): void {
+  globalLogic.replaceContentEntityCache({
+    ...globalLogic.state.contentEntities,
+    [selector.id]: { ...selector, color } as SelectorEntity,
+  });
+  globalLogic.plugins.highlightAnchoring.refreshHighlightColors();
+}
+
 /**
  * Rule W: the color change and its failure report finish also after the
  * tooltip closes.
@@ -27,12 +46,13 @@ function updateHighlightColorEffect(
   selectorId: string,
   colorId: number,
 ): Effect.Effect<void, unknown> {
+  const userId = ctx.deps.globalLogic.state.user?.id;
+  const isSameAccount = trackAccount(() => ctx.deps.globalLogic.state);
   return Effect.uninterruptible(
     Effect.gen(function* () {
       const signal = ctx.getConnectionSignal();
       const { globalLogic } = ctx.deps;
-      const contentEntities = globalLogic.state.contentEntities ?? {};
-      const selector = contentEntities[selectorId];
+      const selector = globalLogic.state.contentEntities?.[selectorId];
 
       if (!selector || selector.type !== "selector") {
         return;
@@ -50,21 +70,42 @@ function updateHighlightColorEffect(
         return;
       }
 
-      const updatedSelector = { ...selector, color: colorId };
-      const updatedContentEntities = {
-        ...contentEntities,
-        [selectorId]: updatedSelector,
-      };
-
-      globalLogic.replaceContentEntityCache(updatedContentEntities);
-
-      globalLogic.plugins.highlightAnchoring.refreshHighlightColors();
-      yield* Effect.tryPromise({
-        try: () =>
-          ctx.deps.bgModules.pageInteractions.updateSelector({
-            selector: updatedSelector,
-          }),
-        catch: (error) => error,
+      showSelectorColor(globalLogic, selector, colorId);
+      yield* submitSelectorWrite<void, SelectorEntity>({
+        globalLogic,
+        selectorId,
+        userId,
+        stored: selector,
+        undo: (stored) => {
+          const shown = globalLogic.state.contentEntities?.[selectorId];
+          if (
+            stored &&
+            shown?.type === "selector" &&
+            colorOf(shown) === colorId
+          ) {
+            showSelectorColor(globalLogic, shown, colorOf(stored));
+          }
+        },
+        write: ({ writes }) => {
+          // A save that ran before this one can have a new place.
+          const base =
+            writes.rebuilt && writes.stored ? writes.stored : selector;
+          const updatedSelector = { ...base, color: colorId } as SelectorEntity;
+          return Effect.tryPromise({
+            try: () =>
+              ctx.deps.bgModules.pageInteractions.updateSelector({
+                selector: updatedSelector,
+                expectedUserId: userId,
+              }),
+            catch: (error) => error,
+          }).pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                writes.stored = updatedSelector;
+              }),
+            ),
+          );
+        },
       });
 
       if (!signal.aborted) {
@@ -77,6 +118,7 @@ function updateHighlightColorEffect(
             error: Cause.squash(cause),
             context: "highlighting-tooltip:change-highlight-color",
             message: "Could not save the highlight color.",
+            isSameAccount,
           }),
         ),
       ),

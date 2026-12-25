@@ -30,11 +30,13 @@ beforeEach(async () => {
     runtime.addServer(origin, id);
     await runtime.command({ action: "add", origin });
   }
-  runtime.adminUpdate.requestUpdate.mockResolvedValue({
-    state: { installedVersion: "2.1.0" },
-    release: null,
-  } as Awaited<ReturnType<typeof runtime.adminUpdate.requestUpdate>>);
-  runtime.adminUpdate.serverVersion.mockResolvedValue("2.1.0");
+  runtime.adminUpdate.requestUpdate.mockReturnValue(
+    Effect.succeed({
+      state: { installedVersion: "2.1.0" },
+      release: null,
+    } as Effect.Success<ReturnType<typeof runtime.adminUpdate.requestUpdate>>),
+  );
+  runtime.adminUpdate.serverVersion.mockReturnValue(Effect.succeed("2.1.0"));
   runtime.http.getCompatibility.mockReturnValue(
     Effect.succeed({
       status: "compatible",
@@ -82,7 +84,7 @@ describe("server update", () => {
       serverUpdate: { update: { status: "running" }, completed: null },
     });
 
-    runtime.adminUpdate.serverVersion.mockResolvedValue("2.2.0");
+    runtime.adminUpdate.serverVersion.mockReturnValue(Effect.succeed("2.2.0"));
     browser.instances.set(
       TEAM_ORIGIN,
       instanceDiscovery(TEAM_ORIGIN, TEAM_ID, { serverVersion: "2.2.0" }),
@@ -112,15 +114,17 @@ describe("server update", () => {
 
   it("shows and reports an update that the server could not finish", async () => {
     await requestUpdate();
-    runtime.adminUpdate.status.mockResolvedValue({
-      operations: {
-        lastUpdate: {
-          state: "failed",
-          failedAt: "2026-12-01T00:00:03.000Z",
-          error: "Disk full",
+    runtime.adminUpdate.status.mockReturnValue(
+      Effect.succeed({
+        operations: {
+          lastUpdate: {
+            state: "failed",
+            failedAt: "2026-12-01T00:00:03.000Z",
+            error: "Disk full",
+          },
         },
-      },
-    });
+      }),
+    );
     await vi.advanceTimersByTimeAsync(POLL_MS);
 
     expect(await updateStatus()).toMatchObject({
@@ -138,17 +142,13 @@ describe("server update", () => {
   });
 
   it.each([
-    [
-      "status",
-      () =>
-        runtime.adminUpdate.status.mockReturnValue(
-          new Promise(() => undefined),
-        ),
-    ],
+    ["status", () => runtime.adminUpdate.status.mockReturnValue(Effect.never)],
     [
       "compatibility",
       () => {
-        runtime.adminUpdate.serverVersion.mockResolvedValue("2.2.0");
+        runtime.adminUpdate.serverVersion.mockReturnValue(
+          Effect.succeed("2.2.0"),
+        );
         runtime.http.getCompatibility.mockReturnValue(Effect.never);
       },
     ],
@@ -168,7 +168,7 @@ describe("server update", () => {
 
   it("does not hold the store while the updated server answers", async () => {
     await requestUpdate();
-    runtime.adminUpdate.serverVersion.mockResolvedValue("2.2.0");
+    runtime.adminUpdate.serverVersion.mockReturnValue(Effect.succeed("2.2.0"));
     const release = browser.holdDiscovery(TEAM_ORIGIN);
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await browser.discoveryStarted(TEAM_ORIGIN);

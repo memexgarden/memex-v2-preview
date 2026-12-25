@@ -14,7 +14,9 @@ type InstagramAssetsLogicDeps = {
   services: Pick<FunctionHandlerDeps["services"], "backendSentry"> & {
     instagram: InstagramServiceInterface;
   };
-  hasStoredImageAssetPath: (assetPath: string) => Promise<boolean>;
+  hasStoredImageAssetPath: (
+    assetPath: string,
+  ) => Effect.Effect<boolean, unknown>;
   storage: { instagram: InstagramStorageInterface };
 };
 
@@ -75,7 +77,7 @@ export class InstagramAssetsLogic extends Logic<
   ): Effect.Effect<void, unknown> {
     const { hasStoredImageAssetPath, services, storage } = this.deps;
     return Effect.gen(function* () {
-      if (yield* attempt(() => hasStoredImageAssetPath(assetPath))) return;
+      if (yield* hasStoredImageAssetPath(assetPath)) return;
       const { bytes, contentType } =
         yield* services.instagram.fetchRemoteAsset(sourceUrl);
       yield* Effect.uninterruptible(

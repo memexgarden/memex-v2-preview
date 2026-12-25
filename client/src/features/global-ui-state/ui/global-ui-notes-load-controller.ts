@@ -33,6 +33,7 @@ type GlobalUINotesLoadControllerDeps = Pick<
   GlobalUIPartDeps,
   | "bgModules"
   | "confirmReadAnnotations"
+  | "deletedContent"
   | "ensureValidContext"
   | "events"
   | "getAnnotationIdsAwaitingReadConfirmation"
@@ -321,6 +322,7 @@ export class GlobalUINotesLoadController {
       },
     });
 
+    const startedAt = this.deps.deletedContent.startRead();
     const work = Effect.gen({ self: this }, function* () {
       if (isAnnotationTarget) {
         const references = yield* cacheRead(() =>
@@ -334,6 +336,7 @@ export class GlobalUINotesLoadController {
         );
         if (!current()) return;
         this.deps.mergeContentReferencesIntoCache({
+          startedAt,
           references,
           loadStateKeys: [referenceCacheKey],
         });
@@ -366,6 +369,7 @@ export class GlobalUINotesLoadController {
           : rootReferences;
 
         this.deps.mergeContentReferencesIntoCache({
+          startedAt,
           references,
           referenceCacheKey: contentId,
           rootReferences: scopedRootReferences,
@@ -374,6 +378,7 @@ export class GlobalUINotesLoadController {
 
         if (sharedResourceId) {
           this.deps.mergeContentReferencesIntoCache({
+            startedAt,
             references,
             referenceCacheKey,
             rootReferences: scopedRootReferences,
@@ -413,6 +418,7 @@ export class GlobalUINotesLoadController {
         (references) => {
           this.deps.confirmReadAnnotations({ references, contentId });
           this.deps.mergeContentReferencesIntoCache({
+            startedAt,
             references,
             referenceCacheKey: contentId,
             preserveRootReferenceIds: getLocallyCreatedAnnotationReferenceIds(),
@@ -421,6 +427,7 @@ export class GlobalUINotesLoadController {
         (references) => {
           this.deps.confirmReadAnnotations({ references, contentId });
           this.deps.mergeContentReferencesIntoCache({
+            startedAt,
             references,
             referenceCacheKey: contentId,
             mergeRootReferences: true,
@@ -444,6 +451,7 @@ export class GlobalUINotesLoadController {
             sharedResourceId,
           });
         this.deps.mergeContentReferencesIntoCache({
+          startedAt,
           references: sharedReferences,
           referenceCacheKey,
           rootReferences: selectedSharedRootReferences,

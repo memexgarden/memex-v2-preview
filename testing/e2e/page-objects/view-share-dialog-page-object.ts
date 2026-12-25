@@ -27,6 +27,10 @@ export class ViewShareDialogPageObject {
     return this.#screen.getByText(text);
   }
 
+  get openDialog(): Locator {
+    return this.#screen.getByRole("dialog");
+  }
+
   get viewsTreeItem(): Locator {
     return this.#screen.getByRole("treeitem", {
       name: "Views",
@@ -96,6 +100,13 @@ export class ViewShareDialogPageObject {
     });
   }
 
+  async dialogEdges(): Promise<{ left: number; right: number } | null> {
+    const box = await this.#screen
+      .getByRole("dialog", { name: "Details", exact: true })
+      .boundingBox();
+    return box && { left: box.x, right: box.x + box.width };
+  }
+
   get permissionSelect(): Locator {
     return this.#screen.getByRole("combobox", {
       name: "Sharing permission",
@@ -129,6 +140,10 @@ export class ViewShareDialogPageObject {
     return this.#screen.getByText("No active sharing links for this view.", {
       exact: true,
     });
+  }
+
+  message(text: string): Locator {
+    return this.#screen.getByRole("status").filter({ hasText: text });
   }
 
   /** The address of each active sharing link, as the dialog lists it. */

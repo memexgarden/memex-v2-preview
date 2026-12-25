@@ -362,6 +362,7 @@ export class TikTokContentScriptLogic extends Logic<
       Effect.gen({ self: this }, function* () {
         this.dismissContextMenu(menuItem);
         this.setMenuItemState(menuItem, "running");
+        const { userId } = yield* this.deps.readSaveAccount();
         if (!this.uiEvents) {
           return yield* Effect.fail(
             new Error("TikTok save events are not attached"),
@@ -379,6 +380,7 @@ export class TikTokContentScriptLogic extends Logic<
             this.deps.bgModules.pageInteractions.saveContentEntity({
               data: { url: videoUrl },
               responseMode: "receipt",
+              expectedUserId: userId,
             }),
           catch: (error) => error,
         });

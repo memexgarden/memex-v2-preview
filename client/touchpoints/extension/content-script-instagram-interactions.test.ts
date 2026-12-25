@@ -206,7 +206,12 @@ it("keeps a post out of the cache of an account that signs in during its save", 
   );
   expect(saved).toEqual([]);
   expect(await page.savedPosts(app.second.user.id)).toEqual([]);
-  expect(page.getReports()).toEqual([]);
+  expect(page.getReports()).toEqual([
+    expect.stringMatching(
+      /^save-instagram-via-interaction: Your account chang/,
+    ),
+  ]);
+  expect(page.getShownErrors()).toEqual([]);
 }, 30_000);
 
 it.each([
@@ -227,7 +232,7 @@ it.each([
     await eventually(() =>
       expect(page.getReports()).toEqual([
         expect.stringMatching(
-          /^save-(instagram|tweet)-via-interaction: .*could not reach Memex/,
+          /^save-(instagram|tweet)-via-interaction: Could not reach Memex\./,
         ),
       ]),
     );

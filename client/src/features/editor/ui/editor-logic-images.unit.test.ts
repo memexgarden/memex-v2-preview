@@ -230,6 +230,7 @@ function setupImages(options?: {
         uploadImage: async (upload: Record<string, unknown>) => {
           uploads.push(upload);
           await options?.upload?.();
+          return { userId: "test-user" };
         },
       },
     },
@@ -323,10 +324,9 @@ describe("MemexEditorLogic images", () => {
 
     gate.resolve();
     await done;
-    // Without a signed-in user there is no public URL for the image.
     expect(imageAttrs(editor)).toMatchObject({
       contentId: IMAGE_ID,
-      imageUrl: null,
+      imageUrl: expect.stringContaining(`test-user/${IMAGE_ID}`),
       renderType: "big",
       comment: "",
     });

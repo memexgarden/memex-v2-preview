@@ -292,12 +292,20 @@ it("closes the tab when the settings reads keep failing", async () => {
   const requests = t.failFirstSettingsRequests(Infinity);
   const tab = await t.openWebApp();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  onTestFinished(() => void vi.useRealTimers());
+  const setTimer = vi.spyOn(globalThis, "setTimeout");
+  onTestFinished(() => {
+    setTimer.mockRestore();
+    vi.useRealTimers();
+  });
   for (let failed = 1; failed <= 5; failed += 1) {
     await expect.poll(() => requests.count).toBe(failed);
-    await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0);
+    // The test database sets timers too, so wait for the timer of this retry.
+    const wait = 1_000 * 2 ** (failed - 1);
+    await expect
+      .poll(() => setTimer.mock.calls.some(([, delay]) => delay === wait))
+      .toBe(true);
     expect(tab.closed).toBe(false);
-    await vi.advanceTimersByTimeAsync(1_000 * 2 ** (failed - 1));
+    await vi.advanceTimersByTimeAsync(wait);
   }
   await expect.poll(() => tab.closed).toBe(true);
 

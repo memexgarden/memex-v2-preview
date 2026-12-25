@@ -31,6 +31,7 @@ import {
   getSelectedPendingEmbedPdfImageAnnotation,
   hasSelectedEmbedPdfAnnotations,
 } from "./embedpdf-selected-annotation";
+import { reportPdfViewerError } from "./pdf-viewer-error-report";
 
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
@@ -39,7 +40,7 @@ const attempt = <A>(run: () => Promise<A>) =>
 export function createEmbedPdfDeleteSelectionCommand(params: {
   confirmAction: (message: string) => Promise<boolean>;
   registry: PluginRegistry | null;
-  context: Pick<PdfRendererContext, "events" | "globalLogic">;
+  context: Pick<PdfRendererContext, "bgModules" | "events" | "globalLogic">;
   pendingPdfImageSelectionsRef?: PdfRendererRef<
     Map<string, PendingEmbedPdfImageSelection>
   >;
@@ -169,13 +170,15 @@ export function createEmbedPdfDeleteSelectionCommand(params: {
         }).pipe(
           Effect.catchCause((cause) =>
             Effect.sync(() => {
-              if (!isSameAccount()) return;
-              params.context.events.emitDetached({
-                type: "showError",
-                errorCategory: "red",
+              const error = Cause.squash(cause);
+              reportPdfViewerError({
+                context: params.context,
+                error,
+                operation: "pdf-viewer:remove-highlight-from-notes",
                 message:
                   "Failed to remove PDF highlight from your notes: " +
-                  (Cause.squash(cause) as Error).message,
+                  (error as Error).message,
+                isSameAccount,
               });
             }),
           ),

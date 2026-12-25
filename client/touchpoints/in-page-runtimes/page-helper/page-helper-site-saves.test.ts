@@ -5,6 +5,7 @@ import { setupContentScriptServicesWithLazySiteLogic } from "@/features/core/liv
 import {
   FEED_SITES,
   holdReadBeforeSave,
+  TIKTOK_MENU,
 } from "@/features/core/tests/test-site-pages";
 import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
@@ -16,7 +17,11 @@ import { openPageHelper } from "./test-fixtures/page-helper-app";
 runOnTestServer();
 
 /** The site scripts in the phone's page, which reach the app by its relay. */
-async function openSite({ url, script, render }: (typeof FEED_SITES)[number]) {
+async function openSite({
+  url,
+  script,
+  render,
+}: Pick<(typeof FEED_SITES)[number], "url" | "script" | "render">) {
   const page = await openPageHelper({ pageUrl: url });
   const server = watchCloudCalls(page.app);
   const { websiteView } = page.relay;
@@ -25,6 +30,7 @@ async function openSite({ url, script, render }: (typeof FEED_SITES)[number]) {
   for (const name of [
     "Element",
     "HTMLElement",
+    "HTMLAnchorElement",
     "HTMLButtonElement",
     "MutationObserver",
   ] as const)
@@ -104,11 +110,15 @@ it.each(FEED_SITES)(
   40_000,
 );
 
-it("gives the site scripts the account that the mounted page tools show", async () => {
-  const site = FEED_SITES.find(({ script }) => script === "youtubeShorts")!;
-  const page = await openSite(site);
+/** Mounts the page tools as the phone does, for the first account. */
+async function mountTools(page: Awaited<ReturnType<typeof openSite>>) {
   await page.closePageTools();
-  vi.stubGlobal("getComputedStyle", window.getComputedStyle.bind(window));
+  for (const name of [
+    "getComputedStyle",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+  ] as const)
+    vi.stubGlobal(name, window[name].bind(window));
   const { document } = window;
   let tools: Parameters<
     Parameters<typeof mountPageHelperTools>[0]["onMount"]
@@ -142,6 +152,13 @@ it("gives the site scripts the account that the mounted page tools show", async 
   await vi.waitFor(() =>
     expect(tools.globalLogic.state.user?.id).toBe(page.app.firstUser.id),
   );
+  return tools!;
+}
+
+it("gives the site scripts the account that the mounted page tools show", async () => {
+  const site = FEED_SITES.find(({ script }) => script === "youtubeShorts")!;
+  const page = await openSite(site);
+  const tools = await mountTools(page);
   const read = holdReadBeforeSave(site.site, page.app.holdNext);
   document.querySelector<HTMLElement>(site.button)!.click();
   await read.reached;
@@ -162,4 +179,35 @@ it("gives the site scripts the account that the mounted page tools show", async 
   expect(await isSaved()).toBe(false);
   expect(await page.server.saved(page.app.first.user.id)).toEqual([]);
   expect(page.failures).toEqual([site.context]);
+}, 40_000);
+
+it("saves a TikTok video from its menu and shows the save", async () => {
+  const page = await openSite({
+    ...FEED_SITES.find(({ script }) => script === "tiktok")!,
+    render: () => {
+      document.body.innerHTML = TIKTOK_MENU;
+    },
+  });
+  const tools = await mountTools(page);
+  const statuses: string[] = [];
+  tools.globalLogic.events.listen((event) => {
+    if (event.type === "showSaveNotification") statuses.push(event.status);
+  });
+  const findItem = () =>
+    document.querySelector<HTMLElement>(".memex-tiktok-save-menu-item");
+  await vi.waitFor(() => expect(findItem()).not.toBeNull(), {
+    timeout: 10_000,
+  });
+
+  findItem()!.click();
+
+  await vi.waitFor(
+    async () =>
+      expect(await page.server.savedTypes(page.app.first.user.id)).toEqual([
+        "tiktok",
+      ]),
+    { timeout: 15_000 },
+  );
+  await vi.waitFor(() => expect(statuses).toEqual(["saving", "success"]));
+  expect(page.failures).toEqual([]);
 }, 40_000);

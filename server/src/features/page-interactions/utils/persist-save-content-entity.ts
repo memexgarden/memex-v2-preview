@@ -37,7 +37,8 @@ export function persistSaveContentEntity(params: {
   contentType: string;
   entityData: Partial<ContentEntity>;
   initializedPdfSave: InitializedPdfSave | undefined;
-  existingBookContentId: string | null | undefined;
+  /** The row that this save must update, if the save already chose one. */
+  storedRowId: string | null;
   isPersonalWebHtmlFallback: boolean;
   userId: string | null | undefined;
   authUserId: string;
@@ -49,7 +50,7 @@ export function persistSaveContentEntity(params: {
       contentType,
       entityData,
       initializedPdfSave,
-      existingBookContentId,
+      storedRowId,
       isPersonalWebHtmlFallback,
       userId,
       authUserId,
@@ -141,14 +142,14 @@ export function persistSaveContentEntity(params: {
         );
       }
       insertedNewContentEntity = !existingSelectorRow;
-    } else if (contentType === "book" && existingBookContentId) {
-      contentEntityId = existingBookContentId;
+    } else if (storedRowId) {
+      contentEntityId = storedRowId;
       insertedNewContentEntity = false;
       yield* attemptWrite(() =>
         storage.pageInteractions.updateContentEntity({
           userId: authUserId,
           contentEntityId,
-          data: toContentMetadata(entityData),
+          data: toContentMetadata(stripNullBytes(entityData)),
         }),
       );
     } else {

@@ -73,7 +73,6 @@ export function createPersistence(
   options: {
     lastSuccessfulParseAt?: number | null;
     lastImportState?: StoredKindleClippingsImportState | null;
-    lastManualImportStartedAt?: number | null;
   } = {},
 ) {
   const saved: Array<Omit<StoredKindleClippingsImportState, "id">> = [];
@@ -89,9 +88,6 @@ export function createPersistence(
       },
     ),
     deleteLastImportState: vi.fn(async () => {}),
-    getLastManualImportStartedAt: vi.fn(
-      async () => options.lastManualImportStartedAt ?? null,
-    ),
   } satisfies Persistence;
   return { persistence, saved };
 }

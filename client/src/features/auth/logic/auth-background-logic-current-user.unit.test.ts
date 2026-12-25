@@ -353,38 +353,33 @@ describe("AuthBackgroundLogic hydration of a new account", () => {
     ]);
   });
 
-  it("signs a deleted account out", async () => {
-    vi.stubGlobal("window", { location: { pathname: "/auth", search: "" } });
-    const t = createAuthBackground({
-      isWebApp: true,
-      signedInAs: authUser("a"),
-    });
-    t.failures.set(
-      "function.initialize-user",
-      new Error("initialize-user: User not found"),
-    );
-    await expect(t.logic.getCurrentUser()).resolves.toBeNull();
-    expect(t.trace.slice(4)).toEqual([
-      "cache.remove",
-      "auth.signOut",
-      "log.error Failed to initialize user for auth session",
-      "cache.remove",
-      "event null false",
-    ]);
-
-    t.server.authUser = authUser("a");
-    t.failures.set("auth.signOut", new Error("offline"));
-    t.takeTrace();
-    await t.logic.getCurrentUser();
-    expect(t.trace.slice(4)).toEqual([
-      "cache.remove",
-      "auth.signOut",
-      "log.error Failed to clear deleted-account auth session",
-      "log.error Failed to initialize user for auth session",
-      "cache.remove",
-      "event null true",
-    ]);
-  });
+  it.each([
+    { answer: "no longer knows the session", isSignedOut: true },
+    { answer: "cannot be reached", isSignedOut: false },
+  ])(
+    "ends a failed first load when the auth server $answer",
+    async ({ isSignedOut }) => {
+      vi.stubGlobal("window", { location: { pathname: "/auth", search: "" } });
+      const t = createAuthBackground({
+        isWebApp: true,
+        signedInAs: authUser("a"),
+      });
+      t.failures.set("function.initialize-user", new Error("Unauthorized"));
+      if (isSignedOut) t.server.isSessionGone = true;
+      else t.failures.set("auth.authStateReady", new Error("offline"));
+      await expect(t.logic.getCurrentUser()).resolves.toBeNull();
+      expect(t.trace.slice(4)).toEqual([
+        "log.error Failed to initialize user for auth session",
+        "auth.authStateReady",
+        ...(isSignedOut
+          ? []
+          : ["log.warn Failed to check a session without a profile"]),
+        "cache.remove",
+        `event null ${!isSignedOut}`,
+      ]);
+      expect(t.server.authUser === null).toBe(isSignedOut);
+    },
+  );
 });
 
 describe("AuthBackgroundLogic profile hydration", () => {

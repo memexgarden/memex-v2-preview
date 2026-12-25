@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import type { DetachedWindowAPI } from "happy-dom";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
@@ -25,7 +26,7 @@ function openPage({ nonce = NONCE } = {}) {
   vi.stubGlobal("chrome", { runtime: { sendMessage: answerPairing } });
   onTestFinished(setupSelfHostedPairingContentBridge());
   const captureError = vi.fn();
-  const createCode = vi.fn(async () => ({ code: CODE, expiresAt: 1 }));
+  const createCode = vi.fn(() => Effect.succeed({ code: CODE, expiresAt: 1 }));
   const globalLogic = {
     events: new EventEmitter<ExtUIEvent>(),
     state: { user: { id: "account-1" } },

@@ -45,8 +45,9 @@ import {
 import { ProviderModelCatalog } from "../../provider-models/utils/provider-model-catalog";
 import { ProviderModelCatalogStorage } from "../../provider-models/storage/provider-model-catalog-storage";
 import { ModelCatalogRefreshLogic } from "../../provider-models/logic/model-catalog-refresh-logic";
+import { readAfterFirstFill } from "../../provider-models/utils/read-after-first-fill";
 import { RuntimeEncryption } from "../utils/encryption";
-import { runRuntimeEffect } from "../utils/runtime-scope";
+import { createRuntimeScope, runRuntimeEffect } from "../utils/runtime-scope";
 import { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
 import { ObjectStorageNativeStateCheckpointStore } from "../../provider-state/utils/object-storage-state-checkpoint-store";
 import { streamExecution } from "../../provider-execution/utils/stream-execution";
@@ -98,10 +99,11 @@ export function createProviderRuntime(
     kimi: env.kimiCommand,
     qwen: env.qwenCommand,
   });
+  const providerModelCatalog = new ProviderModelCatalogStorage({ db });
   const modelCatalogRefresh = new ModelCatalogRefreshLogic({
     storage: {
       aiRuntime: storage,
-      providerModelCatalog: new ProviderModelCatalogStorage({ db }),
+      providerModelCatalog,
     },
     discover: (account, signal) =>
       connections.discoverModels({ ...account, signal }),
@@ -120,7 +122,10 @@ export function createProviderRuntime(
       env.openRouterBaseUrl,
     ),
   ]);
-  const eventPublisher = new DurableEventPublisher(storage);
+  const eventPublisher = new DurableEventPublisher(
+    storage,
+    createRuntimeScope({ parent: options.processScope }),
+  );
   const stateTransfers = new AbortController();
   const executionCapacity = new ExecutionCapacity({
     maxConcurrentSummariesPerUser: env.maxConcurrentSummariesPerUser,
@@ -161,6 +166,8 @@ export function createProviderRuntime(
     listConnectionModels: (params) => modelCatalogRefresh.list(params),
     listCachedConnectionModels: (connection) =>
       modelCatalogRefresh.listCached(connection),
+    readAfterFirstFill: (read) =>
+      readAfterFirstFill({ read, isFilled: providerModelCatalog.isFilled() }),
   });
   const executionRequests = new ExecutionRequestLogic({
     storage,

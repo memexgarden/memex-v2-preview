@@ -1,22 +1,49 @@
 import { describe, expect, test } from "vitest";
 import {
+  mapPublicWebContentIdDeterministic,
   mapSelectorLibraryIdDeterministic,
   mapSharedSegmentContentIdDeterministic,
   mapUserOwnedContentIdDeterministic,
 } from "@app/common/features/core/utils/content/content-id-policy";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { saveContentEntity } from "./save-content-entity-logic";
 import {
   createTestSaveContentBackend,
-  TEST_STORED_CONTENT_ID,
   TEST_USER_ID,
 } from "./test-save-content-backend";
+import { useSaveContentDatabase } from "./test-save-content-database";
 
+const content = useSaveContentDatabase();
 const PAGE_URL = "https://en.wikipedia.org/wiki/Sourdough";
 const pageId = "5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b";
+const pageKey = getContentIdForUrl(PAGE_URL);
+/** The ID of the copy of the page that all users share. */
+const sharedPageId = await mapPublicWebContentIdDeterministic({
+  externalId: pageKey,
+});
 const selectorId = "6c1d2e3f-4051-4b62-9c73-8d9e0f1a2b3c";
 const libraryId = "7d2e3f40-5162-4c73-8d84-9e0f1a2b3c4d";
 const storage = (method: string) => `storage.pageInteractions.${method}`;
 const page = { type: "web", url: PAGE_URL };
+/** The server cannot fetch the page, so the save keeps the copy of the browser. */
+const pageFromBrowser = {
+  ...page,
+  html: `<article><p>${"Feed the starter twice a day. ".repeat(20)}</p></article>`,
+};
+const refusedPage = {
+  "services.pageInteractions.fetchPublicUrlResponse": async () => ({
+    response: new Response(null, { status: 403 }),
+    bytes: new Uint8Array(),
+  }),
+};
+const addSharedPage = (inLibrary = false) =>
+  content.addContent({
+    id: sharedPageId,
+    type: "web",
+    externalId: pageKey,
+    metadata: { url: PAGE_URL, public_web_scope: "shared-public-web" },
+    inLibrary,
+  });
 const save = (
   backend: ReturnType<typeof createTestSaveContentBackend>,
   payload: object,
@@ -42,77 +69,92 @@ describe("the rows that a save writes", () => {
     expect(backend.inputsOf(storage("saveUserLibraryEntry"))).toEqual([]);
   });
 
-  test("charges the library row and does not check credits for content in the library", async () => {
-    const backend = createTestSaveContentBackend({
+  test("does not charge or check credits for content in the library", async () => {
+    const backend = content.createBackend({
       respond: {
         "workflow.saveBilling.resolveLibrarySaveChargeMicros": async () => 500,
-        [storage("getContentEntityByExternalId")]: async () => ({
-          ...page,
-          id: pageId,
-        }),
-        [storage("findUserLibraryEntry")]: async () => ({ id: libraryId }),
       },
     });
+
+    await addSharedPage(true);
 
     await save(backend, { data: page });
 
     expect(
       backend.inputsOf("workflow.saveBilling.assertCanStartSaveStep"),
     ).toEqual([]);
-    expect(backend.inputsOf(storage("saveUserLibraryEntry"))).toEqual([
-      expect.objectContaining({ contentEntityId: pageId, chargeMicros: 500 }),
+    expect(await content.readLibrary()).toMatchObject([
+      { content_id: sharedPageId },
     ]);
   });
 
   test("gives a personal page copy its own ID and owner", async () => {
-    const backend = createTestSaveContentBackend();
-    const copy = {
-      ...page,
-      external_id: "sourdough",
-      public_web_scope: "user-scoped-web",
-      public_web_detection_evidence: [{ type: "public-fetch-failed" }],
-    };
+    const backend = content.createBackend({ respond: refusedPage });
     const personalId = await mapUserOwnedContentIdDeterministic({
-      userId: TEST_USER_ID,
+      userId: content.userId,
       type: "web",
-      externalId: "sourdough",
+      externalId: pageKey,
     });
 
-    const { entity } = await save(backend, { data: copy });
+    const { entity } = await save(backend, { data: pageFromBrowser });
 
     expect(entity).toMatchObject({ contentEntityId: personalId });
-    expect(
-      backend.inputsOf(storage("getDirectContentEntitiesByIds"))[0],
-    ).toEqual([[personalId], { user_id: TEST_USER_ID }]);
-    expect(
-      backend.inputsOf(storage("assignContentOwnerIfUnownedOrMatching")),
-    ).toEqual([
+    expect(await content.readContent()).toMatchObject([
+      { id: personalId, type: "web", user_id: content.userId },
+    ]);
+    expect(await content.readFiles()).toEqual([
       {
-        contentEntityId: personalId,
-        contentType: "web",
-        publicWebScope: "user-scoped-web",
-        userId: TEST_USER_ID,
+        path: expect.stringContaining(`${personalId}/html/`),
+        text: pageFromBrowser.html,
       },
     ]);
   });
 
-  test("stops when another user owns the personal page copy", async () => {
-    const backend = createTestSaveContentBackend({
-      respond: {
-        [storage("assignContentOwnerIfUnownedOrMatching")]: async () => false,
-      },
+  test("saves a chat that was stored twice to the entry in the library", async () => {
+    const url = "https://chatgpt.com/c/5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b";
+    const stored = {
+      type: "chatgpt",
+      externalId: getContentIdForUrl(url),
+      owner: content.userId,
+      metadata: { url, title: "Old" },
+    };
+    const other = await content.addContent(stored);
+    const inLibrary = await content.addContent({ ...stored, inLibrary: true });
+
+    await save(content.createBackend(), {
+      data: { type: "chatgpt", url, title: "New" },
     });
 
-    await expect(
-      save(backend, {
-        data: {
-          ...page,
-          public_web_scope: "user-scoped-web",
-          public_web_detection_evidence: [{ type: "public-fetch-failed" }],
-        },
+    const rows = await content.readContent();
+    expect(rows.map(({ id, metadata }) => [id, metadata.title])).toEqual([
+      [other, "Old"],
+      [inLibrary, "New"],
+    ]);
+    expect(await content.readLibrary()).toMatchObject([
+      { content_id: inLibrary },
+    ]);
+  });
+
+  test("stops when another user owns the personal page copy", async () => {
+    const backend = content.createBackend({ respond: refusedPage });
+    const owner = await content.createUser();
+    await content.addContent({
+      id: await mapUserOwnedContentIdDeterministic({
+        userId: content.userId,
+        type: "web",
+        externalId: pageKey,
       }),
-    ).rejects.toThrow("Could not establish ownership of the personal page");
-    expect(backend.inputsOf(storage("saveUserLibraryEntry"))).toEqual([]);
+      type: "web",
+      externalId: pageKey,
+      owner,
+      metadata: { public_web_scope: "user-scoped-web" },
+    });
+
+    await expect(save(backend, { data: pageFromBrowser })).rejects.toThrow(
+      "Could not establish ownership of the personal page",
+    );
+    expect(await content.readContent()).toMatchObject([{ user_id: owner }]);
+    expect(await content.readLibrary()).toEqual([]);
   });
 
   test("saves a book under the ID of a known alias", async () => {
@@ -137,12 +179,15 @@ describe("the rows that a save writes", () => {
   });
 
   test("finds the ID of a TikTok short link and refuses other links", async () => {
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         "services.pageInteractions.fetchRedirectResponse": async () => ({
           url: "https://www.tiktok.com/@scout2015/video/6718335390845095173",
         }),
-        "tiktok.getTiktokVideoCoreData": async () => ({ type: "tiktok" }),
+        "tiktok.getTiktokVideoCoreData": async () => ({
+          type: "tiktok",
+          external_id: "6718335390845095173",
+        }),
       },
     });
     const video = (original_url: string) => ({
@@ -159,6 +204,9 @@ describe("the rows that a save writes", () => {
         .inputsOf("tiktok.getTiktokVideoCoreData")
         .map((input) => input[0]),
     ).toEqual(["6718335390845095173"]);
+    expect(await content.readContent()).toMatchObject([
+      { type: "tiktok", external_id: "6718335390845095173" },
+    ]);
   });
 
   test("gives a transcript segment the same ID for each user", async () => {
@@ -175,30 +223,24 @@ describe("the rows that a save writes", () => {
       index: 3,
       text: segment.quote,
     });
-    const backend = createTestSaveContentBackend();
+    const backend = content.createBackend();
 
     await save(backend, { data: segment });
     await expect(
       save(backend, { data: { ...segment, id: selectorId } }),
     ).rejects.toThrow("Selector content ID mismatch");
 
-    expect(backend.inputsOf(storage("upsertContentEntity"))).toEqual([
-      {
-        row: expect.objectContaining({
-          id: contentEntityId,
-          external_id: "sourdough",
-        }),
-        ignoreDuplicates: true,
-      },
+    expect(await content.readContent()).toMatchObject([
+      { id: contentEntityId, external_id: "sourdough" },
     ]);
-    expect(backend.inputsOf(storage("saveUserLibraryEntry"))).toEqual([
-      expect.objectContaining({
-        contentEntityId,
-        userLibraryId: await mapSelectorLibraryIdDeterministic({
-          userId: TEST_USER_ID,
+    expect(await content.readLibrary()).toEqual([
+      {
+        id: await mapSelectorLibraryIdDeterministic({
+          userId: content.userId,
           sharedContentId: contentEntityId,
         }),
-      }),
+        content_id: contentEntityId,
+      },
     ]);
   });
 
@@ -230,27 +272,18 @@ describe("the rows that a save writes", () => {
   });
 
   test("adds only the missing publish date to a stored page", async () => {
-    const backend = createTestSaveContentBackend({
-      respond: {
-        [storage("saveContentEntity")]: async () => ({
-          contentEntityId: pageId,
-          isNew: false,
-        }),
-        [storage("getContentEntitiesByIds")]: async () => [
-          { ...page, id: pageId },
-        ],
-      },
-    });
+    const backend = content.createBackend();
+    await addSharedPage(true);
+    const [before] = await content.readContent();
 
     await save(backend, {
       data: { ...page, title: "Sourdough", published_at: 1_076_000_000_000 },
     });
 
-    expect(backend.inputsOf(storage("updateContentEntity"))).toEqual([
+    expect(await content.readContent()).toEqual([
       {
-        userId: TEST_USER_ID,
-        contentEntityId: pageId,
-        data: { published_at: 1_076_000_000_000 },
+        ...before,
+        metadata: { ...before.metadata, published_at: 1_076_000_000_000 },
       },
     ]);
   });

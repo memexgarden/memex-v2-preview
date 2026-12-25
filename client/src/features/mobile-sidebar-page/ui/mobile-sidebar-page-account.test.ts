@@ -1,6 +1,9 @@
 import { expect, it, vi } from "vitest";
 import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
-import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  ONE_PIXEL_PNG,
+  watchCloudCalls,
+} from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
   answerOutside,
   runOnTestServer,
@@ -20,7 +23,7 @@ async function openSidebar() {
   const shared = await setupSharedReadApp({
     entitlements: buildTestEntitlements(),
   });
-  const { calls, saved } = watchCloudCalls(shared);
+  const { calls, saved, storedFiles } = watchCloudCalls(shared);
   await answerOutside({
     address: PAGE_URL,
     body: "<html><head><title>A story</title></head><body><main><p>The text of the story.</p></main></body></html>",
@@ -36,6 +39,10 @@ async function openSidebar() {
   return {
     ...sidebar,
     calls,
+    saved,
+    storedFiles,
+    /** The session changes before the app shows the next account. */
+    changeSession: () => shared.switchTo(shared.second),
     savedUrls: async (userId: string) =>
       (await saved(userId)).map(({ metadata }) => metadata.url),
     getCurrentPage,
@@ -101,6 +108,33 @@ it("does not save a page for the next account, and does not show that failure to
   expect(events.map(({ type }) => type)).not.toContain("showError");
 }, 30_000);
 
+it.each([
+  [
+    "saveTikTokFromFeed",
+    "https://www.tiktok.com/@scout2015/video/6718335390845095173",
+  ],
+  ["saveYoutubeShortFromFeed", "https://www.youtube.com/shorts/dQw4w9WgXcQ"],
+  [
+    "saveFacebookReelFromFeed",
+    "https://www.facebook.com/reel/1234567890123456",
+  ],
+])(
+  "refuses %s of the shown account when the next one is signed in",
+  async (method, url) => {
+    const sidebar = await openSidebar();
+    const { app, calls } = sidebar;
+    app.openPage({ url, documentKey: "document-1" });
+    await sidebar.changeSession();
+
+    await expect(
+      app.callFromPage("pageInteractions", method, { url, saveType: "like" }),
+    ).rejects.toThrow("Your account changed");
+
+    expect(calls).not.toContain("save-content-entity");
+  },
+  30_000,
+);
+
 it("saves the page after another sign-in for the next account", async () => {
   const sidebar = await openSidebar();
   const { app } = sidebar;
@@ -119,3 +153,54 @@ it("saves the page after another sign-in for the next account", async () => {
   expect(await sidebar.savedUrls(sidebar.firstUser.id)).toEqual([]);
   await settle();
 }, 30_000);
+
+/** The website view calls after the session changed and before the app shows it. */
+const PAGE_SAVES: [string, string, string, (id: string) => unknown][] = [
+  [
+    "note",
+    "pageInteractions",
+    "saveAnnotationWithRelationships",
+    (id) => ({
+      annotationId: id,
+      annotationMetadata: { content: { type: "doc", content: [] } },
+    }),
+  ],
+  [
+    "page",
+    "pageInteractions",
+    "saveContentEntity",
+    () => ({ data: { type: "web", url: PAGE_URL, title: "A story" } }),
+  ],
+  [
+    "page data",
+    "pageInteractions",
+    "createPageFromData",
+    () => ({ data: { type: "web", url: PAGE_URL, title: "A story" } }),
+  ],
+  [
+    "image",
+    "imageSupport",
+    "uploadImage",
+    (id) => ({ id, ...ONE_PIXEL_PNG, isReference: true }),
+  ],
+];
+
+it.each(PAGE_SAVES)(
+  "does not save the %s of the shown account for the next one",
+  async (_, module, method, buildParams) => {
+    const sidebar = await openSidebar();
+    const { app, secondUser } = sidebar;
+    app.openPage({ url: PAGE_URL, documentKey: "document-1" });
+    await sidebar.waitForPageOf(sidebar.firstUser.id);
+    const id = await app.callFromPage("pageInteractions", "generateContentId");
+    await sidebar.changeSession();
+
+    await expect(
+      app.callFromPage(module, method, buildParams(id as string)),
+    ).rejects.toThrow("Your account changed");
+
+    expect(await sidebar.saved(secondUser.id)).toEqual([]);
+    expect(await sidebar.storedFiles(secondUser.id)).toEqual([]);
+  },
+  30_000,
+);

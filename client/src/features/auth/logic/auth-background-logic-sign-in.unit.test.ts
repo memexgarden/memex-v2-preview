@@ -114,22 +114,22 @@ describe("AuthBackgroundLogic email sign-in", () => {
     [
       "Read two-factor settings",
       "auth.getTwoFactorStatus",
-      (logic) => logic.getTwoFactorStatus(),
+      (logic) => logic.getTwoFactorStatus({ userId: "a" }),
     ],
     [
       "Enable two-factor authentication",
       "auth.enableTwoFactor",
-      (logic) => logic.enableTwoFactor("pw"),
+      (logic) => logic.enableTwoFactor({ userId: "a", password: "pw" }),
     ],
     [
       "Verify two-factor enrollment",
       "auth.verifyTwoFactorEnrollment",
-      (logic) => logic.verifyTwoFactorEnrollment("1"),
+      (logic) => logic.verifyTwoFactorEnrollment({ userId: "a", code: "1" }),
     ],
     [
       "Disable two-factor authentication",
       "auth.disableTwoFactor",
-      (logic) => logic.disableTwoFactor("pw"),
+      (logic) => logic.disableTwoFactor({ userId: "a", password: "pw" }),
     ],
     [
       "Reset account password",
@@ -432,7 +432,7 @@ describe("AuthBackgroundLogic provider sign-in", () => {
         "access",
       ),
       'function.sync-x-profile {"providerToken":"p"} {"accessToken":"access"}',
-      "function.claim-twitter-bot-account {}",
+      'function.claim-twitter-bot-account {} {"accessToken":"access"}',
       "user.profile a",
       ...saved("a"),
       "user.version a",
@@ -464,7 +464,12 @@ describe("AuthBackgroundLogic provider sign-in", () => {
     await t.logic.claimTwitterBotAccount({});
     const claim = "function.claim-twitter-bot-account {}";
     const read = ["user.profile a", "user.get a"];
-    expect(t.trace).toEqual([claim, claim, ...read, ...read]);
+    expect(t.trace).toEqual([
+      claim,
+      `${claim} {"accessToken":"access"}`,
+      ...read,
+      ...read,
+    ]);
   });
 });
 

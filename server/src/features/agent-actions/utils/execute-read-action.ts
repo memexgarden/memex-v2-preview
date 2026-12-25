@@ -4,8 +4,10 @@ import type {
   ExecuteMemexActionOutput,
   MemexActionId,
 } from "@app/common/features/agent-actions/types";
+import type { TagEntity } from "@app/common/features/page-interactions/types";
 import { getMemexAction } from "@app/common/features/core/utils/agent-actions/agent-action-discovery";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
+import { attempt } from "../../core/utils/attempt";
 import {
   asRecord,
   getOptionalBoolean,
@@ -35,7 +37,7 @@ function getSingleContentEntity({
   input,
   include,
 }: ReadParams & {
-  include: { includeHtml: true } | { includeTranscript: true };
+  include?: { includeHtml: true } | { includeTranscript: true };
 }): Effect.Effect<Record<string, unknown> | null, unknown> {
   return invokeRead({
     deps,
@@ -59,6 +61,25 @@ function getContentReferences({
     name: "get-references-for-content-id",
     input: { ...input, contentId: getContentId(input) },
   }).pipe(Effect.map(asRecord));
+}
+
+/** The tags of the item itself, not those of its notes. */
+function listContentTags({
+  deps,
+  input,
+}: ReadParams): Effect.Effect<{ tags: TagEntity[] }, unknown> {
+  const options = { user_id: requireUserId(deps) };
+  return getSingleContentEntity({ deps, input }).pipe(
+    Effect.flatMap((entity) =>
+      attempt(() =>
+        deps.storage.pageInteractions.getTagEntities(
+          Array.isArray(entity?.tag_ids) ? entity.tag_ids : [],
+          options,
+        ),
+      ),
+    ),
+    Effect.map((tags) => ({ tags })),
+  );
 }
 
 function searchLibrary({
@@ -240,11 +261,7 @@ function readAction({
     case "library.search_pdf":
       return invokeRead({ deps, name: "get-pdf-search-snippets", input });
     case "library.list_content_tags":
-      return getContentReferences({ deps, input }).pipe(
-        Effect.map(({ tagEntities }) => ({
-          tags: Array.isArray(tagEntities) ? tagEntities : [],
-        })),
-      );
+      return listContentTags({ deps, input });
     case "notes.list_for_content":
       return getContentReferences({ deps, input }).pipe(
         Effect.map((references) => ({
