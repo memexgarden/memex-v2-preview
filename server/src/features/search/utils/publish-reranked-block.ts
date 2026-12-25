@@ -54,7 +54,9 @@ export function publishRerankedBlock({
     Effect.Success<ReturnType<typeof selectSearchPageCandidates>>,
     "baseResults" | "basePagedResults" | "resultContentIdsByResultId"
   >;
-  rerankedPage: Pick<RerankedSearchPage, "results" | "rerankApplied">;
+  rerankedPage: Pick<RerankedSearchPage, "results" | "rerankApplied"> & {
+    endsList: boolean;
+  };
   goodMatchResultIds?: ReadonlySet<string>;
   searchQualityWarning: SearchQualityWarning | undefined;
 }):
@@ -86,6 +88,7 @@ export function publishRerankedBlock({
       start: candidateBlockStart,
       candidateIds,
       rerankApplied: rerankedPage.rerankApplied,
+      endsList: rerankedPage.endsList,
     },
     resultContentIdsByResultId: Object.fromEntries(
       basePagedResults.map((result) => [
