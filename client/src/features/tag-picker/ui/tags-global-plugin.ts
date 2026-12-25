@@ -22,7 +22,11 @@ import {
   removeTagForContentEntity,
   removeTagFromContentEntityCache,
 } from "../ui/content-entity-tag-operations";
-import { saveLibraryChange, type LibraryChange } from "../ui/library-change";
+import {
+  saveLibraryChange,
+  type LibraryChange,
+  type PendingLibraryChange,
+} from "../ui/library-change";
 import { saveNewTagOrFolder } from "../ui/new-tag-operations";
 import type { TagsGlobalLogicPluginDependencies } from "../ui/tags-global-plugin-types";
 import { isInFolder, MOVE_INTO_ITSELF_MESSAGE } from "../utils/folder-tree";
@@ -52,6 +56,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
   private loadAllTagsPromise: Promise<TagEntity[] | undefined> | null = null;
   /** The failure of a shared load that no caller has reported yet. */
   private unreportedLoadError: unknown;
+  private readonly pendingLibraryChanges = new Set<PendingLibraryChange>();
 
   applyViewerBridgeSnapshot(update: Partial<TagsGlobalLogicPluginState>): void {
     this.setState(update);
@@ -133,6 +138,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
       {
         getUserId: () => this.deps.getGlobalState().user?.id,
         getState: () => this.state,
+        pendingChanges: this.pendingLibraryChanges,
         show: (shown) => this.setState(shown),
         reload: () => this.loadAllTagsIntoCache({ force: true }),
         showError: (message, error) => this.showWriteError(message, error),

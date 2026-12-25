@@ -4,6 +4,11 @@ import { cacheRead } from "@/features/core/utils/cache-read";
 import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
 import { undoInTagLibrary } from "@/features/tag-picker/utils/tag-library-updates";
 
+/** A shown change whose save has not ended. */
+export interface PendingLibraryChange {
+  before: Pick<TagsGlobalLogicPluginState, "tagFolders" | "tagEntities">;
+}
+
 export interface LibraryChange<A> {
   /** Gives nothing when there is nothing to change. */
   prepare: () =>
@@ -31,6 +36,8 @@ export function saveLibraryChange<A>(
   library: {
     getUserId(): string | undefined;
     getState(): TagsGlobalLogicPluginState;
+    /** The oldest is first. */
+    pendingChanges: Set<PendingLibraryChange>;
     show(change: Partial<TagsGlobalLogicPluginState>): void;
     reload(): Promise<unknown>;
     showError(message: string, error: unknown): void;
@@ -41,24 +48,27 @@ export function saveLibraryChange<A>(
     Effect.uninterruptible(
       Effect.gen(function* () {
         const userId = library.getUserId();
-        const before = library.getState();
+        const pending: PendingLibraryChange = { before: library.getState() };
         const write = yield* Effect.try({
           try: change.prepare,
           catch: (error) => error,
         });
         if (!write) return undefined;
+        library.pendingChanges.add(pending);
         if (write.shown) library.show(write.shown);
         const saved = yield* Effect.result(write.save);
+        const changes = [...library.pendingChanges];
+        library.pendingChanges.delete(pending);
         if (library.getUserId() !== userId) return undefined;
         if (Result.isSuccess(saved)) return saved.success;
         // The new load can fail too, for example without a connection.
-        if (write.shown)
-          library.show(
-            undoInTagLibrary(library.getState(), {
-              before,
-              shown: write.shown,
-            }),
-          );
+        if (write.shown) {
+          const undone = { before: pending.before, shown: write.shown };
+          library.show(undoInTagLibrary(library.getState(), undone));
+          // A later change that fails too must not bring this one back.
+          for (const later of changes.slice(changes.indexOf(pending) + 1))
+            later.before = undoInTagLibrary(later.before, undone);
+        }
         // The load reports its own failure.
         yield* Effect.ignore(cacheRead(() => library.reload()));
         if (library.getUserId() !== userId) return undefined;

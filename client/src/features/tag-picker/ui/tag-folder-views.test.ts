@@ -288,6 +288,97 @@ it("takes two failed changes of one folder back", async () => {
   });
 });
 
+it.each([
+  { later: "is saved", places: ["from", "to"] as const },
+  { later: "fails too", places: ["from"] as const },
+])(
+  "takes a failed copy back when a later move of the new row $later",
+  async ({ places }) => {
+    const app = await setup();
+    const { to, tag } = app.ids;
+    const expected = places.map((place) => app.ids[place]);
+    app.failRequests("list_library_resources");
+    const copyRequest = app.holdNext("user_folders");
+    const move = {
+      itemId: tag,
+      itemType: "tag" as const,
+      newparent_id: to,
+    };
+    const copying = app.tags.moveTagOrFolder({
+      ...move,
+      oldparent_id: app.ids.from,
+      newPosition: 1000,
+      isMove: false,
+    });
+    await copyRequest.reached;
+    const reordering = app.tags.moveTagOrFolder({
+      ...move,
+      oldparent_id: to,
+      newPosition: 3000,
+    });
+    if (places.length === 1) app.failRequests("user_folders");
+    copyRequest.fail(new TypeError("Failed to fetch"));
+    await Promise.all([copying, reordering]);
+
+    expect(app.shownTags().map((row) => row.parent_id)).toEqual(expected);
+    expect(app.tags.state.tagFolders[to].members).toEqual(
+      (await app.folder(to))?.members,
+    );
+    expect(await app.placesOf(tag)).toEqual(expected.toSorted());
+  },
+);
+
+it("takes a failed move inside a folder back when the folder changed after it", async () => {
+  const app = await setup();
+  const { from, child, tag } = app.ids;
+  const before = app.tags.state.tagFolders[from].members;
+  app.failRequests("list_library_resources");
+  const moveRequest = app.holdNext("user_folders");
+  const moving = app.tags.moveTagOrFolder({
+    itemId: tag,
+    itemType: "tag",
+    oldparent_id: from,
+    newparent_id: from,
+    newPosition: 3000,
+  });
+  await moveRequest.reached;
+  const renaming = app.tags.renameTagOrFolder({
+    id: from,
+    name: "Later",
+    type: "folder",
+  });
+  expect(
+    app.tags.state.tagFolders[from].members.map((member) => member.id),
+  ).toEqual([child, tag]);
+  moveRequest.fail(new TypeError("Failed to fetch"));
+  await Promise.all([moving, renaming]);
+  expect(app.tags.state.tagFolders[from]).toMatchObject({
+    name: "Later",
+    members: before,
+  });
+});
+
+it("shows the stored name after two failed renames", async () => {
+  const app = await setup();
+  const { tag } = app.ids;
+  app.failRequests("list_library_resources");
+  const rename = async (name: string) => {
+    const request = app.holdNext("user_tags");
+    const renaming = app.tags.renameTagOrFolder({ id: tag, name, type: "tag" });
+    await request.reached;
+    return () => {
+      request.fail(new TypeError("Failed to fetch"));
+      return renaming;
+    };
+  };
+  const failFirst = await rename("Beta");
+  const failSecond = await rename("Gamma");
+  await failFirst();
+  expect(app.tags.state.tagEntities[tag].name).toBe("Gamma");
+  await failSecond();
+  expect(app.tags.state.tagEntities[tag].name).toBe("Alpha");
+});
+
 it("shows a plain message when a change has no connection", async () => {
   const app = await setup();
   const { from, tag } = app.ids;

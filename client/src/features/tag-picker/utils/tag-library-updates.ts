@@ -357,18 +357,17 @@ function undoFolder(
   current: TagFolder,
   { before, shown }: ShownChange<TagFolder>,
 ): TagFolder {
-  const has = (folder: TagFolder, member: TagFolder["members"][number]) =>
-    folder.members.some(({ id }) => id === member.id);
+  const byId = ({ members }: TagFolder) =>
+    Object.fromEntries(members.map((member) => [member.id, member]));
   return {
     ...undoFields(current, { before, shown }),
-    members: [
-      ...current.members.filter(
-        (member) => has(before, member) || !has(shown, member),
+    members: Object.values(
+      undoEntries(
+        byId(current),
+        { before: byId(before), shown: byId(shown) },
+        undoFields,
       ),
-      ...before.members.filter(
-        (member) => !has(shown, member) && !has(current, member),
-      ),
-    ].sort((a, b) => a.position - b.position),
+    ).sort((a, b) => a.position - b.position),
   };
 }
 
