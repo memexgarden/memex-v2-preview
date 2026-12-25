@@ -224,7 +224,7 @@ const BookContent = ({
         data-testid="book-metadata-subtitle"
         className={cn("flex items-center gap-1.5 min-w-0")}
       >
-        <span className={cn("line-clamp-1 flex-initial min-w-0")}>
+        <span className={cn("line-clamp-1 flex-initial min-w-0 wrap-anywhere")}>
           <HighlightedText text={authors} query={query} />
         </span>
         {publishedYear != null && (
@@ -290,7 +290,9 @@ const BookContent = ({
             <div
               className={cn(
                 "w-full h-full min-h-57.5 overflow-hidden bg-card @sm:min-h-47",
-                cn("flex items-center justify-center bg-muted", undefined),
+                "flex items-center justify-center bg-muted",
+                // The title covers the lower part of the narrow card.
+                titleSectionVisibility !== "hover" && "pb-20 @sm:pb-0",
               )}
             >
               {<BookOpenIcon size="26px" className="shrink-0" />}
@@ -306,7 +308,7 @@ const BookContent = ({
             <div
               data-result-card-mobile-action-target="true"
               className={cn(
-                "text-base text-foreground min-w-0 line-clamp-3 w-full flex-initial whitespace-normal",
+                "text-base text-foreground min-w-0 line-clamp-3 w-full flex-initial whitespace-normal wrap-anywhere",
               )}
             >
               {
@@ -372,7 +374,7 @@ const BookContent = ({
             <div
               data-result-card-mobile-action-target="true"
               className={cn(
-                "text-base text-foreground min-w-0 line-clamp-3 w-full flex-initial whitespace-normal",
+                "text-base text-foreground min-w-0 line-clamp-3 w-full flex-initial whitespace-normal wrap-anywhere",
               )}
             >
               {
