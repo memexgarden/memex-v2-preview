@@ -115,6 +115,12 @@ it.each([
     device: PHONE,
     renderMode: "viewer-frame" as const,
   },
+  {
+    name: "an error in the reader on a phone in landscape",
+    message: FAILURE,
+    device: { ...PHONE, width: 740, height: 360 },
+    renderMode: "viewer-frame" as const,
+  },
 ])(
   "shows $name between the bars",
   async ({ message, device, renderMode = "mobile-browser" as const }) => {

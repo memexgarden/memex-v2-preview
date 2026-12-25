@@ -23,14 +23,11 @@ import {
   subscribeToSystemUIThemeChange,
 } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
-import { useMediaQuery } from "@/features/core/ui/coss/use-media-query";
+import { useIsMobile } from "@/features/core/ui/coss/use-media-query";
 import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import { ErrorBox } from "./error-box";
 import { HighlightingTooltip } from "./highlighting-tooltip";
-import {
-  IN_PAGE_BOTTOM_BAR_INSET,
-  MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH,
-} from "./phone-shell/types";
+import { IN_PAGE_BOTTOM_BAR_INSET } from "./phone-shell/types";
 import { SaveNotification } from "./save-notification";
 import type { Props as SidebarProps } from "./sidebar";
 
@@ -212,13 +209,11 @@ export const InPageUiRoot = (props: Props) => {
     )?.config.shortcut;
   const LinkedInPostTagPickerBridge = props.renderLinkedInPostTagPickerBridge;
   const isViewerFrame = props.renderMode === "viewer-frame";
-  const isNarrow = useMediaQuery({
-    max: MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH + 1,
-  });
-  // The reader has a bottom bar only in narrow windows and on phones. The frame
-  // knows its own width, not whether a wide phone shows the bar.
+  const isMobile = useIsMobile();
+  // The frame knows its own width, not whether the reader draws its bottom bar.
+  // The width that moves messages to the bottom also leaves room for that bar.
   const hasBottomBar =
-    props.renderMode === "mobile-browser" || (isViewerFrame && isNarrow);
+    props.renderMode === "mobile-browser" || (isViewerFrame && isMobile);
   const shouldRenderYoutubeInjection =
     currentContentEntityType === "youtube" ||
     currentContentEntityType === "youtubeShorts" ||
