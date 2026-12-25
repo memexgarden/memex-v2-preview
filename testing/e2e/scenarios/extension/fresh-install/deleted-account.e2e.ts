@@ -27,7 +27,8 @@ test("a person who deleted the account on another device is signed out of the ex
     .toEqual({ [namespace.serverOrigin]: deleted.email });
 
   await deleteAccountOnAnotherDevice(namespace, deleted);
-  await extension.openWebsite(browser, PAGE_URL);
+  // Not openWebsite: a signed-out person gets no Memex button to wait for.
+  await browser.goto(PAGE_URL);
 
   await expect.poll(accounts, { timeout: 20_000 }).toEqual({});
   await extension.openOptions(browser, "auth");
