@@ -1,3 +1,4 @@
+import { Effect, Exit, Scope } from "effect";
 import {
   afterAll,
   afterEach,
@@ -6,9 +7,13 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import {
+  createRuntimeScope,
+  runRuntimeEffect,
+} from "../../core/utils/runtime-scope";
 import { CodexAppServerAdapter } from "../../provider-adapters/adapters/codex-app-server-adapter";
 import type { ProviderLaunchContext } from "../../provider-adapters/types";
 import { CodexSessionStateStorage } from "../../provider-state/storage/codex-session-state-storage";
@@ -74,7 +79,9 @@ describe("The memory of the runtime after a run", () => {
     const { id } = await scenario.run();
     expect((await scenario.storedExecution()).status).toBe(status);
     // The test itself still listens.
-    expect(collectionsWith(scenario.events, id)).toEqual(["listeners"]);
+    await expect
+      .poll(() => collectionsWith(scenario.events, id))
+      .toEqual(["listeners"]);
   });
 
   it("keeps only the unsaved events of a run whose events were not saved", async () => {
@@ -108,6 +115,47 @@ describe("The memory of the runtime after a run", () => {
       type: "user_message",
       sequence: stored.length,
     });
-    expect(collectionsWith(events, request.executionId)).toEqual(["listeners"]);
+    await expect
+      .poll(() => collectionsWith(events, request.executionId))
+      .toEqual(["listeners"]);
+  });
+
+  it("does not hold a run or the runtime while the last event is saved", async () => {
+    const save = Promise.withResolvers<void>();
+    onTestFinished(() => save.resolve());
+    const scope = createRuntimeScope();
+    const scenario = await setupCoordinator(database, {
+      processScope: scope,
+      send: async (request) => {
+        if (request.url.endsWith("/append_ai_runtime_event")) {
+          await save.promise;
+        }
+        return database.answer(request);
+      },
+    });
+    const { userId, request, events, storage } = scenario;
+    const { executionId } = request;
+    const connection = await runRuntimeEffect(
+      storage.getConnection(userId, request.connectionId),
+    );
+    const session = await runRuntimeEffect(
+      storage.createSession({ userId, connection, request }),
+    );
+    const execution = await runRuntimeEffect(
+      storage.createExecution({ request, connection, session }),
+    );
+    await runRuntimeEffect(
+      events.duringRun(
+        executionId,
+        Effect.sync(() => {
+          events.appendLive({
+            execution,
+            payload: { type: "status", status: "running" },
+          });
+        }),
+      ),
+    );
+    await runRuntimeEffect(Scope.close(scope, Exit.void));
+    expect(collectionsWith(events, executionId)).toContain("persistenceTails");
   });
 });
