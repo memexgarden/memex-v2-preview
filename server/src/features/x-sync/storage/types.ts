@@ -85,6 +85,8 @@ export interface XSyncStorageInterface {
   setPausedAt(params: {
     userId: string;
     pausedAt: string | null;
+    /** Also stores this day as the day of the last daily check. */
+    lastDailyCheckOn?: string;
   }): Effect.Effect<void, unknown>;
   listPausedConnections(params: {
     limit: number;
