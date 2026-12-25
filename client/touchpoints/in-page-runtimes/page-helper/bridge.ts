@@ -80,7 +80,6 @@ export interface MobilePageHelperChromeState {
 /** The page tools stage: the global UI logic with its page services. */
 interface MobilePageHelperTools {
   globalLogic: ContentScriptGlobalUILogic;
-  /** The page element that holds the UI of the tools. */
   pageHost: HTMLElement;
 }
 

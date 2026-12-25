@@ -15,8 +15,8 @@ const FAILURE =
   "Could not save content: Social-content acquisition is not configured";
 
 // The real page tools and the real phone bars. A website has both in one
-// document. In the reader the page tools run in a sandboxed frame, and the
-// account state is the only part of the bridge that is not real.
+// document. In the reader the page tools run in a sandboxed frame. The frame
+// transport and the safe area message are real, and the page state is not.
 const PAGE = `
   import { createElement as h } from "react";
   import { createRoot } from "react-dom/client";
