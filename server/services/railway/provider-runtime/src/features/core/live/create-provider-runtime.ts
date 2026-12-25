@@ -1,4 +1,4 @@
-import type { Scope } from "effect";
+import { Effect, type Scope } from "effect";
 import { validateApiKey } from "../../subscription-auth/utils/validate-api-key";
 import type { handleExecutionRequest } from "../../provider-execution/handlers/execution-routes";
 import { createLoginBridges } from "../../subscription-auth/adapters/login-bridges";
@@ -219,14 +219,12 @@ export function createProviderRuntime(
     storage,
     credentials,
     subscriptions: {
-      async validate(params) {
-        if (params.provider === "grok") {
-          await grokIdentity.verifyFreshLogin(params.credential);
-        } else if (params.provider === "kimi") {
-          await kimiValidation.validate(params);
-        } else {
-          await nativeValidation.validate(params);
-        }
+      validate(params) {
+        if (params.provider === "grok")
+          return Effect.asVoid(grokIdentity.verifyLogin(params.credential));
+        return params.provider === "kimi"
+          ? kimiValidation.validate(params)
+          : nativeValidation.validate(params);
       },
     },
     validateApiKey,

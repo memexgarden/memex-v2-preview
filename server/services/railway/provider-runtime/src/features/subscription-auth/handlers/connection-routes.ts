@@ -90,15 +90,13 @@ export function handleConnectionRequest(
         );
         return true;
       }
-      const { connection, created } = yield* attempt(() =>
-        deps.connections.connectApiKey({
-          userId: auth.userId,
-          provider,
-          apiKey,
-          label: body.label,
-          billingCredential: body.billingCredential,
-        }),
-      );
+      const { connection, created } = yield* deps.connections.connectApiKey({
+        userId: auth.userId,
+        provider,
+        apiKey,
+        label: body.label,
+        billingCredential: body.billingCredential,
+      });
       writeJson(response, created ? 201 : 200, { connection }, corsHeaders());
       return true;
     }
@@ -219,8 +217,9 @@ export function handleConnectionRequest(
     );
     if (request.method === "POST" && connectionValidateMatch) {
       const connectionId = yield* decodeId(connectionValidateMatch);
-      const connection = yield* attempt(() =>
-        deps.connectionValidation.validate(auth.userId, connectionId),
+      const connection = yield* deps.connectionValidation.validate(
+        auth.userId,
+        connectionId,
       );
       writeJson(response, 200, { connection }, corsHeaders());
       return true;
@@ -253,21 +252,17 @@ export function handleConnectionRequest(
 
     const connectionMatch = url.pathname.match(/^\/connections\/([^/]+)$/);
     if (request.method === "DELETE" && connectionMatch) {
-      yield* attempt(() =>
-        deps.connections.revoke(
-          auth.userId,
-          decodeURIComponent(connectionMatch[1]),
-        ),
+      yield* deps.connections.revoke(
+        auth.userId,
+        yield* decodeId(connectionMatch),
       );
       writeJson(response, 200, { revoked: true }, corsHeaders());
       return true;
     }
     if (request.method === "GET" && connectionMatch) {
-      const connection = yield* attempt(() =>
-        deps.connections.get(
-          auth.userId,
-          decodeURIComponent(connectionMatch[1]),
-        ),
+      const connection = yield* deps.connections.get(
+        auth.userId,
+        yield* decodeId(connectionMatch),
       );
       writeJson(response, 200, { connection }, corsHeaders());
       return true;

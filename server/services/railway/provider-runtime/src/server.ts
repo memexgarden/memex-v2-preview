@@ -134,10 +134,7 @@ function handleRequest(
             });
           }
         }
-        const listed = yield* Effect.tryPromise({
-          try: () => connections.list(auth.userId),
-          catch: (error) => error,
-        });
+        const listed = yield* connections.list(auth.userId);
         writeJson(response, 200, { connections: listed }, corsHeaders());
         return;
       }
