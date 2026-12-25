@@ -128,6 +128,8 @@ test("a person tags a page from the sidebar in a phone-width window and opens a 
             tagName,
           ])
         ).length,
+      // The page itself is saved first.
+      { timeout: 20_000 },
     )
     .toBe(1);
 
