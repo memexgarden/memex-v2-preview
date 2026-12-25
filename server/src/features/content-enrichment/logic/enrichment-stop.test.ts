@@ -64,12 +64,19 @@ function createStoppedProviders(stoppedKind: PaidRequest) {
   if (stoppedKind === "speakers") {
     services.providerRuntime = Object.assign(new ProviderRuntimeService({}), {
       listConnectionsForUser: async () => [],
-      // A task that has started ends through its signal.
-      executeTaskForUser: async ({ signal }: { signal?: AbortSignal }) => ({
-        [Symbol.asyncIterator]: () => ({
-          next: () => answer("speakers", signal, undefined as never),
-        }),
-      }),
+      // A task that has started ends when its caller leaves the events.
+      executeTaskForUser: async () => {
+        const left = new AbortController();
+        return {
+          [Symbol.asyncIterator]: () => ({
+            next: () => answer("speakers", left.signal, undefined as never),
+            return: async () => {
+              left.abort();
+              return { done: true as const, value: undefined };
+            },
+          }),
+        };
+      },
     });
   }
   return { stop, requests, services };
