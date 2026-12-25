@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { rename, writeFile } from "node:fs/promises";
+import { mkdtempSync, rmSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inject } from "vitest";
@@ -12,29 +11,28 @@ import {
 
 declare module "vitest" {
   export interface ProvidedContext {
-    databaseTemplateFolder: string;
+    databaseTemplateFile: string;
   }
-}
-
-/** Gives the test files of one run a folder for the database that they share. */
-export default function setup(project: TestProject) {
-  const folder = mkdtempSync(join(tmpdir(), "memex-database-template-"));
-  project.provide("databaseTemplateFolder", folder);
-  return () => rmSync(folder, { recursive: true, force: true });
 }
 
 /**
- * An empty database with every migration. The migrations take most of the
- * setup time, so only the first test file of a run applies them.
+ * The migrations take most of the setup time of a test database. This runs
+ * before the test files, which run at the same time and would each apply them.
  */
-export async function loadDatabaseTemplate(): Promise<Blob> {
-  const file = join(inject("databaseTemplateFolder"), "template");
-  if (!existsSync(file)) {
-    const template = await createDatabaseTemplate();
-    // Test files can do this at the same time. A rename shows only whole files.
-    const unfinished = `${file}-${randomUUID()}`;
-    await writeFile(unfinished, template.stream());
-    await rename(unfinished, file);
+export default async function setup(project: TestProject) {
+  const folder = mkdtempSync(join(tmpdir(), "memex-database-template-"));
+  const file = join(folder, "template");
+  const removeFolder = () => rmSync(folder, { recursive: true, force: true });
+  try {
+    await writeFile(file, (await createDatabaseTemplate()).stream());
+  } catch (error) {
+    removeFolder();
+    throw error;
   }
-  return readDatabaseTemplate(file);
+  project.provide("databaseTemplateFile", file);
+  return removeFolder;
+}
+
+export function loadDatabaseTemplate(): Promise<Blob> {
+  return readDatabaseTemplate(inject("databaseTemplateFile"));
 }
