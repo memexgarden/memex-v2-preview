@@ -10,7 +10,11 @@ import type {
   AiExecution,
   AiExecutionStatus,
 } from "@app/common/features/ai-runtime/services/types";
-import type { ChatThreadEntity } from "@app/common/features/page-interactions/types";
+import type {
+  ChatThreadEntity,
+  ContentEntity,
+} from "@app/common/features/page-interactions/types";
+import { getMemexSourcePacketMetadata } from "@app/common/features/core/utils/ai/memex-source-packets";
 import {
   createInitialAgentChatState,
   getAgentChatState,
@@ -27,7 +31,6 @@ import { applyAgentStreamMessage } from "./ai-chat-agent-activity";
 import { reportChatError } from "./ai-chat-error-report";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { followProviderRun } from "./ai-chat-provider-run-reply";
-import { cacheContentEntities } from "./ai-chat-references";
 import {
   performStreamWithSessionEffect,
   type AIChatStreamResponseContext,
@@ -150,7 +153,6 @@ function showRunningReply(
       isCopyMenuOpen: initializeCopyMenuStates(nextMessages),
       ...getAgentChatState(createInitialAgentChatState()),
     });
-    void runBoundaryEffect(cacheRunSources(ctx, execution));
 
     return performStreamWithSessionEffect(ctx, session, {
       request: {
@@ -159,13 +161,18 @@ function showRunningReply(
         editorContentJson: userMessage.content,
       },
       runReply: ({ onExecutionAccepted, onEvent }) =>
-        Effect.suspend(() => {
+        Effect.gen(function* () {
           session.providerExecutionId = execution.id;
           session.startedChat = Promise.resolve({ execution });
           setActiveProviderExecution(ctx, execution);
           applyAgentStreamMessage(ctx, { run: toAgentRun(execution) });
           onExecutionAccepted(execution);
-          return followProviderRun(ctx, session, {
+          const references = yield* readRunReferences(ctx, execution);
+          yield* Effect.try({
+            try: () => onEvent({ type: "references", references }),
+            catch: (error) => error,
+          });
+          yield* followProviderRun(ctx, session, {
             execution,
             completion: {
               type: "complete",
@@ -181,46 +188,61 @@ function showRunningReply(
   });
 }
 
-/** The thread gets its links to the sources of a run only when the run ends. */
-function cacheRunSources(
+/**
+ * The thread gets its links to the sources of a run only when the run ends. A
+ * citation names a part of a source, so the parts come first, in the order in
+ * which the run numbers them.
+ */
+function readRunReferences(
   ctx: Pick<
     AIChatOperationContext,
     "deps" | "fields" | "resolveContentEntityByAnyId"
   >,
   execution: AiExecution,
-): Effect.Effect<void> {
+): Effect.Effect<ContentEntity[]> {
   return Effect.gen(function* () {
-    const signal = ctx.fields.threadReads;
-    const contentIds = [
-      ...new Set(
-        execution.request.sourcePackets.flatMap(({ metadata }) =>
-          typeof metadata?.rootContentEntityId === "string"
-            ? [metadata.rootContentEntityId]
-            : [],
+    const packets = execution.request.sourcePackets;
+    const ids = [
+      ...new Set([
+        ...packets.map(({ id }) => id),
+        ...packets.flatMap(
+          (packet) =>
+            getMemexSourcePacketMetadata(packet).rootContentEntityId ?? [],
         ),
-      ),
-    ].filter((id) => !ctx.resolveContentEntityByAnyId(id));
-    if (contentIds.length === 0) return;
-    const sources = yield* viewerTaskEffect(
-      signal,
-      Effect.tryPromise({
-        try: () =>
-          ctx.deps.bgModules.pageInteractions.getContentEntities(
-            { contentIds },
-            { signal },
-          ),
-        catch: (error) => error,
-      }),
+      ]),
+    ];
+    const contentIds = ids.filter((id) => !ctx.resolveContentEntityByAnyId(id));
+    const read = contentIds.length
+      ? yield* viewerTaskEffect(
+          ctx.fields.threadReads,
+          Effect.tryPromise({
+            try: () =>
+              ctx.deps.bgModules.pageInteractions.getContentEntities(
+                { contentIds, includeSelectors: true },
+                { signal: ctx.fields.threadReads },
+              ),
+            catch: (error) => error,
+          }),
+        )
+      : Option.none();
+    const loaded = new Map(
+      Option.getOrElse(read, (): ContentEntity[] => []).map((entity) => [
+        entity.id,
+        entity,
+      ]),
     );
-    if (Option.isSome(sources)) cacheContentEntities(ctx, sources.value);
+    return ids.flatMap(
+      (id) => loaded.get(id) ?? ctx.resolveContentEntityByAnyId(id) ?? [],
+    );
   }).pipe(
     Effect.catch((error) =>
-      Effect.sync(() =>
+      Effect.sync(() => {
         reportChatError(ctx, error, {
           context: "AI chat could not read the sources of a running reply",
           errorClass: "yellow",
-        }),
-      ),
+        });
+        return [];
+      }),
     ),
   );
 }

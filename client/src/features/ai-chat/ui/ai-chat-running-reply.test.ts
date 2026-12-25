@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { extractStoredReferenceIds } from "@app/common/features/core/utils/ai/reference-tokens";
 import type { MemexEditorRef } from "@/features/editor/types";
+import { buildReferenceRuntime } from "@/features/editor/utils/reference-utils";
+import { answerOutside } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { AIChatLogic } from "./ai-chat-logic";
 import { setupProviderRuntimeChat } from "./test-fixtures/ai-chat-accounts-app";
 import { runOnProviderRuntime } from "./test-fixtures/ai-chat-provider-run";
@@ -14,6 +17,10 @@ const document = (text: string) => ({
 const waitFor = <Value>(check: () => Value | Promise<Value>) =>
   vi.waitFor(check, { timeout: 15_000 });
 const FIRST_PART = "First comes the iPod";
+const ARTICLE = `<html><head><title>Photosynthesis</title></head><body><article>
+  <h1>Photosynthesis</h1>
+  ${"<p>Plants make sugar from light, water and carbon dioxide in their leaves.</p>".repeat(12)}
+</article></body></html>`;
 const SECOND_PART = " and then the Mac.";
 
 /** What the user sees of the conversation: the saved turns and the live text. */
@@ -27,9 +34,47 @@ const shownIn = ({ state }: AIChatLogic) => ({
   isStreaming: state.isStreaming,
 });
 
+type ChatApp = Awaited<ReturnType<typeof setupProviderRuntimeChat>>;
+
+/**
+ * Gives the saved page of a message with its saved blocks. The function of the
+ * server reads a computed column, which the test database does not have.
+ */
+function giveSavedBlocks({ cloud, first, sql, storage }: ChatApp) {
+  cloud.setMockResponse(
+    "get-agent-reference-context",
+    async ({ contentIds: [pageId] }: { contentIds: string[] }) => {
+      const { rows } = await sql.query<{ id: string; text: string }>(
+        `select id, metadata->>'quote' as text from public.content_entities
+         where type = 'selector' order by metadata->'index'`,
+      );
+      const [page, ...blocks] =
+        await storage.pageInteractions.getContentEntities(first.user.id, [
+          pageId,
+          ...rows.map(({ id }) => id),
+        ]);
+      const url = page.url!;
+      const chunks = rows.map(({ id, text }) => ({
+        contentEntityId: id,
+        text,
+        url,
+      }));
+      return {
+        sources: [{ contentEntityId: pageId, title: "Plants", url, chunks }],
+        annotations: [],
+        contentEntities: [page, ...blocks],
+      };
+    },
+  );
+}
+
 /** A chat with a run that has written its first part. */
-async function setup() {
+async function setup({
+  question = "What does Steve Jobs show first?",
+  firstPart = FIRST_PART,
+} = {}) {
   const app = await setupProviderRuntimeChat();
+  giveSavedBlocks(app);
   // The preparation of each message logs how long it took.
   vi.spyOn(app.services.logger, "warn").mockReturnValue();
   const otherThreadId = await app.saveThread();
@@ -42,12 +87,12 @@ async function setup() {
       );
   });
   const sending = logic.sendMessage(1, {
-    queuedContent: document("What does Steve Jobs show first?"),
+    queuedContent: document(question),
     bypassClientActionGate: true,
   });
   await waitFor(() => expect(app.server.runs).toHaveLength(1));
   const [run] = app.server.runs;
-  run.write(FIRST_PART);
+  run.write(firstPart);
   await waitFor(() => expect(logic.state.streamingMarkdown).toBeTruthy());
   const waitForLiveText = (chat: AIChatLogic, text: string) =>
     waitFor(() =>
@@ -277,6 +322,40 @@ describe("AIChatLogic running reply", { timeout: 60_000 }, () => {
     run.finish();
     await waitFor(() => expect(app.server.runs[1]?.connectionCount()).toBe(1));
     expect(logic.state.run?.id).toBe(app.server.runs[1].executionId);
+  });
+
+  it("links the sources of a run that another tab started", async () => {
+    const url = `https://example.com/${crypto.randomUUID()}`;
+    await answerOutside({ address: url, body: ARTICLE });
+    const app = await setup({
+      question: `What does ${url} say?`,
+      firstPart: "Plants make sugar.{{ref-1}}",
+    });
+    const { logic, run } = app;
+    const sent = logic.state.streamingMarkdown;
+    const [contentId] = extractStoredReferenceIds(sent ?? "");
+    // The next page view has only what it loads itself.
+    app.globalLogic.replaceContentEntityCache({});
+    const otherTab = await app.openChat();
+    await otherTab.loadThread(run.threadId);
+
+    await waitFor(() => expect(otherTab.state.streamingMarkdown).toBe(sent));
+    const { attrs } = buildReferenceRuntime(
+      { contentId },
+      "assistant",
+      app.globalLogic,
+      app.uiServices.runtimeConfig,
+      "settled",
+    );
+    expect(attrs).toMatchObject({ contentId, isError: false });
+    run.finish();
+
+    await waitFor(() => expect(otherTab.state.isStreaming).toBe(false));
+    const reply = otherTab.state.messages.at(-2)?.content;
+    expect(reply?.content?.[0].content?.at(-1)).toMatchObject({
+      type: "memex-inline-reference",
+      attrs: { contentId, isError: false },
+    });
   });
 
   it("keeps the text that the user types before the run connects", async () => {
