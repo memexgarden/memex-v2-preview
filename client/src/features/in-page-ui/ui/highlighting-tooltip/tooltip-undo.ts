@@ -98,7 +98,13 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
       Effect.gen(function* () {
         const failures: unknown[] = [];
         for (const item of ctx.getState().pendingDeletes) {
-          const exit = yield* Effect.exit(deleteNoteEffect(item.noteId));
+          const exit = yield* Effect.exit(
+            deleteNoteEffect(item.noteId).pipe(
+              Effect.andThen(
+                Effect.sync(() => removeNoteFromCache(item.noteId)),
+              ),
+            ),
+          );
           if (Exit.isFailure(exit)) {
             failures.push(Cause.squash(exit.cause));
           }
@@ -239,6 +245,17 @@ export function createTooltipUndo(ctx: TooltipUndoContext) {
     },
     executeImmediateDelete: () => {
       executePendingDeletes();
+    },
+    /**
+     * The close of the tooltip deleted the pending highlights, but a closed
+     * Logic keeps its state, so the next start takes them out.
+     */
+    forgetFlushedDeletes: () => {
+      ctx.setState({
+        isUndoTooltipVisible: false,
+        pendingDeletes: [],
+        undoCountdown: 0,
+      });
     },
     /** Deletes the pending highlights at once, without the countdown. */
     flushPendingDeletes: () =>

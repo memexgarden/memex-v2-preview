@@ -29,6 +29,7 @@ function stubPageGlobals(): void {
   ]) {
     vi.stubGlobal(name, page[name]);
   }
+  vi.stubGlobal("getComputedStyle", window.getComputedStyle.bind(window));
 }
 
 /** The real tooltip with the real app, server and database, on a saved page. */
@@ -56,6 +57,7 @@ export async function setupTooltipApp() {
     findHighlightsByContentId: dom.findHighlightsByContentId.bind(dom),
     removeHighlights: dom.removeHighlights.bind(dom),
     selectHighlight: dom.selectHighlight.bind(dom),
+    refreshHighlightColor: dom.refreshHighlightColor.bind(dom),
   });
   globalLogic.addContentEntitiesToCache([buildSavedPage(pageId, externalId)]);
   globalLogic.activateViewerContent(pageId, { readyForStorageOps: true });
@@ -78,6 +80,22 @@ export async function setupTooltipApp() {
   onTestFinished(() => tooltip.cleanup());
   await tooltip.initialize();
 
+  /** Holds each selector update before it goes to the database. */
+  const holdUpdates = () => {
+    const { pageInteractions } = app.storage;
+    const send = pageInteractions.updateSelector.bind(pageInteractions);
+    const updates: { release(): void; fail(error: Error): void }[] = [];
+    vi.spyOn(pageInteractions, "updateSelector").mockImplementation(
+      async (params) => {
+        const held = Promise.withResolvers<void>();
+        onTestFinished(() => held.resolve());
+        updates.push({ release: held.resolve, fail: held.reject });
+        await held.promise;
+        await send(params);
+      },
+    );
+    return updates;
+  };
   const storedHighlights = async () => {
     const stored = await sql.query<{
       id: string;
@@ -95,6 +113,7 @@ export async function setupTooltipApp() {
     server,
     errors,
     notifications,
+    holdUpdates,
     storedHighlights,
     storedIds: async () => (await storedHighlights()).map(({ id }) => id),
     storedSettings: async () => {
