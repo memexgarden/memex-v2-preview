@@ -5,7 +5,10 @@ import type {
   TagFolder,
   TagsGlobalLogicPluginState,
 } from "@/features/tag-picker/types";
-import { DEFAULT_SPACE_BETWEEN } from "@/features/tag-picker/utils/item-order";
+import {
+  getChildFoldersToKeep,
+  getNextPosition,
+} from "@/features/tag-picker/utils/folder-tree";
 
 type TagFolders = TagsGlobalLogicPluginState["tagFolders"];
 type TagEntities = TagsGlobalLogicPluginState["tagEntities"];
@@ -205,12 +208,7 @@ export function addViewToTagFolder(
   const nextMembers = targetFolder.members.filter(
     (member) => member.id !== params.viewId,
   );
-  const position =
-    params.position ??
-    (nextMembers.length > 0
-      ? Math.max(...nextMembers.map((member) => member.position)) +
-        DEFAULT_SPACE_BETWEEN
-      : DEFAULT_SPACE_BETWEEN);
+  const position = params.position ?? getNextPosition({ members: nextMembers });
   return {
     ...targetFolder,
     members: [
@@ -279,14 +277,12 @@ export function addNewItemToTagLibrary(
   };
 }
 
-/** The child folders of a deleted folder stay, without a parent. */
 export function deleteFromTagLibrary(
   { tagFolders, tagEntities }: TagLibrary,
   params: { id: string; type: "tag" | "folder" },
 ): TagLibrary {
   const { id, type } = params;
   const updatedTagFolders = { ...tagFolders };
-  const deletedFolder = type === "folder" ? tagFolders[id] : undefined;
 
   Object.keys(updatedTagFolders).forEach((folderId) => {
     updatedTagFolders[folderId] = {
@@ -297,13 +293,21 @@ export function deleteFromTagLibrary(
     };
   });
   if (type === "folder") {
-    for (const member of deletedFolder?.members ?? []) {
-      if (member.type === "folder" && updatedTagFolders[member.id]) {
-        updatedTagFolders[member.id] = {
-          ...updatedTagFolders[member.id],
-          parent_id: "",
-        };
-      }
+    const keptChildren = getChildFoldersToKeep(Object.values(tagFolders), {
+      deletedFolderId: id,
+      rootFolderId: getRootFolderId(tagFolders),
+    });
+    for (const { id: childId, parentId, position } of keptChildren) {
+      updatedTagFolders[childId] = {
+        ...updatedTagFolders[childId],
+        parent_id: parentId,
+      };
+      if (position === undefined) continue;
+      const parent = updatedTagFolders[parentId];
+      updatedTagFolders[parentId] = {
+        ...parent,
+        members: [...parent.members, { id: childId, type: "folder", position }],
+      };
     }
     delete updatedTagFolders[id];
   }

@@ -18,7 +18,12 @@ import type {
   SearchUserTagsParams,
   SearchUserTagsResult,
 } from "../types";
-import { DEFAULT_SPACE_BETWEEN } from "../utils/item-order";
+import {
+  getChildFoldersToKeep,
+  getNextPosition,
+  isInFolder,
+  MOVE_INTO_ITSELF_MESSAGE,
+} from "../utils/folder-tree";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
@@ -49,13 +54,6 @@ function getRootFolderId(folders: TagFolder[]): string | undefined {
         typeof folder.name === "string" && folder.name.toLowerCase() === "root",
     ) ?? folders.find((folder) => !folder.parent_id);
   return rootFolder?.id;
-}
-
-function getNextPosition(folder: TagFolder): number {
-  return folder.members.length > 0
-    ? Math.max(...folder.members.map((member) => member.position)) +
-        DEFAULT_SPACE_BETWEEN
-    : DEFAULT_SPACE_BETWEEN;
 }
 
 export class TagPickerBackgroundLogic extends LogicWithRPC<
@@ -242,9 +240,9 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
   }
 
   /**
-   * The database frees the child folders in the same statement that deletes the
-   * folder. The folder leaves the lists after that: a stop leaves an ID that no
-   * view shows, never a folder that no list has.
+   * The child folders get their new place before the folder goes. The folder
+   * leaves the lists last: a stop leaves an ID that no view shows, never a
+   * folder that no list has. The same deletion again completes it.
    */
   deleteFolder(id: string): Promise<void> {
     return this.changeFolders("tag-picker:delete-folder", (step) =>
@@ -255,6 +253,27 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
         );
         if (listedIn.length === 0 && !all.some((folder) => folder.id === id)) {
           return yield* Effect.fail(new Error("Folder not found"));
+        }
+        const keptChildren = getChildFoldersToKeep(all, {
+          deletedFolderId: id,
+          rootFolderId: getRootFolderId(all),
+        });
+        for (const { id: childId, parentId, position } of keptChildren) {
+          if (position !== undefined) {
+            yield* step((folders, userId) =>
+              folders.addFolderMember(userId, parentId, {
+                id: childId,
+                type: "folder",
+                position,
+              }),
+            );
+          }
+          yield* step((folders, userId) =>
+            folders.updateFolder(userId, childId, {
+              parent_id: parentId,
+              updated_at: Date.now(),
+            }),
+          );
         }
         yield* step((folders, userId) => folders.deleteFolder(userId, id));
         for (const folder of listedIn) {
@@ -349,16 +368,22 @@ export class TagPickerBackgroundLogic extends LogicWithRPC<
     const askedTargetId = this.normalizeId(params.targetLocationId);
     return this.changeFolders("tag-picker:move-folder-member", (step) =>
       Effect.gen(function* () {
-        const targetId =
-          askedTargetId ??
-          getRootFolderId(
-            yield* step((folders, userId) => folders.getAll(userId)),
-          );
+        const all =
+          type === "folder" || !askedTargetId
+            ? yield* step((folders, userId) => folders.getAll(userId))
+            : [];
+        const targetId = askedTargetId ?? getRootFolderId(all);
         const sourceId = askedSourceId ?? targetId;
         if (!sourceId || !targetId) {
           return yield* Effect.fail(
             new Error("Root folder not found for reorder operation"),
           );
+        }
+        if (
+          type === "folder" &&
+          isInFolder(all, { folderId: targetId, outerFolderId: id })
+        ) {
+          return yield* Effect.fail(new Error(MOVE_INTO_ITSELF_MESSAGE));
         }
         const readTarget = step((folders, userId) =>
           folders.getFolder(userId, targetId),
