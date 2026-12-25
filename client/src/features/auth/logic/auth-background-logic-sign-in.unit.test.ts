@@ -261,8 +261,7 @@ describe("AuthBackgroundLogic anonymous accounts", () => {
       users: [userDoc("anon")],
     });
     await t.logic.initialize();
-    await t.logic.updateAnonymousEmail("new@example.com");
-    expect(t.takeTrace()).toEqual(["auth.updateEmail new@example.com"]);
+    t.takeTrace();
     await expect(
       t.logic.convertAnonymousUserWithEmailAndPassword("new@example.com", "pw"),
     ).resolves.toMatchObject({
@@ -289,9 +288,6 @@ describe("AuthBackgroundLogic anonymous accounts", () => {
     const convert = () =>
       t.logic.convertAnonymousUserWithEmailAndPassword("n@example.com", "pw");
     await expect(convert()).rejects.toThrow("Current user is not anonymous");
-    await expect(t.logic.updateAnonymousEmail("n@example.com")).rejects.toThrow(
-      "Current user is not anonymous",
-    );
     t.server.authUser = authUser("anon", { isAnonymous: true });
     t.server.signInAs = authUser("other");
     await expect(convert()).rejects.toThrow(

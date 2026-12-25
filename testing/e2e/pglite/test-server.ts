@@ -2,11 +2,12 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { watchProcess } from "./watched-process";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+// In a jsdom test, Vite replaces a `new URL` with `import.meta.url`.
+const REPO_ROOT = `${resolve(import.meta.dirname, "../../..")}/`;
 const START_TIMEOUT_MS = 50_000;
 
 async function findFreePort(): Promise<number> {
