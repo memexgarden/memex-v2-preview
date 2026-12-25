@@ -1,60 +1,9 @@
-import { Effect } from "effect";
 import { expect, test } from "vitest";
 import { createTestBackend } from "../../core/tests/api";
-import type { TypeSafeServiceInterface } from "../../typesafe/services/types";
+import { answerAsJev, type JevAnswers } from "./test-jev-answers";
 import { createRecordedSearch } from "./test-recorded-search";
 
 const ids = (results: Array<{ id: string }>) => results.map(({ id }) => id);
-
-type JevRequest = {
-  state: { documents: Record<string, string> };
-  questions: Record<string, { criteria?: Record<string, string> }>;
-};
-type JevAnswers = {
-  judge?: (documents: string[]) => boolean[];
-  isBest?: (document: string) => boolean;
-};
-
-/** Jev, which answers from the texts it gets. */
-function answerAsJev({ judge, isBest }: JevAnswers) {
-  const judged: string[][] = [];
-  const answer = ({ state, questions }: JevRequest) => {
-    const usage = { input_tokens: 1, output_tokens: 0 };
-    if (questions.best?.criteria) {
-      const probabilities = Object.fromEntries(
-        Object.entries(questions.best.criteria).map(([key, text]) => [
-          key,
-          isBest?.(text) ? 0.9 : 0.05,
-        ]),
-      );
-      return {
-        model: "jev-test",
-        answers: { best: { type: "choice", probabilities } },
-        usage,
-      };
-    }
-    if (!questions.d1) throw new Error("The test has no query classifier");
-    const documents = Object.values(state.documents);
-    judged.push(documents);
-    if (!judge) throw new Error("The judge is down");
-    const good = judge(documents);
-    return {
-      model: "jev-test",
-      answers: Object.fromEntries(
-        documents.map((_, index) => [
-          `d${index + 1}`,
-          { type: "noul", noul: good[index] ? 0.9 : 0.01 },
-        ]),
-      ),
-      usage,
-    };
-  };
-  const service = {
-    hasApiKey: () => true,
-    evaluate: (request: JevRequest) => Effect.sync(() => answer(request)),
-  } as unknown as TypeSafeServiceInterface;
-  return { judged, service };
-}
 
 /** The recorded video, the post about it and the post on another site. */
 async function setup(answers: JevAnswers = {}) {

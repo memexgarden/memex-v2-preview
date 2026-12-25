@@ -19,8 +19,14 @@ function capToastMessage(message: string): string {
     : message;
 }
 
+type ShownError = {
+  id: string;
+  message: string;
+  staysAfterAccountChange?: true;
+};
+
 export interface ErrorBoxLogicState {
-  errors: Array<{ id: string; message: string }>;
+  errors: ShownError[];
   openHelpDeskState: TaskState;
   openHelpDeskError: string | null;
 }
@@ -75,40 +81,57 @@ export class ErrorBoxLogic extends Logic<
   protected async onInitialize() {
     this.listen(this.deps.events, (event) => {
       if (event.type === "clearErrors") {
-        this.removeAllErrors();
+        this.closeMessagesOfEarlierAccount();
         return;
       }
 
       if (event.type === "showError" && event.errorCategory === "red") {
-        const trimmedMessage = event.message.trim();
-        if (!trimmedMessage) {
-          return;
-        }
-        if (
-          this.state.errors.some((error) => error.message === trimmedMessage)
-        ) {
-          return;
-        }
-
-        const id = Date.now().toString() + Math.random();
-        this.setState({
-          errors: [...this.state.errors, { id, message: trimmedMessage }],
-        });
-        toastManager.add({
-          id,
-          type: "error",
-          title: capToastMessage(trimmedMessage),
-          actionProps: {
-            children: "Chat with Support",
-            onClick: () => void this.openHelpDesk(),
-          },
-          onClose: () => this.forgetError(id),
-        });
+        this.showError(event);
       }
     });
 
     this.currentInputs.onListening?.(this.signal);
     this.addKeyboardListeners();
+  }
+
+  private showError({
+    message,
+    staysAfterAccountChange,
+  }: Omit<ShownError, "id">): void {
+    const trimmedMessage = message.trim();
+    if (
+      !trimmedMessage ||
+      this.state.errors.some((error) => error.message === trimmedMessage)
+    ) {
+      return;
+    }
+    const id = Date.now().toString() + Math.random();
+    this.setState({
+      errors: [
+        ...this.state.errors,
+        { id, message: trimmedMessage, staysAfterAccountChange },
+      ],
+    });
+    toastManager.add({
+      id,
+      type: "error",
+      title: capToastMessage(trimmedMessage),
+      actionProps: {
+        children: "Chat with Support",
+        onClick: () => void this.openHelpDesk(),
+      },
+      onClose: () => this.forgetError(id),
+    });
+  }
+
+  /** Also closes the messages that other parts of the page opened. */
+  private closeMessagesOfEarlierAccount(): void {
+    const kept = this.state.errors.filter(
+      (error) => error.staysAfterAccountChange,
+    );
+    toastManager.close();
+    this.setState({ errors: [] });
+    for (const error of kept) this.showError(error);
   }
 
   private forgetError = (id: string) => {

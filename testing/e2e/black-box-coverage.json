@@ -610,7 +610,14 @@
         "change-account-with-open-dashboard": {
           "status": "covered",
           "scenarios": [
+            "testing/e2e/scenarios/auth/switch-account-with-open-reader.e2e.ts",
             "testing/e2e/scenarios/auth/switch-account-with-open-dashboard.e2e.ts"
+          ]
+        },
+        "change-account-with-open-web-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/fresh-install/account-change-with-open-page.e2e.ts"
           ]
         },
         "open-view-deep-link": {
@@ -1732,6 +1739,10 @@
           "scenarios": ["testing/e2e/scenarios/settings/ai-and-mcp.e2e.ts"]
         },
         "delete-account": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/settings/delete-account.e2e.ts"]
+        },
+        "drop-deletion-confirmation-after-account-change": {
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/settings/delete-account.e2e.ts"]
         },

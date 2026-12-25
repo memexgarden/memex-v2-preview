@@ -1,8 +1,8 @@
 import type { Browser, WebApp } from "@e2e-dev/web";
 import { expect, type Screen } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../../../fake-openrouter/key.ts";
 import {
   createCitedPageChatThreadAsAccount,
-  extensionProviderApiKey,
   test,
   type ExtensionDatabase,
   type ExtensionTestUser,
@@ -109,10 +109,7 @@ async function connectOpenRouter(
   if (rows.some((row) => row.status === "connected")) return;
   const settings = new SettingsAiPageObject(app, screen);
   await settings.goto();
-  await settings.connectApiKey(
-    "OpenRouter",
-    extensionProviderApiKey(extension.namespace, "openrouter"),
-  );
+  await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
   await expect(settings.addProviderDialog).toBeHidden();
 }
 

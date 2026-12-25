@@ -47,16 +47,24 @@ function uploadSignedObject(
     );
 }
 
-/** The user adds this file, so the upload also ends after the view closes. */
+/**
+ * The user adds this file, so the upload also ends after the view closes.
+ * Rejects before the upload when `expectedUserId` is not the current account.
+ */
 export function uploadPdfSourceForIngestion(
   ctx: OperationContext,
   params: {
     sourceFileName?: string;
     bytes: Uint8Array;
+    expectedUserId?: string;
   },
 ): Promise<PdfSourceStorageReference> {
   return runBoundaryEffect(
     Effect.gen(function* () {
+      const { expectedUserId } = params;
+      if (expectedUserId !== undefined) {
+        yield* tryAsync(() => requireCurrentUserId(ctx.deps, expectedUserId));
+      }
       const upload = yield* tryAsync(() =>
         ctx.deps.services.cloudFunctions.callFunction(
           "prepare-pdf-source-upload",

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type {
   AutoTaggingBackfillRunnerServiceInterface,
   AutoTaggingBackfillRunnerTriggerInput,
@@ -6,7 +7,11 @@ import type {
 export class TestAutoTaggingBackfillRunnerService implements AutoTaggingBackfillRunnerServiceInterface {
   readonly triggers: AutoTaggingBackfillRunnerTriggerInput[] = [];
 
-  async trigger(input: AutoTaggingBackfillRunnerTriggerInput): Promise<void> {
-    this.triggers.push(input);
+  trigger(
+    input: AutoTaggingBackfillRunnerTriggerInput,
+  ): Effect.Effect<void, unknown> {
+    return Effect.sync(() => {
+      this.triggers.push(input);
+    });
   }
 }

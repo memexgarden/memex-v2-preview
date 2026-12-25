@@ -4,6 +4,7 @@ import {
   dragEvent,
   installFakeWindow,
   ROOT,
+  tag,
 } from "./test-tag-picker-logic";
 
 vi.mock("@app/common/features/core/utils/generate-uuid", () => ({

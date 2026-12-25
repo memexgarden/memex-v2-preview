@@ -49,7 +49,7 @@ describe("AuthBackgroundLogic provider requests in the extension", () => {
     });
 
     t.server.signInAs = authUser("a", { accessToken: "fresh" });
-    expect(t.runtimeMessages.send(result)).toEqual([false]);
+    expect(t.sendOAuthResult(result)).toEqual([false]);
     expect(t.logic.state).toMatchObject(idle);
     expect(await t.reply).toMatchObject({ result: { isNewUser: false } });
     expect(t.trace).toEqual([
@@ -68,7 +68,7 @@ describe("AuthBackgroundLogic provider requests in the extension", () => {
     });
     t.takeTrace();
     t.server.signInAs = newAuthUser("a");
-    t.runtimeMessages.send(result);
+    t.sendOAuthResult(result);
     expect(await t.reply).toMatchObject({ result: { isNewUser: true } });
     const url = "http://127.0.0.1:54321/get-started";
     expect(t.trace.slice(-2)).toEqual([
@@ -80,12 +80,12 @@ describe("AuthBackgroundLogic provider requests in the extension", () => {
   it("rejects the request when the sign-in fails", async () => {
     const t = await requestFromTab42();
     t.server.signInAs = authUser("a");
-    t.runtimeMessages.send(result);
+    t.sendOAuthResult(result);
     expect(await t.reply).toMatchObject({
       error: { message: "Failed to get user" },
     });
     // The ended request does not take a second result.
-    t.runtimeMessages.send(result);
+    t.sendOAuthResult(result);
     expect(t.trace.at(-1)).toBe(
       "log.error Received OAuth result but no pending request",
     );
@@ -94,17 +94,17 @@ describe("AuthBackgroundLogic provider requests in the extension", () => {
   it("passes an error of the offscreen page to the tab", async () => {
     const t = await requestFromTab42();
     t.takeTrace();
-    t.runtimeMessages.send({
+    t.sendOAuthResult({
       type: "MEMEX_OFFSCREEN_AUTH_ERROR",
       provider: "github",
       error: { message: "closed" },
     });
     expect(await t.reply).toMatchObject({
-      error: { message: "Invalid response message structure" },
+      error: { message: "closed" },
     });
     expect(t.trace).toEqual([
       "log.warn Received offscreen auth message for unexpected provider",
-      "options.oauthError 42 github Invalid response message structure",
+      "options.oauthError 42 github closed",
     ]);
     expect(t.logic.state).toMatchObject(idle);
   });
@@ -156,19 +156,59 @@ describe("AuthBackgroundLogic provider requests in the extension", () => {
     expect(t.windowsOpened.handlers.size).toBe(0);
   });
 
-  it("ignores other messages, and results for a request without a tab", async () => {
-    const t = createAuthBackground();
-    await t.logic.initialize();
-    void t.logic.requestOAuth("google");
+  it("tells the user to try again when the offscreen page gives no reason", async () => {
+    const t = await requestFromTab42();
+    t.sendOAuthResult({
+      type: "MEMEX_OFFSCREEN_AUTH_ERROR",
+      provider: "google",
+      error: {},
+    });
+    expect(await t.reply).toMatchObject({
+      error: { message: "The sign-in did not finish. Please try again." },
+    });
+  });
+
+  it("ignores other messages, and the late result of an earlier request", async () => {
+    const t = await requestFromTab42();
+    const { requestId } = t.offscreen;
+    const newer = t.request("requestOAuth", ["google"]);
     await settle();
     t.takeTrace();
     expect(t.runtimeMessages.send({ type: "OTHER" } as never)).toEqual([
       undefined,
     ]);
-    t.runtimeMessages.send(result);
+    t.sendOAuthResult({ ...result, requestId });
     await settle();
     expect(t.trace).toEqual([]);
     expect(t.logic.state.pendingOAuthProvider).toBe("google");
+
+    t.server.users.set("a", userDoc("a"));
+    t.server.signInAs = authUser("a");
+    t.sendOAuthResult(result);
+    expect(await newer).toMatchObject({ result: { isNewUser: false } });
+  });
+
+  it("signs in for a page outside a tab, and passes it an error", async () => {
+    const t = createAuthBackground({ users: [userDoc("a")] });
+    await t.logic.initialize();
+    const failed = t.logic.requestOAuth("google");
+    await settle();
+    t.takeTrace();
+    t.sendOAuthResult({
+      type: "MEMEX_OFFSCREEN_AUTH_ERROR",
+      provider: "google",
+      error: { message: "closed" },
+    });
+    await expect(failed).rejects.toThrow("closed");
+
+    const signedIn = t.logic.requestOAuth("google");
+    await settle();
+    t.server.signInAs = newAuthUser("a");
+    t.sendOAuthResult(result);
+    await expect(signedIn).resolves.toEqual({ isNewUser: true });
+    expect(t.trace.filter((line) => /^(options|tabs)\./.test(line))).toEqual(
+      [],
+    );
   });
 });
 

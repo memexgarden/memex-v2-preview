@@ -39,7 +39,6 @@ jobs:
       - name: Validate required secrets
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
           IOS_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_P12_BASE64 }}
           IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
@@ -49,7 +48,7 @@ jobs:
           APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
         run: |
           missing=()
-          for n in EXPO_TOKEN E2E_OPENROUTER_API_KEY IOS_DISTRIBUTION_CERT_P12_BASE64 IOS_DISTRIBUTION_CERT_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_SHARE_EXTENSION_PROVISIONING_PROFILE_BASE64 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY_BASE64; do
+          for n in EXPO_TOKEN IOS_DISTRIBUTION_CERT_P12_BASE64 IOS_DISTRIBUTION_CERT_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_SHARE_EXTENSION_PROVISIONING_PROFILE_BASE64 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_API_KEY_BASE64; do
             [ -n "${!n}" ] || missing+=("$n")
           done
           if [ "${#missing[@]}" -gt 0 ]; then
@@ -68,7 +67,6 @@ jobs:
         with:
           namespace: ${{ env.E2E_NS }}
           port-offset: ${{ env.E2E_PORT_OFFSET }}
-          openrouter-api-key: ${{ secrets.E2E_OPENROUTER_API_KEY }}
           stripe-secret-key: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
 
       - name: Validate release notes
@@ -120,7 +118,6 @@ jobs:
           prebuilt: "true"
           namespace: ${{ env.E2E_NS }}
           port-offset: ${{ env.E2E_PORT_OFFSET }}
-          openrouter-api-key: ${{ secrets.E2E_OPENROUTER_API_KEY }}
           stripe-secret-key: ${{ secrets.E2E_STRIPE_SECRET_KEY }}
 
       - name: Verify iOS Release simulator app

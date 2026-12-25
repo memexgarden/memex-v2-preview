@@ -8,18 +8,14 @@ it("deletes the stored highlight and its note after the tooltip closes", async (
   const { noteId, selectorId } = await app.highlight("Selected words");
   await tooltip.handleHighlightClick({ contentId: selectorId });
   expect(tooltip.state.clickedSelectorId).toBe(selectorId);
-  const started = Promise.withResolvers<void>();
-  const answer = Promise.withResolvers<void>();
-  server.beforeDelete = () => {
-    started.resolve();
-    return answer.promise;
-  };
+  const deletes = server.holdEach("delete-content-entity");
 
   void tooltip.deleteHighlight();
-  await started.promise;
+  await deletes.next();
   await tooltip.cleanup();
   expect(await storedIds()).toEqual([noteId, selectorId]);
-  answer.resolve();
+  deletes.stop();
+  for (const { release } of deletes.requests) release();
 
   await expect.poll(storedIds).toEqual([]);
   await vi.waitFor(() =>
@@ -38,16 +34,20 @@ it("deletes each undone highlight at close and reports the refused one", async (
   keyDown("z", primaryModifier());
   expect(tooltip.state.pendingDeletes).toHaveLength(2);
   expect(await storedIds()).toContain(first.noteId);
-  // The undo deletes the last highlight first.
-  server.beforeDelete = async (id) => {
-    if (id === second.noteId) throw new Error("offline");
-  };
+  const deletes = server.holdEach("delete-content-entity");
 
-  await tooltip.cleanup();
+  const closing = tooltip.cleanup();
+  // The undo deletes the last highlight first.
+  const { input, fail } = await deletes.next();
+  expect(input).toMatchObject({ annotationId: second.noteId });
+  deletes.stop();
+  fail(new Error("offline"));
+  for (const { release } of deletes.requests) release();
+  await closing;
 
   await vi.waitFor(() =>
     expect(errors).toEqual(["Could not delete highlights."]),
   );
-  expect(await storedIds()).not.toContain(first.noteId);
+  await expect.poll(storedIds).not.toContain(first.noteId);
   expect(await storedIds()).toContain(second.noteId);
 }, 30_000);

@@ -173,17 +173,22 @@ describe("DashboardLogic dropped files", () => {
     expect(logic.state.pendingImageUploads).toBe(0);
   });
 
-  it("sends no user id with the upload when the drop has none", async () => {
+  it("uploads a dropped image for the current account when the drop names none", async () => {
     const drop = createDropRemote();
-    const { logic } = await setupDashboardLogicTest({ remote: drop.remote });
+    const { logic, globalLogic } = await setupDashboardLogicTest({
+      remote: drop.remote,
+    });
 
     const done = logic.uploadDroppedFiles([pngFile("map.gif", "image/gif")]);
     await waitFor(() => drop.uploads.length === 1);
     drop.uploads[0].resolve();
     await done;
 
-    expect(drop.uploads[0].input).not.toHaveProperty("expectedUserId");
-    expect(drop.uploads[0].input.mimeType).toBe("image/gif");
+    expect(globalLogic.state.user).toBeTruthy();
+    expect(drop.uploads[0].input).toMatchObject({
+      expectedUserId: globalLogic.state.user?.id,
+      mimeType: "image/gif",
+    });
   });
 
   it("reports one failed upload with its error and keeps the other uploads", async () => {

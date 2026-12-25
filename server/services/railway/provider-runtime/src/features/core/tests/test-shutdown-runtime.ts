@@ -102,6 +102,7 @@ export async function openTestRuntime(params: {
       authRoot: join(directory, "auth"),
       workspaceRoot: join(directory, "workspaces"),
       codexCommand,
+      openRouterBaseUrl: "http://127.0.0.1:9",
       claudeCommand: loginCommand,
       grokCommand: "unused",
       museCommand: "unused",

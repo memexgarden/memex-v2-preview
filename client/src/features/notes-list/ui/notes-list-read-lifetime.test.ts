@@ -1,20 +1,23 @@
 import { expect, it, vi } from "vitest";
 import type { ContentReferences } from "@app/common/features/page-interactions/types";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
   buildSavedPage,
   holdCloudCalls,
   seedOwnNote,
+  runOnTestServer,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import { setupNotesList, SOURCES } from "./test-notes-list-app";
 import { buildSharedSource } from "./test-notes-list-logic";
 
+runOnTestServer();
+
 const OWN_NOTES = "get_current_user_page_annotations_grouped";
 const empty: ContentReferences = { contentEntities: [], tagEntities: [] };
 
 const savedIds = async (
-  { saved }: ReturnType<typeof serveContentSaves>,
+  { saved }: ReturnType<typeof watchCloudCalls>,
   { first }: Awaited<ReturnType<typeof setupNotesList>>,
 ) => (await saved(first.user.id)).map(({ id }) => id);
 
@@ -78,7 +81,7 @@ it("discards an old account's failure after the content changes", async () => {
 it("finishes a submitted note after reload and cleanup", async () => {
   const app = await setupNotesList();
   const { logic, openNewNote, changeInputs, globalLogic } = app;
-  const server = serveContentSaves(app);
+  const server = watchCloudCalls(app);
   await logic.initialize();
   openNewNote();
   const save = server.holdRequest("save-content-entity");
@@ -131,7 +134,7 @@ it.each(["finishes", "fails"])(
   async (outcome) => {
     const app = await setupNotesList();
     const { logic, openNewNote, changeInputs, noteIds, note } = app;
-    const server = serveContentSaves(app);
+    const server = watchCloudCalls(app);
     await logic.initialize();
     openNewNote();
     const save = server.holdRequest("save-content-entity");
@@ -198,13 +201,24 @@ async function setupPendingSharedSave() {
     openNewNote,
     newNoteEditor,
   } = setup;
-  const shared = crypto.randomUUID();
+  // The second account shares the page with the reader.
+  const { rows } = await setup.sql.query<{ id: string }>(
+    `with resource as (
+       insert into public.shared_resources
+         (owner_user_id, resource_type, resource_id, external_id, access_mode)
+       values ($1, 'library_entry', $2, $3, 'granted') returning id
+     )
+     insert into public.shared_resource_grants(shared_resource_id, grantee_user_id, role)
+     select id, $4, 'writer' from resource returning shared_resource_id as id`,
+    [setup.secondUser.id, setup.page, setup.externalId, setup.firstUser.id],
+  );
+  const shared = rows[0].id;
   cloud.setMockResponse(SOURCES, { sources: [buildSharedSource(shared)] });
   await logic.initialize();
   await logic.refreshSharedNoteSourcesForCurrentContent();
   await logic.selectSharedNoteSource(shared);
   openNewNote();
-  const server = serveContentSaves(setup);
+  const server = watchCloudCalls(setup);
   const save = server.holdRequest("save-content-entity");
   const id = crypto.randomUUID();
   const submitted = logic.saveNote({ id });

@@ -33,6 +33,18 @@ let nonce: string;
 const pair = (sender: Record<string, unknown> = {}) =>
   runtime.pair({ origin: TEAM_ORIGIN, instanceId: TEAM_ID, nonce }, sender);
 
+/**
+ * The page menus follow the first read of the account. The cleanup removes the
+ * server address, so that read has to end first.
+ */
+const waitUntilStarted = () =>
+  vi.waitFor(() =>
+    expect([...runtime.browser.menus.values()]).toContainEqual({
+      title: "Add highlight",
+      contexts: ["selection"],
+    }),
+  );
+
 beforeEach(async () => {
   runtime = createBackendProfileRuntime();
   runtime.addServer(TEAM_ORIGIN, TEAM_ID);
@@ -62,6 +74,7 @@ it("answers the pairing message that wakes it", async () => {
 
   expect(await answer).toEqual({ status: "success" });
   expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBe("account");
+  await waitUntilStarted();
 }, 60_000);
 
 it.each([
@@ -89,6 +102,7 @@ it.each([
 
     expect(await answer).toEqual({ status: "error", message });
     expect(runtime.signedInAccount(TEAM_ORIGIN, TEAM_ID)).toBeUndefined();
+    await waitUntilStarted();
   },
   60_000,
 );
@@ -115,6 +129,7 @@ it("answers the settings page and opens it from the menu", async () => {
   await vi.waitFor(() =>
     expect(browser.openedTabs.at(-1)).toMatch(/options\.html#instances$/),
   );
+  await waitUntilStarted();
 }, 60_000);
 
 it("listens to all messages of its first turn before the first async step", async () => {
@@ -145,21 +160,16 @@ it("listens to all messages of its first turn before the first async step", asyn
     { isConfiguredInstance: true },
     expect.objectContaining({ type: "MEMEX_LATEX_RENDER_ERROR" }),
   ]);
+  await waitUntilStarted();
 }, 60_000);
 
 it("offers its page menus while the browser decides on persistent storage", async () => {
   const persist = vi.fn(() => new Promise<boolean>(() => undefined));
   vi.stubGlobal("navigator", { locks: navigator.locks, storage: { persist } });
-  const { menus } = runtime.browser;
   const profileStore = await wakeWorker();
   profileStore.resolve();
 
-  await vi.waitFor(() =>
-    expect([...menus.values()]).toContainEqual({
-      title: "Add highlight",
-      contexts: ["selection"],
-    }),
-  );
+  await waitUntilStarted();
   expect(persist).toHaveBeenCalled();
 }, 60_000);
 

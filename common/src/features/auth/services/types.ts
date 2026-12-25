@@ -84,7 +84,6 @@ export interface AuthServiceInterface {
   fetchSignInMethodsForEmail(email: string): Promise<string[]>;
   sendPasswordResetEmail(email: string): Promise<void>;
   updatePassword(password: string): Promise<void>;
-  updateEmail(email: string): Promise<void>;
   convertAnonymousUserWithEmailAndPassword(
     email: string,
     password: string,

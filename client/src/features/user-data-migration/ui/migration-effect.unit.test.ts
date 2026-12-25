@@ -1,9 +1,14 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { SelfServeMigrationStatus } from "@app/common/features/user-data-migration/types";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  setupSharedReadApp,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { MigrationStatusBannerLogic } from "./migration-status-banner-logic";
 import { MigrationWizardLogic } from "./migration-wizard-logic";
+
+runOnTestServer();
 
 const MIGRATION = "self-serve-user-data-migration";
 const START = { action: "start", firebaseIdToken: "firebase-token" };
@@ -32,7 +37,7 @@ async function openAccount(options?: { signedOut?: boolean }) {
   const { getCurrentUser } = auth;
   let isSignedIn = !options?.signedOut;
   auth.getCurrentUser = async () => (isSignedIn ? getCurrentUser() : null);
-  const { calls, holdRequest } = serveContentSaves(app);
+  const { calls, holdRequest } = watchCloudCalls(app);
   app.cloud.setMockResponse(MIGRATION, { status: RUNNING });
   return {
     ...app,
