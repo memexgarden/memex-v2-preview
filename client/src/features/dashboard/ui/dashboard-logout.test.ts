@@ -4,7 +4,6 @@ import { setupAuthAccounts } from "@/features/auth/utils/test-auth-accounts";
 import { stubLocationReplace } from "@/features/auth/ui/test-auth-page-logic";
 import { setupDashboardLogicTest } from "./test-dashboard-logic";
 
-/** The account menu of a page, with the session of a signed-in account. */
 async function openAccountMenu(pageUrl: string) {
   const accounts = await setupAuthAccounts();
   await accounts.signIn(accounts.first);

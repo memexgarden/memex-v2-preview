@@ -32,7 +32,6 @@ export class ExtensionSidebarPageObject {
     this.saveNote = inPage.getByRole("button", "Save note");
   }
 
-  /** Logs out from the account menu in the sidebar actions. */
   async logOut(): Promise<void> {
     await this.actions
       .getByRole("button", { name: "Open account menu", exact: true })
