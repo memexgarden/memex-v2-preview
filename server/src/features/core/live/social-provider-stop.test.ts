@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, it, onTestFinished, vi } from "vitest";
+import type { MemexV1Projection } from "../../memex-v1-migration/utils/contracts";
+import { selectRepresentativeContent } from "../../memex-v1-migration/utils/representative-content-selection";
 import { hydrateSaveContentEntity } from "../../page-interactions/utils/hydrate-save-content-entity";
 import type { BackendDatabaseClient } from "../database/database";
 import type { FunctionHandlerDeps } from "../handlers/types";
@@ -86,3 +88,43 @@ it.each([
     expect(requests).toHaveLength(1);
   },
 );
+
+it("closes the provider request when the choice of the best content of a v1 import stops, and tries no other page", async () => {
+  const { deps, requested, closed, requests } = await startSilentProvider();
+  const pages = ["1", "2", "3"].map((post) => ({
+    sourceId: post,
+    contentId: post,
+    sourceContentType: "linkedin",
+    contentType: "linkedin",
+    sourceCreatedAt: "2024-01-01T00:00:00.000Z",
+    url: `https://www.linkedin.com/feed/update/urn:li:activity:700000000000000000${post}/`,
+  }));
+  const fullProjection = {
+    content: pages,
+    tags: [],
+    annotations: [{ id: "note", parentContentId: "1", comment: "Note" }],
+    contentTagRelationships: [],
+    annotationTagRelationships: [],
+  } as unknown as MemexV1Projection;
+  const caller = new AbortController();
+  const selection = runBoundaryEffect(
+    selectRepresentativeContent(
+      { backendContext: deps, createFunctionDeps: () => deps } as Parameters<
+        typeof selectRepresentativeContent
+      >[0],
+      { run: { destination_user_id: "user" }, fullProjection },
+    ),
+    caller,
+  );
+  await Promise.race([requested.promise, selection]);
+  caller.abort();
+
+  await expect(selection).rejects.toThrow("Request cancelled");
+  await Promise.race([
+    closed.promise,
+    delay(4_000).then(() => expect.fail("The request is still open")),
+  ]);
+  // A later page would be requested at once.
+  await delay(200);
+  expect(requests).toHaveLength(1);
+});
