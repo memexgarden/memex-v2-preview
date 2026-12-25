@@ -1,11 +1,6 @@
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
 import { Effect } from "effect";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
-import {
-  getSpecialTagTypeFromTag,
-  getTagTypeFromTag,
-} from "@app/common/features/content-tags/types";
 import type {
   ContentEntity,
   ContentType,
@@ -273,37 +268,6 @@ export async function getTagEntities(
   return ctx.deps.storage.pageInteractions.getTagEntities(tag_ids, {
     user_id: userId,
   });
-}
-
-/** A signed-out user has no tags. A session that cannot be read is a failure. */
-export function getAllTagsSorted(ctx: OperationContext): Promise<TagEntity[]> {
-  return ctx.withRpcReadSignal((signal) =>
-    runRpcRead(
-      Effect.gen(function* () {
-        const session = yield* request(() =>
-          ctx.deps.services.auth.getCurrentSession(),
-        );
-        if (!session) return [];
-        const userId = yield* requireUserId(ctx);
-        const recentlyUsedTagIds = yield* request(() =>
-          ctx.deps.recentlyUsedTagsStorage.getTagIds(),
-        );
-        const allTags = yield* request(() =>
-          ctx.deps.storage.pageInteractions.getAllTagsSortedByLastUsed(
-            { recentlyUsedTagIds },
-            { user_id: userId },
-          ),
-        );
-        return allTags.filter(
-          (tag) =>
-            tag.type !== "folder" &&
-            getSpecialTagTypeFromTag(tag) == null &&
-            getTagTypeFromTag(tag) == null,
-        );
-      }),
-      signal,
-    ),
-  );
 }
 
 export async function generateTagId(ctx: OperationContext): Promise<string> {

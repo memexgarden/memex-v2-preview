@@ -5,6 +5,30 @@ type DatabaseFunction = (
   input: TestRow,
 ) => { data: unknown; status?: number };
 
+/** A new processing request with the column defaults of the database table. */
+export function newProcessingRequest(values: TestRow): TestRow {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    source: "save-content-entity",
+    current_stage: "fetch",
+    overall_status: "running",
+    fetch_status: "running",
+    fetch_attempts: 1,
+    fetch_started_at: now,
+    enrichment_status: "pending",
+    enrichment_attempts: 0,
+    indexing_status: "pending",
+    indexing_attempts: 0,
+    auto_tagging_status: "pending",
+    auto_tagging_attempts: 0,
+    result_payload: {},
+    created_at: now,
+    updated_at: now,
+    ...values,
+  };
+}
+
 function saveLibraryEntry(rows: ReadRows, input: TestRow): TestRow {
   const existing = rows("user_content_entities").find(
     (row) =>
@@ -36,11 +60,14 @@ export const databaseFunctions: Record<string, DatabaseFunction> = {
           row.migration_item_id === seed.migration_item_id,
       );
       if (!existing)
-        requests.push({
-          created_at: new Date().toISOString(),
-          result_payload: {},
-          ...seed,
-        });
+        requests.push(
+          newProcessingRequest({
+            overall_status: "queued",
+            fetch_status: "pending",
+            fetch_attempts: 0,
+            ...seed,
+          }),
+        );
       else if (existing.overall_status !== "completed")
         existing.original_payload = seed.original_payload;
     }

@@ -27,6 +27,7 @@ import {
   runEnrichment,
   type EnrichContentResult,
   type EnrichmentPlan,
+  type EnrichmentStopOptions,
   type RecoverableEnrichContentOutput,
 } from "../../core/utils/deferred-enrichment";
 
@@ -243,8 +244,12 @@ export class TiktokLogic
   enrichTiktokContent(
     payload: EnrichTiktokContentInput,
     userId: string | null,
+    options?: EnrichmentStopOptions,
   ): Promise<EnrichContentResult> {
-    return runEnrichment(this.prepareEnrichment(payload, userId), payload);
+    return runEnrichment(this.prepareEnrichment(payload, userId), {
+      waitForEnrichment: payload.waitForEnrichment,
+      ...options,
+    });
   }
 
   private storeMetadata(
@@ -435,8 +440,9 @@ export class TiktokLogic
               rowUserId: row.user_id,
             }),
           );
-      return yield* attempt(async () =>
+      return yield* attempt(async (signal) =>
         deps.fetchVideoCoreData(videoId, {
+          signal,
           existingEntity: metadata,
           fetchTranscript: true,
           billingUserId,
@@ -453,8 +459,9 @@ export class TiktokLogic
   }) {
     const { deps } = this;
     const { entityId, media, userId } = params;
-    return attempt(async () =>
+    return attempt(async (signal) =>
       deps.videoSummaryWorkflow.enrichVideoMediaSummaries({
+        signal,
         contentSummaryWorkflow: deps.contentSummaryWorkflow,
         contentBodies: deps.storage.contentBodies,
         userId,

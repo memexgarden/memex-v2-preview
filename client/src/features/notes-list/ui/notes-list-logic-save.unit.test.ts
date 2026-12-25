@@ -449,6 +449,23 @@ describe("NotesListLogic notes export", () => {
     expect(logic.state.isExportCopied).toBe(false);
   });
 
+  it("shows no copy feedback for a waiting copy in a notes list that opened again", async () => {
+    const { logic, clipboard } = await setupNotesListLogicTest();
+    const copy = Promise.withResolvers<void>();
+    clipboard.copyText.mockReturnValue(copy.promise);
+    const first = logic.exportVisibleNotes("markdown", notes);
+    const waiting = logic.exportVisibleNotes("markdown", notes);
+    await expect.poll(() => clipboard.copyText.mock.calls.length).toBe(1);
+    await logic.cleanup();
+    await logic.initialize();
+
+    copy.resolve();
+
+    await expect(Promise.all([first, waiting])).resolves.toEqual([true, true]);
+    expect(clipboard.copyText).toHaveBeenCalledTimes(2);
+    expect(logic.state.isExportCopied).toBe(false);
+  });
+
   it("logs a copy that fails after the notes list closes one time", async () => {
     const error = new Error("denied");
     const { logic, clipboard, logger } = await setupNotesListLogicTest();

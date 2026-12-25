@@ -307,8 +307,9 @@ export class FacebookLogic extends Logic<
   }): Effect.Effect<EnrichContentOutput, unknown> {
     const { handler: deps, contentEnrichment } = this.deps;
     return Effect.gen({ self: this }, function* () {
-      const summaries = yield* attempt(async () =>
+      const summaries = yield* attempt(async (signal) =>
         contentEnrichment.enrichVideoMediaSummaries({
+          signal,
           contentSummaryWorkflow: deps.contentSummaryWorkflow,
           contentBodies: deps.storage.contentBodies,
           userId: post.userId,

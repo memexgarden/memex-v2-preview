@@ -247,6 +247,7 @@ export class ContentEnrichmentLogic extends Logic<
                 deps.imageAnalysisWorkflow.analyzeTransformedStorageImage,
               analyzeImage: deps.imageAnalysisWorkflow.analyzeImage,
             },
+            { signal },
           ),
         );
       }
@@ -288,6 +289,7 @@ export class ContentEnrichmentLogic extends Logic<
           deps.tiktokEnrichmentWorkflow.enrichTiktokContent(
             nextPayload,
             deps.userId,
+            { signal },
           ),
         );
       }
@@ -317,6 +319,7 @@ export class ContentEnrichmentLogic extends Logic<
               hasMissingVideoMediaSummaries,
               createDeferredEnrichContentResult,
             },
+            { signal },
           ),
         );
       }
@@ -326,12 +329,15 @@ export class ContentEnrichmentLogic extends Logic<
           deps.contentEnrichmentWorkflow.enrichInstagramContent(
             nextPayload,
             deps,
+            { signal },
           ),
         );
       }
       case "image": {
         return attempt(() =>
-          deps.contentEnrichmentWorkflow.enrichImageContent(nextPayload, deps),
+          deps.contentEnrichmentWorkflow.enrichImageContent(nextPayload, deps, {
+            signal,
+          }),
         );
       }
       case "reddit": {
@@ -347,6 +353,7 @@ export class ContentEnrichmentLogic extends Logic<
               hasMissingVideoMediaSummaries,
               createDeferredEnrichContentResult,
             },
+            { signal },
           ),
         );
       }
@@ -363,6 +370,7 @@ export class ContentEnrichmentLogic extends Logic<
               hasMissingVideoMediaSummaries,
               createDeferredEnrichContentResult,
             },
+            { signal },
           ),
         );
       }

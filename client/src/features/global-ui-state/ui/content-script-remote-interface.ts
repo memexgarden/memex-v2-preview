@@ -69,6 +69,21 @@ function showSidebarUpload(
   });
 }
 
+function reportHighlightFailure(
+  deps: ContentScriptRemoteInterfaceDeps,
+  error: unknown,
+): void {
+  if (deps.getSignal().aborted) return;
+  deps.bgModules.errorHandling.events.emitDetached({
+    type: "captureError",
+    error,
+    options: {
+      context: "annotations:render-highlights",
+      errorClass: "yellow",
+    },
+  });
+}
+
 function showImageSaveStart(deps: ContentScriptRemoteInterfaceDeps): void {
   const onboardingSubstepId = resolveOnboardingSubstepIdForAction({
     action: "save-image",
@@ -254,11 +269,20 @@ export function createContentScriptRemoteInterface(
       },
     },
     ui: {
-      anchorAndScrollToSelector: async ({ contentId }) => {
-        await deps.plugins.highlightAnchoring
-          .anchorAndScrollToSelector(contentId)
-          .catch(() => {});
-      },
+      anchorAndScrollToSelector: ({ contentId }) =>
+        runBoundaryEffect(
+          Effect.tryPromise({
+            try: () =>
+              deps.plugins.highlightAnchoring.anchorAndScrollToSelector(
+                contentId,
+              ),
+            catch: (error) => error,
+          }).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => reportHighlightFailure(deps, error)),
+            ),
+          ),
+        ),
       openSidebar: async ({
         tab,
         forceOpen,

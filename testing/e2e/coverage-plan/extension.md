@@ -433,7 +433,7 @@ Stability: not-applicable (internal transport; protected by every extension work
 ### Workflow: service-worker-restart (extension-level, recorded here)
 
 - Intent: Memex keeps working after Chrome stops the idle MV3 worker.
-- Entry point(s): RPC transport + fatal-channel circuit breaker (`WebExtensionRpcTransport`), session restore in `background.ts:main`.
+- Entry point(s): RPC transport + fatal-channel circuit breaker (`WebExtensionRpcTransport`), session restore in `startBackground`.
 - Starting state: signed in, page open with the ribbon loaded.
 - Steps: harness stops the service worker (CDP `ServiceWorker.stopWorker`) → user clicks Save Page / highlights text.
 - Acceptance: action succeeds (Saved state + row); user still signed in; no "unknown error" toast.
