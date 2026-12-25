@@ -41,7 +41,6 @@ export type CommonPageOperations = Pick<
   | "deleteAnnotationByContentId"
   | "deleteSelectorByContentId"
   | "saveContentEntity"
-  | "lookupContentEntityIdForSave"
   | "patchContentEntityMetadata"
   | "findOrdinaryTagsByNames"
   | "getUserLibraryEntryIdForContentId"
@@ -92,7 +91,16 @@ export type CommonPageOperations = Pick<
   | "hybridSearch"
 >;
 
+/** The operations that the backend Storage offers as Effects. */
+export type CommonPageLookups = Pick<
+  CommonPageInteractionsStorage,
+  "lookupContentEntityIdForSave"
+>;
+
 export interface PageInteractionsStorageInterface extends CommonPageOperations {
+  lookupContentEntityIdForSave(
+    ...args: Parameters<CommonPageLookups["lookupContentEntityIdForSave"]>
+  ): Effect.Effect<string | null, unknown>;
   assignContentOwnerIfUnownedOrMatching(params: {
     contentEntityId: string;
     contentType: ContentEntityRow["type"];

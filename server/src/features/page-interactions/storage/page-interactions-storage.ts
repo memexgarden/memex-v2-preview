@@ -7,6 +7,7 @@ import { isRecord } from "@app/common/features/page-interactions/utils/is-record
 import { requireSearchChunkText } from "@app/common/features/core/utils/search/search-chunk-text";
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readPostgrestEffect } from "~/features/core/storage/backend-read-query";
+import { attempt } from "../../core/utils/attempt";
 import { readByIdsEffect } from "../../core/storage/read-by-ids";
 import {
   offloadContentBodies,
@@ -18,6 +19,7 @@ import * as pdfIngestionJobs from "./pdf-ingestion-job-storage";
 import * as storedEntities from "./stored-content-entity-storage";
 import type { ContentEntityRow } from "../types";
 import type {
+  CommonPageLookups,
   CommonPageOperations,
   PageInteractionsStorageInterface,
   ContentEntityLookupRow,
@@ -35,7 +37,7 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   constructor(
     private readonly deps: {
       db: BackendDatabaseClient;
-      common: CommonPageOperations;
+      common: CommonPageOperations & CommonPageLookups;
       contentBodies: PageBodyStorage;
     },
   ) {}
@@ -63,8 +65,9 @@ export class PageInteractionsStorage implements PageInteractionsStorageInterface
   saveContentEntity: CommonPageOperations["saveContentEntity"] = (...args) =>
     this.deps.common.saveContentEntity(...args);
 
-  lookupContentEntityIdForSave: CommonPageOperations["lookupContentEntityIdForSave"] =
-    (...args) => this.deps.common.lookupContentEntityIdForSave(...args);
+  lookupContentEntityIdForSave: PageInteractionsStorageInterface["lookupContentEntityIdForSave"] =
+    (...args) =>
+      attempt(() => this.deps.common.lookupContentEntityIdForSave(...args));
 
   patchContentEntityMetadata: CommonPageOperations["patchContentEntityMetadata"] =
     (...args) => this.deps.common.patchContentEntityMetadata(...args);

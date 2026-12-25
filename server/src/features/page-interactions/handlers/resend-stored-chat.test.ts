@@ -51,7 +51,6 @@ async function createUserWithCredits(credits: number) {
   return user;
 }
 
-/** Saves the chat and waits for the work after the save. */
 function save(user: TestUser, data: Record<string, unknown>) {
   const tasks: Promise<unknown>[] = [];
   return withExpectedConsoleCalls({
@@ -130,6 +129,32 @@ it.each(["chatgpt", "claude"] as const)(
       entity: { id: first.entity.id },
     });
     expect(await readAccount(user)).toEqual({ entries: 1, credits: 0 });
+  },
+);
+
+it(
+  "stores nothing for a new chat without credits and ends its request",
+  { timeout: 60_000 },
+  async () => {
+    const user = await createUserWithCredits(0);
+    const chat = createChat("chatgpt");
+
+    await expect(save(user, chat)).rejects.toMatchObject(REFUSED);
+
+    expect(await readAccount(user)).toEqual({ entries: 0, credits: 0 });
+    const stored = await backend.db.query(
+      "select id from public.content_entities where external_id = $1",
+      [chat.external_id],
+    );
+    expect(stored.rows).toEqual([]);
+    const requests = await backend.db.query(
+      `select fetch_status, last_error_stage
+         from public.content_processing_requests where user_id = $1`,
+      [user.id],
+    );
+    expect(requests.rows).toEqual([
+      { fetch_status: "failed", last_error_stage: "fetch" },
+    ]);
   },
 );
 

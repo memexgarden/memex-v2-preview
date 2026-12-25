@@ -8,7 +8,6 @@ import type { SaveContentInputInternal } from "../logic/types";
 
 type LibrarySave = {
   contentType: string;
-  /** The ID of the content, when the save already knows it. */
   contentEntityId: string | null | undefined;
   externalId: SaveContentInputInternal["data"]["external_id"];
   authUserId: string;
@@ -37,13 +36,12 @@ function isAlreadySaved(save: LibrarySave): Effect.Effect<boolean, unknown> {
     if (!externalId) return false;
     // A client gives each save of a chat a new ID. The store step finds the
     // row of the first save by its external ID, and so must this check.
-    const storedId = yield* attempt(() =>
-      save.deps.storage.pageInteractions.lookupContentEntityIdForSave({
+    const storedId =
+      yield* save.deps.storage.pageInteractions.lookupContentEntityIdForSave({
         type: save.contentType as ContentEntity["type"],
         externalId,
         userId: save.authUserId,
-      }),
-    );
+      });
     return yield* isInLibrary(save, storedId);
   });
 }

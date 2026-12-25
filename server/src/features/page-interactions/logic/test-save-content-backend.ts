@@ -37,7 +37,6 @@ const defaultResponses: Record<string, Responder> = {
   "storage.pageInteractions.loadSharedTwitterContentEntity": async () => null,
   "storage.pageInteractions.loadStoredQuotedLinkedInPost": async () => null,
   "storage.pageInteractions.loadStoredQuotedTweet": async () => null,
-  "storage.pageInteractions.lookupContentEntityIdForSave": async () => null,
   "storage.pageInteractions.saveContentEntity": async ({ data }) => ({
     contentEntityId: data?.id ?? TEST_STORED_CONTENT_ID,
     isNew: true,
