@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import { BUCKETS, imageProcessingError, VALID_KEY } from "./config.mjs";
+import { consoleLogger } from "./console-logger.mjs";
 import { attemptSync } from "./effects.mjs";
 import { errors, GatewayError } from "./errors.mjs";
 import { ImageRenderLogic } from "./image-render-logic.mjs";
@@ -30,8 +31,7 @@ import { applyBackendNetworkDefaults } from "../../../launcher/network-defaults.
 // `/api/v1/storage/render/image/...`.
 
 const prefix = "/api/v1/storage";
-// The launcher's watchdog kills a service 10 seconds after its stop signal,
-// the shortest time of all ways to run this service.
+// The launcher's watchdog kills a service 10 seconds after its stop signal.
 const SHUTDOWN_TIMEOUT_MS = 9_000;
 const hash = (value) => createHash("sha256").update(value).digest();
 
@@ -105,6 +105,7 @@ export function createStorageGatewayHandler(env = process.env) {
         url: backgroundWorkersUrl,
         token: backgroundWorkerServiceToken,
       }),
+      logger: consoleLogger,
     }),
     imageRender,
     authJwtSecret,
@@ -480,7 +481,7 @@ function answerFailure({ req, res, cause }) {
     sendJson(res, error.httpStatus, error.body);
     return;
   }
-  console.error("[storage-gateway] request failed:", error);
+  consoleLogger.error("[storage-gateway] request failed", { error });
   sendJson(res, 500, {
     statusCode: "500",
     error: "Internal",
@@ -510,13 +511,15 @@ const isEntrypoint =
 if (isEntrypoint) {
   applyBackendNetworkDefaults();
   process.on("unhandledRejection", (reason) => {
-    console.error("[storage-gateway] unhandled promise rejection:", reason);
+    consoleLogger.error("[storage-gateway] unhandled promise rejection", {
+      error: reason,
+    });
   });
   process.on("uncaughtExceptionMonitor", (error, origin) => {
-    console.error(
-      `[storage-gateway] uncaught exception monitor origin=${origin}:`,
+    consoleLogger.error("[storage-gateway] uncaught exception monitor", {
+      origin,
       error,
-    );
+    });
   });
 
   const handler = createStorageGatewayHandler(process.env);
@@ -534,7 +537,7 @@ if (isEntrypoint) {
           duration: SHUTDOWN_TIMEOUT_MS,
           orElse: () =>
             Effect.sync(() => {
-              console.error(
+              consoleLogger.error(
                 "[storage-gateway] stopped before all accepted requests finished",
               );
               return 1;

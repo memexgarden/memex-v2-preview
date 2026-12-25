@@ -8,9 +8,10 @@ import { classifyUserFile, userFilePrefixes } from "./user-file.mjs";
 const objectKey = ({ bucket, name }) => `${bucket}/${name}`;
 
 export class StorageQuotaLogic {
-  constructor({ storage, service }) {
+  constructor({ storage, service, logger }) {
     this.storage = storage;
     this.service = service;
+    this.logger = logger;
   }
 
   observedSize(key) {
@@ -193,9 +194,9 @@ export class StorageQuotaLogic {
         Effect.tapError(() =>
           Effect.sync(() => {
             if (Exit.isFailure(written)) {
-              console.error(
-                "[storage-gateway] write failed before its settlement failed:",
-                describeStoreError(Cause.squash(written.cause)),
+              this.logger.error(
+                "[storage-gateway] write failed before its settlement failed",
+                { error: describeStoreError(Cause.squash(written.cause)) },
               );
             }
           }),
