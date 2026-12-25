@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { InstanceAuthError } from "../../auth/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -98,26 +99,30 @@ async function addAccessToken(
   storage: InMemoryMcpOAuthStorage,
   overrides: { scope?: string; resource?: string; expires_at?: string } = {},
 ) {
-  await storage.createClient({
-    client_id: "client",
-    client_name: "Connector",
-    redirect_uris: ["https://connector.example/callback"],
-    grant_types: ["authorization_code"],
-    response_types: ["code"],
-    token_endpoint_auth_method: "none",
-    scope: "api:read api:write",
-    metadata: {},
-  });
-  await storage.createAccessToken({
-    token_hash: sha256Base64Url("access-token"),
-    family_id: null,
-    client_id: "client",
-    user_id: USER_ID,
-    resource: ORIGIN,
-    scope: "api:read api:write",
-    expires_at: FUTURE,
-    ...overrides,
-  });
+  await Effect.runPromise(
+    storage.createClient({
+      client_id: "client",
+      client_name: "Connector",
+      redirect_uris: ["https://connector.example/callback"],
+      grant_types: ["authorization_code"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      scope: "api:read api:write",
+      metadata: {},
+    }),
+  );
+  await Effect.runPromise(
+    storage.createAccessToken({
+      token_hash: sha256Base64Url("access-token"),
+      family_id: null,
+      client_id: "client",
+      user_id: USER_ID,
+      resource: ORIGIN,
+      scope: "api:read api:write",
+      expires_at: FUTURE,
+      ...overrides,
+    }),
+  );
 }
 
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
@@ -225,7 +230,9 @@ describe("request authentication", () => {
       refused,
     );
 
-    await storage.revokeAccessToken(sha256Base64Url("access-token"));
+    await Effect.runPromise(
+      storage.revokeAccessToken(sha256Base64Url("access-token")),
+    );
     expect(await resolve(bearer("access-token"))).toEqual(refused);
     await addAccessToken(storage, { expires_at: PAST });
     expect(await resolve(bearer("access-token"))).toEqual(refused);
@@ -322,11 +329,17 @@ describe("request authentication", () => {
     const error = new Error("Database unavailable");
     const outage = { httpStatus: 503, cause: error };
     await addAccessToken(storage);
-    vi.spyOn(storage, "getClientByClientId").mockRejectedValueOnce(error);
+    vi.spyOn(storage, "getClientByClientId").mockReturnValueOnce(
+      Effect.fail(error),
+    );
     await expect(resolve(bearer("access-token"))).rejects.toMatchObject(outage);
-    vi.spyOn(storage, "getAccessTokenByHash").mockRejectedValue(error);
+    vi.spyOn(storage, "getAccessTokenByHash").mockReturnValue(
+      Effect.fail(error),
+    );
     await expect(resolve(bearer("access-token"))).rejects.toMatchObject(outage);
-    vi.spyOn(storage, "getRuntimeMcpTokenByHash").mockRejectedValue(error);
+    vi.spyOn(storage, "getRuntimeMcpTokenByHash").mockReturnValue(
+      Effect.fail(error),
+    );
     await expect(resolve(bearer(RUNTIME_TOKEN))).rejects.toMatchObject(outage);
     vi.spyOn(user, "findUserIdByApiKey").mockRejectedValue(error);
     await expect(resolve({ "x-api-key": API_KEY })).rejects.toMatchObject(

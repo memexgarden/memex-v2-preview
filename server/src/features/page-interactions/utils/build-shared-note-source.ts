@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { ContentReferenceSharedNoteSource } from "@app/common/features/page-interactions/types";
-import { readEffect } from "~/features/core/utils/read-effect";
 import { getEffectiveSharedResourceGrantRole } from "../../core/utils/sharing-access";
 import type {
   SharedResourceGrantRow,
