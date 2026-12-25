@@ -199,14 +199,15 @@ export class ErrorBoxLogic extends Logic<
   }
 
   private handleKeyDown = (event: KeyboardEvent) => {
-    if (
-      this.state.errors.length > 0 &&
-      (event.key === "Escape" || event.key === "Enter")
-    ) {
+    if (this.state.errors.length === 0) return;
+    if (event.key === "Escape") {
+      // This Escape is for the messages, not for a dialog behind them.
       event.preventDefault();
       event.stopPropagation();
-      this.removeAllErrors();
+    } else if (event.key !== "Enter") {
+      return;
     }
+    this.removeAllErrors();
   };
 
   private addKeyboardListeners() {
