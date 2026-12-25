@@ -83,8 +83,10 @@ function checkSubscriptionSetupEffect(
       settingsPlugin.state.settingsLoadState !== "success" ||
       settingsPlugin.state.aiProviderConnectionsLoadState !== "success"
     ) {
+      const userId = globalLogic.state?.user?.id;
       yield* loadProviderConnections(globalLogic, options?.signal);
-      if (options?.signal?.aborted) {
+      // The check of an account that left must not report to the next one.
+      if (options?.signal?.aborted || globalLogic.state?.user?.id !== userId) {
         return {
           status: "error",
           message: "Could not check your AI connection.",

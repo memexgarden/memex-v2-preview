@@ -19,6 +19,9 @@ type SaveItem = {
   skipUserLibrary?: boolean;
 };
 type SaveInput = SaveItem | { items: SaveItem[] };
+/** The server keeps these long texts of a page outside the database. */
+const TEXTS_OUTSIDE_DATABASE = new Set(["html", "full_html", "full_text"]);
+
 /** The account that the server finds for the token of a request. */
 export function accountOf(accessToken?: string): string {
   if (!accessToken) throw new Error("The request has no account");
@@ -61,7 +64,9 @@ export function serveContentSaves(
         isOwned ? userId : null,
         data.type,
         data.external_id ?? null,
-        JSON.stringify(data),
+        JSON.stringify(data, (key, value) =>
+          TEXTS_OUTSIDE_DATABASE.has(key) ? undefined : value,
+        ),
       ],
     );
     const saved = {
