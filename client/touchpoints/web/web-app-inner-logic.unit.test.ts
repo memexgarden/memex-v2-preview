@@ -437,6 +437,7 @@ it("keeps a window without an opener open until the extension can sign in", asyn
 it("closes a window without an opener after 6 seconds when the link hangs, and reports it", async () => {
   const { close, page } = await openSeparatedWindow((background) => {
     background.hold(LINK);
+    background.hold(REFRESH);
   });
   await vi.advanceTimersByTimeAsync(5_900);
   expect(close).not.toHaveBeenCalled();
@@ -476,18 +477,17 @@ it("gives no session to the opener or the native app after a sign-out", async ()
   expect(sessions()).toEqual([]);
 });
 
-it("reports a session that the opener cannot get", async () => {
-  watchWindow();
+it("closes the popup when it cannot read the session, and reports it", async () => {
+  const { close } = watchWindow();
   const page = await openPage({ pathname: "/auth", search: RELAY_SEARCH });
   page.background.failures.set(REFRESH, new Error("server down"));
   await page.logic.initialize();
 
-  await vi.waitFor(() =>
-    expect(reportsOf(page)).toContainEqual([
-      "server down",
-      "web-app:relayAuthSession",
-    ]),
-  );
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce(), 3_000);
+  expect(reportsOf(page)).toContainEqual([
+    "server down",
+    "web-app:relayAuthSession",
+  ]);
 });
 
 it("gives the native app the session of the account", async () => {
