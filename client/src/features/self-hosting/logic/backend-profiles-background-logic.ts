@@ -18,7 +18,6 @@ type Dependencies = {
   services: { extensionPermissions: ExtensionPermissionsServiceInterface };
 };
 
-/** Removes servers of the extension and keeps what they answered. */
 export class BackendProfilesBackgroundLogic extends Logic<
   Dependencies,
   Record<string, never>

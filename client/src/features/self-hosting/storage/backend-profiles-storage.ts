@@ -18,7 +18,6 @@ export type ServerRemoval = {
   store: MemexBackendProfileStore;
 };
 
-/** The servers of the extension, their compatibility and their sessions. */
 export class BackendProfilesStorage {
   constructor(
     private readonly deps: {
@@ -37,7 +36,6 @@ export class BackendProfilesStorage {
     );
   }
 
-  /** Writes what `change` returns. It returns null to leave the records as they are. */
   updateCompatibility(
     change: (stored: {
       servers: MemexBackendProfile[];
