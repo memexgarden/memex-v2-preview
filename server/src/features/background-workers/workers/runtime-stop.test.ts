@@ -3,6 +3,11 @@ import http from "node:http";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createDirectWork } from "../../core/utils/direct-work";
 import {
+  SERVICE_TOKEN,
+  stubWorkerEnvironment,
+  useOwnTempFolder,
+} from "../../media-transcription/workers/test-media-transcription-server";
+import {
   RUN_TOKEN,
   createGate,
   expectLog,
@@ -270,6 +275,25 @@ describe("background workers stop", () => {
     await started;
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("removes the files of the open transcription sessions", async () => {
+    stubWorkerEnvironment();
+    vi.stubEnv("MEMEX_MEDIA_TRANSCRIPTION_ENABLED", "");
+    const temp = useOwnTempFolder();
+    onTestFinished(temp.stop);
+    const { exit, send } = watchProcess();
+    const origin = await startRuntime();
+    const session = await post(`${origin}/transcription/start-session`, {
+      token: SERVICE_TOKEN,
+      body: JSON.stringify({ streamSource: true }),
+    });
+    expect(session.status).toBe(200);
+    expect(temp.list()).toHaveLength(1);
+
+    send("SIGTERM");
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(0));
+    expect(temp.list()).toEqual([]);
   });
 
   it("exits at its time limit and names what still runs", async () => {

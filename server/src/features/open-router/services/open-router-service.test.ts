@@ -129,6 +129,37 @@ describe("chat streams", () => {
     });
   });
 
+  it.each([
+    [
+      "the caller leaves",
+      'data: {"choices":[{"delta":{"content":"a"}}]}\n',
+      async (stream: AsyncGenerator<string, unknown, unknown>) => {
+        expect((await stream.next()).value).toBe("a");
+        await stream.return(undefined);
+      },
+    ],
+    [
+      "a frame reports an error",
+      'data: {"error":{"message":"upstream stopped"}}\n',
+      async (stream: AsyncGenerator<string, unknown, unknown>) => {
+        await expect(stream.next()).rejects.toThrow("upstream stopped");
+      },
+    ],
+  ])("ends the answer of the provider when %s", async (_name, frame, read) => {
+    const cancel = vi.fn();
+    stubFetch(
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start: (controller) =>
+            controller.enqueue(new TextEncoder().encode(frame)),
+          cancel,
+        }),
+      ),
+    );
+    await read(service().streamChat(chatOptions()));
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it("sends the caller's signal, headers and sampling options", async () => {
     const calls = stubFetch(streamResponse("data: [DONE]\n"));
     const { signal } = new AbortController();

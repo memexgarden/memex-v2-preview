@@ -54,6 +54,14 @@ describe("function runtime authorization", () => {
       headers: { authorization: `Bearer ${header}.${payload}.AAAA` },
     });
     expect(forged.status).toBe(401);
+    // Account operations ask the auth service instead.
+    const forgedAccount = await fetch(`${backend.stack.authApiUrl}/user`, {
+      headers: {
+        "x-memex-key": backend.stack.publishableKey,
+        authorization: `Bearer ${header}.${payload}.AAAA`,
+      },
+    });
+    expect(forgedAccount.status).toBe(401);
 
     expect(
       await processingRowsForUrl(backend, PUBLIC_ARTICLE_URL, startedAt),

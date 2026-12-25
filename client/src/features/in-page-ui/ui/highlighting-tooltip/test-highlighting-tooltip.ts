@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
@@ -130,10 +131,9 @@ export function createTooltip(
   };
   const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
   const contentExtraction = {
-    fetchImage: vi.fn(async () => ({
-      bytesBase64: "aW1hZ2U=",
-      mimeType: "image/png",
-    })),
+    fetchImage: vi.fn(() =>
+      Effect.succeed({ bytesBase64: "aW1hZ2U=", mimeType: "image/png" }),
+    ),
   };
   const annotations = {
     removeHighlights: vi.fn(),

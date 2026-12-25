@@ -1,3 +1,4 @@
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { MemexV1Projection } from "./contracts";
 import {
   chunks,
@@ -78,13 +79,15 @@ export async function selectRepresentativeContent(
     const fetched = await Promise.all(
       batch.map(async (item) => ({
         item,
-        metadata: await context.backendContext.pageInteractionsRuntimeWorkflow
-          .fetchPublicWebPageContent({
-            url: item.url,
-            service: context.backendContext.services.pageInteractions,
-            logger: context.backendContext.services.logger,
-          })
-          .catch(() => null),
+        metadata: await runBoundaryEffect(
+          context.backendContext.pageInteractionsRuntimeWorkflow.fetchPublicWebPageContent(
+            {
+              url: item.url,
+              service: context.backendContext.services.pageInteractions,
+              logger: context.backendContext.services.logger,
+            },
+          ),
+        ).catch(() => null),
       })),
     );
     const match = fetched.find((result) => result.metadata?.image_url);

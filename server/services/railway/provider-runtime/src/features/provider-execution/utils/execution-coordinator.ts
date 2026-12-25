@@ -8,7 +8,15 @@ import type {
   AiExecutionRequest,
   AiRuntimeConnection,
 } from "../../core/types";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
+import {
+  ExecutionAlreadyTerminalError,
+  ExecutionNotFoundError,
+  ExecutionStatusChangedError,
+} from "../../core/utils/execution-state-errors";
+import {
+  addSyncRuntimeFinalizer,
+  runRuntimeEffect,
+} from "../../core/utils/runtime-scope";
 import {
   runExecutionAttempt,
   type ExecutionAttemptControl,
@@ -27,6 +35,7 @@ import {
   admitConversationRestart,
   admitExecution,
 } from "./execution-admission";
+import { EarlyCancellations } from "./early-cancellations";
 import { ExecutionCapacity } from "./execution-capacity";
 import { ConnectionRevokedError } from "./execution-failure";
 import {
@@ -70,6 +79,7 @@ export class ExecutionCoordinator {
   private readonly active = new Map<string, ActiveExecution>();
   private readonly providerStops = new ProviderStops();
   private readonly pendingCancellations = new Set<string>();
+  private readonly earlyCancellations = new EarlyCancellations();
   /** Aborted when a run must not wait for its next attempt. */
   private readonly runStops = new Map<string, AbortController>();
   private readonly conversationAdmissions = new ConversationAdmissions();
@@ -93,6 +103,9 @@ export class ExecutionCoordinator {
     processScope?: Scope.Scope,
   ) {
     this.scopes = new ExecutionScopeRegistry(processScope);
+    addSyncRuntimeFinalizer(this.scopes.coordinatorScope, () =>
+      this.earlyCancellations.clear(),
+    );
     this.watcher = new ExecutionWatcher({
       storage,
       scopes: this.scopes,
@@ -214,6 +227,12 @@ export class ExecutionCoordinator {
             failUnsavedExecution(this.storage, execution, error),
           ),
         );
+      }
+      // Without a wait before the admission, so that a Stop finds the run either
+      // here or among the admitted ones. The run then ends before its provider
+      // starts, as with a Stop that comes directly after the admission.
+      if (this.earlyCancellations.take(userId, execution.id)) {
+        this.requestStop(execution.id);
       }
       this.scopes.admit({
         execution,
@@ -407,38 +426,55 @@ export class ExecutionCoordinator {
 
   /**
    * Stops a run of this process. For another run, this saves the Stop: its
-   * own replica finds it, and a run whose replica is gone ends with it.
+   * own replica finds it, and a run whose replica is gone ends with it. This
+   * remembers the Stop of a run that is not saved yet. The run of another user
+   * gives the same answer as an unknown one.
    */
   cancel(userId: string, executionId: string): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const isOwn = () => {
-        const run =
-          this.active.get(executionId) ?? this.scopes.getExecution(executionId);
-        if (run && run.execution.userId !== userId) {
-          throw new Error("Active execution not found");
+      const isOwn = (run?: { execution: AiExecution }) =>
+        run?.execution.userId === userId;
+      const isRunningHere = () =>
+        isOwn(this.active.get(executionId)) ||
+        isOwn(this.scopes.getExecution(executionId));
+      let isSaved = true;
+      if (!isOwn(this.active.get(executionId))) {
+        const execution = yield* this.storage
+          .getExecution(userId, executionId)
+          .pipe(
+            Effect.catchIf(
+              (error) => error instanceof ExecutionNotFoundError,
+              () => Effect.succeed(undefined),
+            ),
+          );
+        if (execution && !STOPPABLE_STATUSES.includes(execution.status)) {
+          return yield* Effect.fail(new ExecutionAlreadyTerminalError());
         }
-        return Boolean(run);
-      };
-      if (!this.active.has(executionId)) {
-        yield* attempt(isOwn);
-        const execution = yield* this.storage.getExecution(userId, executionId);
-        if (!STOPPABLE_STATUSES.includes(execution.status)) {
-          return yield* Effect.fail(new Error("Execution is already terminal"));
-        }
+        isSaved = Boolean(execution);
       }
       // The run can start here during the read above.
-      if (yield* attempt(isOwn)) return this.stop(executionId);
-      yield* this.storage.updateExecution({
-        userId,
-        executionId,
-        status: "cancelled",
-        error: {
-          code: "cancelled",
-          message: "Execution cancelled",
-          retryable: false,
-        },
-        expectedStatuses: STOPPABLE_STATUSES,
-      });
+      if (isRunningHere()) return this.stop(executionId);
+      if (!isSaved) return this.earlyCancellations.add(userId, executionId);
+      yield* this.storage
+        .updateExecution({
+          userId,
+          executionId,
+          status: "cancelled",
+          error: {
+            code: "cancelled",
+            message: "Execution cancelled",
+            retryable: false,
+          },
+          expectedStatuses: STOPPABLE_STATUSES,
+        })
+        .pipe(
+          // The run ended after the read above.
+          Effect.mapError((error) =>
+            error instanceof ExecutionStatusChangedError
+              ? new ExecutionAlreadyTerminalError()
+              : error,
+          ),
+        );
     });
   }
 

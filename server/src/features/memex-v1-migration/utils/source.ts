@@ -1,4 +1,8 @@
 import { createSign } from "node:crypto";
+import { Effect } from "effect";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { attempt, attemptSync } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 import {
   MEMEX_V1_FIREBASE_PROJECT_ID,
@@ -15,6 +19,16 @@ type ServiceAccount = {
   projectId: string;
   clientEmail: string;
   privateKey: string;
+};
+
+type FirestorePage = {
+  documents?: Array<{
+    name?: string;
+    fields?: Record<string, Record<string, unknown>>;
+    createTime?: string;
+    updateTime?: string;
+  }>;
+  nextPageToken?: string;
 };
 
 type FirebaseIdToken = {
@@ -134,10 +148,16 @@ export function parseMemexV1ServiceAccount(raw: string): ServiceAccount {
   };
 }
 
-export async function createServiceAccountAccessToken(
+export function createServiceAccountAccessToken(
   serviceAccount: ServiceAccount,
   fetchImpl: FetchLike = fetch,
 ): Promise<string> {
+  return runBoundaryEffect(
+    requestServiceAccountAccessToken(serviceAccount, fetchImpl),
+  );
+}
+
+function signServiceAccountRequest(serviceAccount: ServiceAccount): string {
   if (serviceAccount.projectId !== MEMEX_V1_FIREBASE_PROJECT_ID) {
     throw new Error("Refusing to authenticate a non-V1 Firebase project");
   }
@@ -157,25 +177,39 @@ export async function createServiceAccountAccessToken(
     .end()
     .sign(serviceAccount.privateKey)
     .toString("base64url");
-  const response = await fetchImpl("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${unsigned}.${signature}`,
+  return `${unsigned}.${signature}`;
+}
+
+const requestServiceAccountAccessToken = Effect.fnUntraced(function* (
+  serviceAccount: ServiceAccount,
+  fetchImpl: FetchLike,
+) {
+  const assertion = yield* attemptSync(() =>
+    signServiceAccountRequest(serviceAccount),
+  );
+  const response = yield* attempt((signal) =>
+    fetchImpl("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+      signal: combineSignals(signal, AbortSignal.timeout(30_000)),
     }),
-  });
-  const body = (await response.json().catch(() => ({}))) as {
-    access_token?: unknown;
-    error?: unknown;
-  };
-  if (!response.ok || typeof body.access_token !== "string") {
-    throw new Error(
-      `Unable to authenticate V1 Firestore reader (${response.status})`,
+  );
+  const body = (yield* attempt(() => response.json()).pipe(
+    Effect.orElseSucceed(() => null),
+  )) as { access_token?: unknown } | null;
+  if (!response.ok || typeof body?.access_token !== "string") {
+    return yield* Effect.fail(
+      new Error(
+        `Unable to authenticate V1 Firestore reader (${response.status})`,
+      ),
     );
   }
   return body.access_token;
-}
+});
 
 export async function createFirebaseIdToken(params: {
   serviceAccount: ServiceAccount;
@@ -421,104 +455,111 @@ export class MemexV1FirestoreSource implements MemexV1StoredWebHtmlServiceInterf
     }
   }
 
-  private async request(url: string, signal?: AbortSignal): Promise<Response> {
+  private readPage(url: string): Effect.Effect<Response, unknown> {
     const fetchImpl = this.config.fetchImpl ?? fetch;
-    const accessToken = await this.getAccessToken();
-    let response = await fetchImpl(url, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      signal,
-    });
-    if (response.status === 401) {
+    const send = (accessToken: string) =>
+      attempt((signal) =>
+        fetchImpl(url, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: combineSignals(signal, AbortSignal.timeout(30_000)),
+        }),
+      );
+    return Effect.gen({ self: this }, function* () {
+      const accessToken = yield* attempt(() => this.getAccessToken());
+      const response = yield* send(accessToken);
+      if (response.status !== 401) return response;
       if (this.accessToken === accessToken) this.accessToken = null;
-      const refreshedAccessToken = await this.getAccessToken();
-      response = await fetchImpl(url, {
-        headers: { Authorization: `Bearer ${refreshedAccessToken}` },
-        signal,
-      });
-    }
-    return response;
+      return yield* send(yield* attempt(() => this.getAccessToken()));
+    });
   }
 
-  async listCollection(
+  private listCollection(
     legacyFirebaseUid: string,
     collection: MemexV1SourceCollection,
     options: { maxDocuments?: number } = {},
-  ): Promise<MemexV1Document[]> {
-    if (!MEMEX_V1_SOURCE_COLLECTIONS.includes(collection)) {
-      throw new Error(`V1 collection is not allowlisted: ${collection}`);
-    }
-    const maxDocuments = Math.max(
-      1,
-      Math.min(options.maxDocuments ?? Number.MAX_SAFE_INTEGER, 50_000),
-    );
-    const baseUrl =
-      `https://firestore.googleapis.com/v1/projects/${MEMEX_V1_FIREBASE_PROJECT_ID}` +
-      `/databases/(default)/documents/${collection}/${encodeURIComponent(
-        legacyFirebaseUid,
-      )}/objects`;
-    const documents: MemexV1Document[] = [];
-    let pageToken: string | null = null;
-    while (documents.length < maxDocuments) {
-      const query = new URLSearchParams({
-        pageSize: String(Math.min(1_000, maxDocuments - documents.length)),
-      });
-      if (pageToken) query.set("pageToken", pageToken);
-      const response = await this.request(`${baseUrl}?${query}`);
-      const body = (await response.json().catch(() => ({}))) as {
-        documents?: Array<{
-          name?: string;
-          fields?: Record<string, Record<string, unknown>>;
-          createTime?: string;
-          updateTime?: string;
-        }>;
-        nextPageToken?: string;
-        error?: { message?: string };
-      };
-      if (!response.ok) {
-        throw new Error(
-          `Failed to read V1 ${collection} (${response.status}): ${body.error?.message ?? "unknown Firestore error"}`,
+  ): Effect.Effect<MemexV1Document[], unknown> {
+    return Effect.gen({ self: this }, function* () {
+      if (!MEMEX_V1_SOURCE_COLLECTIONS.includes(collection)) {
+        return yield* Effect.fail(
+          new Error(`V1 collection is not allowlisted: ${collection}`),
         );
       }
-      const page = (body.documents ?? []).map((item) =>
-        decodeDocument(collection, legacyFirebaseUid, item),
+      const maxDocuments = Math.max(
+        1,
+        Math.min(options.maxDocuments ?? Number.MAX_SAFE_INTEGER, 50_000),
       );
-      documents.push(...page);
-      pageToken = body.nextPageToken ?? null;
-      if (!pageToken || page.length === 0) break;
-    }
-    return documents.slice(0, maxDocuments);
+      const baseUrl =
+        `https://firestore.googleapis.com/v1/projects/${MEMEX_V1_FIREBASE_PROJECT_ID}` +
+        `/databases/(default)/documents/${collection}/${encodeURIComponent(
+          legacyFirebaseUid,
+        )}/objects`;
+      const documents: MemexV1Document[] = [];
+      let pageToken: string | null = null;
+      while (documents.length < maxDocuments) {
+        const query = new URLSearchParams({
+          pageSize: String(Math.min(1_000, maxDocuments - documents.length)),
+        });
+        if (pageToken) query.set("pageToken", pageToken);
+        const response: Response = yield* this.readPage(`${baseUrl}?${query}`);
+        if (!response.ok) {
+          const failure = (yield* attempt(() =>
+            response.json().catch(() => null),
+          )) as { error?: { message?: string } } | null;
+          return yield* Effect.fail(
+            new Error(
+              `Failed to read V1 ${collection} (${response.status}): ${failure?.error?.message ?? "unknown Firestore error"}`,
+            ),
+          );
+        }
+        // An import that reads a broken page as an empty one loses documents.
+        const body = (yield* attempt(() => response.json()).pipe(
+          Effect.mapError(
+            (cause) =>
+              new Error(
+                `Failed to read V1 ${collection}: the answer is not complete`,
+                { cause },
+              ),
+          ),
+        )) as FirestorePage;
+        const page = (body.documents ?? []).map((item) =>
+          decodeDocument(collection, legacyFirebaseUid, item),
+        );
+        documents.push(...page);
+        pageToken = body.nextPageToken ?? null;
+        if (!pageToken || page.length === 0) break;
+      }
+      return documents.slice(0, maxDocuments);
+    });
   }
 
-  async readSnapshot(
+  readSnapshot(
     legacyFirebaseUid: string,
     options: { maxDocumentsPerCollection?: number } = {},
   ): Promise<MemexV1SourceSnapshot> {
-    const entries = await Promise.all(
-      MEMEX_V1_SOURCE_COLLECTIONS.map(async (collection) => {
-        const documents = await this.listCollection(
-          legacyFirebaseUid,
-          collection,
-          {
+    return runBoundaryEffect(
+      Effect.forEach(
+        MEMEX_V1_SOURCE_COLLECTIONS,
+        (collection) =>
+          this.listCollection(legacyFirebaseUid, collection, {
             maxDocuments: options.maxDocumentsPerCollection,
-          },
-        );
-        return [collection, documents] as const;
-      }),
+          }).pipe(Effect.map((documents) => [collection, documents] as const)),
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.map((entries) => ({
+          projectId: MEMEX_V1_FIREBASE_PROJECT_ID,
+          legacyFirebaseUid,
+          documentsByCollection: Object.fromEntries(
+            entries,
+          ) as MemexV1SourceSnapshot["documentsByCollection"],
+          readCounts: Object.fromEntries(
+            entries.map(([collection, documents]) => [
+              collection,
+              documents.length,
+            ]),
+          ) as MemexV1SourceSnapshot["readCounts"],
+        })),
+      ),
     );
-    const documentsByCollection = Object.fromEntries(
-      entries,
-    ) as MemexV1SourceSnapshot["documentsByCollection"];
-    return {
-      projectId: MEMEX_V1_FIREBASE_PROJECT_ID,
-      legacyFirebaseUid,
-      documentsByCollection,
-      readCounts: Object.fromEntries(
-        entries.map(([collection, documents]) => [
-          collection,
-          documents.length,
-        ]),
-      ) as MemexV1SourceSnapshot["readCounts"],
-    };
   }
 
   static entityDocuments(documents: MemexV1Document[]): MemexV1Document[] {

@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type {
   SaveUserLibraryEntryInput,
@@ -79,7 +81,7 @@ export class SaveUserLibraryEntryLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  async execute(params: {
+  execute(params: {
     input: SaveUserLibraryEntryInput;
     userId: string | null;
     syncSearchContentUserIds: (contentId: string) => Promise<void>;
@@ -88,52 +90,73 @@ export class SaveUserLibraryEntryLogic extends Logic<
       libraryId: string,
       tweet?: Record<string, unknown>,
     ) => Promise<void>;
-  }): Promise<SaveUserLibraryEntryOutput> {
-    const { input, userId } = params;
-    if (!userId) {
-      throw new Error("Authentication required");
-    }
+  }): Effect.Effect<SaveUserLibraryEntryOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const { input, userId } = params;
+      if (!userId) {
+        return yield* Effect.fail(new Error("Authentication required"));
+      }
 
-    const contentEntityId =
-      typeof input?.contentEntityId === "string"
-        ? input.contentEntityId.trim()
-        : "";
-    if (!isUuidString(contentEntityId)) {
-      throw new Error("contentEntityId must be a valid UUID");
-    }
+      const contentEntityId =
+        typeof input?.contentEntityId === "string"
+          ? input.contentEntityId.trim()
+          : "";
+      if (!isUuidString(contentEntityId)) {
+        return yield* Effect.fail(
+          new Error("contentEntityId must be a valid UUID"),
+        );
+      }
 
-    const storage = this.deps.storage.pageInteractions;
-    const entity = await storage.getStoredContentEntity({
-      contentEntityId,
-    });
-    if (!entity || !isEntityAccessibleForLibrarySave({ entity, userId })) {
-      throw new Error(`Content entity not found for id ${contentEntityId}`);
-    }
-
-    const metadata = isPlainRecord(entity.metadata) ? entity.metadata : null;
-    const chargeMicros = await this.deps.resolveLibrarySaveChargeMicros({
-      userId,
-      contentType: entity.type,
-      pdfPageCount: entity.type === "pdf" ? parsePdfPageCount(metadata) : null,
-    });
-
-    const { libraryId, isNew } = await storage.saveUserLibraryEntry({
-      userId,
-      contentEntityId,
-      chargeMicros,
-    });
-
-    if (entity.type === "twitter" || entity.type === "linkedin") {
-      await params.syncSocialTargets(
-        contentEntityId,
-        libraryId,
-        entity.type === "twitter" && entity.lifecycle_status === "indexing-done"
-          ? (metadata ?? undefined)
-          : undefined,
+      const storage = this.deps.storage.pageInteractions;
+      const entity = yield* attempt(() =>
+        storage.getStoredContentEntity({
+          contentEntityId,
+        }),
       );
-    }
-    await params.syncSearchContentUserIds(contentEntityId);
+      if (!entity || !isEntityAccessibleForLibrarySave({ entity, userId })) {
+        return yield* Effect.fail(
+          new Error(`Content entity not found for id ${contentEntityId}`),
+        );
+      }
 
-    return { libraryId, isNew };
+      const metadata = isPlainRecord(entity.metadata) ? entity.metadata : null;
+      const chargeMicros = yield* attempt(() =>
+        this.deps.resolveLibrarySaveChargeMicros({
+          userId,
+          contentType: entity.type,
+          pdfPageCount:
+            entity.type === "pdf" ? parsePdfPageCount(metadata) : null,
+        }),
+      );
+
+      const { libraryId, isNew } = yield* attemptWrite(() =>
+        storage.saveUserLibraryEntry({
+          userId,
+          contentEntityId,
+          chargeMicros,
+        }),
+      );
+
+      if (entity.type === "twitter" || entity.type === "linkedin") {
+        yield* attemptWrite(() =>
+          params.syncSocialTargets(
+            contentEntityId,
+            libraryId,
+            entity.type === "twitter" &&
+              entity.lifecycle_status === "indexing-done"
+              ? (metadata ?? undefined)
+              : undefined,
+          ),
+        );
+      }
+      yield* attemptWrite(() =>
+        params.syncSearchContentUserIds(contentEntityId),
+      );
+
+      return { libraryId, isNew };
+    }).pipe(
+      // A stop must not leave a new entry that search does not know.
+      Effect.uninterruptible,
+    );
   }
 }

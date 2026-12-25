@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import {
@@ -182,10 +183,8 @@ it("does not add the items of a selection to the chat of the next account", asyn
 it("shows a search that the current chat refuses one time", async () => {
   const { logic, reportsOf, shownErrors } = await startWithResults(undefined, {
     composerService: {
-      getContext: async () => ({ available: true, content: [] }),
-      updateContext: async () => {
-        throw failure();
-      },
+      getContext: () => Effect.succeed({ available: true, content: [] }),
+      updateContext: () => Effect.fail(failure()),
     },
   });
 

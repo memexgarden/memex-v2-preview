@@ -1,27 +1,29 @@
 import { Effect } from "effect";
 import { attempt } from "../../core/utils/attempt";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import type { EnrichContentOutput } from "@app/common/features/cloud-functions/services/types";
 import { invokeEnrichContentAndEnsureSuccess } from "../../core/utils/internal-function-invocation";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import type { SaveContentEnrichmentInput } from "../types";
 import { autoTagSavedContent } from "./start-save-content-auto-tagging";
 
-export async function invokeEnrichContentFunction(
+export function invokeEnrichContentFunction(
   params: SaveContentEnrichmentInput & { deps: FunctionHandlerDeps },
-) {
+): Effect.Effect<EnrichContentOutput | null, unknown> {
   const { deps, ...input } = params;
-  const result =
-    await deps.pageInteractionsRuntimeWorkflow.enrichment.invokeEnrichContentFunction(
-      {
-        ...input,
-        invokeEnrichment: (payload) =>
-          invokeEnrichContentAndEnsureSuccess(deps, payload),
-      },
-    );
-  if (result && !input.deferProcessingStageCompletion) {
-    await runBoundaryEffect(closePendingAutoTagging(params));
-  }
-  return result;
+  return Effect.gen(function* () {
+    const result =
+      yield* deps.pageInteractionsRuntimeWorkflow.enrichment.invokeEnrichContentFunction(
+        {
+          ...input,
+          invokeEnrichment: (payload) =>
+            invokeEnrichContentAndEnsureSuccess(deps, payload),
+        },
+      );
+    if (result && !input.deferProcessingStageCompletion) {
+      yield* closePendingAutoTagging(params);
+    }
+    return result;
+  });
 }
 
 /**
@@ -46,14 +48,12 @@ function closePendingAutoTagging(
     if (request?.auto_tagging_status !== "pending") {
       return;
     }
-    yield* attempt(() =>
-      autoTagSavedContent({
-        deps,
-        contentEntityId,
-        contentType,
-        processingRequestId,
-        authUserId: deps.userId ?? "",
-      }),
-    );
+    yield* autoTagSavedContent({
+      deps,
+      contentEntityId,
+      contentType,
+      processingRequestId,
+      authUserId: deps.userId ?? "",
+    });
   });
 }

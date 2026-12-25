@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { SaveContentBatchLogic } from "./save-content-batch-logic";
 
 type Deps = ConstructorParameters<typeof SaveContentBatchLogic>[0];
@@ -40,14 +41,16 @@ function setUp(trigger: () => Promise<void>) {
     },
   } as unknown as Runtime;
   const save = () =>
-    logic.saveContentEntityBatch(
-      {
-        items: Array.from({ length: 6 }, (_, index) => ({
-          data: { url: `https://example.org/${index}` },
-        })),
-      },
-      runtime,
-      () => Promise.reject(new Error("An import does not save inline")),
+    runBoundaryEffect(
+      logic.saveContentEntityBatch(
+        {
+          items: Array.from({ length: 6 }, (_, index) => ({
+            data: { url: `https://example.org/${index}` },
+          })),
+        },
+        runtime,
+        () => Promise.reject(new Error("An import does not save inline")),
+      ),
     );
   return { save, triggers, failedItems, failedRequests, captureException };
 }

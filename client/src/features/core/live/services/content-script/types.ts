@@ -20,7 +20,6 @@ import type { LinkedInContentScriptLogic } from "@/features/linkedin/ui/linkedin
 import type { InstagramContentScriptLogic } from "@/features/instagram/ui/instagram-content-script-logic";
 import type { PdfSourceServiceInterface } from "@/features/content-viewer/services/types";
 import type { KindleImportBridgeServiceInterface } from "@/features/kindle-import/services/types";
-import type { SubstackImportBridgeServiceInterface } from "@/features/substack-import/services/types";
 import type {
   BrowserLocationServiceInterface,
   ExtensionUninstallBridgeServiceInterface,
@@ -43,7 +42,6 @@ export type UIServices = SharedServices & {
   icons: IconsServiceInterface;
   audioExtraction: AudioExtractionServiceInterface;
   kindleImportBridge: KindleImportBridgeServiceInterface;
-  substackImportBridge: SubstackImportBridgeServiceInterface;
   extensionUninstallBridge: ExtensionUninstallBridgeServiceInterface;
   browserLocation: BrowserLocationServiceInterface;
   browserFile: BrowserFileServiceInterface;

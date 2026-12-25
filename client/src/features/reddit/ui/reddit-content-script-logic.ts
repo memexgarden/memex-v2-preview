@@ -57,13 +57,9 @@ export class RedditContentScriptLogic extends Logic<
     );
   }
 
-  async getPostData(postId: string): Promise<RedditContentEntity> {
-    return this.deps.redditHttp.getPostData(postId);
-  }
-
-  async getPostDataByPermalink(
+  getPostDataByPermalink(
     permalink: string,
-  ): Promise<RedditContentEntity> {
+  ): Effect.Effect<RedditContentEntity, unknown> {
     return this.deps.redditHttp.getPostDataByPermalink(permalink);
   }
 }
@@ -75,10 +71,7 @@ function savePostEffect(
 ): Effect.Effect<void> {
   return Effect.uninterruptible(
     Effect.gen(function* () {
-      const post = yield* Effect.tryPromise({
-        try: () => redditHttp.getPostDataByPermalink(permalink),
-        catch: (error) => error,
-      });
+      const post = yield* redditHttp.getPostDataByPermalink(permalink);
       yield* Effect.tryPromise({
         try: () =>
           bgModules.pageInteractions.createPageFromData({

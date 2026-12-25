@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { databaseStep } from "~/features/core/utils/attempt";
 import { readEffect } from "~/features/core/utils/read-effect";
 import type {
   CreateSharedSearchScopeInput,
@@ -42,7 +43,7 @@ export function createSharedSearchScope({
   input,
   userId,
   sharing,
-  crypto,
+  services: { crypto, backendSentry },
   sendSharedResourceInvites,
 }: {
   input: CreateSharedSearchScopeInput;
@@ -54,7 +55,7 @@ export function createSharedSearchScope({
     | "deleteSharedResource"
     | "listOwnedPublicSharedResources"
   >;
-  crypto: FunctionHandlerDeps["services"]["crypto"];
+  services: Pick<FunctionHandlerDeps["services"], "crypto" | "backendSentry">;
   sendSharedResourceInvites: (params: {
     sharedResourceId: string;
     invitedByUserId: string;
@@ -133,6 +134,18 @@ export function createSharedSearchScope({
         }
       });
 
+    const removeShare = (sharedResourceId: string) =>
+      databaseStep(() => sharing.deleteSharedResource(sharedResourceId)).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            backendSentry.captureException(error, {
+              context: "sharing.create-shared-search-scope.remove-share",
+              extras: { sharedResourceId },
+            });
+          }),
+        ),
+      );
+
     // A started share finishes, or removes what it stored.
     const sharedResource = yield* Effect.gen(function* () {
       const created = yield* write(() =>
@@ -148,9 +161,7 @@ export function createSharedSearchScope({
         }),
       );
       yield* shareWithGrantees(created.id).pipe(
-        Effect.tapError(() =>
-          write(() => sharing.deleteSharedResource(created.id)),
-        ),
+        Effect.tapError(() => removeShare(created.id)),
       );
       return created;
     }).pipe(Effect.uninterruptible);

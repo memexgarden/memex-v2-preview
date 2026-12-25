@@ -123,7 +123,7 @@ export type PageInteractionsRuntimeWorkflow = {
   refreshSaveContentBulkImportParent: (params: {
     deps: FunctionHandlerDeps;
     parentRequestId: string;
-  }) => Promise<void>;
+  }) => Effect.Effect<void, unknown>;
   saveContentEntityBatch: (
     payload: Parameters<SaveBatchLogic["saveContentEntityBatch"]>[0],
     deps: FunctionHandlerDeps,

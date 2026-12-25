@@ -20,7 +20,7 @@ const TAG_ATTACH_MAX_RETRIES = 10;
 
 /** An operation context with the tag usage and page save that tagging needs. */
 export interface TagAttachContext extends OperationContext {
-  recordTagUsage: (tagId: string) => Promise<void>;
+  recordTagUsage: (tagId: string) => Effect.Effect<void, unknown>;
 }
 
 function tryAsync<A>(run: () => Promise<A>) {
@@ -118,13 +118,6 @@ interface TagAttachParams {
   retryIfTargetNotReady?: boolean;
 }
 
-export function attachTagToContentWithRetry(
-  ctx: TagAttachContext,
-  params: TagAttachParams,
-): Promise<ContentEntity> {
-  return Effect.runPromise(attachTagToContentEffect(ctx, params));
-}
-
 export function attachTagToContentEffect(
   ctx: TagAttachContext,
   params: TagAttachParams,
@@ -184,7 +177,7 @@ export function attachTagToContentEffect(
     );
 
     yield* checkAccount;
-    yield* tryAsync(() => ctx.recordTagUsage(tagId));
+    yield* ctx.recordTagUsage(tagId);
     yield* checkAccount;
     ctx.events.emitDetached({ type: "entityUpdated", entity });
     return entity;

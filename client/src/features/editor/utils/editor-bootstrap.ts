@@ -9,22 +9,21 @@ import type { InitialEditorDocumentCommand } from "./initial-editor-document";
 import type { EditorContext } from "./live-editor";
 import { waitForAnimationFrame } from "./wait-for-animation-frame";
 
-async function waitForRenderedReferenceDom(
-  getEditorWrapper: () => HTMLDivElement | null,
-  createdEditor: Editor,
-  signal: AbortSignal,
-  expectedReferenceCount = countReferenceNodes(
-    createdEditor.getJSON() as JSONContent,
-  ),
-) {
-  if (expectedReferenceCount === 0) return;
-  for (let attempts = 0; attempts < 4 && !signal.aborted; attempts++) {
-    await waitForAnimationFrame(signal);
-    if (
-      countRenderedReferenceNodes(getEditorWrapper()) >= expectedReferenceCount
-    )
-      return;
-  }
+function waitForRenderedReferences({
+  getEditorWrapper,
+  editor,
+  signal,
+}: PendingCommandRun): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const expectedCount = countReferenceNodes(editor.getJSON() as JSONContent);
+    if (expectedCount === 0) return;
+    for (let attempts = 0; attempts < 4 && !signal.aborted; attempts++) {
+      yield* waitForAnimationFrame(signal);
+      if (countRenderedReferenceNodes(getEditorWrapper()) >= expectedCount) {
+        return;
+      }
+    }
+  });
 }
 
 interface PendingCommandRun {
@@ -34,7 +33,9 @@ interface PendingCommandRun {
   /** The command whose document the editor already has. */
   initialCommand: InitialEditorDocumentCommand | null;
   getEditorWrapper: () => HTMLDivElement | null;
-  executeCommand: (command: EditorCommandRequest) => Promise<boolean>;
+  executeCommand: (
+    command: EditorCommandRequest,
+  ) => Effect.Effect<boolean, unknown>;
 }
 
 type PendingCommandContext = Pick<EditorContext, "deps" | "getInputs">;
@@ -48,17 +49,11 @@ function reportCommandError(
   });
 }
 
-function waitForDisplay({
-  getEditorWrapper,
-  editor,
-  signal,
-}: PendingCommandRun): Effect.Effect<void> {
-  return Effect.gen(function* () {
-    yield* Effect.promise(() =>
-      waitForRenderedReferenceDom(getEditorWrapper, editor, signal),
-    );
-    yield* Effect.promise(() => waitForAnimationFrame(signal));
-  });
+function waitForDisplay(run: PendingCommandRun): Effect.Effect<void> {
+  return Effect.andThen(
+    waitForRenderedReferences(run),
+    waitForAnimationFrame(run.signal),
+  );
 }
 
 function showCommand(
@@ -66,10 +61,7 @@ function showCommand(
   command: EditorCommandRequest,
 ): Effect.Effect<boolean, unknown> {
   return Effect.gen(function* () {
-    const isAccepted = yield* Effect.tryPromise({
-      try: () => run.executeCommand(command),
-      catch: (error) => error,
-    });
+    const isAccepted = yield* run.executeCommand(command);
     if (isAccepted) yield* waitForDisplay(run);
     return isAccepted;
   });
@@ -94,7 +86,7 @@ function runPendingCommand(
             command.id === initialCommand.command.id));
       let commandToExecute = command;
       if (isInitial && initialCommand) {
-        yield* Effect.promise(() => waitForAnimationFrame(signal));
+        yield* waitForAnimationFrame(signal);
         const isShown = yield* showCommand(run, {
           ...command,
           requireEmpty: false,
