@@ -138,7 +138,7 @@ describe("AutoTaggingStorage rules", () => {
 });
 
 describe("AutoTaggingStorage tags", () => {
-  it("groups tag IDs by library row and by content, in chunks of 500", async () => {
+  it("groups tag IDs by library row and by content, in chunks of 200", async () => {
     const answerTags = (query: RecordedQuery) =>
       query.calls.some(({ args }) => args.includes("content_entity_id"))
         ? isNextPage(query)
@@ -162,15 +162,15 @@ describe("AutoTaggingStorage tags", () => {
       await Effect.runPromise(
         storage.getTagIdsByContentEntityIds({
           userId: "u1",
-          contentEntityIds: ids(501),
+          contentEntityIds: ids(201),
         }),
       ),
     ).toEqual(new Map([["c0", new Set(["t1", "t2"])]]));
     const queries = takeQueries();
     expect(queries).toHaveLength(4);
     expect(queries.slice(2)).toEqual([
-      'user_content_entity_tags | select(id, content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c500"]) | gt(id, 00000000-0000-0000-0000-000000000000) | order(id) | limit(1000) | abortSignal({})',
-      'user_content_entity_tags | select(id, content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c500"]) | gt(id, row3) | order(id) | limit(1000) | abortSignal({})',
+      'user_content_entity_tags | select(id, content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c200"]) | gt(id, 00000000-0000-0000-0000-000000000000) | order(id) | limit(1000) | abortSignal({})',
+      'user_content_entity_tags | select(id, content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c200"]) | gt(id, row3) | order(id) | limit(1000) | abortSignal({})',
     ]);
   });
 

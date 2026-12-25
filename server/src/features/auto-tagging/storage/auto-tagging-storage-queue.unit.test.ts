@@ -79,10 +79,10 @@ describe("AutoTaggingStorage backfill queue", () => {
     expect(await enqueue(0)).toEqual({ queuedCount: 0, updatedCount: 0 });
     expect(takeQueries()).toEqual([]);
     expect(await enqueue(1001)).toEqual({ queuedCount: 1001, updatedCount: 0 });
-    // Three chunks of the ID filter, then two pages of new rows.
+    // Six chunks of the ID filter, then two pages of new rows.
     expect(
       takeQueries().map((query) => query.split(" | ")[1].slice(0, 6)),
-    ).toEqual(["select", "select", "select", "insert", "insert"]);
+    ).toEqual([...Array(6).fill("select"), "insert", "insert"]);
   });
 
   it("lists the queue with the names of the content and the rule", async () => {
