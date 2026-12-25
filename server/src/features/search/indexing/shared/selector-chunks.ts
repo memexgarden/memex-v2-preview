@@ -390,9 +390,23 @@ export const persistManualSelectorSearchChunk = Effect.fnUntraced(
     const changedIds = yield* attempt(() =>
       search.getSearchChunkIdsMissingEmbeddings([searchChunkId]),
     );
-    if (changedIds.length > 0) {
-      yield* attempt(async () => searchQdrant?.deletePoints(changedIds));
+    if (searchQdrant && changedIds.length > 0) {
+      yield* searchQdrant.deleteDenseVector(searchChunkId);
     }
+    // The point is also written when embeddings are off. An embedding only
+    // adds the dense vector.
+    const chunks = yield* attempt(() =>
+      search.getSearchChunks({
+        contentEntityId: parentContentEntityId,
+        searchChunkIds: [searchChunkId],
+      }),
+    );
+    yield* attempt(() =>
+      deps.searchWorkflow.prepareSearchContentChunks({
+        entityId: parentContentEntityId,
+        chunks,
+      }),
+    );
     yield* deleteManualSelectorSearchChunks({
       deps,
       selectorId,

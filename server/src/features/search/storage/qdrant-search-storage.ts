@@ -251,6 +251,18 @@ export class QdrantSearchStorage {
     });
   }
 
+  /** Keeps the point, so the search still finds it by its words. */
+  deleteDenseVector(id: string): Effect.Effect<void, unknown> {
+    return submitWrite(async () => {
+      validateId(id);
+      // A filter also accepts an ID that has no point.
+      await this.write("POST", "/points/vectors/delete", {
+        filter: { must: [{ has_id: [id] }] },
+        vector: [QDRANT_DENSE_VECTOR],
+      });
+    });
+  }
+
   async deleteContentPoints(
     contentId: string,
     keepPointIds: string[] = [],

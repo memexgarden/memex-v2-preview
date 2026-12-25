@@ -7,6 +7,9 @@ import { createTestBackend, type TestBackend } from "../../../core/tests/api";
 import { failRequests } from "../../../core/tests/failing-request";
 import { createTestBackendServices } from "../../../core/tests/test-services";
 import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
+import type { QdrantFilter } from "../../types";
+import { QDRANT_DENSE_VECTOR } from "../../utils/qdrant-search-types";
+import { testVector } from "../../utils/test-qdrant-library";
 import { persistManualSelectorSearchChunk } from "./selector-chunks";
 
 /** Two paragraphs of a recorded post, as the highlighted texts. */
@@ -71,15 +74,10 @@ it("keeps the old chunk of a highlight until the new one is stored", async () =>
 
   const stored = await persist(firstPage, OLD_TEXT);
   const { searchChunkId } = stored!;
-  const deps = createDeps();
-  const { search, searchQdrant } = deps.storage;
-  await deps.searchWorkflow.prepareSearchContentChunks({
-    entityId: firstPage,
-    chunks: await search.getSearchChunks({
-      contentEntityId: firstPage,
-      searchChunkIds: [searchChunkId],
-    }),
-  });
+  const { search, searchQdrant } = createDeps().storage;
+  await searchQdrant!.updateDenseVectors([
+    { id: searchChunkId, dense: testVector(1) },
+  ]);
   const embedded = await search.writeMissingSearchChunkEmbedding({
     searchChunkId,
     contentEntityId: firstPage,
@@ -89,7 +87,12 @@ it("keeps the old chunk of a highlight until the new one is stored", async () =>
     sourceText: OLD_TEXT,
   });
   expect(embedded).toBe(true);
-  const readPoints = () => searchQdrant!.getExistingPointIds([searchChunkId]);
+  const isPoint = { has_id: [searchChunkId] };
+  const countPoints = () => searchQdrant!.countPoints({ must: [isPoint] });
+  const countVectors = () =>
+    searchQdrant!.countPoints({
+      must: [isPoint, { has_vector: QDRANT_DENSE_VECTOR }],
+    } as QdrantFilter);
 
   await expect(
     persist(
@@ -103,13 +106,23 @@ it("keeps the old chunk of a highlight until the new one is stored", async () =>
   ).rejects.toMatchObject({ message: "The database is down" });
   expect(await readChunks()).toEqual([{ page: firstPage, text: OLD_TEXT }]);
   await persist(firstPage, OLD_TEXT);
-  expect(await readPoints()).toEqual(new Set([searchChunkId]));
+  expect(await countVectors()).toBe(1);
 
-  // The point has the vector of the old text, so it goes.
   await persist(firstPage, NEW_TEXT);
   expect(await readChunks()).toEqual([{ page: firstPage, text: NEW_TEXT }]);
-  expect(await readPoints()).toEqual(new Set());
+  expect(await countVectors()).toBe(0);
+  expect(await countPoints()).toBe(1);
+
+  await expect(
+    persist(
+      secondPage,
+      NEW_TEXT,
+      failRequests(({ url }) => url.includes("/rpc/qdrant_search_content")),
+    ),
+  ).rejects.toMatchObject({ message: "The database is down" });
+  expect(await countPoints()).toBe(1);
 
   await persist(secondPage, NEW_TEXT);
+  expect(await countPoints()).toBe(0);
   expect(await readChunks()).toEqual([{ page: secondPage, text: NEW_TEXT }]);
 }, 30_000);

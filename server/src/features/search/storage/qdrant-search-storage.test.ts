@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import type { QdrantPoint, QdrantSearchQuery } from "../types";
 import { QdrantSearchStorage } from "./qdrant-search-storage";
 import { testQdrantHttp } from "../utils/test-qdrant-http";
@@ -144,6 +145,7 @@ describe("Qdrant points", () => {
   test("updates vectors and payload, and deletes points", async () => {
     const { storage, requests } = createTestQdrantHttp();
     await storage.updateDenseVectors([{ id: uuid(1), dense: vector(2) }]);
+    await runBoundaryEffect(storage.deleteDenseVector(uuid(1)));
     await storage.deleteContentPoints(uuid(2), [uuid(1)], 4);
     await storage.deletePoints([uuid(1)]);
     await storage.setPayloadByContentId(
@@ -157,6 +159,14 @@ describe("Qdrant points", () => {
         method: "PUT",
         path: `${COLLECTION}/points/vectors${suffix}`,
         body: { points: [{ id: uuid(1), vector: { dense: vector(2) } }] },
+      },
+      {
+        method: "POST",
+        path: `${COLLECTION}/points/vectors/delete${suffix}`,
+        body: {
+          filter: { must: [{ has_id: [uuid(1)] }] },
+          vector: ["dense"],
+        },
       },
       {
         method: "POST",
