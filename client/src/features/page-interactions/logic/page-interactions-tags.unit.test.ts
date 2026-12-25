@@ -31,8 +31,11 @@ async function setup() {
       return rows.map(({ name }) => name);
     },
     tagIdsOfPage: async () => {
-      const tags = await logic.getTagsForContentIds({ contentIds: [page] });
-      return tags[page].tagIds;
+      const { rows } = await sql.query<{ tag_id: string }>(
+        "select tag_id from public.user_content_entity_tags where user_id = $1 and content_entity_id = $2",
+        [firstUser.id, page],
+      );
+      return rows.map(({ tag_id }) => tag_id);
     },
     /** Loses the answer to the first read of the tags after their next write. */
     async loseReadAfterWrite() {
@@ -169,7 +172,7 @@ describe("PageInteractionsBackgroundLogic tags", { timeout: 30_000 }, () => {
   });
 
   it("keeps the use of each tag that is attached at the same time", async () => {
-    const { logic, page, tagId } = await setup();
+    const { logic, page, tagId, tagIdsOfPage } = await setup();
     const { tagId: secondId } = await logic.createNewTag({ tagName: "second" });
     const used = [tagId, secondId];
     await logic.createNewTag({ tagName: "newest" });
@@ -184,6 +187,7 @@ describe("PageInteractionsBackgroundLogic tags", { timeout: 30_000 }, () => {
       ),
     );
 
+    expect((await tagIdsOfPage()).toSorted()).toEqual(used.toSorted());
     const tags = await logic.getAllTagsSorted();
     const lastUsed = tags.slice(0, 2).map(({ id }) => id);
     expect(lastUsed.toSorted()).toEqual(used.toSorted());

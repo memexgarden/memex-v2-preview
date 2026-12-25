@@ -6,10 +6,37 @@ import { setupAuthAccounts } from "@/features/auth/utils/test-auth-accounts";
 import { TutorialBackgroundLogic } from "@/features/tutorial/logic/tutorial-background-logic";
 import { startTutorialSession } from "./content-script-tutorial-session";
 
-/** The real auth and tutorial Logic. Only the servers are doubles. */
+/**
+ * The real auth and tutorial Logic with the test database. Only the servers are
+ * doubles: `initialize-user` stores the entries of the account of its token.
+ */
 async function setup() {
   const accounts = await setupAuthAccounts();
-  const { authService, logic, outside } = accounts;
+  const { authService, guest, logic, outside, sql } = accounts;
+  await sql.query(
+    "delete from public.user_public_profiles where user_id = $1",
+    [guest.user.id],
+  );
+  const functions = outside.deps.services.cloudFunctions;
+  const answer = functions.call as (
+    name: string,
+    input: unknown,
+    options?: { accessToken?: string },
+  ) => Promise<unknown>;
+  functions.call = (async (...request: Parameters<typeof answer>) => {
+    const result = await answer(...request);
+    const [name, , options] = request;
+    if (
+      name === "initialize-user" &&
+      options?.accessToken === guest.access_token
+    ) {
+      await sql.query(
+        "insert into public.user_public_profiles (user_id, display_name) values ($1, 'Guest')",
+        [guest.user.id],
+      );
+    }
+    return result;
+  }) as typeof functions.call;
   const tutorial = new TutorialBackgroundLogic({
     services: { auth: authService },
   } as never);
@@ -31,10 +58,13 @@ async function setup() {
     logError,
     start,
     isConfirmed: () => isConfirmed,
-    initializations: () =>
-      outside.trace.filter((entry) =>
-        entry.startsWith("function.initialize-user"),
-      ),
+    storedEntries: async () => {
+      const { rows } = await sql.query<{ display_name: string }>(
+        "select display_name from public.user_public_profiles where user_id = $1",
+        [guest.user.id],
+      );
+      return rows.map((row) => row.display_name);
+    },
   };
 }
 
@@ -44,9 +74,7 @@ it("opens a guest session with its user entries", async () => {
   await t.start();
 
   expect((await t.usedAccounts()).session).toBe(t.guest.user.id);
-  expect(t.initializations()).toEqual([
-    expect.stringContaining(t.guest.access_token),
-  ]);
+  expect(await t.storedEntries()).toEqual(["Guest"]);
   expect(t.isConfirmed()).toBe(true);
   expect(t.logError).not.toHaveBeenCalled();
 }, 30_000);
@@ -59,6 +87,7 @@ it("keeps and confirms the session when the user entries cannot be made", async 
   await t.start();
 
   expect((await t.usedAccounts()).session).toBe(t.guest.user.id);
+  expect(await t.storedEntries()).toEqual([]);
   expect(t.isConfirmed()).toBe(true);
   expect(t.logError).toHaveBeenCalledExactlyOnceWith(
     "Failed to initialize tutorial user storage entries",
@@ -76,7 +105,7 @@ it("starts the page without a session when its request fails", async () => {
   await started;
 
   expect((await t.usedAccounts()).session).toBeUndefined();
-  expect(t.initializations()).toEqual([]);
+  expect(await t.storedEntries()).toEqual([]);
   expect(t.isConfirmed()).toBe(false);
   expect(t.logError).toHaveBeenCalledOnce();
 }, 30_000);
