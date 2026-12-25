@@ -31,6 +31,23 @@ async function setupInvitePage() {
     return { inviteId, sharedResourceId };
   };
   const invite = await createInvite();
+  /** Who accepted the invite, and who can open its resource. */
+  const readAccess = async ({ inviteId, sharedResourceId }: typeof invite) => {
+    const invites = await sql.query(
+      `select accepted_by_user_id from public.shared_resource_invites
+        where id = $1`,
+      [inviteId],
+    );
+    const grants = await sql.query(
+      `select grantee_user_id from public.shared_resource_grants
+        where shared_resource_id = $1 and revoked_at is null`,
+      [sharedResourceId],
+    );
+    return {
+      acceptedBy: invites.rows[0]?.accepted_by_user_id,
+      grantedTo: grants.rows.map((row) => row.grantee_user_id),
+    };
+  };
   const { holdEach } = watchCloudCalls(app);
   const navigate = vi.fn();
   const inputs = {
@@ -47,7 +64,9 @@ async function setupInvitePage() {
   return {
     ...app,
     ...invite,
+    invite,
     createInvite,
+    readAccess,
     logic,
     inputs,
     navigate,
@@ -56,14 +75,18 @@ async function setupInvitePage() {
 }
 
 it("opens the shared resource of a claimed invite", async () => {
-  const { logic, navigate, sharedResourceId, capturedErrors } =
+  const { logic, navigate, invite, readAccess, firstUser, capturedErrors } =
     await setupInvitePage();
   await logic.initialize();
   await expect.poll(() => logic.state.loadState).toBe("success");
   expect(navigate).toHaveBeenCalledExactlyOnceWith(
-    `/dashboard?sharedResourceId=${sharedResourceId}`,
+    `/dashboard?sharedResourceId=${invite.sharedResourceId}`,
     { replace: true },
   );
+  expect(await readAccess(invite)).toEqual({
+    acceptedBy: firstUser.id,
+    grantedTo: [firstUser.id],
+  });
   expect(capturedErrors).toEqual([]);
 });
 
@@ -97,8 +120,9 @@ it("reports a claim that fails after the page closed", async () => {
 });
 
 it("reports the failed claim of an older invite and opens the newer one", async () => {
-  const { logic, inputs, navigate, createInvite, holdClaims, capturedErrors } =
-    await setupInvitePage();
+  const app = await setupInvitePage();
+  const { logic, inputs, navigate, createInvite, holdClaims } = app;
+  const { invite, readAccess, firstUser, capturedErrors } = app;
   const newer = await createInvite();
   const claims = holdClaims();
   await logic.initialize();
@@ -116,4 +140,9 @@ it("reports the failed claim of an older invite and opens the newer one", async 
     `/dashboard?sharedResourceId=${newer.sharedResourceId}`,
     { replace: true },
   );
+  expect(await readAccess(newer)).toEqual({
+    acceptedBy: firstUser.id,
+    grantedTo: [firstUser.id],
+  });
+  expect(await readAccess(invite)).toEqual({ acceptedBy: null, grantedTo: [] });
 });
