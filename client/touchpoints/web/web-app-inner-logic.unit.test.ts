@@ -3,10 +3,12 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
 import { buildLandingDemoPricingPath } from "@app/common/features/core/utils/demo-mode/landing-demo-routing";
 import { createInitialOnboardingPath } from "@app/common/features/core/utils/onboarding/onboarding-path";
+import { MEMEX_RUNTIME_CONFIG_GLOBAL } from "@app/common/features/self-hosting/types";
 import { AuthStorage } from "@/features/auth/storage/auth-storage";
 import {
   authUser,
   createAuthBackground,
+  type AuthBackgroundTestOptions,
 } from "@/features/auth/utils/test-auth-background";
 import type { CoreBackgroundModules } from "@/features/core/live/background-worker/types";
 import { setupLogicTest } from "@/features/core/tests/full-application";
@@ -41,6 +43,7 @@ const pricingSearch = new URL(
 async function openPage(
   inputs: Partial<WebAppInnerLogicInputs> = {},
   prepare?: (background: ReturnType<typeof createAuthBackground>) => unknown,
+  backgroundOptions: AuthBackgroundTestOptions = {},
 ) {
   const user = buildTestUser({
     onboardingPath: createInitialOnboardingPath(),
@@ -48,6 +51,7 @@ async function openPage(
   const background = createAuthBackground({
     signedInAs: authUser(user.id),
     users: [user],
+    ...backgroundOptions,
   });
   background.server.functionResults["complete-onboarding"] = {
     path: completedPath,
@@ -348,6 +352,7 @@ it.each([
 
 const RELAY_SEARCH = "?mode=auth&requestId=request-1";
 const REFRESH = "auth.refreshIdToken";
+const LINK = "auth.linkExtensionSession";
 
 /** The page that opened this popup, and the native app around the page. */
 function watchWindow() {
@@ -390,6 +395,70 @@ it("sends the session to the opener, then closes the popup", async () => {
     expect.objectContaining({ requestId: "request-1" }),
     window.location.origin,
   );
+});
+
+/** The sign-in window of a provider that separates it from its opener. */
+async function openSeparatedWindow(
+  prepare: (background: ReturnType<typeof createAuthBackground>) => unknown,
+) {
+  const { close } = watchWindow();
+  vi.stubGlobal("opener", null);
+  vi.stubGlobal(MEMEX_RUNTIME_CONFIG_GLOBAL, {
+    publicOrigin: window.location.origin,
+  });
+  const page = await openPage(
+    { pathname: "/auth", search: RELAY_SEARCH },
+    prepare,
+    { sessionLink: true, isWebApp: true },
+  );
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  await page.background.logic.initialize();
+  await page.logic.initialize();
+  return { close, page };
+}
+
+it("keeps a window without an opener open until the extension can sign in", async () => {
+  let release = () => {};
+  const { close, page } = await openSeparatedWindow((background) => {
+    release = background.hold(LINK);
+  });
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect(close).not.toHaveBeenCalled();
+
+  release();
+  await vi.advanceTimersByTimeAsync(900);
+  expect(close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(close).toHaveBeenCalledOnce();
+  expect(page.capturedErrors).toEqual([]);
+});
+
+it("closes a window without an opener after 6 seconds when the link hangs, and reports it", async () => {
+  const { close, page } = await openSeparatedWindow((background) => {
+    background.hold(LINK);
+  });
+  await vi.advanceTimersByTimeAsync(5_900);
+  expect(close).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(200);
+
+  expect(close).toHaveBeenCalledOnce();
+  expect(reportsOf(page)).toEqual([
+    [expect.any(String), "Sign-in window: wait for the extension sign-in link"],
+  ]);
+});
+
+it("closes a window without an opener when the link fails, and reports it once", async () => {
+  const { close, page } = await openSeparatedWindow((background) => {
+    background.failures.set(LINK, new Error("link failed"));
+  });
+  await vi.advanceTimersByTimeAsync(1_100);
+
+  expect(close).toHaveBeenCalledOnce();
+  expect(
+    page.background.trace.filter((entry) => entry.startsWith("capture")),
+  ).toEqual(["capture link failed | Extension sign-in link"]);
+  expect(page.capturedErrors).toEqual([]);
 });
 
 it("gives no session to the opener or the native app after a sign-out", async () => {

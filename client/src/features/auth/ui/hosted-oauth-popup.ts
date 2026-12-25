@@ -1,8 +1,10 @@
 import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
+import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { applyOAuthRelayProviderToken } from "../utils/oauth-relay-provider-token";
 
 const POPUP_CLOSE_DELAY_MS = 1_000;
+const SIGN_IN_LINK_WAIT_MS = 5_000;
 
 export interface HostedOAuthTokenMessage {
   type: "MEMEX_AUTH_TOKEN";
@@ -27,10 +29,18 @@ function notifyHostedOAuthOpener(
 export function relaySessionToOpenerEffect({
   auth,
   browserWindow,
+  errorHandling,
   requestId,
 }: {
-  auth: { refreshIdToken(): Promise<AuthSessionPayload> };
+  auth: {
+    refreshIdToken(): Promise<AuthSessionPayload>;
+    waitForSync(): Promise<void>;
+  };
   browserWindow: Window;
+  errorHandling: Pick<
+    OptionsContextType["bgModules"]["errorHandling"],
+    "events"
+  >;
   requestId: string;
 }): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
@@ -47,6 +57,26 @@ export function relaySessionToOpenerEffect({
         }),
       catch: (error) => error,
     });
+    if (!browserWindow.opener) {
+      // Without an opener, only the sign-in link gives the extension a session.
+      yield* Effect.tryPromise(() => auth.waitForSync()).pipe(
+        // The link reports its own failure.
+        Effect.ignore,
+        Effect.timeout(SIGN_IN_LINK_WAIT_MS),
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "Sign-in window: wait for the extension sign-in link",
+                errorClass: "yellow",
+              },
+            }),
+          ),
+        ),
+      );
+    }
     yield* Effect.sleep(POPUP_CLOSE_DELAY_MS);
     yield* Effect.sync(() => browserWindow.close());
   });

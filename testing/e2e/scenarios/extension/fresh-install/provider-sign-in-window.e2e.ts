@@ -5,7 +5,10 @@ import {
   test,
 } from "../../../extension/fixtures.ts";
 import type { ExtensionHarness } from "../../../extension/helpers.ts";
-import { showLocalProviderPage } from "../../../extension/provider-sign-in-fixtures.ts";
+import {
+  delaySignInLink,
+  showLocalProviderPage,
+} from "../../../extension/provider-sign-in-fixtures.ts";
 import { ExtensionSignInPageObject } from "../../../page-objects/extension-sign-in-page-object.ts";
 import { ProviderPageObject } from "../../../page-objects/provider-page-object.ts";
 
@@ -62,11 +65,12 @@ test("a person signs the extension in with a provider in a window of the web app
     });
 });
 
-test("a person can finish in a window that the provider separated from the extension", async ({
+test("a person can finish in a window that the provider separated from the extension, also on a slow connection", async ({
   browser,
   screen,
   extension,
 }) => {
+  await delaySignInLink(browser, 1_500);
   // The page stays open after the sign-in of a new account.
   const account = await createExtensionTestAccount(extension.namespace);
   await showLocalProviderPage({

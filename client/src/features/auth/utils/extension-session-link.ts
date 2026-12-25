@@ -206,8 +206,12 @@ function linkSession(
     yield* call(() =>
       extensionSessionLinkStorage.setLinkedSessionId(sessionId),
     );
-    if (isLinkable && getExtensionSessionLinkSide(context) === "extension") {
+    if (!isLinkable) return;
+    if (getExtensionSessionLinkSide(context) === "extension") {
       yield* handoffOnboardingTabsAfterSignIn(context);
+    } else {
+      // The extension asks for the link only when a page changes its address.
+      window.history.replaceState(window.history.state, "");
     }
   });
 }

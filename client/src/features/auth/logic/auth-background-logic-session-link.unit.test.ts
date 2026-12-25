@@ -87,6 +87,29 @@ describe("AuthBackgroundLogic sign-in link", () => {
     ]);
   });
 
+  it("tells the extension about a link of the web app after it is there", async () => {
+    const replaceState = vi.fn();
+    vi.stubGlobal("window", {
+      location: { origin, href: `${origin}/`, pathname: "/", search: "" },
+      history: { state: { key: "route" }, replaceState },
+    });
+    const t = createAuthBackground({
+      getActiveBackendProfile: activeProfile,
+      isWebApp: true,
+      sessionLink: true,
+      signedInAs: authUser("a"),
+      users: [userDoc("a")],
+    });
+    const release = t.hold("auth.linkExtensionSession");
+    await t.logic.initialize();
+    await settle();
+    expect(replaceState).not.toHaveBeenCalled();
+
+    release();
+    await t.logic.waitForSync();
+    expect(replaceState.mock.calls).toEqual([[{ key: "route" }, ""]]);
+  });
+
   it("does not link an anonymous session, but remembers it", async () => {
     const t = await start({
       signedInAs: authUser("anon", { isAnonymous: true }),

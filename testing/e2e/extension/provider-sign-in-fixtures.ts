@@ -9,6 +9,17 @@ import type { ExtensionNamespace } from "./namespace.ts";
 /** The server sends the browser from this address to the page of the provider. */
 const PROVIDER_START = "**/api/v1/auth/authorize?**";
 
+/** The web app records its sign-in link here. The extension then asks for it. */
+const SIGN_IN_LINK = "**/api/v1/auth/extension-link";
+
+/** Sends the sign-in link of the web app late, as on a slow connection. */
+export function delaySignInLink(browser: Browser, ms: number): Promise<void> {
+  return browser.route(SIGN_IN_LINK, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await route.continue();
+  });
+}
+
 /**
  * Shows a local page in place of the sign-in page of the provider. Its link
  * returns to the address that the web app asked for, with a real session of

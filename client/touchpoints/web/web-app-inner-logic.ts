@@ -484,6 +484,7 @@ export class WebAppInnerLogic extends Logic<
       work: relaySessionToOpenerEffect({
         auth,
         browserWindow: window,
+        errorHandling: bgModules.errorHandling,
         requestId: authSyncConfig.requestId!,
       }),
     });
