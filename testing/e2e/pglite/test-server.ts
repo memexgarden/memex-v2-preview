@@ -4,7 +4,6 @@ import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import type { PGlite } from "@electric-sql/pglite";
-import type {} from "vitest";
 
 declare module "vitest" {
   interface ProvidedContext {
