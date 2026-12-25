@@ -344,6 +344,34 @@ describe("Qdrant queries", () => {
     ]);
   });
 
+  test("reads batched chunk scores without payload and with quantization rescore disabled", async () => {
+    const { storage, requests } = createTestQdrantHttp(() => [
+      { points: [{ id: uuid(1), score: 0.8 }] },
+    ]);
+    await expect(
+      Effect.runPromise(
+        storage.queryChunkScoresBatch([
+          { ...dense, hnswEf: 256, quantizationRescore: false },
+        ]),
+      ),
+    ).resolves.toEqual([[{ id: uuid(1), score: 0.8 }]]);
+    expect(requests).toEqual([
+      {
+        method: "POST",
+        path: `${COLLECTION}/points/query/batch`,
+        body: {
+          searches: [
+            {
+              ...denseRequest,
+              with_payload: false,
+              params: { hnsw_ef: 256, quantization: { rescore: false } },
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
   test("groups hits by content", async () => {
     const { storage, requests } = createTestQdrantHttp(() => ({
       groups: [{ id: uuid(2), hits: [hit] }],
@@ -399,7 +427,7 @@ describe("Qdrant queries", () => {
       },
       {
         method: "POST",
-        path: `${COLLECTION}/points/scroll?timeout=1`,
+        path: `${COLLECTION}/points/scroll?timeout=5`,
         body: {
           filter: { must: [filter, { has_vector: "dense" }] },
           limit: 1,
@@ -409,7 +437,7 @@ describe("Qdrant queries", () => {
       },
       {
         method: "POST",
-        path: `${COLLECTION}/points/query?timeout=1`,
+        path: `${COLLECTION}/points/query?timeout=5`,
         body: {
           query: uuid(1),
           using: "dense",
@@ -423,10 +451,13 @@ describe("Qdrant queries", () => {
     ]);
   });
 
-  test("does not warm the index in another memory mode", async () => {
-    vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", "ram");
-    const { storage, requests } = createTestQdrantHttp();
-    await Effect.runPromise(storage.warmLibraryIndex(filter));
-    expect(requests).toEqual([]);
-  });
+  test.each(["ram", "tenant-ram"])(
+    "does not warm the index in %s memory mode",
+    async (mode) => {
+      vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", mode);
+      const { storage, requests } = createTestQdrantHttp();
+      await Effect.runPromise(storage.warmLibraryIndex(filter));
+      expect(requests).toEqual([]);
+    },
+  );
 });

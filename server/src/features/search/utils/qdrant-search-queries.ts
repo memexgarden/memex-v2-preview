@@ -3,7 +3,11 @@ import {
   QDRANT_LEXICAL_VECTOR,
 } from "./qdrant-search-types";
 import { record, validateId, validateVector } from "./qdrant-search-helpers";
-import type { QdrantSearchQuery, QdrantSearchHit } from "../types";
+import type {
+  QdrantChunkScore,
+  QdrantSearchHit,
+  QdrantSearchQuery,
+} from "../types";
 
 export function buildSearchQueryRequest(
   query: QdrantSearchQuery,
@@ -20,6 +24,12 @@ export function buildSearchQueryRequest(
     (!Number.isSafeInteger(query.hnswEf) || query.hnswEf <= 0)
   )
     throw new Error("Invalid Qdrant HNSW search width");
+  const searchParams: Record<string, unknown> = {
+    ...(query.hnswEf == null ? {} : { hnsw_ef: query.hnswEf }),
+    ...(query.kind === "dense" && query.quantizationRescore === false
+      ? { quantization: { rescore: false } }
+      : {}),
+  };
   return {
     query:
       query.kind === "dense"
@@ -33,8 +43,47 @@ export function buildSearchQueryRequest(
     ...(query.scoreThreshold == null
       ? {}
       : { score_threshold: query.scoreThreshold }),
-    ...(query.hnswEf == null ? {} : { params: { hnsw_ef: query.hnswEf } }),
+    ...(Object.keys(searchParams).length ? { params: searchParams } : {}),
   };
+}
+
+export function parseChunkScore(value: unknown): QdrantChunkScore {
+  const point = record(value, "query point");
+  if (
+    typeof point.id !== "string" ||
+    typeof point.score !== "number" ||
+    !Number.isFinite(point.score)
+  ) {
+    throw new Error("Invalid Qdrant query point fields");
+  }
+  validateId(point.id);
+  return { id: point.id, score: point.score };
+}
+
+export function parseQueryBatchPoints<T>(
+  results: unknown,
+  expectedLength: number,
+  parsePoint: (value: unknown) => T,
+): T[][] {
+  if (!Array.isArray(results) || results.length !== expectedLength)
+    throw new Error("Invalid Qdrant query batch response");
+  return results.map((result) => {
+    const { points } = record(result, "query result");
+    if (!Array.isArray(points)) throw new Error("Invalid Qdrant query points");
+    return points.map(parsePoint);
+  });
+}
+
+export function readSeedPointId(scrolled: unknown): string | undefined {
+  const seed = record(scrolled, "warm-up scroll");
+  if (!Array.isArray(seed.points))
+    throw new Error("Invalid Qdrant warm-up points");
+  if (!seed.points.length) return undefined;
+  const { id } = record(seed.points[0], "warm-up point");
+  if (typeof id !== "string")
+    throw new Error("Invalid Qdrant warm-up point ID");
+  validateId(id);
+  return id;
 }
 
 export function parseSearchHit(value: unknown): QdrantSearchHit {

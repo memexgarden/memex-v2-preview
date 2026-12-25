@@ -91,7 +91,9 @@ function createSearch({
         ...(ranking?.internalLexicalChunkScores ?? []).map((row) =>
           documentOf.get(row.search_chunk_id),
         ),
-        ...(ranking?.internalVectorChunkScores ?? []).map((row) => row[1]),
+        ...(ranking?.internalVectorChunkScores ?? []).map((row) =>
+          documentOf.get(String(row[0])),
+        ),
       ]),
     ] as string[];
     return compose
@@ -357,10 +359,10 @@ describe("what the database receives to rank", () => {
         { search_chunk_id: uuid(3), fts_score: 1 },
       ],
       internalVectorChunkScores: [
-        [uuid(1), documentId(1), "text", 1],
-        [uuid(2), documentId(1), "title", expect.closeTo(0.6)],
-        [uuid(3), documentId(2), "text", expect.closeTo(0.8)],
-        [uuid(4), documentId(3), "text", 0],
+        [uuid(1), "", "default", 1],
+        [uuid(3), "", "default", expect.closeTo(0.8)],
+        [uuid(2), "", "default", expect.closeTo(0.6)],
+        [uuid(4), "", "default", 0],
       ],
       internalCandidatesInScope: true,
       internalPageMembershipCheck: false,
@@ -437,8 +439,8 @@ describe("what the database receives to rank", () => {
     });
     expect(ranking.internalVectorChunkScores).toContainEqual([
       uuid(20),
-      documentId(1),
-      "title",
+      "",
+      "default",
       expect.closeTo(0.0995, 3),
     ]);
     expect(timing?.vectorCandidates).toBe(4);
@@ -496,7 +498,7 @@ describe("how many candidates a search reads", () => {
     const { search, calls } = createSearch({
       points: manyDocuments,
       // The database drops all documents but the last ones.
-      compose: (documents) => documents.slice(500),
+      compose: (documents) => documents.slice(600),
     });
 
     const { result, timing } = await search({
@@ -507,10 +509,10 @@ describe("how many candidates a search reads", () => {
     expect(calls).toHaveLength(2);
     expect(timing).toMatchObject({
       candidateLimit: 512,
-      vectorCandidates: 512,
-      moreCandidates: true,
+      vectorCandidates: 700,
+      moreCandidates: false,
     });
-    expect(result).toHaveLength(12);
+    expect(result).toHaveLength(100);
   });
 
   test("stays the same when the caller names it", async () => {
