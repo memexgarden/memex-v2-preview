@@ -4,22 +4,6 @@ import type { CommonJson } from "@app/common/features/core/database/database-cli
 import type { BackendDatabaseClient } from "../../core/database/database";
 import { readByIdsEffect } from "../../core/storage/read-by-ids";
 
-export async function updateContentEntityMetadata(
-  db: BackendDatabaseClient,
-  params: {
-    contentEntityId: string;
-    metadata: CommonJson;
-  },
-): Promise<void> {
-  const { error } = await db
-    .from("content_entities")
-    .update({ metadata: params.metadata })
-    .eq("id", params.contentEntityId);
-  if (error) {
-    throw error;
-  }
-}
-
 export function getContentEntityMetadataByIds(
   db: BackendDatabaseClient,
   contentEntityIds: string[],

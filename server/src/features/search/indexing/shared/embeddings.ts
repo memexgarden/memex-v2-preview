@@ -265,10 +265,9 @@ export function storeEmbeddings(
     );
   return Effect.gen(function* () {
     if (rows.length === 0) return false;
-    const missingIds = yield* attempt(async () =>
-      requireQdrantSearchStorage(params).updateDenseVectors(
-        rows.map((row) => ({ id: row.searchChunkId, dense: row.embedding })),
-      ),
+    const qdrant = yield* attemptSync(() => requireQdrantSearchStorage(params));
+    const missingIds = yield* qdrant.updateDenseVectors(
+      rows.map((row) => ({ id: row.searchChunkId, dense: row.embedding })),
     );
 
     let updated = false;

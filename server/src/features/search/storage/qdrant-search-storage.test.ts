@@ -132,19 +132,11 @@ describe("Qdrant points", () => {
     });
   });
 
-  test("reads existing point IDs", async () => {
-    const { storage, requests } = createTestQdrantHttp(() => [{ id: uuid(1) }]);
-    await expect(
-      storage.getExistingPointIds([uuid(1), uuid(3)]),
-    ).resolves.toEqual(new Set([uuid(1)]));
-    expect(requests.map(({ body }) => body)).toEqual([
-      { ids: [uuid(1), uuid(3)], with_payload: false, with_vector: false },
-    ]);
-  });
-
   test("updates vectors and payload, and deletes points", async () => {
     const { storage, requests } = createTestQdrantHttp();
-    await storage.updateDenseVectors([{ id: uuid(1), dense: vector(2) }]);
+    await runBoundaryEffect(
+      storage.updateDenseVectors([{ id: uuid(1), dense: vector(2) }]),
+    );
     await runBoundaryEffect(storage.deleteDenseVector(uuid(1)));
     await storage.deleteContentPoints(uuid(2), [uuid(1)], 4);
     await storage.deletePoints([uuid(1)]);
@@ -209,18 +201,40 @@ describe("Qdrant points", () => {
         : [{ id: uuid(1) }],
     );
     await expect(
-      storage.updateDenseVectors([{ id: uuid(1), dense: vector() }]),
+      runBoundaryEffect(
+        storage.updateDenseVectors([{ id: uuid(1), dense: vector() }]),
+      ),
     ).rejects.toMatchObject({ status: 404 });
     expect(requests).toHaveLength(2);
+  });
+
+  test("tries a refused vector update only once more", async () => {
+    const { storage, requests } = createTestQdrantHttp(({ method }) =>
+      method === "PUT"
+        ? new Response(null, { status: 404 })
+        : [{ id: uuid(1) }],
+    );
+    await expect(
+      runBoundaryEffect(
+        storage.updateDenseVectors([
+          { id: uuid(1), dense: vector() },
+          { id: uuid(2), dense: vector() },
+        ]),
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(requests.map(({ method }) => method)).toEqual([
+      "PUT",
+      "POST",
+      "PUT",
+    ]);
   });
 
   test("sends no request for empty input", async () => {
     const { storage, requests } = createTestQdrantHttp();
     await storage.upsertPoints([]);
     await storage.syncPoints([]);
-    await storage.updateDenseVectors([]);
+    await runBoundaryEffect(storage.updateDenseVectors([]));
     await storage.deletePoints([]);
-    await storage.getExistingPointIds([]);
     await storage.queryBatch([]);
     expect(requests).toEqual([]);
   });

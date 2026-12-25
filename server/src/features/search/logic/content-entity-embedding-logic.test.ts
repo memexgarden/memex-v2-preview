@@ -87,12 +87,11 @@ function createPage(chunks: Chunk[], { away = [] }: { away?: string[] } = {}) {
         }) => mark(params.chunkIds, "failed", params.errorMessage),
       },
       searchQdrant: {
-        updateDenseVectors: async (
-          updates: Array<{ id: string; dense: unknown }>,
-        ) => {
-          for (const { id, dense } of updates) vectors[id] = dense;
-          return [];
-        },
+        updateDenseVectors: (updates: Array<{ id: string; dense: unknown }>) =>
+          Effect.sync(() => {
+            for (const { id, dense } of updates) vectors[id] = dense;
+            return [];
+          }),
       },
     },
   });
