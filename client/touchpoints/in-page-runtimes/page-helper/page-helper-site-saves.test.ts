@@ -211,3 +211,27 @@ it("saves a TikTok video from its menu and shows the save", async () => {
   await vi.waitFor(() => expect(statuses).toEqual(["saving", "success"]));
   expect(page.failures).toEqual([]);
 }, 40_000);
+
+it("shows the save of a liked Facebook reel", async () => {
+  const site = FEED_SITES.find(({ script }) => script === "facebook")!;
+  const page = await openSite({
+    ...site,
+    render: () => {
+      site.render();
+      // Its overlay needs the styles of the build.
+      document.querySelector("video")!.remove();
+    },
+  });
+  const tools = await mountTools(page);
+  const statuses: string[] = [];
+  tools.globalLogic.events.listen((event) => {
+    if (event.type === "showSaveNotification") statuses.push(event.status);
+  });
+
+  document.querySelector<HTMLElement>(site.button)!.click();
+
+  await vi.waitFor(() => expect(statuses).toEqual(["saving", "success"]), {
+    timeout: 15_000,
+  });
+  expect(page.failures).toEqual([]);
+}, 40_000);
