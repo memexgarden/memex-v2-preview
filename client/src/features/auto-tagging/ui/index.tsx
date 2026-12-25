@@ -65,6 +65,7 @@ import {
   ClockIcon,
   PlusIcon,
   XIcon,
+  Trash2Icon,
 } from "@/features/icons/ui";
 
 function formatRuleLastUpdated(value: AutoTaggingRuleEntity["updated_at"]) {
@@ -288,10 +289,11 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
                 <Button
                   disabled={state.saveState === "running"}
                   onClick={() => void logic.confirmDeleteCurrentRule()}
+                  aria-label="Delete"
                   variant="destructive-outline"
-                  size="sm"
+                  size={hasShortHeader ? "icon-sm" : "sm"}
                 >
-                  Delete
+                  {hasShortHeader ? <Trash2Icon /> : "Delete"}
                 </Button>
               ) : null}
               <LazyTooltip
