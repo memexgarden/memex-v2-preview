@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import { ConfirmationDialogPlugin } from "@/features/core/ui/components/confirmation-dialog/confirmation-dialog-plugin";
@@ -484,7 +485,7 @@ export class AutoTaggingManagerLogic extends Logic<
     await this.executeTask("fullLibraryApply", () =>
       Effect.uninterruptible(
         Effect.gen({ self: this }, function* () {
-          const ruleId = yield* Effect.promise(() => this.saveCurrentRule());
+          const ruleId = yield* this.saveCurrentRuleEffect();
           if (!ruleId) {
             if (signal.aborted) return;
             // The save showed its own error at the top of the overlay.
@@ -617,11 +618,14 @@ export class AutoTaggingManagerLogic extends Logic<
     return ruleId;
   }
 
-  saveCurrentRule = async (): Promise<string | null> => {
-    let savedRuleId: string | null = null;
-    const { editorId: editor, state: saved, signal } = this;
-    await this.executeTask("save", () =>
-      saveRuleDraft(this.deps, {
+  saveCurrentRule = (): Promise<string | null> =>
+    runBoundaryEffect(this.saveCurrentRuleEffect());
+
+  private saveCurrentRuleEffect(): Effect.Effect<string | null> {
+    return Effect.gen({ self: this }, function* () {
+      let savedRuleId: string | null = null;
+      const { editorId: editor, state: saved, signal } = this;
+      const save = saveRuleDraft(this.deps, {
         state: saved,
         onError: (errorMessage) => {
           if (!signal.aborted) this.setState({ errorMessage });
@@ -640,8 +644,9 @@ export class AutoTaggingManagerLogic extends Logic<
             editSnapshot: getEditSnapshot(saved),
           });
         },
-      }),
-    );
-    return savedRuleId;
-  };
+      });
+      yield* Effect.promise(() => this.executeTask("save", () => save));
+      return savedRuleId;
+    });
+  }
 }
