@@ -354,13 +354,15 @@ describe("view workflows", () => {
       },
     };
 
-    await backend.workflows.viewsWorkflow.shareView(
-      {
-        viewId: "view-1",
-        accessMode: "granted",
-        granteeEmails: [" Reader@Example.com "],
-      },
-      request,
+    await runBoundaryEffect(
+      backend.workflows.viewsWorkflow.shareView(
+        {
+          viewId: "view-1",
+          accessMode: "granted",
+          granteeEmails: [" Reader@Example.com "],
+        },
+        request,
+      ),
     );
 
     expect(sendSharedResourceInvites).toHaveBeenCalledExactlyOnceWith({
