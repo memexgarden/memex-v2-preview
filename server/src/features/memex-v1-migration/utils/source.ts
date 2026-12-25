@@ -526,8 +526,7 @@ export class MemexV1FirestoreSource implements MemexV1StoredWebHtmlServiceInterf
         );
         documents.push(...page);
         pageToken = body.nextPageToken ?? null;
-        // Only a missing token ends the list. A page before it can be empty.
-        if (!pageToken) break;
+        if (!pageToken || page.length === 0) break;
       }
       return documents.slice(0, maxDocuments);
     });
