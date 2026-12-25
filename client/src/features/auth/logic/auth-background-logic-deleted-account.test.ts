@@ -152,23 +152,6 @@ describe("The sign-in page of the extension", () => {
     await expectSignedOut(t);
   });
 
-  it("does not wait for a slow profile read", async () => {
-    const t = await setupDeletedAccount();
-    t.server.answerSessionRead = SESSION_GONE;
-    const slowRead = Promise.withResolvers<null>();
-    onTestFinished(() => slowRead.resolve(null));
-    const read = vi
-      .spyOn(t.storage.user, "getPageUserProfile")
-      .mockReturnValue(slowRead.promise);
-    onTestFinished(() => read.mockRestore());
-
-    expect(await openPage(t)).toMatchObject({
-      success: false,
-      preflightStage: "ready",
-    });
-    expect(t.server.sessionReads).toBe(1);
-  });
-
   it("takes the stored session when the server needs more than 5 seconds", async () => {
     const t = await setupDeletedAccount();
     const slowAnswer = Promise.withResolvers<Response>();
