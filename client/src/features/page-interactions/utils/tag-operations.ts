@@ -1,3 +1,6 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
+import { Effect } from "effect";
 import { assertUserCanWrite } from "@app/common/features/core/utils/read-only-demo-error";
 import {
   getSpecialTagTypeFromTag,
@@ -10,250 +13,247 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import {
-  attachTagToContentWithRetry,
+  attachTagToContentEffect,
   type TagAttachContext,
 } from "./attach-tag-to-content";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
 
-export async function addTagRelationship(
+const request = <A>(run: () => Promise<A>) =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+const requireUserId = (ctx: OperationContext) =>
+  request(() => requireCurrentUserId(ctx.deps));
+
+const requireWritingUserId = (ctx: OperationContext) =>
+  requireUserId(ctx).pipe(
+    Effect.tap((userId) =>
+      Effect.try({
+        try: () => assertUserCanWrite(userId),
+        catch: (error) => error,
+      }),
+    ),
+  );
+
+/**
+ * Reads a tag after its write. The write is accepted, so a failed read is
+ * reported but does not fail the operation: a retry would write again.
+ */
+function readWrittenTag(
+  ctx: OperationContext,
+  { tagId, userId }: { tagId: string; userId: string },
+): Effect.Effect<TagEntity | undefined> {
+  return request(() =>
+    ctx.deps.storage.pageInteractions.getTagEntities([tagId], {
+      user_id: userId,
+    }),
+  ).pipe(
+    Effect.map((tags): TagEntity | undefined => tags[0]),
+    Effect.catch((error) =>
+      Effect.sync(() => {
+        ctx.deps.services.errorHandling.captureError(error, {
+          context: "page-interactions:read-written-tag",
+          errorClass: "yellow",
+        });
+        return undefined;
+      }),
+    ),
+  );
+}
+
+interface AddTagRelationshipParams {
+  contentEntityId?: ContentEntity["id"];
+  tagId?: TagEntity["id"];
+  name?: TagEntity["name"];
+  url?: string;
+  externalId?: ContentEntity["external_id"];
+  savedId?: string;
+  contentType?: ContentType;
+  startSaveIfMissing?: boolean;
+}
+
+export function addTagRelationship(
   ctx: TagAttachContext,
-  {
-    contentEntityId,
-    tagId,
-    name,
-    url,
-    externalId,
-    savedId,
-    contentType,
-    startSaveIfMissing,
-  }: {
-    contentEntityId?: ContentEntity["id"];
-    tagId?: TagEntity["id"];
-    name?: TagEntity["name"];
-    url?: string;
-    externalId?: ContentEntity["external_id"];
-    savedId?: string;
-    contentType?: ContentType;
-    startSaveIfMissing?: boolean;
-  },
+  params: AddTagRelationshipParams,
 ): Promise<void> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
+  const { contentEntityId, tagId, name, url } = params;
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = yield* requireWritingUserId(ctx);
+      if (!tagId) {
+        return yield* Effect.fail(new Error("Tag ID is required"));
+      }
+      if (name) {
+        const existingTags = yield* request(() =>
+          ctx.deps.storage.pageInteractions.getTagEntities([tagId], {
+            user_id: userId,
+          }),
+        );
+        if (existingTags.length === 0) {
+          yield* createTag(ctx, { id: tagId, tagName: name });
+        }
+      }
+      if (!contentEntityId) {
+        return yield* Effect.fail(new Error("Content entity ID is required"));
+      }
+      const startSaveIfMissing = params.startSaveIfMissing ?? true;
+      yield* attachTagToContentEffect(ctx, {
+        userId,
+        targetId: contentEntityId,
+        tagId,
+        name,
+        url:
+          url ??
+          (contentEntityId.includes("://") ? contentEntityId : undefined),
+        externalId: params.externalId,
+        savedId: params.savedId,
+        contentType: params.contentType,
+        startSaveIfMissing,
+        retryIfTargetNotReady: startSaveIfMissing,
+      });
+    }),
+  );
+}
 
-  assertUserCanWrite(userId);
+export function removeTagFromContentEntity(
+  ctx: OperationContext,
+  { contentId, tagId }: { contentId: string; tagId: string },
+): Promise<void> {
+  const { pageInteractions } = ctx.deps.storage;
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = yield* requireUserId(ctx);
+      const contentEntityId = yield* request(() =>
+        pageInteractions.findContentEntityId(contentId, { user_id: userId }),
+      );
+      if (!contentEntityId) {
+        return yield* Effect.fail(
+          new Error(`Content entity not found for content ${contentId}`),
+        );
+      }
+      const entity = yield* request(() =>
+        pageInteractions.removeTagFromContentEntity(contentEntityId, tagId, {
+          user_id: userId,
+        }),
+      );
+      ctx.events.emitDetached({ type: "entityUpdated", entity });
+    }),
+  );
+}
 
-  if (tagId && name) {
-    const existingTags = await ctx.deps.storage.pageInteractions.getTagEntities(
-      [tagId],
-      {
-        user_id: userId,
-      },
+function createTag(
+  ctx: OperationContext,
+  params: { id?: string; tagName: string },
+): Effect.Effect<{ tagId: string }, unknown> {
+  return Effect.gen(function* () {
+    const userId = yield* requireWritingUserId(ctx);
+    const now = Date.now();
+    const { id: tagId } = yield* request(() =>
+      ctx.deps.storage.pageInteractions.createTagEntity(
+        {
+          name: params.tagName,
+          id: params.id?.trim() || generateUUID(),
+          created_at: now,
+          updated_at: now,
+        },
+        userId,
+      ),
     );
-    if (existingTags.length === 0) {
-      await createNewTag(ctx, {
-        id: tagId,
-        tagName: name,
+    const createdTag = yield* readWrittenTag(ctx, { tagId, userId });
+    if (createdTag) {
+      ctx.events.emitDetached({
+        type: "tagsStorageChanges",
+        changes: {
+          created: [{ id: tagId, data: createdTag, writePending: false }],
+          updated: [],
+          deleted: [],
+        },
       });
     }
-  }
-  if (!tagId) {
-    throw new Error("Tag ID is required");
-  }
-
-  const targetContentEntityId = contentEntityId;
-  if (!targetContentEntityId) {
-    throw new Error("Content entity ID is required");
-  }
-
-  await attachTagToContentWithRetry(ctx, {
-    userId,
-    targetId: targetContentEntityId,
-    tagId,
-    name,
-    url:
-      url ??
-      (targetContentEntityId.includes("://")
-        ? targetContentEntityId
-        : undefined),
-    externalId,
-    savedId,
-    contentType,
-    startSaveIfMissing: startSaveIfMissing ?? true,
-    retryIfTargetNotReady: startSaveIfMissing ?? true,
+    return { tagId };
   });
 }
 
-export async function removeTagFromContentEntity(
+export function createNewTag(
   ctx: OperationContext,
-  {
-    contentId,
-    tagId,
-  }: {
-    contentId: string;
-    tagId: string;
-  },
-): Promise<void> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-
-  const resolvedContentEntityId =
-    await ctx.deps.storage.pageInteractions.findContentEntityId(contentId, {
-      user_id: userId,
-    });
-
-  if (!resolvedContentEntityId) {
-    throw new Error(`Content entity not found for content ${contentId}`);
-  }
-
-  const updatedContentEntity =
-    await ctx.deps.storage.pageInteractions.removeTagFromContentEntity(
-      resolvedContentEntityId,
-      tagId,
-      { user_id: userId },
-    );
-  ctx.events.emitDetached({
-    type: "entityUpdated",
-    entity: updatedContentEntity,
-  });
-}
-
-export async function createNewTag(
-  ctx: OperationContext,
-  params: {
-    id?: string;
-    tagName: string;
-  },
+  params: { id?: string; tagName: string },
 ): Promise<{ tagId: string }> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-  const now = Date.now();
-  const suppliedTagId = params.id?.trim();
-  assertUserCanWrite(userId);
-
-  const createTagResult =
-    await ctx.deps.storage.pageInteractions.createTagEntity(
-      {
-        name: params.tagName,
-        id: suppliedTagId || generateUUID(),
-        created_at: now,
-        updated_at: now,
-      },
-      userId,
-    );
-  const [createdTag] = await ctx.deps.storage.pageInteractions.getTagEntities(
-    [createTagResult.id],
-    { user_id: userId },
-  );
-  if (!createdTag) {
-    throw new Error(`Created tag not found for id ${createTagResult.id}`);
-  }
-
-  ctx.events.emitDetached({
-    type: "tagsStorageChanges",
-    changes: {
-      created: [
-        {
-          id: createdTag.id,
-          data: createdTag,
-          writePending: false,
-        },
-      ],
-      updated: [],
-      deleted: [],
-    },
-  });
-
-  return { tagId: createTagResult.id };
+  return runBoundaryEffect(createTag(ctx, params));
 }
 
-export async function renameTag(
+export function renameTag(
   ctx: OperationContext,
   params: { tagId: string; name: string },
 ): Promise<void> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-  await ctx.deps.storage.pageInteractions.updateTagEntity(
-    params.tagId,
-    {
-      name: params.name,
-    },
-    userId,
+  return runBoundaryEffect(
+    requireUserId(ctx).pipe(
+      Effect.flatMap((userId) =>
+        request(() =>
+          ctx.deps.storage.pageInteractions.updateTagEntity(
+            params.tagId,
+            { name: params.name },
+            userId,
+          ),
+        ),
+      ),
+      Effect.asVoid,
+    ),
   );
 }
 
-export async function deleteTag(
+export function deleteTag(
   ctx: OperationContext,
-  params: { tagId: string },
+  { tagId }: { tagId: string },
 ): Promise<void> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-  await ctx.deps.storage.pageInteractions.deleteTagEntity(params.tagId, userId);
-  ctx.events.emitDetached({
-    type: "tagsStorageChanges",
-    changes: {
-      created: [],
-      updated: [],
-      deleted: [
-        {
-          id: params.tagId,
-          data: undefined as never,
-          writePending: false,
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = yield* requireUserId(ctx);
+      yield* request(() =>
+        ctx.deps.storage.pageInteractions.deleteTagEntity(tagId, userId),
+      );
+      ctx.events.emitDetached({
+        type: "tagsStorageChanges",
+        changes: {
+          created: [],
+          updated: [],
+          deleted: [
+            { id: tagId, data: undefined as never, writePending: false },
+          ],
         },
-      ],
-    },
-  });
+      });
+    }),
+  );
 }
 
-export async function updateTag(
+export function updateTag(
   ctx: OperationContext,
-  params: {
+  {
+    tagId,
+    data,
+  }: {
     tagId: string;
     data: Partial<Omit<TagEntity, "id" | "created_at">>;
   },
 ): Promise<void> {
-  const userId = (await ctx.deps.services.auth.getCurrentUser())?.uid;
-  if (!userId) {
-    throw new Error("User ID is required");
-  }
-  await ctx.deps.storage.pageInteractions.updateTagEntity(
-    params.tagId,
-    params.data,
-    userId,
-  );
-
-  const tags = await ctx.deps.storage.pageInteractions.getTagEntities(
-    [params.tagId],
-    { user_id: userId },
-  );
-  const updatedTag = tags[0];
-
-  if (updatedTag) {
-    ctx.events.emitDetached({
-      type: "tagsStorageChanges",
-      changes: {
-        created: [],
-        updated: [
-          {
-            id: params.tagId,
-            data: updatedTag,
-            writePending: false,
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      const userId = yield* requireUserId(ctx);
+      yield* request(() =>
+        ctx.deps.storage.pageInteractions.updateTagEntity(tagId, data, userId),
+      );
+      const updatedTag = yield* readWrittenTag(ctx, { tagId, userId });
+      if (updatedTag) {
+        ctx.events.emitDetached({
+          type: "tagsStorageChanges",
+          changes: {
+            created: [],
+            updated: [{ id: tagId, data: updatedTag, writePending: false }],
+            deleted: [],
           },
-        ],
-        deleted: [],
-      },
-    });
-  }
+        });
+      }
+    }),
+  );
 }
 
 export async function getTagEntities(
@@ -270,27 +270,34 @@ export async function getTagEntities(
   });
 }
 
-export async function getAllTagsSorted(
-  ctx: OperationContext,
-): Promise<TagEntity[]> {
-  try {
-    await ctx.deps.services.auth.refreshIdToken();
-  } catch {
-    return [];
-  }
-
-  const userId = await requireCurrentUserId(ctx.deps);
-  const recentlyUsedTagIds = await ctx.deps.recentlyUsedTagsStorage.getTagIds();
-  const allTags =
-    await ctx.deps.storage.pageInteractions.getAllTagsSortedByLastUsed(
-      { recentlyUsedTagIds },
-      { user_id: userId },
-    );
-  return allTags.filter(
-    (tag) =>
-      tag.type !== "folder" &&
-      getSpecialTagTypeFromTag(tag) == null &&
-      getTagTypeFromTag(tag) == null,
+/** A signed-out user has no tags. A session that cannot be read is a failure. */
+export function getAllTagsSorted(ctx: OperationContext): Promise<TagEntity[]> {
+  return ctx.withRpcReadSignal((signal) =>
+    runRpcRead(
+      Effect.gen(function* () {
+        const session = yield* request(() =>
+          ctx.deps.services.auth.getCurrentSession(),
+        );
+        if (!session) return [];
+        const userId = yield* requireUserId(ctx);
+        const recentlyUsedTagIds = yield* request(() =>
+          ctx.deps.recentlyUsedTagsStorage.getTagIds(),
+        );
+        const allTags = yield* request(() =>
+          ctx.deps.storage.pageInteractions.getAllTagsSortedByLastUsed(
+            { recentlyUsedTagIds },
+            { user_id: userId },
+          ),
+        );
+        return allTags.filter(
+          (tag) =>
+            tag.type !== "folder" &&
+            getSpecialTagTypeFromTag(tag) == null &&
+            getTagTypeFromTag(tag) == null,
+        );
+      }),
+      signal,
+    ),
   );
 }
 

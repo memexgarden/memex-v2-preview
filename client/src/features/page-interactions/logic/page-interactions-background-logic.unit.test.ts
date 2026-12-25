@@ -1,234 +1,15 @@
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOutbox } from "./test-save-outbox";
-import type { PageInteractionsEvent } from "./types";
-import { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
+import type { PageInteractionsBackgroundLogic } from "./page-interactions-background-logic";
+import {
+  CONTENT_ID,
+  USER_ID,
+  cleanupLogics,
+  createLogic,
+} from "./test-page-interactions-background-logic";
 
-type Deps = ConstructorParameters<typeof PageInteractionsBackgroundLogic>[0];
-
-const USER_ID = "user-1";
-const TAG_ID = "7f0c3a64-5b5d-4a43-9d8a-7b5d4a1e0c01";
-const CONTENT_ID = "0708c211-06f0-5620-8f9a-7c816f94e620";
-
-/** Hooks that the fake browser records, so that a test can fire them. */
-interface BrowserHooks {
-  historyUpdated?: (details: {
-    frameId: number;
-    tabId: number;
-    url: string;
-  }) => void;
-  tabUpdated?: (details: {
-    tabId: number;
-    changedUrl: boolean;
-    url?: string;
-  }) => void;
-  tabRemoved?: (tabId: number) => void;
-  navigationCommitted?: (details: {
-    frameId: number;
-    tabId: number;
-    url: string;
-  }) => void;
-  runtimeMessage?: (details: {
-    message: { type: string };
-    sender: Record<string, unknown>;
-    sendResponse: (response: unknown) => void;
-  }) => unknown;
-}
-
-function createFakeDeps({
-  userId = USER_ID,
-  outboxStorage,
-}: {
-  userId?: string | null;
-  outboxStorage?: Deps["storage"]["saveOutbox"];
-} = {}) {
-  const hooks: BrowserHooks = {};
-  const pageInteractionsStorage = {
-    deleteTagEntity: vi.fn(async () => undefined),
-    updateTagEntity: vi.fn(async () => undefined),
-    getTagEntities: vi.fn(async () => [{ id: TAG_ID, name: "tag" }]),
-    findContentEntityId: vi.fn(async (id: string) => id),
-    addTagToContentEntity: vi.fn(async (id: string) => ({
-      id,
-      type: "web",
-      tag_ids: [TAG_ID],
-    })),
-    getContentEntitiesByIds: vi.fn(async () => []),
-    getCanonicalTagsForContentIds: vi.fn(
-      async () => new Map([[CONTENT_ID, { tagIds: [TAG_ID], tagRatings: {} }]]),
-    ),
-    findPageEntityByExternalId: vi.fn(async () => null),
-  };
-  const saveOutbox = {
-    enqueueSaveRequest: vi.fn(() => Effect.void),
-    listDueSaveRequests: vi.fn(async () => [] as unknown[]),
-    deleteSaveRequest: vi.fn(() => Effect.void),
-    rewriteContentSaves: vi.fn(() => Effect.void),
-    markSaveRequestFailed: vi.fn(() => Effect.void),
-  };
-  const contentChangesRealtime = { start: vi.fn(), stop: vi.fn() };
-  const callFunction = vi.fn();
-  const call = vi.fn();
-  const handleUrlChanged = vi.fn(async () => undefined);
-  const checkLoaded = vi.fn(async () => undefined);
-  const setTagIds = vi.fn(async () => undefined);
-  const captureError = vi.fn();
-  const fetchPdfSource = vi.fn();
-  const deps = {
-    annotationLocks: navigator.locks,
-    services: {
-      auth: {
-        getCurrentUser: vi.fn(async () => (userId ? { uid: userId } : null)),
-        getCurrentSession: vi.fn(async () => ({ accessToken: "token" })),
-        getCurrentUserWithAccessToken: vi.fn(),
-      },
-      cloudFunctions: { callFunction, call },
-      errorHandling: { captureError },
-      runtimeConfig: { publicOrigin: "http://localhost" },
-      contentChangesRealtime,
-      contentProcessingRealtime: { subscribe: vi.fn(), unsubscribe: vi.fn() },
-      pageInteractions: {},
-      logger: { error: vi.fn() },
-    },
-    storage: {
-      pageInteractions: pageInteractionsStorage,
-      saveOutbox: outboxStorage ?? saveOutbox,
-    },
-    contentScriptRpcClient: vi.fn(() => ({
-      lifecycle: { checkLoaded },
-      navigation: { handleUrlChanged },
-    })),
-    browser: {
-      onHistoryStateUpdated: (cb: BrowserHooks["historyUpdated"]) => {
-        hooks.historyUpdated = cb;
-        return () => undefined;
-      },
-      onTabUpdated: (cb: BrowserHooks["tabUpdated"]) => {
-        hooks.tabUpdated = cb;
-        return () => undefined;
-      },
-      onTabRemoved: (cb: BrowserHooks["tabRemoved"]) => {
-        hooks.tabRemoved = cb;
-        return () => undefined;
-      },
-      onNavigationCommitted: (cb: BrowserHooks["navigationCommitted"]) => {
-        hooks.navigationCommitted = cb;
-        return () => undefined;
-      },
-      onRuntimeMessage: (cb: BrowserHooks["runtimeMessage"]) => {
-        hooks.runtimeMessage = cb;
-        return () => undefined;
-      },
-      getRuntimeId: () => "runtime-id",
-      onRepeatingAlarm: () => undefined,
-      createRepeatingAlarm: vi.fn(),
-    },
-    recentlyUsedTagsStorage: {
-      getTagIds: vi.fn(async () => ["older-tag"]),
-      setTagIds,
-    },
-    remoteMediaService: { fetchPdfSource },
-    signedObjectUploadStorage: { upload: vi.fn() },
-  } as unknown as Deps;
-  return {
-    deps,
-    hooks,
-    pageInteractionsStorage,
-    saveOutbox,
-    contentChangesRealtime,
-    callFunction,
-    call,
-    handleUrlChanged,
-    checkLoaded,
-    setTagIds,
-    captureError,
-    fetchPdfSource,
-  };
-}
-
-const logics: PageInteractionsBackgroundLogic[] = [];
-
-function createLogic(options?: Parameters<typeof createFakeDeps>[0]) {
-  const fake = createFakeDeps(options);
-  const logic = new PageInteractionsBackgroundLogic(fake.deps);
-  logics.push(logic);
-  const events: PageInteractionsEvent[] = [];
-  logic.events.listen((event) => {
-    events.push(event);
-  });
-  return { ...fake, logic, events };
-}
-
-afterEach(async () => {
-  while (logics.length > 0) {
-    await logics.pop()?.cleanup();
-  }
-});
-
-describe("PageInteractionsBackgroundLogic tags", () => {
-  it("deletes a tag for the current user and reports the deletion", async () => {
-    const { logic, pageInteractionsStorage, events } = createLogic();
-
-    await logic.deleteTag({ tagId: TAG_ID });
-
-    expect(pageInteractionsStorage.deleteTagEntity).toHaveBeenCalledWith(
-      TAG_ID,
-      USER_ID,
-    );
-    expect(events).toEqual([
-      {
-        type: "tagsStorageChanges",
-        changes: {
-          created: [],
-          updated: [],
-          deleted: [{ id: TAG_ID, data: undefined, writePending: false }],
-        },
-      },
-    ]);
-  });
-
-  it("refuses to rename a tag without a signed-in user", async () => {
-    const { logic, pageInteractionsStorage } = createLogic({ userId: null });
-
-    await expect(
-      logic.renameTag({ tagId: TAG_ID, name: "new" }),
-    ).rejects.toThrow("User ID is required");
-    expect(pageInteractionsStorage.updateTagEntity).not.toHaveBeenCalled();
-  });
-
-  it("attaches an existing tag to saved content and records its use", async () => {
-    const { logic, pageInteractionsStorage, setTagIds, events } = createLogic();
-
-    await logic.addTagRelationship({
-      contentEntityId: CONTENT_ID,
-      tagId: TAG_ID,
-      startSaveIfMissing: false,
-    });
-
-    expect(pageInteractionsStorage.addTagToContentEntity).toHaveBeenCalledWith(
-      CONTENT_ID,
-      TAG_ID,
-      { user_id: USER_ID },
-    );
-    expect(setTagIds).toHaveBeenCalledWith([TAG_ID, "older-tag"]);
-    expect(events.map((event) => event.type)).toEqual(["entityUpdated"]);
-  });
-
-  it("reads the tags of the content with a valid ID only", async () => {
-    const { logic, pageInteractionsStorage } = createLogic();
-
-    const result = await logic.getTagsForContentIds({
-      contentIds: [CONTENT_ID, "not-a-uuid", CONTENT_ID],
-    });
-
-    expect(
-      pageInteractionsStorage.getCanonicalTagsForContentIds,
-    ).toHaveBeenCalledWith(USER_ID, [CONTENT_ID]);
-    expect(result).toEqual({
-      [CONTENT_ID]: { tagIds: [TAG_ID], tagRatings: {} },
-    });
-  });
-});
+afterEach(cleanupLogics);
 
 describe("PageInteractionsBackgroundLogic saves", () => {
   it("queues a failed direct save for a later retry and rethrows", async () => {
@@ -409,8 +190,40 @@ describe("PageInteractionsBackgroundLogic reads", () => {
         contentIds: [CONTENT_ID],
         publicToken: "token",
       }),
-      { skipJwtCheck: true },
+      expect.objectContaining({ skipJwtCheck: true }),
     );
+  });
+
+  it.each([
+    [
+      "the HTML of a page",
+      (logic: PageInteractionsBackgroundLogic) =>
+        logic.getHtmlFromContentEntity(CONTENT_ID),
+    ],
+    [
+      "the content that a shared note refers to",
+      (logic: PageInteractionsBackgroundLogic) =>
+        logic.getReferencedContentForContentId({
+          contentId: CONTENT_ID,
+          publicToken: "token",
+        }),
+    ],
+  ])("cancels the request for %s on cleanup", async (_name, read) => {
+    const { logic, callFunction } = createLogic();
+    await logic.initialize();
+    const requested = Promise.withResolvers<AbortSignal>();
+    callFunction.mockImplementation((_function, _input, options) => {
+      requested.resolve(options.signal);
+      return new Promise(() => undefined);
+    });
+    const stopped = expect(read(logic)).rejects.toThrow();
+    const signal = await requested.promise;
+    expect(signal.aborted).toBe(false);
+
+    await logic.cleanup();
+
+    expect(signal.aborted).toBe(true);
+    await stopped;
   });
 
   it("returns no entities for a signed-out reader", async () => {

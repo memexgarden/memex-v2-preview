@@ -51,17 +51,19 @@ function saveReceiptFromFeed(
       );
       // The receipt does not wait for the tag usage.
       yield* Effect.forkDetach(
-        tryAsync(() => ctx.recordTagUsage(tagId)).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() =>
-              reportFailure(
-                ctx.deps,
-                "page-interactions:receipt-save-tag-usage",
-                error,
+        ctx
+          .recordTagUsage(tagId)
+          .pipe(
+            Effect.catch((error) =>
+              Effect.sync(() =>
+                reportFailure(
+                  ctx.deps,
+                  "page-interactions:receipt-save-tag-usage",
+                  error,
+                ),
               ),
             ),
           ),
-        ),
         { startImmediately: true },
       );
       return receipt;
@@ -102,7 +104,7 @@ export function saveFacebookReelFromFeed(
         expectedUserId: userId,
       });
       if (entity.tag_ids?.includes(tagId)) {
-        yield* tryAsync(() => ctx.recordTagUsage(tagId));
+        yield* ctx.recordTagUsage(tagId);
         return entity;
       }
       return yield* attachTagToContentEffect(ctx, {

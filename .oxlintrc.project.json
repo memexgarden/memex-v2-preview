@@ -66,7 +66,6 @@
           "client/src/features/onboarding/logic/onboarding-background-logic.ts",
           "client/src/features/onboarding/ui/get-started/logic.ts",
           "client/src/features/page-interactions/logic/save-outbox-retry-plugin.ts",
-          "client/src/features/page-interactions/utils/attach-tag-to-content.ts",
           "client/src/features/page-interactions/utils/content-mutations.ts",
           "client/src/features/page-interactions/utils/failed-url-inbox.ts",
           "client/src/features/page-interactions/utils/page-actions.ts",
