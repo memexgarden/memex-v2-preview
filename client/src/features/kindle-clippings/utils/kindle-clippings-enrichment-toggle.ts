@@ -83,7 +83,6 @@ export function enrichImportEffect(
     const enriched = {
       ...compiledState,
       bookMetadataEnrichmentStatus: "complete" as const,
-      notice: null,
       status: "success" as const,
     };
     ctx.setState(enriched);
