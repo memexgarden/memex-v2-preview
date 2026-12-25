@@ -1,4 +1,5 @@
 import { ScrollArea } from "@/features/core/ui/coss/scroll-area";
+import { cn } from "@/features/core/ui/coss/lib/utils";
 import { useOverlay } from "@/features/core/ui/components/overlay";
 import { useResponsiveOverlay } from "@/features/core/ui/components/responsive-menu/surface";
 import { useIsMobile } from "@/features/core/ui/coss/use-media-query";
@@ -186,7 +187,11 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
       ) : null}
       <div
         data-feature-part={"Header"}
-        className="shrink-0 flex items-center justify-between gap-2 py-4 px-6"
+        className={cn(
+          "shrink-0 flex items-center justify-between gap-2 py-4",
+          // The close button needs the space that the sheet does not use.
+          hasShortHeader && !renderAsBottomSheet ? "px-4" : "px-6",
+        )}
       >
         {state.mode === "list" ? (
           <div
@@ -250,51 +255,78 @@ export const AutoTaggingManagerOverlay: FC<AutoTaggingManagerOverlayProps> = ({
         )}
         <div
           data-feature-part={"HeaderActions"}
-          className="flex items-center gap-2"
+          className={cn(
+            "flex items-center",
+            hasShortHeader ? "gap-1" : "gap-2",
+          )}
         >
           {state.mode === "list" ? (
             <>
-              <Button
-                onClick={logic.openBackfillQueue}
-                aria-label="Queue"
-                variant="ghost"
-                size={hasShortHeader ? "icon-sm" : "sm"}
+              <LazyTooltip
+                render={<span className="inline-flex" />}
+                side="bottom"
+                content={hasShortHeader ? "Queue" : null}
               >
-                <ClockIcon className="shrink-0" />
-                {!hasShortHeader && "Queue"}
-              </Button>
-              <Button
-                onClick={logic.startCreatingRuleFromButton}
-                aria-label="New"
-                variant="outline"
-                size={hasShortHeader ? "icon-sm" : "sm"}
+                <Button
+                  onClick={logic.openBackfillQueue}
+                  aria-label="Queue"
+                  variant="ghost"
+                  size={hasShortHeader ? "icon-sm" : "sm"}
+                >
+                  <ClockIcon className="shrink-0" />
+                  {!hasShortHeader && "Queue"}
+                </Button>
+              </LazyTooltip>
+              <LazyTooltip
+                render={<span className="inline-flex" />}
+                side="bottom"
+                content={hasShortHeader ? "New" : null}
               >
-                <PlusIcon className="shrink-0" />
-                {!hasShortHeader && "New"}
-              </Button>
+                <Button
+                  onClick={logic.startCreatingRuleFromButton}
+                  aria-label="New"
+                  variant="outline"
+                  size={hasShortHeader ? "icon-sm" : "sm"}
+                >
+                  <PlusIcon className="shrink-0" />
+                  {!hasShortHeader && "New"}
+                </Button>
+              </LazyTooltip>
             </>
           ) : (
             <>
-              <Button
-                onClick={logic.openSupportChat}
-                loading={state.supportState === "running"}
-                aria-label="Need help"
-                variant="ghost"
-                size={hasShortHeader ? "icon-sm" : "sm"}
+              <LazyTooltip
+                render={<span className="inline-flex" />}
+                side="bottom"
+                content={hasShortHeader ? "Need help" : null}
               >
-                <CircleHelpIcon className="shrink-0" />
-                {!hasShortHeader && "Need help"}
-              </Button>
-              {state.editingRuleId ? (
                 <Button
-                  disabled={state.saveState === "running"}
-                  onClick={() => void logic.confirmDeleteCurrentRule()}
-                  aria-label="Delete"
-                  variant="destructive-outline"
+                  onClick={logic.openSupportChat}
+                  loading={state.supportState === "running"}
+                  aria-label="Need help"
+                  variant="ghost"
                   size={hasShortHeader ? "icon-sm" : "sm"}
                 >
-                  {hasShortHeader ? <Trash2Icon /> : "Delete"}
+                  <CircleHelpIcon className="shrink-0" />
+                  {!hasShortHeader && "Need help"}
                 </Button>
+              </LazyTooltip>
+              {state.editingRuleId ? (
+                <LazyTooltip
+                  render={<span className="inline-flex" />}
+                  side="bottom"
+                  content={hasShortHeader ? "Delete" : null}
+                >
+                  <Button
+                    disabled={state.saveState === "running"}
+                    onClick={() => void logic.confirmDeleteCurrentRule()}
+                    aria-label="Delete"
+                    variant="destructive-outline"
+                    size={hasShortHeader ? "icon-sm" : "sm"}
+                  >
+                    {hasShortHeader ? <Trash2Icon /> : "Delete"}
+                  </Button>
+                </LazyTooltip>
               ) : null}
               <LazyTooltip
                 render={<span className="inline-flex" />}
