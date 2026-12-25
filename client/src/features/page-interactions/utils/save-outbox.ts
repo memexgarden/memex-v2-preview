@@ -333,7 +333,7 @@ const waitsAfterFailure = (row: QueuedSaveRequest) =>
   row.nextRetryAt !== SAVE_OUTBOX_STOPPED_RETRYING_AT &&
   row.lastErrorMessage !== undefined;
 
-/** Returns true when a full batch arrived, so that more saves can wait. */
+/** Returns true when the next batch has to follow now. */
 function replayQueuedSaveRequests({
   ctx,
   signal,
@@ -512,6 +512,7 @@ function replayQueuedSaveRequests({
       });
     }
     return (
+      endsPauses &&
       requests.length === SAVE_OUTBOX_REPLAY_BATCH_LIMIT &&
       arrivedCount > 0 &&
       !hasFailure
@@ -546,8 +547,7 @@ export function replayQueuedSaveRequestsAndReport(
           endsPauses,
         });
       let mayHaveMore = yield* replayBatch();
-      while (endsPauses && mayHaveMore && !signal.aborted)
-        mayHaveMore = yield* replayBatch();
+      while (mayHaveMore && !signal.aborted) mayHaveMore = yield* replayBatch();
     }).pipe(
       Effect.tapCause((cause) =>
         Effect.sync(() => {

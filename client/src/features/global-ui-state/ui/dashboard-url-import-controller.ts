@@ -292,7 +292,7 @@ export class DashboardUrlImportController {
 
   /** The save outbox can save a link after its import failed. */
   private replaceFailedImports(entity: ContentEntity): void {
-    for (const item of [...this.pendingById.values()]) {
+    for (const item of this.pendingById.values()) {
       if (
         item.loadState !== "error" ||
         item.hiddenFor ||
