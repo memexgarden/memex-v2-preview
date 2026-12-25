@@ -75,8 +75,7 @@ jobs:
           PR_NUMBER: ${{ github.event.number }}
         run: node scripts/ci/passed-draft.ts
 
-      # On a pull request, the checkout is the merge with the base branch, so a
-      # change on the base branch also changes any affected key.
+      # On a pull request, checkout is the merge with the base branch.
       - name: Make keys from the files
         id: key
         run: node scripts/ci-inputs.ts --github-output
@@ -104,8 +103,7 @@ jobs:
           key: native-programs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('server/launcher/manifest.json') }}
           lookup-only: true
 
-      # The first parent of a merge commit is the base branch, or the pull
-      # request ahead in the merge queue. Without a parent this step fails.
+      # The first parent is the base branch or queued PR ahead in the merge queue.
       - name: Find the distributions that changed
         id: distributions
         run: node scripts/ci/build-distributions.mjs --base HEAD^1 --plan
@@ -311,14 +309,18 @@ jobs:
           names: ${{ needs.plan.outputs.distributions-names }}
           key: ${{ needs.plan.outputs.distributions-key }}
 
-  # Keeps the job name expected by template-owned scripts/pr-ready-evidence.ts
-  # and .github/actions/find-markers; live-start runs in parallel below.
+  # Shard 1 keeps the exact job name expected by scripts/pr-ready-evidence.ts;
+  # live-start runs in parallel below and `passed` saves `.browser-passed`.
   browser:
-    name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})
+    name: Browser tests and live start (${{ github.event.pull_request.head.sha || github.sha }})${{ matrix.shard == 2 && ' [2/2]' || '' }}
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.browser-passed != 'true' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -342,7 +344,7 @@ jobs:
         uses: ./.github/actions/playwright-cache
         with:
           kind: browser
-          save-cache: ${{ github.event_name == 'push' }}
+          save-cache: ${{ github.event_name == 'push' && matrix.shard == 1 }}
 
       # No `--with-deps`: Ubuntu runners already include required libraries.
       - name: Install browser
@@ -351,15 +353,8 @@ jobs:
 
       - name: Run browser tests
         env:
-          E2E_WORKERS: "3"
-        run: pnpm run test:browser --forbid-only
-
-      - name: Save the marker of passed browser tests
-        if: ${{ github.event_name != 'push' }}
-        uses: ./.github/actions/save-marker
-        with:
-          path: .browser-passed
-          key: ${{ needs.plan.outputs.browser-key }}
+          E2E_WORKERS: "2"
+        run: pnpm run test:browser --forbid-only --shard=${{ matrix.shard }}/2
 
   live-start:
     name: Live start
@@ -388,9 +383,14 @@ jobs:
       - name: Start the live server
         run: pnpm run test:live-start
 
-      - name: Save the marker of passed live start
+      - name: Create live-start marker
         if: ${{ github.event_name != 'push' }}
-        uses: ./.github/actions/save-marker
+        run: mkdir -p .live-start-passed && touch .live-start-passed/marker
+
+      - name: Save live-start marker
+        if: ${{ github.event_name != 'push' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .live-start-passed
           key: ${{ needs.plan.outputs.live-start-key }}
@@ -454,10 +454,9 @@ jobs:
           echo 'CI is blocked until all required jobs pass.'
           exit 1
 
-      # Save markers on `push` to `main` even after skips so PRs find them.
-      # `passed` does not check out the repo, so create and save markers inline.
+      # Save markers inline (`passed` has no checkout); push saves even after skips.
       - name: Create pass markers
-        if: ${{ needs.plan.outputs.passed != 'true' || needs.plan.outputs.scripts-passed != 'true' || github.event_name == 'push' }}
+        if: ${{ needs.plan.outputs.passed != 'true' || needs.plan.outputs.scripts-passed != 'true' || needs.plan.outputs.browser-passed != 'true' || github.event_name == 'push' }}
         run: |
           mkdir -p .ci-passed .scripts-passed .browser-passed .live-start-passed
           touch .ci-passed/marker .scripts-passed/marker .browser-passed/marker .live-start-passed/marker
@@ -478,8 +477,8 @@ jobs:
           path: .scripts-passed
           key: ${{ needs.plan.outputs.scripts-key }}
 
-      - name: Save browser marker on main
-        if: ${{ github.event_name == 'push' }}
+      - name: Save browser marker
+        if: ${{ needs.plan.outputs.browser-passed != 'true' || github.event_name == 'push' }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

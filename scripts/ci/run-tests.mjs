@@ -5,7 +5,7 @@
 //   node scripts/ci/run-tests.mjs hooks
 //   node scripts/ci/run-tests.mjs scripts [--shard=N/2]
 //   node scripts/ci/run-tests.mjs app [--shard=client-N/6|server-unit|mobile-provider|backend-N/4|N/2]
-//   node scripts/ci/run-tests.mjs browser [--forbid-only]
+//   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/2]
 //   node scripts/ci/run-tests.mjs live-start
 //
 // Hosted jobs split client files across client-1/6..client-6/6, run server unit
@@ -245,8 +245,52 @@ async function runAppTests(shard) {
   throw new Error(`Unsupported app test shard "${shard}".`);
 }
 
-async function runBrowserTests({ forbidOnly }) {
-  for (const { file, reason } of browserScenarios) {
+// Relative weights from CI timings so both browser shards finish together.
+const BROWSER_SCENARIO_WEIGHTS = {
+  "testing/e2e/scenarios/annotations/page-notes.e2e.ts": 95,
+  "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 85,
+  "testing/e2e/scenarios/content-viewer/save-local-pdf.e2e.ts": 82,
+  "testing/e2e/scenarios/settings/appearance.e2e.ts": 46,
+  "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts": 30,
+  "testing/e2e/scenarios/help/account-menu.e2e.ts": 27,
+  "testing/e2e/scenarios/auth/reject-unrequested-sign-in-callback.e2e.ts": 23,
+  "testing/e2e/scenarios/annotations/edit-note-after-failed-save.e2e.ts": 22,
+  "testing/e2e/scenarios/save-outbox/import-urls-in-two-tabs.e2e.ts": 21,
+  "testing/e2e/scenarios/ui-theme/theme-switch.e2e.ts": 16,
+  "testing/e2e/scenarios/search/failed-delete.e2e.ts": 13,
+  "testing/e2e/scenarios/search/cut-search-stream.e2e.ts": 11,
+  "testing/e2e/scenarios/auth/sign-up.e2e.ts": 11,
+  "testing/e2e/scenarios/auth/signed-out-gate.e2e.ts": 10,
+  "testing/e2e/scenarios/sharing/claim-invite-link.e2e.ts": 7,
+};
+
+function selectBrowserScenarios(scenarios, shard) {
+  if (!shard) return scenarios;
+  const [index, total] = shard.split("/").map(Number);
+  const ordered = [...scenarios].sort(
+    (left, right) =>
+      (BROWSER_SCENARIO_WEIGHTS[right.file] ?? 20) -
+        (BROWSER_SCENARIO_WEIGHTS[left.file] ?? 20) ||
+      (left.file < right.file ? -1 : left.file > right.file ? 1 : 0),
+  );
+  const buckets = Array.from({ length: total }, () => ({
+    weight: 0,
+    items: [],
+  }));
+  for (const scenario of ordered) {
+    let lightest = buckets[0];
+    for (let i = 1; i < buckets.length; i++) {
+      if (buckets[i].weight < lightest.weight) lightest = buckets[i];
+    }
+    lightest.items.push(scenario);
+    lightest.weight += BROWSER_SCENARIO_WEIGHTS[scenario.file] ?? 20;
+  }
+  return buckets[index - 1].items;
+}
+
+async function runBrowserTests({ forbidOnly, shard }) {
+  const selected = selectBrowserScenarios(browserScenarios, shard);
+  for (const { file, reason } of selected) {
     console.log(`Runs: ${file}\n  ${reason}`);
     // The runner reports a missing file only as "no tests".
     const source = readSource(file);
@@ -254,13 +298,10 @@ async function runBrowserTests({ forbidOnly }) {
       throw new Error(`${file} has a test with .only. Remove it.`);
     }
   }
+  if (selected.length === 0) return;
   await ensureServiceDependencies();
   await withStack(({ namespace }) =>
-    namespaceTool(
-      "run",
-      namespace,
-      ...browserScenarios.map(({ file }) => file),
-    ),
+    namespaceTool("run", namespace, ...selected.map(({ file }) => file)),
   );
 }
 
@@ -328,6 +369,7 @@ async function runLiveStart() {
 const APP_SHARD =
   /^(?:client-[1-6]\/6|server-unit|mobile-provider|backend-[1-4]\/4|[12]\/2)$/;
 const SCRIPTS_SHARD = /^[12]\/2$/;
+const BROWSER_SHARD = /^[12]\/2$/;
 
 const [job, ...options] = process.argv.slice(2);
 const shardOptions = options.filter((option) => option.startsWith("--shard="));
@@ -349,7 +391,12 @@ const unknown = options.filter(
       option.startsWith("--shard=") &&
       SCRIPTS_SHARD.test(option.slice("--shard=".length))
     ) &&
-    !(job === "browser" && option === "--forbid-only"),
+    !(
+      job === "browser" &&
+      (option === "--forbid-only" ||
+        (option.startsWith("--shard=") &&
+          BROWSER_SHARD.test(option.slice("--shard=".length))))
+    ),
 );
 if (unknown.length > 0) {
   throw new Error(`Unknown option for "${job}": ${unknown.join(" ")}`);
@@ -360,7 +407,7 @@ const jobs = {
   scripts: () => runScriptTests(shard),
   app: () => runAppTests(shard),
   browser: () =>
-    runBrowserTests({ forbidOnly: options.includes("--forbid-only") }),
+    runBrowserTests({ forbidOnly: options.includes("--forbid-only"), shard }),
   "live-start": runLiveStart,
 };
 if (!jobs[job]) {

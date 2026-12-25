@@ -24,10 +24,6 @@ runs:
     - name: Set up pnpm
       uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-    - name: Skip git hooks install in CI
-      shell: bash
-      run: echo "SKIP_INSTALL_SIMPLE_GIT_HOOKS=1" >> "$GITHUB_ENV"
-
     # pnpm v12 auto-installs missing node_modules on `pnpm run` unless disabled.
     - name: Skip pnpm auto-install when install is disabled
       if: ${{ inputs.install != 'true' }}
@@ -65,9 +61,12 @@ runs:
         path: ${{ runner.temp }}/pnpm-metadata/lockfile-verified.jsonl
         key: pnpm-verified-v1-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
 
+    # Scope SKIP_INSTALL_SIMPLE_GIT_HOOKS to install so hook tests still run with a clean env.
     - name: Install dependencies
       if: ${{ inputs.install == 'true' }}
       shell: bash
+      env:
+        SKIP_INSTALL_SIMPLE_GIT_HOOKS: "1"
       run: pnpm install --frozen-lockfile
 
     - name: Check lockfile verification file

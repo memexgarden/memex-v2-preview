@@ -37,7 +37,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
     join(ci, "stack.mjs"),
     `
     export const repoRoot = process.cwd();
-    export const namespaceTool = () => { throw new Error("unexpected namespace command") };
+    export const namespaceTool = (...args) => console.log(JSON.stringify(["ns", ...args]));
     export const run = (_, args) => console.log(JSON.stringify(args));
     export const withStack = use => {
       console.log('["backend"]');
@@ -173,7 +173,7 @@ function createRunTestsHarness(t: TestContext) {
     join(ci, "stack.mjs"),
     `
     export const repoRoot = process.cwd();
-    export const namespaceTool = () => { throw new Error("unexpected namespace command") };
+    export const namespaceTool = (...args) => console.log(JSON.stringify(["ns", ...args]));
     export const run = (_, args) => console.log(JSON.stringify(args));
     export const withStack = use => {
       console.log('["backend"]');
@@ -334,6 +334,50 @@ test("the scripts job shards all tracked top-level script tests once and starts 
   for (const bad of [["--shard=3/2"], ["--forbid-only"]]) {
     assert.throws(() =>
       execFileSync(process.execPath, [entry, "scripts", ...bad], {
+        encoding: "utf8",
+        stdio: "pipe",
+      }),
+    );
+  }
+});
+
+test("the browser job shards all scenarios once across the hosted workflow matrix", (t) => {
+  const { entry, dispatch } = createRunTestsHarness(t);
+  const runBrowser = (...args: string[]) =>
+    dispatch("browser", ...args)
+      .filter((cmd) => cmd[0] === "ns" && cmd[1] === "run")
+      .flatMap((cmd) => cmd.slice(3));
+
+  const workflow = readFileSync(
+    new URL("../.github/workflows/ci.yml", import.meta.url),
+    "utf8",
+  );
+  const browserBlock = workflow
+    .split("\n  browser:\n")[1]!
+    .split(/\n {2}[\w-]+:/)[0]!;
+  const shards = browserBlock
+    .match(/shard:\s*(\[[\s\S]*?\])/)![1]!
+    .slice(1, -1)
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const browserCmd = browserBlock.match(
+    /pnpm run test:browser --forbid-only (--shard=[^\n]+)/,
+  )![1]!;
+
+  const unsharded = runBrowser("--forbid-only");
+  const sharded = shards.flatMap((shard) =>
+    runBrowser(
+      "--forbid-only",
+      browserCmd.replace("${{ matrix.shard }}", shard),
+    ),
+  );
+  assert.equal(new Set(sharded).size, sharded.length);
+  assert.deepEqual([...sharded].sort(), [...unsharded].sort());
+
+  for (const bad of [["--shard=3/2"], ["--shard=1/2", "--shard=2/2"]]) {
+    assert.throws(() =>
+      execFileSync(process.execPath, [entry, "browser", ...bad], {
         encoding: "utf8",
         stdio: "pipe",
       }),

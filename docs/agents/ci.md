@@ -113,13 +113,14 @@ extension locations.
   stack-backed server tests across four isolated backends (with serial files on
   shard 4). A local `pnpm run test:app` still runs all suites.
 - **Browser tests and live start** opens the built web app in a real browser
-  (`test:browser` with `E2E_WORKERS=3` and cached Chromium via
-  `.github/actions/playwright-cache`). **Live start** runs `test:live-start` in
-  parallel against its own clean backend. `scripts/ci/browser-scenarios.mjs`
-  lists the browser scenarios, each with its reason: sign-in, saving a PDF,
-  imports, text search, notes, highlights and shared links. They use an empty
-  backend and no provider key. The browser job keeps the head commit in its
-  name for `scripts/pr-ready-evidence.ts`.
+  across two balanced shards (`test:browser --shard=1/2` and `2/2` with
+  `E2E_WORKERS=2` and cached Chromium via `.github/actions/playwright-cache`).
+  **Live start** runs `test:live-start` in parallel against its own clean
+  backend. `scripts/ci/browser-scenarios.mjs` lists the browser scenarios, each
+  with its reason: sign-in, saving a PDF, imports, text search, notes,
+  highlights and shared links. They use an empty backend and no provider key.
+  Shard 1 keeps the head commit job name expected by
+  `scripts/pr-ready-evidence.ts`.
 - **Rendering benchmark** runs the dashboard benchmark on a pull request
   that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
   Playwright of the benchmark cannot install its Chromium on newer images. An
