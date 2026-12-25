@@ -338,6 +338,12 @@ export class HighlightingTooltipLogic extends Logic<
     if (event.type === "contextMenuAskAI") {
       this.handleContextMenuAskAI();
     }
+    if (event.type === "standbyInputReplayed") {
+      const { key } = event;
+      if (!key) this.handleSelection();
+      else if (key.type === "keyup") this.shortcuts.handleModifierKeyUp(key);
+      else this.shortcuts.handleKeyboardShortcut(key);
+    }
     if (event.type === "autoHighlightModeToggleRequested") {
       this.toggleAutoHighlightMode();
     }

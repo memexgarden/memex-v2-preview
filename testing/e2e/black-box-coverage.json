@@ -872,6 +872,12 @@
             "testing/e2e/scenarios/extension/signed-in/self-hosted-private-page-copy.e2e.ts"
           ]
         },
+        "load-ui-on-first-use": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/first-use.e2e.ts"
+          ]
+        },
         "save-page-by-hotkey": {
           "status": "covered",
           "scenarios": [

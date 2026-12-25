@@ -43,6 +43,24 @@ describe("ContentScriptGlobalUILogic page load", () => {
     expect(callsTo("pageInteractions", "setBadgeText")).toEqual([""]);
   });
 
+  it("uses the status that the standby read, and does not ask again", async () => {
+    const takePageStatus = vi.fn(async () => ({
+      page: null,
+      unsaved: true,
+      noteCount: 0,
+    }));
+    const { logic, user, callsTo } = await setupContentScriptLogicTest({
+      url: "https://example.com/articles/one",
+      initialInputs: { takePageStatus },
+    });
+    expect(currentEntity(logic)).toMatchObject({ unsaved: true });
+    expect(takePageStatus).toHaveBeenCalledExactlyOnceWith({
+      userId: user.id,
+      externalId: "example.com--articles--one",
+    });
+    expect(callsTo("pageInteractions", "getPersonalPageStatus")).toEqual([]);
+  });
+
   it("replaces the provisional entity with the saved page and loads its notes", async () => {
     const savedPage = buildPageEntity("saved-page-1", {
       title: "Saved article",

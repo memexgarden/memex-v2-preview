@@ -1,3 +1,4 @@
+import type { StandbyTriggerHandoff } from "../../types";
 import type { SidebarCurrentPageNotesState } from "./sidebar-current-page-notes-logic";
 import { useLogic } from "@/features/core/logic/use-logic";
 import { SidebarTriggerLogic } from "./sidebar-trigger-logic";
@@ -12,33 +13,42 @@ export function SidebarTrigger({
   openActionRibbon,
   notes,
   isPageSaved,
+  standbyTrigger,
 }: {
   triggerPosition: "top" | "bottom";
   triggerSize: "small" | "medium" | "large";
   openActionRibbon: () => void;
   notes: SidebarCurrentPageNotesState;
   isPageSaved: boolean;
+  standbyTrigger?: StandbyTriggerHandoff;
 }) {
-  const { state } = useLogic({
+  const { logic, state } = useLogic({
     LogicClass: SidebarTriggerLogic,
     deps: {},
     inputs: {
       position: triggerPosition,
       isPageSaved,
       noteCount: notes.noteCount,
+      standbyTrigger,
     },
   });
+  const { releaseStandby } = logic;
   if (notes.pending && !isPageSaved) return null;
   const { personalLabel, sharedLabel } = notes;
   return (
     <div
+      ref={releaseStandby}
       className={cn(
         "fixed right-2 z-1001 motion-safe:transition motion-safe:duration-200 motion-safe:ease-out",
         triggerPosition === "top"
           ? "top-2 origin-bottom-right"
           : "bottom-2 origin-top-right",
         state.visible
-          ? "pointer-events-auto motion-safe:starting:translate-x-4 motion-safe:starting:opacity-0"
+          ? cn(
+              "pointer-events-auto",
+              !state.replacesStandby &&
+                "motion-safe:starting:translate-x-4 motion-safe:starting:opacity-0",
+            )
           : "pointer-events-none opacity-0 motion-safe:translate-x-4 focus-within:pointer-events-auto motion-safe:focus-within:translate-x-0 focus-within:opacity-100",
         !state.visible &&
           (triggerPosition === "top"
@@ -52,7 +62,10 @@ export function SidebarTrigger({
           // White alone disappears on white pages, and the tint alone is see-through.
           "not-dark:before:absolute not-dark:before:inset-0 not-dark:before:rounded-full not-dark:before:bg-input",
           state.visible
-            ? "motion-safe:delay-75 motion-safe:ease-in-out motion-safe:starting:-translate-x-1"
+            ? cn(
+                "motion-safe:delay-75 motion-safe:ease-in-out",
+                !state.replacesStandby && "motion-safe:starting:-translate-x-1",
+              )
             : "motion-safe:-translate-x-1 motion-safe:ease-out motion-safe:focus-within:translate-x-0",
         )}
       >

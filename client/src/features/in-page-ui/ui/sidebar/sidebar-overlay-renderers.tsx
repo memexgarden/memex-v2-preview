@@ -116,6 +116,7 @@ export const createSidebarOverlayRenderers = (
           openActionRibbon={viewLogic.openActionRibbon}
           notes={currentPageNotes}
           isPageSaved={isPageSaved}
+          standbyTrigger={props.standbyTrigger}
         />
       );
     }

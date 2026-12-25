@@ -25,6 +25,8 @@ export function mountBundledInPageUi(
         shadowRoot={context.shadowRoot}
         renderLinkedInPostTagPickerBridge={LinkedInPostTagPickerBridge}
         SidebarComponent={Sidebar}
+        onSidebarReady={context.onSidebarReady}
+        standbyTrigger={context.standbyTrigger}
       />
     </UIFrontendAppProvider>,
     getUIFrontendRuntime(context).app,
