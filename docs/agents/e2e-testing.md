@@ -126,8 +126,10 @@ out, and the report repeats that list.
 
 - **Keys:** the secrets `E2E_OPENROUTER_API_KEY` and `E2E_STRIPE_SECRET_KEY`
   (test mode) go only to runs on `main`. A manual run on another branch has no
-  keys, so the scenarios that need one fail. A report file that contains a key
-  is deleted before the upload, and the group fails.
+  keys, so the scenarios that need one fail. Before the upload, a key in a
+  text report is replaced by `[key]`. Any other file with a key is deleted,
+  and the group fails. The `backend` group also needs the Stripe command line
+  tool: its backend gets the webhook secret of `stripe listen`.
 - **Cost:** the suite does not start when the OpenRouter key has no spending
   limit or nothing left. The run summary shows the spend of the run and of a
   month at that rate. Other work with the same key at that time counts too.
