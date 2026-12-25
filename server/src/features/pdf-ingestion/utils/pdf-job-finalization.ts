@@ -89,7 +89,7 @@ export function recordPdfIngestionProgress(
           Effect.catch((error) =>
             Effect.sync(() =>
               deps.logger.error(
-                "[pdf-ingestion-runner] Early summary index dispatch threw",
+                "[pdf-ingestion-runner] Early index dispatch threw",
                 { contentEntityId, error },
               ),
             ),
