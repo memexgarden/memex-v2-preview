@@ -217,6 +217,38 @@ describe("a write that fails", () => {
     ]);
   });
 
+  it("keeps the old password when the time zone of the change cannot be stored", async () => {
+    const { url, adminKey, runtime } = await startMemexAuth(databaseUrl);
+    const { email, password } = await createAccount(url, adminKey);
+    const signIn = () =>
+      fetch(
+        `${url}/token?grant_type=password`,
+        jsonRequest("POST", { email, password }),
+      );
+    const session = (await (await signIn()).json()) as { access_token: string };
+    const change = () =>
+      fetch(
+        `${url}/user`,
+        jsonRequest(
+          "PUT",
+          {
+            password: newTestUserCredentials().password,
+            current_password: password,
+            data: TIME_ZONE,
+          },
+          session.access_token,
+        ),
+      );
+    failNextStatement(runtime.pool, isTimeZoneWrite);
+
+    expect((await whileLogging(FAILED_REQUEST, change)).status).toBe(500);
+    expect((await signIn()).status).toBe(200);
+    const repeated = await change();
+
+    expect(repeated.status).toBe(200);
+    expect(await repeated.json()).toMatchObject({ user_metadata: TIME_ZONE });
+  });
+
   it("creates no admin account when its answer cannot be read", async () => {
     const { url, adminKey, runtime } = await startMemexAuth(databaseUrl);
     const id = randomUUID();
