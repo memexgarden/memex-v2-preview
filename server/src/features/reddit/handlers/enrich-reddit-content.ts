@@ -9,6 +9,7 @@ import {
   runEnrichment,
   type EnrichContentResult,
   type EnrichmentPlan,
+  type EnrichmentStopOptions,
   type RecoverableEnrichContentOutput,
 } from "../../core/utils/deferred-enrichment";
 import type { RedditContentEnrichmentCollaborators } from "../utils/content-enrichment";
@@ -136,21 +137,25 @@ export async function enrichRedditContent(
   payload: EnrichRedditContentInput & { waitForEnrichment: true },
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult>;
 export async function enrichRedditContent(
   payload: EnrichRedditContentInput,
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentOutput>;
 export async function enrichRedditContent(
   payload: EnrichRedditContentInput,
   deps: FunctionHandlerDeps,
   contentEnrichment: RedditContentEnrichmentCollaborators,
+  options?: EnrichmentStopOptions,
 ): Promise<EnrichContentResult> {
   return runEnrichment(
     prepareRedditEnrichment(payload, deps, contentEnrichment),
     {
       waitForEnrichment: payload.waitForEnrichment,
+      ...options,
       createResult: contentEnrichment.createDeferredEnrichContentResult,
     },
   );
@@ -427,8 +432,9 @@ function summarizeRedditVideos({
   processingRequestId?: string;
 }) {
   const userId = billingUserId ?? deps.userId;
-  return attempt(async () =>
+  return attempt(async (signal) =>
     contentEnrichment.enrichVideoMediaSummaries({
+      signal,
       contentSummaryWorkflow: deps.contentSummaryWorkflow,
       contentBodies: deps.storage.contentBodies,
       userId,

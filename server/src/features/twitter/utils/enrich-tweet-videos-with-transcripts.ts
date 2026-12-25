@@ -198,7 +198,7 @@ export function resolveStoredAudioUrl(params: {
   return existingAudioUrl || usedTranscriptUrl;
 }
 
-export function getTwitterTranscriptSourceUrl(
+function getTwitterTranscriptSourceUrl(
   video: VideoMediaEntry,
   transcriptSourceUrlsByVideoKey?: Record<string, string>,
 ): string | undefined {

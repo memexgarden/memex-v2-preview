@@ -55,8 +55,12 @@ import { CodexSessionStateStorage } from "../../provider-state/storage/codex-ses
 /** Constructs the Services, Storage and Logic of the provider runtime, once per process. */
 export function createProviderRuntime(
   env: ProviderRuntimeEnv,
-  options: { processScope?: Scope.Scope } = {},
+  options: {
+    processScope?: Scope.Scope;
+    fetch?: typeof globalThis.fetch;
+  } = {},
 ) {
+  const { fetch = globalThis.fetch } = options;
   const db = createClient(env.apiUrl, env.serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: withMemexApiRequests(fetch, [env.apiUrl]) },
@@ -78,6 +82,7 @@ export function createProviderRuntime(
     refresher: new SubscriptionTokenRefreshService({
       processes,
       codexCommand: env.codexCommand,
+      fetch,
     }),
   });
   const subscriptionKeepAlive = new SubscriptionKeepAliveLogic({
@@ -124,8 +129,7 @@ export function createProviderRuntime(
       new ObjectStorageNativeStateCheckpointStore(
         (signal) =>
           new ObjectStorageService({
-            fetch: (input, init) =>
-              globalThis.fetch(input, { ...init, signal }),
+            fetch: (input, init) => fetch(input, { ...init, signal }),
             publicOrigin: env.apiUrl,
             serviceKey: env.storageKey,
           }),
