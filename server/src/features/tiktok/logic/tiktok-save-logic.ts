@@ -10,7 +10,7 @@ import {
   extractPrimaryTiktokVideoEntry,
   normalizeTiktokMediaEntries,
 } from "@app/common/features/core/utils/social-media/tiktok-media";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import type { TiktokSaveWorkflow, TiktokServiceInterface } from "../types";
 
 type TiktokApiObject = Record<string, unknown>;
@@ -249,10 +249,12 @@ export class TiktokSaveLogic
         return key == null || key !== existingPrimaryVideoKey;
       });
 
-      const videoUrl = getTiktokVideoFileUrl({
-        video,
-        existingOriginalUrl: existingPrimaryVideo?.original_url,
-      });
+      const videoUrl = yield* attemptSync(() =>
+        getTiktokVideoFileUrl({
+          video,
+          existingOriginalUrl: existingPrimaryVideo?.original_url,
+        }),
+      );
       const audioUrl = getTiktokAudioUrl({
         itemStruct,
         existingPrimaryVideo,
