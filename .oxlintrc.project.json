@@ -46,7 +46,6 @@
           "client/src/features/auth/logic/auth-background-logic.ts",
           "client/src/features/auth/ui/auth-page-logic.ts",
           "client/src/features/auth/ui/auth-page-route-logic.ts",
-          "client/src/features/auth/utils/get-current-user.ts",
           "client/src/features/auto-tagging/ui/auto-tagging-global-plugin.ts",
           "client/src/features/auto-tagging/ui/auto-tagging-manager-logic.ts",
           "client/src/features/entitlements/logic/entitlements-background-logic.ts",
