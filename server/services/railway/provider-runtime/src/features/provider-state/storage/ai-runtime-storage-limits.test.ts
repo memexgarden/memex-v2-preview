@@ -107,7 +107,7 @@ async function saveAnswer(params: {
     { table: "content_entities", data: [] },
     { table: "user_content_entities", data: [] },
     { table: "content_entities", data: [{ metadata: {} }] },
-    { table: "ai_runtime_sessions", data: [] },
+    { table: "ai_runtime_executions", data: [] },
     { table: "rpc/persist_ai_runtime_chat_state", data: true },
   );
   await runRuntimeEffect(

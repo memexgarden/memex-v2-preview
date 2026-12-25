@@ -26,6 +26,14 @@ export class SessionBusyError extends Error {
   }
 }
 
+/** Another save changed the chat after this one read it. */
+export class ChatRevisionConflictError extends Error {
+  constructor() {
+    super("Chat thread revision conflict");
+    this.name = "ChatRevisionConflictError";
+  }
+}
+
 /** A Stop came after the end of the run, so nothing is left to stop. */
 export class ExecutionAlreadyTerminalError extends Error {
   readonly code = EXECUTION_ALREADY_TERMINAL_CODE;

@@ -145,7 +145,7 @@ describe("AiRuntimeStorage chat persistence", () => {
       [
         "GET ai_runtime_sessions?select=id&id=eq.session-1&user_id=eq.7f762a88-88b2-443a-8e35-ec70faf3d39c&memex_thread_id=eq.20581c5e-2325-4273-9cc1-b65736f03ba7&status=neq.closed",
         "GET content_entities?select=metadata,created_at&id=eq.20581c5e-2325-4273-9cc1-b65736f03ba7&user_id=eq.7f762a88-88b2-443a-8e35-ec70faf3d39c&type=eq.chatThread",
-        "GET ai_runtime_sessions?select=id&id=eq.session-1&state_generation=gt.2",
+        "GET ai_runtime_executions?select=id&session_id=eq.session-1&id=neq.3bc0bac7-ff27-421b-8e87-7e9e81bcaa25&created_at=gt.2026-12-08T09:00:00.000Z&limit=1",
         "POST rpc/persist_ai_runtime_chat_state",
         "GET ai_runtime_events?select=*&execution_id=eq.3bc0bac7-ff27-421b-8e87-7e9e81bcaa25&user_id=eq.7f762a88-88b2-443a-8e35-ec70faf3d39c&sequence=gt.0&order=sequence.asc&limit=500 (has signal)",
         "POST rpc/persist_ai_runtime_chat_messages",
@@ -287,7 +287,7 @@ describe("AiRuntimeStorage chat persistence", () => {
         "POST content_entities_relationships?on_conflict=source_id,target_id,relationship_type",
         "POST content_entities_relationships?on_conflict=source_id,target_id,relationship_type",
         "GET content_entities?select=metadata,created_at",
-        "GET ai_runtime_sessions?select=id",
+        "GET ai_runtime_executions?select=id",
         "POST rpc/persist_ai_runtime_chat_state",
       ]
     `);

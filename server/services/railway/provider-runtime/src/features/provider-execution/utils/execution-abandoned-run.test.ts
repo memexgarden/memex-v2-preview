@@ -71,11 +71,12 @@ async function startRun(stored: StoredRequest) {
 function nextMessage(
   stored: StoredRequest,
   changes: Partial<StoredRequest["request"]> = {},
+  turn: (process: ScriptedProcess) => void = answer,
 ) {
   return setupCoordinator({
     request: { ...stored.request, executionId: randomUUID(), ...changes },
     realStorage: stored.storage,
-    turns: [answer],
+    turns: [turn],
   });
 }
 
@@ -337,6 +338,67 @@ describe("the owner of a run", () => {
       expect(await read()).toEqual(before);
     },
   );
+
+  it("leaves the state of the chat to a next run that still works", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const stored = await createStoredRequest(database);
+    const owner = await startRun(stored);
+    await setLeaseEnd(stored, "-1 second");
+    const next = nextMessage(stored, {}, () => undefined);
+    await next.create();
+    await vi.waitFor(() => expect(next.processes).toHaveLength(1), {
+      timeout: 10_000,
+    });
+    const before = await readThreadState(stored);
+    expect(before).toMatchObject([
+      { state: { provider_runtime: { state_generation: 0 } } },
+    ]);
+    answer(owner.processes[0]);
+    await owner.settle();
+    expect(await readThreadState(stored)).toEqual(before);
+    answer(next.processes[0]);
+    await next.settle();
+    await expect(
+      stored.storedExecution(next.request.executionId),
+    ).resolves.toEqual({ status: "completed", error: null });
+    expect(await readThreadState(stored)).toMatchObject([
+      {
+        state: {
+          last_idempotency_key: `provider-runtime:${next.request.executionId}:final`,
+          provider_runtime: { state_generation: 1 },
+        },
+      },
+    ]);
+  });
+
+  it("completes when the chat changes during the save of its state", async () => {
+    let renamed = false;
+    const stored = await createStoredRequest(database, {
+      send: async (request) => {
+        if (
+          !renamed &&
+          request.url.includes("/rpc/persist_ai_runtime_chat_state") &&
+          (await request.clone().text()).includes(":final")
+        ) {
+          renamed = true;
+          await database.query(
+            `update public.content_entities set metadata = jsonb_set(
+                jsonb_set(metadata, '{title}', '"New name"'), '{agent_state,revision}',
+                to_jsonb((metadata #>> '{agent_state,revision}')::int + 1))
+              where type = 'chatThread' and id = $1`,
+            [stored.request.metadata?.memexThreadId],
+          );
+        }
+        return database.answer(request);
+      },
+    });
+    await nextMessage(stored).run();
+    const [chat] = await database.query(
+      "select metadata ->> 'title' as title, metadata #> '{agent_state,provider_runtime,state_generation}' as generation from public.content_entities where type = 'chatThread' and id = $1",
+      [stored.request.metadata?.memexThreadId],
+    );
+    expect(chat).toEqual({ title: "New name", generation: 1 });
+  });
 
   it("stops itself when it cannot renew, before another run may start", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
