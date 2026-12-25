@@ -34,46 +34,49 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     );
   }
 
-  private async getDB(): Promise<IDBDatabase> {
-    if (this.db) {
-      return this.db;
-    }
+  private getDB(): Effect.Effect<IDBDatabase, unknown> {
+    return Effect.suspend(() => {
+      if (this.db) return Effect.succeed(this.db);
 
-    const indexedDB = this.deps.getIndexedDB();
-    if (!indexedDB) {
-      throw new Error(INDEXED_DB_UNAVAILABLE_ERROR);
-    }
+      const indexedDB = this.deps.getIndexedDB();
+      if (!indexedDB) {
+        return Effect.fail(new Error(INDEXED_DB_UNAVAILABLE_ERROR));
+      }
 
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, this.version);
+      return attempt(
+        () =>
+          new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open(this.dbName, this.version);
 
-      request.onupgradeneeded = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
-        if (!db.objectStoreNames.contains(this.storeName)) {
-          const store = db.createObjectStore(this.storeName, {
-            keyPath: "id",
-          });
-          store.createIndex("userId", "userId", { unique: false });
-          store.createIndex("nextRetryAt", "nextRetryAt", {
-            unique: false,
-          });
-        }
-      };
+            request.onupgradeneeded = (event) => {
+              const db = (event.target as IDBOpenDBRequest).result;
+              if (!db.objectStoreNames.contains(this.storeName)) {
+                const store = db.createObjectStore(this.storeName, {
+                  keyPath: "id",
+                });
+                store.createIndex("userId", "userId", { unique: false });
+                store.createIndex("nextRetryAt", "nextRetryAt", {
+                  unique: false,
+                });
+              }
+            };
 
-      request.onsuccess = (event) => {
-        const db = (event.target as IDBOpenDBRequest).result;
-        this.db = db;
-        // The browser can close it, for example when the user clears the site
-        // data. The next request then opens a new connection.
-        db.onclose = () => {
-          if (this.db === db) this.db = null;
-        };
-        resolve(db);
-      };
+            request.onsuccess = (event) => {
+              const db = (event.target as IDBOpenDBRequest).result;
+              this.db = db;
+              // The browser can close it, for example when the user clears the
+              // site data. The next request then opens a new connection.
+              db.onclose = () => {
+                if (this.db === db) this.db = null;
+              };
+              resolve(db);
+            };
 
-      request.onerror = () => {
-        reject(request.error);
-      };
+            request.onerror = () => {
+              reject(request.error);
+            };
+          }),
+      );
     });
   }
 
@@ -83,7 +86,7 @@ export class SaveOutboxStorage implements SaveOutboxStorageInterface {
     run: (store: IDBObjectStore) => () => A,
   ): Effect.Effect<A, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const db = yield* attempt(() => this.getDB());
+      const db = yield* this.getDB();
       return yield* attempt(
         () =>
           new Promise<A>((resolve, reject) => {
