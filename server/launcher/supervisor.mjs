@@ -34,6 +34,11 @@ import {
   watchdogSpecPath,
 } from "./supervisor-common.mjs";
 import {
+  hasAnyLiveManagedProcessEffect,
+  stopLocalIdleMonitorEffect,
+  syncLocalIdleMonitorEffect,
+} from "./idle-shutdown.mjs";
+import {
   spawnDetachedService,
   ensureActivatorForServices,
 } from "./detached-services.mjs";
@@ -105,6 +110,7 @@ export const startServices = Effect.fnUntraced(function* ({
       for (const service of ordered) {
         started.push(yield* spawnDetachedService(config, service, log));
       }
+      yield* syncLocalIdleMonitorEffect(config, { log });
       return started;
     }
 
@@ -147,6 +153,7 @@ export const startServices = Effect.fnUntraced(function* ({
     for (const service of postActivatorServices) {
       started.push(yield* spawnDetachedService(config, service, log));
     }
+    yield* syncLocalIdleMonitorEffect(config, { log });
     return started;
   }
 
@@ -503,5 +510,9 @@ export const stopServices = Effect.fnUntraced(function* ({
       io(() => rm(watchdogSpecPath(config, service.name), { force: true })),
     );
     log(`${service.name} stopped.`);
+  }
+
+  if (isAll || !(yield* hasAnyLiveManagedProcessEffect(config.pidsDir))) {
+    yield* stopLocalIdleMonitorEffect(config, { log });
   }
 });
