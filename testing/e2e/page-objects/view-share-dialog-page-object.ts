@@ -131,6 +131,11 @@ export class ViewShareDialogPageObject {
     });
   }
 
+  /** A message of the dialog, such as a failed change. */
+  message(text: string): Locator {
+    return this.#screen.getByRole("status").filter({ hasText: text });
+  }
+
   /** The address of each active sharing link, as the dialog lists it. */
   get linkAddresses(): Locator {
     return this.#screen.getByText(/\/views\/[^?\s]+\?invite=/);

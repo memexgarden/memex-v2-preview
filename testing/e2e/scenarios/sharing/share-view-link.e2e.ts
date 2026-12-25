@@ -17,6 +17,9 @@ import { ViewShareDialogPageObject } from "../../page-objects/view-share-dialog-
 
 const VIEW_TITLE = "Bread reading";
 
+const SHARING_WRITES =
+  /\/(?:share-view|delete-shared-view-link|set_view_public)(?:\?|$)/;
+
 interface SharedResourceRow {
   id: string;
   access_mode: string;
@@ -166,6 +169,52 @@ describe("share a view by link", () => {
       await expect(sharing.linkAddresses).toHaveCount(1);
       expect((await linkRows(backend, owner, view.id)).length).toBe(1);
     } finally {
+      await deleteView(owner, view.id);
+    }
+  });
+
+  test("says in plain words that a link or an access change failed", async ({
+    app,
+    browser,
+    screen,
+    accounts,
+  }) => {
+    const owner = await accounts.create({ name: "Ada Baker" });
+    await enablePrivateBetaFeature(owner, "sharingViews");
+    const view = await createView(owner, VIEW_TITLE, { type: "library" });
+    try {
+      await signIn(app, browser, owner);
+      const library = new LibraryPageObject(app, screen);
+      const sharing = new ViewShareDialogPageObject(app, screen);
+      await library.goto();
+      await sharing.openShareDialog(VIEW_TITLE);
+      await sharing.createLinkButton.click();
+      await expect(sharing.linkAddresses).toHaveCount(1);
+      await browser.route(SHARING_WRITES, (route) => route.abort());
+
+      await sharing.createLinkButton.click();
+      await expect(
+        sharing.message("Could not create the View link. Try again."),
+      ).toBeVisible();
+
+      await sharing.keylessSwitch.click();
+      await expect(
+        sharing.message(
+          "Could not change the access to your View. The earlier access may still apply.",
+        ),
+      ).toBeVisible();
+      await expect(sharing.keylessSwitch).not.toBeChecked();
+
+      await sharing.removeLinkButtons.click();
+      await sharing.confirmRemoveLink();
+      await expect(
+        sharing.message(
+          "Could not remove the link of your View. The link may still work.",
+        ),
+      ).toBeVisible();
+      await expect(sharing.linkAddresses).toHaveCount(1);
+    } finally {
+      await browser.unroute(SHARING_WRITES);
       await deleteView(owner, view.id);
     }
   });

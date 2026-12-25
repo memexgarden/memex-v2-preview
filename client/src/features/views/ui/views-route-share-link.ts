@@ -6,11 +6,10 @@ import type {
 import { trackAccount } from "@/features/core/utils/track-account";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
-import {
-  buildViewInviteUrl,
-  normalizeErrorMessage,
-} from "../utils/views-route-format";
+import { buildViewInviteUrl } from "../utils/views-route-format";
 import type { ViewsRouteOperationCore } from "./views-route-operation-core";
+
+const LINK_FAILED = "Could not create the View link. Try again.";
 
 type GlobalReaderCore = Pick<ViewsRouteOperationCore, "deps">;
 
@@ -205,12 +204,12 @@ function shareView(
           });
           if (!isSameAccount()) return Effect.void;
           if (isCurrentModal()) {
-            return Effect.fail(new Error(normalizeErrorMessage(error)));
+            return Effect.fail(new Error(LINK_FAILED));
           }
           events.emitDetached({
             type: "showError",
             errorCategory: "red",
-            message: `Could not create the View link: ${normalizeErrorMessage(error)}`,
+            message: LINK_FAILED,
           });
           return Effect.void;
         }),
@@ -226,7 +225,7 @@ function shareView(
 export async function createViewShareLinkWithDisplayNameGate(
   core: ShareLinkCore,
 ): Promise<void> {
-  const { globalReader } = core.deps;
+  const { bgModules, globalReader } = core.deps;
   const hasDisplayName =
     globalReader.state.user == null ||
     getCurrentUserSharingDisplayName(core) != null;
@@ -243,10 +242,27 @@ export async function createViewShareLinkWithDisplayNameGate(
     Effect.gen(function* () {
       const isSameAccount = trackAccount(() => globalReader.state);
       const generation = core.getShareModalGeneration();
-      const displayName = yield* loadCurrentUserSharingDisplayName(core);
       // The name belongs to the account and the View that asked for a link.
-      if (!isSameAccount() || generation !== core.getShareModalGeneration())
-        return;
+      const isCurrent = () =>
+        isSameAccount() && generation === core.getShareModalGeneration();
+      const displayName = yield* loadCurrentUserSharingDisplayName(core).pipe(
+        Effect.catch((error) =>
+          Effect.suspend(() => {
+            bgModules.errorHandling.events.emitDetached({
+              type: "captureError",
+              error,
+              options: {
+                context: "views:load-sharing-display-name",
+                errorClass: "red",
+              },
+            });
+            return isCurrent()
+              ? Effect.fail(new Error(LINK_FAILED))
+              : Effect.succeed(null);
+          }),
+        ),
+      );
+      if (!isCurrent()) return;
       if (displayName) {
         yield* cacheRead(() => createViewShareLink(core));
         return;
