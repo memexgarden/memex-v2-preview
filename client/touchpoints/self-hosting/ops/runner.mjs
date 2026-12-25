@@ -514,7 +514,6 @@ async function applyUpdate(request) {
             hasSystemdTarget,
             launcherCliPath,
             replaceEnvironmentValue,
-            timestamp,
           });
     previousVersion ??= updateResult.previousVersion ?? null;
     await waitForPublicReadiness();
