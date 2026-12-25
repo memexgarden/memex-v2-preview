@@ -316,8 +316,9 @@ export class SaveContentEnrichmentLogic extends Logic<
       // transcripts are loaded too.
       const enrichedEntity = {
         ...params.entity,
-        ...(yield* attempt(() =>
-          hydrateUnloadedTranscripts(this.deps.storage.contentBodies, enriched),
+        ...(yield* hydrateUnloadedTranscripts(
+          this.deps.storage.contentBodies,
+          enriched,
         )),
         id: params.entity.id,
         ...("contentEntityId" in params.entity ? { contentEntityId } : {}),
@@ -377,11 +378,9 @@ export class SaveContentEnrichmentLogic extends Logic<
           ? resolveMediaRangeTextFromYoutubeEntity({
               entity: {
                 ...hydratedTargetEntity,
-                ...(yield* attempt(() =>
-                  this.deps.storage.contentBodies.hydrateBodies(
-                    { media: hydratedTargetEntity.media },
-                    { transcripts: true },
-                  ),
+                ...(yield* this.deps.storage.contentBodies.hydrateBodiesEffect(
+                  { media: hydratedTargetEntity.media },
+                  { transcripts: true },
                 )),
               },
               startTime,

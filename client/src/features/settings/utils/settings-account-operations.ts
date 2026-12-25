@@ -341,6 +341,8 @@ export function manualSyncKindleImport(
 ): Promise<void> {
   return runKindleTask(ctx, {
     fallbackError: "Failed to sync Kindle highlights",
+    showResult: (notice) =>
+      ctx.setState({ kindleManualSyncNotice: notice ?? null }),
     run: () =>
       ctx.getInputs().uiCapabilities.kindleImport.forceSync({
         bgModules: ctx.deps.bgModules,
@@ -357,6 +359,7 @@ export function setUpKindleImport(
 ): Promise<void> {
   return runKindleTask(ctx, {
     fallbackError: "Failed to start Kindle setup",
+    showResult: () => undefined,
     run: () => {
       const { config } = getCurrentRouteSettings(ctx).kindleImport;
       return ctx.getInputs().uiCapabilities.kindleImport.startLoginFlow({
@@ -369,16 +372,22 @@ export function setUpKindleImport(
   });
 }
 
-function runKindleTask(
+function runKindleTask<Result>(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
   {
     run,
     fallbackError,
-  }: { run: () => Promise<unknown>; fallbackError: string },
+    showResult,
+  }: {
+    run: () => Promise<Result>;
+    fallbackError: string;
+    showResult: (result: Result) => void;
+  },
 ): Promise<void> {
+  ctx.setState({ kindleManualSyncNotice: null });
   return ctx
     .runSettingsWrite("kindleManualSync", () =>
-      showToSameAccount(ctx, request(run), () => undefined),
+      showToSameAccount(ctx, request(run), showResult),
     )
     .catch((error) => {
       ctx.setState({

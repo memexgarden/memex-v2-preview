@@ -21,6 +21,7 @@ import {
   type LinkedInPostTagPickerBridgeComponent,
 } from "@/features/in-page-ui/ui/root";
 import { createAppRuntimeConfig } from "@/features/core/live/create-app-runtime-config";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { setupContentScriptServicesWithLazySiteLogic } from "@/features/core/live/services/content-script/lazy-site-services";
 
 import type { ErrorHandlingServiceInterface } from "@/features/error-handling/services/types";
@@ -88,6 +89,8 @@ function setupPageTools(options: PageToolsOptions) {
     errorHandling: options.errorHandling,
     window,
   });
+  // The site scripts start before the page state exists.
+  const pageState: { globalLogic?: ContentScriptGlobalUILogic } = {};
   const services = setupContentScriptServicesWithLazySiteLogic({
     window,
     webExtAPIs: mockChrome,
@@ -95,13 +98,16 @@ function setupPageTools(options: PageToolsOptions) {
     bgModules,
     runtimeConfig: createAppRuntimeConfig(),
     inlineIcons: options.inlineIcons,
+    readSaveAccount: createPageStateAccountReader(
+      () => pageState.globalLogic?.state.user,
+    ),
   });
-  return { bgModules, services };
+  return { bgModules, services, pageState };
 }
 
 function mountPageTools(
   options: PageToolsOptions,
-  { bgModules, services }: ReturnType<typeof setupPageTools>,
+  { bgModules, services, pageState }: ReturnType<typeof setupPageTools>,
 ) {
   // Without UI capabilities, shared highlights show static avatars instead
   // of profile cards, which need the user's account.
@@ -115,6 +121,7 @@ function mountPageTools(
       unmountContentScript: options.unmountContentScript,
     },
   });
+  pageState.globalLogic = globalLogic;
   services.youtubeShorts.attachEvents(globalLogic.events);
   const mount = options.createMount();
   globalLogic.attachShadowRoot(mount.shadow);

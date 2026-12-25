@@ -173,7 +173,7 @@ export function createBackendServices(options?: {
     config: socialContentProviderConfig,
     responseTape: providerResponseTape,
   });
-  const acquireSocialContent = socialContentProvider.acquire.bind(
+  const acquireSocialContent = socialContentProvider.acquireEffect.bind(
     socialContentProvider,
   );
   const twitterBotRequestTimeoutMs = getPositiveIntegerEnvValue(

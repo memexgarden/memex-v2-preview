@@ -493,6 +493,10 @@ server.once("error", () => {
   process.exitCode = 1;
   void application.connection.close();
 });
+// The client tests run on a database template. Their fake timers also stop the
+// timers of `fetch`, which then waits on a kept connection until the server
+// closes it, or sends a request while it closes. So no connection is kept.
+if (templateFile) server.maxRequestsPerSocket = 1;
 server.listen(port, "127.0.0.1");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

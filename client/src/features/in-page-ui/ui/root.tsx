@@ -438,6 +438,7 @@ export const InPageUiRoot = (props: Props) => {
                     marketplaceDomain={
                       kindleImportNotebookSyncButton.marketplaceDomain
                     }
+                    notice={kindleImportNotebookSyncButton.notice}
                     status={kindleImportNotebookSyncButton.status}
                     syncsPerDay={kindleImportNotebookSyncButton.syncsPerDay}
                   />

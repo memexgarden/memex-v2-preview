@@ -1,6 +1,7 @@
 import { Effect, Exit } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { MemexSocialOperation } from "@app/common/features/self-hosting/types";
+import { attemptSync } from "~/features/core/utils/attempt";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import type {
   YoutubeChannelVideo,
@@ -95,15 +96,22 @@ export class SocialContentProviderService implements SocialContentPlatformServic
     },
   ) {}
 
-  fetchVideo: SocialContentPlatformServiceInterface["fetchVideo"] = async (
+  fetchVideo: SocialContentPlatformServiceInterface["fetchVideo"] = (
     videoUrl,
-  ) => toRumbleVideoData(await this.acquire("rumble-video", { url: videoUrl }));
+  ) =>
+    this.acquireEffect("rumble-video", { url: videoUrl }).pipe(
+      Effect.flatMap((payload) =>
+        attemptSync(() => toRumbleVideoData(payload)),
+      ),
+    );
 
-  fetchChannel: SocialContentPlatformServiceInterface["fetchChannel"] = async (
+  fetchChannel: SocialContentPlatformServiceInterface["fetchChannel"] = (
     channelUrl,
   ) =>
-    toRumbleChannelData(
-      await this.acquire("rumble-channel", { url: channelUrl }),
+    this.acquireEffect("rumble-channel", { url: channelUrl }).pipe(
+      Effect.flatMap((payload) =>
+        attemptSync(() => toRumbleChannelData(payload)),
+      ),
     );
 
   private acquireChannelVideoPage = async (

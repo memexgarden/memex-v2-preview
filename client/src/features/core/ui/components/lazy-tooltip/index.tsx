@@ -109,6 +109,9 @@ function armOnFocus(
   if (arming.armed) return;
   const target = event.target;
   if (!(target instanceof Element) || !target.matches(":focus-visible")) return;
+  // An opening menu focuses its first control itself, and that tooltip would cover the menu.
+  const menu = target.closest('[role="menu"]');
+  if (menu != null && !menu.contains(event.relatedTarget)) return;
   const triggerId = event.currentTarget.id;
   flushSync(() =>
     setArming({

@@ -23,14 +23,13 @@ export function writeExtensionStorage(
 export function withStorageLock<A>(
   key: string,
   work: Effect.Effect<A, unknown>,
+  locks: Pick<LockManager, "request"> = navigator.locks,
 ): Effect.Effect<A, unknown> {
   return Effect.acquireUseRelease(
     attempt(
       () =>
         new Promise<() => void>((resolve, reject) => {
-          navigator.locks
-            .request(key, () => new Promise<void>(resolve))
-            .catch(reject);
+          locks.request(key, () => new Promise<void>(resolve)).catch(reject);
         }),
     ),
     () => Effect.uninterruptible(work),

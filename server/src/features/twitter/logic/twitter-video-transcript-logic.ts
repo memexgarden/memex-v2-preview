@@ -74,7 +74,7 @@ type TwitterVideoTranscriptLogicProps = BackendLogicProps<
   "twitter",
   "backendSentry" | "logger"
 > & {
-  hydrateBodies: BackendStorageModules["contentBodies"]["hydrateBodies"];
+  hydrateBodies: BackendStorageModules["contentBodies"]["hydrateBodiesEffect"];
 };
 
 export type TwitterVideoTranscriptInput = {
@@ -387,9 +387,9 @@ export class TwitterVideoTranscriptLogic extends Logic<
     if (hasResolvedTwitterVideoTranscript(video)) {
       return Effect.succeed(video.transcript);
     }
-    return attempt(async () =>
-      this.deps.hydrateBodies({ media: [video] }, { transcripts: true }),
-    ).pipe(Effect.map(({ media }) => media[0].transcript));
+    return this.deps
+      .hydrateBodies({ media: [video] }, { transcripts: true })
+      .pipe(Effect.map(({ media }) => media[0].transcript));
   }
 
   private createYoutubeReferenceViaSaveFlow({

@@ -76,9 +76,8 @@ export class InstagramAssetsLogic extends Logic<
     const { hasStoredImageAssetPath, services, storage } = this.deps;
     return Effect.gen(function* () {
       if (yield* attempt(() => hasStoredImageAssetPath(assetPath))) return;
-      const { bytes, contentType } = yield* attempt(async () =>
-        services.instagram.fetchRemoteAsset(sourceUrl),
-      );
+      const { bytes, contentType } =
+        yield* services.instagram.fetchRemoteAsset(sourceUrl);
       yield* Effect.uninterruptible(
         attempt(async () =>
           storage.instagram.uploadImageAsset({

@@ -1,13 +1,14 @@
 import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
-import { savePage, serviceRows, signIn, test } from "../../fixtures.ts";
+import { serviceRows, signIn, test } from "../../fixtures.ts";
+import { saveCapturedPage } from "../../fixtures-captured-pages.ts";
 import { AppShellPageObject } from "../../page-objects/app-shell-page-object.ts";
 import { SecondTabPageObject } from "../../page-objects/second-tab-page-object.ts";
 import { SettingsPageObject } from "../../page-objects/settings-page-object.ts";
 import { SignInPageObject } from "../../page-objects/sign-in-page-object.ts";
 
-/** A real, neutral public article the account keeps in its library. */
-const SAVED_ARTICLE = "https://en.wikipedia.org/wiki/Sourdough";
+/** A recorded article that the account keeps in its library. */
+const SAVED_ARTICLE = "https://en.wikipedia.org/wiki/Echidna";
 
 describe("delete account", () => {
   test("deletes the account and its library, and signs the browser out", async ({
@@ -18,7 +19,7 @@ describe("delete account", () => {
     backend,
   }) => {
     const account = await accounts.create();
-    const saved = await savePage(account, SAVED_ARTICLE);
+    const saved = await saveCapturedPage(account, SAVED_ARTICLE);
     // The library entry links the account to the saved page.
     expect(
       await serviceRows("user_content_entities", {

@@ -19,7 +19,7 @@ import {
   vi,
 } from "vitest";
 import { newTestUserCredentials, resolveTestStack } from "../../core/tests";
-import { getFreePort } from "../../core/tests/test-free-port";
+import { getFreePort } from "../../../../../testing/e2e/pglite/free-port";
 import {
   createMemexAuthEnv,
   failNextStatement,
