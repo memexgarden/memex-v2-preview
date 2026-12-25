@@ -1,7 +1,13 @@
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import type { Effect } from "effect";
+import { attempt } from "../../core/utils/attempt";
 import type {
   RevenueCatCustomerState,
   RevenueCatServiceInterface,
 } from "./types";
+
+// The limit that the Stripe requests of this feature use.
+const REQUEST_TIMEOUT_MS = 15_000;
 
 interface RevenueCatCustomerInfoResponse {
   subscriber?: {
@@ -121,12 +127,22 @@ export class RevenueCatService implements RevenueCatServiceInterface {
     );
   }
 
-  async getCustomerState(appUserId: string): Promise<RevenueCatCustomerState> {
+  getCustomerState(
+    appUserId: string,
+  ): Effect.Effect<RevenueCatCustomerState, unknown> {
+    return attempt((signal) => this.requestCustomerState(appUserId, signal));
+  }
+
+  private async requestCustomerState(
+    appUserId: string,
+    signal: AbortSignal,
+  ): Promise<RevenueCatCustomerState> {
     const response = await fetch(
       `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(appUserId)}`,
       {
         method: "GET",
         headers: this.headers,
+        signal: combineSignals(signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)),
       },
     );
 

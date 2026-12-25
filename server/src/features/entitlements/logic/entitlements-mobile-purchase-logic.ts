@@ -63,10 +63,8 @@ export class EntitlementsMobilePurchaseLogic extends Logic<
     return Effect.gen({ self: this }, function* () {
       const initialEntitlement =
         (yield* this.readEntitlement(userId)) ?? createEmptyEntitlement();
-      const customerState = yield* Effect.tryPromise({
-        try: () => this.deps.services.revenueCat.getCustomerState(userId),
-        catch: (error) => error,
-      });
+      const customerState =
+        yield* this.deps.services.revenueCat.getCustomerState(userId);
       return { initialEntitlement, customerState };
     });
   }

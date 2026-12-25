@@ -1,4 +1,7 @@
 import { createSign } from "node:crypto";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import { attempt } from "../../core/utils/attempt";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 import {
   MEMEX_V1_FIREBASE_PROJECT_ID,
@@ -134,10 +137,26 @@ export function parseMemexV1ServiceAccount(raw: string): ServiceAccount {
   };
 }
 
-export async function createServiceAccountAccessToken(
+export function createServiceAccountAccessToken(
   serviceAccount: ServiceAccount,
   fetchImpl: FetchLike = fetch,
 ): Promise<string> {
+  return runBoundaryEffect(
+    attempt((signal) =>
+      requestServiceAccountAccessToken({ serviceAccount, fetchImpl, signal }),
+    ),
+  );
+}
+
+async function requestServiceAccountAccessToken({
+  serviceAccount,
+  fetchImpl,
+  signal,
+}: {
+  serviceAccount: ServiceAccount;
+  fetchImpl: FetchLike;
+  signal: AbortSignal;
+}): Promise<string> {
   if (serviceAccount.projectId !== MEMEX_V1_FIREBASE_PROJECT_ID) {
     throw new Error("Refusing to authenticate a non-V1 Firebase project");
   }
@@ -164,6 +183,7 @@ export async function createServiceAccountAccessToken(
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion: `${unsigned}.${signature}`,
     }),
+    signal: combineSignals(signal, AbortSignal.timeout(30_000)),
   });
   const body = (await response.json().catch(() => ({}))) as {
     access_token?: unknown;

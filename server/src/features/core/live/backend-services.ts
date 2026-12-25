@@ -420,8 +420,10 @@ export function createBackendServices(options?: {
       getStripe,
     }),
     revenueCat: {
-      getCustomerState: async (appUserId) =>
-        (await getRevenueCat()).getCustomerState(appUserId),
+      getCustomerState: (appUserId) =>
+        attempt(getRevenueCat).pipe(
+          Effect.flatMap((service) => service.getCustomerState(appUserId)),
+        ),
     } satisfies RevenueCatServiceInterface,
     scrapers: {
       fetchJSON: async <T>(urlToScrape: string) =>

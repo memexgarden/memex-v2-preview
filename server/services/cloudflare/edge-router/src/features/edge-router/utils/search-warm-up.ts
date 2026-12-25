@@ -1,3 +1,6 @@
+// The limit that the router gives each request to a function.
+const WARM_UP_TIMEOUT_MS = 120_000;
+
 export const SEARCH_WARM_UP_FUNCTION_PATH = "/api/v1/functions/stream-search";
 
 // Keeps one search function instance and its upstream Qdrant/PostgREST
@@ -19,6 +22,7 @@ export const warmUpSearchFunction = async ({
         "x-memex-key": publishableKey,
       },
       body: JSON.stringify({ warmUp: true, warmConnections: true }),
+      signal: AbortSignal.timeout(WARM_UP_TIMEOUT_MS),
     },
   );
   if (!response.ok) {
