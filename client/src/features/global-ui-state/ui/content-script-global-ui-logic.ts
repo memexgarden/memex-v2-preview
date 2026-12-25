@@ -147,6 +147,9 @@ export class ContentScriptGlobalUILogic extends BaseGlobalUILogic<
         });
         if (signal.aborted || this.initialPageInfoLoadSkipped) return;
         this.contentScriptParts.pageLoad.setupURLChangeListener();
+        this.registerCleanup(
+          this.contentScriptParts.pageLoad.followSignedInAccount(),
+        );
         this.setupSaveCurrentPageListener();
         const page = this.contentScriptParts.pageLoad.beginPageLoad();
         if (page)
