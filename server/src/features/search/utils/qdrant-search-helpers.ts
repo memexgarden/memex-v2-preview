@@ -75,18 +75,6 @@ export function validatePoints(points: QdrantPoint[]): void {
   }
 }
 
-export function readSeedPointId(scrolled: unknown): string | undefined {
-  const seed = record(scrolled, "warm-up scroll");
-  if (!Array.isArray(seed.points))
-    throw new Error("Invalid Qdrant warm-up points");
-  if (!seed.points.length) return undefined;
-  const { id } = record(seed.points[0], "warm-up point");
-  if (typeof id !== "string")
-    throw new Error("Invalid Qdrant warm-up point ID");
-  validateId(id);
-  return id;
-}
-
 /** Refuses a field that does not belong in the search index. */
 export function normalizePayload(
   payload: Partial<QdrantPayload>,

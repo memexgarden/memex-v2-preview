@@ -395,6 +395,9 @@ export interface QdrantSearchStorageInterface {
   queryChunkScores(
     query: QdrantSearchQuery,
   ): Effect.Effect<QdrantChunkScore[], unknown>;
+  queryChunkScoresBatch(
+    queries: QdrantSearchQuery[],
+  ): Effect.Effect<QdrantChunkScore[][], unknown>;
   queryGroups(
     query: QdrantGroupedSearchQuery,
   ): Effect.Effect<QdrantSearchGroup[], unknown>;

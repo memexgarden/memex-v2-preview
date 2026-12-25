@@ -1,6 +1,5 @@
 import { expect, it, vi } from "vitest";
 import type { AnnotationEntity } from "@app/common/features/page-interactions/types";
-import type { DeleteContentEntityInput } from "@app/common/features/page-interactions/handlers/types";
 import { createServerStorage } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { createEmbedPdfDeleteSelectionCommand } from "./embedpdf-delete-selection-command";
 import {
@@ -16,17 +15,12 @@ import { setupHighlightWrites } from "./test-fixtures/highlight-write-app";
 
 /**
  * The real app with a selected highlight that two own notes and a note of the
- * second user hold. The server double stores for the account that is signed in.
+ * second user hold.
  */
 async function setup() {
   const app = await setupHighlightWrites();
-  const { cloud, firstUser, globalLogic, id, secondUser, sql } = app;
+  const { firstUser, globalLogic, id, secondUser, sql } = app;
   const { pageInteractions } = createServerStorage();
-  let accountId = firstUser.id;
-  // The test database has one connection, so the requests take turns.
-  let lastRequest: Promise<unknown> = Promise.resolve();
-  const inTurn = (work: () => Promise<unknown>) =>
-    (lastRequest = lastRequest.then(work));
   const saveNote = (userId: string, entity: AnnotationEntity) =>
     pageInteractions.saveAnnotationWithRelationships({
       userId,
@@ -37,30 +31,8 @@ async function setup() {
       tag_ids: [],
       isUpdate: true,
     });
-  cloud.setMockResponse(
-    "save-content-entity",
-    async (input: { data: AnnotationEntity }) => {
-      await inTurn(() => saveNote(accountId, input.data));
-      return { entities: [] };
-    },
-  );
-  cloud.setMockResponse(
-    "delete-content-entity",
-    async (input: DeleteContentEntityInput) => {
-      if (input.kind !== "annotation") throw new Error("Expected a note");
-      const { annotationId } = input;
-      await inTurn(() =>
-        pageInteractions.deleteAnnotationByContentId(annotationId, {
-          user_id: accountId,
-        }),
-      );
-      return {};
-    },
-  );
-  await sql.query(
-    "insert into public.content_entities (id, type, metadata) values ($1, 'pdf', '{}') on conflict (id) do nothing",
-    [PDF_ID],
-  );
+  app.saves.stop();
+  app.deletes.stop();
   const storeNote = async (userId: string, text?: string) => {
     const entity = note({
       id: crypto.randomUUID(),
@@ -97,7 +69,6 @@ async function setup() {
     notes,
     answer,
     signInOtherAccount: async () => {
-      accountId = secondUser.id;
       await app.signInOtherAccount();
       // The next account reads the same PDF with the same highlight.
       globalLogic.addContentEntitiesToCache([textSelector({ id })]);

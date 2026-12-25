@@ -320,7 +320,7 @@ function chunkArray<T>(items: T[], size: number): T[][] {
  */
 export const computeStrictNamedEntityChunkRequirements = Effect.fnUntraced(
   function* (params: {
-    qdrant: Pick<QdrantSearchStorageInterface, "queryBatch">;
+    qdrant: Pick<QdrantSearchStorageInterface, "queryChunkScoresBatch">;
     queryText: string;
     matchMode: string;
     candidateChunkIds: string[];
@@ -378,7 +378,7 @@ export const computeStrictNamedEntityChunkRequirements = Effect.fnUntraced(
     }
 
     if (queries.length > 0) {
-      const batchResults = yield* params.qdrant.queryBatch(queries);
+      const batchResults = yield* params.qdrant.queryChunkScoresBatch(queries);
       for (let i = 0; i < batchResults.length; i += 1) {
         const token = queryTokens[i]!;
         const targetSet = matchedChunksByToken.get(token)!;

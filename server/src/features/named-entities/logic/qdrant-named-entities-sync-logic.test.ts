@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, onTestFinished, test } from "vitest";
 import { createTestBackend } from "../../core/tests/api";
 import { holdRequests } from "../../core/tests/held-request";
@@ -28,10 +29,11 @@ test("reports a failed collection setup, and a later start tries it again", asyn
   const logic = new QdrantNamedEntitiesSyncLogic({
     storage: {} as SyncLogicProps["storage"],
     qdrant: {
-      ensureCollection: async () => {
-        const outcome = outcomes.shift();
-        if (outcome) throw outcome;
-      },
+      ensureCollection: () =>
+        Effect.suspend(() => {
+          const outcome = outcomes.shift();
+          return outcome ? Effect.fail(outcome) : Effect.void;
+        }),
     } as SyncLogicProps["qdrant"],
     captureBackendSentryException: (error, options) => {
       reports.push([error, options.context]);
@@ -67,11 +69,11 @@ test("a stop finishes the running batch and starts no other", async () => {
     };
   };
   const { qdrant, logic: nextLogic } = createLogic(fetch);
-  await qdrant.ensureCollection();
+  await runBoundaryEffect(qdrant.ensureCollection());
   const aliasIds: string[] = [];
   const entityIds: string[] = [];
   onTestFinished(async () => {
-    await qdrant.deleteByAliasIds(aliasIds);
+    await runBoundaryEffect(qdrant.deleteByAliasIds(aliasIds));
     await backend.db.query(
       "delete from public.named_entities where id = any($1)",
       [entityIds],
@@ -113,7 +115,7 @@ test("a stop finishes the running batch and starts no other", async () => {
     return rows.map(({ alias_id }) => alias_id);
   };
   const readPoints = async () => [
-    ...(await qdrant.retrieveAliasPayloads(aliasIds)).keys(),
+    ...(await runBoundaryEffect(qdrant.retrieveAliasPayloads(aliasIds))).keys(),
   ];
 
   const pointWrite = holdRequests(
@@ -124,7 +126,7 @@ test("a stop finishes the running batch and starts no other", async () => {
   );
   const controller = new AbortController();
   const drain = runBoundaryEffect(
-    createLogic(pointWrite.fetch).logic.drainQueueEffect({ batchSize: 2 }),
+    createLogic(pointWrite.fetch).logic.drainQueue({ batchSize: 2 }),
     { signal: controller.signal },
   );
   const stopped = expect(drain).rejects.toThrow("Request cancelled");
@@ -138,7 +140,7 @@ test("a stop finishes the running batch and starts no other", async () => {
     aliasIds.slice(0, 2).toSorted(),
   );
 
-  await runBoundaryEffect(nextLogic.drainQueueEffect());
+  await runBoundaryEffect(nextLogic.drainQueue());
   expect(await readQueue()).toEqual([]);
   expect((await readPoints()).toSorted()).toEqual(aliasIds.toSorted());
 }, 60_000);

@@ -9,6 +9,7 @@ import {
 import {
   denseQuantizationConfig,
   hasExpectedDenseQuantization,
+  isTenantScopedQdrantMemoryMode,
   resolveQdrantMemoryModeProfile,
 } from "../utils/qdrant-memory-mode";
 import { optionalRecord, record } from "../utils/qdrant-search-helpers";
@@ -151,8 +152,11 @@ export function ensureCollection({
     const lexicalIndex = optionalRecord(lexical.index);
     const hnswConfig = optionalRecord(config.hnsw_config);
     const patch: Record<string, unknown> = {};
-    if (memoryProfile.mode === "tenant" && dense.on_disk !== true) {
-      // Unpinned quantization inherits the raw vector's placement.
+    if (
+      isTenantScopedQdrantMemoryMode(memoryProfile.mode) &&
+      dense.on_disk !== true
+    ) {
+      // Keep raw float32 vectors on disk in tenant modes.
       patch.vectors = { [QDRANT_DENSE_VECTOR]: { on_disk: true } };
     }
     if (
@@ -183,7 +187,9 @@ export function ensureCollection({
     }
     const schema = record(info.payload_schema, "payload schema");
     for (const [field, type] of Object.entries(PAYLOAD_INDEXES)) {
-      const tenant = field === "user_ids" && memoryProfile.mode === "tenant";
+      const tenant =
+        field === "user_ids" &&
+        isTenantScopedQdrantMemoryMode(memoryProfile.mode);
       const onDisk = !tenant && memoryProfile.payloadIndexOnDisk;
       if (schema[field] != null) {
         const existing = record(schema[field], "payload index");

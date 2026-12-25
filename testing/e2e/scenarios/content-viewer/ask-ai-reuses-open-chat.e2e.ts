@@ -1,8 +1,8 @@
 import type { Browser, WebApp } from "@e2e-dev/web";
 import { describe } from "@e2e-dev/web";
 import { expect, type Screen } from "e2e";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import {
-  providerApiKey,
   readChatMessages,
   readChatThreads,
   savePage,
@@ -15,7 +15,7 @@ import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
 import { ViewerPageObject } from "../../page-objects/viewer-page-object.ts";
 
-// Live provider (OpenRouter, the account's own key entered in Settings).
+// The fake OpenRouter of the test backend answers.
 // Assertions are structural only: threads, messages and finished answers,
 // never the answer's wording. Real public pages, one per case.
 const SUMMARY_PAGE =
@@ -26,7 +26,7 @@ const COMPOSE_PAGE =
   "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/206";
 // arXiv 1706.03762v7, as content-viewer/read-pdf.e2e.ts opens it.
 const PAPER_URL = "https://arxiv.org/pdf/1706.03762v7";
-const PAPER_TITLE = "Attention Is All You Need";
+const PAPER_TITLE = /^(?:Attention Is All You Need|1706\.03762v7\.pdf)$/;
 
 /**
  * Prerequisite: an OpenRouter account connected through Settings, as a
@@ -37,7 +37,7 @@ async function connectOpenRouter(app: WebApp, screen: Screen): Promise<void> {
   const settings = new SettingsAiPageObject(app, screen);
   await settings.goto();
   await expect(settings.noLinkedAccountsMessage).toBeVisible();
-  await settings.connectApiKey("OpenRouter", providerApiKey("openrouter"));
+  await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
   await expect(settings.addProviderDialog).toBeHidden();
 }
 
@@ -201,7 +201,7 @@ describe("Ask AI beside a PDF reopens the chat that is already open", () => {
       const saved = await savePage(account, PAPER_URL);
       const { viewer, chat } = await setUp(app, browser, screen, account);
       await viewer.open(saved.id);
-      await expect(viewer.title(PAPER_TITLE)).toBeVisible();
+      await expect(browser).toHaveTitle(PAPER_TITLE);
       await expect(viewer.nextPageButton).toBeVisible({ timeout: 30_000 });
       const before = await threadIds(account);
 

@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import {
   normalizePayload,
-  readSeedPointId,
   record,
   validateId,
   validatePoints,
@@ -11,7 +10,10 @@ import {
 import { resolveQdrantMemoryModeProfile } from "../utils/qdrant-memory-mode";
 import {
   buildSearchQueryRequest,
+  parseChunkScore,
+  parseQueryBatchPoints,
   parseSearchHit,
+  readSeedPointId,
 } from "../utils/qdrant-search-queries";
 import {
   QDRANT_DENSE_VECTOR,
@@ -372,16 +374,8 @@ export class QdrantSearchStorage {
       body: () => ({
         searches: queries.map((query) => buildSearchQueryRequest(query)),
       }),
-      parse: (results) => {
-        if (!Array.isArray(results) || results.length !== queries.length)
-          throw new Error("Invalid Qdrant query batch response");
-        return results.map((result) => {
-          const { points } = record(result, "query result");
-          if (!Array.isArray(points))
-            throw new Error("Invalid Qdrant query points");
-          return points.map((value) => parseSearchHit(value));
-        });
-      },
+      parse: (results) =>
+        parseQueryBatchPoints(results, queries.length, parseSearchHit),
     });
   }
 
@@ -399,18 +393,25 @@ export class QdrantSearchStorage {
         const result = record(value, "query result");
         if (!Array.isArray(result.points))
           throw new Error("Invalid Qdrant query points");
-        return result.points.map((item): QdrantChunkScore => {
-          const point = record(item, "query point");
-          if (
-            typeof point.id !== "string" ||
-            typeof point.score !== "number" ||
-            !Number.isFinite(point.score)
-          )
-            throw new Error("Invalid Qdrant query point fields");
-          validateId(point.id);
-          return { id: point.id, score: point.score };
-        });
+        return result.points.map(parseChunkScore);
       },
+    });
+  }
+
+  queryChunkScoresBatch(
+    queries: QdrantSearchQuery[],
+  ): Effect.Effect<QdrantChunkScore[][], unknown> {
+    if (!queries.length) return Effect.succeed([]);
+    return this.read({
+      path: "/points/query/batch",
+      body: () => ({
+        searches: queries.map((query) => ({
+          ...buildSearchQueryRequest(query),
+          with_payload: false,
+        })),
+      }),
+      parse: (results) =>
+        parseQueryBatchPoints(results, queries.length, parseChunkScore),
     });
   }
 
@@ -528,10 +529,10 @@ export class QdrantSearchStorage {
     const request = (path: string, body: unknown) =>
       this.request(
         "POST",
-        `${this.collectionPath}${path}?timeout=1`,
+        `${this.collectionPath}${path}?timeout=5`,
         body,
         false,
-        { timeoutMs: 1_250 },
+        { timeoutMs: 5_500 },
       );
     const scrolled = yield* request("/points/scroll", {
       filter: {

@@ -100,6 +100,7 @@ async function setupPage() {
         },
         isExtensionContextInvalid: () =>
           webExtension.isRuntimeContextInvalidated(),
+        hasReaderDocument: () => false,
       }),
   );
   const select = async (index: number) => {

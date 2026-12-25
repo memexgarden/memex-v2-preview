@@ -424,9 +424,6 @@ export function readNamespaceKeysStatus(namespaceHome) {
   if (!extractEnvValue(combined, "STRIPE_SECRET_KEY")) {
     missing.push("STRIPE_SECRET_KEY");
   }
-  if (!extractEnvValue(combined, "OPENROUTER_API_KEY")) {
-    missing.push("OPENROUTER_API_KEY");
-  }
   const publishableKey = extractEnvValue(combined, "MEMEX_PUBLISHABLE_KEY");
   return { missing, publishableKey };
 }
@@ -502,7 +499,6 @@ export function validatePrerequisites({
         `E2E namespace "${namespace}" is missing ${namespaceKeyStatus.missing.join(", ")} in .cache/e2e/${namespace}/provider-keys.env.\n` +
           `  Add test keys and restart the namespace:\n` +
           `    grep '^STRIPE_SECRET_KEY=' server/.env.local >> .cache/e2e/${namespace}/provider-keys.env\n` +
-          `    grep '^OPENROUTER_API_KEY=' server/.env.external-apis.local >> .cache/e2e/${namespace}/provider-keys.env\n` +
           `    pnpm run e2e:ns down ${namespace} && pnpm run e2e:ns up ${namespace} --port-offset ${namespaceInfo.portOffset ?? 1200}`,
       );
     }

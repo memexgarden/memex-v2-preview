@@ -1,14 +1,14 @@
-import { afterAll, beforeAll, onTestFinished, vi } from "vitest";
+import { afterAll, beforeAll, inject, onTestFinished, vi } from "vitest";
 import { App } from "@supabase/lite";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { Window } from "happy-dom";
 import {
-  createDatabaseTemplate,
   openTestDatabase,
+  readDatabaseTemplate,
 } from "../../../../../../testing/e2e/pglite/database";
 import {
-  startTestServer,
-  type TestServer,
+  takeTestServer,
+  type TestServerAccess,
 } from "../../../../../../testing/e2e/pglite/test-server";
 import type { CommonDatabase } from "@app/common/features/core/database/database-client-types";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
@@ -42,7 +42,7 @@ const key = "sb_publishable_memex_pglite_e2e";
 const localSecretKey = "sb_secret_" + crypto.randomUUID().replaceAll("-", "");
 let connection: Awaited<ReturnType<typeof openTestDatabase>>;
 let app: App;
-let server: TestServer | undefined;
+let server: TestServerAccess | undefined;
 let usesTestServer = false;
 
 /**
@@ -56,10 +56,14 @@ export function runOnTestServer(): void {
 
 beforeAll(async () => {
   if (usesTestServer) {
-    server = await startTestServer();
+    server = await takeTestServer(inject("testServerPool"));
     return;
   }
-  connection = await openTestDatabase(await createDatabaseTemplate());
+  const template = await fetch(`${inject("testServerPool")}/template`);
+  if (!template.ok) throw new Error(await template.text());
+  connection = await openTestDatabase(
+    await readDatabaseTemplate(await template.json()),
+  );
   app = new App({
     connection,
     auth: {
@@ -75,13 +79,13 @@ beforeAll(async () => {
   await app.init();
 }, 60000);
 afterAll(async () => {
-  await server?.stop();
+  await server?.giveBack();
   await connection?.close();
 });
 
 /** Sets what the real server gets from an address outside Memex. */
 export function answerOutside(
-  answer: Parameters<TestServer["answerOutside"]>[0],
+  answer: Parameters<TestServerAccess["answerOutside"]>[0],
 ): Promise<void> {
   if (!server) throw new Error("The test file does not call runOnTestServer");
   return server.answerOutside(answer);
@@ -115,7 +119,7 @@ async function setupSharedBackground(options?: {
   localArea?: BrowserStorageArea;
 }) {
   const apiOrigin = server?.origin ?? origin;
-  const sql: TestServer["sql"] = server?.sql ?? connection.driver;
+  const sql: TestServerAccess["sql"] = server?.sql ?? connection.driver;
   // Keep the Node test environment for PGlite's migration files.
   const page = new Window({ url: apiOrigin });
   vi.stubGlobal("window", page);
@@ -289,7 +293,12 @@ async function setupSharedBackground(options?: {
         refreshSession: async () => session as never,
       }),
     } as never);
-    for (const name of ["save-content-entity", "upload-image"] as const)
+    for (const name of [
+      "save-content-entity",
+      "upload-image",
+      "prepare-pdf-source-upload",
+      "delete-content-entity",
+    ] as const)
       cloud.setMockResponse(name, ((
         input: never,
         callOptions?: { accessToken?: string; signal?: AbortSignal },
@@ -355,10 +364,10 @@ async function setupSharedBackground(options?: {
 
 type SharedReadApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 
-/** The Storage with the database rights of the server, for server doubles. */
-export function createServerStorage() {
+/** A client with the database rights of the server. */
+export function createServerClient() {
   const target = server ?? app;
-  const db = createClient<CommonDatabase>(
+  return createClient<CommonDatabase>(
     server?.origin ?? origin,
     server?.secretKey ?? localSecretKey,
     {
@@ -372,19 +381,13 @@ export function createServerStorage() {
       },
     },
   );
-  return setupStorage({ database: createDatabaseService(db) });
 }
 
-/** The answer of the cloud function that saves a PDF. It stores nothing. */
-export function savedPdfAnswer(data: { url: string }) {
-  const entity = {
-    type: "pdf",
-    created_at: 1,
-    updated_at: 1,
-    ...data,
-    id: crypto.randomUUID() as string,
-  };
-  return { entity, entities: [entity], isNew: true };
+/** The Storage with the database rights of the server, for server doubles. */
+export function createServerStorage() {
+  return setupStorage({
+    database: createDatabaseService(createServerClient()),
+  });
 }
 
 /** Adds a saved page with one own note of the first user to the database. */

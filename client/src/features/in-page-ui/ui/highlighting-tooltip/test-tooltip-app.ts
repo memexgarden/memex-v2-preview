@@ -1,33 +1,19 @@
 import { onTestFinished, vi } from "vitest";
 import { CryptoService } from "@app/common/features/core/services/crypto-service";
-import type {
-  DeleteContentEntityInput,
-  SaveContentUnsavedReference,
-} from "@app/common/features/page-interactions/handlers/types";
-import type {
-  AnnotationEntity,
-  SelectorEntity,
-} from "@app/common/features/page-interactions/types";
 import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { AnnotationHighlightingService } from "@/features/annotations/services/annotation-highlighting-service";
 import { HighlightDom } from "@/features/annotations/utils/highlight-dom";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
   buildSavedPage,
-  createServerStorage,
+  runOnTestServer,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { HighlightingTooltipLogic } from "./logic";
 import { selectText } from "./test-highlighting-tooltip";
 
-type SharedApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
-
-interface SaveNoteInput {
-  data: AnnotationEntity;
-  sourceContentExternalId?: string;
-  relatedContentIds?: string[];
-  unsavedReferences?: SaveContentUnsavedReference[];
-}
+runOnTestServer();
 
 /** The browser globals of the highlight code that the shared app does not set. */
 function stubPageGlobals(): void {
@@ -45,68 +31,11 @@ function stubPageGlobals(): void {
   }
 }
 
-/**
- * Answers the save and delete functions with the Storage operations that the
- * server runs for them. `beforeDelete` can hold or refuse a delete.
- */
-function serveHighlights({ cloud, firstUser }: SharedApp) {
-  const { pageInteractions } = createServerStorage();
-  const userId = firstUser.id;
-  const server = { beforeDelete: async (_id: string): Promise<void> => {} };
-  cloud.setMockResponse("save-content-entity", async (input: SaveNoteInput) => {
-    const references = input.unsavedReferences ?? [];
-    for (const { entity } of references) {
-      const selector = entity as SelectorEntity;
-      await pageInteractions.saveSelector({ userId, selector });
-      if ("color" in selector && typeof selector.color === "number") {
-        await pageInteractions.setUserSelectorColor({
-          userId,
-          selectorId: selector.id,
-          color: selector.color,
-        });
-      }
-    }
-    await pageInteractions.saveAnnotationWithRelationships({
-      userId,
-      annotationId: input.data.id,
-      annotationMetadata: { content: input.data.content },
-      newSelectors: [],
-      sourceContentExternalId: input.sourceContentExternalId,
-      relatedContentIds: [
-        ...references.map(({ clientReferenceId }) => clientReferenceId),
-        ...(input.relatedContentIds ?? []),
-      ],
-      tag_ids: [],
-      isUpdate: false,
-    });
-    return { entities: [] };
-  });
-  cloud.setMockResponse(
-    "delete-content-entity",
-    async (input: DeleteContentEntityInput) => {
-      if (input.kind === "annotation") {
-        await server.beforeDelete(input.annotationId);
-        await pageInteractions.deleteAnnotationByContentId(input.annotationId, {
-          user_id: userId,
-        });
-      }
-      if (input.kind === "selector") {
-        await server.beforeDelete(input.selectorId);
-        await pageInteractions.deleteSelectorByContentId(input.selectorId, {
-          user_id: userId,
-        });
-      }
-      return {};
-    },
-  );
-  return server;
-}
-
-/** The real tooltip with the real app, Storage and database, on a saved page. */
+/** The real tooltip with the real app, server and database, on a saved page. */
 export async function setupTooltipApp() {
   const app = await setupSharedReadApp();
   stubPageGlobals();
-  const server = serveHighlights(app);
+  const server = watchCloudCalls(app);
   const { sql, globalLogic, uiServices, logger } = app;
   const userId = app.firstUser.id;
   const externalId: string = crypto.randomUUID();

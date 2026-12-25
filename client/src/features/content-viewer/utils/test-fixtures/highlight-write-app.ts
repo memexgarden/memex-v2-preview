@@ -6,7 +6,11 @@ import type {
   PendingEmbedPdfAnnotationAppearancePatch,
 } from "../pdf-renderer-types";
 import {
-  holdCloudCalls,
+  ONE_PIXEL_PNG,
+  watchCloudCalls,
+} from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  runOnTestServer,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { persistSelectedEmbedPdfAnnotationAppearance } from "../embedpdf-annotation-appearance-save";
@@ -21,6 +25,8 @@ import {
   textSelector,
 } from "./embedpdf-fakes";
 
+runOnTestServer();
+
 export const BLUE = "#A7E8FF";
 export const GREEN = "#A7FBB2";
 export const COLOR_IDS = { stored: 1, green: 2, blue: 3 };
@@ -33,7 +39,9 @@ const render = {
     renderPageRect: () => ({
       wait: (resolve: (blob: Blob) => void) =>
         resolve(
-          new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }),
+          new Blob([Buffer.from(ONE_PIXEL_PNG.bytes, "base64")], {
+            type: ONE_PIXEL_PNG.mimeType,
+          }),
         ),
     }),
   }),
@@ -53,10 +61,8 @@ function stubFailedImageDecode(): void {
 }
 
 /**
- * The real app with its background and database. Only cloud functions are
- * doubles. Each save and delete of an item waits for the test, and then
- * changes the database as the server does. The upload of an image succeeds at
- * once.
+ * The real app with its background, server and database. Each save and delete
+ * of an item waits for the test before it goes to the server.
  */
 export async function setupHighlightWrites(options?: {
   isNew?: boolean;
@@ -67,7 +73,15 @@ export async function setupHighlightWrites(options?: {
   const { globalLogic, sql, firstUser } = app;
   const id = crypto.randomUUID();
   if (options?.isRectangle) stubFailedImageDecode();
-  app.cloud.setMockResponse("upload-image", async () => ({ success: true }));
+  const server = watchCloudCalls(app);
+  await sql.query(
+    "insert into public.content_entities (id, type, metadata) values ($1, 'pdf', '{}') on conflict (id) do nothing",
+    [PDF_ID],
+  );
+  await sql.query(
+    "insert into public.user_content_entities (user_id, content_id, content_type) values ($1, $3, 'pdf'), ($2, $3, 'pdf')",
+    [firstUser.id, app.secondUser.id, PDF_ID],
+  );
   const highlight = (overrides?: Parameters<typeof highlightAnnotation>[0]) =>
     options?.isRectangle
       ? rectangleAnnotation({ id, ...overrides })
@@ -111,27 +125,13 @@ export async function setupHighlightWrites(options?: {
     );
     return rows[0]?.highlight_color;
   };
-  const saves = holdCloudCalls<{ data: TextSelectorEntity }>(
-    app.cloud,
-    "save-content-entity",
-  );
-  const finishSave = async (index = 0) => {
-    const { input, reply } = await saves.next(index);
-    await storeSelector(input.data);
-    reply.resolve({ entity: input.data, entities: [input.data], isNew: true });
-  };
-  const deletes = holdCloudCalls<{ kind: string; selectorId: string }>(
-    app.cloud,
-    "delete-content-entity",
-  );
+  const saves = server.holdEach("save-content-entity");
+  const finishSave = async (index = 0) => (await saves.next(index)).release();
+  const deletes = server.holdEach("delete-content-entity");
   /** The server deletes what the request names. Returns the request. */
   const finishDelete = async () => {
-    const { input, reply } = await deletes.next();
-    await sql.query(
-      "delete from public.user_content_entities where user_id = $1 and content_id = $2",
-      [firstUser.id, input.selectorId],
-    );
-    reply.resolve({});
+    const { input, release } = await deletes.next();
+    release();
     return input;
   };
   const storedIds = async () => {

@@ -1,6 +1,9 @@
 import { Effect } from "effect";
 import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { toCommonJson } from "../../core/utils/to-common-json";
+import { assertContentIdCanBeSaved } from "./assert-content-id-can-be-saved";
+import { ContentEntityIdTakenError } from "./content-entity-id-taken-error";
+import { ContentEntityNotSavableError } from "./content-entity-not-savable-error";
 import { getMissingWebMetadataRefresh } from "./get-missing-web-metadata-refresh";
 import type { InitializedPdfSave } from "./initialize-pdf-save";
 import { isDeterministicSharedSegmentSelector } from "./is-deterministic-shared-segment-selector";
@@ -149,18 +152,36 @@ export function persistSaveContentEntity(params: {
         }),
       );
     } else {
-      const saveResult = yield* attemptWrite(() =>
-        storage.pageInteractions
-          .saveContentEntity({
-            data: stripNullBytes(entityData as ContentEntity),
-            userId: userId ?? undefined,
-          })
-          .catch((error: unknown) => {
-            throw new Error(
-              `Failed to persist ${contentType} content entity: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
-              { cause: error },
-            );
-          }),
+      const save = attemptWrite(() =>
+        storage.pageInteractions.saveContentEntity({
+          data: stripNullBytes(entityData as ContentEntity),
+          userId: userId ?? undefined,
+        }),
+      );
+      const saveResult = yield* save.pipe(
+        // Another save can take the ID at the same time. After one of the same
+        // account, save again: that updates the stored content.
+        Effect.catch((error) =>
+          assertContentIdCanBeSaved({
+            data: entityData,
+            userId: authUserId,
+            storage,
+          }).pipe(
+            Effect.andThen(
+              error instanceof ContentEntityIdTakenError
+                ? save
+                : Effect.fail(error),
+            ),
+          ),
+        ),
+        Effect.mapError((error) =>
+          error instanceof ContentEntityNotSavableError
+            ? error
+            : new Error(
+                `Failed to persist ${contentType} content entity: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
+                { cause: error },
+              ),
+        ),
       );
       contentEntityId = saveResult.contentEntityId;
       insertedNewContentEntity = saveResult.isNew;

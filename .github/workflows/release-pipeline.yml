@@ -56,16 +56,10 @@ jobs:
       - name: Require the release revision to be on main
         run: git merge-base --is-ancestor HEAD origin/main
 
-      - name: Set up pinned Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Set up Node, pnpm, and dependencies
+        uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: .nvmrc
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          save-cache: "false"
 
       - name: Compute target hashes and release plan
         id: plan

@@ -47,15 +47,10 @@ describe("KindleClippingsToolLandingLogic processText", () => {
       2, 1,
     ]);
     expect(logic.state.books[0].publisher).toBe("Farrar, Straus and Giroux");
-    expect(
-      logic.state.visibleClippingEntities.map(({ entity }) => entity.id),
-    ).toEqual([
-      `kindle-clipping:${THINKING_KEY}:0`,
-      `kindle-clipping:${THINKING_KEY}:1`,
+    expect(logic.state.visibleClippings.map(({ id }) => id)).toEqual([
+      `${THINKING_KEY}:0`,
+      `${THINKING_KEY}:1`,
     ]);
-    expect(
-      Object.keys(logic.state.resultEntities.contentEntitiesById),
-    ).toHaveLength(8);
     expect(persistence.storeLastSuccessfulParseTime).toHaveBeenCalledWith(
       NOW_MS,
     );

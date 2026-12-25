@@ -153,8 +153,11 @@ export function connectCodexSubscription(
       }
     }
     if (matching.length === 0) {
+      const id = randomUUID();
+      params.onSave?.(id);
       return yield* createConnection(database, {
         ...params,
+        id,
         provider: "codex",
         authMode: "subscription",
         providerAccountId: subject,
@@ -165,6 +168,7 @@ export function connectCodexSubscription(
         (connection) => connection.status === "reauthentication_required",
       ) ?? matching[0]
     ).id;
+    params.onSave?.(connectionId);
     const leaseToken = randomUUID();
     yield* saveSubscriptionCredential(database, {
       userId: params.userId,

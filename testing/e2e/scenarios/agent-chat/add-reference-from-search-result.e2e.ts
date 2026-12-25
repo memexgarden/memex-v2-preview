@@ -2,7 +2,7 @@ import { describe } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { readChatThreads, signIn, test } from "../../fixtures.ts";
 import { saveCapturedPagesFromTwoDomains } from "../../fixtures-captured-pages.ts";
-import { RECORDED_OPENROUTER_KEY } from "../../fixtures-provider-replay.ts";
+import { FAKE_OPENROUTER_KEY } from "../../fake-openrouter/key.ts";
 import { AskChatPageObject } from "../../page-objects/ask-chat-page-object.ts";
 import { LibraryPageObject } from "../../page-objects/library-page-object.ts";
 import { SettingsAiPageObject } from "../../page-objects/settings-ai-page-object.ts";
@@ -25,7 +25,7 @@ describe("add a search result to AI on the desktop dashboard", () => {
     const library = new LibraryPageObject(app, screen);
     const ask = new AskChatPageObject(app, screen, browser);
     await settings.goto();
-    await settings.connectApiKey("OpenRouter", RECORDED_OPENROUTER_KEY);
+    await settings.connectApiKey("OpenRouter", FAKE_OPENROUTER_KEY);
     await expect(settings.addProviderDialog).toBeHidden();
     await library.goto();
     await expect(library.card(page!.title!)).toBeVisible();

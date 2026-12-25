@@ -62,19 +62,26 @@ provider.
   [`external-http-replay.ts`](../../server/src/features/core/tests/external-http-replay.ts).
   For a running backend use the
   [fixture bundles](../../server/functions/_shared/test-fixtures/fixture-bundles.ts).
-  The provider runtime of an E2E namespace answers the key check of
-  `RECORDED_OPENROUTER_KEY` ([`fixtures-provider-replay.ts`](../../testing/e2e/fixtures-provider-replay.ts))
-  from a recording, so a scenario can connect OpenRouter through the app.
+- No test backend reaches OpenRouter. In each E2E namespace the
+  [fake OpenRouter](../../testing/e2e/fake-openrouter/preload.mjs) answers
+  embeddings, Jev decisions, summaries, titles and agent chats with fixed
+  output, and the key check and the model list with recorded responses. It
+  accepts only `FAKE_OPENROUTER_KEY`, which a scenario types into the app. A
+  real key never reaches a namespace, also not from `provider-keys.env`.
+- The fixed output shows that the app works, not that a model answers well. Do
+  not test the wording of an answer or the quality of a search with it. A
+  request that the fake does not know gets an error and a `[fake-openrouter]`
+  line in the log of the service. The CI jobs, the daily black box suite and
+  `pnpm run test:e2e:full` fail when a log has such a line, also when each test
+  passed. Add the answer in the same change.
 - Record a response once from the real provider and remove private data and
   secrets. Never invent provider output that a test presents as real.
 - A call without a recording fails the test. Never fall back to a live call.
 - Some older tests still call live services. Do not add new ones. When you
   change such a test, convert it to a recording in the same change.
-- One suite is an exception: [the daily black box suite](e2e-testing.md#the-daily-black-box-suite)
-  on `main` gives live OpenRouter and Stripe test keys to its backends, because
-  many scenarios have no recording yet. A maintainer decided this on 24 December
-  2026, with a spending limit on the OpenRouter key. No check of a pull request
-  gets these keys, and the rules above stay for each new or changed test.
+- [The daily black box suite](e2e-testing.md#the-daily-black-box-suite) on
+  `main` gives a Stripe key in test mode to its backends. No check of a pull
+  request gets this key, and the rules above stay for each new or changed test.
 
 ## Coverage policy and manifest
 

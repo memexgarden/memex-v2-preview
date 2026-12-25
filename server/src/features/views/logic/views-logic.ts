@@ -33,13 +33,10 @@ import {
   hashSecretToken,
 } from "@app/common/features/core/utils/secret-token";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import {
-  attempt,
-  attemptSync,
-  databaseStep,
-} from "~/features/core/utils/attempt";
+import { attempt, attemptSync } from "~/features/core/utils/attempt";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readEffect } from "~/features/core/utils/read-effect";
+import { removeFailedShare } from "~/features/core/utils/remove-failed-share";
 import type { ViewSearchContext } from "../types";
 import { type ViewRow, viewRowToEntity } from "../storage/views-storage";
 import type { ViewAccess } from "../utils/view-read-access-cache";
@@ -444,17 +441,6 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
             );
           }
         });
-      const removeShare = (sharedResourceId: string) =>
-        databaseStep(() => sharing.deleteSharedResource(sharedResourceId)).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              backendSentry.captureException(error, {
-                context: "views.share-view.remove-share",
-                extras: { sharedResourceId },
-              });
-            }),
-          ),
-        );
 
       // A started share finishes, or removes what it stored.
       const sharedResource = yield* Effect.gen(function* () {
@@ -472,7 +458,14 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
           }),
         );
         yield* shareWithGrantees(created.id).pipe(
-          Effect.tapError(() => removeShare(created.id)),
+          Effect.tapError(() =>
+            removeFailedShare({
+              sharing,
+              backendSentry,
+              sharedResourceId: created.id,
+              context: "views.share-view.remove-share",
+            }),
+          ),
         );
         return created;
       }).pipe(Effect.uninterruptible);

@@ -1,10 +1,18 @@
 import type { DetachedWindowAPI } from "happy-dom";
 import { vi } from "vitest";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import {
+  answerOutside,
+  setupSharedReadApp,
+  runOnTestServer,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import { LANDING_DEMO_WEB_SOURCE_URL } from "@/features/demo-mode/types";
 import type { ToolWebPlatform } from "../../types";
 
-const PDF_UPLOAD_URL = "https://storage.example/pdf-upload";
+runOnTestServer();
+
+/** The local address of the function that fetches a PDF for the page. */
+const PDF_PROXY_HOST = "127.0.0.1:54321";
 
 /**
  * A tool page of a visitor without an account, with the real background,
@@ -12,22 +20,24 @@ const PDF_UPLOAD_URL = "https://storage.example/pdf-upload";
  * anonymous sign-in, the cloud functions and the network.
  */
 export async function openToolPage(path: string) {
-  const uploads: Uint8Array[] = [];
   let pdfResponse = () => new Response(null, { status: 404 });
   // The background takes the network when it starts.
+  const sendRequest = globalThis.fetch;
   vi.stubGlobal(
     "fetch",
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = new Request(input, init);
-      if (request.url !== PDF_UPLOAD_URL) return pdfResponse();
-      const file = (await request.formData()).get("");
-      if (!(file instanceof Blob)) return new Response(null, { status: 400 });
-      uploads.push(new Uint8Array(await file.arrayBuffer()));
-      return new Response(null, { status: 200 });
+      const { host, hostname } = new URL(request.url);
+      const isTestServer = hostname === "127.0.0.1" && host !== PDF_PROXY_HOST;
+      return isTestServer ? sendRequest(request) : pdfResponse();
     },
   );
   const app = await setupSharedReadApp({ signedOut: true });
-  const { cloud, services } = app;
+  await answerOutside({
+    address: LANDING_DEMO_WEB_SOURCE_URL,
+    body: "<html><head><title>Meditations On Moloch</title></head><body><main><p>What does it?</p></main></body></html>",
+  });
+  const { services } = app;
   const userId = app.first.user.id;
 
   const { getCurrentUser } = services.auth;
@@ -39,13 +49,7 @@ export async function openToolPage(path: string) {
     return { ...(await getCurrentUser())!, isAnonymous: true };
   };
 
-  cloud.setMockResponse("prepare-pdf-source-upload", {
-    signedUploadUrl: PDF_UPLOAD_URL,
-    bucket: "pdf-assets",
-    temporaryUploadId: crypto.randomUUID(),
-    storagePath: "uploads/source.pdf",
-  });
-  const { saved } = serveContentSaves(app);
+  const { saved, storedFiles } = watchCloudCalls(app);
 
   // A page change sets the address, but loads nothing.
   const { happyDOM } = window as typeof window & {
@@ -57,7 +61,8 @@ export async function openToolPage(path: string) {
   return {
     window,
     userId,
-    uploads,
+    /** The files that the server has for the saved PDF. */
+    storedFiles: async () => storedFiles((await saved(userId))[0].id),
     capturedErrors: app.capturedErrors,
     signInOtherAccount: () => app.switchTo(app.second),
     currentUserId: async () => (await services.auth.getCurrentUser())?.uid,

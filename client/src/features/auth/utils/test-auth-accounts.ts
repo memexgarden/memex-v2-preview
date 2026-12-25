@@ -28,6 +28,7 @@ type Requests =
   | "initialize"
   | "factor-change"
   | "link"
+  | "unlink"
   | "link-session";
 
 /**
@@ -122,7 +123,7 @@ export async function setupAuthAccounts(
       return Response.json(caller!.user);
     }
     if (path === "extension-link") {
-      if (init?.method === "POST") await answer("link");
+      await answer(init?.method === "POST" ? "link" : "unlink");
       server.hasLink = init?.method === "POST";
       return new Response(null, { status: 204 });
     }
