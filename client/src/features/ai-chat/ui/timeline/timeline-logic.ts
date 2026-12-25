@@ -400,7 +400,7 @@ export class TimelineLogic extends Logic<TimelineDependencies, TimelineState> {
     try {
       await this.currentInputs.onQuote(quote.messageId, quote.text);
       if (signal.aborted) return;
-      this.setState({ quote: null });
+      if (this.state.quote === quote) this.setState({ quote: null });
     } catch (error) {
       this.captureFailure({
         error,
