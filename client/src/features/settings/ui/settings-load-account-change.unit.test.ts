@@ -48,6 +48,8 @@ async function openSettings() {
     failSettingsRequests: () =>
       app.failRequests("memex_get_current_user_settings"),
     switchSession: () => app.switchTo(app.second),
+    /** The plugin starts no new load for a page without a user. */
+    signOut: () => globalLogic.acceptAuthenticatedUser(null as never),
     /** The profile has no settings, so the page must load them. */
     showSecond: async () => {
       globalLogic.acceptAuthenticatedUser({
@@ -83,6 +85,18 @@ it("ends the load of the page when the settings of the next account fail, and lo
   expect(page.hasLoadFailed()).toBe(false);
   await expect.poll(page.hasPageSettings).toBe(true);
   await expect.poll(page.linkedAccounts).toBe("success");
+}, 30000);
+
+it("ends the load of the page after a sign-out during the refresh of the linked accounts", async () => {
+  const page = await openSettings();
+  const goOnline = page.failSettingsRequests();
+  await page.switchSession();
+  const loaded = page.showSecond();
+  page.signOut();
+  await loaded;
+
+  await expect.poll(page.hasLoadFailed).toBe(true);
+  goOnline();
 }, 30000);
 
 it("waits for the settings of the next account without those of the previous one", async () => {

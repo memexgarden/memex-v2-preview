@@ -30,21 +30,12 @@ export function hasSettingsLoadFailed(
   { loadSettingsState }: Pick<SettingsLogicState, "loadSettingsState">,
   {
     settingsLoadState,
-    aiProviderConnectionsLoadState,
-  }: Pick<
-    SettingsGlobalLogicPluginState,
-    "settingsLoadState" | "aiProviderConnectionsLoadState"
-  >,
+  }: Pick<SettingsGlobalLogicPluginState, "settingsLoadState">,
 ): boolean {
-  const isWaiting =
-    loadSettingsState === "pristine" ||
-    [
-      loadSettingsState,
-      settingsLoadState,
-      aiProviderConnectionsLoadState,
-    ].includes("running");
   return (
-    !isWaiting &&
+    loadSettingsState !== "pristine" &&
+    loadSettingsState !== "running" &&
+    settingsLoadState !== "running" &&
     (loadSettingsState === "error" || settingsLoadState === "error")
   );
 }
