@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { createAuthFormLogic } from "../ui/test-auth-form-logic";
+import {
+  closeAuthPages,
+  createAuthPageLogic,
+} from "../ui/test-auth-page-logic";
 import {
   settled,
   setupAuthAccounts,
@@ -117,5 +122,44 @@ describe("AuthBackgroundLogic with the session of a deleted account", () => {
 
     expect(t.server.sessionReads).toBe(1);
     expect((await t.usedAccounts()).session).toBe(t.first.user.id);
+  });
+});
+
+describe("The sign-in page of the extension", () => {
+  afterEach(closeAuthPages);
+
+  const openPage = async (t: AuthAccounts) => {
+    const page = createAuthPageLogic({
+      isWebApp: false,
+      authModule: t.logic.remoteInterface,
+    });
+    const { authService, preflight } = page.logic.getAuthPageProps();
+    const form = createAuthFormLogic({ authService, preflight });
+    onTestFinished(() => form.logic.cleanup());
+    await form.logic.initialize();
+    return form.logic.state;
+  };
+
+  it("shows the form as the first page after the account was deleted", async () => {
+    const t = await setupDeletedAccount();
+    t.server.answerSessionRead = SESSION_GONE;
+
+    expect(await openPage(t)).toMatchObject({
+      success: false,
+      preflightStage: "ready",
+      error: null,
+    });
+    await expectSignedOut(t);
+  });
+
+  it("says that the person is signed in when the server does not answer", async () => {
+    const t = await setupDeletedAccount();
+    t.server.answerSessionRead = () => new Response("", { status: 503 });
+
+    expect(await openPage(t)).toMatchObject({
+      success: true,
+      preflightStage: "ready",
+      error: null,
+    });
   });
 });

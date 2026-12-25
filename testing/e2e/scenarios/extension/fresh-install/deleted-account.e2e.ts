@@ -41,3 +41,26 @@ test("a person who deleted the account on another device is signed out of the ex
     .poll(accounts, { timeout: 20_000 })
     .toEqual({ [namespace.serverOrigin]: next.email });
 });
+
+test("a person who opens the sign-in page of the extension first after the deletion gets the form", async ({
+  browser,
+  screen,
+  extension,
+}) => {
+  const { namespace } = extension;
+  const deleted = await createExtensionTestAccount(namespace);
+  const accounts = async () => (await extension.storedServers()).accounts;
+  await extension.openOptions(browser, "auth");
+  const signIn = new ExtensionSignInPageObject(screen);
+  await signIn.logInWithEmail(deleted.email, deleted.password);
+  await expect
+    .poll(accounts, { timeout: 20_000 })
+    .toEqual({ [namespace.serverOrigin]: deleted.email });
+
+  await deleteAccountOnAnotherDevice(namespace, deleted);
+  await extension.openOptions(browser, "auth");
+
+  await expect(signIn.heading).toBeVisible();
+  await expect(signIn.signedIn).toHaveCount(0);
+  await expect.poll(accounts, { timeout: 20_000 }).toEqual({});
+});

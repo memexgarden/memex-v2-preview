@@ -206,6 +206,10 @@ export class AuthPageLogic extends Logic<
               }
               await this.deps.bgModules.auth.waitForSync();
             },
+            // The web app checks its session when it starts.
+            checkStoredSession: this.deps.services.authPageBuildConfig.isWebApp
+              ? undefined
+              : () => this.deps.bgModules.auth.refreshCurrentUser(),
             subscribeMigrationState: (cb) =>
               this.deps.bgModules.auth.events.listen((event) => {
                 if (event.type === "migrationStateChanged") {

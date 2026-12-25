@@ -73,6 +73,8 @@ export interface AuthPageLogicState {
 interface AuthPreflightHooks {
   hasInstalledExtension?: boolean;
   waitForExtensionSyncIfInstalled?: () => Promise<void>;
+  /** Ends the stored session of an account that is gone. */
+  checkStoredSession?: () => Promise<unknown>;
   subscribeMigrationState?: (
     cb: (state: AuthMigrationState) => void,
   ) => () => void;
