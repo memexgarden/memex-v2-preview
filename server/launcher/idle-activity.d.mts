@@ -1,8 +1,6 @@
-export const DEFAULT_LOCAL_IDLE_SHUTDOWN_MINUTES: number;
-export const LAUNCHER_ONLY_ENV_KEYS: readonly string[];
-export const CORE_PROBE_PATHS: ReadonlySet<string>;
+import type { Effect } from "effect";
 
-export function isLauncherOnlyEnvKey(key: string): boolean;
+export const DEFAULT_LOCAL_IDLE_SHUTDOWN_MINUTES: number;
 
 export function resolveLocalIdleShutdownMinutes(config?: {
   mode?: string;
@@ -14,24 +12,7 @@ export function resolveLocalIdleShutdownMs(config?: {
   env?: Record<string, string | undefined>;
 }): number;
 
-export function resolveIdleMonitorPollIntervalMs(idleTimeoutMs: number): number;
-
 export function idleActivityFilePath(config: { stateDir: string }): string;
-
-export function resolveLocalIdleActivityFile(config?: {
-  mode?: string;
-  stateDir: string;
-  env?: Record<string, string | undefined>;
-}): string | null;
-
-export function withLocalIdleActivityEnv(
-  service: { name?: string; env?: Record<string, string | undefined> },
-  config?: {
-    mode?: string;
-    stateDir: string;
-    env?: Record<string, string | undefined>;
-  },
-): Record<string, string | undefined>;
 
 export function isCoreProbeRequest(request?: {
   method?: string;
@@ -40,19 +21,14 @@ export function isCoreProbeRequest(request?: {
 
 export function isGatewayActivityLogLine(line: string): boolean;
 
-export function recordStackActivity(
+export function recordStackActivityEffect(
   activityFile: string | null | undefined,
   options?: { nowMs?: number; source?: string },
-): Promise<void>;
+): Effect.Effect<void, unknown>;
 
-export function readStackActivityMs(
+export function readStackActivityMsEffect(
   activityFile: string | null | undefined,
-): Promise<number>;
-
-export function createThrottledActivityToucher(
-  getActivityFile: () => string | null | undefined,
-  options?: { throttleMs?: number; ignoreServices?: readonly string[] },
-): (serviceName: string) => void;
+): Effect.Effect<number, unknown>;
 
 export function createLocalActivityTracker(options?: {
   activityFile?: string | null;
@@ -65,16 +41,7 @@ export function createLocalActivityTracker(options?: {
   stop: () => void;
 } | null;
 
-export function scanGatewayLogForActivity(
+export function scanGatewayLogForActivityEffect(
   logPath: string | null | undefined,
   offset?: number,
-): Promise<{ nextOffset: number; sawActivity: boolean }>;
-
-export function queryExternalPostgresActivityMs(options?: {
-  psqlBin?: string;
-  pgSocketDir?: string;
-  pgPort?: number;
-  pgUser?: string;
-  pgDatabase?: string;
-  idleTimeoutMs?: number;
-}): Promise<number>;
+): Effect.Effect<{ nextOffset: number; sawActivity: boolean }, unknown>;

@@ -1,14 +1,10 @@
 import { Effect } from "effect";
 import { spawn } from "node:child_process";
-import { open, rename, stat } from "node:fs/promises";
+import { open, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { guarded, io } from "./io.mjs";
-import { privateWrite, readJson } from "./local-environment.mjs";
-export {
-  LAUNCHER_ONLY_ENV_KEYS,
-  isLauncherOnlyEnvKey,
-} from "./socket-sleep.mjs";
+import { readJson } from "./local-environment.mjs";
 
 export const DEFAULT_LOCAL_IDLE_SHUTDOWN_MINUTES = 20;
 
@@ -19,7 +15,7 @@ const MAX_POLL_INTERVAL_MS = 15_000;
 const MIN_POLL_INTERVAL_MS = 50;
 const POSTGRES_CHECK_TIMEOUT_MS = 5_000;
 
-export const CORE_PROBE_PATHS = new Set([
+const CORE_PROBE_PATHS = new Set([
   "/healthz",
   "/readyz",
   "/ping",
@@ -149,28 +145,34 @@ export function isGatewayActivityLogLine(line) {
   return true;
 }
 
-const writeActivityJsonAtomic = Effect.fnUntraced(function* (filePath, data) {
-  const tmpPath = `${filePath}.${process.pid}.${Math.random().toString(16).slice(2, 8)}.tmp`;
-  yield* privateWrite(tmpPath, `${JSON.stringify(data, null, 2)}\n`);
-  yield* io(() => rename(tmpPath, filePath));
-});
-
-export const recordStackActivityEffect = Effect.fnUntraced(function* (
+function writeActivityJsonFile(
   activityFile,
   { nowMs = Date.now(), source = "activity" } = {},
 ) {
-  if (!activityFile) return;
-  yield* writeActivityJsonAtomic(activityFile, {
-    lastActivityAt: nowMs,
-    source,
-    pid: process.pid,
-    updatedAt: new Date(nowMs).toISOString(),
-  });
-});
-
-export function recordStackActivity(activityFile, options) {
-  return Effect.runPromise(recordStackActivityEffect(activityFile, options));
+  if (!activityFile) return Promise.resolve();
+  const tmpPath = `${activityFile}.${process.pid}.${Math.random().toString(16).slice(2, 8)}.tmp`;
+  const payload = `${JSON.stringify(
+    {
+      lastActivityAt: nowMs,
+      source,
+      pid: process.pid,
+      updatedAt: new Date(nowMs).toISOString(),
+    },
+    null,
+    2,
+  )}\n`;
+  return writeFile(tmpPath, payload, { mode: 0o600 }).then(() =>
+    rename(tmpPath, activityFile),
+  );
 }
+
+export const recordStackActivityEffect = Effect.fnUntraced(function* (
+  activityFile,
+  options = {},
+) {
+  if (!activityFile) return;
+  yield* io(() => writeActivityJsonFile(activityFile, options));
+});
 
 export const readStackActivityMsEffect = Effect.fnUntraced(
   function* (activityFile) {
@@ -192,10 +194,6 @@ export const readStackActivityMsEffect = Effect.fnUntraced(
   },
 );
 
-export function readStackActivityMs(activityFile) {
-  return Effect.runPromise(readStackActivityMsEffect(activityFile));
-}
-
 export function createThrottledActivityToucher(
   getActivityFile,
   {
@@ -211,7 +209,7 @@ export function createThrottledActivityToucher(
     const now = Date.now();
     if (now - lastTouchAt < throttleMs) return;
     lastTouchAt = now;
-    void recordStackActivity(activityFile, {
+    void writeActivityJsonFile(activityFile, {
       nowMs: now,
       source: `activator:${serviceName}`,
     }).catch(() => {});
@@ -249,7 +247,7 @@ export function createLocalActivityTracker({
       return;
     }
     lastWrittenAt = now;
-    void recordStackActivity(resolvedFile, { nowMs: now, source }).catch(
+    void writeActivityJsonFile(resolvedFile, { nowMs: now, source }).catch(
       () => {},
     );
   };
@@ -375,10 +373,6 @@ export const scanGatewayLogForActivityEffect = Effect.fnUntraced(function* (
   }
 });
 
-export function scanGatewayLogForActivity(logPath, offset = 0) {
-  return Effect.runPromise(scanGatewayLogForActivityEffect(logPath, offset));
-}
-
 export const queryExternalPostgresActivityMsEffect = Effect.fnUntraced(
   function* ({
     psqlBin,
@@ -469,7 +463,3 @@ WHERE pid <> pg_backend_pid()
     );
   },
 );
-
-export function queryExternalPostgresActivityMs(options) {
-  return Effect.runPromise(queryExternalPostgresActivityMsEffect(options));
-}

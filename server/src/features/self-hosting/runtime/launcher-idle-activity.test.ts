@@ -9,26 +9,26 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
+import { injectLocalWorkersAccessLogTag } from "../../../../launcher/caddy.mjs";
 import {
   DEFAULT_LOCAL_IDLE_SHUTDOWN_MINUTES,
   createLocalActivityTracker,
   isCoreProbeRequest,
   isGatewayActivityLogLine,
-  readStackActivityMs,
+  readStackActivityMsEffect,
   resolveLocalIdleShutdownMinutes,
   resolveLocalIdleShutdownMs,
-  scanGatewayLogForActivity,
+  scanGatewayLogForActivityEffect,
 } from "../../../../launcher/idle-activity.mjs";
 
 const REPO_ROOT = path.resolve(__dirname, "../../../../..");
 
-async function loadCaddyModule() {
-  const modPath = path.join(REPO_ROOT, "server/launcher/caddy.mjs");
-  return (await import(/* @vite-ignore */ modPath)) as {
-    injectLocalWorkersAccessLogTag: (source: string) => string;
-  };
-}
+const readStackActivityMs = (activityFile: string) =>
+  Effect.runPromise(readStackActivityMsEffect(activityFile));
+const scanGatewayLogForActivity = (logPath: string, offset: number) =>
+  Effect.runPromise(scanGatewayLogForActivityEffect(logPath, offset));
 
 async function waitForCondition(
   predicate: () => Promise<boolean> | boolean,
@@ -105,7 +105,6 @@ describe("local idle auto-shutdown config and activity filtering", () => {
       isCoreProbeRequest({ method: "POST", url: "/api/v1/functions/search" }),
     ).toBe(false);
 
-    const { injectLocalWorkersAccessLogTag } = await loadCaddyModule();
     const rawCaddyfile = await readFile(
       path.join(REPO_ROOT, "server/services/railway/rest-gateway/Caddyfile"),
       "utf8",

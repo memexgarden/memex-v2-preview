@@ -29,7 +29,7 @@ import {
 import { SERVICE_RESTART_ORDER } from "./performance.mjs";
 import { stopProcessTree } from "./supervisor-common.mjs";
 
-export const IDLE_MONITOR_SERVICE_NAME = "idle-monitor";
+const IDLE_MONITOR_SERVICE_NAME = "idle-monitor";
 
 const IDLE_MONITOR_ENTRY_PATH = fileURLToPath(import.meta.url);
 
@@ -37,11 +37,11 @@ export function idleMonitorPidFilePath(config) {
   return path.join(config.pidsDir, `${IDLE_MONITOR_SERVICE_NAME}.json`);
 }
 
-export function idleMonitorSpecPath(config) {
+function idleMonitorSpecPath(config) {
   return path.join(config.pidsDir, `${IDLE_MONITOR_SERVICE_NAME}.spec.json`);
 }
 
-export function idleMonitorLogPath(config) {
+function idleMonitorLogPath(config) {
   return path.join(config.logsDir, `${IDLE_MONITOR_SERVICE_NAME}.log`);
 }
 
@@ -122,11 +122,7 @@ export const hasAnyLiveManagedProcessEffect = Effect.fnUntraced(
   },
 );
 
-export function hasAnyLiveManagedProcess(pidsDir) {
-  return Effect.runPromise(hasAnyLiveManagedProcessEffect(pidsDir));
-}
-
-export const stopStackFromPidDirEffect = Effect.fnUntraced(function* ({
+const stopStackFromPidDirEffect = Effect.fnUntraced(function* ({
   pidsDir,
   activityFile = null,
   log = () => {},
@@ -229,10 +225,6 @@ export const stopStackFromPidDirEffect = Effect.fnUntraced(function* ({
   }
 });
 
-export function stopStackFromPidDir(options) {
-  return Effect.runPromise(stopStackFromPidDirEffect(options));
-}
-
 export const readIdleMonitorStateEffect = Effect.fnUntraced(function* (config) {
   const pidFile = idleMonitorPidFilePath(config);
   const record = yield* Effect.orElseSucceed(
@@ -249,10 +241,6 @@ export const readIdleMonitorStateEffect = Effect.fnUntraced(function* (config) {
   }
   return record;
 });
-
-export function readIdleMonitorState(config) {
-  return Effect.runPromise(readIdleMonitorStateEffect(config));
-}
 
 export const stopLocalIdleMonitorEffect = Effect.fnUntraced(function* (
   config,
@@ -274,11 +262,7 @@ export const stopLocalIdleMonitorEffect = Effect.fnUntraced(function* (
   );
 });
 
-export function stopLocalIdleMonitor(config, options) {
-  return Effect.runPromise(stopLocalIdleMonitorEffect(config, options));
-}
-
-export const ensureLocalIdleMonitorEffect = Effect.fnUntraced(function* (
+const ensureLocalIdleMonitorEffect = Effect.fnUntraced(function* (
   config,
   { log = () => {}, psqlBin = null, pollIntervalMs = null } = {},
 ) {
@@ -407,10 +391,6 @@ export const ensureLocalIdleMonitorEffect = Effect.fnUntraced(function* (
   return record;
 });
 
-export function ensureLocalIdleMonitor(config, options) {
-  return Effect.runPromise(ensureLocalIdleMonitorEffect(config, options));
-}
-
 export const syncLocalIdleMonitorEffect = Effect.fnUntraced(function* (
   config,
   { log = () => {} } = {},
@@ -423,10 +403,6 @@ export const syncLocalIdleMonitorEffect = Effect.fnUntraced(function* (
   const psqlBin = yield* resolveOptionalPsqlBin(config);
   return yield* ensureLocalIdleMonitorEffect(config, { log, psqlBin });
 });
-
-export function syncLocalIdleMonitor(config, options) {
-  return Effect.runPromise(syncLocalIdleMonitorEffect(config, options));
-}
 
 const runIdleMonitorProcess = Effect.fnUntraced(function* (specPath) {
   const spec = JSON.parse(yield* io(() => readFile(specPath, "utf8")));

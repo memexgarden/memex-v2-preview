@@ -20,12 +20,19 @@ import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   idleActivityFilePath,
-  recordStackActivity,
+  recordStackActivityEffect,
 } from "../../../../launcher/idle-activity.mjs";
 import {
   idleMonitorPidFilePath,
-  readIdleMonitorState,
+  readIdleMonitorStateEffect,
 } from "../../../../launcher/idle-shutdown.mjs";
+
+const recordStackActivity = (
+  activityFile: string,
+  options?: { nowMs?: number; source?: string },
+) => Effect.runPromise(recordStackActivityEffect(activityFile, options));
+const readIdleMonitorState = (config: { pidsDir: string }) =>
+  Effect.runPromise(readIdleMonitorStateEffect(config));
 
 const REPO_ROOT = path.resolve(__dirname, "../../../../..");
 
