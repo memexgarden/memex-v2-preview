@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "e2e";
 import { test } from "../../../extension/fixtures.ts";
+import { ExtensionAutoTaggingPageObject } from "../../../page-objects/extension-auto-tagging-page-object.ts";
 import { ExtensionRibbonPageObject } from "../../../page-objects/extension-ribbon-page-object.ts";
+import { ExtensionSidebarPageObject } from "../../../page-objects/extension-sidebar-page-object.ts";
 import { ExtensionTagPickerPageObject } from "../../../page-objects/extension-tag-picker-page-object.ts";
 
 // Tags by name on a page in the account's library.
@@ -91,4 +93,47 @@ test("a person tags a page with a new tag, then tags another page with it using 
   await picker.searchField.fill(tagName);
   await expect(picker.selectedTag(tagName)).toBeVisible();
   await picker.close();
+});
+
+test("a person tags a page from the sidebar in a phone-width window and opens a rule for the tag", async ({
+  browser,
+  extension,
+  signedInExtension,
+  extensionDb,
+  evidence,
+}) => {
+  const pageUrl = "https://en.wikipedia.org/wiki/Memex";
+  const tagName = `hypertext-history-${randomUUID().slice(0, 6)}`;
+  await extension.openWebsite(browser, pageUrl);
+  await browser.setViewport({ width: 390, height: 844 });
+  const inPage = extension.inPage(browser);
+  const sidebar = new ExtensionSidebarPageObject(inPage);
+  const picker = new ExtensionTagPickerPageObject(inPage);
+  await browser.keyboard.press("Alt+n");
+  await sidebar.tagPage.tap();
+
+  // The extension's styles reach only what is inside its own page part.
+  await expect(picker.searchField).toBeVisible();
+  await evidence.capture("tag-page-sheet", undefined, { layout: true });
+  await picker.createTag(tagName);
+
+  await expect(picker.selectedTag(tagName)).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        (
+          await extensionDb.query(PAGE_TAGS_SQL, [
+            signedInExtension.id,
+            pageUrl,
+            tagName,
+          ])
+        ).length,
+    )
+    .toBe(1);
+
+  await picker.chooseAction(tagName, "Add Rule");
+  const rules = new ExtensionAutoTaggingPageObject(inPage);
+  await expect(rules.addRuleHeading).toBeVisible();
+  await expect(rules.ruleTag(tagName)).toBeVisible();
+  await evidence.capture("add-rule", undefined, { layout: true });
 });
