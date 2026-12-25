@@ -52,6 +52,24 @@ describe.each([
   );
 });
 
+it.each(["from", "child", "grandchild"] as const)(
+  "refuses to move a folder into %s, which is the folder or inside it",
+  async (target) => {
+    const app = await setupTagFoldersApp();
+    const { root, from, child } = app.ids;
+    const grandchild = await app.modules.tagPicker.createFolder("Deep", child);
+    const before = await app.folders();
+    await expect(
+      app.modules.tagPicker.reorderFolderChild({
+        sourceLocationId: root,
+        targetLocationId: { from, child, grandchild }[target],
+        reorderedEntity: { id: from, type: "folder", newOrder: 1000 },
+      }),
+    ).rejects.toThrow("A folder cannot move into itself");
+    expect(await app.folders()).toEqual(before);
+  },
+);
+
 it("keeps the item in its folder when another device deletes the target during the move", async () => {
   const app = await setupTagFoldersApp();
   const { from, to, tag } = app.ids;
@@ -129,31 +147,43 @@ describe("changes at the same time", () => {
 });
 
 describe("a deleted folder", () => {
-  it("leaves each list and frees its child folder", async () => {
+  it("leaves each list, and its child folder goes to its parent", async () => {
     const app = await setupTagFoldersApp();
-    const { from, child } = app.ids;
+    const { root, from, to, child } = app.ids;
     await app.modules.tagPicker.deleteFolder(from);
     expect(await app.folder(from)).toBeUndefined();
     expect(await app.placesOf(from)).toEqual([]);
-    expect(await app.folder(child)).toMatchObject({ parent_id: null });
+    expect(await app.folder(child)).toMatchObject({ parent_id: root });
+    expect((await app.folder(root))?.members.map(({ id }) => id)).toEqual([
+      to,
+      child,
+    ]);
   });
 
-  it.each([1, 2])(
+  // Write 4 is the one that the database makes for the deletion.
+  it.each([1, 2, 3, 4, 5])(
     "is in the tree or gone when write %i fails, and a repeat completes it",
     async (write) => {
       const app = await setupTagFoldersApp();
-      const { root, from } = app.ids;
+      const { root, from, child } = app.ids;
       const acceptFolderWrites = await app.refuseFolderWrite(write);
 
       await expect(app.modules.tagPicker.deleteFolder(from)).rejects.toThrow(
         REFUSED,
       );
       expect(await app.placesOf(from)).toEqual([root]);
+      const childPlaces = [
+        ...(write < 5 ? [from] : []),
+        ...(write > 1 ? [root] : []),
+      ];
+      expect(await app.placesOf(child)).toEqual(childPlaces.sort());
 
       await acceptFolderWrites();
       await app.modules.tagPicker.deleteFolder(from);
       expect(await app.folder(from)).toBeUndefined();
       expect(await app.placesOf(from)).toEqual([]);
+      expect(await app.folder(child)).toMatchObject({ parent_id: root });
+      expect(await app.placesOf(child)).toEqual([root]);
       await expect(app.modules.tagPicker.deleteFolder(from)).rejects.toThrow(
         "Folder not found",
       );

@@ -157,3 +157,40 @@ it("keeps the typed name when a new folder is refused, and reports that one time
   });
   expect(app.logger.entries).toEqual([]);
 });
+
+it("shows the child folder of a deleted folder in the parent, before and after a new load", async () => {
+  const app = await setup();
+  const { root, from, to, child } = app.ids;
+  const shownFolders = () =>
+    app.picker
+      .getVisibleNodes()
+      .filter((node) => node.type === "folder")
+      .map(({ id, parent_id }) => ({ id, parent_id }));
+  const expected = [to, child].map((id) => ({ id, parent_id: root }));
+  const firstRequest = app.holdNext("list_library_resources");
+  const deleting = app.tags.deleteTagOrFolder({ id: from, type: "folder" });
+  await firstRequest.reached;
+  expect(shownFolders()).toEqual(expected);
+
+  firstRequest.release();
+  await deleting;
+  await app.tags.loadAllTagsIntoCache({ force: true });
+  expect(shownFolders()).toEqual(expected);
+});
+
+it("shows why a folder does not move into its child, and keeps the tree", async () => {
+  const app = await setup();
+  const { root, from, child } = app.ids;
+  const before = app.tags.state.tagFolders;
+  await app.tags.moveTagOrFolder({
+    itemId: from,
+    oldparent_id: root,
+    newparent_id: child,
+    newPosition: 1000,
+  });
+  expect(app.messages).toEqual([
+    "Error moving tag/folder: A folder cannot move into itself or into a folder inside it.",
+  ]);
+  expect(app.tags.state.tagFolders).toBe(before);
+  expect(await app.placesOf(from)).toEqual([root]);
+});
