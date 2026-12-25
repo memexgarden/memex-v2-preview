@@ -1,102 +1,93 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
+import { createTestBackend } from "../../core/tests/api";
 import type { SearchFlowInput } from "../logic/types";
-import { runSearchFlow } from "./search-workflow";
-import { createSearchWorld, testDocuments } from "./test-search-world";
+import { answerAsJev } from "./test-jev-answers";
+import { createRecordedSearch, settled } from "./test-recorded-search";
 
-beforeEach(() => {
-  vi.stubEnv("MEMEX_SERVICE_ROLE_KEY", "service-key");
-});
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
+const ITEMS = 16;
+const blocksOfFour = {
+  query: "Claude Code",
+  enableRerank: true,
+  limit: 2,
+  rerankWindow: 4,
+};
 
-const deep = { query: "bread", enableRerank: true, limit: 8, rerankWindow: 16 };
-
-/** Follows the pages of an AI search until it says that no more follow. */
-async function readList({
-  goodIds,
-  input = {},
-  limitLooseResults = true,
-}: {
-  goodIds: string[];
-  input?: Partial<SearchFlowInput>;
-  limitLooseResults?: boolean;
-}) {
-  const world = createSearchWorld({
-    documents: testDocuments(40),
-    services: { typeSafe: { hasApiKey: () => true } },
-    workflow: {
-      findGoodMatchesJev: async ({ candidates }) =>
-        candidates.map(({ id }) => id).filter((id) => goodIds.includes(id)),
+/**
+ * Follows the pages of an AI search until it says that no more follow. The
+ * judge finds so many good matches in the first block, the second and so on.
+ */
+async function readList(
+  goodInBlocks: number[],
+  {
+    limitLooseResults = true,
+    ...input
+  }: Partial<SearchFlowInput> & {
+    limitLooseResults?: boolean;
+  } = {},
+) {
+  let block = 0;
+  const { service } = answerAsJev({
+    judge: (documents) => {
+      const good = goodInBlocks[block++] ?? 0;
+      return documents.map((_, index) => index < good);
     },
   });
+  const world = await createRecordedSearch(
+    await createTestBackend(),
+    undefined,
+    service,
+  );
+  await Promise.all(
+    Array.from({ length: ITEMS - world.library.length }, world.saveCopy),
+  );
+  // A new process rebuilds the first session of a library that has content.
+  await world.searchPage({ query: "OpenClaw" });
+  await world.searchPage({ query: "OpenClaw" });
+  await settled();
   const ids: string[] = [];
+  const goodIds: string[] = [];
   let next: Partial<SearchFlowInput> | undefined = {};
   while (next) {
-    const { results, meta } = await runSearchFlow(
-      { ...deep, ...input, ...next },
-      world.deps(),
-      { limitLooseResults },
+    const { results, meta } = await world.searchPage(
+      { ...blocksOfFour, ...input, ...next },
+      limitLooseResults,
     );
     ids.push(...results.map(({ id }) => id));
+    goodIds.push(...(meta.goodMatchResultIds ?? []));
     next = meta.hasMore
       ? { offset: meta.nextOffset, searchSessionId: meta.searchSessionId }
       : undefined;
   }
-  return {
-    ids,
-    good: ids.filter((id) => goodIds.includes(id)),
-    loose: ids.filter((id) => !goodIds.includes(id)),
-  };
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids.slice(0, goodIds.length)).toEqual(goodIds);
+  return { good: goodIds.length, loose: ids.length - goodIds.length };
 }
 
-test.each([
-  { name: "over several pages", input: {} },
-  { name: "on one page", input: { limit: 30, rerankWindow: 30 } },
-])(
-  "ten loosely related results follow the good matches $name",
-  async ({ input }) => {
-    const { ids, good, loose } = await readList({
-      goodIds: ["doc-1", "doc-2"],
-      input,
-    });
+test("ten loosely related results follow the good matches over several blocks", async () => {
+  expect(await readList([2])).toEqual({ good: 2, loose: 10 });
+});
 
-    expect(good).toHaveLength(2);
-    expect(loose).toHaveLength(10);
-    expect(ids).toEqual([...good, ...loose]);
-  },
-);
+test("ten loosely related results follow the good matches in one block", async () => {
+  const page = { limit: ITEMS, rerankWindow: ITEMS };
+
+  expect(await readList([2], page)).toEqual({ good: 2, loose: 10 });
+});
 
 test("good matches that fill a block continue in the next one", async () => {
-  const goodIds = testDocuments(18).map(({ id }) => id);
-
-  const { ids, good, loose } = await readList({ goodIds });
-
-  expect(good).toHaveLength(18);
-  expect(loose).toHaveLength(10);
-  expect(ids).toEqual([...good, ...loose]);
+  expect(await readList([4, 1])).toEqual({ good: 5, loose: 10 });
 });
 
 test("the limit holds when only the earlier block has good matches", async () => {
-  const goodIds = testDocuments(16).map(({ id }) => id);
-
-  const { good, loose } = await readList({ goodIds });
-
-  expect(good).toHaveLength(16);
-  expect(loose).toHaveLength(10);
+  expect(await readList([4, 0])).toEqual({ good: 4, loose: 10 });
 });
 
 test("a search without good matches keeps all its results", async () => {
-  const { ids } = await readList({ goodIds: [] });
-
-  expect(new Set(ids).size).toBe(40);
+  expect(await readList([0])).toEqual({ good: 0, loose: ITEMS });
 });
 
 test("a caller that does not ask for the limit gets all results", async () => {
-  const { ids } = await readList({
-    goodIds: ["doc-1", "doc-2"],
-    limitLooseResults: false,
+  expect(await readList([2], { limitLooseResults: false })).toEqual({
+    good: 2,
+    loose: ITEMS - 2,
   });
-
-  expect(new Set(ids).size).toBe(40);
 });

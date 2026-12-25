@@ -174,26 +174,45 @@ export const hasOnlyGoodMatches = (
       goodMatchResultIds?.length === baseResultIds.length,
   );
 
+export interface MatchCounts {
+  good: number;
+  loose: number;
+}
+
+/** What the earlier blocks show, unless a block was grouped without the judge. */
+export function countJudgedMatches(
+  payload: SearchSessionSnapshotPayloadV2 | undefined,
+): MatchCounts | undefined {
+  if (!payload) return undefined;
+  const counts = { good: 0, loose: 0 };
+  for (const block of [
+    payload,
+    ...Object.values(payload.followingBlocks ?? {}),
+  ]) {
+    if (!block.rerankedBlock?.isJudged || !block.goodMatchResultIds)
+      return undefined;
+    counts.good += block.goodMatchResultIds.length;
+    counts.loose +=
+      block.baseResultIds.length - block.goodMatchResultIds.length;
+  }
+  return counts;
+}
+
 /**
- * Ends a list with good matches after a few loosely related results. Expects
- * the good matches first.
+ * Ends a list with good matches after a few loosely related results, counted
+ * over all its blocks. Expects the good matches first.
  */
 export function limitLooseResults<T extends { id: string }>(params: {
   results: T[];
   goodMatchResultIds: ReadonlySet<string>;
-  /** Every result before these is a good match. */
-  followsGoodMatches: boolean;
+  earlier: MatchCounts;
 }): { results: T[]; endsList: boolean } {
-  const { results, goodMatchResultIds, followsGoodMatches } = params;
-  const goodCount = results.filter(({ id }) =>
-    goodMatchResultIds.has(id),
-  ).length;
-  if (goodCount === results.length || (goodCount === 0 && !followsGoodMatches))
+  const { results, goodMatchResultIds, earlier } = params;
+  const good = results.filter(({ id }) => goodMatchResultIds.has(id)).length;
+  const remaining = MAX_LOOSE_RESULTS_AFTER_GOOD_MATCHES - earlier.loose;
+  if (earlier.good + good === 0 || results.length - good < remaining)
     return { results, endsList: false };
-  return {
-    results: results.slice(0, goodCount + MAX_LOOSE_RESULTS_AFTER_GOOD_MATCHES),
-    endsList: true,
-  };
+  return { results: results.slice(0, good + remaining), endsList: true };
 }
 
 export function putGoodMatchesFirst<T extends { id: string }>(

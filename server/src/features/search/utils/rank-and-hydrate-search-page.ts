@@ -21,6 +21,7 @@ import {
 import type { selectSearchPageCandidates } from "./select-search-page-candidates";
 import {
   limitLooseResults,
+  type MatchCounts,
   putGoodMatchesFirst,
 } from "./rank-by-match-evidence";
 import type { SearchExecutionResult } from "./types";
@@ -40,7 +41,7 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   candidates,
   goodMatchResultIds,
   followsLooseResults,
-  followsGoodMatches,
+  earlierMatches,
   shouldLimitLooseResults,
   pageOffsetInBlock,
 }: {
@@ -65,8 +66,8 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   goodMatchResultIds?: ReadonlySet<string>;
   /** The list already left the good matches, so none can follow. */
   followsLooseResults: boolean;
-  /** Every result of the earlier blocks is a good match. */
-  followsGoodMatches: boolean;
+  /** The counts of the earlier blocks, when the judge grouped them all. */
+  earlierMatches: MatchCounts | undefined;
   shouldLimitLooseResults: boolean;
   pageOffsetInBlock: number;
 }) {
@@ -213,15 +214,18 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
     reranked.results,
     pageGoodMatchIds,
   );
+  // A block after a loose result is not judged, because it is loose as a whole.
+  const isJudged =
+    earlierMatches != null &&
+    (followsLooseResults || reranked.judgedGoodMatchIds != null);
   const rerankedPage = {
     ...reranked,
-    ...(shouldLimitLooseResults &&
-    reranked.judgedGoodMatchIds &&
-    pageGoodMatchIds
+    isJudged,
+    ...(shouldLimitLooseResults && isJudged && pageGoodMatchIds
       ? limitLooseResults({
           results: orderedResults,
           goodMatchResultIds: pageGoodMatchIds,
-          followsGoodMatches,
+          earlier: earlierMatches,
         })
       : { results: orderedResults, endsList: false }),
   };

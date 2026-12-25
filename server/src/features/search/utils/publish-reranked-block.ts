@@ -55,6 +55,7 @@ export function publishRerankedBlock({
     "baseResults" | "basePagedResults" | "resultContentIdsByResultId"
   >;
   rerankedPage: Pick<RerankedSearchPage, "results" | "rerankApplied"> & {
+    isJudged: boolean;
     endsList: boolean;
   };
   goodMatchResultIds?: ReadonlySet<string>;
@@ -88,6 +89,7 @@ export function publishRerankedBlock({
       start: candidateBlockStart,
       candidateIds,
       rerankApplied: rerankedPage.rerankApplied,
+      isJudged: rerankedPage.isJudged,
       endsList: rerankedPage.endsList,
     },
     resultContentIdsByResultId: Object.fromEntries(

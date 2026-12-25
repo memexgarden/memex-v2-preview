@@ -34,7 +34,11 @@ import {
 } from "./search-page-chunk-contexts";
 import { publishFreshSearchSession } from "./publish-fresh-search-session";
 import { resolveInitialSearchPaginationMeta } from "./search-pagination-meta";
-import { hasOnlyGoodMatches, keepGoodMatches } from "./rank-by-match-evidence";
+import {
+  countJudgedMatches,
+  hasOnlyGoodMatches,
+  keepGoodMatches,
+} from "./rank-by-match-evidence";
 import type { MemorySearchSession, SearchFlowOutput } from "./types";
 
 /** Searches again for a page that no stored session answers. */
@@ -103,8 +107,6 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
   const { baseResults, basePagedResults, savedLibraryPage } = candidates;
   const pageOffsetInBlock = requestedOffset - candidateBlockStart;
   const followsBlock = candidateBlockStart > 0;
-  const followsGoodMatches =
-    followsBlock && hasOnlyGoodMatches(extendingSession?.payload);
   const page = yield* rankAndHydrateSearchPage({
     context,
     deps: effectiveDeps,
@@ -115,8 +117,11 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
     executedSearch,
     candidates,
     goodMatchResultIds: search.rankedSearch.goodMatchResultIds,
-    followsLooseResults: followsBlock && !followsGoodMatches,
-    followsGoodMatches,
+    followsLooseResults:
+      followsBlock && !hasOnlyGoodMatches(extendingSession?.payload),
+    earlierMatches: followsBlock
+      ? countJudgedMatches(extendingSession?.payload)
+      : { good: 0, loose: 0 },
     shouldLimitLooseResults: options.limitLooseResults === true,
     pageOffsetInBlock,
   });
