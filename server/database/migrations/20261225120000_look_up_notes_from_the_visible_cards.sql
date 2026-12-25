@@ -168,9 +168,16 @@ create or replace function public.get_search_result_note_presence(p_result_conte
         exists (
             select 1
             from card_notes note
-            join public.content_entities_relationships reference
-              on reference.source_id = note.note_id
-             and (reference.relationship_type = 'reference' or reference.relationship_type is null)
+            cross join lateral (
+                select 1
+                from public.content_entities_relationships relationship
+                where relationship.source_id = note.note_id
+                  and (
+                      relationship.relationship_type = 'reference'
+                      or relationship.relationship_type is null
+                  )
+                limit 1
+            ) reference
             where note.card_id = card.id
               and note.is_own
         ) as own_has_references,
@@ -189,9 +196,16 @@ create or replace function public.get_search_result_note_presence(p_result_conte
         exists (
             select 1
             from card_notes note
-            join public.content_entities_relationships reference
-              on reference.source_id = note.note_id
-             and (reference.relationship_type = 'reference' or reference.relationship_type is null)
+            cross join lateral (
+                select 1
+                from public.content_entities_relationships relationship
+                where relationship.source_id = note.note_id
+                  and (
+                      relationship.relationship_type = 'reference'
+                      or relationship.relationship_type is null
+                  )
+                limit 1
+            ) reference
             where note.card_id = card.id
               and not note.is_own
         ) as others_have_references,

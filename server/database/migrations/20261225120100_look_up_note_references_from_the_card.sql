@@ -55,7 +55,8 @@ create or replace function public.memex_search_result_note_references(p_user_id 
          )
     ),
     -- Each "offset 0" is needed. It makes the lookup go from the card to its
-    -- notes. Without it the planner may start from all notes of a person.
+    -- notes, and from those to their replies and links. Without it the planner
+    -- may start from all notes of a person.
     card_notes as (
         select note.*
         from root_candidates root
@@ -206,12 +207,26 @@ create or replace function public.memex_search_result_note_references(p_user_id 
             annotation.shared_resource_created_at,
             annotation.shared_resource_id
         from included_annotations annotation
-        join public.content_entities_relationships reply_relationship
-          on reply_relationship.target_id = annotation.id
-         and reply_relationship.relationship_type = 'reply'::public.content_entity_relationship_type
-        join public.content_entities reply
-          on reply.id = reply_relationship.source_id
-         and reply.type = 'annotation'
+        cross join lateral (
+            select relationship.source_id
+            from public.content_entities_relationships relationship
+            where relationship.target_id = annotation.id
+              and relationship.relationship_type = 'reply'
+            offset 0
+        ) link
+        cross join lateral (
+            select
+                reply_entity.id,
+                reply_entity.user_id,
+                reply_entity.external_id,
+                reply_entity.created_at,
+                reply_entity.updated_at,
+                reply_entity.metadata
+            from public.content_entities reply_entity
+            where reply_entity.id = link.source_id
+              and reply_entity.type = 'annotation'
+            offset 0
+        ) reply
         where (
                 reply.user_id = p_user_id
                 and not (
@@ -246,9 +261,13 @@ create or replace function public.memex_search_result_note_references(p_user_id 
             relationship.created_at as relationship_created_at,
             1 as relationship_order
         from included_annotations annotation
-        join public.content_entities_relationships relationship
-          on relationship.source_id = annotation.id
-         and coalesce(relationship.relationship_type::text, 'reference') = 'reference'
+        cross join lateral (
+            select link.source_id, link.target_id, link.relationship_type, link.created_at
+            from public.content_entities_relationships link
+            where link.source_id = annotation.id
+              and (link.relationship_type = 'reference' or link.relationship_type is null)
+            offset 0
+        ) relationship
         where not (
             (select flags.exclude_private from include_flags flags)
             and exists (
@@ -287,9 +306,13 @@ create or replace function public.memex_search_result_note_references(p_user_id 
             relationship.created_at as relationship_created_at,
             3 as relationship_order
         from visible_replies reply
-        join public.content_entities_relationships relationship
-          on relationship.source_id = reply.id
-         and coalesce(relationship.relationship_type::text, 'reference') = 'reference'
+        cross join lateral (
+            select link.source_id, link.target_id, link.relationship_type, link.created_at
+            from public.content_entities_relationships link
+            where link.source_id = reply.id
+              and (link.relationship_type = 'reference' or link.relationship_type is null)
+            offset 0
+        ) relationship
         where not (
             (select flags.exclude_private from include_flags flags)
             and exists (

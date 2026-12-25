@@ -386,6 +386,11 @@ async function blocksRead(client: PoolClient, sql: string, values: unknown[]) {
 test("the work does not grow with the notes on other cards", async () => {
   const { backend, note, page, user } = await setup();
   const me = await user();
+  // The planner now expects very few notes, so starting from all notes of a
+  // person looks cheap to it. The lookup must start from the cards anyway.
+  await backend.db.query(
+    "analyze public.content_entities, public.content_entities_relationships",
+  );
   const cards: string[] = [];
   for (let index = 0; index < 5; index++) {
     const card = await page(me);
