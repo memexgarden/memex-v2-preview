@@ -25,7 +25,6 @@ import {
   isZeroTranscribableChunksError,
   serializeErrorDetails,
 } from "./worker-errors.mjs";
-import { attempt } from "./worker-effects.mjs";
 
 function generateSessionWaveform({ requestId, session }) {
   return Effect.gen(function* () {
@@ -64,7 +63,7 @@ export function handleTranscribeSession({ request, requestId, response }) {
       route: "/transcribe-session",
       method,
     });
-    const payload = yield* attempt(() => readJsonBody(request));
+    const payload = yield* readJsonBody(request);
     const sessionId =
       typeof payload?.sessionId === "string" ? payload.sessionId.trim() : "";
     const session = getSession(sessionId);

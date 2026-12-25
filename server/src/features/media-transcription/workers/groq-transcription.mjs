@@ -11,7 +11,12 @@ import {
   prepareAudioForSpeechTranscription,
 } from "./speech-audio.mjs";
 import { logStage, runLoggedStep } from "./stage-log.mjs";
-import { attempt, withTimeLimit } from "./worker-effects.mjs";
+import {
+  attempt,
+  attemptSync,
+  fetchResponse,
+  withTimeLimit,
+} from "./worker-effects.mjs";
 import {
   GroqUpstreamError,
   createStageError,
@@ -42,6 +47,24 @@ function parseRetryAfterHeaderMs(rawValue) {
   return Number.isFinite(targetMs) ? Math.max(0, targetMs - Date.now()) : null;
 }
 
+function buildGroqForm({ includeWordTimestamps, preparedAudio }) {
+  const formData = new FormData();
+  formData.set(
+    "file",
+    new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
+      type: preparedAudio.contentType,
+    }),
+  );
+  formData.set("model", GROQ_TRANSCRIPTION_MODEL);
+  formData.set("response_format", "verbose_json");
+  formData.append("timestamp_granularities[]", "segment");
+  if (includeWordTimestamps) {
+    formData.append("timestamp_granularities[]", "word");
+  }
+  formData.set("temperature", "0");
+  return formData;
+}
+
 function requestGroqTranscription({
   groqApiKey,
   includeWordTimestamps,
@@ -57,57 +80,52 @@ function requestGroqTranscription({
   // Groq can send its headers long before the transcript, so the limit covers
   // the body too.
   return withTimeLimit(
-    attempt(async (signal) => {
-      const formData = new FormData();
-      formData.set(
-        "file",
-        new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
-          type: preparedAudio.contentType,
-        }),
+    Effect.gen(function* () {
+      const body = yield* attemptSync(() =>
+        buildGroqForm({ includeWordTimestamps, preparedAudio }),
       );
-      formData.set("model", GROQ_TRANSCRIPTION_MODEL);
-      formData.set("response_format", "verbose_json");
-      formData.append("timestamp_granularities[]", "segment");
-      if (includeWordTimestamps) {
-        formData.append("timestamp_granularities[]", "word");
-      }
-      formData.set("temperature", "0");
-
-      let response;
-      try {
-        response = await fetch(GROQ_AUDIO_TRANSCRIPTION_URL, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${groqApiKey}`,
-          },
-          body: formData,
-          signal,
-        });
-      } catch (error) {
-        throw failStage("groq-audio-transcription-fetch", error);
-      }
+      const response = yield* fetchResponse(GROQ_AUDIO_TRANSCRIPTION_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${groqApiKey}`,
+        },
+        body,
+      }).pipe(
+        Effect.mapError((error) =>
+          failStage("groq-audio-transcription-fetch", error),
+        ),
+      );
 
       if (!response.ok) {
-        const body = await response.text();
-        throw new GroqUpstreamError(
-          response.status,
-          body,
-          response.headers.get("x-request-id"),
-          response.headers.get("x-groq-region"),
-          response.headers.get("cf-ray"),
-          parseRetryAfterHeaderMs(response.headers.get("retry-after")),
+        const errorBody = yield* attempt(() => response.text());
+        return yield* Effect.fail(
+          new GroqUpstreamError(
+            response.status,
+            errorBody,
+            response.headers.get("x-request-id"),
+            response.headers.get("x-groq-region"),
+            response.headers.get("cf-ray"),
+            parseRetryAfterHeaderMs(response.headers.get("retry-after")),
+          ),
         );
       }
 
-      try {
-        const parsed = await response.json();
-        return includeWordTimestamps
-          ? normalizeGroqResponseWithWords(parsed, shouldDiscardWhisperSegment)
-          : normalizeGroqResponse(parsed);
-      } catch (error) {
-        throw failStage("groq-audio-transcription-parse", error);
-      }
-    }),
+      return yield* attempt(() => response.json()).pipe(
+        Effect.flatMap((parsed) =>
+          attemptSync(() =>
+            includeWordTimestamps
+              ? normalizeGroqResponseWithWords(
+                  parsed,
+                  shouldDiscardWhisperSegment,
+                )
+              : normalizeGroqResponse(parsed),
+          ),
+        ),
+        Effect.mapError((error) =>
+          failStage("groq-audio-transcription-parse", error),
+        ),
+      );
+    }).pipe(Effect.scoped),
     {
       message: "Groq transcription fetch timed out",
       milliseconds: timeoutMs,

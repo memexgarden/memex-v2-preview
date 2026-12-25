@@ -16,7 +16,6 @@ import { transcribeUploadedMedia } from "./transcribe-upload-route.mjs";
 import { transcribeRemoteMedia } from "./transcribe-url-route.mjs";
 import { parsePublicTranscriptionTestMode } from "./transcription-fixtures.mjs";
 import { createTranscriptionProgressReporter } from "./transcription-progress.mjs";
-import { attempt } from "./worker-effects.mjs";
 
 export function handleTranscribe({
   loadFixtureChunkResponses,
@@ -47,7 +46,7 @@ export function handleTranscribe({
       return;
     }
 
-    const payload = yield* attempt(() => readJsonBody(request));
+    const payload = yield* readJsonBody(request);
     const testMode = parsePublicTranscriptionTestMode(payload?.testMode);
     const mediaUrl = typeof payload?.url === "string" ? payload.url.trim() : "";
     const mediaBytes = getMediaBytesPayload(payload);

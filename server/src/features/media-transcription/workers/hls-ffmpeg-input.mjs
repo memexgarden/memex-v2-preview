@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { once } from "node:events";
 import { writeFile } from "node:fs/promises";
 import {
@@ -19,6 +20,7 @@ import {
   HLS_SEGMENT_DOWNLOAD_CONCURRENCY,
   HLS_SEGMENT_FETCH_TIMEOUT_MS,
 } from "./worker-config.mjs";
+import { attempt } from "./worker-effects.mjs";
 
 const HLS_EGRESS_PROXY_MAX_HEAD_BYTES = 64 * 1024;
 let hlsEgressProxyUrlPromise = null;
@@ -109,43 +111,45 @@ function getHlsEgressProxyUrl() {
 
 // The playlist goes in on stdin so `file` can stay off the whitelist: ffmpeg
 // applies that list to everything the playlist and its segments go on to open.
-export async function buildHlsFfmpegInput({
+export function buildHlsFfmpegInput({
   mediaPlaylistUrl,
   playlistContents,
   playlistPath,
 }) {
-  if (isFixtureFileUrl(mediaPlaylistUrl)) {
-    await writeFile(playlistPath, playlistContents, "utf8");
+  return Effect.gen(function* () {
+    if (isFixtureFileUrl(mediaPlaylistUrl)) {
+      yield* attempt(() => writeFile(playlistPath, playlistContents, "utf8"));
+      return {
+        args: [
+          "-protocol_whitelist",
+          "file,http,https,tcp,tls",
+          "-allowed_extensions",
+          "ALL",
+          "-i",
+          playlistPath,
+        ],
+        env: undefined,
+        stdinText: null,
+      };
+    }
+
     return {
       args: [
         "-protocol_whitelist",
-        "file,http,https,tcp,tls",
-        "-allowed_extensions",
-        "ALL",
+        "pipe,http,https,httpproxy,tcp,tls,crypto",
+        "-f",
+        "hls",
         "-i",
-        playlistPath,
+        "pipe:0",
       ],
-      env: undefined,
-      stdinText: null,
+      env: {
+        ...process.env,
+        http_proxy: yield* attempt(getHlsEgressProxyUrl),
+        no_proxy: "",
+      },
+      stdinText: playlistContents,
     };
-  }
-
-  return {
-    args: [
-      "-protocol_whitelist",
-      "pipe,http,https,httpproxy,tcp,tls,crypto",
-      "-f",
-      "hls",
-      "-i",
-      "pipe:0",
-    ],
-    env: {
-      ...process.env,
-      http_proxy: await getHlsEgressProxyUrl(),
-      no_proxy: "",
-    },
-    stdinText: playlistContents,
-  };
+  });
 }
 
 // One transcription downloads thousands of segments from one or two CDN hosts.

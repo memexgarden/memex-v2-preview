@@ -96,39 +96,58 @@ function maybeLogFirstAudioBytes(session) {
   });
 }
 
-/** Copies the source to each output, at the speed of the slowest one. */
-async function copyStream({ inputStream, outputs, signal }) {
-  const allFinished = Promise.all(
-    outputs.map((output) =>
-      finished(output, { cleanup: true, readable: false, signal }),
-    ),
+/** Writes a chunk, and waits when the output is full. */
+function writeToOutput({ allWritten, chunk, output }) {
+  return Effect.suspend(() =>
+    output.write(chunk)
+      ? Effect.void
+      : attempt((signal) =>
+          // An output that ended early never drains.
+          Promise.race([once(output, "drain", { signal }), allWritten]),
+        ),
   );
-  allFinished.catch(() => undefined);
-  for await (const chunk of inputStream) {
-    signal.throwIfAborted();
-    for (const output of outputs) {
-      if (!output.write(chunk)) {
-        // An output that ended early never drains.
-        await Promise.race([once(output, "drain", { signal }), allFinished]);
-      }
-    }
-  }
-  signal.throwIfAborted();
-  for (const output of outputs) output.end();
-  await allFinished;
+}
+
+/** Copies the source to each output, at the speed of the slowest one. */
+function copyStream({ inputStream, outputs }) {
+  return Effect.acquireUseRelease(
+    Effect.sync(() => inputStream[Symbol.asyncIterator]()),
+    (chunks) =>
+      Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
+        const allWritten = Promise.all(
+          outputs.map((output) =>
+            finished(output, { cleanup: true, readable: false, signal }),
+          ),
+        );
+        allWritten.catch(() => undefined);
+        while (true) {
+          const { done, value } = yield* attempt(() => chunks.next());
+          if (done) break;
+          for (const output of outputs) {
+            yield* writeToOutput({ allWritten, chunk: value, output });
+          }
+        }
+        for (const output of outputs) output.end();
+        yield* attempt(() => allWritten);
+      }).pipe(Effect.scoped),
+    (chunks, exit) =>
+      Effect.sync(() => {
+        // Ends a source that is not read to its end. A source that sends
+        // nothing would keep this waiting.
+        if (Exit.isFailure(exit)) chunks.return?.().catch(() => undefined);
+      }),
+  );
 }
 
 function copySourceToSession(session, inputStream, producerInput = null) {
   return Effect.acquireUseRelease(
     Effect.sync(() => createWriteStream(session.sourceCopyPath)),
     (sourceCopy) =>
-      attempt((signal) =>
-        copyStream({
-          inputStream,
-          outputs: producerInput ? [producerInput, sourceCopy] : [sourceCopy],
-          signal,
-        }),
-      ),
+      copyStream({
+        inputStream,
+        outputs: producerInput ? [producerInput, sourceCopy] : [sourceCopy],
+      }),
     (sourceCopy) => Effect.sync(() => sourceCopy.destroy()),
   );
 }

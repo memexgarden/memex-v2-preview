@@ -1,5 +1,5 @@
 import { Effect, Fiber, Queue, Stream } from "effect";
-import { attempt } from "./worker-effects.mjs";
+import { attempt, fetchResponse } from "./worker-effects.mjs";
 
 function getRequiredEnv(name) {
   const value = process.env[name]?.trim();
@@ -16,22 +16,26 @@ function createAdminRpcCaller() {
   const apiUrl = getRequiredEnv("MEMEX_API_URL").replace(/\/+$/g, "");
   const serviceRoleKey = getRequiredEnv("MEMEX_SERVICE_ROLE_KEY");
   return (rpcName, params) =>
-    attempt(async (signal) => {
-      const response = await fetch(`${apiUrl}/api/v1/rest/rpc/${rpcName}`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-memex-key": serviceRoleKey,
-          authorization: `Bearer ${serviceRoleKey}`,
+    Effect.gen(function* () {
+      const response = yield* fetchResponse(
+        `${apiUrl}/api/v1/rest/rpc/${rpcName}`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-memex-key": serviceRoleKey,
+            authorization: `Bearer ${serviceRoleKey}`,
+          },
+          body: JSON.stringify(params),
         },
-        body: JSON.stringify(params),
-        signal,
-      });
-      const body = await response.text();
+      );
+      const body = yield* attempt(() => response.text());
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${body}`);
+        return yield* Effect.fail(
+          new Error(`HTTP ${response.status}: ${body}`),
+        );
       }
-    });
+    }).pipe(Effect.scoped);
 }
 
 // Latest transcription attempt per processing request and video, so a retried

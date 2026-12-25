@@ -53,12 +53,12 @@ export function spawnFfmpeg({
       return { child, closed, ended: attempt(() => exit) };
     }),
     ({ child, closed }) =>
-      Effect.promise(async () => {
-        if (child.pid === undefined) return;
+      Effect.suspend(() => {
+        if (child.pid === undefined) return Effect.void;
         if (child.exitCode === null && child.signalCode === null) {
           child.kill("SIGKILL");
         }
-        await closed;
+        return Effect.promise(() => closed);
       }),
   );
 }

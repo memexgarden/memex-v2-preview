@@ -7,7 +7,6 @@ import {
   loadMediaTranscriptionFixtureResponse,
   resolveFixturePath,
 } from "./transcription-fixtures.mjs";
-import { attempt } from "./worker-effects.mjs";
 
 // Replays a recorded transcription through the real chunk pipeline.
 export function replayTranscriptionFixture({
@@ -32,12 +31,10 @@ export function replayTranscriptionFixture({
       return;
     }
 
-    const fixture = yield* attempt(() =>
-      resolveFixture({
-        fixtureId: testMode.fixtureId,
-        mediaUrl,
-      }),
-    );
+    const fixture = yield* resolveFixture({
+      fixtureId: testMode.fixtureId,
+      mediaUrl,
+    });
 
     if (!fixture) {
       sendRequestError({
@@ -55,9 +52,8 @@ export function replayTranscriptionFixture({
     };
 
     if (fixture.mode === "recorded_response") {
-      const transcription = yield* attempt(() =>
-        loadMediaTranscriptionFixtureResponse(fixture),
-      );
+      const transcription =
+        yield* loadMediaTranscriptionFixtureResponse(fixture);
       sendJson(response, fixture.responseStatus, transcription, fixtureHeaders);
       return;
     }
@@ -90,9 +86,7 @@ export function replayTranscriptionFixture({
       });
     }
 
-    const fixtureChunkResponses = yield* attempt(() =>
-      loadFixtureChunkResponses(fixture),
-    );
+    const fixtureChunkResponses = yield* loadFixtureChunkResponses(fixture);
     const transcription = yield* transcribeMediaUrlDirect({
       chunkStrategy: {
         forceChunking: true,

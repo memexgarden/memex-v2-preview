@@ -146,13 +146,12 @@ function prepareAudioInDirectory({
       { concurrency: "unbounded", discard: true },
     );
 
-    const [cleanedAudio, speechOnlyAudio] = yield* attempt((signal) =>
-      Promise.all([
-        readFile(outputFormat === "flac" ? cleanedFlacPath : cleanedPath, {
-          signal,
-        }),
-        readFile(speechOnlyPath, { signal }),
-      ]),
+    const [cleanedAudio, speechOnlyAudio] = yield* Effect.all(
+      [
+        outputFormat === "flac" ? cleanedFlacPath : cleanedPath,
+        speechOnlyPath,
+      ].map((path) => attempt((signal) => readFile(path, { signal }))),
+      { concurrency: "unbounded" },
     );
     const speechDurationMs = getCanonicalWavDurationMs(speechOnlyAudio);
 

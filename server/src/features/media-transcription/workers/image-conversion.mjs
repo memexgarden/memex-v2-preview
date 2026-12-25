@@ -10,7 +10,12 @@ import {
   resolveFfmpegBin,
   spawnFfmpeg,
 } from "./ffmpeg-process.mjs";
-import { attempt, withTempDir, withTimeLimit } from "./worker-effects.mjs";
+import {
+  attempt,
+  fetchResponse,
+  withTempDir,
+  withTimeLimit,
+} from "./worker-effects.mjs";
 import {
   createStageError,
   normalizeErrorBodySnippet,
@@ -299,6 +304,25 @@ function createImageSizeError(maxBytes) {
   );
 }
 
+function readLimitedBody(body, maxBytes) {
+  return Effect.gen(function* () {
+    const chunks = [];
+    let totalBytes = 0;
+    if (!body) return Buffer.alloc(0);
+    const reader = body.getReader();
+    while (true) {
+      const { done, value } = yield* attempt(() => reader.read());
+      if (done) break;
+      totalBytes += value.length;
+      if (totalBytes > maxBytes) {
+        return yield* Effect.fail(createImageSizeError(maxBytes));
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks);
+  });
+}
+
 function fetchRemoteImageBuffer({ maxBytes, requestId, sourceUrl }) {
   return Effect.gen(function* () {
     const fetchStartedAt = Date.now();
@@ -326,18 +350,7 @@ function fetchRemoteImageBuffer({ maxBytes, requestId, sourceUrl }) {
       return yield* Effect.fail(createImageSizeError(maxBytes));
     }
 
-    const buffer = yield* attempt(async () => {
-      const chunks = [];
-      let totalBytes = 0;
-      for await (const chunk of response.body ?? []) {
-        totalBytes += chunk.length;
-        if (totalBytes > maxBytes) {
-          throw createImageSizeError(maxBytes);
-        }
-        chunks.push(chunk);
-      }
-      return Buffer.concat(chunks);
-    });
+    const buffer = yield* readLimitedBody(response.body, maxBytes);
     logStage(requestId, "remote image download succeeded", {
       durationMs: Date.now() - fetchStartedAt,
       inputBytes: buffer.length,
@@ -362,8 +375,8 @@ function uploadWebpToSignedUploadUrl({
   return Effect.gen(function* () {
     const uploadStartedAt = Date.now();
     yield* withTimeLimit(
-      attempt(async (signal) => {
-        const response = await fetch(signedUploadUrl, {
+      Effect.gen(function* () {
+        const response = yield* fetchResponse(signedUploadUrl, {
           method: "PUT",
           headers: {
             "cache-control": "max-age=3600",
@@ -371,18 +384,21 @@ function uploadWebpToSignedUploadUrl({
             "x-upsert": upsert ? "true" : "false",
           },
           body: buffer,
-          signal,
         });
         if (!response.ok) {
-          const responseText = await response.text().catch(() => "");
-          throw Object.assign(
-            new Error(
-              `Signed storage upload failed with status ${response.status}: ${normalizeErrorBodySnippet(responseText)}`,
+          const responseText = yield* attempt(() => response.text()).pipe(
+            Effect.orElseSucceed(() => ""),
+          );
+          return yield* Effect.fail(
+            Object.assign(
+              new Error(
+                `Signed storage upload failed with status ${response.status}: ${normalizeErrorBodySnippet(responseText)}`,
+              ),
+              { statusCode: 502 },
             ),
-            { statusCode: 502 },
           );
         }
-      }),
+      }).pipe(Effect.scoped),
       {
         message: "signed storage upload timed out",
         milliseconds: IMAGE_CONVERSION_TIMEOUT_MS,

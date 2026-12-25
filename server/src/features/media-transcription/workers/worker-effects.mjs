@@ -17,6 +17,17 @@ export function attemptSync(run) {
   return Effect.try({ try: run, catch: (error) => error });
 }
 
+/**
+ * Sends a request. The end of the caller's scope also ends the response body:
+ * read it before the scope ends.
+ */
+export function fetchResponse(url, init) {
+  return Effect.gen(function* () {
+    const signal = yield* Effect.abortSignal;
+    return yield* attempt(() => fetch(url, { ...init, signal }));
+  });
+}
+
 /** Stops the work at its limit. The error gets its stage from `toError`. */
 export function withTimeLimit(
   work,

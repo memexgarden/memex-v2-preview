@@ -102,6 +102,8 @@ async function lookupRemoteAddresses(hostname) {
 // Returns the addresses that were checked, so the connection can be bound to
 // them instead of resolving the name again. Configured private hosts are
 // trusted by the operator and come back without addresses.
+// The DNS lookup is its only wait. It is a Promise because the egress proxy of
+// ffmpeg awaits it outside of an Effect.
 export async function resolvePublicRemoteDestination(rawUrl) {
   let url;
   try {
@@ -273,23 +275,24 @@ export function saveResponseBody({
   maxBytes,
   outputPath,
 }) {
-  return attempt(async (signal) => {
+  return Effect.suspend(() => {
     let totalBytes = 0;
-    await pipeline(
-      Readable.fromWeb(body),
-      async function* limitBytes(source) {
-        for await (const chunk of source) {
-          totalBytes += chunk.length;
-          if (totalBytes > maxBytes) {
-            throw createSizeError();
+    return attempt((signal) =>
+      pipeline(
+        Readable.fromWeb(body),
+        async function* limitBytes(source) {
+          for await (const chunk of source) {
+            totalBytes += chunk.length;
+            if (totalBytes > maxBytes) {
+              throw createSizeError();
+            }
+            yield chunk;
           }
-          yield chunk;
-        }
-      },
-      createWriteStream(outputPath),
-      { signal },
-    );
-    return totalBytes;
+        },
+        createWriteStream(outputPath),
+        { signal },
+      ),
+    ).pipe(Effect.map(() => totalBytes));
   });
 }
 

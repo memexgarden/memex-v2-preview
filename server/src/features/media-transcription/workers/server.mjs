@@ -89,17 +89,19 @@ function createPostRoutes(options) {
       (exchange) =>
         handleTranscribe({
           ...exchange,
-          loadFixtureChunkResponses:
-            options.loadMediaTranscriptionFixtureChunkResponses ??
+          loadFixtureChunkResponses: replaceWork(
+            options.loadMediaTranscriptionFixtureChunkResponses,
             loadMediaTranscriptionFixtureChunkResponses,
+          ),
           logger: options.logger ?? null,
           probeFixtureAudio: replaceWork(
             options.probeMediaTranscriptionFixtureAudio,
             probeMediaTranscriptionFixtureAudio,
           ),
-          resolveFixture:
-            options.resolveMediaTranscriptionFixture ??
+          resolveFixture: replaceWork(
+            options.resolveMediaTranscriptionFixture,
             resolveMediaTranscriptionFixture,
+          ),
           transcribeMediaUrlDirect: replaceWork(
             options.transcribeMediaUrlDirect,
             transcribeMediaUrlDirect,

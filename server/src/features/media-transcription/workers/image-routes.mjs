@@ -18,7 +18,7 @@ import {
   IMAGE_CONVERSION_DEFAULT_QUALITY,
   IMAGE_CONVERSION_MAX_INPUT_BYTES,
 } from "./worker-config.mjs";
-import { attempt } from "./worker-effects.mjs";
+import { attempt, attemptSync } from "./worker-effects.mjs";
 
 function sendConversionError({ error, fallback, requestId, response }) {
   sendRequestError({
@@ -59,8 +59,9 @@ export function handleRemoteImageConversion({
     }
 
     yield* Effect.gen(function* () {
-      const payload = yield* attempt(async () =>
-        normalizeRemoteImageConversionPayload(await readJsonBody(request)),
+      const body = yield* readJsonBody(request);
+      const payload = yield* attemptSync(() =>
+        normalizeRemoteImageConversionPayload(body),
       );
       const result = yield* convertRemoteImageToWebpAndUpload({
         ...payload,

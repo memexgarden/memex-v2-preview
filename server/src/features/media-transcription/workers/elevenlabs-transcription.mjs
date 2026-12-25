@@ -11,7 +11,12 @@ import {
   prepareAudioForSpeechTranscription,
 } from "./speech-audio.mjs";
 import { logStage, runLoggedStep } from "./stage-log.mjs";
-import { attempt, withTimeLimit } from "./worker-effects.mjs";
+import {
+  attempt,
+  attemptSync,
+  fetchResponse,
+  withTimeLimit,
+} from "./worker-effects.mjs";
 import { ElevenLabsUpstreamError, createStageError } from "./worker-errors.mjs";
 
 const ELEVENLABS_SPEECH_TO_TEXT_URL =
@@ -176,6 +181,24 @@ function normalizeElevenLabsResponse(response) {
   return normalized;
 }
 
+function buildElevenLabsForm({ diarize, language, mediaUrl, preparedFile }) {
+  const formData = new FormData();
+  formData.set("model_id", ELEVENLABS_TRANSCRIPTION_MODEL);
+  formData.set("diarize", diarize ? "true" : "false");
+  formData.set("no_verbatim", "true");
+  if (typeof language === "string" && language.trim().length > 0) {
+    formData.set("language_code", language.trim());
+  }
+  if (preparedFile) {
+    formData.set("file", preparedFile);
+  } else if (typeof mediaUrl === "string" && mediaUrl.trim().length > 0) {
+    formData.set("source_url", mediaUrl.trim());
+  } else {
+    throw new Error("ElevenLabs transcription requires file or source_url");
+  }
+  return formData;
+}
+
 function requestElevenLabsTranscription({
   diarize,
   elevenLabsApiKey,
@@ -184,53 +207,43 @@ function requestElevenLabsTranscription({
   preparedFile,
 }) {
   return withTimeLimit(
-    attempt(async (signal) => {
-      const formData = new FormData();
-      formData.set("model_id", ELEVENLABS_TRANSCRIPTION_MODEL);
-      formData.set("diarize", diarize ? "true" : "false");
-      formData.set("no_verbatim", "true");
-      if (typeof language === "string" && language.trim().length > 0) {
-        formData.set("language_code", language.trim());
-      }
-      if (preparedFile) {
-        formData.set("file", preparedFile);
-      } else if (typeof mediaUrl === "string" && mediaUrl.trim().length > 0) {
-        formData.set("source_url", mediaUrl.trim());
-      } else {
-        throw new Error("ElevenLabs transcription requires file or source_url");
-      }
+    Effect.gen(function* () {
+      const body = yield* attemptSync(() =>
+        buildElevenLabsForm({ diarize, language, mediaUrl, preparedFile }),
+      );
+      const response = yield* fetchResponse(ELEVENLABS_SPEECH_TO_TEXT_URL, {
+        method: "POST",
+        headers: {
+          "xi-api-key": elevenLabsApiKey,
+        },
+        body,
+      }).pipe(
+        Effect.mapError((error) =>
+          createStageError("elevenlabs-speech-to-text-fetch", error),
+        ),
+      );
 
-      let response;
-      try {
-        response = await fetch(ELEVENLABS_SPEECH_TO_TEXT_URL, {
-          method: "POST",
-          headers: {
-            "xi-api-key": elevenLabsApiKey,
-          },
-          body: formData,
-          signal,
-        });
-      } catch (error) {
-        throw createStageError("elevenlabs-speech-to-text-fetch", error);
-      }
-
-      const bodyText = await response.text();
+      const bodyText = yield* attempt(() => response.text());
       if (!response.ok) {
-        throw new ElevenLabsUpstreamError(
-          response.status,
-          bodyText,
-          response.headers.get("request-id") ??
-            response.headers.get("xi-request-id"),
+        return yield* Effect.fail(
+          new ElevenLabsUpstreamError(
+            response.status,
+            bodyText,
+            response.headers.get("request-id") ??
+              response.headers.get("xi-request-id"),
+          ),
         );
       }
 
       const parsedBody = safeJsonParse(bodyText);
       if (!parsedBody) {
-        throw new Error("ElevenLabs speech-to-text returned invalid JSON");
+        return yield* Effect.fail(
+          new Error("ElevenLabs speech-to-text returned invalid JSON"),
+        );
       }
 
-      return normalizeElevenLabsResponse(parsedBody);
-    }),
+      return yield* attemptSync(() => normalizeElevenLabsResponse(parsedBody));
+    }).pipe(Effect.scoped),
     {
       message: "ElevenLabs speech-to-text fetch timed out",
       milliseconds: ELEVENLABS_STT_FETCH_TIMEOUT_MS,

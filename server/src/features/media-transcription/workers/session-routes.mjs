@@ -24,7 +24,6 @@ import {
   isMissingAudioStreamError,
   serializeErrorDetails,
 } from "./worker-errors.mjs";
-import { attempt } from "./worker-effects.mjs";
 
 function answerSessionFailure({
   error,
@@ -63,7 +62,7 @@ export function handleStartSession({ request, requestId, response }) {
       route: "/start-session",
       method,
     });
-    const payload = yield* attempt(() => readJsonBody(request));
+    const payload = yield* readJsonBody(request);
     const mediaUrl =
       typeof payload?.url === "string"
         ? payload.url.trim()
@@ -149,7 +148,7 @@ export function handleNextChunk({ request, requestId, response }) {
     if (rejectUnauthorizedSessionRequest(request, response)) {
       return;
     }
-    const payload = yield* attempt(() => readJsonBody(request));
+    const payload = yield* readJsonBody(request);
     const sessionId =
       typeof payload?.sessionId === "string" ? payload.sessionId.trim() : "";
     const session = getSession(sessionId);
@@ -298,7 +297,7 @@ export function handleCloseSession({ request, requestId, response }) {
       route: "/close-session",
       method,
     });
-    const payload = yield* attempt(() => readJsonBody(request));
+    const payload = yield* readJsonBody(request);
     const sessionId =
       typeof payload?.sessionId === "string" ? payload.sessionId.trim() : "";
     const session = getSession(sessionId);

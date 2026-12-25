@@ -12,7 +12,13 @@ import {
 import { downloadRemoteMediaToFile } from "./remote-destination.mjs";
 import { prepareAudioForSpeechTranscription } from "./speech-audio.mjs";
 import { logStage } from "./stage-log.mjs";
-import { attempt, withTempDir, withTimeLimit } from "./worker-effects.mjs";
+import {
+  attempt,
+  attemptSync,
+  fetchResponse,
+  withTempDir,
+  withTimeLimit,
+} from "./worker-effects.mjs";
 import { createStageError, serializeErrorDetails } from "./worker-errors.mjs";
 import { isTransientHttpStatus, runWithRetry } from "./operation-retry.mjs";
 
@@ -120,6 +126,21 @@ function extractAudioFileFromMp4UrlForXai({
   });
 }
 
+function buildXaiForm({ diarize, language, preparedAudio }) {
+  const formData = new FormData();
+  formData.set(
+    "file",
+    new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
+      type: preparedAudio.contentType,
+    }),
+  );
+  formData.set("diarize", diarize ? "true" : "false");
+  if (typeof language === "string" && language.trim().length > 0) {
+    formData.set("language", language.trim());
+  }
+  return formData;
+}
+
 function requestXaiTranscription({
   diarize,
   language,
@@ -129,29 +150,18 @@ function requestXaiTranscription({
 }) {
   const startedAt = Date.now();
   return withTimeLimit(
-    attempt(async (signal) => {
-      const formData = new FormData();
-      formData.set(
-        "file",
-        new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
-          type: preparedAudio.contentType,
-        }),
+    Effect.gen(function* () {
+      const body = yield* attemptSync(() =>
+        buildXaiForm({ diarize, language, preparedAudio }),
       );
-      formData.set("diarize", diarize ? "true" : "false");
-
-      if (typeof language === "string" && language.trim().length > 0) {
-        formData.set("language", language.trim());
-      }
-
-      const response = await fetch(XAI_SPEECH_TO_TEXT_URL, {
+      const response = yield* fetchResponse(XAI_SPEECH_TO_TEXT_URL, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${xaiApiKey}`,
         },
-        body: formData,
-        signal,
+        body,
       });
-      const bodyText = await response.text();
+      const bodyText = yield* attempt(() => response.text());
       const parsedBody = safeJsonParse(bodyText);
 
       return {
@@ -163,13 +173,15 @@ function requestXaiTranscription({
         status: response.status,
         summary:
           parsedBody != null
-            ? summarizeXaiSpeechToTextResponse(parsedBody)
+            ? yield* attemptSync(() =>
+                summarizeXaiSpeechToTextResponse(parsedBody),
+              )
             : null,
         upstreamRequestId:
           response.headers.get("x-request-id") ??
           response.headers.get("xai-request-id"),
       };
-    }),
+    }).pipe(Effect.scoped),
     {
       message: "xAI speech-to-text fetch timed out",
       milliseconds: XAI_FILE_STT_FETCH_TIMEOUT_MS,

@@ -101,16 +101,14 @@ function resolveWaveformFfmpegInput({ requestId, session, tempDir }) {
       mediaPlaylistUrl,
       segmentEntries,
     });
-    return yield* attempt(() =>
-      buildHlsFfmpegInput({
-        mediaPlaylistUrl,
-        playlistContents: buildSubsetHlsPlaylistContents({
-          mediaSequence: 0,
-          segments: segmentEntries,
-        }),
-        playlistPath: join(tempDir, "waveform.m3u8"),
+    return yield* buildHlsFfmpegInput({
+      mediaPlaylistUrl,
+      playlistContents: buildSubsetHlsPlaylistContents({
+        mediaSequence: 0,
+        segments: segmentEntries,
       }),
-    );
+      playlistPath: join(tempDir, "waveform.m3u8"),
+    });
   });
 }
 

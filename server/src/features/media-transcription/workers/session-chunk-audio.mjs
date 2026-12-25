@@ -155,13 +155,10 @@ function remuxMp4Fragments({ chunkDir, outputPath, segmentPaths, session }) {
 }
 
 function buildAudioFromSegments({ chunk, segmentPaths, session }) {
+  const chunkDir = join(session.tempDir, `chunk-${chunk.chunkIndex}`);
   return Effect.acquireUseRelease(
-    attempt(async () => {
-      const chunkDir = join(session.tempDir, `chunk-${chunk.chunkIndex}`);
-      await mkdir(chunkDir, { recursive: true });
-      return chunkDir;
-    }),
-    (chunkDir) =>
+    attempt(() => mkdir(chunkDir, { recursive: true })),
+    () =>
       Effect.gen(function* () {
         const isMp4 = usesFragmentedMp4Segments(session.profile);
         const outputPath = join(chunkDir, isMp4 ? "chunk.m4a" : "chunk.mp3");
@@ -169,7 +166,7 @@ function buildAudioFromSegments({ chunk, segmentPaths, session }) {
         yield* joinSegments({ chunkDir, outputPath, segmentPaths, session });
         return yield* attempt((signal) => readFile(outputPath, { signal }));
       }),
-    removeDirectory,
+    () => removeDirectory(chunkDir),
   );
 }
 

@@ -1,7 +1,9 @@
+import { Effect } from "effect";
 import { readFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isRecord } from "./request-values.mjs";
+import { attempt, attemptSync } from "./worker-effects.mjs";
 
 const MEDIA_TRANSCRIPTION_TEST_FIXTURE_ROOT_PATH = fileURLToPath(
   new URL("./test-fixtures", import.meta.url),
@@ -136,14 +138,26 @@ function normalizeSyntheticHlsFixtureSpec(rawSpec) {
   };
 }
 
-async function loadMediaTranscriptionFixtureManifest() {
-  if (cachedMediaTranscriptionFixtureManifest) {
-    return cachedMediaTranscriptionFixtureManifest;
-  }
+/** Reads a JSON file of the fixtures and gives its content to `parse`. */
+function readFixtureJson(findPath, parse) {
+  return Effect.gen(function* () {
+    const path = yield* attemptSync(findPath);
+    const contents = yield* attempt((signal) =>
+      readFile(path, { encoding: "utf8", signal }),
+    );
+    return yield* attemptSync(() => parse(JSON.parse(contents)));
+  });
+}
 
-  const payload = JSON.parse(
-    await readFile(MEDIA_TRANSCRIPTION_TEST_FIXTURE_MANIFEST_PATH, "utf8"),
+const loadMediaTranscriptionFixtureManifest = Effect.gen(function* () {
+  cachedMediaTranscriptionFixtureManifest ??= yield* readFixtureJson(
+    () => MEDIA_TRANSCRIPTION_TEST_FIXTURE_MANIFEST_PATH,
+    normalizeFixtureManifest,
   );
+  return cachedMediaTranscriptionFixtureManifest;
+});
+
+function normalizeFixtureManifest(payload) {
   const fixtures = Array.isArray(payload?.fixtures) ? payload.fixtures : [];
   const normalizedFixtures = fixtures
     .filter((fixture) => isRecord(fixture))
@@ -219,56 +233,57 @@ async function loadMediaTranscriptionFixtureManifest() {
     })
     .filter(Boolean);
 
-  cachedMediaTranscriptionFixtureManifest = {
-    fixtures: normalizedFixtures,
-  };
-
-  return cachedMediaTranscriptionFixtureManifest;
+  return { fixtures: normalizedFixtures };
 }
 
-export async function resolveMediaTranscriptionFixture({
+export function resolveMediaTranscriptionFixture({
   fixtureId = null,
   mediaUrl = null,
 }) {
-  const manifest = await loadMediaTranscriptionFixtureManifest();
-  const normalizedMediaUrl = normalizeComparableUrl(mediaUrl);
+  return Effect.map(loadMediaTranscriptionFixtureManifest, ({ fixtures }) => {
+    const normalizedMediaUrl = normalizeComparableUrl(mediaUrl);
 
-  return (
-    manifest.fixtures.find((fixture) => {
-      if (fixtureId && fixture.id !== fixtureId) {
-        return false;
-      }
+    return (
+      fixtures.find((fixture) => {
+        if (fixtureId && fixture.id !== fixtureId) {
+          return false;
+        }
 
-      if (normalizedMediaUrl.length === 0) {
-        return true;
-      }
+        if (normalizedMediaUrl.length === 0) {
+          return true;
+        }
 
-      return (
-        normalizeComparableUrl(fixture.sourceUrl) === normalizedMediaUrl ||
-        fixture.sourceUrl === mediaUrl
-      );
-    }) ?? null
-  );
+        return (
+          normalizeComparableUrl(fixture.sourceUrl) === normalizedMediaUrl ||
+          fixture.sourceUrl === mediaUrl
+        );
+      }) ?? null
+    );
+  });
 }
 
-export async function loadMediaTranscriptionFixtureResponse(fixture) {
-  if (
-    typeof fixture.responsePath !== "string" ||
-    fixture.responsePath.trim().length === 0
-  ) {
-    throw new Error(`Fixture ${fixture.id} is missing responsePath`);
+function resolveRequiredFixturePath(fixture, pathName) {
+  const path = fixture[pathName];
+  if (typeof path !== "string" || path.trim().length === 0) {
+    throw new Error(`Fixture ${fixture.id} is missing ${pathName}`);
   }
+  return resolveFixturePath(path);
+}
 
-  const absolutePath = resolveFixturePath(fixture.responsePath);
-  const payload = JSON.parse(await readFile(absolutePath, "utf8"));
-  const responsePayload = isRecord(payload?.response)
-    ? payload.response
-    : payload;
-  if (!isRecord(responsePayload)) {
-    throw new Error(`Fixture ${fixture.id} response must be an object`);
-  }
+export function loadMediaTranscriptionFixtureResponse(fixture) {
+  return readFixtureJson(
+    () => resolveRequiredFixturePath(fixture, "responsePath"),
+    (payload) => {
+      const responsePayload = isRecord(payload?.response)
+        ? payload.response
+        : payload;
+      if (!isRecord(responsePayload)) {
+        throw new Error(`Fixture ${fixture.id} response must be an object`);
+      }
 
-  return responsePayload;
+      return responsePayload;
+    },
+  );
 }
 
 function normalizeFixtureChunkResponse(value) {
@@ -324,16 +339,14 @@ function normalizeFixtureChunkResponse(value) {
   };
 }
 
-export async function loadMediaTranscriptionFixtureChunkResponses(fixture) {
-  if (
-    typeof fixture.chunkTranscriptionsPath !== "string" ||
-    fixture.chunkTranscriptionsPath.trim().length === 0
-  ) {
-    throw new Error(`Fixture ${fixture.id} is missing chunkTranscriptionsPath`);
-  }
+export function loadMediaTranscriptionFixtureChunkResponses(fixture) {
+  return readFixtureJson(
+    () => resolveRequiredFixturePath(fixture, "chunkTranscriptionsPath"),
+    (payload) => normalizeFixtureChunkResponses(fixture, payload),
+  );
+}
 
-  const absolutePath = resolveFixturePath(fixture.chunkTranscriptionsPath);
-  const payload = JSON.parse(await readFile(absolutePath, "utf8"));
+function normalizeFixtureChunkResponses(fixture, payload) {
   const chunkEntries = Array.isArray(payload?.chunks) ? payload.chunks : [];
   if (chunkEntries.length === 0) {
     throw new Error(`Fixture ${fixture.id} has no chunk transcription entries`);

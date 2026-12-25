@@ -112,13 +112,12 @@ function fetchHlsPlaylist({ requestId, url }) {
     operation: () => {
       if (!isFixtureFileUrl(url)) return readRemotePlaylist(url);
       // A fixture file that cannot be read falls through to the remote fetch.
-      return attempt(async (signal) => ({
-        contents: await readFile(fileURLToPath(new URL(url)), {
-          encoding: "utf8",
-          signal,
-        }),
-        finalUrl: url,
-      })).pipe(Effect.catch(() => readRemotePlaylist(url)));
+      return attempt((signal) =>
+        readFile(fileURLToPath(new URL(url)), { encoding: "utf8", signal }),
+      ).pipe(
+        Effect.map((contents) => ({ contents, finalUrl: url })),
+        Effect.catch(() => readRemotePlaylist(url)),
+      );
     },
   });
 }

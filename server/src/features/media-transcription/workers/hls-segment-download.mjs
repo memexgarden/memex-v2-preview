@@ -223,16 +223,14 @@ export function buildSegmentHlsFfmpegInputEffect({
   return Effect.gen(function* () {
     const playlistPath = join(directory, playlistName);
     if (isFixtureFileUrl(mediaPlaylistUrl)) {
-      return yield* attempt(() =>
-        buildHlsFfmpegInput({
-          mediaPlaylistUrl,
-          playlistContents: buildSubsetHlsPlaylistContents({
-            mediaSequence,
-            segments,
-          }),
-          playlistPath,
+      return yield* buildHlsFfmpegInput({
+        mediaPlaylistUrl,
+        playlistContents: buildSubsetHlsPlaylistContents({
+          mediaSequence,
+          segments,
         }),
-      );
+        playlistPath,
+      });
     }
 
     const playlistContents = yield* downloadHlsSegmentsToLocalPlaylistEffect({

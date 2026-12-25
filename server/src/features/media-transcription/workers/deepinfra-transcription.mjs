@@ -8,7 +8,12 @@ import {
   prepareAudioForSpeechTranscription,
 } from "./speech-audio.mjs";
 import { logStage, runLoggedStep } from "./stage-log.mjs";
-import { attempt, withTimeLimit } from "./worker-effects.mjs";
+import {
+  attempt,
+  attemptSync,
+  fetchResponse,
+  withTimeLimit,
+} from "./worker-effects.mjs";
 import {
   DeepInfraUpstreamError,
   createStageError,
@@ -21,6 +26,17 @@ import { isRetryableOperationError } from "./operation-retry.mjs";
 const DEEPINFRA_AUDIO_TRANSCRIPTION_URL = `https://api.deepinfra.com/v1/inference/${DEEPINFRA_SPEECH_MODEL}`;
 const DEEPINFRA_TRANSCRIPTION_FETCH_TIMEOUT_MS = 75 * 1000;
 
+function buildDeepInfraForm(preparedAudio) {
+  const formData = new FormData();
+  formData.set(
+    "audio",
+    new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
+      type: preparedAudio.contentType,
+    }),
+  );
+  return formData;
+}
+
 function requestDeepInfraTranscription({ deepinfraApiKey, preparedAudio }) {
   const failStage = (stage, error) =>
     createStageError(stage, error, {
@@ -29,44 +45,40 @@ function requestDeepInfraTranscription({ deepinfraApiKey, preparedAudio }) {
     });
 
   return withTimeLimit(
-    attempt(async (signal) => {
-      const formData = new FormData();
-      formData.set(
-        "audio",
-        new File([preparedAudio.audioBuffer], preparedAudio.fileName, {
-          type: preparedAudio.contentType,
-        }),
+    Effect.gen(function* () {
+      const body = yield* attemptSync(() => buildDeepInfraForm(preparedAudio));
+      const response = yield* fetchResponse(DEEPINFRA_AUDIO_TRANSCRIPTION_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${deepinfraApiKey}`,
+        },
+        body,
+      }).pipe(
+        Effect.mapError((error) =>
+          failStage("deepinfra-audio-transcription-fetch", error),
+        ),
       );
 
-      let response;
-      try {
-        response = await fetch(DEEPINFRA_AUDIO_TRANSCRIPTION_URL, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${deepinfraApiKey}`,
-          },
-          body: formData,
-          signal,
-        });
-      } catch (error) {
-        throw failStage("deepinfra-audio-transcription-fetch", error);
-      }
-
       if (!response.ok) {
-        const body = await response.text();
-        throw new DeepInfraUpstreamError(
-          response.status,
-          body,
-          response.headers.get("x-request-id"),
+        const errorBody = yield* attempt(() => response.text());
+        return yield* Effect.fail(
+          new DeepInfraUpstreamError(
+            response.status,
+            errorBody,
+            response.headers.get("x-request-id"),
+          ),
         );
       }
 
-      try {
-        return normalizeDeepInfraResponse(await response.json());
-      } catch (error) {
-        throw failStage("deepinfra-audio-transcription-parse", error);
-      }
-    }),
+      return yield* attempt(() => response.json()).pipe(
+        Effect.flatMap((parsed) =>
+          attemptSync(() => normalizeDeepInfraResponse(parsed)),
+        ),
+        Effect.mapError((error) =>
+          failStage("deepinfra-audio-transcription-parse", error),
+        ),
+      );
+    }).pipe(Effect.scoped),
     {
       message: "DeepInfra transcription fetch timed out",
       milliseconds: DEEPINFRA_TRANSCRIPTION_FETCH_TIMEOUT_MS,

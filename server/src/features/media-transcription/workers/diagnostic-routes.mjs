@@ -18,7 +18,7 @@ import {
 } from "./transcribe-options.mjs";
 import { logStage } from "./stage-log.mjs";
 import { GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS } from "./worker-config.mjs";
-import { attempt, withTimeLimit } from "./worker-effects.mjs";
+import { attempt, fetchResponse, withTimeLimit } from "./worker-effects.mjs";
 
 export function handleFfmpegDiagnostics({ request, requestId, response }) {
   return Effect.gen(function* () {
@@ -73,7 +73,7 @@ function readXaiDiagnosticRequest({
       return null;
     }
 
-    const payload = yield* attempt(() => readJsonBody(request));
+    const payload = yield* readJsonBody(request);
     const mediaUrl = typeof payload?.url === "string" ? payload.url.trim() : "";
     if (!mediaUrl) {
       sendRequestError({
@@ -194,39 +194,37 @@ export function handleGroqDiagnostics({ request, requestId, response }) {
       return;
     }
 
-    const models = yield* withTimeLimit(
-      attempt((signal) => probeGroqModels(groqApiKey, signal)),
-      {
-        message: "Groq models request timed out",
-        milliseconds: GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS,
-      },
-    );
+    const models = yield* withTimeLimit(probeGroqModels(groqApiKey), {
+      message: "Groq models request timed out",
+      milliseconds: GROQ_TRANSCRIPTION_FETCH_TIMEOUT_MS,
+    });
     sendJson(response, 200, { requestId, models });
   });
 }
 
-async function probeGroqModels(groqApiKey, signal) {
-  const response = await fetch("https://api.groq.com/openai/v1/models", {
-    headers: {
-      Authorization: `Bearer ${groqApiKey}`,
-      Accept: "application/json",
-      "User-Agent": "memex-media-transcription-container/1.0",
-    },
-    signal,
-  });
-  const bodySnippet = (await response.text())
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 500);
+function probeGroqModels(groqApiKey) {
+  return Effect.gen(function* () {
+    const response = yield* fetchResponse(
+      "https://api.groq.com/openai/v1/models",
+      {
+        headers: {
+          Authorization: `Bearer ${groqApiKey}`,
+          Accept: "application/json",
+          "User-Agent": "memex-media-transcription-container/1.0",
+        },
+      },
+    );
+    const body = yield* attempt(() => response.text());
 
-  return {
-    status: response.status,
-    finalUrl: response.url,
-    requestId: response.headers.get("x-request-id"),
-    region: response.headers.get("x-groq-region"),
-    cfRay: response.headers.get("cf-ray"),
-    server: response.headers.get("server"),
-    via: response.headers.get("via"),
-    bodySnippet,
-  };
+    return {
+      status: response.status,
+      finalUrl: response.url,
+      requestId: response.headers.get("x-request-id"),
+      region: response.headers.get("x-groq-region"),
+      cfRay: response.headers.get("cf-ray"),
+      server: response.headers.get("server"),
+      via: response.headers.get("via"),
+      bodySnippet: body.replace(/\s+/g, " ").trim().slice(0, 500),
+    };
+  }).pipe(Effect.scoped);
 }

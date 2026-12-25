@@ -1,8 +1,9 @@
 import { Effect } from "effect";
 
 /**
- * Promise boundary of the worker, for the HTTP server and the fixture script.
- * A plain `node --check` file cannot import the TypeScript one of the server.
+ * Runs an Effect as a Promise. Only the HTTP server and the fixture script do
+ * this; all other modules of the worker return Effects. The boundary of the
+ * main server is TypeScript, which these plain JavaScript files cannot import.
  */
 export function runBoundaryEffect(work, options) {
   return Effect.runPromise(work, options);
