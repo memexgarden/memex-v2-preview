@@ -1,6 +1,6 @@
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import type { Effect } from "effect";
-import { attempt } from "../../core/utils/attempt";
+import { Effect } from "effect";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import type {
   RevenueCatCustomerState,
   RevenueCatServiceInterface,
@@ -130,44 +130,49 @@ export class RevenueCatService implements RevenueCatServiceInterface {
   getCustomerState(
     appUserId: string,
   ): Effect.Effect<RevenueCatCustomerState, unknown> {
-    return attempt((signal) => this.requestCustomerState(appUserId, signal));
-  }
-
-  private async requestCustomerState(
-    appUserId: string,
-    signal: AbortSignal,
-  ): Promise<RevenueCatCustomerState> {
-    const response = await fetch(
-      `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(appUserId)}`,
-      {
-        method: "GET",
-        headers: this.headers,
-        signal: combineSignals(signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)),
-      },
-    );
-
-    if (!response.ok) {
-      throw new Error(
-        `RevenueCat subscriber lookup failed: ${response.status} ${response.statusText}`,
+    return Effect.gen({ self: this }, function* () {
+      const response = yield* attempt((signal) =>
+        fetch(
+          `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(appUserId)}`,
+          {
+            method: "GET",
+            headers: this.headers,
+            signal: combineSignals(
+              signal,
+              AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            ),
+          },
+        ),
       );
-    }
+      if (!response.ok) {
+        return yield* Effect.fail(
+          new Error(
+            `RevenueCat subscriber lookup failed: ${response.status} ${response.statusText}`,
+          ),
+        );
+      }
 
-    const payload = (await response.json()) as RevenueCatCustomerInfoResponse;
-    const subscriber = payload.subscriber;
-    const activeMobileProductIds = this.getActiveMobileProductIds(subscriber);
-    const hasActiveAppStoreEntitlement =
-      this.hasActiveAppStoreEntitlement(subscriber);
-
-    return {
-      originalAppUserId:
-        typeof subscriber?.original_app_user_id === "string" &&
-        subscriber.original_app_user_id.length > 0
-          ? subscriber.original_app_user_id
-          : null,
-      hasActiveAppStoreEntitlement,
-      hasActiveMobileEntitlement:
-        activeMobileProductIds.length > 0 || hasActiveAppStoreEntitlement,
-      activeMobileProductIds,
-    };
+      const payload = (yield* attempt(() =>
+        response.json(),
+      )) as RevenueCatCustomerInfoResponse;
+      return yield* attemptSync(() => {
+        const { subscriber } = payload;
+        const activeMobileProductIds =
+          this.getActiveMobileProductIds(subscriber);
+        const hasActiveAppStoreEntitlement =
+          this.hasActiveAppStoreEntitlement(subscriber);
+        return {
+          originalAppUserId:
+            typeof subscriber?.original_app_user_id === "string" &&
+            subscriber.original_app_user_id.length > 0
+              ? subscriber.original_app_user_id
+              : null,
+          hasActiveAppStoreEntitlement,
+          hasActiveMobileEntitlement:
+            activeMobileProductIds.length > 0 || hasActiveAppStoreEntitlement,
+          activeMobileProductIds,
+        };
+      });
+    });
   }
 }

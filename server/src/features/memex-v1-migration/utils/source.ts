@@ -1,7 +1,7 @@
 import { createSign } from "node:crypto";
 import { Effect } from "effect";
 import { combineSignals } from "@app/common/features/core/utils/combine-signals";
-import { attempt } from "../../core/utils/attempt";
+import { attempt, attemptSync } from "../../core/utils/attempt";
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 
 import {
@@ -153,21 +153,11 @@ export function createServiceAccountAccessToken(
   fetchImpl: FetchLike = fetch,
 ): Promise<string> {
   return runBoundaryEffect(
-    attempt((signal) =>
-      requestServiceAccountAccessToken({ serviceAccount, fetchImpl, signal }),
-    ),
+    requestServiceAccountAccessToken(serviceAccount, fetchImpl),
   );
 }
 
-async function requestServiceAccountAccessToken({
-  serviceAccount,
-  fetchImpl,
-  signal,
-}: {
-  serviceAccount: ServiceAccount;
-  fetchImpl: FetchLike;
-  signal: AbortSignal;
-}): Promise<string> {
+function signServiceAccountRequest(serviceAccount: ServiceAccount): string {
   if (serviceAccount.projectId !== MEMEX_V1_FIREBASE_PROJECT_ID) {
     throw new Error("Refusing to authenticate a non-V1 Firebase project");
   }
@@ -187,26 +177,39 @@ async function requestServiceAccountAccessToken({
     .end()
     .sign(serviceAccount.privateKey)
     .toString("base64url");
-  const response = await fetchImpl("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${unsigned}.${signature}`,
+  return `${unsigned}.${signature}`;
+}
+
+const requestServiceAccountAccessToken = Effect.fnUntraced(function* (
+  serviceAccount: ServiceAccount,
+  fetchImpl: FetchLike,
+) {
+  const assertion = yield* attemptSync(() =>
+    signServiceAccountRequest(serviceAccount),
+  );
+  const response = yield* attempt((signal) =>
+    fetchImpl("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+      signal: combineSignals(signal, AbortSignal.timeout(30_000)),
     }),
-    signal: combineSignals(signal, AbortSignal.timeout(30_000)),
-  });
-  const body = (await response.json().catch(() => ({}))) as {
-    access_token?: unknown;
-    error?: unknown;
-  };
-  if (!response.ok || typeof body.access_token !== "string") {
-    throw new Error(
-      `Unable to authenticate V1 Firestore reader (${response.status})`,
+  );
+  const body = (yield* attempt(() => response.json()).pipe(
+    Effect.orElseSucceed(() => null),
+  )) as { access_token?: unknown } | null;
+  if (!response.ok || typeof body?.access_token !== "string") {
+    return yield* Effect.fail(
+      new Error(
+        `Unable to authenticate V1 Firestore reader (${response.status})`,
+      ),
     );
   }
   return body.access_token;
-}
+});
 
 export async function createFirebaseIdToken(params: {
   serviceAccount: ServiceAccount;
