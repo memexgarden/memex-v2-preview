@@ -112,13 +112,13 @@ const getLayersBesideDialog = (page: Page) =>
 test("aligns the text with the field on a phone", async () => {
   const page = await openPage();
   await page.getByRole("button", { name: "Delete account" }).click();
-  const dialog = page.getByRole("alertdialog", {
-    name: "Delete account",
-    description: "This action is permanent.",
-  });
+  const dialog = page.getByRole("alertdialog", { name: "Delete account" });
 
   const description = dialog.getByText("This action is permanent.");
 
+  expect(await dialog.getAttribute("aria-describedby")).toBe(
+    await description.evaluate((element) => element.id || "no id"),
+  );
   expect(
     await description.evaluate(
       (element) => getComputedStyle(element).textAlign,
