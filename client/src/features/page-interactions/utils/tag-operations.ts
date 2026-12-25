@@ -17,11 +17,18 @@ import { requireCurrentUserId } from "./require-current-user-id";
 const request = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
-const requireUserId = (ctx: OperationContext) =>
-  request(() => requireCurrentUserId(ctx.deps));
+/** A change is refused when another account than the expected one is signed in. */
+interface AccountChange {
+  expectedUserId?: string;
+}
 
-const requireWritingUserId = (ctx: OperationContext) =>
-  requireUserId(ctx).pipe(
+const requireUserId = (
+  ctx: OperationContext,
+  { expectedUserId }: AccountChange,
+) => request(() => requireCurrentUserId(ctx.deps, expectedUserId));
+
+const requireWritingUserId = (ctx: OperationContext, change: AccountChange) =>
+  requireUserId(ctx, change).pipe(
     Effect.tap((userId) =>
       Effect.try({
         try: () => assertUserCanWrite(userId),
@@ -61,7 +68,7 @@ function readWrittenTag(
   );
 }
 
-interface AddTagRelationshipParams {
+interface AddTagRelationshipParams extends AccountChange {
   contentEntityId?: ContentEntity["id"];
   tagId?: TagEntity["id"];
   name?: TagEntity["name"];
@@ -79,7 +86,7 @@ export function addTagRelationship(
   const { contentEntityId, tagId, name, url } = params;
   return runBoundaryEffect(
     Effect.gen(function* () {
-      const userId = yield* requireWritingUserId(ctx);
+      const userId = yield* requireWritingUserId(ctx, params);
       if (!tagId) {
         return yield* Effect.fail(new Error("Tag ID is required"));
       }
@@ -92,7 +99,11 @@ export function addTagRelationship(
         );
         if (existingTags.length === 0) {
           // The account can have the name already, with another ID.
-          const stored = yield* createTag(ctx, { id: tagId, tagName: name });
+          const stored = yield* createTag(ctx, {
+            id: tagId,
+            tagName: name,
+            expectedUserId: userId,
+          });
           storedTagId = stored.tagId;
         }
       }
@@ -121,12 +132,13 @@ export function addTagRelationship(
 
 export function removeTagFromContentEntity(
   ctx: OperationContext,
-  { contentId, tagId }: { contentId: string; tagId: string },
+  params: { contentId: string; tagId: string } & AccountChange,
 ): Promise<void> {
+  const { contentId, tagId } = params;
   const { pageInteractions } = ctx.deps.storage;
   return runBoundaryEffect(
     Effect.gen(function* () {
-      const userId = yield* requireUserId(ctx);
+      const userId = yield* requireUserId(ctx, params);
       const contentEntityId = yield* request(() =>
         pageInteractions.findContentEntityId(contentId, { user_id: userId }),
       );
@@ -147,10 +159,10 @@ export function removeTagFromContentEntity(
 
 function createTag(
   ctx: OperationContext,
-  params: { id?: string; tagName: string },
+  params: { id?: string; tagName: string } & AccountChange,
 ): Effect.Effect<{ tagId: string }, unknown> {
   return Effect.gen(function* () {
-    const userId = yield* requireWritingUserId(ctx);
+    const userId = yield* requireWritingUserId(ctx, params);
     const now = Date.now();
     const { id: tagId } = yield* request(() =>
       ctx.deps.storage.pageInteractions.createTagEntity(
@@ -180,17 +192,17 @@ function createTag(
 
 export function createNewTag(
   ctx: OperationContext,
-  params: { id?: string; tagName: string },
+  params: { id?: string; tagName: string } & AccountChange,
 ): Promise<{ tagId: string }> {
   return runBoundaryEffect(createTag(ctx, params));
 }
 
 export function renameTag(
   ctx: OperationContext,
-  params: { tagId: string; name: string },
+  params: { tagId: string; name: string } & AccountChange,
 ): Promise<void> {
   return runBoundaryEffect(
-    requireUserId(ctx).pipe(
+    requireUserId(ctx, params).pipe(
       Effect.flatMap((userId) =>
         request(() =>
           ctx.deps.storage.pageInteractions.updateTagEntity(
@@ -207,11 +219,12 @@ export function renameTag(
 
 export function deleteTag(
   ctx: OperationContext,
-  { tagId }: { tagId: string },
+  params: { tagId: string } & AccountChange,
 ): Promise<void> {
+  const { tagId } = params;
   return runBoundaryEffect(
     Effect.gen(function* () {
-      const userId = yield* requireUserId(ctx);
+      const userId = yield* requireUserId(ctx, params);
       yield* request(() =>
         ctx.deps.storage.pageInteractions.deleteTagEntity(tagId, userId),
       );
@@ -231,17 +244,15 @@ export function deleteTag(
 
 export function updateTag(
   ctx: OperationContext,
-  {
-    tagId,
-    data,
-  }: {
+  params: {
     tagId: string;
     data: Partial<Omit<TagEntity, "id" | "created_at">>;
-  },
+  } & AccountChange,
 ): Promise<void> {
+  const { tagId, data } = params;
   return runBoundaryEffect(
     Effect.gen(function* () {
-      const userId = yield* requireUserId(ctx);
+      const userId = yield* requireUserId(ctx, params);
       yield* request(() =>
         ctx.deps.storage.pageInteractions.updateTagEntity(tagId, data, userId),
       );
