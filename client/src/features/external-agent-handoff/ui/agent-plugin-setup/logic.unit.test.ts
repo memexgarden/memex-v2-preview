@@ -144,11 +144,19 @@ async function setup() {
     startSignIn,
     showUserCode,
     openWebApp,
-    answerSettingsReads: (answer: () => Promise<unknown>) =>
-      app.cloud.setMockResponse("get-current-user-settings", answer),
-    storedSettings: async () => ({
-      settings: await app.storage.user.getCurrentUserSettings(app.firstUser.id),
-    }),
+    /** The network is down for the first settings requests, and then works. */
+    failSettingsRequests: (failures: number) => {
+      const requests = { count: 0 };
+      const send = app.cloud.call;
+      vi.spyOn(app.cloud, "call").mockImplementation(async (name, ...rest) => {
+        if (name === "get-current-user-settings") {
+          requests.count += 1;
+          if (requests.count <= failures) throw new Error("Network is down");
+        }
+        return send(name, ...rest);
+      });
+      return requests;
+    },
     holdSettingsAnswer: () =>
       holdCloudCalls(app.cloud, "get-current-user-settings").next(),
     /** Holds the next save after each of its requests, until the last one. */
@@ -270,14 +278,9 @@ it("Back cancels the settings read that waits for the plugin", async () => {
 
 it("keeps the tab and the wait when one settings read fails", async () => {
   const t = await setup();
-  let reads = 0;
-  t.answerSettingsReads(async () => {
-    reads += 1;
-    if (reads === 1) throw new Error("The server is offline");
-    return t.storedSettings();
-  });
+  const requests = t.failSettingsRequests(1);
   const tab = await t.openWebApp();
-  await vi.waitFor(() => expect(reads).toBe(3), 4_000);
+  await vi.waitFor(() => expect(requests.count).toBe(3), 4_000);
 
   expect(t.logic.state.step).toBe("plugin-waiting");
   expect(tab.closed).toBe(false);
@@ -287,26 +290,22 @@ it("keeps the tab and the wait when one settings read fails", async () => {
 
 it("closes the tab when the settings reads keep failing", async () => {
   const t = await setup();
-  let reads = 0;
-  t.answerSettingsReads(async () => {
-    reads += 1;
-    throw new Error("The server is offline");
-  });
+  const requests = t.failSettingsRequests(Infinity);
   const tab = await t.openWebApp();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   onTestFinished(() => void vi.useRealTimers());
   for (let failed = 1; failed <= 5; failed += 1) {
-    await expect.poll(() => reads).toBe(failed);
+    await expect.poll(() => requests.count).toBe(failed);
     await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0);
     expect(tab.closed).toBe(false);
     await vi.advanceTimersByTimeAsync(1_000 * 2 ** (failed - 1));
   }
   await expect.poll(() => tab.closed).toBe(true);
 
-  expect(reads).toBe(6);
+  expect(requests.count).toBe(6);
   expect(t.logic.state).toMatchObject({
     step: "choose-destination",
-    connectionError: "The server is offline",
+    connectionError: "Network is down",
   });
   expect(t.capturedErrors).toHaveLength(1);
 });
