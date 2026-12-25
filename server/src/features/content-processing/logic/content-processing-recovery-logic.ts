@@ -11,6 +11,8 @@ import {
   type ContentProcessingRecoveryResult,
   type ContentProcessingStage,
 } from "../types";
+import { OLD_ITEM_LIMIT } from "../../core/utils/end-old-items";
+import { endOldContentProcessingRequests } from "../utils/end-old-requests";
 import { getContentProcessingOwnershipKey } from "../../core/utils/content-processing-ownership";
 
 const RECOVERY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -54,6 +56,19 @@ export interface ContentProcessingRecoveryDeps extends BackendLogicProps<
     stage: ContentProcessingStage,
     error: unknown,
   ) => Effect.Effect<void, unknown>;
+  /** A PDF save waits for its PDF, which has its own recovery. */
+  isWaitingForPdf: (
+    request: ContentProcessingRequestRow,
+  ) => Effect.Effect<boolean, unknown>;
+  /** The user saved the item again, so the old save must not show as failed. */
+  isReplaced: (
+    request: ContentProcessingRequestRow,
+  ) => Effect.Effect<boolean, unknown>;
+  /** Shows a save that ended as failed to its user. */
+  recordFailure: (
+    request: ContentProcessingRequestRow,
+    error: unknown,
+  ) => Effect.Effect<void, unknown>;
   embedPendingEntity: (entity: {
     entityId: string;
     userId: string | null;
@@ -81,7 +96,7 @@ function createStoppedError(attempts: number): Error {
   );
 }
 
-/** Continues saves that a stopped process left unfinished. */
+/** Continues saves that a stopped process left unfinished, and ends old ones. */
 export class ContentProcessingRecoveryLogic
   extends Logic<ContentProcessingRecoveryDeps, Record<string, never>>
   implements ContentProcessingRecoveryLogicInterface
@@ -95,6 +110,9 @@ export class ContentProcessingRecoveryLogic
     return Effect.gen({ self: this }, function* () {
       const { concurrency, sources } = this.deps;
       const updatedSince = Date.now() - RECOVERY_WINDOW_MS;
+      const ended = yield* this.endOldRequests(
+        new Date(updatedSince).toISOString(),
+      );
       const requests = yield* this.deps.storage.contentProcessing
         .listInterruptedRequests({
           updatedSince: new Date(updatedSince).toISOString(),
@@ -112,6 +130,7 @@ export class ContentProcessingRecoveryLogic
       const result = {
         unfinishedRequestCount: requests.length,
         resumedRequestCount: count("resumed"),
+        endedRequestCount: ended.length,
         failedRequestCount: count("failed"),
         ...embeddings,
       };
@@ -121,6 +140,45 @@ export class ContentProcessingRecoveryLogic
       );
       return result;
     });
+  }
+
+  private endOldRequests(updatedBefore: string): Effect.Effect<string[]> {
+    const {
+      storage,
+      services,
+      sources,
+      isWaitingForPdf,
+      isReplaced,
+      recordFailure,
+    } = this.deps;
+    const error = new Error(
+      "This save stopped before it finished. Save the item again to retry.",
+    );
+    return storage.contentProcessing
+      .listOldRequests({
+        updatedBefore,
+        excludedSources: sources.excluded,
+        limit: OLD_ITEM_LIMIT,
+      })
+      .pipe(
+        Effect.retry(DATABASE_RETRY),
+        Effect.flatMap((requestIds) =>
+          endOldContentProcessingRequests({
+            deps: { storage, services },
+            kind: "content-processing-recovery",
+            requestIds,
+            updatedBefore,
+            error,
+            isOwnedElsewhere: isWaitingForPdf,
+            isReplaced,
+            onEnded: (request) => recordFailure(request, error),
+          }),
+        ),
+        // The recent saves must continue all the same.
+        Effect.catch((cause) =>
+          this.report(cause, "old-requests", {}).pipe(Effect.as([])),
+        ),
+      );
   }
 
   private recoverRequest(

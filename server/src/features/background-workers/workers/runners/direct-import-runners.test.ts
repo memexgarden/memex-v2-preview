@@ -31,6 +31,7 @@ const runners = [
         consoleLike,
         createLogic: () => ({
           listUnfinishedImports: () => Effect.succeed(unfinished),
+          endOldImports: () => Effect.void,
           processImport: runs.process,
         }),
       });

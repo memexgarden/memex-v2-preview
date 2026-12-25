@@ -62,6 +62,7 @@ describe("OptionsPageLogic theme", () => {
 
 describe("OptionsPageLogic permission", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     window.history.replaceState(null, "", "/");
   });
@@ -106,6 +107,20 @@ describe("OptionsPageLogic permission", () => {
       files: ["content-script.js"],
     });
     await logic.cleanup();
+  });
+
+  it("keeps the window open when the page closed during the request", async () => {
+    const request = Promise.withResolvers<boolean>();
+    const { logic, close, executeScript } = await openPermissionPage({
+      request: () => request.promise,
+    });
+
+    await logic.cleanup();
+    request.resolve(true);
+    await vi.waitFor(() => expect(executeScript).toHaveBeenCalledOnce());
+    await new Promise((done) => setTimeout(done));
+
+    expect(close).not.toHaveBeenCalled();
   });
 
   it.each([

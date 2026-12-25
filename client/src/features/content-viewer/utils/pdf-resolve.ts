@@ -41,7 +41,7 @@ const PDF_CONTENT_FILE_TYPE = "application/pdf";
 /** A local PDF is not in the cache, so the person must choose the file. */
 class LocalFileRequiredError extends Error {}
 
-const pdfStep = <A>(run: () => Promise<A>) =>
+const pdfStep = <A>(run: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
 export type PdfViewerDocument = {
@@ -467,12 +467,15 @@ function resolveSavedPdfSourceUrl(
     return Effect.succeed(null);
   }
 
-  return pdfStep(() =>
-    params.bgModules.pageInteractions.getPdfViewerSourceUrl({
-      contentId,
-      publicToken: params.publicToken,
-      sharedResourceId: params.sharedResourceId,
-    }),
+  return pdfStep((signal) =>
+    params.bgModules.pageInteractions.getPdfViewerSourceUrl(
+      {
+        contentId,
+        publicToken: params.publicToken,
+        sharedResourceId: params.sharedResourceId,
+      },
+      { signal },
+    ),
   ).pipe(
     Effect.map(({ sourceUrl }) => sourceUrl?.trim() || null),
     Effect.catch((error) => {
@@ -612,12 +615,15 @@ export function resolvePdfViewerDocument(
 
     const { contentId } = params;
     if (contentId) {
-      const { entity } = yield* pdfStep(() =>
-        params.bgModules.pageInteractions.getPdfDocumentData({
-          contentId,
-          publicToken: params.publicToken,
-          sharedResourceId: params.sharedResourceId,
-        }),
+      const { entity } = yield* pdfStep((signal) =>
+        params.bgModules.pageInteractions.getPdfDocumentData(
+          {
+            contentId,
+            publicToken: params.publicToken,
+            sharedResourceId: params.sharedResourceId,
+          },
+          { signal },
+        ),
       );
 
       if (!entity || entity.type !== "pdf") {

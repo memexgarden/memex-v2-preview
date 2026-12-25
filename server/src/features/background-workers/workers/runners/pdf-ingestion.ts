@@ -266,7 +266,7 @@ export function createPdfIngestionRunner({
   const config = createRunnerConfig();
   const runner = logic.createRunner(config);
   const logger = createRunnerLogger(consoleLike);
-  let stopped = false;
+  const stopping = new AbortController();
 
   const reportFailure = async (
     context: "pdf-ingestion:job" | "pdf-ingestion:recovery",
@@ -294,7 +294,7 @@ export function createPdfIngestionRunner({
   const startJob = (call: PdfIngestionCall): void => {
     void work.submit(call).catch((error) => {
       // An interrupted job stays unfinished, and the next start resumes it.
-      if (stopped) return;
+      if (stopping.signal.aborted) return;
       return reportFailure("pdf-ingestion:job", error, { jobId: call.jobId });
     });
   };
@@ -315,9 +315,15 @@ export function createPdfIngestionRunner({
       await resumeUnfinishedJobs().catch((error) =>
         reportFailure("pdf-ingestion:recovery", error),
       );
+      await runBoundaryEffect(runner.endOldJobs(), {
+        signal: stopping.signal,
+      }).catch((error) => {
+        if (stopping.signal.aborted) return;
+        return reportFailure("pdf-ingestion:recovery", error);
+      });
     },
     async stop() {
-      stopped = true;
+      stopping.abort();
       await work.stop();
     },
     /** Without a job ID it starts the jobs that a database function queued. */

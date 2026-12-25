@@ -19,7 +19,7 @@ export const agentToken = randomUUID();
 const sha256 = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 
-async function getFreePort() {
+export async function getFreePort() {
   const server = createServer().listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address() as AddressInfo;

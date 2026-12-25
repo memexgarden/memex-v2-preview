@@ -170,12 +170,6 @@ export class SearchStorage {
     if (error) throw error;
   }
 
-  updateContentEntityMetadata(
-    ...args: Args<typeof entities.updateContentEntityMetadata>
-  ) {
-    return entities.updateContentEntityMetadata(this.deps.db, ...args);
-  }
-
   getSearchChunks(...args: Args<typeof chunks.getSearchChunks>) {
     return chunks.getSearchChunks(this.deps.db, ...args);
   }

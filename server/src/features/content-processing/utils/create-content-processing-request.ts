@@ -292,7 +292,7 @@ export function restartFailedContentProcessingRequestById(
  * in that order. A payload without any of them has no identity, and only an
  * identical payload counts as the same save.
  */
-function getContentProcessingPayloadIdentity(
+export function getContentProcessingPayloadIdentity(
   payload: unknown,
 ): ContentProcessingPayloadIdentity | null {
   const fields = getPayloadData(payload);

@@ -226,6 +226,7 @@ export class OptionsPageLogic extends Logic<
   /** The grant is a change of the user, so it finishes after the page closes. */
   private requestPermissionAccess(): Promise<void> {
     const { bgModules, logger } = this.deps;
+    const { signal } = this;
     const showFailedAttempt = () =>
       this.setState({ isPermissionProcessing: false, autoAttemptFailed: true });
     return runCacheRead(
@@ -243,7 +244,7 @@ export class OptionsPageLogic extends Logic<
           bgModules.onboarding.onAutoUpdatePermissionGranted(),
         );
         yield* reinjectContentScriptEffect(logger);
-        window.close();
+        if (!signal.aborted) window.close();
       }).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {

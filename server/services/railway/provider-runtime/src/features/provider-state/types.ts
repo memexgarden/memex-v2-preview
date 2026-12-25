@@ -207,8 +207,11 @@ export interface RenewSessionLeaseParams extends SessionLeaseParams {
   expectedGeneration: number;
 }
 
-/** The session, or the chat, whose run may be abandoned. */
-export type AbandonedExecutionTarget = { userId: string } & (
+/**
+ * The session, or the chat, whose run may be abandoned. A stopped run lets new
+ * runs in, so it is found only by the lease that its process left.
+ */
+export type AbandonedExecutionTarget = { userId: string; stopped?: true } & (
   { sessionId: string } | { memexThreadId: string }
 );
 

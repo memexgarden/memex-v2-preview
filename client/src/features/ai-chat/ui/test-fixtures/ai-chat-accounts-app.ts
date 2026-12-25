@@ -145,13 +145,8 @@ export const setupChatAccounts = async () =>
   addChatAccounts(await setupSharedReadApp(), "dashboard");
 
 /** The same accounts with the chat in the sidebar of the web page `url`. */
-export async function setupSidebarChatAccounts(
-  options: Pick<
-    Parameters<typeof setupSharedContentScriptApp>[0],
-    "url" | "server"
-  >,
-) {
-  const { logic, ...app } = await setupSharedContentScriptApp(options);
+export async function setupSidebarChatAccounts(url: string) {
+  const { logic, ...app } = await setupSharedContentScriptApp({ url });
   return addChatAccounts({ ...app, globalLogic: logic }, "sidebar");
 }
 

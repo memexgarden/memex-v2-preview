@@ -1,10 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkAISubscriptionSetupIfMissing } from "@/features/ai-runtime/ui/provider-connection-required";
 import type { MemexEditorRef } from "@/features/editor/types";
-import {
-  startTestServer,
-  type TestServer,
-} from "../../../../../testing/e2e/pglite/test-server";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { AIChatLogic } from "./ai-chat-logic";
 import { PROVIDER_CONNECTION } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
 import {
@@ -12,7 +9,8 @@ import {
   setupSidebarChatAccounts,
 } from "./test-fixtures/ai-chat-accounts-app";
 
-const PAGE_URL = "https://en.wikipedia.org/wiki/Echidna";
+runOnTestServer();
+
 // The server saves these posts without a check of the page by an AI provider.
 const POST_URL = "https://x.com/BecomingCritter/status/2042103586167955910";
 const LINKED_POST_URL =
@@ -32,15 +30,8 @@ const shownIn = ({ state, plugins }: AIChatLogic) =>
   JSON.stringify([state, plugins.threadHistory.state.sections]);
 
 /** The chat of the first account in the sidebar of an open web page. */
-async function setup(options?: {
-  withoutProvider?: true;
-  /** Saves the open page. Without it nothing in the chat can be sent. */
-  server?: TestServer;
-}) {
-  const app = await setupSidebarChatAccounts({
-    url: options?.server ? POST_URL : PAGE_URL,
-    server: options?.server,
-  });
+async function setup(options?: { withoutProvider: true }) {
+  const app = await setupSidebarChatAccounts(POST_URL);
   // The preparation of each message logs how long it took.
   vi.spyOn(app.services.logger, "warn").mockReturnValue();
   if (options?.withoutProvider)
@@ -87,12 +78,6 @@ async function setupOpenThread() {
 }
 
 describe("the chat in the sidebar", { timeout: 30_000 }, () => {
-  let contentServer: TestServer;
-  beforeAll(async () => {
-    contentServer = await startTestServer();
-  }, 60_000);
-  afterAll(() => contentServer?.stop());
-
   it.each(["another account signs in", "the account signs out"])(
     "drops the thread, the draft and the history when %s",
     async (change) => {
@@ -168,7 +153,7 @@ describe("the chat in the sidebar", { timeout: 30_000 }, () => {
   });
 
   it("sends no message that waits for the save of the page as the next account", async () => {
-    const app = await setup({ server: contentServer });
+    const app = await setup();
     const { logic, server } = app;
     const save = app.holdNext("save-content-entity");
     const sending = logic.sendMessage(1, {

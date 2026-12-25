@@ -317,11 +317,15 @@ export class GlobalUIUpgradeFlowController {
       // Transitional outcomes can contain stale snapshots while
       // backend transfer/webhook propagation is still in flight.
       const isTrusted = outcome === "up_to_date" || outcome === "transferred";
-      if (isTrusted && entitlement) {
+      const { userId } = purchase;
+      if (isTrusted && entitlement && userId) {
         this.deps.setUserEntitlementsState(entitlement);
         yield* Effect.tryPromise({
           try: () =>
-            this.deps.bgModules.auth.setCurrentUserEntitlements(entitlement),
+            this.deps.bgModules.auth.setCurrentUserEntitlements(
+              userId,
+              entitlement,
+            ),
           catch: (error) => error,
         });
       }

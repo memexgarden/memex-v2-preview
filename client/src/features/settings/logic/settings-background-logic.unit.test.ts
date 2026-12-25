@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ACTION_RIBBON_ORDER,
@@ -199,7 +200,7 @@ describe("SettingsBackgroundLogic saves", () => {
 
   it("fails when the stored settings differ from the request", async () => {
     const context = setupSettingsBackgroundLogic();
-    context.setUserSettings.mockImplementationOnce(async () => undefined);
+    context.setUserSettings.mockReturnValueOnce(Effect.succeed(true));
 
     await expect(
       context.logic.updateSettingsForSettingsRoute(
