@@ -273,7 +273,8 @@ export type AiChatWorkflow = {
     input: NonStreamingChatRequest;
     userId: string;
     modelSelection: AIModelSelection;
-  }) => Promise<string>;
+    signal: AbortSignal;
+  }) => Effect.Effect<string, unknown>;
   fetchOpenRouterModels: () => Effect.Effect<OpenRouterModelSummary[], unknown>;
 };
 
