@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   isUuidString,
   mapCanonicalChunkAnchorContentIdDeterministic,
@@ -37,6 +38,7 @@ import {
 } from "./selector-chunks";
 import type { SelectorChunkSpec } from "../../types";
 import type { PendingEmbedding } from "./types";
+import { attempt } from "../../../core/utils/attempt";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import { formatStringList } from "./canonical-chunks-helpers";
 import {
@@ -461,45 +463,49 @@ async function buildCanonicalChunkSpecs(params: {
   );
 }
 
-export async function buildCanonicalChunkSpecsForIndexing(params: {
+export function buildCanonicalChunkSpecsForIndexing(params: {
   deps: FunctionHandlerDeps;
   contentEntityId: string;
   contentType: string;
   externalId?: string | null;
   row: Record<string, unknown>;
   userId: string | null;
-}): Promise<CanonicalChunkSpec[]> {
-  const row = { ...params.row };
-  if (params.contentType === "pdf" && !Array.isArray(row.pages)) {
-    const pages = await params.deps.storage.search.getPdfDocumentPages(
-      params.contentEntityId,
+}): Effect.Effect<CanonicalChunkSpec[], unknown> {
+  return Effect.gen(function* () {
+    const row = { ...params.row };
+    if (params.contentType === "pdf" && !Array.isArray(row.pages)) {
+      const pages = yield* params.deps.storage.search.getPdfDocumentPages(
+        params.contentEntityId,
+      );
+
+      row.pages = pages.map((page) => ({
+        pageNumber: page.page_number,
+        text: page.text ?? "",
+      }));
+    }
+
+    const sourceContext =
+      params.contentType === "annotation"
+        ? yield* resolveAnnotationSourceContext({
+            deps: params.deps,
+            contentEntityId: params.contentEntityId,
+          })
+        : null;
+
+    return yield* attempt(() =>
+      buildCanonicalChunkSpecs({
+        contentEntityId: params.contentEntityId,
+        contentType: params.contentType,
+        externalId: params.externalId,
+        row,
+        userId: params.userId,
+        sourceContext,
+      }),
     );
-
-    row.pages = (pages ?? []).map((page) => ({
-      pageNumber: page.page_number,
-      text: page.text ?? "",
-    }));
-  }
-
-  const sourceContext =
-    params.contentType === "annotation"
-      ? await resolveAnnotationSourceContext({
-          deps: params.deps,
-          contentEntityId: params.contentEntityId,
-        })
-      : null;
-
-  return buildCanonicalChunkSpecs({
-    contentEntityId: params.contentEntityId,
-    contentType: params.contentType,
-    externalId: params.externalId,
-    row,
-    userId: params.userId,
-    sourceContext,
   });
 }
 
-export async function materializeCanonicalChunks(params: {
+export function materializeCanonicalChunks(params: {
   deps: FunctionHandlerDeps;
   userId: string;
   parentContentEntityId: string;
@@ -507,7 +513,7 @@ export async function materializeCanonicalChunks(params: {
   parentContentType: string;
   externalId?: string | null;
   row: Record<string, unknown>;
-}): Promise<CanonicalChunkSpec[]> {
+}): Effect.Effect<CanonicalChunkSpec[], unknown> {
   return buildCanonicalChunkSpecsForIndexing({
     deps: params.deps,
     contentEntityId: params.parentContentEntityId,

@@ -38,7 +38,7 @@ import {
   type ModelDiscovery,
 } from "./ai-chat-model-discovery";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
-import { trackAccount } from "./ai-chat-read-scope";
+import { trackAccount, waitForPageLoad } from "./ai-chat-read-scope";
 import {
   hasExplicitChatModelSelection,
   liveViewSource,
@@ -444,13 +444,17 @@ function loadProviderNativeModels(
     // The settings refresh that onInitialize started brings the
     // live provider connections; waiting for it here replaces a
     // second provider/connections request.
-    const settingsRefresh = options.connectionsFromSettings
-      ? ctx.deps.globalLogic.plugins.settings.refreshDeferredSettings()
-      : Promise.resolve();
-    const settingsConnections = Effect.tryPromise({
-      try: () => settingsRefresh,
-      catch: (error) => error,
-    });
+    const { settings } = ctx.deps.globalLogic.plugins;
+    const settingsConnections = options.connectionsFromSettings
+      ? waitForPageLoad(ctx, signal).pipe(
+          Effect.andThen(
+            Effect.tryPromise({
+              try: () => settings.refreshDeferredSettings(),
+              catch: (error) => error,
+            }),
+          ),
+        )
+      : Effect.void;
     if (
       ctx.getState().threadRuntime == null &&
       !hasExplicitChatModelSelection(ctx)
@@ -484,8 +488,9 @@ function loadProviderNativeModels(
           providerRuntimeModelId: defaultSelection.modelId ?? undefined,
         });
       }
+    } else {
+      yield* settingsConnections;
     }
-    yield* settingsConnections;
     if (signal.aborted) return;
     yield* loadProviderRuntimeModels(
       ctx,

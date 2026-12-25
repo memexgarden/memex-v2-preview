@@ -161,15 +161,22 @@ function createProviderServer(
   return { service, answers, requests, holdNext, refuseNext };
 }
 
+interface ChatOptions {
+  signedOut?: boolean;
+  onAgentSessionChange?: (threadId: string | undefined) => void;
+}
+
 type ChatApp = Awaited<ReturnType<typeof setupSharedReadApp>>;
 
 /**
  * Two accounts on the real background modules and the in-process database.
  * The threads are saved before the chat opens.
  */
-export async function setupChatAccounts() {
+export async function setupChatAccounts(
+  options?: Parameters<typeof setupSharedReadApp>[0],
+) {
   const provider = createAnsweredRuns();
-  const app = await setupSharedReadApp();
+  const app = await setupSharedReadApp(options);
   return addChatAccounts(app, { displayContext: "dashboard", provider });
 }
 
@@ -277,13 +284,8 @@ async function addChatAccounts<
     );
     return rows[0].config;
   };
-  const openChat = async (options?: {
-    signedOut?: boolean;
-    onAgentSessionChange?: (threadId: string | undefined) => void;
-  }) => {
-    await modules.auth.initialize();
-    await globalLogic.refreshGlobalState();
-    if (options?.signedOut) await signOut();
+  /** Does not wait for the load, so a test can act while the settings are still missing. */
+  const showChat = (options?: ChatOptions) => {
     const logic = new AIChatLogic({
       services: app.uiServices,
       bgModules,
@@ -299,8 +301,16 @@ async function addChatAccounts<
         onAgentSessionChange: options?.onAgentSessionChange,
       },
     });
-    await logic.initialize();
+    const opened = logic.initialize();
     onTestFinished(() => logic.cleanup());
+    return { logic, opened };
+  };
+  const openChat = async (options?: ChatOptions) => {
+    await modules.auth.initialize();
+    await globalLogic.refreshGlobalState();
+    if (options?.signedOut) await signOut();
+    const { logic, opened } = showChat(options);
+    await opened;
     return logic;
   };
   return {
@@ -310,6 +320,7 @@ async function addChatAccounts<
     signIn,
     signOut,
     storedChatConfig,
+    showChat,
     openChat,
   };
 }
