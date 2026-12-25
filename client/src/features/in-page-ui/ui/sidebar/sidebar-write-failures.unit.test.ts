@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { installExpectedConsoleCallTracker } from "@app/common/features/core/utils/expected-console";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import { DEFAULT_ACTION_RIBBON_ORDER } from "@app/common/features/users/types";
@@ -164,6 +164,41 @@ describe("SidebarLogic writes that fail", () => {
       "sidebar-save-default-highlight-color",
     ]);
   }, 30_000);
+
+  it.each([
+    ["saves the second layout pick during the save of the first", false],
+    ["goes back to the saved layout when both layout picks fail", true],
+  ])(
+    "%s",
+    async (_, refused) => {
+      const app = await setup();
+      const { logic } = app;
+      await app.globalLogic.plugins.settings.loadSettings();
+      await logic.setMode("sidebar");
+      if (refused) await app.refuseSettingSaves();
+      app.storage.user.clearUserCache();
+      const save = app.holdNext("user_profiles");
+
+      logic.plugins.view.selectSidebarLayout("floating");
+      await save.reached;
+      logic.plugins.view.selectSidebarLayout("sideBySide");
+      expect(logic.state.isFloating).toBe(false);
+      save.release();
+      await vi.waitFor(async () => {
+        expect(app.globalLogic.plugins.settings.state).toMatchObject({
+          settingsMutationState: refused ? "error" : "success",
+        });
+        expect(app.errors).toHaveLength(refused ? 3 : 0);
+      });
+
+      expect(logic.state.isFloating).toBe(false);
+      const { inpageUi } = await app.storedSettings();
+      const { askAiDisplay } = inpageUi.find(({ id }) => id === "sidebarMode")!
+        .localConfig as { askAiDisplay?: string };
+      expect(askAiDisplay).toBe(refused ? undefined : "sidebar");
+    },
+    30_000,
+  );
 
   it("reports a failed request for the automatic update permission", async () => {
     const app = await setup();
