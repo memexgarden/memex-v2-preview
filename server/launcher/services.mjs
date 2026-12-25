@@ -169,6 +169,7 @@ export const buildServiceRegistry = Effect.fnUntraced(function* (config) {
       command: config.nodeBin,
       args: [
         ...(enableServer && !hasBundledServer ? ["--import", "tsx"] : []),
+        ...providerPreload,
         path.join(config.repoRoot, "server/launcher/core.mjs"),
       ],
       env: {

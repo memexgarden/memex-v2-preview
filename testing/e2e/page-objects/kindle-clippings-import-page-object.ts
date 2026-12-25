@@ -16,12 +16,14 @@ export class KindleClippingsImportPageObject {
     return this.#screen.getByLabel("Parsed Kindle books", { exact: true });
   }
 
-  /** A book in the list, named by its title. */
   book(title: string): Locator {
     return this.books.getByRole("article", { name: title, exact: true });
   }
 
-  /** The clippings of the selected book. */
+  cover(title: string): Locator {
+    return this.books.getByRole("img", { name: `${title} cover`, exact: true });
+  }
+
   get clippings(): Locator {
     return this.#screen.getByLabel("Selected book clippings", { exact: true });
   }

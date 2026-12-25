@@ -300,8 +300,9 @@ const BookContent = ({
                 className={cn(
                   "shrink-0",
                   // The title covers the lower part of the narrow card.
-                  isTitleSectionAlwaysVisible &&
-                    "-translate-y-10 @sm:translate-y-0",
+                  isTitleSectionAlwaysVisible
+                    ? "-translate-y-10 @sm:translate-y-0"
+                    : "group-hover/result-card:-translate-y-10 group-focus-within/result-card:-translate-y-10 @sm:group-hover/result-card:translate-y-0 @sm:group-focus-within/result-card:translate-y-0",
                 )}
               />
             </div>

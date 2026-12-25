@@ -21,16 +21,7 @@ const TOM_SAWYER = {
     "Often, the less there is to justify a traditional custom, the harder it is to get rid of it.",
   ],
 };
-// The recorded ISBN lookup of these two books, so that no test asks Open Library.
-const BOOK_LOOKUP = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../captures/kindle-clippings-open-library.json",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-) as { response: { body: unknown } };
+const BOOK_COVERS = /covers\.openlibrary\.org/;
 
 describe("import a Kindle clippings file", () => {
   test(
@@ -38,10 +29,12 @@ describe("import a Kindle clippings file", () => {
     { timeout: 180_000 },
     async ({ app, browser, screen, accounts, evidence }) => {
       const account = await accounts.create();
-      await browser.route(/enrich-kindle-clippings-books/, (route) =>
+      // The backend answers the book search from a recording. This public domain
+      // picture stands in for the covers, which the browser loads itself.
+      await browser.route(BOOK_COVERS, (route) =>
         route.fulfill({
-          contentType: "application/json",
-          body: JSON.stringify(BOOK_LOOKUP.response.body),
+          contentType: "image/jpeg",
+          body: readFileSync(realFile("earth-apollo17-500px.jpg")),
         }),
       );
       await signIn(app, browser, account);
@@ -54,6 +47,7 @@ describe("import a Kindle clippings file", () => {
       await expect(clippingsImport.title).toBeVisible();
       for (const { title } of [WALDEN, TOM_SAWYER]) {
         await expect(clippingsImport.book(title)).toBeVisible();
+        await expect(clippingsImport.cover(title)).toBeVisible();
       }
       for (const highlight of WALDEN.highlights) {
         await expect(clippingsImport.clipping(highlight)).toBeVisible();
