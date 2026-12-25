@@ -216,6 +216,9 @@ export function proxyHttpRequest(params: {
           resume(Effect.void);
           return;
         }
+        // Node holds the headers until the first part, which an event stream
+        // can send much later.
+        response.flushHeaders();
         upstreamResponse.pipe(response);
         upstreamResponse.once("end", () => resume(Effect.void));
         upstreamResponse.once("error", reject);
