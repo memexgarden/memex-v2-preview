@@ -13,7 +13,6 @@ import type {
   AiRuntimeProvider,
 } from "../../core/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
-import { runRuntimeEffect } from "../../core/utils/runtime-scope";
 
 interface ProviderConnectionsDeps {
   storage: Pick<
@@ -54,74 +53,74 @@ export class ProviderConnectionsLogic extends Logic<
   }
 
   list(userId: string) {
-    return runRuntimeEffect(this.deps.storage.listConnections(userId));
+    return this.deps.storage.listConnections(userId);
   }
 
   get(userId: string, connectionId: string) {
-    return runRuntimeEffect(
-      this.deps.storage.getConnection(userId, connectionId),
-    );
+    return this.deps.storage.getConnection(userId, connectionId);
   }
 
-  async revoke(userId: string, connectionId: string): Promise<void> {
-    await runRuntimeEffect(
-      this.deps.storage.revokeConnection(userId, connectionId),
-    );
-    this.deps.cancelConnection(userId, connectionId);
+  revoke(userId: string, connectionId: string): Effect.Effect<void, unknown> {
+    return this.deps.storage
+      .revokeConnection(userId, connectionId)
+      .pipe(
+        Effect.tap(() =>
+          Effect.sync(() => this.deps.cancelConnection(userId, connectionId)),
+        ),
+      );
   }
 
-  async connectApiKey(params: {
+  connectApiKey(params: {
     userId: string;
     provider: AiRuntimeProvider;
     apiKey: string;
     label?: string;
     billingCredential?: OpenRouterBillingCredential;
-  }): Promise<{ connection: AiRuntimeConnection; created: boolean }> {
+  }): Effect.Effect<
+    { connection: AiRuntimeConnection; created: boolean },
+    unknown
+  > {
     const { userId, provider, apiKey, label } = params;
-    const credential = await runRuntimeEffect(
-      this.deps.validateApiKey(provider, apiKey),
-    );
-    const capabilities = this.deps.capabilities(provider);
-    if (provider === "openrouter") {
-      const billing = params.billingCredential;
-      if (
-        typeof billing?.ciphertext !== "string" ||
-        !billing.ciphertext ||
-        typeof billing.iv !== "string" ||
-        !billing.iv ||
-        typeof billing.keyHint !== "string" ||
-        !billing.keyHint
-      ) {
-        throw new Error(
-          "An encrypted OpenRouter billing credential is required",
-        );
-      }
-      const connection = await runRuntimeEffect(
-        this.deps.storage.saveOpenRouterCredential({
+    return Effect.gen({ self: this }, function* () {
+      const credential = yield* this.deps.validateApiKey(provider, apiKey);
+      const capabilities = this.deps.capabilities(provider);
+      if (provider === "openrouter") {
+        const billing = params.billingCredential;
+        if (
+          typeof billing?.ciphertext !== "string" ||
+          !billing.ciphertext ||
+          typeof billing.iv !== "string" ||
+          !billing.iv ||
+          typeof billing.keyHint !== "string" ||
+          !billing.keyHint
+        ) {
+          return yield* Effect.fail(
+            new Error("An encrypted OpenRouter billing credential is required"),
+          );
+        }
+        const connection = yield* this.deps.storage.saveOpenRouterCredential({
           userId,
           credential,
           capabilities,
           billing,
-        }),
-      );
-      const created = connection.createdAt === connection.updatedAt;
-      if (created) this.deps.initializeModels(connection);
-      this.deps.onConnected(connection);
-      return { connection, created };
-    }
-    const connection = await runRuntimeEffect(
-      this.deps.storage.createConnection({
+        });
+        const created = connection.createdAt === connection.updatedAt;
+        if (created) this.deps.initializeModels(connection);
+        this.deps.onConnected(connection);
+        return { connection, created };
+      }
+      const connection = yield* this.deps.storage.createConnection({
         userId,
         provider,
         authMode: "api_key",
         displayName: label?.trim() || `${provider} API key`,
         credential,
         capabilities,
-      }),
-    );
-    this.deps.initializeModels(connection);
-    this.deps.onConnected(connection);
-    return { connection, created: true };
+      });
+      this.deps.initializeModels(connection);
+      this.deps.onConnected(connection);
+      return { connection, created: true };
+    });
   }
 
   discoverModels(params: {
