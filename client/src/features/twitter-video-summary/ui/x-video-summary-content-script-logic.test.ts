@@ -345,8 +345,36 @@ it("adds a note at a time of the video", async () => {
   );
 });
 
+it("reports a note that was not added", async () => {
+  const error = new Error("offline");
+  const { events, emitted, reported } = await start({
+    findPage: () => Promise.reject(error),
+  });
+  post(11);
+  await settle();
+
+  events.emit(request("timestamp", { startTime: 0 }));
+  await settle();
+
+  expect(reported).toEqual([
+    {
+      type: "captureError",
+      error,
+      options: {
+        context: "twitter-video-summary:add-timestamp-note",
+        errorClass: "red",
+      },
+    },
+  ]);
+  expect(emitted.at(-1)).toEqual({
+    type: "showError",
+    errorCategory: "red",
+    message: "Failed to add video timestamp: offline",
+  });
+});
+
 it("shows why a note was not added", async () => {
-  const { events, emitted } = await start({ userId: null });
+  const { events, emitted, reported } = await start({ userId: null });
   const root = post(11);
   await settle();
 
@@ -368,6 +396,7 @@ it("shows why a note was not added", async () => {
       message: "Could not find the X post for this video.",
     },
   ]);
+  expect(reported).toEqual([]);
 });
 
 it("adds the time of the active video for a shortcut", async () => {
