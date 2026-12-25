@@ -177,7 +177,7 @@ esac
 exit 0
 `,
   );
-  const run = (step: string, extra: Record<string, string> = {}) => {
+  const run = (step: string, extra: NodeJS.ProcessEnv = {}) => {
     const sourceHead = git(root, "rev-parse", "HEAD");
     const result = spawnSync(
       process.execPath,

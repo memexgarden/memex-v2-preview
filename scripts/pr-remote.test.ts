@@ -113,7 +113,7 @@ test("remote publication never signs off a commit made during its GitHub calls",
 
 test("only a public repository with active draft CI selects hosted checks", (t) => {
   const x = setup(t);
-  const mode = (extra: Record<string, string>) => {
+  const mode = (extra: NodeJS.ProcessEnv) => {
     const result = x.run("mode", extra);
     assert.equal(result.status, 0, result.output);
     return result.output.trim();
