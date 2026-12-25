@@ -366,6 +366,7 @@ export async function computeStagingStateInputsWithIndex(
   return collectInputs(repoRoot, ref, indexFile);
 }
 
+/** @param {{ repoRoot?: string, ref?: string | null }} [options] */
 export async function computeStagingStateInputs({
   repoRoot = defaultRepoRoot,
   ref = null,

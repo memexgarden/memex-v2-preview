@@ -12,6 +12,12 @@ const NATIVE_TO_OTA_PAIR = [
 /**
  * A rehearsal schedules every target, each on its own, so every release job
  * runs up to its publish step.
+ *
+ * @returns {{
+ *   workflows: Record<string, Record<string, string>>,
+ *   scheduled: Record<string, string>,
+ *   dropped: { target: string, reason: string }[],
+ * }}
  */
 export function planRelease({ currentHashes, ledger = {}, rehearsal = false }) {
   if (!currentHashes || typeof currentHashes !== "object") {

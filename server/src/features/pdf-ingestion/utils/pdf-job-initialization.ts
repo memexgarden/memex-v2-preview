@@ -1,5 +1,10 @@
 import { Effect } from "effect";
-import { attempt, attemptSync, databaseStep } from "../../core/utils/attempt";
+import {
+  attempt,
+  attemptSync,
+  databaseStep,
+  DATABASE_RETRY,
+} from "../../core/utils/attempt";
 import { onStop } from "../../core/utils/stop-within";
 import type {
   PdfIngestionJobRow,
@@ -12,7 +17,10 @@ import {
   patchPdfSourceFingerprintBestEffort,
 } from "./pdf-content-entity-operations";
 import { resolvePdfContentIdentity } from "./pdf-identity-resolution";
-import { getErrorMessage } from "./pdf-ingestion-errors";
+import {
+  getErrorMessage,
+  isUniqueConstraintError,
+} from "./pdf-ingestion-errors";
 import type {
   PdfIngestionOperationContext,
   PdfInitializeJobOptions,
@@ -39,7 +47,7 @@ type PdfJobInitializationDeps = Pick<
   | "saveContentEntityDeps"
 >;
 
-export async function markPdfIngestionJobFailed(
+export function markPdfIngestionJobFailed(
   deps: PdfJobInitializationDeps,
   {
     jobRow,
@@ -48,24 +56,29 @@ export async function markPdfIngestionJobFailed(
     jobRow: PdfIngestionJobRow;
     message: string;
   },
-) {
-  await deps.storage.updateIngestionJob(
-    jobRow.id,
-    {
-      status: "failed",
-      error_message: message,
-      finished_at: new Date().toISOString(),
-    },
-    "Failed to mark PDF ingestion job as failed",
-  );
-
-  await patchContentEntityMetadata(deps, {
+): Effect.Effect<void, unknown> {
+  // No run takes a failed job again, so the job is the last write.
+  return patchContentEntityMetadata(deps, {
     contentEntityId: jobRow.content_entity_id,
     metadataPatch: {
       status: "failed",
       ingestion_error: message,
     },
-  });
+  }).pipe(
+    Effect.andThen(
+      databaseStep(() =>
+        deps.storage.updateIngestionJob(
+          jobRow.id,
+          {
+            status: "failed",
+            error_message: message,
+            finished_at: new Date().toISOString(),
+          },
+          "Failed to mark PDF ingestion job as failed",
+        ),
+      ),
+    ),
+  );
 }
 
 /** Leaves the page jobs that exist as they are, and skips pages with a text. */
@@ -101,14 +114,12 @@ function storeOpenedPdf(
   );
   return Effect.gen(function* () {
     const identity = isProvisional
-      ? yield* attempt(() =>
-          resolvePdfContentIdentity(deps, {
-            jobRow,
-            sourceFingerprint,
-            pdfMetadataPatch,
-            sourceBytes,
-          }),
-        )
+      ? yield* resolvePdfContentIdentity(deps, {
+          jobRow,
+          sourceFingerprint,
+          pdfMetadataPatch,
+          sourceBytes,
+        })
       : {
           contentEntityId: jobRow.content_entity_id,
           sourceStoragePath: jobRow.source_storage_path,
@@ -118,6 +129,24 @@ function storeOpenedPdf(
     jobRow.content_entity_id = contentEntityId;
     jobRow.source_storage_path = identity.sourceStoragePath;
 
+    if (!isProvisional) {
+      yield* patchPdfFileMetadataBestEffort(deps, {
+        contentEntityId,
+        metadataPatch: {
+          ...pdfMetadataPatch,
+          canonical_fingerprint: sourceFingerprint,
+          pdf_source_fingerprint: sourceFingerprint,
+        },
+        jobId: jobRow.id,
+      });
+      yield* patchPdfSourceFingerprintBestEffort(deps, {
+        contentEntityId,
+        fingerprint: sourceFingerprint,
+        jobId: jobRow.id,
+      });
+    }
+
+    // The page count marks the PDF as opened: a later run then only seeds pages.
     yield* databaseStep(() =>
       deps.storage.updateIngestionJob(
         jobRow.id,
@@ -125,26 +154,6 @@ function storeOpenedPdf(
         "Failed to update PDF ingestion total page count",
       ),
     );
-    if (!isProvisional) {
-      yield* attempt(() =>
-        patchPdfFileMetadataBestEffort(deps, {
-          contentEntityId,
-          metadataPatch: {
-            ...pdfMetadataPatch,
-            canonical_fingerprint: sourceFingerprint,
-            pdf_source_fingerprint: sourceFingerprint,
-          },
-          jobId: jobRow.id,
-        }),
-      );
-      yield* attempt(() =>
-        patchPdfSourceFingerprintBestEffort(deps, {
-          contentEntityId,
-          fingerprint: sourceFingerprint,
-          jobId: jobRow.id,
-        }),
-      );
-    }
 
     if (identity.identityStatus === "superseded") {
       return {
@@ -211,9 +220,9 @@ export function initializePdfIngestionJob(
     }
 
     const fail = (message: string) =>
-      databaseStep(() =>
-        markPdfIngestionJobFailed(deps, { jobRow, message }),
-      ).pipe(Effect.as({ success: false, status: "failed", message }));
+      markPdfIngestionJobFailed(deps, { jobRow, message }).pipe(
+        Effect.as({ success: false, status: "failed", message }),
+      );
 
     const options = getPdfIngestionJobOptions(jobRow);
     const openings = Number(options.initialization_attempts ?? 0);
@@ -251,9 +260,7 @@ export function initializePdfIngestionJob(
       (rendererSession) =>
         onStop(
           Effect.interruptible(
-            attempt(() =>
-              openPdfIngestionJobDocument(deps, { jobRow, rendererSession }),
-            ),
+            openPdfIngestionJobDocument(deps, { jobRow, rendererSession }),
           ),
           // The limit is for a PDF that ends the process, not for a stop.
           () =>
@@ -292,7 +299,7 @@ export function initializePdfIngestionJob(
   }).pipe(Effect.uninterruptible);
 }
 
-export async function createPdfIngestionJobForInitialize(
+export function createPdfIngestionJobForInitialize(
   deps: PdfJobInitializationDeps,
   {
     contentEntityId,
@@ -309,30 +316,47 @@ export async function createPdfIngestionJobForInitialize(
     sourceFileName: string;
     processingRequestId?: string | undefined;
   },
-) {
-  const storage = deps.storage;
-  const existingJob = await storage.findActiveIngestionJob(contentEntityId);
-  if (existingJob?.id) {
-    return existingJob.id;
-  }
-
-  const insertedJob = await storage.insertIngestionJob({
-    content_entity_id: contentEntityId,
-    user_id: userId,
-    status: "pending",
-    model: DEFAULT_PDF_VISION_MODEL,
-    transcription_prompt: DEFAULT_PDF_VISION_PROMPT,
-    source_storage_path: sourceStoragePath,
-    include_extracted_images: true,
-    options: {
-      source_url: sourceUrl ?? null,
-      source_file_name: sourceFileName,
-      canonical_content_entity_id: contentEntityId,
-      processing_request_id: processingRequestId ?? null,
-    },
-  });
-  if (!insertedJob?.id) {
-    throw new Error("Failed to create PDF ingestion job");
-  }
-  return insertedJob.id;
+): Effect.Effect<string, unknown> {
+  const { storage } = deps;
+  const findActiveJob = attempt(() =>
+    storage.findActiveIngestionJob(contentEntityId),
+  );
+  const insertJob = attempt(() =>
+    storage.insertIngestionJob({
+      content_entity_id: contentEntityId,
+      user_id: userId,
+      status: "pending",
+      model: DEFAULT_PDF_VISION_MODEL,
+      transcription_prompt: DEFAULT_PDF_VISION_PROMPT,
+      source_storage_path: sourceStoragePath,
+      include_extracted_images: true,
+      options: {
+        source_url: sourceUrl ?? null,
+        source_file_name: sourceFileName,
+        canonical_content_entity_id: contentEntityId,
+        processing_request_id: processingRequestId ?? null,
+      },
+    }),
+  ).pipe(
+    // The database keeps one active job for a PDF. Another start stored it
+    // after the look before this insert.
+    Effect.catch((error) =>
+      isUniqueConstraintError(error)
+        ? findActiveJob.pipe(
+            Effect.flatMap((job) =>
+              job ? Effect.succeed(job) : Effect.fail(error),
+            ),
+          )
+        : Effect.fail(error),
+    ),
+  );
+  return Effect.gen(function* () {
+    const job = (yield* findActiveJob) ?? (yield* insertJob);
+    if (!job?.id) {
+      return yield* Effect.fail(
+        new Error("Failed to create PDF ingestion job"),
+      );
+    }
+    return job.id;
+  }).pipe(Effect.retry(DATABASE_RETRY), Effect.uninterruptible);
 }

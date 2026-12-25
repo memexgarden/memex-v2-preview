@@ -139,20 +139,26 @@ export function processPdfPageBatch(
       }),
       (rendererSession) =>
         Effect.gen(function* () {
-          let document: Promise<PdfOpenedJobDocument> | undefined;
-          const openDocument = (jobRow: PdfPageJobRow) =>
-            (document ??= openPdfIngestionJobDocument(deps, {
-              jobRow,
+          let opened: PdfOpenedJobDocument | undefined;
+          // The pages of a job share one document.
+          const openDocument = yield* Effect.cached(
+            openPdfIngestionJobDocument(deps, {
+              jobRow: rows[0],
               rendererSession,
-            }));
+            }).pipe(
+              Effect.tap((document) =>
+                Effect.sync(() => {
+                  opened = document;
+                }),
+              ),
+            ),
+          );
 
           const readPage = (pageRow: PdfPageJobRow) =>
             pageSlots.withPermit(
               Effect.gen(function* () {
                 const read = yield* Effect.result(
-                  Effect.interruptible(
-                    attempt(() => openDocument(pageRow)),
-                  ).pipe(
+                  Effect.interruptible(openDocument).pipe(
                     Effect.flatMap(({ renderer }) =>
                       processSinglePdfPage(deps, {
                         renderer,
@@ -212,9 +218,8 @@ export function processPdfPageBatch(
             (row) => Effect.result(readPage(row)),
             { concurrency: PDF_PAGE_CONCURRENCY },
           );
-          const opened = yield* Effect.result(attempt(async () => document));
-          if (Result.isSuccess(opened) && opened.success) {
-            const { renderer } = opened.success;
+          if (opened) {
+            const { renderer } = opened;
             yield* attempt(() => renderer.destroy()).pipe(
               Effect.catch((error) =>
                 Effect.sync(() => {

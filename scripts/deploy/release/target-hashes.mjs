@@ -295,6 +295,7 @@ export function combineBackendHashes(stagingInputs, backendExtraHash) {
   return hash.digest("hex");
 }
 
+/** @param {{ repoRoot?: string, ref?: string | null }} [options] */
 export async function computeReleaseTargetHashes({
   repoRoot = defaultRepoRoot,
   ref = null,

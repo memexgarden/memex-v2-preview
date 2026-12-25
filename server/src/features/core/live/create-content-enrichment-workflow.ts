@@ -100,14 +100,14 @@ export function createContentEnrichmentWorkflow({
         await import("~/features/books/handlers/enrich-book-content.js");
       return module.enrichBookContent(payload, deps);
     },
-    enrichYoutubeContent: (payload, deps) => {
+    enrichYoutubeContent: (payload, deps, options) => {
       const { appDeps, requestContext } = splitFunctionDeps(deps);
       return new EnrichYoutubeContentLogic({
         ...appDeps,
         ports: {
           recordSummaryAiConnectionUnavailable,
         },
-      }).execute(payload, requestContext);
+      }).execute(payload, requestContext, options);
     },
     enrichYoutubeChannelContent: (payload, deps) =>
       runBoundaryEffect(createYoutubeChannelLogic(deps).enrich(payload)),

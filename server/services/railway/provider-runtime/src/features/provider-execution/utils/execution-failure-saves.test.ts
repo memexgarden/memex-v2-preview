@@ -63,7 +63,7 @@ function refuse(
   let left = times;
   return async (request: Request) => {
     if (request.method !== "GET" && request.url.includes(table)) {
-      const body = await request.clone().json();
+      const body = (await request.clone().json()) as Record<string, unknown>;
       if (matches(body) && left-- > 0)
         return Response.json({ message: "refused" }, { status: 500 });
     }

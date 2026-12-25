@@ -131,6 +131,7 @@ export class EnrichYoutubeContentLogic extends Logic<
   execute(
     payload: EnrichYoutubeContentInput,
     request: FunctionRequestContext,
+    options?: { signal?: AbortSignal },
   ): Promise<EnrichContentResult> {
     const deps: FunctionHandlerDeps = { ...this.deps, ...request };
     const entityId = payload.entity_id?.trim();
@@ -153,7 +154,7 @@ export class EnrichYoutubeContentLogic extends Logic<
           };
         }),
       ),
-      payload,
+      { waitForEnrichment: payload.waitForEnrichment, ...options },
     );
   }
 
@@ -510,9 +511,10 @@ export class EnrichYoutubeContentLogic extends Logic<
     description: string | undefined,
   ): Effect.Effect<string | undefined> {
     const { deps, entityId, payload, youtubeId } = run;
-    return attempt(async () =>
+    return attempt(async (signal) =>
       deps.youtubeTranscriptWorkflow.summarizeTranscript(
         {
+          signal,
           transcript: toRuntimeTranscript(transcript),
           description,
           entityId,

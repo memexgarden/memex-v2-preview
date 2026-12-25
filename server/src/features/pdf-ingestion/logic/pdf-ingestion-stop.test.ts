@@ -18,6 +18,7 @@ import {
   createLogRecorder,
   createTestPdfIngestionDeps,
   paperBytes,
+  paperRecording,
   promptOf,
   recordedChat,
   runnerConfig,
@@ -48,6 +49,9 @@ async function queueRecordedPaper(params: {
   opened: boolean;
   /** Loses the first request that contains this text. */
   lostRequest?: string;
+  /** Loses this request and all later ones, until `restart`. */
+  lastRequest?: string;
+  hasSource?: boolean;
 }) {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
@@ -55,9 +59,12 @@ async function queueRecordedPaper(params: {
   process.env.MEMEX_DIRECT_DATABASE_URL = backend.stack.databaseUrl;
   const user = await backend.createUser();
   const stopPoint = createStopPoint();
-  let { lostRequest } = params;
+  let { lostRequest, lastRequest } = params;
+  let hasEnded = false;
   const stackFetch: typeof fetch = async (input, init) => {
     const request = describeRequest(input, init);
+    hasEnded ||= lastRequest !== undefined && request.includes(lastRequest);
+    if (hasEnded) throw new TypeError("The process has ended");
     if (lostRequest && request.includes(lostRequest)) {
       lostRequest = undefined;
       throw new TypeError("fetch failed");
@@ -97,13 +104,15 @@ async function queueRecordedPaper(params: {
       [contentEntityId],
     );
   });
-  await storage.uploadObject({
-    bucket: "pdf-assets",
-    path: sourcePath,
-    bytes: paperBytes,
-    contentType: "application/pdf",
-    ownerUserId: user.id,
-  });
+  if (params.hasSource !== false) {
+    await storage.uploadObject({
+      bucket: "pdf-assets",
+      path: sourcePath,
+      bytes: paperBytes,
+      contentType: "application/pdf",
+      ownerUserId: user.id,
+    });
+  }
   for (let page = 1; page <= params.readPages; page += 1) {
     await storage.upsertDocumentPage({
       content_entity_id: contentEntityId,
@@ -141,6 +150,10 @@ async function queueRecordedPaper(params: {
       isStopPoint: (point: string) => boolean,
       pageClaimBatchSize = 40,
     ) => stopPoint.runUntil(work(false, pageClaimBatchSize), isStopPoint),
+    restart() {
+      lastRequest = undefined;
+      hasEnded = false;
+    },
     recover: () => Effect.runPromise(work(true, 40)),
     pageRequests: (page: number) =>
       test.chatRequests.filter((request) =>
@@ -153,12 +166,13 @@ async function queueRecordedPaper(params: {
         openings: number | null;
         usage: unknown;
         lifecycle: string;
+        metadata: Record<string, unknown>;
         pages: Array<[number, string, number]>;
         texts: number[];
       }>(
         `select j.status, j.error_message as error, j.usage,
                 (j.options->>'initialization_attempts')::int as openings,
-                e.lifecycle_status as lifecycle,
+                e.lifecycle_status as lifecycle, e.metadata,
                 (select json_agg(json_build_array(p.page_number, p.status, p.attempts)
                                  order by p.page_number)
                    from public.pdf_ingestion_page_jobs p
@@ -290,6 +304,45 @@ it("gives the opening back and releases the renderer when it stops", async () =>
 
   job.deps.services.pdfDocumentRenderer = inProcess;
   await expect(job.recover()).resolves.toMatchObject({ status: "completed" });
+}, 60_000);
+
+it("opens a PDF again when the process ended before it stored what it shows", async () => {
+  const job = await queueRecordedPaper({
+    readPages: 12,
+    opened: false,
+    lastRequest: "/rpc/memex_write_content_entity_metadata",
+  });
+
+  await expect(job.recover()).rejects.toThrow();
+  job.restart();
+  await expect(job.recover()).resolves.toMatchObject({ status: "completed" });
+
+  await expect(job.stored()).resolves.toMatchObject({
+    metadata: {
+      page_count: 12,
+      canonical_fingerprint: paperRecording.source.sha256,
+    },
+  });
+}, 60_000);
+
+it("keeps a failed job open until its PDF shows the failure", async () => {
+  const job = await queueRecordedPaper({
+    readPages: 12,
+    opened: false,
+    hasSource: false,
+    lastRequest: "/rpc/memex_write_content_entity_metadata",
+  });
+
+  await expect(job.recover()).rejects.toThrow();
+  await expect(job.stored()).resolves.toMatchObject({ status: "running" });
+
+  job.restart();
+  await expect(job.recover()).resolves.toMatchObject({ status: "failed" });
+  await expect(job.stored()).resolves.toMatchObject({
+    status: "failed",
+    lifecycle: "failed",
+    metadata: { ingestion_error: expect.any(String) },
+  });
 }, 60_000);
 
 it("counts the usage of a page one time when a later write is lost", async () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { PdfNativeDocumentService } from "../services/pdf-native-document-service";
 import { TestPdfIngestionStorage } from "../storage/test-pdf-ingestion-storage";
 import {
@@ -21,10 +22,12 @@ function setupPdfIngestionTest() {
   const logic = new PdfIngestionLogic(test.deps);
   const startedJobs: string[] = [];
   const initializeSource = (payload: PdfIngestionInitializeInput) =>
-    logic.initializePdfSource({
-      payload,
-      startIngestion: (jobId) => startedJobs.push(jobId),
-    });
+    runBoundaryEffect(
+      logic.initializePdfSource({
+        payload,
+        startIngestion: (jobId) => startedJobs.push(jobId),
+      }),
+    );
   return { ...test, initializeSource, startedJobs };
 }
 
@@ -129,7 +132,11 @@ describe("PDF source initialization", () => {
 
     const kept = setupUploadedPaper();
     kept.storage.failNext("moveObject", new Error("move refused"));
-    kept.storage.failNext("uploadObject", new Error("upload refused"));
+    kept.storage.failNext(
+      "uploadObject",
+      new Error("upload refused"),
+      (input) => (input as { bucket: string }).bucket === "pdf-assets",
+    );
     const result = await kept.initializeSource(uploadedSource);
     expect(result.sourceStoragePath).toBe(PENDING_PATH);
     expect(kept.storage.jobs.get("job-1")?.source_storage_path).toBe(

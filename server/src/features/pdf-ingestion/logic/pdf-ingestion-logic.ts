@@ -29,7 +29,6 @@ import type {
   PdfOpenJobOptions,
   PdfInitializeJobOptions,
   PdfInitializeSourceOptions,
-  PdfInitializeSourceResult,
   PdfIngestionOperationContext,
 } from "../utils/pdf-ingestion-logic-types";
 import { createPdfIngestionRunner } from "../utils/pdf-ingestion-runner";
@@ -189,9 +188,7 @@ export class PdfIngestionLogic extends Logic<
     return createPdfIngestionJobForInitialize(this.operationContext, input);
   }
 
-  initializePdfSource(
-    input: PdfInitializeSourceOptions,
-  ): Promise<PdfInitializeSourceResult> {
+  initializePdfSource(input: PdfInitializeSourceOptions) {
     return initializePdfSource(this.operationContext, input);
   }
 

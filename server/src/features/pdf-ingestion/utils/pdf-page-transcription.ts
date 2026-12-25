@@ -46,8 +46,6 @@ function extractPageFiles(
     contentEntityId,
     pageNumber,
     jobId,
-    saveRenderedCoverImageBestEffort = (input) =>
-      saveRenderedPdfCoverImageBestEffort(deps, input),
   }: PdfSinglePageOptions,
 ) {
   return Effect.gen(function* () {
@@ -60,13 +58,11 @@ function extractPageFiles(
     );
     if (pageNumber === 1 && cover) {
       yield* Effect.uninterruptible(
-        attempt(() =>
-          saveRenderedCoverImageBestEffort({
-            contentEntityId,
-            renderedCover: cover,
-            jobId,
-          }),
-        ),
+        saveRenderedPdfCoverImageBestEffort(deps, {
+          contentEntityId,
+          renderedCover: cover,
+          jobId,
+        }),
       );
     }
     if (!includeExtractedImages) return { pagePng, extractedImages: [] };

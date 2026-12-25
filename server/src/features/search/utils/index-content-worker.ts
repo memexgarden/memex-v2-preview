@@ -223,8 +223,9 @@ export function indexContentEffect(
       normalizedRequest.skipEmbeddingsRequested || contentEmbeddingsDisabled;
 
     yield* failWhenStopped;
-    const defaultSummary = yield* attempt(() =>
+    const defaultSummary = yield* attempt((stop) =>
       deps.contentSummaryWorkflow.enrichDefaultContentSummary({
+        signal: stop,
         row,
         userId: processingUserId,
         processingRequestId: normalizedRequest.processingRequestId,

@@ -35,14 +35,16 @@ const recordedImages = expected.contentEntities.filter(
 async function setupInitializedPaper() {
   const test = setupPdfIngestionTest();
   test.storage.objects.set("pdf-assets/pending/paper.pdf", paperBytes);
-  const { contentEntityId, jobId } = await test.logic.initializePdfSource({
-    payload: {
-      userId: "user-1",
-      sourceStorage: { storagePath: "pending/paper.pdf" },
-      processingRequestId: "request-1",
-    },
-    startIngestion: () => {},
-  });
+  const { contentEntityId, jobId } = await runBoundaryEffect(
+    test.logic.initializePdfSource({
+      payload: {
+        userId: "user-1",
+        sourceStorage: { storagePath: "pending/paper.pdf" },
+        processingRequestId: "request-1",
+      },
+      startIngestion: () => {},
+    }),
+  );
   const runner = test.logic.createRunner(runnerConfig);
   const run = () =>
     runBoundaryEffect(runner.run({ jobId: jobId!, recovery: false }));
