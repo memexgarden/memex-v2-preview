@@ -315,10 +315,6 @@ export function createBackendServices(options?: {
     }),
     auth: new AuthService({
       fetch: globalThis.fetch.bind(globalThis),
-      googleOAuth: {
-        clientId: getEnv("GOOGLE_CLIENT_ID"),
-        clientSecret: getEnv("GOOGLE_CLIENT_SECRET"),
-      },
     }),
     authAdmin: new AuthAdminService({ fetch: options?.authFetch }),
     contentEnrichment: new ContentEnrichmentService({
