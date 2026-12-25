@@ -49,7 +49,7 @@ export interface NotesListOperationCore {
   getPublicTokenForNotesLoad: () => string | null | undefined;
   hasCachedSelectedSharedNotes: (sharedResourceId: string) => boolean;
   /** Selects a source as the reader does, and loads its notes. */
-  selectSource: (source: NotesSourceSelection) => Promise<void>;
+  selectSource: (source: NotesSourceSelection) => Effect.Effect<void>;
   requests: NotesListRequests;
   sharedSourceSelection: {
     /** The public token whose newest shared source was selected. */
