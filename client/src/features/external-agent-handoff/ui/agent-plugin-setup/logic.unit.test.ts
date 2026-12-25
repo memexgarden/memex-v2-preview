@@ -144,6 +144,14 @@ async function setup() {
     startSignIn,
     showUserCode,
     openWebApp,
+    answerSettingsReads: (answer: () => Promise<unknown>) =>
+      app.cloud.setMockResponse("get-current-user-settings", answer),
+    connectedSettings: async () => ({
+      settings: {
+        ...(await app.storage.user.getCurrentUserSettings(app.firstUser.id)),
+        mcpConnected: { codex: false, claude: true, grok: false },
+      },
+    }),
     holdSettingsAnswer: () =>
       holdCloudCalls(app.cloud, "get-current-user-settings").next(),
     /** Holds the next save after each of its requests, until the last one. */
@@ -261,6 +269,49 @@ it("Back cancels the settings read that waits for the plugin", async () => {
   t.logic.returnToDestinationSelection();
   await vi.waitFor(() => expect(read.rpcContext.signal.aborted).toBe(true));
   expect(t.logic.state.step).toBe("choose-destination");
+});
+
+it("keeps the tab when one settings read fails during the install", async () => {
+  const t = await setup();
+  let reads = 0;
+  t.answerSettingsReads(async () => {
+    reads += 1;
+    if (reads === 1) throw new Error("The server is offline");
+    return t.connectedSettings();
+  });
+  const tab = await t.openWebApp();
+  await vi.waitFor(() => expect(t.logic.state.step).toBe("complete"), 4_000);
+
+  expect(reads).toBe(2);
+  expect(tab.closed).toBe(false);
+  expect(t.logic.state.connectionError).toBeNull();
+  expect(t.capturedErrors).toEqual([]);
+});
+
+it("closes the tab when the settings reads keep failing", async () => {
+  const t = await setup();
+  let reads = 0;
+  t.answerSettingsReads(async () => {
+    reads += 1;
+    throw new Error("The server is offline");
+  });
+  const tab = await t.openWebApp();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => void vi.useRealTimers());
+  for (let failed = 1; failed <= 5; failed += 1) {
+    await expect.poll(() => reads).toBe(failed);
+    await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0);
+    expect(tab.closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000 * 2 ** (failed - 1));
+  }
+  await expect.poll(() => tab.closed).toBe(true);
+
+  expect(reads).toBe(6);
+  expect(t.logic.state).toMatchObject({
+    step: "choose-destination",
+    connectionError: "The server is offline",
+  });
+  expect(t.capturedErrors).toHaveLength(1);
 });
 
 it("copies the code and opens the sign-in page with one user activation", async () => {
