@@ -30,8 +30,6 @@ function setUp(
   const byId = new Map(rows.map((row) => [row.id as string, row]));
   const tagged: unknown[] = [];
   const captureException = vi.fn();
-  const released = vi.fn();
-  const warn = vi.fn();
   const functionDeps = {
     storage: {
       autoTagging: {
@@ -53,11 +51,9 @@ function setUp(
       },
     },
     services: {
-      logger: { warn },
       backendSentry: { captureException },
       workOwnership: {
-        hold: (_key: string, work: Effect.Effect<unknown>) =>
-          work.pipe(Effect.ensuring(Effect.sync(released))),
+        hold: (_key: string, work: Effect.Effect<unknown>) => work,
         runIfFree: (key: string, work: Effect.Effect<unknown>) =>
           options.busyKeys?.includes(key)
             ? Effect.succeed({ acquired: false })
@@ -90,44 +86,14 @@ function setUp(
         catch: (error) => error,
       }),
   });
-  const run = (recovery: boolean, signal?: AbortSignal) =>
-    Effect.runPromise(logic.processBackfill({ batchId: "batch", recovery }), {
-      signal,
-    });
-  return { run, byId, tagged, captureException, released, warn };
+  const run = (recovery: boolean) =>
+    Effect.runPromise(logic.processBackfill({ batchId: "batch", recovery }));
+  return { run, byId, tagged, captureException };
 }
 
 const running = { overall_status: "running", auto_tagging_status: "running" };
 
 describe("auto-tagging backfill", () => {
-  it("holds ownership until a slow write finishes even after the stop limit", async () => {
-    const started = Promise.withResolvers<void>();
-    const finish = Promise.withResolvers<void>();
-    const { run, released, warn } = setUp([item("slow")], {
-      tag: async () => {
-        started.resolve();
-        await finish.promise;
-        return {};
-      },
-    });
-    const stop = new AbortController();
-    const result = run(false, stop.signal);
-    await started.promise;
-    vi.useFakeTimers();
-    try {
-      const stopped = expect(result).rejects.toBeDefined();
-      stop.abort();
-      await vi.advanceTimersByTimeAsync(8_000);
-      await stopped;
-      expect(warn).toHaveBeenCalledOnce();
-      expect(released).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-      finish.resolve();
-    }
-    await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
-  });
-
   it("tags each queued item once when two calls overlap", async () => {
     const { run, byId, tagged } = setUp([item("a"), item("b")]);
 

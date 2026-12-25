@@ -1,8 +1,10 @@
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
+import { Client } from "pg";
 import { beforeAll, expect, it } from "vitest";
 import type { ProviderRuntimeService } from "@app/common/features/ai-runtime/services/provider-runtime-service";
 import type { AiExecutionEvent } from "@app/common/features/ai-runtime/types";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
+import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { createTestBackend, type TestBackend } from "../../core/tests/api";
 import { createStopPoint, describeRequest } from "../../core/tests/stop-point";
 import { enqueueAutoTaggingBackfill } from "../handlers/enqueue-auto-tagging-backfill";
@@ -91,6 +93,7 @@ async function queuePage(sharedPageId?: string) {
   const createWork = (
     providerRuntime: ScriptedProviderRuntimeService,
     recovery: boolean,
+    afterTagWrite?: () => Promise<void>,
   ) => {
     const worker = kit.inProcessDeps({
       user,
@@ -100,10 +103,24 @@ async function queuePage(sharedPageId?: string) {
         requests.push(request);
         await stopPoint.reach(request);
         const response = await fetch(input, init);
+        if (request.startsWith("POST ") && request.includes(TAGS)) {
+          await afterTagWrite?.();
+        }
         await stopPoint.reach(`answer to ${request}`);
         return response;
       },
     });
+    // A separate session exercises the Postgres lock across workers.
+    if (recovery) {
+      worker.deps.services.workOwnership = new PostgresWorkOwnershipService({
+        createClient: async () =>
+          new Client({ connectionString: backend.stack.databaseUrl }),
+        onError: (error) => {
+          throw error;
+        },
+        idleCloseMs: 0,
+      });
+    }
     const logic = new AutoTaggingBackfillLogic({
       functionDeps: worker.deps,
       concurrency: 1,
@@ -252,6 +269,61 @@ it.each([
   },
   60_000,
 );
+
+it("skips recovery while the tag write response is pending past the stop limit", async () => {
+  const page = await queuePage();
+  const provider = breadProvider();
+  const written = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const stop = new AbortController();
+  const { work } = page.createWork(provider, false, () => {
+    written.resolve();
+    return resume.promise;
+  });
+  const result = Effect.runPromiseExit(work, { signal: stop.signal });
+  try {
+    await Promise.race([
+      written.promise,
+      result.then(() => {
+        throw new Error("Backfill ended before writing the tags");
+      }),
+    ]);
+    await withExpectedConsoleCalls({
+      expectations: [
+        {
+          method: "warn",
+          messageIncludes: "item still running at the stop limit",
+        },
+      ],
+      run: async () => {
+        stop.abort();
+        expect(Exit.isFailure(await result)).toBe(true);
+      },
+    });
+    expect(await kit.backfillRows(page.user)).toMatchObject([
+      { overall_status: "running" },
+    ]);
+    expect(await page.recover(provider)).toEqual({
+      completed: 0,
+      failed: 0,
+      skipped: 1,
+    });
+  } finally {
+    resume.resolve();
+    await backend.waitFor(
+      async () =>
+        (await kit.backfillRows(page.user))[0]?.overall_status === "completed",
+      {
+        description: "the original worker to finish the tag write",
+        timeoutMs: 10_000,
+      },
+    );
+  }
+  expect(provider.requests).toHaveLength(1);
+  expect(await kit.contentTags(page.user, page.pageId)).toEqual([
+    breadTag(page.tagId),
+  ]);
+}, 60_000);
 
 it("stores the failure of a page when it stops in that write", async () => {
   const page = await queuePage();
