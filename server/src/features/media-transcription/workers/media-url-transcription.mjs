@@ -22,15 +22,12 @@ import {
   SILENCE_MIN_DURATION_SECONDS,
   SILENCE_THRESHOLD_DB,
 } from "./worker-config.mjs";
-import {
-  createAudioSession,
-  startSessionProducer,
-} from "./session-producer.mjs";
+import { startSessionProducer, withAudioSession } from "./session-producer.mjs";
 import {
   transcribeSessionWithDeepInfra,
   transcribeSessionWithGroq,
 } from "./session-transcription.mjs";
-import { closeSession, waitForSessionWork } from "./session-state.mjs";
+import { waitForSessionWork } from "./session-state.mjs";
 import { isLikelyHlsUrl } from "./hls-media-playlist.mjs";
 import {
   createStageError,
@@ -56,15 +53,6 @@ import { attempt, withTimeLimit } from "./worker-effects.mjs";
 const DIRECT_MEDIA_DOWNLOAD_MAX_BYTES = 1024 * 1024 * 1024;
 const DIRECT_MEDIA_HEAD_TIMEOUT_MS = 15 * 1000;
 const DIRECT_MEDIA_DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
-
-/** Closes the session when `use` ends, also when a stop ends it. */
-function withAudioSession(options, use) {
-  return Effect.acquireUseRelease(
-    createAudioSession(options),
-    use,
-    closeSession,
-  );
-}
 
 function transcribeMediaUrlWithDeepInfra({
   chunkStrategy = null,

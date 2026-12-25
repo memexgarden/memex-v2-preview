@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { isLikelyHlsUrl } from "./hls-media-playlist.mjs";
 import {
   attachContainerRequestLifecycleLogging,
@@ -9,7 +9,7 @@ import {
 } from "./http-messages.mjs";
 import { buildChunkBuffer } from "./session-chunk-audio.mjs";
 import { getNextSessionChunk } from "./session-chunk-queue.mjs";
-import { createAudioSession, startSessionUpload } from "./session-producer.mjs";
+import { startSessionUpload, withAudioSession } from "./session-producer.mjs";
 import {
   closeSession,
   getSession,
@@ -83,7 +83,7 @@ export function handleStartSession({ request, requestId, response }) {
       return;
     }
 
-    const createSession = createAudioSession({
+    const sessionOptions = {
       mediaUrl,
       requestId,
       forceTranscode: payload?.forceTranscode === true,
@@ -96,9 +96,9 @@ export function handleStartSession({ request, requestId, response }) {
           ? payload.inputFormatHint
           : null,
       chunkStrategy: payload?.chunkStrategy,
-    });
-    yield* Effect.acquireUseRelease(
-      createSession,
+    };
+    yield* withAudioSession(
+      sessionOptions,
       (session) =>
         Effect.sync(() =>
           sendJson(response, 200, {
@@ -107,8 +107,11 @@ export function handleStartSession({ request, requestId, response }) {
             contentType: session.profile.contentType,
           }),
         ),
-      // Nobody else knows the session when its caller left before the answer.
-      (session) => (response.destroyed ? closeSession(session) : Effect.void),
+      // Nobody knows a session whose caller did not get the answer.
+      (session, exit) =>
+        Exit.isFailure(exit) || response.destroyed
+          ? closeSession(session)
+          : Effect.void,
     ).pipe(
       Effect.catch((error) =>
         answerSessionFailure({

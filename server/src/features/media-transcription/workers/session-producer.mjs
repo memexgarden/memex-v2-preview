@@ -21,6 +21,7 @@ import {
   spawnFfmpeg,
 } from "./ffmpeg-process.mjs";
 import {
+  closeSession,
   handleSessionError,
   makeSessionClose,
   sessions,
@@ -363,7 +364,23 @@ export function startSessionUpload(session, { inputFormatHint, inputStream }) {
     : startSessionProducer(session, { inputFormatHint, inputStream });
 }
 
-export function createAudioSession({
+/** The folders of a session. They go when `scope` closes. */
+function createSessionFolders(scope) {
+  return Effect.gen(function* () {
+    const tempDir = yield* Effect.acquireRelease(
+      attempt(() =>
+        mkdtemp(join(tmpdir(), "memex-media-transcription-session-")),
+      ),
+      (path) => removeDirectory(path).pipe(Effect.ignore),
+    );
+    const segmentsDir = join(tempDir, "segments");
+    // A folder that is still being made would come back after its removal.
+    yield* Effect.uninterruptible(attempt(() => mkdir(segmentsDir)));
+    return { segmentsDir, tempDir };
+  }).pipe(Scope.provide(scope));
+}
+
+function createAudioSession({
   mediaUrl = null,
   requestId,
   forceTranscode = false,
@@ -373,21 +390,11 @@ export function createAudioSession({
   sourceType = "unknown",
   inputFormatHint = null,
   chunkStrategy: rawChunkStrategy = null,
+  scope,
 }) {
   const createSession = Effect.gen(function* () {
     const profile = selectAudioProfile({ forceTranscode });
-    const scope = yield* Scope.make();
-    const tempDir = yield* attempt(() =>
-      mkdtemp(join(tmpdir(), "memex-media-transcription-session-")),
-    );
-    yield* Scope.addFinalizer(
-      scope,
-      removeDirectory(tempDir).pipe(Effect.ignore),
-    );
-    const segmentsDir = join(tempDir, "segments");
-    yield* attempt(() => mkdir(segmentsDir, { recursive: true })).pipe(
-      Effect.onError(() => Scope.close(scope, Exit.void)),
-    );
+    const { segmentsDir, tempDir } = yield* createSessionFolders(scope);
 
     const session = {
       sessionId: randomUUID(),
@@ -435,6 +442,10 @@ export function createAudioSession({
     };
     session.close = yield* makeSessionClose(session);
     sessions.set(session.sessionId, session);
+    yield* Scope.addFinalizer(
+      scope,
+      Effect.sync(() => sessions.delete(session.sessionId)),
+    );
     if (!deferProducer && mediaUrl) {
       yield* produceFromSourceFile(
         session,
@@ -468,4 +479,22 @@ export function createAudioSession({
     }),
     operation: () => createSession,
   });
+}
+
+/**
+ * Creates a session for `use`. A stop can end the creation, which then leaves
+ * nothing. `release` decides how the session ends after `use`.
+ */
+export function withAudioSession(options, use, release = closeSession) {
+  return Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make();
+      const session = yield* restore(
+        createAudioSession({ ...options, scope }),
+      ).pipe(Effect.onError(() => Scope.close(scope, Exit.void)));
+      return yield* restore(use(session)).pipe(
+        Effect.onExit((exit) => release(session, exit)),
+      );
+    }),
+  );
 }

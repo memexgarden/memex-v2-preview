@@ -1,9 +1,12 @@
+import { once } from "node:events";
+import http from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildAudioFile,
   groqReply,
   joinSpeech,
   readRecordedSpeech,
+  SERVICE_TOKEN,
   stallFfmpeg,
   startMediaHost,
   startStallingHost,
@@ -216,6 +219,34 @@ describe("a stop of the server", () => {
     expect((await response.json()).text).toBe(joinSpeech(SPEECH));
     await stopped;
     expect(calls).toHaveLength(1);
+    expect(temp.list()).toEqual([]);
+  });
+
+  it("creates no session from a request that arrives too late", async () => {
+    const { stallingHost, temp, worker } = await start();
+    const payload = JSON.stringify({ url: `${stallingHost.origin}/late.mp4` });
+    const request = http.request(`${worker.origin}/start-session`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${SERVICE_TOKEN}`,
+        "content-length": payload.length,
+        expect: "100-continue",
+      },
+    });
+    const answered = once(request, "response");
+    request.flushHeaders();
+    await once(request, "continue");
+    request.write(payload.slice(0, 5));
+
+    await worker.stopWork({ drainMs: 50 });
+    request.end(payload.slice(5));
+    const [response] = await answered;
+    response.resume();
+
+    expect(response.statusCode).toBe(503);
+    // Time enough for a session that should not start.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(stallingHost.requests).toEqual([]);
     expect(temp.list()).toEqual([]);
   });
 
