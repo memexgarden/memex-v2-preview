@@ -51,7 +51,12 @@ export async function startTestServer() {
     ],
     {
       cwd: REPO_ROOT,
-      env: { PATH: process.env.PATH, HOME: process.env.HOME },
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        // The types of the phone app require it.
+        NODE_ENV: "development",
+      },
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
