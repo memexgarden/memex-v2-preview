@@ -172,8 +172,8 @@ describe("ExecutionCoordinator admission", () => {
       [
         "storage.resolveSession",
         "storage.createExecution",
-        "process.start",
         "storage.resolveSession",
+        "process.start",
         "home.dispose",
         "storage.resolveSession",
         "storage.createExecution",
@@ -380,10 +380,12 @@ describe("ExecutionCoordinator controls", () => {
     });
     await scenario.create();
     await expect.poll(() => scenario.processes.length).toBe(1);
-    const steered = scenario.coordinator.steer(
-      scenario.request.userId,
-      scenario.request.executionId,
-      "Shorter",
+    const steered = runRuntimeEffect(
+      scenario.coordinator.steer(
+        scenario.request.userId,
+        scenario.request.executionId,
+        "Shorter",
+      ),
     );
     const failure = expect(steered).rejects.toThrow(
       "The run ended before Codex took the steering message",
@@ -403,9 +405,13 @@ describe("ExecutionCoordinator controls", () => {
     await expect.poll(() => scenario.processes.length).toBe(1);
     const { userId, executionId } = scenario.request;
     await expect(
-      scenario.coordinator.steer("other-user", executionId, "Shorter"),
+      runRuntimeEffect(
+        scenario.coordinator.steer("other-user", executionId, "Shorter"),
+      ),
     ).rejects.toThrow("Active execution not found");
-    await scenario.coordinator.steer(userId, executionId, "Shorter");
+    await runRuntimeEffect(
+      scenario.coordinator.steer(userId, executionId, "Shorter"),
+    );
     expect(scenario.processes[0].written).toEqual([{ steer: "Shorter" }]);
     expect(scenario.live.at(-1)).toMatchObject({
       type: "user_message",
