@@ -1,5 +1,4 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-import type { ExtUIContextType } from "@/features/core/live/ui/types";
 
 interface FullScreenOverlayLogicProps {
   shouldClose?: () => boolean;
@@ -25,13 +24,9 @@ export interface FullScreenOverlayGlobalLogic {
 interface FullScreenOverlayLogicDependencies extends FullScreenOverlayLogicProps {
   shadowRoot?: ShadowRoot;
   globalLogic: FullScreenOverlayGlobalLogic;
-  bgModules: Pick<ExtUIContextType["bgModules"], "errorHandling">;
 }
 
-type OverlayServices = Pick<
-  FullScreenOverlayLogicDependencies,
-  "globalLogic" | "bgModules"
->;
+type OverlayServices = Pick<FullScreenOverlayLogicDependencies, "globalLogic">;
 type OverlayInputs = Omit<
   FullScreenOverlayLogicDependencies,
   keyof OverlayServices
@@ -106,18 +101,9 @@ export class FullScreenOverlayLogic extends Logic<
     );
   };
 
-  /** A failed close leaves the overlay open, so that the user can try again. */
   private finishClose = (): void => {
     this.closeTimer = null;
-    try {
-      this.deps.globalLogic.hideFullScreenOverlay();
-    } catch (error) {
-      this.deps.bgModules.errorHandling.events.emitDetached({
-        type: "captureError",
-        error,
-        options: { context: "full-screen-overlay:close", errorClass: "yellow" },
-      });
-    }
+    this.deps.globalLogic.hideFullScreenOverlay();
     if (this.signal.aborted) return;
     this.closeTimer = window.setTimeout(() => {
       this.closeTimer = null;
