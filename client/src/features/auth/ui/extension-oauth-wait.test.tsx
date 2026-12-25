@@ -47,7 +47,6 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => testServer?.stop());
 
-/** A new account with a stored profile, and the user storage that reads it. */
 async function signUp() {
   const db = createClient<CommonDatabase>(
     testServer.origin,
