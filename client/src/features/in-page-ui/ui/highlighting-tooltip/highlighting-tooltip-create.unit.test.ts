@@ -10,6 +10,7 @@ import {
   openWithSelection,
   PAGE_ID,
   selectText,
+  USER_ID,
 } from "./test-highlighting-tooltip";
 
 function imageRange(): Range {
@@ -172,6 +173,7 @@ describe("HighlightingTooltipLogic highlight creation and Ask AI", () => {
       fileName: "highlight-image.png",
       isReference: true,
       originalUrl: imageUrl,
+      expectedUserId: USER_ID,
     });
     await vi.waitFor(() =>
       expect(tooltip.errorEvents.emitDetached).toHaveBeenCalledWith({

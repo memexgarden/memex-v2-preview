@@ -21,6 +21,7 @@ export interface YoutubeScreenshotRetryDeps {
     };
   };
   events: Pick<ReferenceMediaNavigation["events"], "emitDetached">;
+  getUserId: () => string | undefined;
 }
 
 type ScreenshotImage = Pick<
@@ -63,6 +64,7 @@ export function retryYoutubeScreenshotEffect({
   fileName: string | undefined;
   screenshotTime: number | undefined;
 }): Effect.Effect<void, unknown> {
+  const userId = deps.getUserId();
   return Effect.uninterruptible(
     Effect.gen(function* () {
       image.setImageLoadFailed(false);
@@ -105,6 +107,7 @@ export function retryYoutubeScreenshotEffect({
             isReference: true,
             sourceUrl: window.location.href,
             sourceTitle: document.title,
+            ...(userId !== undefined && { expectedUserId: userId }),
           }),
         catch: (error) => error,
       });
