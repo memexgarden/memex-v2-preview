@@ -137,9 +137,9 @@ export class ContentPageSiteToolsLogic extends Logic<
       },
       {
         name: "memex_get_current_transcript",
-        title: "Get current media transcript with Memex",
+        title: "Transcribe current page video with Memex",
         description:
-          "Return an existing Memex transcript for the current page video, or transcribe it when needed.",
+          "Transcribe the video of the current page with Memex and return the transcript. Each call starts a new transcription and uses credits, also for a video that Memex already transcribed.",
         inputSchema: {
           type: "object",
           properties: {},
@@ -148,7 +148,7 @@ export class ContentPageSiteToolsLogic extends Logic<
         annotations: {
           readOnlyHint: false,
           destructiveHint: false,
-          idempotentHint: true,
+          idempotentHint: false,
           openWorldHint: true,
         },
         execute: async () =>

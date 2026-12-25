@@ -7,6 +7,10 @@ import { createTestBackend } from "../../core/tests/api";
 import { ZERO_USAGE } from "../../core/tests/test-open-router-responses";
 import { TestOpenRouterService } from "../../core/tests/test-open-router-service";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import linkedInRecording from "../../linkedIn/testing/linkedin-7476013942478147584.cloudflare-transcription.json";
+import tweetRecording from "../../twitter/testing/preview-seeds/oli_tools/tweet-2003467669782032737.cloudflare-transcription.json";
+
+type Recording = { segments: { start: number; end: number; text: string }[] };
 
 /** The real save, Logic and Storage. Only the AI provider is a double. */
 it("summarizes the transcript of the saved video, not of another video with the same length and size", async () => {
@@ -26,7 +30,7 @@ it("summarizes the transcript of the saved video, not of another video with the 
     storage: backend.serviceClient,
   });
 
-  const saveVideo = async (words: string) => {
+  const saveVideo = async ({ segments }: Recording) => {
     const user = await backend.createUser();
     const id = randomUUID();
     const pageUrl = `https://video.example/${id}`;
@@ -51,7 +55,11 @@ it("summarizes the transcript of the saved video, not of another video with the 
       id,
       created_at: 1,
       updated_at: 1,
-      transcript: [{ text: words, offset: "00:01", duration: 5 }],
+      transcript: segments.map(({ start, end, text }) => ({
+        text,
+        offset: start,
+        duration: end - start,
+      })),
       metadata,
       identifiers,
     });
@@ -74,14 +82,14 @@ it("summarizes the transcript of the saved video, not of another video with the 
     );
     return { row: rows[0], userId: user.id };
   };
-  const first = await saveVideo("The private words of one person");
-  const second = await saveVideo("The words of another person");
+  const first = await saveVideo(linkedInRecording);
+  const second = await saveVideo(tweetRecording);
 
   await contentSummaryWorkflow.enrichDefaultContentSummary(first);
   await contentSummaryWorkflow.enrichDefaultContentSummary(second);
 
   expect(summarized).toEqual([
-    expect.stringContaining("The private words of one person"),
-    expect.stringContaining("The words of another person"),
+    expect.stringContaining(linkedInRecording.segments[0].text.trim()),
+    expect.stringContaining(tweetRecording.segments[0].text.trim()),
   ]);
 }, 60_000);
