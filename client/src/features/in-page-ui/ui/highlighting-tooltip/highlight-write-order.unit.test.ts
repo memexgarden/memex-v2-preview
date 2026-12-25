@@ -119,7 +119,6 @@ async function setupDrawing() {
     at,
     clickDrawing,
     shownPlace,
-    /** Drags the mark to this place with the mouse. */
     drag: (x: number) => {
       const element = mark();
       const clientX = x - shownPlace();
