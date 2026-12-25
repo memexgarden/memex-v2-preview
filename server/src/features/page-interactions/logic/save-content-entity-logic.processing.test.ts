@@ -1,14 +1,18 @@
-import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
+import {
+  mapPublicWebContentIdDeterministic,
+  mapSharedContentIdDeterministic,
+} from "@app/common/features/core/utils/content/content-id-policy";
+import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { ContentProcessingPendingError } from "../../content-processing/types";
 import { saveContentEntity } from "./save-content-entity-logic";
 import {
   createTestSaveContentBackend,
   TEST_REQUEST_ID,
-  TEST_STORED_CONTENT_ID,
-  TEST_USER_ID,
 } from "./test-save-content-backend";
+import { useSaveContentDatabase, X_POST } from "./test-save-content-database";
 
+const content = useSaveContentDatabase();
 const page = { type: "web", url: "https://en.wikipedia.org/wiki/Sourdough" };
 const pdf = { type: "pdf", url: "https://arxiv.org/pdf/2406.00693v2" };
 const reel = {
@@ -17,23 +21,29 @@ const reel = {
   external_id: "CuZsgfKLyiX",
   media: [{ type: "video", original_url: "https://example.com/reel.mp4" }],
 };
-const pageId = "5b0c1d2e-3f40-4a51-8b62-7c8d9e0f1a2b";
+const pageKey = getContentIdForUrl(page.url);
+const pageId = await mapPublicWebContentIdDeterministic({
+  externalId: pageKey,
+});
+const reelId = await mapSharedContentIdDeterministic({
+  type: "instagram",
+  externalId: reel.external_id,
+});
 const processing = (method: string) => `workflow.contentProcessing.${method}`;
 const ENRICH = "workflow.enrichment.invokeEnrichContentFunction";
 const SCHEDULE_ENRICH = "workflow.scheduleEnrichContentInvocation";
 const SCHEDULE_INDEX = "workflow.scheduleDirectIndexContentInvocation";
 const SKIPPED = processing("markContentProcessingStageSkipped");
 const SYNC = "workflow.syncSearchContentUserIds";
-const LIFECYCLE = "storage.pageInteractions.getContentEntityLifecycleStatus";
-const NO_TAG_RULES =
-  "workflow.preparation.completeAutoTaggingSkippedIfNoActiveRules";
 
-const storedPage = {
-  "storage.pageInteractions.saveContentEntity": async () => ({
-    contentEntityId: pageId,
-    isNew: false,
-  }),
-};
+const addIndexedPage = () =>
+  content.addContent({
+    id: pageId,
+    type: "web",
+    externalId: pageKey,
+    status: "indexing-done",
+    metadata: { url: page.url, public_web_scope: "shared-public-web" },
+  });
 const queuedTranscription = {
   "social.getInstagramPostData": async () => reel,
   "workflow.mediaTranscriptionQueue.ensureMediaTranscriptionProcessingRequests":
@@ -53,7 +63,7 @@ const skippedStages = (
 
 describe("the processing after a save", () => {
   test("completes the fetch stage and schedules the enrichment of new content", async () => {
-    const backend = createTestSaveContentBackend();
+    const backend = content.createBackend();
 
     const saved = await save(backend, { data: page, provider: "x" });
 
@@ -64,11 +74,11 @@ describe("the processing after a save", () => {
       {
         requestId: TEST_REQUEST_ID,
         stage: "fetch",
-        contentEntityId: TEST_STORED_CONTENT_ID,
+        contentEntityId: pageId,
         contentType: "web",
         resultPatch: {
           entity: {
-            contentEntityId: TEST_STORED_CONTENT_ID,
+            contentEntityId: pageId,
             type: "web",
             isNew: true,
             isUpdate: false,
@@ -78,7 +88,7 @@ describe("the processing after a save", () => {
     ]);
     expect(backend.inputsOf(SCHEDULE_ENRICH)).toEqual([
       expect.objectContaining({
-        contentEntityId: TEST_STORED_CONTENT_ID,
+        contentEntityId: pageId,
         reason: "insert",
         provider: "x",
         deferIndexing: false,
@@ -88,7 +98,7 @@ describe("the processing after a save", () => {
   });
 
   test("returns the enriched entity to a caller that waits for it", async () => {
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         [ENRICH]: async () => ({ entity: { title: "Enriched", isNew: false } }),
       },
@@ -109,7 +119,7 @@ describe("the processing after a save", () => {
   });
 
   test("fails when a required enrichment returns nothing", async () => {
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: { [ENRICH]: async () => null },
     });
 
@@ -130,9 +140,8 @@ describe("the processing after a save", () => {
   });
 
   test("gives a new reader access to an indexed page and does not index it again", async () => {
-    const backend = createTestSaveContentBackend({
-      respond: { ...storedPage, [LIFECYCLE]: async () => "indexing-done" },
-    });
+    const backend = content.createBackend();
+    await addIndexedPage();
 
     await save(backend, { data: page });
 
@@ -147,16 +156,16 @@ describe("the processing after a save", () => {
         },
       }),
       { requestId: TEST_REQUEST_ID, stage: "indexing" },
+      expect.objectContaining({ stage: "auto_tagging" }),
     ]);
     expect(backend.inputsOf(SYNC)).toEqual([{ contentId: pageId }]);
     expect(backend.inputsOf(SCHEDULE_ENRICH)).toEqual([]);
+    expect(await content.readLibrary()).toMatchObject([{ content_id: pageId }]);
   });
 
   test("processes an indexed page again on a retry", async () => {
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
-        ...storedPage,
-        [LIFECYCLE]: async () => "indexing-done",
         [processing("createContentProcessingRequest")]: async () => ({
           id: TEST_REQUEST_ID,
           retried: true,
@@ -164,6 +173,7 @@ describe("the processing after a save", () => {
       },
     });
 
+    await addIndexedPage();
     await save(backend, { data: page });
 
     expect(
@@ -175,7 +185,7 @@ describe("the processing after a save", () => {
   });
 
   test("leaves the work to a request that already processes the page", async () => {
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         [processing("findActiveContentProcessingRequestForContentEntity")]:
           async () => ({ id: "active-1", current_stage: "indexing" }),
@@ -184,12 +194,19 @@ describe("the processing after a save", () => {
 
     await save(backend, { data: page });
 
-    expect(backend.inputsOf(SKIPPED)[0].resultPatch.asyncProcessing).toEqual({
-      skipped: true,
-      reason: "active-processing-request",
-      requestId: "active-1",
-      currentStage: "indexing",
-    });
+    expect(backend.inputsOf(SKIPPED)).toContainEqual(
+      expect.objectContaining({
+        stage: "enrichment",
+        resultPatch: {
+          asyncProcessing: {
+            skipped: true,
+            reason: "active-processing-request",
+            requestId: "active-1",
+            currentStage: "indexing",
+          },
+        },
+      }),
+    );
     expect(backend.inputsOf(SCHEDULE_INDEX)).toEqual([]);
     expect(backend.inputsOf(SYNC)).toHaveLength(1);
   });
@@ -201,17 +218,16 @@ describe("the processing after a save", () => {
     const enriched = new Promise<void>((resolve) => {
       finishEnrichment = resolve;
     });
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         "social.getInstagramPostData": async () => reel,
-        "storage.autoTagging.getContentEntityRow": () =>
-          Effect.succeed({ type: reel.type, metadata: reel }),
         [processing("findActiveContentProcessingRequestForContentEntity")]:
           async () => ({ id: "active-1", current_stage: "enrichment" }),
         [processing("waitForContentProcessingStage")]: () => enriched,
       },
     });
 
+    await content.addTagRule();
     await save(backend, { data: reel });
     const tagging = () =>
       backend
@@ -230,42 +246,34 @@ describe("the processing after a save", () => {
   });
 
   test("indexes stored content that is enriched but not indexed", async () => {
-    const post = {
-      id: pageId,
+    const postId = await content.addContent({
       type: "twitter",
+      externalId: X_POST.external_id,
       status: "enrichment-done",
-      media: [{ type: "image", original_url: "https://example.com/p.png" }],
-    };
-    const backend = createTestSaveContentBackend({
-      respond: {
-        ...storedPage,
-        "storage.pageInteractions.getContentEntityByExternalId": async () =>
-          post,
+      metadata: {
+        media: [{ type: "image", original_url: "https://example.com/p.png" }],
       },
     });
+    const backend = content.createBackend();
 
-    await save(backend, {
-      data: { type: "twitter", url: "https://x.com/jack/status/20" },
-    });
+    await save(backend, { data: { type: "twitter", url: X_POST.url } });
 
     expect(backend.namesOf(/^social\.get/)).toEqual([]);
     expect(backend.inputsOf(SCHEDULE_INDEX)).toEqual([
       {
-        contentEntityId: pageId,
+        contentEntityId: postId,
         contentType: "twitter",
         force: true,
         processingRequestId: TEST_REQUEST_ID,
       },
     ]);
-    expect(skippedStages(backend)).toEqual(["enrichment"]);
+    expect(skippedStages(backend)).toEqual(["enrichment", "auto_tagging"]);
   });
 
   test("returns after the fetch and processes the save in the background", async () => {
     let finish = () => {};
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
-        ...storedPage,
-        [LIFECYCLE]: async () => "indexing-done",
         [SYNC]: () =>
           new Promise<void>((resolve) => {
             finish = resolve;
@@ -273,6 +281,7 @@ describe("the processing after a save", () => {
       },
     });
 
+    await addIndexedPage();
     const saved = await save(backend, { data: page, waitForFetch: true });
     await settle();
 
@@ -280,16 +289,18 @@ describe("the processing after a save", () => {
     expect(skippedStages(backend)).toEqual(["enrichment"]);
     finish();
     await settle();
-    expect(skippedStages(backend)).toEqual(["enrichment", "indexing"]);
+    expect(skippedStages(backend)).toEqual([
+      "enrichment",
+      "indexing",
+      "auto_tagging",
+    ]);
   });
 
   test("records a failure of the background processing", async () => {
     const failure = new Error("Search is down");
     let background: Promise<unknown> | undefined;
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
-        ...storedPage,
-        [LIFECYCLE]: async () => "indexing-done",
         [SYNC]: async () => {
           throw failure;
         },
@@ -300,6 +311,7 @@ describe("the processing after a save", () => {
       },
     });
 
+    await addIndexedPage();
     await save(backend, { data: page, waitForFetch: true });
 
     await expect(background).rejects.toBe(failure);
@@ -315,7 +327,7 @@ describe("the processing after a save", () => {
       "enrichment",
       1_000,
     );
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         [ENRICH]: async () => {
           throw pending;
@@ -372,19 +384,11 @@ describe("the processing after a save", () => {
   });
 
   test("tags fetched text at once, unless the user has no rules", async () => {
-    const respond = {
-      "storage.autoTagging.getContentEntityRow": () =>
-        Effect.succeed({
-          type: "web",
-          metadata: { full_text: "Sourdough is a type of bread" },
-        }),
-      "workflow.preparation.hasUsableFetchedAutoTaggingContent": async () =>
-        true,
-    };
-    const tagged = createTestSaveContentBackend({ respond });
-    const untagged = createTestSaveContentBackend({
-      respond: { ...respond, [NO_TAG_RULES]: async () => true },
+    const tagged = content.createBackend();
+    const untagged = content.createBackend({
+      userId: await content.createUser(),
     });
+    await content.addTagRule();
 
     await save(tagged, { data: page });
     await save(untagged, { data: page });
@@ -393,28 +397,29 @@ describe("the processing after a save", () => {
       [
         "auto-tag-content",
         {
-          content_entity_id: TEST_STORED_CONTENT_ID,
+          content_entity_id: pageId,
           content_type: "web",
-          user_id: TEST_USER_ID,
+          user_id: content.userId,
           processing_request_id: TEST_REQUEST_ID,
         },
-        { userId: TEST_USER_ID },
+        { userId: content.userId },
       ],
     ]);
     expect(untagged.inputsOf("invokeRegisteredFunction")).toEqual([]);
   });
 
   test("returns the requested tags with the saved entity", async () => {
-    const tag = { id: "8e3f4051-6273-4d84-8e95-0f1a2b3c4d5e", name: "bread" };
-    const backend = createTestSaveContentBackend({
-      respond: {
-        "workflow.preparation.applyRequestedSaveTagsToContentEntity":
-          async () => [tag],
-      },
-    });
+    const backend = content.createBackend();
 
     const saved = await save(backend, { data: page, tags: ["bread"] });
 
+    const [tag] = await content.query<{ id: string; name: string }>(
+      `select tag.id, tag.name from public.user_tags tag
+         join public.user_content_entity_tags link on link.tag_id = tag.id
+        where tag.user_id = $1`,
+      [content.userId],
+    );
+    expect(tag.name).toBe("bread");
     expect(saved.entity).toMatchObject({ tag_ids: [tag.id] });
     expect(saved).toMatchObject({ tags: [tag] });
   });
@@ -423,7 +428,7 @@ describe("the processing after a save", () => {
 describe("a save with a video to transcribe", () => {
   test("indexes and tags the post after each transcription ends", async () => {
     let afterEnrichment: () => Promise<void> = async () => {};
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         ...queuedTranscription,
         [SCHEDULE_ENRICH]: (input) => {
@@ -448,7 +453,7 @@ describe("a save with a video to transcribe", () => {
       backend.inputsOf("services.mediaTranscriptionRunner.trigger"),
     ).toEqual([
       {
-        contentEntityId: TEST_STORED_CONTENT_ID,
+        contentEntityId: reelId,
         requestIds: ["media-1", "media-2"],
       },
     ]);
@@ -475,13 +480,19 @@ describe("a save with a video to transcribe", () => {
   });
 
   test("waits for the transcription and returns the stored post", async () => {
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         ...queuedTranscription,
-        [ENRICH]: async () => ({ entity: { title: "Enriched" } }),
-        "storage.pageInteractions.getContentEntitiesByIds": async () => [
-          { text: "Stored text", title: "Stored" },
-        ],
+        // The enrichment worker stores its result.
+        [ENRICH]: async () => {
+          await content.query(
+            `update public.content_entities
+                set metadata = metadata || '{"title": "Stored", "text": "Stored text"}'
+              where id = $1`,
+            [reelId],
+          );
+          return { entity: { title: "Enriched" } };
+        },
       },
     });
 
@@ -499,14 +510,14 @@ describe("a save with a video to transcribe", () => {
     expect(entity).toMatchObject({
       title: "Stored",
       text: "Stored text",
-      contentEntityId: TEST_STORED_CONTENT_ID,
+      contentEntityId: reelId,
     });
     expect(backend.inputsOf(SCHEDULE_INDEX)).toHaveLength(1);
   });
 
   test("fails the waiting requests when the transcription worker does not start", async () => {
     const failure = new Error("Worker is down");
-    const backend = createTestSaveContentBackend({
+    const backend = content.createBackend({
       respond: {
         ...queuedTranscription,
         "services.mediaTranscriptionRunner.trigger": async () => {
