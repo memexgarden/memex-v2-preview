@@ -1,3 +1,6 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { cacheRead } from "@/features/core/utils/cache-read";
 import type { SearchLogicCore } from "./search-logic-core";
 import type { SearchFilterUpdates } from "./search-filter-updates";
 import type { SearchPostInitialLoads } from "./search-post-initial-loads";
@@ -268,16 +271,22 @@ export function createSearchFilterActions(ctx: SearchFilterActionsContext) {
   };
 
   /** The open sidebar and its search do not wait for this save. */
-  const saveFiltersOpen = async (isOpen: boolean): Promise<void> => {
-    try {
-      await ctx.deps.bgModules.settings.setLocalSetting(
-        "isSearchFiltersOpen",
-        isOpen,
-      );
-    } catch (error) {
-      ctx.persist().reportDashboardPreferenceSaveFailure(error);
-    }
-  };
+  const saveFiltersOpen = (isOpen: boolean): Promise<void> =>
+    runBoundaryEffect(
+      cacheRead(() =>
+        ctx.deps.bgModules.settings.setLocalSetting(
+          "isSearchFiltersOpen",
+          isOpen,
+        ),
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.sync(() =>
+            ctx.persist().reportDashboardPreferenceSaveFailure(error),
+          ),
+        ),
+        Effect.uninterruptible,
+      ),
+    );
 
   const toggleFilters = () => {
     const nextIsOpen = !ctx.getState().isFiltersOpen;
