@@ -1,5 +1,6 @@
 /** The search text of a note, built and stored by the real code. */
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { Effect } from "effect";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
@@ -8,6 +9,21 @@ import { createDirectSearchQueries } from "../../utils/pg-direct";
 import { SearchStorage } from "../../storage/search-storage";
 import { buildCanonicalChunkSpecsForIndexing } from "./canonical-chunks";
 import { persistSelectorChunks } from "./selector-chunks";
+
+// The page, the note and the highlight come from a real paper. The recording
+// names its source file.
+const { expected } = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../../page-interactions/testing/pdf-fixtures/2406.00693v2/recording.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+const paper: { title: string; abstract: string } =
+  expected.contentEntities[0].metadata;
+const [quote, noteText] = paper.abstract.split(/(?<=\.) /);
 
 let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
 let userId: string;
@@ -39,13 +55,15 @@ async function index(noteId: string) {
     userId,
     storage: { search },
   } as unknown as FunctionHandlerDeps;
-  const selectorChunks = await buildCanonicalChunkSpecsForIndexing({
-    deps,
-    contentEntityId: noteId,
-    contentType: "annotation",
-    row: { text: "Try rye next" },
-    userId,
-  });
+  const selectorChunks = await Effect.runPromise(
+    buildCanonicalChunkSpecsForIndexing({
+      deps,
+      contentEntityId: noteId,
+      contentType: "annotation",
+      row: { text: noteText },
+      userId,
+    }),
+  );
   const { chunks } = await Effect.runPromise(
     persistSelectorChunks({
       deps,
@@ -72,10 +90,10 @@ const markEmbedded = (ids: string[]) =>
   );
 
 test("a plain note names no source and keeps its embedding when it is indexed again", async () => {
-  const noteId = await store("annotation", { text: "Try rye next" });
+  const noteId = await store("annotation", { text: noteText });
 
   const first = await index(noteId);
-  expect(first.texts).toEqual(["Try rye next"]);
+  expect(first.texts).toEqual([noteText]);
   expect(first.missing).toEqual(first.ids);
   await markEmbedded(first.ids);
 
@@ -83,15 +101,15 @@ test("a plain note names no source and keeps its embedding when it is indexed ag
 });
 
 test("a note names its page, and not its own passage or its highlight", async () => {
-  const noteId = await store("annotation", { text: "Try rye next" });
-  const pageId = await store("web", { title: "Starter guide" });
+  const noteId = await store("annotation", { text: noteText });
+  const pageId = await store("web", { title: paper.title });
   const highlightId = await store("selector", {
     selector_type: "text_selector",
-    quote: "Feed it each day",
-    title: "Highlight",
+    quote,
+    title: quote,
   });
   const texts = [
-    "Source: Starter guide\nSource type: Web page\n\nTry rye next",
+    `Source: ${paper.title}\nSource type: Web page\n\n${noteText}`,
   ];
   const link = (targetId: string, type: string) =>
     database.query(

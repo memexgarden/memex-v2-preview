@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
 import {
@@ -483,14 +484,16 @@ describe("ids of chunks", () => {
     ).toBe("abc");
     expect(
       (
-        await buildCanonicalChunkSpecsForIndexing({
-          deps: {} as FunctionHandlerDeps,
-          contentEntityId: CONTENT_ID,
-          contentType: "web",
-          externalId: " given ",
-          row: page,
-          userId: null,
-        })
+        await Effect.runPromise(
+          buildCanonicalChunkSpecsForIndexing({
+            deps: {} as FunctionHandlerDeps,
+            contentEntityId: CONTENT_ID,
+            contentType: "web",
+            externalId: " given ",
+            row: page,
+            userId: null,
+          }),
+        )
       )[0].externalId,
     ).toBe("given");
   });

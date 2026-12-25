@@ -1,4 +1,5 @@
 import type { FunctionHandlerDeps } from "../../../core/handlers/types";
+import { runBoundaryEffect } from "../../../core/utils/boundary-effect";
 import { buildCanonicalChunkSpecsForIndexing } from "./canonical-chunks";
 
 export const CONTENT_ID = "11111111-1111-4111-8111-111111111111";
@@ -24,13 +25,15 @@ export function buildChunks(
   row: Record<string, unknown>,
   search: SearchReads = {},
 ) {
-  return buildCanonicalChunkSpecsForIndexing({
-    deps: { storage: { search } } as unknown as FunctionHandlerDeps,
-    contentEntityId: CONTENT_ID,
-    contentType,
-    row,
-    userId: "user",
-  });
+  return runBoundaryEffect(
+    buildCanonicalChunkSpecsForIndexing({
+      deps: { storage: { search } } as unknown as FunctionHandlerDeps,
+      contentEntityId: CONTENT_ID,
+      contentType,
+      row,
+      userId: "user",
+    }),
+  );
 }
 
 /** One line for each chunk: its role, its place in the content and its text. */

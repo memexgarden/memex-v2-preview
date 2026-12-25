@@ -143,14 +143,16 @@ export async function createRecordedSearch(
         parentLibraryId: rows[0].id,
         parentContentType: type,
         skipStaleCleanup: true,
-        selectorChunks: await buildCanonicalChunkSpecsForIndexing({
-          deps,
-          contentEntityId: id,
-          contentType: type,
-          externalId: null,
-          row: { id, type, ...text },
-          userId: user.id,
-        }),
+        selectorChunks: await runBoundaryEffect(
+          buildCanonicalChunkSpecsForIndexing({
+            deps,
+            contentEntityId: id,
+            contentType: type,
+            externalId: null,
+            row: { id, type, ...text },
+            userId: user.id,
+          }),
+        ),
       }),
     );
     await runBoundaryEffect(
