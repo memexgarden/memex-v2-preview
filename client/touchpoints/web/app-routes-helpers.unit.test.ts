@@ -2,9 +2,9 @@
 import { expect, it } from "vitest";
 import { getRouteToastLayout } from "./app-routes-helpers";
 
-const READER = { desktopPosition: "bottom-left", isAboveOverlays: true };
-const SIGN_IN = { desktopPosition: "bottom-left", isAboveOverlays: false };
-const OTHER = { desktopPosition: "bottom-right", isAboveOverlays: false };
+const READER = { desktopPosition: "bottom-left" };
+const SIGN_IN = { desktopPosition: "bottom-left" };
+const OTHER = { desktopPosition: "bottom-right" };
 
 it.each([
   ["/read/entry-1", READER],
