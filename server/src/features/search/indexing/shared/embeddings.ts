@@ -287,6 +287,19 @@ export function storeEmbeddings(
         extras: { entityId, searchChunkId: row.searchChunkId },
       });
     }
+    if (missingIds.length > 0) {
+      const existing = yield* attempt(() =>
+        deps.storage.search.getSearchChunks({
+          contentEntityId: entityId,
+          searchChunkIds: missingIds,
+        }),
+      );
+      // The indexing must not end as complete, or no later run embeds these.
+      if (existing.length > 0)
+        errors.push(
+          new Error("A passage lost its search point during the embedding"),
+        );
+    }
     return errors.length > 0 ? yield* Effect.fail(errors[0]) : updated;
   });
 }
