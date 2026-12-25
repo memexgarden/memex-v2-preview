@@ -1735,6 +1735,10 @@
           "status": "covered",
           "scenarios": ["testing/e2e/scenarios/settings/delete-account.e2e.ts"]
         },
+        "close-deletion-dialog-after-account-change": {
+          "status": "covered",
+          "scenarios": ["testing/e2e/scenarios/settings/delete-account.e2e.ts"]
+        },
         "ai-openrouter-api-key": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
