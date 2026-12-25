@@ -460,21 +460,17 @@ export class AuthPageLogic extends Logic<
   ): Effect.Effect<void, unknown> {
     if (runtimeConfig.oauthMode !== "mobile-bridge") return Effect.void;
     const { bgModules, services } = this.deps;
-    return request(() => bgModules.auth.refreshIdToken()).pipe(
-      Effect.flatMap((session) =>
-        request(() =>
-          // oxlint-disable-next-line unicorn/require-post-message-target-origin -- NativeAuthBridgeService.postMessage wraps ReactNativeWebView and takes no targetOrigin
-          services.nativeAuthBridge.postMessage(
-            JSON.stringify({
-              type: MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE,
-              session,
-            }),
-          ),
-        ),
-      ),
-      Effect.asVoid,
-      Effect.uninterruptible,
-    );
+    return Effect.gen(function* () {
+      const session = yield* request(() => bgModules.auth.refreshIdToken());
+      const payload = JSON.stringify({
+        type: MOBILE_AUTH_SESSION_SYNC_MESSAGE_TYPE,
+        session,
+      });
+      yield* request(() =>
+        // oxlint-disable-next-line unicorn/require-post-message-target-origin -- NativeAuthBridgeService.postMessage wraps ReactNativeWebView and takes no targetOrigin
+        services.nativeAuthBridge.postMessage(payload),
+      );
+    }).pipe(Effect.uninterruptible);
   }
   private openSupportChat = async (anchor: Element): Promise<void> => {
     let failure:

@@ -62,8 +62,6 @@ const MAX_SYNC_ATTEMPTS = 4;
 const request = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
-class SignedOutError extends Error {}
-
 export class KindleImportBackgroundLogic extends LogicWithRPC<
   Deps,
   KindleImportBackgroundState,
@@ -122,20 +120,21 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
           Effect.sync(() => {
             const error = Cause.squash(cause);
             if (isAccountChangedError(error)) return;
-            // An alarm also fires while nobody is signed in.
-            if (!(error instanceof SignedOutError)) {
-              this.deps.services.errorHandling.captureError(error, {
-                context,
-                errorClass: "yellow",
-              });
-            }
-            this.setState({
-              lastError: error instanceof Error ? error.message : String(error),
+            this.deps.services.errorHandling.captureError(error, {
+              context,
+              errorClass: "yellow",
             });
-            this.emitState();
+            this.setLastError(
+              error instanceof Error ? error.message : String(error),
+            );
           }),
         ),
       );
+  }
+
+  private setLastError(lastError: string): void {
+    this.setState({ lastError });
+    this.emitState();
   }
 
   private async isFeatureEnabledForCurrentUser(): Promise<boolean> {
@@ -164,7 +163,7 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
   private async getCurrentUserId(): Promise<string> {
     const userId = (await this.deps.services.auth.getCurrentUser())?.uid;
     if (!userId) {
-      throw new SignedOutError("No current user");
+      throw new Error("No current user");
     }
     return userId;
   }
@@ -342,7 +341,12 @@ export class KindleImportBackgroundLogic extends LogicWithRPC<
     return runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
         if (this.state.isSyncing) return;
-        const settings = yield* this.loadSettings();
+        const user = yield* request(() =>
+          this.deps.services.auth.getCurrentUser(),
+        );
+        // An alarm also fires while nobody is signed in.
+        if (!user) return this.setLastError("No current user");
+        const settings = yield* this.loadSettingsOf(user.uid);
         this.setState({ settings });
         this.emitState();
         if (!settings.enabled) {

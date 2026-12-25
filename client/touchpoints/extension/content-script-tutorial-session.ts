@@ -10,25 +10,32 @@ export function startTutorialSession({
   bgModules: Pick<BackgroundModuleRemoteInterfaces, "auth" | "tutorial">;
   logger: LoggerServiceInterface;
 }): Effect.Effect<void> {
-  const step = <A>(message: string, run: () => Promise<A>) =>
+  const request = (
+    run: () => Promise<unknown>,
+    logFailure: (error: unknown) => void,
+  ) =>
     Effect.tryPromise({ try: run, catch: (error) => error }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => logger.error(message, { error })),
-      ),
+      Effect.tapError((error) => Effect.sync(() => logFailure(error))),
     );
-  const initializeUser = step(
-    "Failed to initialize tutorial user storage entries",
+  const setup = request(
+    () => bgModules.tutorial.setupTutorialSession(),
+    (error) => logger.error("Failed to bootstrap tutorial session", { error }),
+  );
+  const initializeUser = request(
     async () => {
       const { accessToken } = await bgModules.auth.refreshIdToken();
       await bgModules.auth.initializeUserFn({ accessToken });
     },
+    (error) =>
+      logger.error("Failed to initialize tutorial user storage entries", {
+        error,
+      }),
   );
-  const confirmAuth = step("Failed to confirm tutorial auth", () =>
-    bgModules.auth.confirmAuth(),
+  const confirmAuth = request(
+    () => bgModules.auth.confirmAuth(),
+    (error) => logger.error("Failed to confirm tutorial auth", { error }),
   );
-  return step("Failed to bootstrap tutorial session", () =>
-    bgModules.tutorial.setupTutorialSession(),
-  ).pipe(
+  return setup.pipe(
     Effect.andThen(Effect.ignore(initializeUser)),
     Effect.andThen(Effect.ignore(confirmAuth)),
     Effect.ignore,
