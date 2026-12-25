@@ -151,6 +151,10 @@ const functions = createSelfHostedFunctionRuntime({
   createServices: () => ({
     ...createTestBackendServices(),
     typeSafe: new TypeSafeService({ apiKey: "test", fetch: approvePage }),
+    pdfIngestionRunner: {
+      initializePdfSource: async (input) =>
+        (await import("./pdf-worker.ts")).initializePdfSource(input),
+    },
   }),
 });
 setExperimental("storage", true);

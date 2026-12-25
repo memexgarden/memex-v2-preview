@@ -18,9 +18,10 @@ type Stage = "request" | "answer";
  */
 export function watchCloudCalls({
   cloud,
+  db,
   sql,
   services,
-}: Pick<SharedReadApp, "cloud" | "sql" | "services">) {
+}: Pick<SharedReadApp, "cloud" | "db" | "sql" | "services">) {
   const calls: string[] = [];
   const holds: {
     stage: Stage;
@@ -85,8 +86,25 @@ export function watchCloudCalls({
     return rows;
   };
 
+  /** The files that the server has for the account. */
+  const storedFiles = async (userId: string) => {
+    const { rows } = await sql.query<{ bucket: string; name: string }>(
+      "select bucket_id as bucket, name from storage.objects where name like $1 order by name",
+      [`%${userId}%`],
+    );
+    return Promise.all(
+      rows.map(async ({ bucket, name }) => {
+        const { data, error } = await db.storage.from(bucket).download(name);
+        if (error) throw error;
+        const bytes = Buffer.from(await data.arrayBuffer()).toString("base64");
+        return { name, bytes, mimeType: data.type };
+      }),
+    );
+  };
+
   return {
     calls,
+    storedFiles,
     /** Holds a request before the server handles it. */
     holdRequest: (name: string, index = 1) => hold("request", name, index),
     /** Holds the answer of a request that the server has already handled. */
