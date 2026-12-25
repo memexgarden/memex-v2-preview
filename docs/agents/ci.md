@@ -104,10 +104,10 @@ extension locations.
   before. The test build covers the web app and the backend, and the release
   workflows build the native iOS and Android apps.
 - **Tests** and **Backend tests** run `test:app`. Six client shards, one
-  `server-unit` shard and one `mobile-provider` shard, which also runs the
-  tests in `common/`, start immediately after `plan`. Four `Backend tests`
-  shards wait for the test build and partition the stack-backed server tests
-  across four isolated backends (with serial files on shard 4). A local `pnpm run test:app` still runs all suites.
+  `server-unit` shard and one `mobile-provider` shard start immediately after
+  `plan`. Four `Backend tests` shards wait for the test build and partition the
+  stack-backed server tests across four isolated backends (with serial files on
+  shard 4). A local `pnpm run test:app` still runs all suites.
 - **Browser tests**, **Live start**, and **Browser tests and live start** run
   two parallel browser shards (`test:browser --shard=1/2` and `2/2`,
   `E2E_WORKERS=2`, cached Chromium via `.github/actions/playwright-cache`) and
