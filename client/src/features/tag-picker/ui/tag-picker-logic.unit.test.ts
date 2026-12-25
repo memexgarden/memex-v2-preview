@@ -156,9 +156,8 @@ describe("TagPickerLogic", () => {
 
   it("adds a tag at the end of the open folder above the row that it is dropped on", async () => {
     const root = {
-      id: ROOT,
-      name: "root",
-      parent_id: undefined,
+      ...tag(ROOT, "root"),
+      parent_id: "",
       members: [
         { id: "a", type: "tag" as const, position: 1000 },
         { id: "f1", type: "folder" as const, position: 2000 },
@@ -166,8 +165,7 @@ describe("TagPickerLogic", () => {
       ],
     };
     const folder = {
-      id: "f1",
-      name: "Folder",
+      ...tag("f1", "Folder"),
       parent_id: ROOT,
       members: [{ id: "c", type: "tag" as const, position: 1000 }],
     };
