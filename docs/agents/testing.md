@@ -71,7 +71,9 @@ provider.
 - The fixed output shows that the app works, not that a model answers well. Do
   not test the wording of an answer or the quality of a search with it. A
   request that the fake does not know gets an error and a `[fake-openrouter]`
-  line in the log of the service. Add its answer in the same change.
+  line in the log of the service. The CI jobs, the daily black box suite and
+  `pnpm run test:e2e:full` fail when a log has such a line, also when each test
+  passed. Add the answer in the same change.
 - Record a response once from the real provider and remove private data and
   secrets. Never invent provider output that a test presents as real.
 - A call without a recording fails the test. Never fall back to a live call.
