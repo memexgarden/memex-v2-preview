@@ -26,9 +26,10 @@ export function AiPage({
     context.globalLogic.plugins.settings,
   );
   // The plugin keeps the settings of the previous account until a new load.
-  const { globalLogic } = context;
-  const storedSettings = globalLogic.plugins.settings.getSettingsOf(
-    globalLogic.state.user?.id,
+  const { user } = useLogicState(context.globalLogic);
+  const storedSettings = context.globalLogic.plugins.settings.getSettingsOf(
+    user?.id,
+    settingsPluginState,
   );
   // The saved OpenRouter key is listed once, through its key-status entry;
   // its chat runtime connection follows that key and is not managed here.

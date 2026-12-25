@@ -393,8 +393,11 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     this.deps.updateUserSettings(settings);
   }
   /** The state keeps the settings of the previous account until a new load. */
-  getSettingsOf(userId: string | undefined): UserSettings | undefined {
-    return this.settingsUserId === userId ? this.state.settings : undefined;
+  getSettingsOf(
+    userId: string | undefined,
+    { settings } = this.state,
+  ): UserSettings | undefined {
+    return this.settingsUserId === userId ? settings : undefined;
   }
   /**
    * Saves one change at a time. A started save finishes for the account that

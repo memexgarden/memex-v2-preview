@@ -147,9 +147,12 @@ export const SettingsComponent = forwardRef<
       ? { publicOrigin: runtime.publicOrigin, userId: user.id }
       : undefined;
   const settingsPlugin = context.globalLogic.plugins.settings;
-  useLogicState(settingsPlugin);
+  const settingsPluginState = useLogicState(settingsPlugin);
   // The plugin keeps the settings of the previous account until a new load.
-  const storedSettings = settingsPlugin.getSettingsOf(user?.id);
+  const storedSettings = settingsPlugin.getSettingsOf(
+    user?.id,
+    settingsPluginState,
+  );
   const { logic, state } = useLogic({
     LogicClass: SettingsLogic,
     deps: {
