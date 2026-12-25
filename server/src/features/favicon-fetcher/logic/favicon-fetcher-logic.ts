@@ -51,10 +51,7 @@ export class FaviconFetcherLogic extends Logic<
         catch: (error) => error,
       });
       yield* Effect.uninterruptible(
-        Effect.tryPromise({
-          try: () => this.deps.storage.saveFavicon(params.domain, icon),
-          catch: (error) => error,
-        }),
+        this.deps.storage.saveFavicon(params.domain, icon),
       );
       return { domain: rootDomain, status: "success" as const, ...icon };
     }).pipe(

@@ -6,7 +6,7 @@ import { FaviconFetcherLogic } from "./favicon-fetcher-logic";
 const PNG = btoa("\x89PNG\r\n\x1a\n");
 
 function setup(discovery: Partial<FaviconDiscoveryServiceInterface> = {}) {
-  const saveFavicon = vi.fn(async () => undefined);
+  const saveFavicon = vi.fn(() => Effect.void);
   const requestedUrls: string[] = [];
   const logic = new FaviconFetcherLogic({
     storage: { saveFavicon } as never,
