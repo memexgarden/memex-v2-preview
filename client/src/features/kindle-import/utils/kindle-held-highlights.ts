@@ -23,28 +23,32 @@ export function fingerprintKindleHighlights(
   return Effect.forEach(
     annotations,
     (annotation) =>
-      Effect.tryPromise({
-        try: async () => ({
+      Effect.gen(function* () {
+        return {
           annotation,
-          identity: await digest([
+          identity: yield* digest([
             annotation.marketplaceDomain,
             annotation.bookTitle,
             buildAnnotationDeterministicIdInput({ annotation }),
           ]),
-          fingerprint: await digest(annotation),
-        }),
-        catch: (error) => error,
+          fingerprint: yield* digest(annotation),
+        };
       }),
     { concurrency: "unbounded" },
   );
 }
 
-async function digest(value: unknown): Promise<string> {
-  const bytes = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(JSON.stringify(value)),
+function digest(value: unknown): Effect.Effect<string, unknown> {
+  return Effect.tryPromise({
+    try: () =>
+      crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(JSON.stringify(value)),
+      ),
+    catch: (error) => error,
+  }).pipe(
+    Effect.map((bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))),
   );
-  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
 }
 
 /** What was saved before counts only while the sync time stays at `lastSyncAt`. */
@@ -90,7 +94,6 @@ export function getNextHeldHighlights(params: {
   };
 }
 
-/** False when the highlights without a book are the ones of the last message. */
 export function hasNewUnmatchedSet(
   held: KindleHeldHighlights | null,
   next: KindleHeldHighlights,

@@ -1,9 +1,10 @@
 import { Effect } from "effect";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import {
   runOnTestServer,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import type { KindleImportNotebookDomResponse } from "../utils/messages";
 import {
   FOCUSING_ILLUSION,
   LIBRARY_SEARCH_API_PREFIX,
@@ -29,7 +30,8 @@ const createBook = (title: string) => ({
 
 async function setup(lastSyncAt: string | null = LAST_SYNC) {
   const app = await setupSharedReadApp();
-  const { cloud, sql, storage, first } = app;
+  const { cloud, failRequests, sql, storage, first } = app;
+  let goOnline = () => {};
   cloud.setMockResponse("enrich-kindle-clippings-books", { books: [] });
   await Effect.runPromise(
     storage.user.setUserSettings(
@@ -68,7 +70,15 @@ async function setup(lastSyncAt: string | null = LAST_SYNC) {
     highlight,
     orphan,
     readNotes,
-    userStorage: storage.user,
+    /** The page of Amazon answers after the start and before the result. */
+    goOfflineAfterStart: () =>
+      browser.service.sendNotebookDomRequest.mockImplementationOnce(
+        async () => {
+          goOnline = failRequests("user_profiles");
+          return browser.notebookResponses.shift() as KindleImportNotebookDomResponse;
+        },
+      ),
+    goOnline: () => goOnline(),
     async sync(
       annotations: unknown[],
       { hasLateBook = false, isFull = false } = {},
@@ -165,14 +175,11 @@ it("stores each change on Amazon, also a change back to an earlier note", async 
 
 it("keeps an edited note when the result of the sync before could not be saved", async () => {
   const app = await setup();
-  const saveSettings = app.userStorage.updateUserSettings.bind(app.userStorage);
-  // The first save marks the start, the second one holds the result.
-  vi.spyOn(app.userStorage, "updateUserSettings")
-    .mockImplementationOnce(saveSettings)
-    .mockImplementationOnce(() => Effect.fail(new Error("offline")));
+  app.goOfflineAfterStart();
   await expect(app.sync([app.highlight, app.orphan])).rejects.toThrow(
-    "offline",
+    "Failed to fetch",
   );
+  app.goOnline();
   await app.editNote();
 
   await app.sync([app.highlight, app.orphan]);
