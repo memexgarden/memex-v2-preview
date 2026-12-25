@@ -121,6 +121,8 @@ async function uploadPaper() {
 
 it.each([
   ["the entity", /^POST \S+\/content_entities/],
+  ["the job", /^POST \S+\/pdf_ingestion_jobs/],
+  ["the source of the job", /^POST \S+\/object\/move/],
   ["the page jobs", /seed_pdf_ingestion_page_jobs/],
 ])(
   "completes a save whose process ended before it stored %s",

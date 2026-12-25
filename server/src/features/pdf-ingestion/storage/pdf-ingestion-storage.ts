@@ -232,7 +232,7 @@ export class PdfIngestionStorage {
   async findActiveIngestionJob(contentEntityId: string) {
     const { data, error } = await this.deps.db
       .from("pdf_ingestion_jobs")
-      .select("id, source_storage_path")
+      .select("id, source_storage_path, total_pages")
       .eq("content_entity_id", contentEntityId)
       .in("status", ["pending", "running"])
       .order("created_at", { ascending: false })

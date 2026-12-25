@@ -98,24 +98,48 @@ function removeUpload(
   );
 }
 
-/** Stores the job of a stored source, and starts its page work. */
+/**
+ * Moves the upload to the path that its job already names. A process that ends
+ * before the move leaves the upload, so the next save finds it there.
+ */
+function giveUploadToJob(
+  deps: PdfSourceInitializationDeps,
+  run: PdfSourceRun,
+  params: { jobId: string; contentEntityId: string },
+): Effect.Effect<string, unknown> {
+  const { jobId, contentEntityId } = params;
+  return Effect.gen(function* () {
+    const storedPath = yield* storePdfSource(deps, run, contentEntityId);
+    if (storedPath !== getCanonicalPdfSourceStoragePath({ contentEntityId })) {
+      yield* databaseStep(() =>
+        deps.storage.updateIngestionJob(
+          jobId,
+          { source_storage_path: storedPath },
+          "Failed to store the source path of the PDF ingestion job",
+        ),
+      );
+    }
+    return storedPath;
+  });
+}
+
+/** Stores the job of a PDF, gives it the source, and starts its page work. */
 function startPdfJob(
   deps: PdfSourceInitializationDeps,
   run: PdfSourceRun,
   params: {
     contentEntityId: string;
-    sourceStoragePath: string;
     isNew: boolean;
     hasFailed?: boolean;
   },
 ): Effect.Effect<PdfInitializeSourceResult, unknown> {
   const { payload, openedDocument, pageJobMaxAttempts } = run;
-  const { contentEntityId, sourceStoragePath, isNew } = params;
+  const { contentEntityId, isNew } = params;
   return Effect.gen(function* () {
     const jobId = yield* createPdfIngestionJobForInitialize(deps, {
       contentEntityId,
       userId: run.userId,
-      sourceStoragePath,
+      sourceStoragePath: getCanonicalPdfSourceStoragePath({ contentEntityId }),
       sourceUrl: run.loadedSource.sourceUrl,
       sourceFileName: `${contentEntityId}.pdf`,
       processingRequestId:
@@ -123,6 +147,10 @@ function startPdfJob(
           ? payload.processingRequestId
           : undefined,
     });
+    const sourceStoragePath =
+      run.loadedSource.sourceKind === "storage"
+        ? yield* giveUploadToJob(deps, run, { jobId, contentEntityId })
+        : getCanonicalPdfSourceStoragePath({ contentEntityId });
     if (params.hasFailed) {
       yield* patchContentEntityMetadata(deps, {
         contentEntityId,
@@ -196,21 +224,37 @@ function initializeStoredPdf(
           deps.storage.findActiveIngestionJob(entity.id),
         );
     if (!isIndexed && !activeJob) {
+      if (loadedSource.sourceKind === "url") {
+        yield* storePdfSource(deps, run, entity.id);
+      }
       return yield* startPdfJob(deps, run, {
         contentEntityId: entity.id,
-        sourceStoragePath: yield* storePdfSource(deps, run, entity.id),
         isNew: false,
         hasFailed: entity.lifecycle_status === "failed",
       });
     }
-    // The job can be left over from a worker that stopped long ago.
-    if (activeJob) run.startIngestion(activeJob.id);
+    const isUpload = loadedSource.sourceKind === "storage";
+    const jobPath = activeJob?.source_storage_path;
     const isJobSource =
-      loadedSource.sourceKind === "storage" &&
-      loadedSource.sourceStorage.storagePath === activeJob?.source_storage_path;
-    if (!isJobSource) {
+      isUpload && loadedSource.sourceStorage.storagePath === jobPath;
+    // The start that stored a job without pages can have ended before it gave
+    // the job its source.
+    if (
+      isUpload &&
+      !isJobSource &&
+      activeJob?.total_pages === 0 &&
+      jobPath ===
+        getCanonicalPdfSourceStoragePath({ contentEntityId: entity.id })
+    ) {
+      yield* giveUploadToJob(deps, run, {
+        jobId: activeJob.id,
+        contentEntityId: entity.id,
+      });
+    } else if (!isJobSource) {
       yield* removeUpload(deps, run, "existing-pdf-initialize");
     }
+    // The job can be left over from a worker that stopped long ago.
+    if (activeJob) run.startIngestion(activeJob.id);
     return describeStoredPdf(run, entity);
   });
 }
@@ -235,10 +279,8 @@ function initializeNewPdf(
       return yield* Effect.fail(new PdfInsufficientCreditsError());
     }
 
-    const uploadedPath =
-      loadedSource.sourceKind === "url"
-        ? yield* storePdfSource(deps, run, contentEntityId)
-        : undefined;
+    const isUpload = loadedSource.sourceKind === "storage";
+    if (!isUpload) yield* storePdfSource(deps, run, contentEntityId);
     const racedEntity = yield* attemptWrite(() =>
       insertCanonicalPdfContentEntity(deps, {
         contentEntityId,
@@ -267,16 +309,11 @@ function initializeNewPdf(
         patchMetadata: false,
       });
     }
-    // A retry of the save reads the upload again, so the upload moves only when
-    // the job that takes it over is the next write.
-    const sourceStoragePath =
-      uploadedPath ?? (yield* storePdfSource(deps, run, contentEntityId));
-    if (racedEntity) return describeStoredPdf(run, racedEntity);
-    return yield* startPdfJob(deps, run, {
-      contentEntityId,
-      sourceStoragePath,
-      isNew: true,
-    });
+    if (racedEntity) {
+      if (isUpload) yield* storePdfSource(deps, run, contentEntityId);
+      return describeStoredPdf(run, racedEntity);
+    }
+    return yield* startPdfJob(deps, run, { contentEntityId, isNew: true });
   });
 }
 

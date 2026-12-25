@@ -221,7 +221,11 @@ export class TestPdfIngestionStorage implements PdfIngestionStorageInterface {
         ["pending", "running"].includes(row.status),
     );
     return job
-      ? { id: job.id, source_storage_path: job.source_storage_path }
+      ? {
+          id: job.id,
+          source_storage_path: job.source_storage_path,
+          total_pages: job.total_pages,
+        }
       : null;
   }
 
