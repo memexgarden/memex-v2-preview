@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { RuntimeEncryption } from "../../core/utils/encryption";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
@@ -64,7 +65,7 @@ async function setup(params: {
   db?: typeof database.db;
 }) {
   const { provider, prints } = params;
-  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const logger = new MemoryLoggerService();
   const userId = await database.createUser();
   const stored = {
     first: `login-${randomUUID()}`,
@@ -101,6 +102,7 @@ async function setup(params: {
     qwen: "qwen-bin",
   });
   const connections = new ProviderConnectionsLogic({
+    logger,
     storage: new AiRuntimeStorage({
       db: params.db ?? database.db,
       encryption,
@@ -136,7 +138,7 @@ async function setup(params: {
       ),
     };
   };
-  return { discover, id, processes, read, stored, userId, warn };
+  return { discover, id, logger, processes, read, stored };
 }
 
 const holds = (provider: keyof typeof LOGINS, token: string) => ({
@@ -145,6 +147,13 @@ const holds = (provider: keyof typeof LOGINS, token: string) => ({
     "config.toml": "theme",
     [LOGINS[provider].path]: LOGINS[provider].content(token),
   },
+});
+
+/** The whole entry, so that it cannot hold a part of the login. */
+const notSaved = (connectionId: string, reason: string) => ({
+  level: "warn",
+  message: "Renewed login not saved",
+  fields: { connectionId, provider: "grok", reason },
 });
 
 const write =
@@ -167,9 +176,7 @@ it("saves the Grok login that the model discovery renewed", async () => {
 
   expect(await account.read()).toEqual(holds("grok", account.stored.renewed));
   expect(existsSync(account.processes.launches[0].cwd)).toBe(false);
-  const written = JSON.stringify(account.warn.mock.calls);
-  for (const token of Object.values(account.stored))
-    expect(written).not.toContain(token);
+  expect(account.logger.entries).toEqual([]);
 });
 
 it("saves the renewed Kimi login when the discovery fails", async () => {
@@ -239,19 +246,32 @@ it("does not replace the login of a newer change", async () => {
   await account.discover();
 
   expect(await account.read()).toEqual(holds("grok", newer));
+  expect(account.logger.entries).toEqual([
+    notSaved(account.id, "The connection changed"),
+  ]);
 });
 
 it.each([
-  ["removes its login file", (file: string) => rm(file)],
-  ["empties its login file", (file: string) => writeFile(file, "{}")],
-])("keeps the stored login when the command %s", async (_name, change) => {
-  const account = await setup({
-    provider: "grok",
-    prints: LISTS_MODELS,
-    inHome: (home) => change(join(home, LOGINS.grok.path)),
-  });
+  ["removes its login file", "were removed", (file: string) => rm(file)],
+  [
+    "empties its login file",
+    "are invalid",
+    (file: string) => writeFile(file, "{}"),
+  ],
+])(
+  "keeps the stored login when the command %s",
+  async (_name, fault, change) => {
+    const account = await setup({
+      provider: "grok",
+      prints: LISTS_MODELS,
+      inHome: (home) => change(join(home, LOGINS.grok.path)),
+    });
 
-  await account.discover();
+    await account.discover();
 
-  expect(await account.read()).toEqual(holds("grok", account.stored.first));
-});
+    expect(await account.read()).toEqual(holds("grok", account.stored.first));
+    expect(account.logger.entries).toEqual([
+      notSaved(account.id, `grok subscription credentials ${fault}`),
+    ]);
+  },
+);

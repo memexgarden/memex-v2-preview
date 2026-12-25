@@ -7,6 +7,7 @@ import { combineSignals } from "@app/common/features/core/utils/combine-signals"
 import { subscriptionAuthenticationFailure } from "../../core/utils/subscription-auth-failure";
 import type { SubscriptionCredentialLease } from "../types";
 import { Logic } from "@app/common/features/core/logic/logic";
+import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type {
   AiRuntimeCapabilitySnapshot,
   AiRuntimeConnection,
@@ -21,6 +22,7 @@ import {
 import { captureCliLogin } from "../../core/utils/native-home-bundle";
 
 interface ProviderConnectionsDeps {
+  logger: Pick<LoggerServiceInterface, "warn">;
   storage: Pick<
     AiRuntimeStorageInterface,
     | "listConnections"
@@ -194,7 +196,7 @@ export class ProviderConnectionsLogic extends Logic<
       return Effect.void;
     const report = (reason: string) =>
       Effect.sync(() =>
-        console.warn("[provider-runtime] renewed_login_not_saved", {
+        this.deps.logger.warn("Renewed login not saved", {
           connectionId,
           provider,
           reason,

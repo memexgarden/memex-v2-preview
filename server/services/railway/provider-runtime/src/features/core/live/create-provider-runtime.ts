@@ -4,6 +4,7 @@ import type { handleExecutionRequest } from "../../provider-execution/handlers/e
 import { createLoginBridges } from "../../subscription-auth/adapters/login-bridges";
 import { createClient } from "@supabase/supabase-js";
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
+import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { ObjectStorageService } from "@app/common/features/object-storage/services/object-storage-service";
 import { ProviderConnectionsLogic } from "../../subscription-auth/logic/provider-connections-logic";
@@ -193,6 +194,7 @@ export function createProviderRuntime(
   );
 
   const connections = new ProviderConnectionsLogic({
+    logger: new ConsoleLoggerService({ minLevel: "info" }),
     storage,
     validateApiKey,
     capabilities: (provider) => adapters.get(provider).capabilities,
