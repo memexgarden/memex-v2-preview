@@ -13,6 +13,7 @@ type SaveItem = {
   tag_ids?: string[];
   unsavedReferences?: { clientReferenceId: string; entity: SavedData }[];
   skipUserLibrary?: boolean;
+  responseMode?: string;
 };
 type SaveInput = SaveItem | { items: SaveItem[] };
 type CloudInput = Record<string, unknown>;
@@ -39,7 +40,7 @@ export function accountOf(accessToken?: string): string {
  */
 export function serveContentSaves(
   { cloud, sql, services }: Pick<SharedReadApp, "cloud" | "sql" | "services">,
-  readSource?: () => { id?: string },
+  readSource?: () => { id?: string; type?: string },
 ) {
   const calls: string[] = [];
   const files = new Map<string, { bytes: string; mimeType: string }>();
@@ -57,24 +58,34 @@ export function serveContentSaves(
         skipUserLibrary: true,
       });
     const source = readSource?.();
-    const id = item.data.id ?? source?.id ?? crypto.randomUUID();
+    const newId = item.data.id ?? source?.id ?? crypto.randomUUID();
     // A link that only has an address is a web page.
-    const data = { type: "web", ...item.data, id };
+    const data = { type: source?.type ?? "web", ...item.data, id: newId };
+    // The database refuses the HTML of a page. The server keeps it elsewhere.
+    const metadata = { ...data, html: undefined };
     const isOwned = data.type === "annotation" || data.type === "selector";
-    // The tests of a file share one database, so the content can exist.
-    await sql.query(
-      "insert into public.content_entities(id,user_id,type,external_id,metadata) values ($1,$2,$3,$4,$5) on conflict do nothing",
+    const inserted = await sql.query<{ id: string }>(
+      "insert into public.content_entities(id,user_id,type,external_id,metadata) values ($1,$2,$3,$4,$5) on conflict do nothing returning id",
       [
-        id,
+        newId,
         isOwned ? userId : null,
         data.type,
         data.external_id ?? null,
-        JSON.stringify(data),
+        JSON.stringify(metadata),
       ],
     );
+    // An earlier save, or another test of the file, can have the content.
+    const existing = inserted.rows[0]
+      ? inserted
+      : await sql.query<{ id: string }>(
+          "select id from public.content_entities where id = $1 or (type = $2 and external_id = $3)",
+          [newId, data.type, data.external_id ?? null],
+        );
+    const [{ id }] = existing.rows;
     const saved = {
       ...source,
       ...data,
+      id,
       contentEntityId: id,
       created_at: 1,
       updated_at: 1,
@@ -95,6 +106,13 @@ export function serveContentSaves(
     const owner = accountOf(accessToken);
     if ("data" in input) {
       const entity = await store(owner, input);
+      if (input.responseMode === "receipt") {
+        const { rows } = await sql.query<{ id: string }>(
+          "insert into public.content_processing_requests(user_id,original_payload,content_entity_id,fetch_status,overall_status) values ($1,$2,$3,'completed','completed') returning id",
+          [owner, JSON.stringify(input), entity.id],
+        );
+        return { ok: true, processingRequestId: rows[0].id };
+      }
       return { entity, entities: [entity], isNew: true };
     }
     const results: unknown[] = [];

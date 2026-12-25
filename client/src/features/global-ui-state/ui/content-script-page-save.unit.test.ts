@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ContentEntity } from "@app/common/features/page-interactions/types";
-import { buildPageEntity } from "./test-fixtures/global-ui-harness";
+import { serveContentSaves } from "./test-fixtures/content-save-server";
 import { setupSharedContentScriptApp } from "./test-fixtures/shared-read-app";
 
 const PAGE_URL = "https://example.com/articles/save";
@@ -8,9 +8,10 @@ const PAGE_HTML = "<html><body><p>Page body for the save</p></body></html>";
 
 async function setupUnsavedPage(
   pageInteractions: Record<string, (...args: never[]) => unknown>,
+  url = PAGE_URL,
 ) {
   const harness = await setupSharedContentScriptApp({
-    url: PAGE_URL,
+    url,
     remote: { pageInteractions },
   });
   harness.contentExtraction.setPageContent({
@@ -40,41 +41,43 @@ describe("ContentScriptGlobalUILogic page save", () => {
     });
   });
 
-  it("saves the page with createPageFromData and caches the saved entity", async () => {
-    const created: unknown[] = [];
-    const { logic, pageId, callsTo } = await setupUnsavedPage({
-      createPageFromData: async (request: { data: { id: string } }) => {
-        created.push(request);
-        return buildPageEntity("saved-page-9", {
-          title: "Saved by the server",
-          url: PAGE_URL,
-        });
-      },
+  it("shows the content that the server stored for the page", async () => {
+    const url = "https://en.wikipedia.org/wiki/Memex";
+    const app = await setupUnsavedPage({}, url);
+    const { logic, pageId, sql, firstUser } = app;
+    // All accounts share the content of a public page, so its ID can change.
+    app.contentExtraction.setPageContent({
+      cleanedHtml: `<html><head><meta property="og:title" content="Memex"></head><body><p>Memex</p></body></html>`,
+      innerText: "Memex",
     });
-
-    const saved = await logic.saveCurrentPageAndWait();
-
-    expect(saved).toMatchObject({ id: "saved-page-9", unsaved: false });
-    expect(callsTo("pageInteractions", "createPageFromData")).toEqual([
-      expect.objectContaining({
-        skipFetchHydration: true,
-        data: expect.objectContaining({
-          id: pageId,
-          type: "web",
-          url: PAGE_URL,
-          html: PAGE_HTML,
+    const server = serveContentSaves(app);
+    const { rows } = await sql.query<{ id: string }>(
+      "insert into public.content_entities(type,external_id,metadata) values ('web','en.wikipedia.org--wiki--Memex',$1) returning id",
+      [
+        JSON.stringify({
+          title: "Saved by another account",
+          url,
+          public_web_scope: "shared-public-web",
         }),
+      ],
+    );
+    const [{ id: savedId }] = rows;
+
+    await logic.saveCurrentPage();
+    await vi.waitFor(() =>
+      expect(logic.state.pendingSearchEntries[savedId]).toMatchObject({
+        loadState: "success",
       }),
-    ]);
-    expect(logic.state.currentContentEntity).toBe("saved-page-9");
-    expect(logic.state.contentEntities["saved-page-9"]).toMatchObject({
-      title: "Saved by the server",
+    );
+
+    expect(await server.saved(firstUser.id)).toMatchObject([{ id: savedId }]);
+    expect(logic.state.currentContentEntity).toBe(savedId);
+    expect(logic.state.contentEntities[savedId]).toMatchObject({
+      title: "Saved by another account",
       unsaved: false,
     });
     expect(logic.state.contentEntities[pageId]).toBeUndefined();
-    expect(logic.state.pendingSearchEntries["saved-page-9"]).toMatchObject({
-      loadState: "success",
-    });
+    expect(app.capturedErrors).toEqual([]);
   });
 
   it("saves the page as a receipt request with saveCurrentPage", async () => {
@@ -123,22 +126,18 @@ describe("ContentScriptGlobalUILogic page save", () => {
     });
 
     await logic.saveCurrentPage();
-    await logic.saveCurrentPageAndWait();
 
     expect(callsTo("pageInteractions", "saveContentEntity")).toEqual([]);
-    expect(callsTo("pageInteractions", "createPageFromData")).toEqual([]);
   });
 
-  it("reports a failed save, restores the unsaved entity and rethrows", async () => {
+  it("reports a failed save, and restores the unsaved entity", async () => {
     const { logic, pageId, events, capturedErrors } = await setupUnsavedPage({
-      createPageFromData: async () => {
+      saveContentEntity: async () => {
         throw new Error("Server refused the page");
       },
     });
 
-    await expect(logic.saveCurrentPageAndWait()).rejects.toThrow(
-      "Server refused the page",
-    );
+    await logic.saveCurrentPage();
 
     expect(capturedErrors).toContainEqual(
       expect.objectContaining({

@@ -4,6 +4,7 @@ import { buildPageEntity } from "./test-fixtures/global-ui-harness";
 import { setupContentScriptLogicTest } from "./test-fixtures/content-script-harness";
 
 const PAGE_URL = "https://example.com/articles/flows";
+const PDF_URL = "https://example.com/files/flows.pdf";
 
 const unsavedStatus = async () => ({ unsaved: true });
 
@@ -14,12 +15,14 @@ afterEach(() => {
 describe("ContentScriptGlobalUILogic save flows", () => {
   it("refreshes the entitlements some time after a page save", async () => {
     const { logic, callsTo } = await setupContentScriptLogicTest({
-      url: PAGE_URL,
+      url: PDF_URL,
       remote: {
         pageInteractions: {
           getPersonalPageStatus: unsavedStatus,
-          createPageFromData: async () =>
-            buildPageEntity("saved-page-1", { url: PAGE_URL }),
+          saveContentEntity: async () => ({
+            ...buildPageEntity("saved-page-1", { url: PDF_URL }),
+            type: "pdf",
+          }),
         },
       },
     });
@@ -28,13 +31,13 @@ describe("ContentScriptGlobalUILogic save flows", () => {
       .mockResolvedValue(null);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
-    await logic.saveCurrentPageAndWait();
+    await logic.saveCurrentPage();
     await vi.advanceTimersByTimeAsync(19_999);
     expect(refresh).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1);
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(callsTo("pageInteractions", "createPageFromData")).toHaveLength(1);
+    expect(callsTo("pageInteractions", "saveContentEntity")).toHaveLength(1);
   });
 
   it("saves the page when the content script asks for a save", async () => {
