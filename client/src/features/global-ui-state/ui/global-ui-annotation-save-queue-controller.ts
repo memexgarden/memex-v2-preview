@@ -303,19 +303,7 @@ export class GlobalUIAnnotationSaveQueueController {
           this.activeAnnotationSaveIds.add(key);
           const result = yield* Effect.result(
             Effect.gen({ self: this }, function* () {
-              const latest = yield* Effect.tryPromise({
-                try: () => this.getUnsavedAnnotationSaveEntries(),
-                catch: (error) => error,
-              });
-              if (
-                !latest.some(
-                  (item) =>
-                    item.annotationId === id &&
-                    item.noteEntity.user_id === ownerId &&
-                    item.savedAt === entry.savedAt,
-                )
-              )
-                return false;
+              if (!(yield* this.hasDraftOf(entry))) return false;
               const saveResult = yield* Effect.tryPromise({
                 // oxlint-disable-next-line architecture/logic-signal -- Rule W: the submitted retry survives view cleanup.
                 try: () =>
@@ -361,6 +349,9 @@ export class GlobalUIAnnotationSaveQueueController {
             }).pipe(failOnThrow, Effect.ensuring(this.finishSave(key))),
           );
           if (Result.isFailure(result)) {
+            // An automatic replay can save the note while this retry waits.
+            const draft = yield* Effect.result(this.hasDraftOf(entry));
+            if (Result.isSuccess(draft) && !draft.success) continue;
             failed.push(id);
             this.reportRetryFailure(result.failure);
           } else if (result.success) succeeded.push(id);
@@ -369,6 +360,26 @@ export class GlobalUIAnnotationSaveQueueController {
       }),
     );
   };
+
+  private hasDraftOf({
+    annotationId,
+    noteEntity,
+    savedAt,
+  }: UnsavedAnnotationSaveEntry) {
+    return Effect.map(
+      Effect.tryPromise({
+        try: () => this.getUnsavedAnnotationSaveEntries(),
+        catch: (error) => error,
+      }),
+      (entries) =>
+        entries.some(
+          (item) =>
+            item.annotationId === annotationId &&
+            item.noteEntity.user_id === noteEntity.user_id &&
+            item.savedAt === savedAt,
+        ),
+    );
+  }
 
   private enqueueLatestAnnotationSave(
     noteId: AnnotationEntity["id"],

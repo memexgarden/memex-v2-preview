@@ -106,6 +106,7 @@ async function setupAnnotationSaveTest(params: {
     ...harness,
     saveRequests,
     errors,
+    storage: globalUIStorage,
     getStored: async () => {
       const key = "memex-unsaved-annotation-saves-v1";
       const stored = (await local.get(key))[key];
@@ -247,6 +248,27 @@ describe("global UI annotation save", () => {
     await expect(
       globalLogic.retryUnsavedAnnotationSaves(["note-9"]),
     ).resolves.toEqual({ succeeded: [], failed: [] });
+  });
+
+  it("reports no failure when a replay saves the note during a retry", async () => {
+    let replaySavesNote = async () => {};
+    const test = await setupAnnotationSaveTest({
+      stored: [buildStoredEntry("note-a", "First text")],
+      save: async () => {
+        await replaySavesNote();
+        throw new Error("The saved draft has changed.");
+      },
+    });
+    replaySavesNote = () =>
+      Effect.runPromise(
+        test.storage.setUnsavedAnnotationSaves({ entries: [] }),
+      );
+
+    const result = await test.globalLogic.retryUnsavedAnnotationSaves();
+
+    expect(test.saveRequests).toHaveLength(1);
+    expect(result).toEqual({ succeeded: [], failed: [] });
+    expect(test.errors).toEqual([]);
   });
 
   it("restores the stored unsaved notes into the cache", async () => {

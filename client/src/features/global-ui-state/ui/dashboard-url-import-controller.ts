@@ -270,6 +270,7 @@ export class DashboardUrlImportController {
       matchedPending != null || this.activeEntityIds.has(entity.id);
     if (!isActiveImport) {
       this.host.addContentEntitiesToCache([entity]);
+      this.replaceFailedImports(entity);
       return entity;
     }
 
@@ -287,6 +288,23 @@ export class DashboardUrlImportController {
       });
     }
     return merged;
+  }
+
+  /** The save outbox can save a link after its import failed. */
+  private replaceFailedImports(entity: ContentEntity): void {
+    for (const item of [...this.pendingById.values()]) {
+      if (
+        item.loadState !== "error" ||
+        item.hiddenFor ||
+        !doesEntityMatchPendingUrl(entity, item)
+      )
+        continue;
+      this.markSwappedFromBroadcast(item.pendingId, entity, {
+        keepSaving: false,
+      });
+      this.clearSavingForItem(item);
+      this.pendingById.delete(item.pendingId);
+    }
   }
 
   markSwappedFromBroadcast(
