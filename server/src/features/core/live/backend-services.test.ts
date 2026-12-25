@@ -143,6 +143,8 @@ describe("social content services", () => {
     for (const { fetchRemoteAsset } of [
       services.facebook,
       services.instagram,
+      services.tiktok,
+      services.reddit,
     ]) {
       sent = [];
       const caller = new AbortController();

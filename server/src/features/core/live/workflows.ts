@@ -30,7 +30,6 @@ import { TiktokSaveLogic } from "~/features/tiktok/logic/tiktok-save-logic";
 import { VoiceInputLogic } from "~/features/voice-input/logic/voice-input-logic";
 import { ViewReadAccessLogic } from "~/features/views/logic/view-read-access-logic";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
-import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { RedditMediaLogic } from "~/features/reddit/logic/reddit-media-logic";
 import type { BackendLogicDeps } from "../handlers/types";
 import {
@@ -408,12 +407,7 @@ export function createBackendWorkflows(
     searchRuntimeWorkflow: createSearchRuntimeWorkflow({
       executeProviderRuntimeTask,
     }),
-    redditMediaWorkflow: {
-      uploadRedditImageAsset: (params) =>
-        runBoundaryEffect(redditMedia.uploadRedditImageAsset(params)),
-      uploadRedditVideoAsset: (params) =>
-        runBoundaryEffect(redditMedia.uploadRedditVideoAsset(params)),
-    },
+    redditMediaWorkflow: redditMedia,
     searchWorkflow: createSearchWorkflow({
       services,
       evaluateJev,

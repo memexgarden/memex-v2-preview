@@ -34,7 +34,7 @@ export type SocialContentProviderAcquireOptions = {
   upstreamBearerToken?: string;
 };
 
-export type AcquireSocialContent = (
+type AcquireSocialContent = (
   operation: MemexSocialOperation,
   input: Record<string, string>,
   options?: SocialContentProviderAcquireOptions,

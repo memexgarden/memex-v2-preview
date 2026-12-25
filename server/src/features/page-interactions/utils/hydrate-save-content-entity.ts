@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { attempt } from "../../core/utils/attempt";
 import { invokeEnrichContentAndEnsureSuccess } from "../../core/utils/internal-function-invocation";
 import {
   hydrateLinkedInCompanyForSave,
@@ -112,13 +111,9 @@ function fetchSaveContentEntity(
           unchanged
         );
       case "reddit":
-        return yield* attempt(() =>
-          hydrateRedditPostForSave({ ...params, externalId }),
-        );
+        return yield* hydrateRedditPostForSave({ ...params, externalId });
       case "subreddit":
-        return yield* attempt(() =>
-          hydrateSubredditForSave({ ...params, externalId }),
-        );
+        return yield* hydrateSubredditForSave({ ...params, externalId });
       case "twitter":
         return yield* hydrateTwitterPostForSave({
           ...params,
@@ -138,14 +133,12 @@ function fetchSaveContentEntity(
           entityData:
             existingEntity?.type === "tiktok"
               ? existingEntity
-              : yield* attempt(() =>
-                  params.deps.tiktokSaveWorkflow.getTiktokVideoCoreData(
-                    externalId,
-                    {
-                      existingEntity:
-                        payload.data as Partial<TiktokContentEntity>,
-                    },
-                  ),
+              : yield* params.deps.tiktokSaveWorkflow.getTiktokVideoCoreData(
+                  externalId,
+                  {
+                    existingEntity:
+                      payload.data as Partial<TiktokContentEntity>,
+                  },
                 ),
         };
       case "rumble":
@@ -153,11 +146,9 @@ function fetchSaveContentEntity(
           entityData:
             existingEntity?.type === "rumble"
               ? existingEntity
-              : yield* attempt(() =>
-                  params.deps.socialSaveWorkflow.getRumbleVideoSaveData({
-                    incoming: payload.data as Partial<RumbleContentEntity>,
-                  }),
-                ),
+              : yield* params.deps.socialSaveWorkflow.getRumbleVideoSaveData({
+                  incoming: payload.data as Partial<RumbleContentEntity>,
+                }),
         };
       case "rumbleChannel": {
         const incomingChannel =
@@ -170,10 +161,10 @@ function fetchSaveContentEntity(
               : incomingChannel.title?.trim() &&
                   incomingChannel.channel_path?.trim()
                 ? incomingChannel
-                : yield* attempt(() =>
-                    params.deps.socialSaveWorkflow.getRumbleChannelSaveData({
+                : yield* params.deps.socialSaveWorkflow.getRumbleChannelSaveData(
+                    {
                       incoming: incomingChannel,
-                    }),
+                    },
                   ),
         };
       }

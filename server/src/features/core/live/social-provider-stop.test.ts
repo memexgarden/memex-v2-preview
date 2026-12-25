@@ -12,6 +12,7 @@ import { runBoundaryEffect } from "../utils/boundary-effect";
 import { createBackendServices } from "./backend-services";
 import { createInstagramContentDataLogic } from "./create-instagram-content-data";
 import { createSocialSaveWorkflow } from "./create-social-save-workflow";
+import { TiktokSaveLogic } from "../../tiktok/logic/tiktok-save-logic";
 
 /** The composed Services in front of a social provider that never answers. */
 async function startSilentProvider() {
@@ -43,7 +44,8 @@ async function startSilentProvider() {
       instagramContentData: createInstagramContentDataLogic(services),
       twitter: {} as never,
     }),
-  } as FunctionHandlerDeps;
+    tiktokSaveWorkflow: new TiktokSaveLogic({ tiktok: services.tiktok }),
+  } as unknown as FunctionHandlerDeps;
   return { deps, requested, closed, requests };
 }
 
@@ -61,6 +63,23 @@ it.each([
     "https://www.linkedin.com/company/anthropicresearch/",
     "anthropicresearch",
   ],
+  [
+    "reddit",
+    "https://www.reddit.com/r/programming/comments/1abcde/title/",
+    "1abcde",
+  ],
+  [
+    "subreddit",
+    "https://www.reddit.com/r/programming/",
+    "subreddit:programming",
+  ],
+  [
+    "tiktok",
+    "https://www.tiktok.com/@scout2015/video/6718335390845095173",
+    "6718335390845095173",
+  ],
+  ["rumble", "https://rumble.com/v1abcd-title.html", "v1abcd"],
+  ["rumbleChannel", "https://rumble.com/c/memex", "c/memex"],
 ])(
   "closes the provider request when the save of a %s URL stops",
   async (contentType, url, externalId) => {
