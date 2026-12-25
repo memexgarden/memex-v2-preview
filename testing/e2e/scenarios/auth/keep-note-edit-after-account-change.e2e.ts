@@ -38,7 +38,6 @@ describe("another account signs in while a note edit waits", () => {
       const [ownerTab] = browser.tabs();
       await library.goto();
       await library.openCardNotes(page.title);
-      // The first save waits, then its connection drops.
       let drop = () => {};
       const dropped = new Promise<void>((resolve) => {
         drop = resolve;
@@ -57,7 +56,6 @@ describe("another account signs in while a note edit waits", () => {
       await notes.saveEditedNote();
       await expect(notes.note(LATER_TEXT)).toBeVisible();
 
-      // From a second tab the account changes while the notes stay open.
       const secondTab = await browser.newTab();
       await switchAccount({ app, browser, screen }, next);
       drop();
@@ -99,7 +97,7 @@ describe("another account signs in while a note edit waits", () => {
   }
 });
 
-/** Changes the account in the active tab. The account menu needs its width. */
+/** The account menu needs the width of the active tab. */
 async function switchAccount(
   { app, browser, screen }: { app: WebApp; browser: Browser; screen: Screen },
   account: TestAccount,

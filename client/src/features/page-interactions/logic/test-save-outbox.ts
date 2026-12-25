@@ -14,7 +14,7 @@ import type {
 // it need about 1 s.
 const BROWSER_START_TIMEOUT_MS = 120_000;
 const BROWSER_CLOSE_TIMEOUT_MS = 30_000;
-// The page script exports the storages and the Effect that runs them.
+// The page script exports the Effect that runs the storage.
 declare const outbox: { Effect: typeof Effect; localArea: BrowserStorageArea };
 let browser: Browser;
 let script: string;
@@ -83,7 +83,7 @@ function fillLocalStorage(): void {
         localStorage.setItem(`${size}-${index}`, "x".repeat(size));
       }
     } catch {
-      // The storage has no room for this size.
+      // The next smaller size can still fit.
     }
   }
 }
@@ -182,7 +182,6 @@ export function createOutbox() {
         }, JSON.stringify({ params, rewrites }));
       }),
   };
-  /** The local storage area of the web app, in the same browser context. */
   const localArea: BrowserStorageArea = {
     get: async (keys) => {
       const { page } = await open();

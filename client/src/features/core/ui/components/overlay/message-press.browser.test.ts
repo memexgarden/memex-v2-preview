@@ -13,7 +13,6 @@ const OVERLAYS = DEVICES.flatMap((device) => [
 
 declare const showMessage: (message: string) => void;
 
-/** An open overlay with a message above it. */
 async function setup(options: (typeof OVERLAYS)[number]) {
   const page = await openMessagePage(options);
   await page.getByRole("button", { name: `Open ${options.name}` }).click();
@@ -25,7 +24,7 @@ async function setup(options: (typeof OVERLAYS)[number]) {
   return { page, overlay, message };
 }
 
-/** Lets a close that a press started reach the page. */
+// A close that a press starts reaches the page only after its animation.
 const settle = (page: Page) => page.waitForTimeout(600);
 
 test.each(OVERLAYS)(
