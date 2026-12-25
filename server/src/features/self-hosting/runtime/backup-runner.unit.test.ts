@@ -355,11 +355,18 @@ it(
 );
 
 it(
-  "puts the last backup and the last update in the support bundle",
+  "puts the last backup and the last update in the support bundle without the secrets of an address",
   async () => {
     const app = await createInstallation();
     await app.run("backup");
-    await writeFile(path.join(app.state, "last-update.json"), "{}");
+    await writeFile(
+      path.join(app.state, "last-update.json"),
+      JSON.stringify({
+        state: "failed",
+        error:
+          "Failed to download https://releases.example/memex.tar.gz?X-Amz-Credential=person&X-Amz-Signature=signed: HTTP 403",
+      }),
+    );
     const bundle = path.join(app.root, "support.tar.gz");
 
     await execute(
@@ -376,10 +383,17 @@ it(
       },
     );
 
-    const { stdout } = await execute("tar", ["-tzf", bundle]);
-    expect(stdout.split("\n")).toEqual(
-      expect.arrayContaining(["./last-backup.json", "./last-update.json"]),
+    await execute("tar", ["-xzf", bundle, "-C", app.root]);
+    const readRecord = async (name: string) =>
+      JSON.parse(await readFile(path.join(app.root, name), "utf8"));
+    expect(await readRecord("last-backup.json")).toEqual(
+      await app.readLastBackup(),
     );
+    expect(await readRecord("last-update.json")).toEqual({
+      state: "failed",
+      error:
+        "Failed to download https://releases.example/memex.tar.gz?[REDACTED] HTTP 403",
+    });
   },
   TEST_TIMEOUT_MS,
 );

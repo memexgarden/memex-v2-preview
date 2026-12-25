@@ -94,7 +94,8 @@ redact() {
         -e 's/(Bearer|x-memex-key:)[[:space:]]+[A-Za-z0-9._~+\/-]+/\1 [REDACTED]/g' \
         -e 's/("?([Xx]-)?[Aa][Pp][Ii]-?[Kk][Ee][Yy]"?[[:space:]]*:[[:space:]]*\[?[[:space:]]*"?)[^]",[:space:]]+/\1[REDACTED]/g' \
         -e 's/([?&]([Aa][Pp][Ii]_?[Kk][Ee][Yy]|[Tt][Oo][Kk][Ee][Nn]|[Ss][Ee][Cc][Rr][Ee][Tt]|access_token|refresh_token)=)[^&"[:space:]]+/\1[REDACTED]/g' \
-        -e 's#(://[^:/@[:space:]]+:)[^@/[:space:]]+@#\1[REDACTED]@#g'
+        -e 's#(://[^:/@[:space:]]+:)[^@/[:space:]]+@#\1[REDACTED]@#g' \
+        -e 's#(://[^"?[:space:]]+\?)[^"[:space:]]+#\1[REDACTED]#g'
 }
 
 read_public_origin() {
@@ -219,10 +220,11 @@ case "$command_name" in
         if [ -n "$public_origin" ]; then
             curl -fsS "$public_origin/readyz" >"$temporary/readiness.json" 2>/dev/null || true
         fi
-        cp "$memex_home/state/migration-status.json" "$temporary/" 2>/dev/null || true
-        cp "$memex_home/state/backup-cleanup-failure.json" "$temporary/" 2>/dev/null || true
-        cp "$memex_home/state/last-backup.json" "$temporary/" 2>/dev/null || true
-        cp "$memex_home/state/last-update.json" "$temporary/" 2>/dev/null || true
+        for record in migration-status backup-cleanup-failure last-backup last-update; do
+            record_file="$memex_home/state/$record.json"
+            [ -f "$record_file" ] || continue
+            redact <"$record_file" >"$temporary/$record.json" || true
+        done
         tar -czf "$destination" -C "$temporary" .
         printf 'Support bundle: %s\n' "$destination"
         ;;
