@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { createOutbox } from "@/features/page-interactions/logic/test-save-outbox";
 import {
   buildSavedPage,
   holdCloudCalls,
@@ -12,7 +13,8 @@ const buildNote = (text: string) => ({
 });
 
 it("shows the kept edit when the server has the text of the first save", async () => {
-  const app = await setupSharedReadApp();
+  const { localArea, localEntry } = createOutbox();
+  const app = await setupSharedReadApp({ localArea });
   const { cloud, first, firstUser, globalLogic, second, secondUser, sql } = app;
   const { note, page, externalId } = await seedOwnNote(app);
   globalLogic.addContentEntitiesToCache([buildSavedPage(page, externalId)]);
@@ -31,6 +33,9 @@ it("shows the kept edit when the server has the text of the first save", async (
   );
   reply.resolve({ entities: [] });
   await Promise.all([firstSave, waitingEdit]);
+  expect(await localEntry("memex-unsaved-annotation-saves-v1")).toContain(
+    "Second text",
+  );
   await app.switchTo(first);
   globalLogic.acceptAuthenticatedUser(firstUser);
   await globalLogic.loadNotesForContentId(page, true);

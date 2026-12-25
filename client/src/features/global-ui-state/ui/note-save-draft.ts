@@ -24,7 +24,6 @@ type NoteDraftDeps = Pick<
   | "getState"
 >;
 
-/** The note of a save request, with its tags and references from the cache. */
 export function describeNote(
   deps: NoteDraftDeps,
   request: SaveNoteToPageRequest,

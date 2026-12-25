@@ -24,7 +24,6 @@ const buildNote = (text: string) => ({
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
 
-/** The real UI and background on browser storage. Only the server is a double. */
 async function setup() {
   const background = makePageInteractionsRpc(undefined, locks);
   const answers: PromiseWithResolvers<unknown>[] = [];
@@ -46,7 +45,6 @@ async function setup() {
     errorHandling: { events: errorEvents, remoteInterface: {} },
     onboarding: { events: new EventEmitter(), remoteInterface: {} },
   } as unknown as CoreBackgroundModules;
-  /** A new view on the same device. */
   const openView = async (initialUser: typeof owner) =>
     (await setupGlobalUILogicTest({ initialUser, modules })).globalLogic;
   const globalLogic = await openView(owner);
@@ -64,7 +62,6 @@ async function setup() {
       ),
     }));
   };
-  /** Edits the note while its first save waits for the server. */
   const editTwice = async () => {
     const save = (text: string, isUpdate: boolean) =>
       globalLogic.saveNoteToPage(buildNote(text), "page-1", "note-1", isUpdate);

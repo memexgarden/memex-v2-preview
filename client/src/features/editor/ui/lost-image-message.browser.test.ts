@@ -28,14 +28,20 @@ test.each(DEVICES)(
       );
     });
     await page.waitForFunction(() => isImageIdRequested);
-    await page.getByRole("button", { name: "Close" }).click();
-    await editor.waitFor({ state: "detached" });
     const message = page.getByText(
       "Could not insert the image. Please try again.",
     );
     expect(await message.count()).toBe(0);
 
-    await page.evaluate(() => answerImageId());
+    // Tiptap still has the editor at the moment that it leaves the page.
+    await editor.evaluate((element) => {
+      new MutationObserver((_changes, observer) => {
+        if (element.isConnected) return;
+        observer.disconnect();
+        answerImageId();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.getByRole("button", { name: "Close" }).click();
 
     // The trial needs a visible message with nothing above it.
     await message.click({ trial: true });

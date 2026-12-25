@@ -304,6 +304,11 @@ export abstract class BaseGlobalUILogic<
 
   protected abstract getHighlightUserBubbleContext(): HighlightUserBubbleContext;
 
+  /** The state that drops the content of an account that ends. */
+  protected getStateWithoutAccountContent(): Partial<ExtGlobalUIState> {
+    return {};
+  }
+
   /**
    * Simply acts as a local way to get around the type strictness of the base logic
    */
@@ -316,8 +321,12 @@ export abstract class BaseGlobalUILogic<
       updates = {
         currentUserPublicProfileLoadState: "pristine",
         currentUserPublicProfileLoadError: null,
-        // A save of the earlier account must not stay in the search list.
-        ...(this.state.user && { pendingSearchEntries: {} }),
+        ...(this.state.user && {
+          // A save of the earlier account must not stay in the search list.
+          pendingSearchEntries: {},
+          accountChangeCount: this.state.accountChangeCount + 1,
+          ...this.getStateWithoutAccountContent(),
+        }),
         ...updates,
       };
     }

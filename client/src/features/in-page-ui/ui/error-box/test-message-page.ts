@@ -5,6 +5,7 @@ import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
 
 const BROWSER_START_TIMEOUT_MS = 120_000;
+const ORIGIN = "https://messages.test";
 export const MESSAGE_TEST_TIMEOUT_MS = 20_000;
 export const DEVICES = [
   { width: 1280, height: 720, isPhone: false },
@@ -14,11 +15,16 @@ export const DEVICES = [
 let browser: Browser;
 let html: string;
 
-/** The parts of the app that show a message, on the real global UI Logic. */
+// The real UI and background. The page has no network, so no server answers.
 const PAGE = `
   import { createElement as h, useState } from "react";
   import { createRoot } from "react-dom/client";
   import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+  import { setupCoreBackgroundModules } from "@/features/core/live/background-worker/core-modules";
+  import { getApiUrl, getDatabaseClient, getFunctionsUrl, getPublishableKey } from "@/features/core/live/setup/database-client";
+  import { setupBackgroundTestServices } from "@/features/core/live/services/background/test-background-services";
+  import { setupStorage } from "@/features/core/live/storage";
+  import { createDatabaseService } from "@/features/core/live/storage/database-service";
   import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
   import { createGlobalUIPluginFactories } from "@/features/app-runtime/ui/create-global-ui-plugin-factories";
   import { setupMockChrome } from "@/features/app-runtime/utils/mock-chrome";
@@ -35,27 +41,34 @@ const PAGE = `
   import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
   import { ErrorBox } from "./index";
 
-  const imageId = Promise.withResolvers();
-  globalThis.isImageIdRequested = false;
   const runtimeConfig = createAppRuntimeConfig();
   const webExtAPIs = setupMockChrome({ tabId: 1, baseUrl: runtimeConfig.publicOrigin });
   const rpcTransport = new DirectRpcTransport();
-  createRpcServer(rpcTransport, {
-    errorHandling: { events: new EventEmitter(), remoteInterface: {} },
-    auth: {
-      events: new EventEmitter(),
-      remoteInterface: { refreshCurrentUser: async () => null },
-    },
-    pageInteractions: {
-      events: new EventEmitter(),
-      remoteInterface: {
-        generateContentId: () => {
-          globalThis.isImageIdRequested = true;
-          return imageId.promise;
-        },
-      },
-    },
+  const imageIdAnswer = Promise.withResolvers();
+  globalThis.isImageIdRequested = false;
+  const { call } = rpcTransport;
+  rpcTransport.call = (moduleName, methodName, ...rest) => {
+    const answer = call(moduleName, methodName, ...rest);
+    if (methodName !== "generateContentId") return answer;
+    globalThis.isImageIdRequested = true;
+    return imageIdAnswer.promise.then(() => answer);
+  };
+  const db = getDatabaseClient();
+  const backgroundDeps = {
+    contentScriptRpcClient: createRpcClient(rpcTransport),
+    optionsScriptRpcClient: createRpcClient(rpcTransport),
+    webExtAPIs,
+  };
+  const backgroundModules = setupCoreBackgroundModules({
+    ...backgroundDeps,
+    services: setupBackgroundTestServices({
+      ...backgroundDeps,
+      db, getPublishableKey, getApiUrl, getFunctionsUrl,
+    }),
+    storage: setupStorage({ database: createDatabaseService(db) }),
   });
+  backgroundModules.errorHandling.attachErrorListener();
+  createRpcServer(rpcTransport, backgroundModules);
   const bgModules = createRpcClient(rpcTransport);
   const services = setupContentScriptTestServices({
     webExtAPIs, window, document, runtimeConfig, bgModules,
@@ -98,7 +111,7 @@ const PAGE = `
   Object.assign(globalThis, {
     showMessage: (message) =>
       events.emitDetached({ type: "showError", errorCategory: "red", message }),
-    answerImageId: () => imageId.resolve(crypto.randomUUID()),
+    answerImageId: () => imageIdAnswer.resolve(),
   });
 `;
 
@@ -108,11 +121,13 @@ beforeAll(async () => {
     stdin: { resolveDir: import.meta.dirname, contents: PAGE },
     tsconfig: `${src}../tsconfig.json`,
     define: {
-      "import.meta.env": "{}",
+      "import.meta.env": JSON.stringify({
+        VITE_MEMEX_PUBLIC_ORIGIN: ORIGIN,
+        VITE_MEMEX_PUBLISHABLE_KEY: "offline",
+      }),
       "process.env.NODE_ENV": '"production"',
       "process.env": "{}",
     },
-    // The page gets the styles below and shows no pictures.
     loader: { ".css": "empty", ".svg": "text", ".png": "empty" },
     jsx: "automatic",
     bundle: true,
@@ -161,6 +176,6 @@ export async function openMessagePage({
       : route.abort(),
   );
   const page = await context.newPage();
-  await page.goto("https://messages.test/");
+  await page.goto(ORIGIN);
   return page;
 }

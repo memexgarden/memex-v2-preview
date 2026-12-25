@@ -448,7 +448,7 @@ export class OverlayLogic extends Logic<
         role !== "dialog" &&
         role !== "alertdialog";
       return (
-        // Messages lie above every overlay, so a press on one is not outside.
+        // Messages lie above normal overlays, so a press on one is not outside.
         element.closest?.(TOAST_VIEWPORT) ||
         this.popupElement?.contains(element) ||
         this.currentInputs.targetRef?.contains(element) ||

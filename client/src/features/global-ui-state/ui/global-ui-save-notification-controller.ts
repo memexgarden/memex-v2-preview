@@ -158,6 +158,10 @@ export class GlobalUISaveNotificationController {
         if (!context) {
           return;
         }
+        if (!context.isSameAccount()) {
+          this.dropFeedSaveRequest(saveRequest.id);
+          return;
+        }
         context.status = params.status;
         context.request = saveRequest;
         if (params.status === "success" && saveRequest.entity) {
@@ -270,6 +274,22 @@ export class GlobalUISaveNotificationController {
       }, 2000);
     }
   };
+
+  /** The next account sees neither the post nor the toast of this one. */
+  private dropFeedSaveRequest(requestId: string): void {
+    this.feedSaveRequests.delete(requestId);
+    if (this.state.saveNotificationTagPicker?.requestId === requestId) {
+      this.closeSaveNotificationTagPicker();
+    }
+    const notification = this.state.saveNotification;
+    if (
+      notification &&
+      "saveRequest" in notification &&
+      notification.saveRequest?.id === requestId
+    ) {
+      this.hideSaveNotification();
+    }
+  }
 
   setSaveNotificationInteraction = (
     kind: "hover" | "focus",
