@@ -1,9 +1,15 @@
 // @vitest-environment happy-dom
-import { expect, it } from "vitest";
+import type { DetachedWindowAPI } from "happy-dom";
+import { expect, it, vi } from "vitest";
+import { buildTestUser } from "@/features/global-ui-state/ui/test-fixtures/global-ui-harness";
+import { renderCapturedShortsDom } from "@/features/youtube/ui/test-captured-shorts-dom";
 import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback-error-handling-service";
+import { toModule } from "@/features/mobile-sidebar-page/utils/page-bridge/scoped-module-sanitizers";
 import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
 import type { MobilePageHelperHost } from "./bridge";
 import { mountPageHelperTools } from "./mount-page-tools";
+
+declare const happyDOM: DetachedWindowAPI;
 
 type Options = Parameters<typeof mountPageHelperTools>[0];
 
@@ -12,11 +18,12 @@ function startTools(changes: {
   isCurrent?: Options["isCurrent"];
   attachPageTools?: MobilePageHelperHost["attachPageTools"];
   onMount?: Options["onMount"];
+  transport?: Options["transport"];
 }) {
   const steps: string[] = [];
   let tools: Parameters<Options["onMount"]>[0] | undefined;
   const started = mountPageHelperTools({
-    transport: new DirectRpcTransport(),
+    transport: changes.transport ?? new DirectRpcTransport(),
     errorHandling: new CallbackErrorHandlingService({
       report: ({ context }) => steps.push(`report ${context}`),
     }),
@@ -95,4 +102,47 @@ it("mounts nothing for a page that is gone", async () => {
 
   expect(steps).toEqual([]);
   expect(getTools()).toBeUndefined();
+}, 30_000);
+
+it("stops a save when the account in the state of the page changes", async () => {
+  happyDOM.setURL("https://www.youtube.com/shorts/qO_k1cFiMBM");
+  renderCapturedShortsDom();
+  const asked = Promise.withResolvers<void>();
+  const settings = Promise.withResolvers<null>();
+  const saves: unknown[] = [];
+  const transport = new DirectRpcTransport();
+  transport.register(
+    "settings",
+    toModule({
+      getSettingsForSettingsRoute: () => {
+        asked.resolve();
+        return settings.promise;
+      },
+    }),
+  );
+  transport.register(
+    "pageInteractions",
+    toModule({
+      saveYoutubeShortFromFeed: async (params: unknown) => {
+        saves.push(params);
+        return { processingRequestId: crypto.randomUUID() };
+      },
+    }),
+  );
+  const { steps, started, getTools } = startTools({ transport });
+  await started;
+  const { globalLogic, cleanup } = getTools()!;
+  globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-1" }));
+  document.getElementById("shorts-like-btn")!.click();
+  await asked.promise;
+
+  globalLogic.acceptAuthenticatedUser(buildTestUser({ id: "user-2" }));
+  settings.resolve(null);
+
+  await vi.waitFor(() =>
+    expect(saves.length + steps.length).toBeGreaterThan(2),
+  );
+  expect(saves).toEqual([]);
+  expect(steps).toContain("report cs-youtube-short-save");
+  await cleanup();
 }, 30_000);

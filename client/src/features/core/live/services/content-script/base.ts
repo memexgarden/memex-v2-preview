@@ -26,6 +26,7 @@ export function setupBaseContentScriptServices(
     reddit: new RedditContentScriptLogic({
       document: deps.document,
       bgModules: deps.bgModules,
+      readSaveAccount: deps.readSaveAccount,
       redditHttp: new RedditHttpService({ fetch: fetchImpl }),
     }),
     facebook: new FacebookContentScriptLogic(deps),
