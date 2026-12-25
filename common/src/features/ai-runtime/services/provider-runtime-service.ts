@@ -348,28 +348,38 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     modelId?: string;
     waitForFirstFill?: boolean;
   }): Effect.Effect<AiRuntimeTaskSelection, unknown> {
-    return Effect.tryPromise({
-      try: async (signal) => {
-        const url = new URL(
-          `${this.getServiceUrl()}/preferences/${encodeURIComponent(params.taskKind)}/selection`,
-        );
-        if (params.connectionId)
-          url.searchParams.set("connectionId", params.connectionId);
-        if (params.modelId) url.searchParams.set("modelId", params.modelId);
-        if (params.waitForFirstFill === false)
-          url.searchParams.set("waitForFirstFill", "false");
-        const response = await (this.deps.fetch ?? fetch)(url.toString(), {
-          method: "GET",
-          headers: this.getHeaders(params),
-          signal,
-        });
-        await assertOk(response);
-        const body = (await response.json()) as {
-          selection: AiRuntimeTaskSelection;
-        };
-        return body.selection;
-      },
-      catch: (error) => error,
+    return Effect.gen({ self: this }, function* () {
+      const url = yield* Effect.try({
+        try: () =>
+          new URL(
+            `${this.getServiceUrl()}/preferences/${encodeURIComponent(params.taskKind)}/selection`,
+          ),
+        catch: (error) => error,
+      });
+      if (params.connectionId)
+        url.searchParams.set("connectionId", params.connectionId);
+      if (params.modelId) url.searchParams.set("modelId", params.modelId);
+      if (params.waitForFirstFill === false)
+        url.searchParams.set("waitForFirstFill", "false");
+      const response = yield* Effect.tryPromise({
+        try: (signal) =>
+          (this.deps.fetch ?? fetch)(url.toString(), {
+            method: "GET",
+            headers: this.getHeaders(params),
+            signal,
+          }),
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () => assertOk(response),
+        catch: (error) => error,
+      });
+      const body = yield* Effect.tryPromise({
+        try: () =>
+          response.json() as Promise<{ selection: AiRuntimeTaskSelection }>,
+        catch: (error) => error,
+      });
+      return body.selection;
     });
   }
 
