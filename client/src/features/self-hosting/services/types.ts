@@ -171,6 +171,10 @@ export interface AdminUpdateServiceInterface {
   }): Promise<void>;
 }
 
+export interface ExtensionPermissionsServiceInterface {
+  removeOrigins(origins: string[]): Effect.Effect<void, unknown>;
+}
+
 export interface ExtensionUpdateServiceInterface {
   getExtensionVersion(): string;
   canRequestUpdate(): boolean;

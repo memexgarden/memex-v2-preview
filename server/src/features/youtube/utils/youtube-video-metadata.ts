@@ -5,7 +5,6 @@ import type {
 } from "@app/common/features/page-interactions/types";
 import type { YoutubeVideoInfo } from "@app/common/features/youtube/types";
 import { extractPrimaryYoutubeVideoEntry } from "@app/common/features/core/utils/social-media/youtube-media";
-import { readEffect } from "../../core/utils/read-effect";
 import { reportYoutubeEnrichmentIssue } from "./enrichment-error-reporting";
 import {
   buildYoutubeMediaEntries,
@@ -54,9 +53,7 @@ export function readYoutubeVideoMetadata(
         ? Effect.succeed(options.initialVideoInfo)
         : hasCoreYoutubeMetadataForEnrichment(currentEntity)
           ? Effect.succeed(null)
-          : readEffect(() =>
-              deps.services.youtubeTranscripts.fetchVideoInfo(youtubeId),
-            ).pipe(
+          : deps.services.youtubeTranscripts.fetchVideoInfo(youtubeId).pipe(
               Effect.tapError((error) =>
                 Effect.sync(() => {
                   deps.services.logger.error(
@@ -76,9 +73,7 @@ export function readYoutubeVideoMetadata(
     const readChannelInfo = (
       channelId: string,
     ): Effect.Effect<YoutubeChannelInfoResult | null> =>
-      readEffect(() =>
-        deps.services.youtubeChannels.fetchChannelInfo(channelId),
-      ).pipe(
+      deps.services.youtubeChannels.fetchChannelInfo(channelId).pipe(
         Effect.catch((error) =>
           Effect.sync(() => {
             deps.services.logger.error(
@@ -232,8 +227,8 @@ export function readYoutubeCoreMetadataForSave(
   },
 ): Effect.Effect<Partial<YoutubeContentEntity>, unknown> {
   return Effect.gen(function* () {
-    const videoInfo = yield* readEffect(() =>
-      deps.services.youtubeTranscripts.fetchVideoInfo(params.youtubeId),
+    const videoInfo = yield* deps.services.youtubeTranscripts.fetchVideoInfo(
+      params.youtubeId,
     );
     const title =
       normalizeNonEmptyString(videoInfo.title) ??

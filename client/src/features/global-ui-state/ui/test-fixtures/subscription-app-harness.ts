@@ -3,7 +3,7 @@ import { expect, vi } from "vitest";
 import { attachMemexAuthClient } from "@/features/auth/utils/data-client-auth";
 import type { MemexAuthClientServiceInterface } from "@/features/auth/services/types";
 import { ContentProcessingRealtimeService } from "@/features/page-interactions/services/content-processing-realtime-service";
-import { accountOf } from "./content-save-server";
+import { accountOf } from "./cloud-call-watch";
 import {
   setupSharedContentScriptApp,
   type setupSharedReadApp,

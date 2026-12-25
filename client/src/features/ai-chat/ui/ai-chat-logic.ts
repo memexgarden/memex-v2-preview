@@ -106,7 +106,7 @@ import {
   loadSharedThreadLinks,
   releaseSharedThreadLinks,
 } from "./ai-chat-share-link";
-import { stopStream } from "./ai-chat-stream-sessions";
+import { dismissStopError, stopStream } from "./ai-chat-stream-sessions";
 import {
   createNewThread,
   createNewThreadWithConfirmation,
@@ -400,6 +400,8 @@ export class AIChatLogic extends Logic<
   }
 
   dismissSendMessageError = (): void => dismissSendMessageError(this.ctx);
+
+  dismissStopError = (): void => dismissStopError(this.ctx);
 
   handleSendMessageError(
     error: unknown,

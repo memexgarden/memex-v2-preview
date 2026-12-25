@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url": "https://www.tiktok.com/foryou"}
 import { afterEach, expect, it, vi } from "vitest";
+import { createPageStateAccountReader } from "@/features/core/utils/save-account";
 import { TikTokContentScriptLogic } from "./tiktok-content-script-logic";
 
 const CARD = `
@@ -22,6 +23,7 @@ function setup(page: Document = document) {
     .mockRejectedValue(new Error("offline"));
   const logic = new TikTokContentScriptLogic({
     document: page,
+    readSaveAccount: createPageStateAccountReader(() => ({ id: "user-1" })),
     webExtAPIs: { runtime: { getURL: (path: string) => path } },
     bgModules: {
       settings: { getSettingsForSettingsRoute },

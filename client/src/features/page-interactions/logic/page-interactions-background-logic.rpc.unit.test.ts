@@ -422,7 +422,7 @@ describe("PageInteractionsBackgroundLogic save outbox", () => {
 });
 
 describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
-  it("refuses to retry an account-scoped save after the account changes", async () => {
+  it("keeps a failed save queued for its account after the account changes", async () => {
     const { logic, callFunction, getCurrentUser, user, outbox } = make();
     callFunction.mockImplementationOnce(async () => {
       getCurrentUser.mockResolvedValue({ uid: "another-account" });
@@ -438,8 +438,29 @@ describe("PageInteractionsBackgroundLogic over RPC with a calling tab", () => {
       ],
       42,
     );
-    expect(reply.error.errorCode).toBe("ACCOUNT_CHANGED");
-    expect(await outbox.rows()).toEqual([]);
+    expect(reply.error.message).toBe("offline");
+    expect(await outbox.rows()).toMatchObject([
+      { userId: user.uid, payload: { data: { url: "https://example.com/a" } } },
+    ]);
+    await logic.cleanup();
+  });
+
+  it("keeps a failed batch queued for its account after the account changes", async () => {
+    const { logic, callFunction, getCurrentUser, user, outbox } = make();
+    const failure = new Error("offline");
+    callFunction.mockImplementationOnce(async () => {
+      getCurrentUser.mockResolvedValue({ uid: "another-account" });
+      throw failure;
+    });
+    const items = [{ data: { url: "https://example.com/a" } }];
+
+    await expect(
+      logic.saveContentEntityBatch({ items, expectedUserId: user.uid }),
+    ).rejects.toBe(failure);
+
+    expect(await outbox.rows()).toMatchObject([
+      { userId: user.uid, payload: { items } },
+    ]);
     await logic.cleanup();
   });
 

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
@@ -6,6 +7,7 @@ import type {
 } from "../../core/types";
 import type { AiRuntimeStorageInterface } from "../../provider-state/types";
 import { attempt } from "../../core/utils/attempt";
+import type { LoginSave } from "../adapters/pending-login-bridge";
 
 type AuthAdmin = SupabaseClient["auth"]["admin"];
 
@@ -55,20 +57,43 @@ export function saveLoginContact(
   });
 }
 
+/**
+ * The answer to an earlier save of this login can get lost. When the user then
+ * disconnects the account, a repeated claim must not connect it again.
+ */
+function wasDisconnected(
+  storage: Pick<AiRuntimeStorageInterface, "isConnectionRevoked">,
+  { userId, save }: { userId: string; save: LoginSave },
+): Effect.Effect<boolean, unknown> {
+  return save.connectionId
+    ? storage.isConnectionRevoked(userId, save.connectionId)
+    : Effect.succeed(false);
+}
+
 /** Connects the ChatGPT account that the user signed in with. */
 export function connectChatgptLogin(
   deps: LoginAccountDeps & {
-    storage: Pick<AiRuntimeStorageInterface, "connectCodexSubscription">;
+    storage: Pick<
+      AiRuntimeStorageInterface,
+      "connectCodexSubscription" | "isConnectionRevoked"
+    >;
   },
-  login: { userId: string; credential: string },
+  login: { userId: string; credential: string; save: LoginSave },
 ): Effect.Effect<void, unknown> {
-  return deps.storage
-    .connectCodexSubscription({
-      ...login,
+  const { userId, credential, save } = login;
+  return Effect.gen(function* () {
+    if (yield* wasDisconnected(deps.storage, login)) return;
+    const connection = yield* deps.storage.connectCodexSubscription({
+      userId,
+      credential,
       displayName: "ChatGPT",
       capabilities: deps.capabilities("codex"),
-    })
-    .pipe(Effect.map((connection) => deps.onConnected(connection)));
+      onSave: (connectionId) => {
+        save.connectionId = connectionId;
+      },
+    });
+    deps.onConnected(connection);
+  });
 }
 
 /**
@@ -79,18 +104,21 @@ export function connectSubscriptionLogin(
   deps: LoginAccountDeps & {
     storage: Pick<
       AiRuntimeStorageInterface,
-      "createConnection" | "listConnections"
+      "createConnection" | "isConnectionRevoked" | "listConnections"
     >;
   },
   login: {
     userId: string;
     credential: string;
+    save: LoginSave;
     provider: "claude" | "grok";
     displayName: string;
   },
 ): Effect.Effect<void, unknown> {
-  const { userId, provider } = login;
+  const { save, ...account } = login;
+  const { userId, provider } = account;
   return Effect.gen(function* () {
+    if (yield* wasDisconnected(deps.storage, login)) return;
     const existing = yield* deps.storage.listConnections(userId);
     if (
       existing.some(
@@ -101,8 +129,10 @@ export function connectSubscriptionLogin(
       )
     )
       return;
+    save.connectionId = randomUUID();
     const connection = yield* deps.storage.createConnection({
-      ...login,
+      ...account,
+      id: save.connectionId,
       authMode: "subscription",
       capabilities: deps.capabilities(provider),
     });

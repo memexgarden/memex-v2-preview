@@ -144,16 +144,7 @@ export function performStreamWithSessionEffect(
           }
         }
         streamingMessage = currentMessages[streamingMessageIndex];
-        if (
-          !isCurrentRequest() &&
-          !(
-            session.preservePartialResponse &&
-            canStoppedSessionUpdateView(ctx, session) &&
-            request.threadId === ctx.getState().threadId
-          )
-        ) {
-          return;
-        }
+        if (!isCurrentRequest()) return;
         const acceptedEditModes = initializeEditModes(currentMessages);
         ctx.setState({
           providerConversationRevision:

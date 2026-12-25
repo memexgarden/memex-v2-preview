@@ -1,29 +1,28 @@
 import { expect, it } from "vitest";
 import { setupLogicTest } from "@/features/core/tests/full-application";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
-  buildSavedPage,
+  answerOutside,
   holdCloudCalls,
+  runOnTestServer,
   seedOwnNote,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { importUrlToLibrary } from "../utils/import-url-to-library";
 import { ReadRouteLogic } from "./read-route-logic";
 
+runOnTestServer();
+
 type Inputs = ConstructorParameters<typeof ReadRouteLogic>[0]["initialInputs"];
 const OWN_ENTRY = "user_content_entities";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
-/** The reader route of a signed-in user with the real background and database. Only the cloud service gives test answers. */
+/** The reader route of a signed-in user with the real background, server and database. */
 async function setupReader(
   waitForImporter: () => Promise<void> = async () => undefined,
 ) {
   const app = await setupSharedReadApp();
   const { page } = await seedOwnNote(app);
-  // The save gives both accounts the same answer, so a wrong entry shows a read of the wrong account.
-  await app.sql.query(
-    "insert into public.user_content_entities (user_id, content_id) values ($1, $2)",
-    [app.secondUser.id, page],
-  );
   const findEntry = async (userId: string, contentId = page) => {
     const { rows } = await app.sql.query<{ id: string }>(
       "select id from public.user_content_entities where user_id = $1 and content_id = $2",
@@ -34,14 +33,25 @@ async function setupReader(
   const entryId = await findEntry(app.firstUser.id);
   const shared = holdCloudCalls(app.cloud, "get-shared-resource");
   const opened: string[] = [];
-  const saves = holdCloudCalls<{ data: { url: string } }>(
-    app.cloud,
-    "save-content-entity",
-  );
-  const finishSave = async (index: number, contentId = page) => {
-    const entity = buildSavedPage(contentId);
-    const { reply } = await saves.next(index);
-    reply.resolve({ entity, entities: [entity], isNew: false });
+  const saves = watchCloudCalls(app).holdEach("save-content-entity");
+  const finishSave = async (index: number) =>
+    (await saves.next(index)).release();
+  /** Puts a page at a new address that the server can read. */
+  const publishPage = async () => {
+    const targetUrl = `https://example.com/${crypto.randomUUID()}`;
+    await answerOutside({
+      address: targetUrl,
+      body: "<html><head><title>Memex</title></head><body><main><p>As we may think</p></main></body></html>",
+    });
+    return { targetKind: "externalUrl" as const, targetUrl };
+  };
+  /** The library entry that the account has for an address. */
+  const findSavedEntry = async (userId: string, url: string) => {
+    const { rows } = await app.sql.query<{ id: string }>(
+      "select u.id from public.user_content_entities u join public.content_entities c on c.id = u.content_id where u.user_id = $1 and c.metadata->>'url' = $2",
+      [userId, url],
+    );
+    return rows[0]?.id;
   };
   const inputs: Inputs = {
     targetKind: "content",
@@ -80,7 +90,8 @@ async function setupReader(
     ...app,
     page,
     entryId,
-    findEntry,
+    findSavedEntry,
+    publishPage,
     shared,
     opened,
     saves,
@@ -184,14 +195,11 @@ it.each([{ closed: false }, { closed: true }])(
 it("finishes an import after the route changes and opens only the newer page", async () => {
   const app = await setupReader();
   const { open, opened, saves, finishSave, paths, capturedErrors } = app;
-  const newer = await seedOwnNote(app);
-  const target = {
-    targetKind: "externalUrl" as const,
-    targetUrl: "https://example.com/a",
-  };
+  const target = await app.publishPage();
   const { change } = await open(target);
   await saves.next();
-  change({ ...target, targetUrl: "https://example.com/b" });
+  const newer = await app.publishPage();
+  change(newer);
   await saves.next(1);
   const before = paths.length;
   await finishSave(0);
@@ -200,25 +208,22 @@ it("finishes an import after the route changes and opens only the newer page", a
   await settle();
   expect(opened).toEqual([]);
 
-  await finishSave(1, newer.page);
+  await finishSave(1);
   await expect.poll(() => opened).toHaveLength(1);
   expect(opened[0]).toContain(
-    await app.findEntry(app.firstUser.id, newer.page),
+    await app.findSavedEntry(app.firstUser.id, newer.targetUrl),
   );
-  expect(saves.calls.map(({ input }) => input.data.url)).toEqual([
-    "https://example.com/a",
-    "https://example.com/b",
-  ]);
+  expect(
+    await app.findSavedEntry(app.firstUser.id, target.targetUrl),
+  ).toBeDefined();
+  expect(saves.requests).toHaveLength(2);
   expect(capturedErrors).toEqual([]);
 }, 30_000);
 
 it("does not save the page for the next account twice when the first import starts late", async () => {
   const importer = Promise.withResolvers<void>();
   const app = await setupReader(() => importer.promise);
-  const target = {
-    targetKind: "externalUrl" as const,
-    targetUrl: "https://example.com/a",
-  };
+  const target = await app.publishPage();
   const { change } = await app.open(target);
   await app.switchTo(app.second);
   change({ ...target, currentUserId: app.secondUser.id });
@@ -226,17 +231,14 @@ it("does not save the page for the next account twice when the first import star
   await app.finishSave(0);
   await expect.poll(() => app.opened).toHaveLength(1);
   await settle();
-  expect(app.saves.calls).toHaveLength(1);
+  expect(app.saves.requests).toHaveLength(1);
   expect(app.capturedErrors).toEqual([]);
 }, 30_000);
 
 it("opens the entry of the next account after an import of the first account", async () => {
   const app = await setupReader();
   const { open, opened, saves, finishSave, paths } = app;
-  const target = {
-    targetKind: "externalUrl" as const,
-    targetUrl: "https://example.com/a",
-  };
+  const target = await app.publishPage();
   const { change } = await open(target);
   await saves.next();
   await app.switchTo(app.second);
@@ -249,29 +251,30 @@ it("opens the entry of the next account after an import of the first account", a
 
   await finishSave(1);
   await expect.poll(() => opened).toHaveLength(1);
-  expect(opened[0]).toContain(await app.findEntry(app.secondUser.id));
+  expect(opened[0]).toContain(
+    await app.findSavedEntry(app.secondUser.id, target.targetUrl),
+  );
 }, 30_000);
 
 it("starts no import after a sign-out, and imports for the next account", async () => {
   const app = await setupReader();
   const { open, opened, saves, finishSave } = app;
-  const target = {
-    targetKind: "externalUrl" as const,
-    targetUrl: "https://example.com/a",
-  };
+  const target = await app.publishPage();
   const { change } = await open(target);
   await saves.next();
   change({ ...target, currentUserId: undefined });
   await finishSave(0);
   await settle();
-  expect(saves.calls).toHaveLength(1);
+  expect(saves.requests).toHaveLength(1);
   expect(opened).toEqual([]);
 
   await app.switchTo(app.second);
   change({ ...target, currentUserId: app.secondUser.id });
   await finishSave(1);
   await expect.poll(() => opened).toHaveLength(1);
-  expect(opened[0]).toContain(await app.findEntry(app.secondUser.id));
+  expect(opened[0]).toContain(
+    await app.findSavedEntry(app.secondUser.id, target.targetUrl),
+  );
 }, 30_000);
 
 it("does not record a second visit when the session of a shared link loads", async () => {
@@ -288,14 +291,12 @@ it("does not record a second visit when the session of a shared link loads", asy
 }, 30_000);
 
 it("reports a failed import once after the route closes", async () => {
-  const { open, opened, saves, capturedErrors } = await setupReader();
-  const { logic } = await open({
-    targetKind: "externalUrl",
-    targetUrl: "https://example.com/a",
-  });
+  const { open, opened, saves, capturedErrors, publishPage } =
+    await setupReader();
+  const { logic } = await open(await publishPage());
   const save = await saves.next();
   await logic.cleanup();
-  save.reply.reject(new Error("offline"));
+  save.fail(new Error("offline"));
   await expect.poll(() => capturedErrors).toHaveLength(1);
   await settle();
   expect(capturedErrors).toHaveLength(1);

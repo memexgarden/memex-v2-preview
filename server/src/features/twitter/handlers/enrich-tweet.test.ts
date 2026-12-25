@@ -70,12 +70,15 @@ function createWorld(answers: Record<string, unknown> = {}) {
       "services.logger.error": undefined,
       "services.backendSentry.captureException": undefined,
       "services.twitter.fetchTweet": () =>
-        JSON.parse(readFileSync(RAW_TWEET_FIXTURE_PATH, "utf8")),
+        Effect.sync(() =>
+          JSON.parse(readFileSync(RAW_TWEET_FIXTURE_PATH, "utf8")),
+        ),
       "contentBillingWorkflow.resolveBillingUserIdForEntity": "payer",
       "contentBillingWorkflow.hasUsageBalanceToStartStep": true,
       "contentProcessingWorkflow.recordSummaryAiConnectionUnavailable":
         undefined,
-      "pageInteractionsRuntimeWorkflow.syncSearchContentUserIds": undefined,
+      "pageInteractionsRuntimeWorkflow.syncSearchContentUserIds": () =>
+        Effect.void,
       "pageInteractionsRuntimeWorkflow.saveContentEntity": ({
         data,
       }: {
@@ -91,7 +94,8 @@ function createWorld(answers: Record<string, unknown> = {}) {
               }
             : { contentEntityId: "article-row" },
       }),
-      "twitterWorkflow.resolveBroadcastReplay": (entry: unknown) => entry,
+      "twitterWorkflow.resolveBroadcastReplay": (entry: unknown) =>
+        Effect.succeed(entry),
       "twitterWorkflow.enrichTweetVideosWithTranscripts": ({
         videos,
         speakerContext,
@@ -115,13 +119,13 @@ function createWorld(answers: Record<string, unknown> = {}) {
       }: {
         assetId: string;
       }) => assetId === "image-1",
-      "twitterWorkflow.uploadTwitterImageAsset": undefined,
-      "twitterWorkflow.getTwitterProfileData": async () => ({
+      "twitterWorkflow.uploadTwitterImageAsset": Effect.void,
+      "twitterWorkflow.getTwitterProfileData": Effect.promise(async () => ({
         media: [
           { type: "banner", original_url: "https://pbs.twimg.com/banner.jpg" },
           { type: "avatar", original_url: "https://pbs.twimg.com/avatar.jpg" },
         ],
-      }),
+      })),
       "socialProfileAssetsWorkflow.hasStoredImageAssetPath": async () => false,
       "socialProfileAssetsWorkflow.buildUnavatarUrl":
         "https://unavatar.io/x/Author",
@@ -434,7 +438,7 @@ it("reports each failed step and still finishes the tweet", async () => {
       },
     },
     analyzeRemoteImageForIndexing: refuse("description"),
-    "services.twitter.fetchTweet": refuse("fetch"),
+    "services.twitter.fetchTweet": Effect.fail(new Error("fetch failed")),
     "pageInteractionsRuntimeWorkflow.saveContentEntity": ({
       data,
       waitForFetch,
@@ -461,7 +465,9 @@ it("reports each failed step and still finishes the tweet", async () => {
         return { videos, updated: false };
       }),
     "twitterWorkflow.hasTwitterImageAsset": refuse("asset"),
-    "twitterWorkflow.getTwitterProfileData": refuse("profile"),
+    "twitterWorkflow.getTwitterProfileData": Effect.fail(
+      new Error("profile failed"),
+    ),
     "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
       refuse("avatar"),
     enrichVideoMediaSummaries: async ({
@@ -546,9 +552,9 @@ it("reports each failed step and still finishes the tweet", async () => {
 
 it("fails when a broadcast replay cannot be resolved", async () => {
   const world = createWorld({
-    "twitterWorkflow.resolveBroadcastReplay": () => {
-      throw new Error("no replay");
-    },
+    "twitterWorkflow.resolveBroadcastReplay": Effect.fail(
+      new Error("no replay"),
+    ),
   });
 
   await expect(enrich(world)).rejects.toThrow("no replay");

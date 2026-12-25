@@ -50,3 +50,7 @@ export const holdContentLookups = (browser: Browser) =>
 
 export const holdPdfUploads = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/prepare-pdf-source-upload");
+
+/** Holds the content of the references that a chat message needs before its run. */
+export const holdReferenceContexts = (browser: Browser) =>
+  holdAnswers(browser, "**/api/v1/functions/get-agent-reference-context");

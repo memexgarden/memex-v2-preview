@@ -30,6 +30,18 @@
             "testing/e2e/scenarios/agent-chat/stop-generating.e2e.ts"
           ]
         },
+        "leave-chat-while-message-prepares": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/leave-chat-while-message-prepares.e2e.ts"
+          ]
+        },
+        "send-while-an-error-message-is-open": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/agent-chat/send-while-error-is-open.e2e.ts"
+          ]
+        },
         "queued-follow-ups-steer-and-stop": {
           "status": "covered",
           "scenarios": [
@@ -620,6 +632,12 @@
             "testing/e2e/scenarios/extension/fresh-install/account-change-with-open-page.e2e.ts"
           ]
         },
+        "log-out-with-open-web-page": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/fresh-install/logout-with-open-page.e2e.ts"
+          ]
+        },
         "open-view-deep-link": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
@@ -633,7 +651,7 @@
         "import-kindle-clippings-drop": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/",
-          "note": "Not written: needs a real Kindle clippings export."
+          "note": "Not written: the e2e runner cannot drop OS files. The upload by file picker is in kindle-import/import-clippings-file.e2e.ts."
         },
         "save-anywhere-prompt": {
           "status": "unstable",
@@ -833,6 +851,13 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/extension/signed-in/ribbon-and-sidebar.e2e.ts"
+          ]
+        },
+        "tab-key-skips-the-closed-sidebar": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/extension/signed-in/closed-sidebar-keyboard.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/logout-with-open-page.e2e.ts"
           ]
         },
         "reorder-ribbon-actions": {
@@ -1100,12 +1125,12 @@
         "import-clippings-file": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/imports-and-social.md",
-          "note": "not written: waiting for a real My Clippings.txt from Oliver (no synthetic file)"
+          "note": "kindle-import/import-clippings-file.e2e.ts covers the upload, the books and their highlights. The Import step is not covered: a book that another account on the server already imported fails to save (User library ID conflicts with another entry)"
         },
         "filter-and-export-clippings": {
           "status": "unstable",
           "issue": "testing/e2e/coverage-plan/imports-and-social.md",
-          "note": "not written: needs the real clippings file"
+          "note": "not written; files/walden-tom-sawyer-my-clippings.txt is a real clippings file"
         },
         "resume-unsaved-import": {
           "status": "unstable",
@@ -1118,7 +1143,7 @@
       "workflows": {
         "kindle-setup-without-extension": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "scenario kindle-import/kindle-on-the-web.e2e.ts written, marked fail: product bug, the web app's own extension mock id ('mock-extension-id') is not excluded by the installed-extension check ('memex-mock-extension-id'), so the install dialog never shows"
         },
         "kindle-entry-hidden-without-flag": {
@@ -1133,14 +1158,20 @@
             "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
           ]
         },
+        "kindle-sync-left-out-highlights": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/kindle-import/kindle-on-the-web.e2e.ts"
+          ]
+        },
         "kindle-first-sync": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "Needs an Amazon sign-in; parser replay and background integration tests instead."
         },
         "kindle-sync-frequency-and-pause": {
           "status": "unstable",
-          "issue": "testing/e2e/coverage-plan/imports-and-social.md",
+          "issue": "testing/e2e/coverage-plan/kindle-import.md",
           "note": "Runs on the Amazon Kindle Notebook page; background integration tests instead."
         }
       }
@@ -2022,6 +2053,13 @@
           "status": "covered",
           "scenarios": [
             "testing/e2e/scenarios/user-profile/share-display-name-gate.e2e.ts"
+          ]
+        },
+        "x-account-in-name-form": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/user-profile/x-account-in-name-form.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/share-name-form-after-account-change.e2e.ts"
           ]
         }
       }

@@ -5,7 +5,7 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { hydrateContentEntityBodies } from "../../core/utils/hydrate-content-entity-bodies";
+import { hydrateContentEntityBodiesEffect } from "../../core/utils/hydrate-content-entity-bodies";
 import type { AgentThreadListOptions } from "../types";
 import { invokeRead } from "../utils/action-input";
 
@@ -116,14 +116,10 @@ export class AgentRuntimeActionsLogic extends Logic<
       });
       // References carry their transcripts and the page text derived from
       // the stored HTML.
-      return yield* Effect.tryPromise({
-        try: () =>
-          hydrateContentEntityBodies({
-            contentBodies: this.deps.storage.contentBodies,
-            entities,
-            bodies: { html: true, transcripts: true },
-          }),
-        catch: (error) => error,
+      return yield* hydrateContentEntityBodiesEffect({
+        contentBodies: this.deps.storage.contentBodies,
+        entities,
+        bodies: { html: true, transcripts: true },
       });
     });
   }

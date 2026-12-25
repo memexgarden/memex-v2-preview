@@ -10,6 +10,17 @@ inputs:
 runs:
   using: composite
   steps:
+    # The React Compiler pass is most of a cold Vite build (extension,
+    # obsidian). Reuse main's cached transform results when available.
+    - name: Restore the React Compiler results of main
+      if: ${{ github.run_attempt == 1 && (contains(inputs.names, 'extension') || contains(inputs.names, 'obsidian')) }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules/.cache/react-compiler-babel
+        key: react-compiler-${{ runner.os }}-${{ runner.arch }}-${{ inputs.key }}
+        restore-keys: |
+          react-compiler-${{ runner.os }}-${{ runner.arch }}-
+
     # The script fails for an empty or unknown name. So a mistake in the plan
     # cannot pass as a job that built nothing.
     - name: Build the changed distributions

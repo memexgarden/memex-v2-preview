@@ -35,17 +35,19 @@ describe("Qdrant points", () => {
   test("writes only the allowed payload with sorted unique users", async () => {
     const { storage, requests } = createTestQdrantHttp();
     const source = point();
-    await storage.upsertPoints([
-      {
-        ...source,
-        payload: { ...source.payload, title: "secret" } as never,
-      },
-      {
-        id: uuid(3),
-        text: "No vector",
-        payload: { content_id: uuid(2), revision: 0 },
-      },
-    ]);
+    await runBoundaryEffect(
+      storage.upsertPoints([
+        {
+          ...source,
+          payload: { ...source.payload, title: "secret" } as never,
+        },
+        {
+          id: uuid(3),
+          text: "No vector",
+          payload: { content_id: uuid(2), revision: 0 },
+        },
+      ]),
+    );
     expect(requests).toEqual([
       {
         method: "PUT",
@@ -94,15 +96,17 @@ describe("Qdrant points", () => {
     ["Qdrant lexical input must not be empty", { text: "  " }],
   ])("refuses an invalid point: %s", async (message, overrides) => {
     const { storage, requests } = createTestQdrantHttp();
-    await expect(storage.upsertPoints([point(overrides)])).rejects.toThrow(
-      message,
-    );
+    await expect(
+      runBoundaryEffect(storage.upsertPoints([point(overrides)])),
+    ).rejects.toThrow(message);
     expect(requests).toEqual([]);
   });
 
   test("syncs points in one insert, one payload write and one vector write", async () => {
     const { storage, requests } = createTestQdrantHttp();
-    await storage.syncPoints([point(), point({ id: uuid(3), dense: null })]);
+    await runBoundaryEffect(
+      storage.syncPoints([point(), point({ id: uuid(3), dense: null })]),
+    );
     expect(requests.map(({ path }) => path.split("?")[0])).toEqual([
       `${COLLECTION}/points`,
       `${COLLECTION}/points/payload`,
@@ -138,12 +142,14 @@ describe("Qdrant points", () => {
       storage.updateDenseVectors([{ id: uuid(1), dense: vector(2) }]),
     );
     await runBoundaryEffect(storage.deleteDenseVector(uuid(1)));
-    await storage.deleteContentPoints(uuid(2), [uuid(1)], 4);
-    await storage.deletePoints([uuid(1)]);
-    await storage.setPayloadByContentId(
-      uuid(2),
-      { user_ids: [uuid(9), uuid(8)], revision: 5 },
-      { maxRevision: 5 },
+    await runBoundaryEffect(storage.deleteContentPoints(uuid(2), [uuid(1)], 4));
+    await runBoundaryEffect(storage.deletePoints([uuid(1)]));
+    await runBoundaryEffect(
+      storage.setPayloadByContentId(
+        uuid(2),
+        { user_ids: [uuid(9), uuid(8)], revision: 5 },
+        { maxRevision: 5 },
+      ),
     );
     const suffix = "?wait=true&ordering=strong";
     expect(requests).toEqual([
@@ -249,11 +255,11 @@ describe("Qdrant points", () => {
 
   test("sends no request for empty input", async () => {
     const { storage, requests } = createTestQdrantHttp();
-    await storage.upsertPoints([]);
-    await storage.syncPoints([]);
+    await runBoundaryEffect(storage.upsertPoints([]));
+    await runBoundaryEffect(storage.syncPoints([]));
     await runBoundaryEffect(storage.updateDenseVectors([]));
-    await storage.deletePoints([]);
-    await storage.queryBatch([]);
+    await runBoundaryEffect(storage.deletePoints([]));
+    await runBoundaryEffect(storage.queryBatch([]));
     expect(requests).toEqual([]);
   });
 
@@ -262,11 +268,11 @@ describe("Qdrant points", () => {
       status: "acknowledged",
     }));
     await expect(
-      storage.setPayload({}, { title: "secret" } as never),
+      runBoundaryEffect(storage.setPayload({}, { title: "secret" } as never)),
     ).rejects.toThrow("Qdrant payload must not contain relational metadata");
-    await expect(storage.deletePoints([uuid(1)])).rejects.toThrow(
-      "Qdrant write was not completed",
-    );
+    await expect(
+      runBoundaryEffect(storage.deletePoints([uuid(1)])),
+    ).rejects.toThrow("Qdrant write was not completed");
   });
 });
 
@@ -315,10 +321,9 @@ describe("Qdrant queries", () => {
       { points: [{ ...hit, version: 3 }] },
       { points: [] },
     ]);
-    await expect(storage.queryBatch([dense, lexical])).resolves.toEqual([
-      [hit],
-      [],
-    ]);
+    await expect(
+      runBoundaryEffect(storage.queryBatch([dense, lexical])),
+    ).resolves.toEqual([[hit], []]);
     expect(requests).toEqual([
       {
         method: "POST",
@@ -332,9 +337,9 @@ describe("Qdrant queries", () => {
     const { storage, requests } = createTestQdrantHttp(() => ({
       points: [{ id: uuid(1), score: 0.5 }],
     }));
-    await expect(storage.queryChunkScores(lexical)).resolves.toEqual([
-      { id: uuid(1), score: 0.5 },
-    ]);
+    await expect(
+      runBoundaryEffect(storage.queryChunkScores(lexical)),
+    ).resolves.toEqual([{ id: uuid(1), score: 0.5 }]);
     expect(requests).toEqual([
       {
         method: "POST",
@@ -344,14 +349,42 @@ describe("Qdrant queries", () => {
     ]);
   });
 
+  test("reads batched chunk scores without payload and with quantization rescore disabled", async () => {
+    const { storage, requests } = createTestQdrantHttp(() => [
+      { points: [{ id: uuid(1), score: 0.8 }] },
+    ]);
+    await expect(
+      Effect.runPromise(
+        storage.queryChunkScoresBatch([
+          { ...dense, hnswEf: 256, quantizationRescore: false },
+        ]),
+      ),
+    ).resolves.toEqual([[{ id: uuid(1), score: 0.8 }]]);
+    expect(requests).toEqual([
+      {
+        method: "POST",
+        path: `${COLLECTION}/points/query/batch`,
+        body: {
+          searches: [
+            {
+              ...denseRequest,
+              with_payload: false,
+              params: { hnsw_ef: 256, quantization: { rescore: false } },
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
   test("groups hits by content", async () => {
     const { storage, requests } = createTestQdrantHttp(() => ({
       groups: [{ id: uuid(2), hits: [hit] }],
     }));
     const query = { ...dense, groupBy: "content_id" as const, groupSize: 2 };
-    await expect(storage.queryGroupsBatch([query])).resolves.toEqual([
-      [{ id: uuid(2), hits: [hit] }],
-    ]);
+    await expect(
+      runBoundaryEffect(storage.queryGroupsBatch([query])),
+    ).resolves.toEqual([[{ id: uuid(2), hits: [hit] }]]);
     expect(requests).toEqual([
       {
         method: "POST",
@@ -371,7 +404,9 @@ describe("Qdrant queries", () => {
     ["Invalid Qdrant HNSW search width", { ...dense, hnswEf: 0 }],
   ])("refuses an invalid query: %s", async (message, query) => {
     const { storage, requests } = createTestQdrantHttp();
-    await expect(storage.queryBatch([query])).rejects.toThrow(message);
+    await expect(
+      runBoundaryEffect(storage.queryBatch([query])),
+    ).rejects.toThrow(message);
     expect(requests).toEqual([]);
   });
 
@@ -379,9 +414,9 @@ describe("Qdrant queries", () => {
     const { storage } = createTestQdrantHttp(() => [
       { points: [{ id: uuid(1), payload: hit.payload }] },
     ]);
-    await expect(storage.queryBatch([lexical])).rejects.toThrow(
-      "Invalid Qdrant query point fields",
-    );
+    await expect(
+      runBoundaryEffect(storage.queryBatch([lexical])),
+    ).rejects.toThrow("Invalid Qdrant query point fields");
   });
 
   test("counts points and warms the scope of one library", async () => {
@@ -389,7 +424,9 @@ describe("Qdrant queries", () => {
       if (path.endsWith("/count")) return { count: 7 };
       return { points: [{ id: uuid(1) }] };
     });
-    await expect(storage.countPoints(filter)).resolves.toBe(7);
+    await expect(runBoundaryEffect(storage.countPoints(filter))).resolves.toBe(
+      7,
+    );
     await Effect.runPromise(storage.warmLibraryIndex(filter));
     expect(requests).toEqual([
       {
@@ -399,7 +436,7 @@ describe("Qdrant queries", () => {
       },
       {
         method: "POST",
-        path: `${COLLECTION}/points/scroll?timeout=1`,
+        path: `${COLLECTION}/points/scroll?timeout=5`,
         body: {
           filter: { must: [filter, { has_vector: "dense" }] },
           limit: 1,
@@ -409,7 +446,7 @@ describe("Qdrant queries", () => {
       },
       {
         method: "POST",
-        path: `${COLLECTION}/points/query?timeout=1`,
+        path: `${COLLECTION}/points/query?timeout=5`,
         body: {
           query: uuid(1),
           using: "dense",
@@ -423,10 +460,13 @@ describe("Qdrant queries", () => {
     ]);
   });
 
-  test("does not warm the index in another memory mode", async () => {
-    vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", "ram");
-    const { storage, requests } = createTestQdrantHttp();
-    await Effect.runPromise(storage.warmLibraryIndex(filter));
-    expect(requests).toEqual([]);
-  });
+  test.each(["ram", "tenant-ram"])(
+    "does not warm the index in %s memory mode",
+    async (mode) => {
+      vi.stubEnv("MEMEX_PERF_QDRANT_MEMORY_MODE", mode);
+      const { storage, requests } = createTestQdrantHttp();
+      await Effect.runPromise(storage.warmLibraryIndex(filter));
+      expect(requests).toEqual([]);
+    },
+  );
 });

@@ -24,8 +24,6 @@ export function showPlainBooks(
       books: getPlainBookMetadata(parsed),
       selectedBookKey,
       query,
-      imageSupport: inputs.imageSupport ?? null,
-      uiCapabilities: inputs.uiCapabilities,
     }),
     bookMetadataEnrichmentStatus: "not-requested" as const,
   };
@@ -75,14 +73,13 @@ export function enrichImportEffect(
           books,
           selectedBookKey: ctx.getState().selectedBookKey,
           query: ctx.getState().query,
-          imageSupport: inputs.imageSupport ?? null,
-          uiCapabilities: inputs.uiCapabilities,
         }),
       catch: (error) => error,
     });
     const enriched = {
       ...compiledState,
       bookMetadataEnrichmentStatus: "complete" as const,
+      notice: null,
       status: "success" as const,
     };
     ctx.setState(enriched);

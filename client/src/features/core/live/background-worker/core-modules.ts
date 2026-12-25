@@ -478,7 +478,8 @@ export function setupCoreBackgroundModules(
         getThreads: "call",
         deleteThread: "call",
         isDebugAskAIEnabled: "call",
-        prepareProviderRuntimeReferences: "call",
+        startProviderRuntimeChat: "call",
+        stopProviderRuntimeChat: "call",
       },
     ).module,
   };

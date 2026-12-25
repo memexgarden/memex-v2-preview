@@ -1,8 +1,11 @@
 import { App, setExperimental } from "@supabase/lite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import dns from "node:dns/promises";
 import { createServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import { fileURLToPath } from "node:url";
+import { FaviconDiscoveryService } from "@app/common/features/favicons/services/favicon-discovery-service";
 import { ConsoleLoggerService } from "@app/common/features/core/services/console-logger-service";
 import { loadSelfHostedServerConfig } from "../../../server/src/features/self-hosting/runtime/config.ts";
 import * as functionNames from "../../../server/src/features/cloud-functions/utils/registry.ts";
@@ -16,7 +19,11 @@ import {
   writeWebResponse,
 } from "../../../server/src/features/core/utils/node-http.ts";
 import { createAuthTokens } from "./auth-tokens.ts";
-import { createDatabaseTemplate, openTestDatabase } from "./database.ts";
+import {
+  createDatabaseTemplate,
+  openTestDatabase,
+  readDatabaseTemplate,
+} from "./database.ts";
 import { createTestObjectStorage } from "./object-storage.ts";
 import { servePostgresAddress } from "./postgres-address.ts";
 import { testPublishableKey as publishableKey } from "./project.ts";
@@ -65,11 +72,22 @@ const outsideAnswers = new Map<
   string,
   { status: number; contentType: string; bodyBase64: string }
 >();
+/** Requests for these addresses wait until the test sets the answer again. */
+const heldAddresses = new Map<string, PromiseWithResolvers<void>>();
+function releaseAddress(address: string): void {
+  heldAddresses.get(address)?.resolve();
+  heldAddresses.delete(address);
+}
 /** The search index accepts what a save writes to it, and has no reads. */
 const isIndexWrite = ({ pathname }: URL) =>
   /^\/collections\/\w+\/points(\/(payload|delete|vectors|vectors\/delete))?$/.test(
     pathname,
   );
+// The check of an outside address must not depend on a real name server.
+dns.lookup = (async () => [
+  { address: "93.184.216.34", family: 4 },
+]) as unknown as typeof dns.lookup;
+syncBuiltinESMExports();
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.origin !== origin) {
@@ -79,11 +97,12 @@ globalThis.fetch = (input, init) => {
         Response.json({ status: "ok", result: { status: "completed" } }),
       );
     if (answer)
-      return Promise.resolve(
-        new Response(Buffer.from(answer.bodyBase64, "base64"), {
-          status: answer.status,
-          headers: { "content-type": answer.contentType },
-        }),
+      return Promise.resolve(heldAddresses.get(url.href)?.promise).then(
+        () =>
+          new Response(Buffer.from(answer.bodyBase64, "base64"), {
+            status: answer.status,
+            headers: { "content-type": answer.contentType },
+          }),
       );
     return Promise.reject(new Error(`External E2E request: ${url.origin}`));
   }
@@ -150,6 +169,16 @@ const fetchRecordedTiktok = async (videoId: string): Promise<unknown> => {
     JSON.stringify(mockedPayload).replaceAll(recordedId, videoId),
   );
 };
+/**
+ * A site has no icon unless a test sets one. A failed lookup is repeated, which
+ * takes about 20 seconds for each saved page.
+ */
+const iconSites = new FaviconDiscoveryService({
+  fetchFn: async (url, init) =>
+    outsideAnswers.has(new URL(url).href)
+      ? fetch(url, init)
+      : new Response(null, { status: 404 }),
+});
 const staticWeb = createSelfHostedStaticWebRuntime(config);
 const logger = new ConsoleLoggerService({ minLevel: "info" });
 const functions = createSelfHostedFunctionRuntime({
@@ -160,11 +189,19 @@ const functions = createSelfHostedFunctionRuntime({
     ...createTestBackendServices({
       overrides: { tiktok: { fetchPostDetail: fetchRecordedTiktok } },
     }),
+    faviconDiscovery: iconSites,
     typeSafe: new TypeSafeService({ apiKey: "test", fetch: approvePage }),
+    pdfIngestionRunner: {
+      initializePdfSource: async (input) =>
+        (await import("./pdf-worker.ts")).initializePdfSource(input),
+    },
   }),
 });
 setExperimental("storage", true);
-const snapshot = await createDatabaseTemplate();
+const templateFile = process.env.MEMEX_E2E_DATABASE_TEMPLATE;
+const snapshot = await (templateFile
+  ? readDatabaseTemplate(templateFile)
+  : createDatabaseTemplate());
 
 async function createApplication() {
   const connection = await openTestDatabase(snapshot);
@@ -262,6 +299,19 @@ async function readAuthAdminUser(
     : Response.json({ message: "User not found" }, { status: 404 });
 }
 
+const uploadSigning = /^\/storage\/v1(?=\/object\/upload\/sign\/)/;
+/** Lite answers `signedUrl` where the storage client reads `url`. */
+async function nameUploadUrl(response: Response): Promise<Response> {
+  if (!response.ok) return response;
+  const { signedUrl, ...answer } = (await response.json()) as {
+    signedUrl: string;
+  };
+  return Response.json({
+    ...answer,
+    url: signedUrl.replace(uploadSigning, ""),
+  });
+}
+
 async function dispatchDataRequest(
   request: Request,
   { app, connection }: Awaited<ReturnType<typeof createApplication>>,
@@ -274,8 +324,11 @@ async function dispatchDataRequest(
     if (request.method === "GET" && userId)
       return readAuthAdminUser(request, connection, userId);
     const response = await app.fetch(liteRequest);
-    return new URL(liteRequest.url).pathname.startsWith("/auth/")
-      ? issueSession(response, connection)
+    const { pathname } = new URL(liteRequest.url);
+    if (pathname.startsWith("/auth/"))
+      return issueSession(response, connection);
+    return request.method === "POST" && uploadSigning.test(pathname)
+      ? nameUploadUrl(response)
       : response;
   });
 }
@@ -331,8 +384,14 @@ const server = createServer((request, response) => {
   void (async () => {
     const url = new URL(request.url ?? "/", origin);
     if (request.method === "POST" && url.pathname === "/__e2e/reset") {
+      // A save goes on after its answer and would write to the new database. Its
+      // own requests wait for a reset, so the reset starts after them.
+      for (const address of heldAddresses.keys()) releaseAddress(address);
+      await Promise.allSettled(activeRequests);
+      await functions.waitForBackgroundTasks();
       const reset = resetQueue.then(async () => {
         await Promise.allSettled(activeRequests);
+        outsideAnswers.clear();
         const next = await createApplication();
         const previous = application;
         application = next;
@@ -370,8 +429,11 @@ const server = createServer((request, response) => {
         url,
         maxBodyBytes: config.maxRequestBodyBytes,
       });
-      const { address, ...answer } = await webRequest.json();
-      outsideAnswers.set(new URL(address).href, answer);
+      const { address, isHeld, ...answer } = await webRequest.json();
+      const { href } = new URL(address);
+      releaseAddress(href);
+      if (isHeld) heldAddresses.set(href, Promise.withResolvers());
+      outsideAnswers.set(href, answer);
       response.writeHead(204).end();
       return;
     }
@@ -442,6 +504,10 @@ server.once("error", () => {
   process.exitCode = 1;
   void application.connection.close();
 });
+// The client tests run on a database template. Their fake timers also stop the
+// timers of `fetch`, which then waits on a kept connection until the server
+// closes it, or sends a request while it closes. So no connection is kept.
+if (templateFile) server.maxRequestsPerSocket = 1;
 server.listen(port, "127.0.0.1");
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

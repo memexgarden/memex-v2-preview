@@ -1,10 +1,7 @@
 import { Effect } from "effect";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
 import { relaySessionToOpenerEffect } from "@/features/auth/ui/hosted-oauth-popup";
-import {
-  buildXLinkAuthRelayUrl,
-  X_LINK_START_QUERY_PARAM,
-} from "@/features/auth/types";
+import { readXLinkRequest } from "@/features/auth/utils/x-link-request";
 import type { NavigateFunction } from "react-router-dom";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
@@ -461,11 +458,11 @@ export class WebAppInnerLogic extends Logic<
     if (typeof window !== "undefined") {
       this.clearStoredDashboardAuthRedirect();
     }
-    const xLinkRequestId = new URLSearchParams(search).get(
-      X_LINK_START_QUERY_PARAM,
-    );
-    if (xLinkRequestId && hasAuthSession === true) {
-      this.startXLink(xLinkRequestId);
+    const xLink = hasAuthSession === true && readXLinkRequest(search, user.id);
+    if (xLink) {
+      // The settings page of the other account refuses the session it gets.
+      if (xLink.isForOtherAccount) window.location.replace(xLink.relayUrl);
+      else this.startXLink(xLink.relayUrl);
       return;
     }
     const authSyncConfig = getDashboardAuthSyncConfig({
@@ -496,18 +493,13 @@ export class WebAppInnerLogic extends Logic<
    * the link here lets this page's auth client take the callback; the relay
    * page it returns to sends the session to the opener.
    */
-  private startXLink(requestId: string): void {
+  private startXLink(redirectTo: string): void {
     if (this.hasStartedXLink || typeof window === "undefined") {
       return;
     }
     this.hasStartedXLink = true;
     void this.currentInputs.auth
-      .linkOAuthIdentity("twitter", {
-        redirectTo: buildXLinkAuthRelayUrl(
-          new URL("/dashboard", window.location.origin).href,
-          requestId,
-        ),
-      })
+      .linkOAuthIdentity("twitter", { redirectTo })
       .catch((error) => {
         console.error("Starting the X link failed", error);
       });

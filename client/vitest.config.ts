@@ -9,6 +9,11 @@ export default defineConfig({
   plugins: [
     react(),
     babel({
+      // Only JSX source files need generated data-testid attributes in tests;
+      // skipping plain .ts/.js modules and test files avoids running Babel on
+      // the rest of the client module graph.
+      include: /\.[jt]sx(?:$|\?)/,
+      exclude: [/[/\\]node_modules[/\\]/, /\.(?:test|spec)\.[jt]sx(?:$|\?)/],
       plugins: [
         [createUiTestIdBabelPlugin, { projectRoot: resolve(__dirname, "..") }],
       ],
@@ -63,13 +68,15 @@ export default defineConfig({
       "src/**/*.test.tsx",
       "touchpoints/{web,extension,in-page-runtimes,obsidian,bookmarklet}/**/*.test.{ts,tsx}",
     ],
+    globalSetup: ["../testing/e2e/pglite/test-server-pool.ts"],
     setupFiles: ["src/features/testing/utils/vitest-console-filter.setup.ts"],
     fileParallelism: false,
     // CI runs four files at a time, where the defaults are too short: 1 second
-    // for a poll, and 5 for the first test of a file, which often starts a
-    // database and loads the modules of the app.
+    // for a poll, 5 for the first test of a file, and 10 for beforeAll hooks
+    // that bundle with esbuild and launch Chromium.
     expect: { poll: { timeout: 4_000 } },
     testTimeout: 15_000,
+    hookTimeout: 30_000,
     env: {
       METADATA_SERVER_DETECTION: "none",
       VITE_MEMEX_PUBLIC_ORIGIN: "http://127.0.0.1:54321",

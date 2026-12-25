@@ -425,7 +425,7 @@ test("validatePrerequisites returns actionable startup instructions for every mi
     namespaceInfo: { baseUrl: "http://localhost:4410", portOffset: 1200 },
     namespaceReachable: false,
     namespaceKeyStatus: {
-      missing: ["STRIPE_SECRET_KEY", "OPENROUTER_API_KEY"],
+      missing: ["STRIPE_SECRET_KEY"],
       publishableKey: "pk_test",
     },
     webBuildStale: true,
@@ -436,10 +436,7 @@ test("validatePrerequisites returns actionable startup instructions for every mi
   });
   assert.equal(staleAndMissingKeys.length, 3);
   assert.match(staleAndMissingKeys.join("\n"), /not running/);
-  assert.match(
-    staleAndMissingKeys.join("\n"),
-    /STRIPE_SECRET_KEY, OPENROUTER_API_KEY/,
-  );
+  assert.match(staleAndMissingKeys.join("\n"), /missing STRIPE_SECRET_KEY/);
   assert.match(
     staleAndMissingKeys.join("\n"),
     /pnpm run e2e:ns build --web && pnpm run e2e:ns refresh mobile/,

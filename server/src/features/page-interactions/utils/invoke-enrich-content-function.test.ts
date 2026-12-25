@@ -27,6 +27,7 @@ const enrich = async (taggingStatus: string, isDeferred = false) => {
       deferProcessingStageCompletion: isDeferred,
     }),
   );
+  await backend.backgroundWork();
   return backend.inputsOf("invokeRegisteredFunction").map((input) => input[0]);
 };
 

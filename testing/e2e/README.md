@@ -179,16 +179,14 @@ line, copied without printing:
 ```sh
 NS=<ns>; F=.cache/e2e/$NS/provider-keys.env; touch $F; chmod 600 $F
 grep '^STRIPE_SECRET_KEY=' server/.env.local >> $F                  # needed by every namespace
-grep '^OPENROUTER_API_KEY=' server/.env.external-apis.local >> $F   # saving pages, indexing, AI
 pnpm run e2e:ns down $NS && pnpm run e2e:ns up $NS --port-offset <N>
 ```
 
 - `STRIPE_SECRET_KEY` (test mode, check the `sk_test_` prefix only) is needed
   for account creation: `initialize-user` asks Stripe for every new account.
-- `OPENROUTER_API_KEY` is needed by any scenario that saves a page by URL
-  (page content validation) or needs indexing, search or AI.
-- Live AI scenarios type a key into the app's connect form; they read it from
-  `E2E_OPENROUTER_API_KEY` in the same file (`providerApiKey()`).
+- OpenRouter needs no key. The fake in `fake-openrouter/` answers each request
+  of the backend and its agents, and a real key in this file is left out. A
+  scenario that connects OpenRouter types `FAKE_OPENROUTER_KEY` into the app.
 - Social providers run `MEMEX_SOCIAL_PROVIDER_MODE=disabled` unless the file
   sets a mode and its key. Stripe webhooks: put the `whsec_…` from
   `stripe listen` there as `STRIPE_WEBHOOK_SECRET`.
@@ -197,8 +195,7 @@ pnpm run e2e:ns down $NS && pnpm run e2e:ns up $NS --port-offset <N>
 
 ### Seeded test accounts
 
-With `STRIPE_SECRET_KEY` and `OPENROUTER_API_KEY` in `provider-keys.env`, `up`
-gives each namespace a small set of reusable accounts
+With `STRIPE_SECRET_KEY` in `provider-keys.env`, `up` gives each namespace a small set of reusable accounts
 (`testing/e2e/seed-catalog.json`), with credentials and IDs in
 `.cache/e2e/<ns>/seed.json`. On macOS a new namespace starts from a shared copy
 of that data. **Use `up --reseed` when you changed how pages are saved or

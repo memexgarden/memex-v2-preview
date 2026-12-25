@@ -79,16 +79,10 @@ jobs:
           ref: ${{ inputs.sha }}
           persist-credentials: false
 
-      - name: Set up pinned Node
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - name: Set up Node, pnpm, and dependencies
+        uses: ./.github/actions/setup-ci-deps
         with:
-          node-version-file: .nvmrc
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+          save-cache: "false"
 
       - name: Set extension release version
         run: |
@@ -111,7 +105,7 @@ jobs:
           CHROME_WEB_STORE_CLIENT_ID: ${{ secrets.CHROME_WEB_STORE_CLIENT_ID }}
           CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
           CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
-        run: node scripts/deploy/release/chrome-web-store.mjs --check-access
+        run: pnpm run deploy:ext:chrome --check-access
 
       - name: Upload and publish to Chrome Web Store
         id: publish
@@ -125,7 +119,7 @@ jobs:
           CHROME_WEB_STORE_CLIENT_SECRET: ${{ secrets.CHROME_WEB_STORE_CLIENT_SECRET }}
           CHROME_WEB_STORE_REFRESH_TOKEN: ${{ secrets.CHROME_WEB_STORE_REFRESH_TOKEN }}
         run: |
-          node scripts/deploy/release/chrome-web-store.mjs \
+          pnpm run deploy:ext:chrome \
             --publish \
             --skip-build \
             --zip dist/release/extension/extension-production.zip

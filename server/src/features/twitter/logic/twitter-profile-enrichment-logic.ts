@@ -245,20 +245,22 @@ export class TwitterProfileEnrichmentLogic extends Logic<
         return false;
       }
 
-      return yield* attemptWrite<unknown>(() =>
+      const upload: Effect.Effect<unknown, unknown> =
         entry.type === "avatar"
-          ? this.deps.uploadRemoteAvatar({
-              sourceUrls: [
-                entry.original_url,
-                this.deps.buildUnavatarUrl(params.authorHandle),
-              ],
-              assetPath,
-            })
+          ? attemptWrite(() =>
+              this.deps.uploadRemoteAvatar({
+                sourceUrls: [
+                  entry.original_url,
+                  this.deps.buildUnavatarUrl(params.authorHandle),
+                ],
+                assetPath,
+              }),
+            )
           : this.deps.uploadTwitterProfileImageAsset({
               media: entry,
               assetPath,
-            }),
-      ).pipe(
+            });
+      return yield* upload.pipe(
         Effect.as(true),
         Effect.catch((error) =>
           this.reportImageFailure({

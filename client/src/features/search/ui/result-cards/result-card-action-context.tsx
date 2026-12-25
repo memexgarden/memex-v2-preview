@@ -22,9 +22,7 @@ import {
 import { createElement, type MouseEvent, type PointerEvent } from "react";
 import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Badge } from "@/features/core/ui/coss/badge";
-import { NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID } from "@app/common/features/feature-flags/types";
 import { Spinner } from "@/features/core/ui/coss/spinner";
-import { useFeatureFlag } from "@/features/core/ui/components/feature-flag";
 import { getEntityShareUrl } from "./result-card-references";
 import {
   getMobilePlatformFromCurrentWindow,
@@ -41,6 +39,7 @@ import type { useResultCardShellState } from "./use-result-card-shell-state";
 import type { useResultCardEntityContext } from "./use-result-card-entity-context";
 
 export const useResultCardActionContext = ({
+  observedState,
   entity,
   resolvedCollapsedTextLines,
   displayContext,
@@ -87,9 +86,6 @@ export const useResultCardActionContext = ({
   const canShowNotesAction = !(
     displayContext === "dashboard" && entity.type === "chatThread"
   );
-  const canUseNamedEntityIndexing = useFeatureFlag(
-    NAMED_ENTITY_INDEXING_FEATURE_FLAG_ID,
-  );
   const canEditAnnotation = entity.type === "annotation" && onEdit != null;
   // Notes and chats have no page of their own to annotate, and the reader cannot show images.
   const canShowAnnotateAction =
@@ -101,7 +97,8 @@ export const useResultCardActionContext = ({
   const canShowDesktopNotesAction =
     canShowNotesAction && !hasDashboardActionSheet;
   const canShowAssociatedEntitiesAction =
-    canShowDesktopNotesAction && canUseNamedEntityIndexing;
+    canShowDesktopNotesAction &&
+    observedState.canUseNamedEntityIndexing === true;
   const shouldUseUnsavedActionMenu =
     entity.unsaved === true && displayContext === "dashboard";
   const notesAction = {

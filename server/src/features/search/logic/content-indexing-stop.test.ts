@@ -194,9 +194,11 @@ it.each([
     );
     expect(rows[0]!.deferred).toBe(isRecentlyIndexed ? count - 1 : 0);
     expect(
-      await deps.storage.searchQdrant!.countPoints({
-        must: [{ key: "content_id", match: { value: chat.contentId } }],
-      }),
+      await runBoundaryEffect(
+        deps.storage.searchQdrant!.countPoints({
+          must: [{ key: "content_id", match: { value: chat.contentId } }],
+        }),
+      ),
     ).toBe(count + 1);
   },
   60_000,
@@ -213,7 +215,9 @@ async function indexWhilePointIsRemoved(options: { deletesPassage: boolean }) {
        where c.content_entity_id = $1 and public.chunk_text(c) = $2`,
       [chat.contentId, messages[1]],
     );
-    await process.deps.storage.searchQdrant!.deletePoints([rows[0]!.id]);
+    await runBoundaryEffect(
+      process.deps.storage.searchQdrant!.deletePoints([rows[0]!.id]),
+    );
     if (options.deletesPassage)
       await backend.db.query(
         "delete from public.content_search_chunks where id = $1",
@@ -242,12 +246,14 @@ async function indexWhilePointIsRemoved(options: { deletesPassage: boolean }) {
         embedded: (await chat.readChunks())
           .filter(({ done }) => done)
           .map(({ text }) => text),
-        vectors: await process.deps.storage.searchQdrant!.countPoints({
-          must: [
-            { key: "content_id", match: { value: chat.contentId } },
-            { has_vector: QDRANT_DENSE_VECTOR },
-          ],
-        } as QdrantFilter),
+        vectors: await runBoundaryEffect(
+          process.deps.storage.searchQdrant!.countPoints({
+            must: [
+              { key: "content_id", match: { value: chat.contentId } },
+              { has_vector: QDRANT_DENSE_VECTOR },
+            ],
+          } as QdrantFilter),
+        ),
       };
     },
   };

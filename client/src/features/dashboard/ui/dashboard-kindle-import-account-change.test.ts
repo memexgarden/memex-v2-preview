@@ -1,15 +1,20 @@
+import { readFileSync } from "node:fs";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import { openErrorBox } from "@/features/in-page-ui/ui/error-box/test-error-box";
 import { DashboardBootLogic } from "./dashboard-boot-logic";
 import { DashboardKindleClippingsImportOverlayLogic } from "./dashboard-kindle-clippings-import-overlay-logic";
 import { STORED_IMPORT, setupKindleImportApp } from "./test-kindle-import-app";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const SAVE = "save-content-entity";
 
 /** One book with one highlight. The real import and background save them. */
 async function setup() {
   const app = await setupKindleImportApp();
-  const server = serveContentSaves(app);
+  const server = watchCloudCalls(app);
   const { bgModules, globalLogic, uiCapabilities } = app;
   return {
     ...app,
@@ -28,7 +33,10 @@ async function setup() {
 
 type App = Awaited<ReturnType<typeof setup>>;
 
-async function importFromOverlay({ uiContext, uiCapabilities }: App) {
+async function importFromOverlay(
+  { storedImport, uiContext, uiCapabilities }: App,
+  parsed = storedImport.parsed,
+) {
   const logic = new DashboardKindleClippingsImportOverlayLogic({
     initialInputs: {
       sourceText: "clippings",
@@ -38,7 +46,7 @@ async function importFromOverlay({ uiContext, uiCapabilities }: App) {
       onClose: () => {},
       tool: await uiCapabilities.kindleClippingsTool.load(),
       landingState: {
-        parsed: STORED_IMPORT.parsed,
+        parsed,
         canExport: true,
         books: [],
       },
@@ -94,7 +102,8 @@ it.each(imports)(
       {
         type: "showError",
         errorCategory: "red",
-        message: "Your account changed.",
+        message:
+          "Your account changed. Check which account is signed in, then try again.",
       },
     ]);
     expect(globalLogic.state.contentEntities).toEqual(cached);
@@ -120,9 +129,48 @@ it.each(imports)(
     expect(await app.savedTypes(app.first.user.id)).toEqual([
       "annotation",
       "book",
+      "selector",
     ]);
     expect(app.calls.filter((name) => name === SAVE)).toHaveLength(2);
     expect(app.captured()).toEqual([]);
   },
   30_000,
 );
+
+/**
+ * Real titles, the longest first: the recorded Open Library answer to
+ * `search.json?q=Have Space Suit Will Travel`. Its rules and source are in
+ * server/src/features/books/services/testing/TESTING_STRATEGY.md.
+ */
+const SKIPPED_TITLES = (
+  JSON.parse(
+    readFileSync(
+      "../server/src/features/books/services/testing/fixtures/openlibrary-query-have-space-suit-will-travel.json",
+      "utf8",
+    ),
+  ) as { docs: { title: string }[] }
+).docs
+  .map(({ title }) => title)
+  .toSorted((a, b) => b.length - a.length);
+
+it("counts all books that an import skipped and names the first ones", async () => {
+  const app = await setup();
+  const shown = await openErrorBox(app.globalLogic.events);
+  const { parsed } = app.storedImport;
+
+  await importFromOverlay(app, {
+    ...parsed,
+    books: SKIPPED_TITLES.map((title) => ({ clientBookKey: title, title })),
+    highlights: SKIPPED_TITLES.map((title) => ({
+      ...parsed.highlights[0]!,
+      id: title,
+      bookKey: title,
+      title,
+    })),
+  });
+
+  // The error box cuts a longer message, so this is all that a person reads.
+  expect(shown()).toEqual([
+    "8 Kindle books were skipped because no ISBN was found: Have Space Suit Will Travel & Waldo and…, The Magazine of Fantasy and Science Fic…, Have Space Suit _ Will Travel Digital G… and 5 more. Contact support for help.",
+  ]);
+}, 30_000);

@@ -273,9 +273,7 @@ function deleteEmptyAnnotations(
     yield* Effect.forEach(
       deletedContentIds,
       (contentId) =>
-        attempt(() =>
-          deps.searchWorkflow.deleteSearchContentPoints({ deps, contentId }),
-        ),
+        deps.searchWorkflow.deleteSearchContentPoints({ deps, contentId }),
       { discard: true },
     ).pipe(
       Effect.tapError((error) =>

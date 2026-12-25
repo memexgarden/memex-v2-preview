@@ -6,14 +6,7 @@ import type {
   KindleClippingsOutputFormat,
   KindleClippingsParseResult,
 } from "@app/common/features/kindle-clippings/types";
-import type {
-  AnnotationEntity,
-  BookContentEntity,
-  ContentEntity,
-} from "@app/common/features/page-interactions/types";
-import type { ExtUIContextType } from "@/features/core/live/ui/types";
-import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
-import type { ImageSupportBackgroundRemoteInterface } from "@/features/images/logic/types";
+import type { BookContentEntity } from "@app/common/features/page-interactions/types";
 import type { KindleClippingsToolBackgroundRemoteInterface } from "@/features/kindle-clippings/logic/types";
 import type {
   KindleClippingsDateFilterFromPreset,
@@ -26,18 +19,6 @@ type ProcessStatus =
 export interface KindleClippingsDatePresetOption {
   id: string;
   label: string;
-}
-
-export interface KindleClippingCardEntity {
-  clipping: KindleClippingEntry;
-  entity: AnnotationEntity & { unsaved: true };
-}
-
-export interface KindleResultEntities {
-  bookEntities: Record<string, BookContentEntity & { unsaved: true }>;
-  clippingEntitiesByBookKey: Record<string, KindleClippingCardEntity[]>;
-  contentEntitiesById: Record<string, ContentEntity>;
-  referencesByContentEntityId: ExtUIContextType["globalState"]["referencesByContentEntityId"];
 }
 
 export interface KindleClippingsToolLandingLogicState {
@@ -87,13 +68,11 @@ export interface KindleClippingsToolLandingLogicState {
   selectedBookKey: string | null;
   selectedBook: KindleClippingsBookExport | null;
   canExport: boolean;
-  resultEntities: KindleResultEntities;
-  resultCardContext: ExtUIContextType;
-  visibleClippingEntities: KindleClippingCardEntity[];
+  bookEntities: Record<string, BookContentEntity & { unsaved: true }>;
+  visibleClippings: KindleClippingEntry[];
 }
 
 export interface KindleClippingsToolLandingLogicDependencies {
-  uiCapabilities: ExtUICapabilities;
   persistence?: Pick<
     KindleClippingsToolBackgroundRemoteInterface,
     | "getLastSuccessfulParseTime"
@@ -102,10 +81,6 @@ export interface KindleClippingsToolLandingLogicDependencies {
     | "saveLastImportState"
     | "deleteLastImportState"
     | "getLastManualImportStartedAt"
-  > | null;
-  imageSupport?: Pick<
-    ImageSupportBackgroundRemoteInterface,
-    "fetchImage"
   > | null;
   persistImportState?: boolean;
   now?: () => Date;

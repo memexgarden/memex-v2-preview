@@ -7,7 +7,6 @@ import { resolveAuthenticatedRequestUser } from "~/features/mcp-server/utils/oau
 import { ensureSharedLibraryEntryLink } from "~/features/sharing/handlers/ensure-shared-library-entry-link";
 import { listSharedLibraryEntryLinks } from "~/features/sharing/handlers/list-shared-library-entry-links";
 import { updateSharedLibraryEntryLinkPermission } from "~/features/sharing/handlers/update-shared-library-entry-link-permission";
-import { createYoutubeTranscriptDataLogic } from "./create-youtube-transcript-data";
 import { getMemexWebAppOrigin } from "~/features/core/utils/web-app-origin";
 import { FeatureFlagsLogic } from "~/features/feature-flags/logic/feature-flags-logic";
 import { memoizeSyncFactory } from "~/features/core/utils/lazy";
@@ -42,18 +41,6 @@ export function createMcpRuntimeWorkflow({
     shareLinkOrigin: getMcpAppOrigin(),
     ensureSharedLibraryEntryLink,
     executeAction: runAgentAction,
-    getFormattedYoutubeTranscript: (deps, youtubeId, options) =>
-      createYoutubeTranscriptDataLogic(deps).getFormattedYoutubeTranscript(
-        deps.userId,
-        youtubeId,
-        options,
-      ),
-    getYoutubeTranscriptData: (deps, youtubeId, language) =>
-      createYoutubeTranscriptDataLogic(deps).getYoutubeTranscriptData(
-        deps.userId,
-        youtubeId,
-        language,
-      ),
     isFeatureEnabledForUser: (deps, userId, flagId) =>
       new FeatureFlagsLogic(deps).isFeatureEnabledForUser(userId, flagId),
     isReadAction: isAgentReadAction,

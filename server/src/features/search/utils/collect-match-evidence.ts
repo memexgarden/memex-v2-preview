@@ -75,24 +75,21 @@ export const collectMatchEvidence = Effect.fnUntraced(function* (params: {
   const chunksByWord = new Map(
     yield* Effect.all(
       words.map((word) =>
-        readEffect((signal) =>
-          qdrant.queryChunkScores(
-            {
-              kind: "lexical",
-              text: word,
-              // These ids came from the scoped keyword query, so they are in
-              // scope.
-              filter: { must: [{ has_id: chunkIds }] },
-              limit: chunkIds.length,
-            },
-            { signal },
+        qdrant
+          .queryChunkScores({
+            kind: "lexical",
+            text: word,
+            // These ids came from the scoped keyword query, so they are in
+            // scope.
+            filter: { must: [{ has_id: chunkIds }] },
+            limit: chunkIds.length,
+          })
+          .pipe(
+            Effect.map((hits): [string, ChunkScores] => [
+              word,
+              new Map(hits.map(({ id, score }) => [id, score])),
+            ]),
           ),
-        ).pipe(
-          Effect.map((hits): [string, ChunkScores] => [
-            word,
-            new Map(hits.map(({ id, score }) => [id, score])),
-          ]),
-        ),
       ),
       { concurrency: "unbounded" },
     ),

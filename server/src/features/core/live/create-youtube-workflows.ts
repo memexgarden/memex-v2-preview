@@ -45,10 +45,6 @@ export function createYoutubeTranscriptWorkflow(): YoutubeTranscriptWorkflow {
       createYoutubeTranscriptDataLogic(deps).hydrateStoredYoutubeTranscript(
         entity,
       ),
-    hydrateStoredTranscriptEffect: (entity, deps) =>
-      createYoutubeTranscriptDataLogic(
-        deps,
-      ).hydrateStoredYoutubeTranscriptEffect(entity),
     getMetadata: (deps, ...params) =>
       createYoutubeTranscriptDataLogic(deps).getYoutubeMetadataData(
         deps.userId,

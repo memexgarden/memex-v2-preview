@@ -202,7 +202,14 @@ const lateSources: Record<
       services: {
         rumble: {
           ...rumble!,
-          fetchChannel: async (url) => request(await rumble!.fetchChannel(url)),
+          fetchChannel: (url) =>
+            rumble!
+              .fetchChannel(url)
+              .pipe(
+                Effect.flatMap((channel) =>
+                  attempt((signal) => request(channel, signal)),
+                ),
+              ),
         },
       },
     };
@@ -212,8 +219,11 @@ const lateSources: Record<
     return {
       type: "youtubeChannel",
       metadata: {},
-      overrides: {
-        youtubeChannels: { fetchChannelInfo: () => request(channelInfo) },
+      services: {
+        youtubeChannels: {
+          fetchChannelInfo: () =>
+            attempt((signal) => request(channelInfo, signal)),
+        },
       },
     };
   },
@@ -246,7 +256,7 @@ it.each(Object.keys(lateSources))(
     // Long enough for the writes that an enricher without a stop would do.
     await setTimeout(2_000);
 
-    if (content === "book") expect(signals[0]?.aborted).toBe(true);
+    expect(signals[0]?.aborted).toBe(true);
     expect(await item.readRow()).toEqual(before);
     expect(item.reports()).toEqual([]);
   },

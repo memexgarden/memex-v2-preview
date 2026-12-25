@@ -335,20 +335,22 @@ export function extractLinkedInProfileSaveDataFromHtml(params: {
   };
 }
 
-export async function getLinkedInPostSaveData(
+export function getLinkedInPostSaveData(
   inputUrl: string,
   service: LinkedInServiceInterface,
-): Promise<LinkedInPostSaveData> {
-  const url = normalizeLinkedInPostUrl(inputUrl);
-  return service.fetchPublicPost(url);
+): Effect.Effect<LinkedInPostSaveData, unknown> {
+  return attemptSync(() => normalizeLinkedInPostUrl(inputUrl)).pipe(
+    Effect.flatMap((url) => service.fetchPublicPost(url)),
+  );
 }
 
-export async function getLinkedInCompanySaveData(
+export function getLinkedInCompanySaveData(
   inputUrl: string,
   service: LinkedInServiceInterface,
-): Promise<LinkedInCompanySaveData> {
-  const url = normalizeLinkedInPostUrl(inputUrl);
-  return service.fetchPublicCompany(url);
+): Effect.Effect<LinkedInCompanySaveData, unknown> {
+  return attemptSync(() => normalizeLinkedInPostUrl(inputUrl)).pipe(
+    Effect.flatMap((url) => service.fetchPublicCompany(url)),
+  );
 }
 
 export function getLinkedInProfileSaveData(

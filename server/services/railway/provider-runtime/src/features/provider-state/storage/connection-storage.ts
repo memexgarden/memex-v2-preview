@@ -44,6 +44,7 @@ export function createConnection(
     const { data, error } = await db
       .from("ai_runtime_connections")
       .insert({
+        id: params.id,
         user_id: params.userId,
         provider: params.provider,
         auth_mode: params.authMode,
@@ -255,6 +256,26 @@ export function replaceConnectionCredential(
       .neq("status", "revoked")
       .select("id")
       .abortSignal(AbortSignal.timeout(10_000))
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data !== null;
+  });
+}
+
+/** Is false for a connection that does not exist. */
+export function isConnectionRevoked(
+  db: SupabaseClient,
+  userId: string,
+  connectionId: string,
+): Effect.Effect<boolean, unknown> {
+  return attempt(async (signal) => {
+    const { data, error } = await db
+      .from("ai_runtime_connections")
+      .select("id")
+      .eq("id", connectionId)
+      .eq("user_id", userId)
+      .eq("status", "revoked")
+      .abortSignal(signal)
       .maybeSingle();
     if (error) throw new Error(error.message);
     return data !== null;

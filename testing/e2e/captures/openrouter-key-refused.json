@@ -1,0 +1,24 @@
+{
+  "provenance": {
+    "source": "https://openrouter.ai/api/v1/key",
+    "provider": "OpenRouter",
+    "capturedAt": "2026-12-25T09:49:20.500Z",
+    "redactions": ["request.headers.authorization"]
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://openrouter.ai/api/v1/key",
+    "headers": {
+      "authorization": "[REDACTED]"
+    },
+    "body": null
+  },
+  "outcome": {
+    "type": "response",
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": "{\"error\":{\"message\":\"User not found.\",\"code\":401}}"
+  }
+}

@@ -7,6 +7,7 @@ import {
   beforeAll,
   beforeEach,
   expect,
+  inject,
   it,
   vi,
 } from "vitest";
@@ -25,8 +26,8 @@ import {
 import { WebExtensionRpcTransport } from "@/features/web-extension-rpc/utils/transports/web-extension";
 import { testPublishableKey } from "../../../../../testing/e2e/pglite/project";
 import {
-  startTestServer,
-  type TestServer,
+  takeTestServer,
+  type TestServerAccess,
 } from "../../../../../testing/e2e/pglite/test-server";
 import type { AuthBackgroundRemoteInterface } from "../logic/types";
 import {
@@ -41,11 +42,11 @@ import { closeAuthPages, createAuthPageLogic } from "./test-auth-page-logic";
 const PUBLIC_ORIGIN = "https://memex.example";
 const cleanups: (() => void)[] = [];
 
-let testServer: TestServer;
+let testServer: TestServerAccess;
 beforeAll(async () => {
-  testServer = await startTestServer();
+  testServer = await takeTestServer(inject("testServerPool"));
 }, 60_000);
-afterAll(() => testServer?.stop());
+afterAll(() => testServer?.giveBack());
 
 async function signUp() {
   const db = createClient<CommonDatabase>(

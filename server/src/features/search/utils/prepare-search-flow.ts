@@ -32,6 +32,8 @@ export type SearchFlowOptions = {
   userId?: string;
   isDemoSearch?: boolean;
   isTwitterBotPreview?: boolean;
+  /** Ends an AI search with good matches after a few loosely related results. */
+  limitLooseResults?: boolean;
   /**
    * Receives the task that ranks and stores the query's whole result
    * list. The caller runs it after it has answered the request.
@@ -208,6 +210,7 @@ export function prepareSearchFlow(
             blockWidth,
             rerankWindow,
             broadRerank,
+            limitLooseResults: options.limitLooseResults === true,
             provider: getEnv("SEARCH_RERANK_PROVIDER"),
             lightweight: getEnv("SEARCH_LIGHTWEIGHT_RANKING_MODE"),
             coverage: input.enableExperimentalCoverageRanking,

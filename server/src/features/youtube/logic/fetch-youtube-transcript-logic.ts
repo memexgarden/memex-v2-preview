@@ -159,7 +159,7 @@ function loadStoredYoutubeEntityEffect(params: {
     if (entity?.type !== "youtube" && entity?.type !== "youtubeShorts") {
       return null;
     }
-    return yield* params.deps.youtubeTranscriptWorkflow.hydrateStoredTranscriptEffect(
+    return yield* params.deps.youtubeTranscriptWorkflow.hydrateStoredTranscript(
       entity,
       params.deps,
     );
@@ -263,7 +263,7 @@ export class FetchYoutubeTranscriptLogic extends Logic<
           ),
         );
         const savedYoutubeEntity =
-          yield* deps.youtubeTranscriptWorkflow.hydrateStoredTranscriptEffect(
+          yield* deps.youtubeTranscriptWorkflow.hydrateStoredTranscript(
             saveResult.entity as YoutubeVideoLikeContentEntity & {
               contentEntityId?: string;
             },
@@ -387,15 +387,14 @@ export class FetchYoutubeTranscriptLogic extends Logic<
 
       // Rule W: audio transcription charges the user and stores the transcript, so it finishes even if the caller disconnects.
       return yield* Effect.gen({ self: this }, function* () {
-        const transcriptMap = yield* tryPromise(() =>
-          params.deps.youtubeTranscriptWorkflow.transcribeAudio(
+        const transcriptMap =
+          yield* params.deps.youtubeTranscriptWorkflow.transcribeAudio(
             {
               youtubeId: params.videoId,
               billingUserId: params.userId,
             },
             params.deps,
-          ),
-        );
+          );
         const media = updatePrimaryYoutubeVideoEntry(
           storedEntity,
           (currentVideo) => ({

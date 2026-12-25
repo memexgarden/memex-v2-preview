@@ -72,9 +72,7 @@ const KindleClippingsImportOverlayContent: React.FC<
     ...tool.createLandingLogicDependencies({
       browserFile,
       persistence: uiContext.bgModules.kindleClippingsTool,
-      imageSupport: uiContext.bgModules.imageSupport,
       persistImportState: false,
-      uiCapabilities: uiContext.uiCapabilities,
     }),
     enrichBooks: tool.createBookEnricher(async (books) => {
       const result =
@@ -115,7 +113,7 @@ const KindleClippingsImportOverlayContent: React.FC<
     landingState.status === "parsing" ||
     landingState.status === "enriching";
   return (
-    <div className="relative flex w-full max-w-6xl max-h-dvh flex-col">
+    <div className="relative flex min-h-0 w-full max-w-6xl flex-col">
       <ScrollArea className={"flex flex-col"}>
         <div className={"flex flex-col"}>
           <CardHeader>
@@ -167,11 +165,8 @@ const KindleClippingsImportOverlayContent: React.FC<
                     query={landingState.query}
                     selectedBook={landingState.selectedBook}
                     selectedBookKey={landingState.selectedBookKey}
-                    resultCardContext={landingState.resultCardContext}
-                    resultEntities={landingState.resultEntities}
-                    visibleClippingEntities={
-                      landingState.visibleClippingEntities
-                    }
+                    bookEntities={landingState.bookEntities}
+                    visibleClippings={landingState.visibleClippings}
                     disabled={overlayState.saveState === "running"}
                     saveButtonLabel={
                       overlayState.saveState === "running"

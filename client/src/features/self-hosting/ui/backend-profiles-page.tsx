@@ -18,10 +18,10 @@ import type {
   MemexStoredCompatibility,
 } from "@/features/self-hosting/utils/profiles";
 export function BackendProfilesPage() {
-  const { bgModules } = useUIContext();
+  const { bgModules, globalLogic } = useUIContext();
   const { logic, state: viewState } = useLogic({
     LogicClass: BackendProfilesPageLogic,
-    deps: { bgModules },
+    deps: { bgModules, globalLogic },
   });
   const {
     store,

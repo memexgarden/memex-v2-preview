@@ -33,13 +33,10 @@ import {
   hashSecretToken,
 } from "@app/common/features/core/utils/secret-token";
 import type { FunctionHandlerDeps } from "~/features/core/handlers/types";
-import {
-  attempt,
-  attemptSync,
-  databaseStep,
-} from "~/features/core/utils/attempt";
+import { attempt, attemptSync } from "~/features/core/utils/attempt";
 import { runBoundaryEffect } from "~/features/core/utils/boundary-effect";
 import { readEffect } from "~/features/core/utils/read-effect";
+import { removeFailedShare } from "~/features/core/utils/remove-failed-share";
 import type { ViewSearchContext } from "../types";
 import { type ViewRow, viewRowToEntity } from "../storage/views-storage";
 import type { ViewAccess } from "../utils/view-read-access-cache";
@@ -201,90 +198,91 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
     return matchingContentEntityIds.includes(input.contentEntityId);
   }
 
-  async createView(
+  createView(
     input: CreateViewInput,
     actorId: string | null,
-  ): Promise<CreateViewOutput> {
-    const userId = requireUserId(actorId);
-    const title = input.title.trim();
-    if (!title) {
-      throw new Error("View title is required");
-    }
-
-    const configuration = normalizeViewConfiguration({
-      scope: input.scope,
-      aiFilters: input.aiFilters,
+  ): Effect.Effect<CreateViewOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const params = yield* attemptSync(() => {
+        const userId = requireUserId(actorId);
+        const title = input.title.trim();
+        if (!title) {
+          throw new Error("View title is required");
+        }
+        const configuration = normalizeViewConfiguration({
+          scope: input.scope,
+          aiFilters: input.aiFilters,
+        });
+        return {
+          userId,
+          title,
+          description: input.description?.trim() ?? "",
+          favicon: normalizeFavicon(input.favicon),
+          editorScope: configuration.scope,
+          aiFilters: configuration.aiFilters,
+        };
+      });
+      const views = yield* attemptSync(() => this.viewsStorage());
+      return { view: viewRowToEntity(yield* views.createViewWithAi(params)) };
     });
-
-    const view = await this.viewsStorage().createViewWithAi({
-      userId,
-      title,
-      description: input.description?.trim() ?? "",
-      favicon: normalizeFavicon(input.favicon),
-      editorScope: configuration.scope,
-      aiFilters: configuration.aiFilters,
-    });
-
-    return {
-      view: viewRowToEntity(view),
-    };
   }
 
-  async updateView(
+  updateView(
     input: UpdateViewInput,
     actorId: string | null,
-  ): Promise<UpdateViewOutput> {
-    const userId = requireUserId(actorId);
-    const current = await runBoundaryEffect(this.getViewById(input.viewId));
-    if (!current || current.user_id !== userId) {
-      throw new Error("View not found");
-    }
-
-    let title: string | undefined;
-    if (input.title != null) {
-      title = input.title.trim();
-      if (!title) {
-        throw new Error("View title is required");
+  ): Effect.Effect<UpdateViewOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* attemptSync(() => requireUserId(actorId));
+      const current = yield* this.getViewById(input.viewId);
+      if (!current || current.user_id !== userId) {
+        return yield* Effect.fail(new Error("View not found"));
       }
-    }
 
-    const configuration = normalizeViewConfiguration({
-      scope: input.scope ?? (current.editor_scope as unknown as ViewScopeV1),
-      aiFilters:
-        input.aiFilters ??
-        (current.ai_filters as unknown as NonNullable<
-          UpdateViewInput["aiFilters"]
-        >),
+      const params = yield* attemptSync(() => {
+        const title = input.title?.trim();
+        if (title === "") {
+          throw new Error("View title is required");
+        }
+        const configuration = normalizeViewConfiguration({
+          scope:
+            input.scope ?? (current.editor_scope as unknown as ViewScopeV1),
+          aiFilters:
+            input.aiFilters ??
+            (current.ai_filters as unknown as NonNullable<
+              UpdateViewInput["aiFilters"]
+            >),
+        });
+        return {
+          viewId: input.viewId,
+          ownerUserId: userId,
+          expectedRevision: input.expectedRevision ?? current.revision,
+          title,
+          description: input.description?.trim(),
+          favicon:
+            input.favicon != null ? normalizeFavicon(input.favicon) : undefined,
+          editorScope: configuration.scope,
+          aiFilters: configuration.aiFilters,
+        };
+      });
+      const views = yield* attemptSync(() => this.viewsStorage());
+      return { view: viewRowToEntity(yield* views.updateViewWithAi(params)) };
     });
-
-    const view = await this.viewsStorage().updateViewWithAi({
-      viewId: input.viewId,
-      ownerUserId: userId,
-      expectedRevision: input.expectedRevision ?? current.revision,
-      title,
-      description: input.description?.trim(),
-      favicon:
-        input.favicon != null ? normalizeFavicon(input.favicon) : undefined,
-      editorScope: configuration.scope,
-      aiFilters: configuration.aiFilters,
-    });
-
-    return {
-      view: viewRowToEntity(view),
-    };
   }
 
-  async deleteView(
+  deleteView(
     input: DeleteViewInput,
     actorId: string | null,
-  ): Promise<DeleteViewOutput> {
-    const userId = requireUserId(actorId);
-    await this.viewsStorage().deleteViewWithAi({
-      viewId: input.viewId,
-      ownerUserId: userId,
-      expectedRevision: input.expectedRevision,
+  ): Effect.Effect<DeleteViewOutput, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const userId = yield* attemptSync(() => requireUserId(actorId));
+      const views = yield* attemptSync(() => this.viewsStorage());
+      yield* views.deleteViewWithAi({
+        viewId: input.viewId,
+        ownerUserId: userId,
+        expectedRevision: input.expectedRevision,
+      });
+      return { success: true };
     });
-    return { success: true };
   }
 
   private getViewCreatorDisplayFields(userId: string) {
@@ -443,17 +441,6 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
             );
           }
         });
-      const removeShare = (sharedResourceId: string) =>
-        databaseStep(() => sharing.deleteSharedResource(sharedResourceId)).pipe(
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              backendSentry.captureException(error, {
-                context: "views.share-view.remove-share",
-                extras: { sharedResourceId },
-              });
-            }),
-          ),
-        );
 
       // A started share finishes, or removes what it stored.
       const sharedResource = yield* Effect.gen(function* () {
@@ -471,7 +458,14 @@ export class ViewsLogic extends Logic<ViewsLogicDeps, Record<string, never>> {
           }),
         );
         yield* shareWithGrantees(created.id).pipe(
-          Effect.tapError(() => removeShare(created.id)),
+          Effect.tapError(() =>
+            removeFailedShare({
+              sharing,
+              backendSentry,
+              sharedResourceId: created.id,
+              context: "views.share-view.remove-share",
+            }),
+          ),
         );
         return created;
       }).pipe(Effect.uninterruptible);

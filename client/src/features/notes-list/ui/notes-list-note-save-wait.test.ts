@@ -1,8 +1,11 @@
 import { expect, it } from "vitest";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import { DEFAULT_NOTES_EDITOR_ID } from "../types";
 import { setupNotesList } from "./test-notes-list-app";
+import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+
+runOnTestServer();
 
 const textOf = (content: unknown) =>
   JSON.stringify(content).match(/"text":"([^"]*)"/)?.[1];
@@ -11,7 +14,7 @@ const textOf = (content: unknown) =>
 async function setup() {
   const app = await setupNotesList();
   const { note, globalLogic, newNoteEditor } = app;
-  const { saved } = serveContentSaves(app);
+  const { saved } = watchCloudCalls(app);
   const messages: ExtUIEvent[] = [];
   globalLogic.events.listen((event) => {
     if (event.type === "showError") messages.push(event);
@@ -94,7 +97,8 @@ it("stores no note in an account that signs in while the save starts", async () 
     {
       type: "showError",
       errorCategory: "red",
-      message: "Error saving note: Your account changed.",
+      message:
+        "Error saving note: Your account changed. Check which account is signed in, then try again.",
     },
   ]);
   expect(app.capturedErrors).toHaveLength(1);

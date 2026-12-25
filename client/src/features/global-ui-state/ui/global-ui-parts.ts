@@ -86,7 +86,6 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.applySaveContentBulkImportProgressItems(...args),
     applySavedUnsavedReferenceEntities: (...args) =>
       parts.noteReferences.applySavedUnsavedReferenceEntities(...args),
-    beginTabBlocking: (...args) => parts.tabGuards.beginTabBlocking(...args),
     bootstrapCurrentUserState: (...args) =>
       parts.boot.bootstrapCurrentUserState(...args),
     buildOptimisticNoteEntity: (...args) =>
@@ -111,7 +110,6 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.bulkImport.createSaveContentBulkImportJobId(...args),
     decrementInFlightSourceContentSave: (...args) =>
       parts.noteReferences.decrementInFlightSourceContentSave(...args),
-    endTabBlocking: (...args) => parts.tabGuards.endTabBlocking(...args),
     ensureCreditsOrPromptUpgrade: (...args) =>
       parts.entitlements.ensureCreditsOrPromptUpgrade(...args),
     ensureSaveContentBulkImportPolling: (...args) =>
@@ -137,6 +135,9 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.notesLoad.getRootReferencesFromContentReferences(...args),
     getSavedEntityForUnsavedReference: (...args) =>
       parts.noteReferences.getSavedEntityForUnsavedReference(...args),
+    keepDraftOfSlowSave: (...args) =>
+      parts.annotationSaveQueue.keepDraftOfSlowSave(...args),
+    holdTab: () => parts.tabGuards.holdTab(),
     hasInFlightSourceContentSave: (...args) =>
       parts.noteReferences.hasInFlightSourceContentSave(...args),
     hideFullScreenOverlay: (...args) =>
@@ -256,6 +257,7 @@ export function createGlobalUIParts(host: GlobalUIHost): GlobalUIParts {
       parts.contentProcessing.trackSavedContentProcessing(...args),
     upsertUnsavedAnnotationSaveEntry: (...args) =>
       parts.annotationSaveQueue.upsertUnsavedAnnotationSaveEntry(...args),
+    withReleasableTab: (...args) => parts.tabGuards.withReleasableTab(...args),
     withTabBlockingEffect: (...args) =>
       parts.tabGuards.withTabBlockingEffect(...args),
   };

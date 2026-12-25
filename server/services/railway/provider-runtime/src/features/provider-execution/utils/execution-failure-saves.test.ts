@@ -1,8 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { chmodSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import {
   afterAll,
   afterEach,
@@ -13,139 +10,42 @@ import {
   it,
   vi,
 } from "vitest";
-import { Effect } from "effect";
-import { RuntimeEncryption } from "../../core/utils/encryption";
 import { runRuntimeEffect } from "../../core/utils/runtime-scope";
-import { NativeStateHomeManager } from "../../provider-state/utils/native-state-home";
-import { SubscriptionCredentialFiles } from "../../provider-state/utils/subscription-credential-files";
 import { openIsolatedDatabase } from "../../provider-state/utils/test-isolated-database";
-import { SubscriptionCredentialLogic } from "../../subscription-auth/logic/subscription-credential-logic";
+import type { CodexProcess } from "./test-codex-process";
+import { setupCoordinator } from "./test-execution-coordinator-scenario";
 import {
-  chatCapture,
-  setupCoordinator,
-  type ScriptedProcess,
-} from "./test-execution-coordinator-scenario";
-import { openHomes } from "./test-native-homes";
-import { createStoredRequest } from "./test-stored-execution";
-import { ExecutionWorkspaceManager } from "./workspace-manager";
+  createStoredRequest,
+  refuseWrites,
+  subscriptionCredential,
+} from "./test-stored-execution";
 
 // Each test uses a real database, which is slow on a loaded machine.
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 20_000, expect: { poll: { timeout: 10_000 } } });
 
-const encryption = new RuntimeEncryption("execution-failure-saves");
 let database: Awaited<ReturnType<typeof openIsolatedDatabase>>;
-let root: string;
 
 beforeAll(async () => {
   database = await openIsolatedDatabase();
 }, 60_000);
 afterAll(() => database?.close());
 
-beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "memex-run-failure-"));
+beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
-afterEach(async () => {
+afterEach(() => {
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
-  chmodSync(root, 0o700);
-  await rm(root, { recursive: true, force: true });
 });
 
-/** The database refuses the matching writes, at most `times` times. */
-function refuse(
-  table: string,
-  matches: (body: Record<string, unknown>) => boolean,
-  times = Infinity,
-) {
-  let left = times;
-  return async (request: Request) => {
-    if (request.method !== "GET" && request.url.includes(table)) {
-      const body = (await request.clone().json()) as Record<string, unknown>;
-      if (matches(body) && left-- > 0)
-        return Response.json({ message: "refused" }, { status: 500 });
-    }
-    return database.answer(request);
-  };
-}
-
-const crash = (process: ScriptedProcess) => process.end(1);
-const answer = (process: ScriptedProcess) =>
-  process.answer(chatCapture.validAnswer);
-
-type StoredOptions = NonNullable<Parameters<typeof createStoredRequest>[1]>;
-type Options = Omit<
-  NonNullable<Parameters<typeof setupCoordinator>[0]>,
-  "connection"
-> &
-  StoredOptions;
-
-async function setup({ request, send, connection, ...options }: Options) {
-  const stored = await createStoredRequest(database, {
-    request,
-    send,
-    connection,
-  });
-  return {
-    ...stored,
-    ...setupCoordinator({
-      ...options,
-      request: stored.request,
-      realStorage: stored.storage,
-    }),
-  };
-}
-
-const subscriptionCredential = JSON.stringify({
-  version: 1,
-  files: [
-    {
-      path: "auth.json",
-      content: Buffer.from(
-        JSON.stringify({
-          tokens: { access_token: "access", refresh_token: "refresh" },
-        }),
-      ).toString("base64"),
-    },
-  ],
-});
-
-/** A run whose credential has its real owner, with its files in `root`. */
-async function setupSubscription(options: Options) {
-  const owner = Promise.withResolvers<SubscriptionCredentialLogic>();
-  const scenario = await setup({
-    ...options,
-    connection: {
-      authMode: "subscription",
-      credential: subscriptionCredential,
-    },
-    credentials: {
-      acquire: (params) =>
-        Effect.promise(() => owner.promise).pipe(
-          Effect.flatMap((credentials) =>
-            credentials.acquire({ ...params, forValidation: true }),
-          ),
-        ),
-      shutdown: () => undefined,
-    },
-  });
-  owner.resolve(
-    new SubscriptionCredentialLogic({
-      storage: scenario.storage,
-      files: new SubscriptionCredentialFiles(root, encryption),
-      refresher: { refresh: vi.fn() },
-    }),
-  );
-  return scenario;
-}
+const crash = (process: CodexProcess) => process.end(1);
 
 /** The session of the next run gets a state that the run has to restore. */
 async function saveSessionState({
   storage,
   userId,
   request,
-}: Awaited<ReturnType<typeof setup>>) {
+}: Awaited<ReturnType<typeof setupCoordinator>>) {
   const connection = await runRuntimeEffect(
     storage.getConnection(userId, request.connectionId),
   );
@@ -159,76 +59,68 @@ async function saveSessionState({
 }
 
 describe("The end of a provider run whose clean-up fails", () => {
-  const isRelease = (body: Record<string, unknown>) =>
-    body.lease_token === null;
+  const refuseRelease = (times?: number) =>
+    refuseWrites(database, {
+      target: "ai_runtime_sessions",
+      matches: (body) => body.lease_token === null,
+      times,
+    });
 
   it("gives the session back after the first release fails", async () => {
-    const scenario = await setup({
+    const scenario = await setupCoordinator(database, {
       turns: [crash],
-      send: refuse("/ai_runtime_sessions", isRelease, 1),
+      send: refuseRelease(1),
     });
     await scenario.run();
     expect(await scenario.storedLeases()).toEqual([{ lease: null }]);
   });
 
   it("reports a session that stays locked, and removes the files", async () => {
-    const homes = new NativeStateHomeManager({} as never);
-    let homePath = "";
-    const scenario = await setup({
+    const scenario = await setupCoordinator(database, {
       turns: [crash],
-      send: refuse("/ai_runtime_sessions", isRelease),
-      workspaces: new ExecutionWorkspaceManager(root),
-      stateHomes: {
-        acquire: (params) =>
-          homes.acquire(params).pipe(
-            Effect.tap((home) => {
-              homePath = home.path;
-              return Effect.void;
-            }),
-          ),
-      },
+      send: refuseRelease(),
     });
     const { id: executionId } = await scenario.run();
     expect(console.error).toHaveBeenCalledWith(
       "Provider run clean-up failed",
       expect.objectContaining({ executionId, resource: "session lease" }),
     );
-    expect(homePath).not.toBe("");
-    expect(existsSync(homePath)).toBe(false);
-    expect(await readdir(root)).toEqual([]);
+    expect(scenario.launches).toHaveLength(1);
+    expect(await scenario.openFiles()).toEqual([]);
   });
 
   it("removes the home of a credential whose run cannot start", async () => {
-    const scenario = await setupSubscription({
-      stateHomes: openHomes(async () =>
+    const scenario = await setupCoordinator(database, {
+      connection: {
+        authMode: "subscription",
+        credential: subscriptionCredential,
+      },
+      objectStorage: async () =>
         Response.json(
           { message: "The saved state is broken" },
           { status: 500 },
         ),
-      ),
     });
     await saveSessionState(scenario);
     await scenario.run();
+    expect(scenario.launches).toEqual([]);
     expect((await scenario.storedExecution()).status).toBe("failed");
-    const entries = await readdir(root, { recursive: true });
+    const entries = await readdir(scenario.files, { recursive: true });
     expect(entries.filter((entry) => entry.endsWith("home"))).toEqual([]);
   });
 
   it("reports files that stay on the disk", async () => {
-    vi.stubEnv("TMPDIR", root);
-    const scenario = await setup({
+    const scenario = await setupCoordinator(database, {
       turns: [
         (process) => {
           // Nothing in this folder can be removed any more.
-          chmodSync(root, 0o500);
+          chmodSync(scenario.files, 0o500);
           process.end(1);
         },
       ],
-      stateHomes: openHomes(fetch),
-      workspaces: new ExecutionWorkspaceManager(root),
     });
     const { id: executionId } = await scenario.run();
-    expect(await readdir(root)).toHaveLength(2);
+    expect(await scenario.openFiles()).toHaveLength(2);
     for (const resource of ["workspace", "native home"]) {
       expect(console.error).toHaveBeenCalledWith(
         "Provider run clean-up failed",
@@ -240,12 +132,17 @@ describe("The end of a provider run whose clean-up fails", () => {
 });
 
 describe("A failed provider run whose failure cannot be saved", () => {
-  const isFailed = (body: Record<string, unknown>) => body.status === "failed";
+  const refuseFailure = (times?: number) =>
+    refuseWrites(database, {
+      target: "ai_runtime_executions",
+      matches: (body) => body.status === "failed",
+      times,
+    });
 
   it("saves the status after the first try fails", async () => {
-    const scenario = await setup({
+    const scenario = await setupCoordinator(database, {
       turns: [crash],
-      send: refuse("/ai_runtime_executions", isFailed, 1),
+      send: refuseFailure(1),
     });
     await scenario.run();
     expect((await scenario.storedExecution()).status).toBe("failed");
@@ -253,9 +150,9 @@ describe("A failed provider run whose failure cannot be saved", () => {
   });
 
   it("sends the final error when the status is never saved", async () => {
-    const scenario = await setup({
+    const scenario = await setupCoordinator(database, {
       turns: [crash],
-      send: refuse("/ai_runtime_executions", isFailed),
+      send: refuseFailure(),
     });
     await scenario.run();
     expect(scenario.live.at(-1)?.type).toBe("error");
@@ -263,10 +160,16 @@ describe("A failed provider run whose failure cannot be saved", () => {
   });
 
   it("asks for a new sign-in when the event is not saved", async () => {
-    const scenario = await setupSubscription({
-      send: refuse("append_ai_runtime_event", (body) =>
-        JSON.stringify(body).includes("waiting_for_authentication"),
-      ),
+    const scenario = await setupCoordinator(database, {
+      connection: {
+        authMode: "subscription",
+        credential: subscriptionCredential,
+      },
+      send: refuseWrites(database, {
+        target: "append_ai_runtime_event",
+        matches: (body) =>
+          JSON.stringify(body).includes("waiting_for_authentication"),
+      }),
       turns: [
         (process) => {
           process.line("stderr", "401 token_expired: please sign in again");
@@ -290,15 +193,13 @@ describe("A run that restores an earlier state", () => {
   /** A stored session whose state is in an object storage that never answers. */
   async function restoreFromSilentStorage() {
     const requests: AbortSignal[] = [];
-    const scenario = await setup({
-      stateHomes: openHomes(
-        (_url, init) =>
-          new Promise((_resolve, reject) => {
-            const signal = init?.signal ?? new AbortController().signal;
-            requests.push(signal);
-            signal.addEventListener("abort", () => reject(signal.reason));
-          }),
-      ),
+    const scenario = await setupCoordinator(database, {
+      objectStorage: (_url, init) =>
+        new Promise((_resolve, reject) => {
+          const signal = init?.signal ?? new AbortController().signal;
+          requests.push(signal);
+          signal.addEventListener("abort", () => reject(signal.reason));
+        }),
     });
     await saveSessionState(scenario);
     await scenario.create();
@@ -308,28 +209,22 @@ describe("A run that restores an earlier state", () => {
 
   it("ends the download when the user stops the run", async () => {
     const scenario = await restoreFromSilentStorage();
-    await runRuntimeEffect(
-      scenario.coordinator.cancel(
-        scenario.userId,
-        scenario.request.executionId,
-      ),
-    );
+    await scenario.stop();
     await scenario.settle();
     expect(scenario.requests[0].aborted).toBe(true);
     expect(await scenario.storedExecution()).toMatchObject({
       status: "cancelled",
       error: { code: "cancelled" },
     });
-    expect(scenario.processes).toEqual([]);
+    expect(scenario.launches).toEqual([]);
   });
 });
 
 it("gives a readable text to a failure without a message", async () => {
-  const scenario = await setup({
+  const scenario = await setupCoordinator(database, {
     onProcessStart: () => Promise.reject(new Error("")),
   });
-  await scenario.create();
-  await scenario.settle();
+  await scenario.run();
   expect(await scenario.storedExecution()).toMatchObject({
     status: "failed",
     error: { message: "The request failed. Try again." },
@@ -338,20 +233,12 @@ it("gives a readable text to a failure without a message", async () => {
 
 describe("Stop from another replica", () => {
   it("ends the run where it works", async () => {
-    const owner = await setup({});
-    const other = setupCoordinator({
-      request: owner.request,
-      realStorage: owner.storage,
-    });
-    const { executionId, userId } = owner.request;
-    await owner.create();
-    await expect.poll(() => owner.processes.length).toBe(1);
-    const [process] = owner.processes;
+    const owner = await setupCoordinator(database);
+    const other = await setupCoordinator(database, { stored: owner });
+    const process = await owner.start();
 
-    await runRuntimeEffect(other.coordinator.cancel(userId, executionId));
-    await expect
-      .poll(() => process.written, { timeout: 5_000 })
-      .toEqual([{ cancel: true }]);
+    await other.stop();
+    await expect.poll(() => process.stops).toBe(1);
     process.end(1);
     await owner.settle();
     expect((await owner.storedExecution()).status).toBe("cancelled");
@@ -361,43 +248,39 @@ describe("Stop from another replica", () => {
   /** Another replica saved a Stop, and the run cannot read it yet. */
   async function setupUnreadStop() {
     let stopRead = Promise.resolve();
-    const owner = await setup({
+    let approvalRefusals = 0;
+    const owner = await setupCoordinator(database, {
       send: async (request) => {
         if (request.method === "GET" && request.url.includes("eq.cancelled"))
           await stopRead;
-        return database.answer(request);
+        const answer = await database.answer(request);
+        if (request.url.includes("/ai_runtime_approvals") && !answer.ok)
+          approvalRefusals += 1;
+        return answer;
       },
     });
-    const other = setupCoordinator({
-      request: owner.request,
-      realStorage: owner.storage,
-    });
-    await owner.create();
-    await expect.poll(() => owner.processes.length).toBe(1);
+    const other = await setupCoordinator(database, { stored: owner });
+    const process = await owner.start();
     const { promise, resolve: allowStopRead } = Promise.withResolvers<void>();
     stopRead = promise;
-    await runRuntimeEffect(
-      other.coordinator.cancel(owner.userId, owner.request.executionId),
-    );
-    return { ...owner, process: owner.processes[0], allowStopRead };
+    await other.stop();
+    return {
+      ...owner,
+      process,
+      allowStopRead,
+      approvalRefusals: () => approvalRefusals,
+    };
   }
 
   it("stays saved when the run asks for an approval before it reads the Stop", async () => {
     const run = await setupUnreadStop();
-    run.process.events({
-      type: "approval_requested",
-      approval: {
-        id: randomUUID(),
-        title: "Save a note",
-        action: { type: "save_note" },
-      },
-    });
-    await expect.poll(() => run.log).toContain("storage.createApproval");
+    run.process.requestApproval();
+    await expect.poll(run.approvalRefusals).toBe(1);
     expect((await run.storedExecution()).status).toBe("cancelled");
 
     run.allowStopRead();
     await run.settle();
-    expect(run.process.written).toEqual([{ cancel: true }]);
+    expect(run.process.decisions).toEqual([]);
     expect(await run.storedExecution()).toMatchObject({
       status: "cancelled",
       error: { code: "cancelled" },
@@ -406,9 +289,6 @@ describe("Stop from another replica", () => {
 
   it("is the reported end when the provider ends before the run reads the Stop", async () => {
     const run = await setupUnreadStop();
-    run.process.write = () => {
-      throw new Error("Runtime stdin is closed");
-    };
     run.process.end(1);
     run.allowStopRead();
     await run.settle();
@@ -420,24 +300,20 @@ describe("Stop from another replica", () => {
   });
 
   it("ends a run whose replica is gone", async () => {
-    const { request, storage, userId, storedExecution } =
-      await createStoredRequest(database);
+    const stored = await createStoredRequest(database);
+    const { request, storage, userId } = stored;
     const connection = await runRuntimeEffect(
       storage.getConnection(userId, request.connectionId),
     );
     const session = await runRuntimeEffect(
-      storage.createSession({
-        userId,
-        connection,
-        request,
-      }),
+      storage.createSession({ userId, connection, request }),
     );
     await runRuntimeEffect(
       storage.createExecution({ request, connection, session }),
     );
-    const { coordinator } = setupCoordinator({ request, realStorage: storage });
-    await runRuntimeEffect(coordinator.cancel(userId, request.executionId));
-    expect(await storedExecution()).toMatchObject({
+    const scenario = await setupCoordinator(database, { stored });
+    await scenario.stop();
+    expect(await stored.storedExecution()).toMatchObject({
       status: "cancelled",
       error: { code: "cancelled" },
     });

@@ -152,18 +152,23 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   saveTweetFromFeed(params: {
     url: string;
     saveType: "like" | "retweet" | "bookmark";
+    /** The account that started the save. */
+    expectedUserId?: string;
   }): Promise<SaveContentReceiptOutput>;
   saveTikTokFromFeed(params: {
     url: string;
     saveType: TikTokSaveType;
+    expectedUserId?: string;
   }): Promise<SaveContentReceiptOutput>;
   saveYoutubeShortFromFeed(params: {
     url: string;
     saveType: YoutubeShortsSaveType;
+    expectedUserId?: string;
   }): Promise<SaveContentReceiptOutput>;
   saveFacebookReelFromFeed(params: {
     url: string;
     saveType: FacebookReelSaveType;
+    expectedUserId?: string;
   }): Promise<ContentEntity>;
   setBadgeText(text: string, context?: { tabId?: number }): Promise<void>;
   getHtmlFromContentEntity(contentId: string): Promise<string | undefined>;
@@ -455,7 +460,6 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
     sharedResourceId?: string;
     tag_ids: string[];
     isUpdate: boolean;
-    waitForPersistence?: boolean;
   }): Promise<SaveContentOutput | SaveContentReceiptOutput | void>;
   setAnnotationPrivate(params: {
     annotationId: string;
