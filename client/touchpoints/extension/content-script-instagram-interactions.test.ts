@@ -1,10 +1,14 @@
 import { expect, it, vi } from "vitest";
-import { serveContentSaves } from "@/features/global-ui-state/ui/test-fixtures/content-save-server";
+import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import {
   buildTestEntitlements,
   setupContentScriptLogicTest,
 } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  buildSavedPage,
+  holdCloudCalls,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import {
   setupInstagramInteractions,
   setupTwitterInteractions,
@@ -30,7 +34,10 @@ async function openPage(url: string) {
   app.cloud.setMockResponse("manage-x-sync", async () => ({
     status: { connected: false, enabled: false },
   }));
-  const server = serveContentSaves(app);
+  const saves = holdCloudCalls<SaveContentInput>(
+    app.cloud,
+    "save-content-entity",
+  );
   const closed = new AbortController();
   const cleanups: (() => void | Promise<void>)[] = [];
   const setup = {
@@ -48,7 +55,7 @@ async function openPage(url: string) {
   return {
     app,
     logic,
-    server,
+    saves,
     likeInstagramPost: () =>
       services.instagram.events.emitDetached({
         type: "interaction",
@@ -94,7 +101,7 @@ it.each([
   "does not save a liked Instagram post for an account that signs in $when",
   async ({ closes }) => {
     const page = await openPage(INSTAGRAM_POST);
-    const { app, server } = page;
+    const { app, saves } = page;
     const settings = app.holdNext("memex_get_current_user_settings");
     page.likeInstagramPost();
     await settings.reached;
@@ -108,8 +115,7 @@ it.each([
         "save-instagram-via-interaction: Your account changed.",
       ]),
     );
-    expect(await server.saved(app.second.user.id)).toEqual([]);
-    expect(await server.saved(app.first.user.id)).toEqual([]);
+    expect(saves.calls).toEqual([]);
     expect(page.getShownErrors()).toEqual([]);
   },
   30_000,
@@ -117,7 +123,7 @@ it.each([
 
 it("saves a liked Instagram post when the page UI closes during the settings read", async () => {
   const page = await openPage(INSTAGRAM_POST);
-  const { app, server } = page;
+  const { app, saves } = page;
   const settings = app.holdNext("memex_get_current_user_settings");
   page.likeInstagramPost();
   await settings.reached;
@@ -125,14 +131,12 @@ it("saves a liked Instagram post when the page UI closes during the settings rea
 
   settings.release();
 
-  await eventually(async () =>
-    expect(await server.saved(app.first.user.id)).toMatchObject([
-      { metadata: { url: INSTAGRAM_POST } },
-    ]),
-  );
-  expect(server.calls.filter((name) => name === "save-content-entity")).toEqual(
-    ["save-content-entity"],
-  );
+  const { input, reply } = await saves.next();
+  expect(input).toMatchObject({ data: { url: INSTAGRAM_POST } });
+  const entity = buildSavedPage(crypto.randomUUID());
+  reply.resolve({ entity, entities: [entity], isNew: true });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(saves.calls).toHaveLength(1);
   expect(page.getReports()).toEqual([]);
 }, 30_000);
 
@@ -150,20 +154,19 @@ it("tells the user about an Instagram save that cannot read the settings", async
     ]),
   );
   expect(page.getReports()).toHaveLength(1);
-  expect(await page.server.saved(page.app.first.user.id)).toEqual([]);
+  expect(page.saves.calls).toEqual([]);
 }, 30_000);
 
 it("keeps a post out of the cache of an account that signs in during its save", async () => {
   const page = await openPage(INSTAGRAM_POST);
-  const { app, logic, server } = page;
-  const answer = server.holdAnswer("save-content-entity");
+  const { logic, saves } = page;
   page.likeInstagramPost();
-  await answer.reached;
+  const { reply } = await saves.next();
   expect(logic.state.saveNotification?.status).toBe("saving");
-  const [post] = await server.saved(app.first.user.id);
   await page.signInSecondAccount();
 
-  answer.release();
+  const post = buildSavedPage(crypto.randomUUID());
+  reply.resolve({ entity: post, entities: [post], isNew: true });
 
   await eventually(() => expect(logic.state.saveNotification).toBeUndefined());
   expect(logic.state.contentEntities[post.id]).toBeUndefined();
@@ -177,12 +180,11 @@ it.each([
   "hides a failed $site save from an account that signs in during the save",
   async ({ url, like }) => {
     const page = await openPage(url);
-    const request = page.server.holdRequest("save-content-entity");
     page[like]();
-    await request.reached;
+    const { reply } = await page.saves.next();
     await page.signInSecondAccount();
 
-    request.fail(new Error("offline"));
+    reply.reject(new Error("offline"));
 
     await eventually(() =>
       expect(page.getReports()).toEqual([
