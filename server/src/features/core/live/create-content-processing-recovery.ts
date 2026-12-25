@@ -4,6 +4,7 @@ import { ContentProcessingRecoveryLogic } from "~/features/content-processing/lo
 import type { ContentProcessingRequestRow } from "~/features/content-processing/storage/types";
 import type { ContentProcessingStage } from "~/features/content-processing/types";
 import {
+  countStageAttempt,
   markContentProcessingStageFailed,
   markContentProcessingStageFailedAndContinue,
 } from "~/features/content-processing/utils/processing-requests";
@@ -174,17 +175,28 @@ function resumeSaveIndexing(params: {
       isObjectRecord(request.result_payload) &&
       request.result_payload.indexingCheckpoint
     ) {
-      yield* attempt(() =>
-        deps.storage.contentProcessing.updateRequest(request.id, {
-          indexing_attempts: request.indexing_attempts + 1,
-        }),
-      );
+      yield* countStageAttempt({
+        deps,
+        requestId: request.id,
+        stage: "indexing",
+      });
     }
     const resumed = yield* resumeContentIndexingEffect({
       deps,
       processingRequestId: request.id,
     });
     if (!resumed) {
+      const current = yield* attempt(() =>
+        deps.storage.contentProcessing.loadRequest(request.id),
+      );
+      // The indexing ended by itself after the recovery read the request.
+      if (
+        current &&
+        (current.overall_status !== "running" ||
+          !["pending", "running"].includes(current.indexing_status))
+      ) {
+        return;
+      }
       return yield* Effect.fail(
         new Error("The saved content no longer exists. Save the item again."),
       );

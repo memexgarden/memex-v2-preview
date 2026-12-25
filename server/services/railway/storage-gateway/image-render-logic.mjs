@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import { attemptSync } from "./effects.mjs";
 import { errors } from "./errors.mjs";
 
 export class ImageRenderLogic {
@@ -6,33 +8,27 @@ export class ImageRenderLogic {
     this.renderer = renderer;
   }
 
-  async renderImage({
-    bucket,
-    name,
-    accept,
-    ifNoneMatch,
-    readTransform,
-    createSignal,
-  }) {
-    if (!this.renderer.isConfigured()) {
-      throw errors.renderDisabled();
-    }
-    const head = await this.store.headObject(bucket, name);
-    if (!head) throw errors.noSuchKey();
-    // Report disabled rendering or a missing source before invalid transforms.
-    const transform = readTransform();
-    const sourceUrl = await this.store.signRenderSourceUrl(bucket, name);
-    const payload = {
-      sourceUrl,
-      ...(head.ETag ? { sourceETag: head.ETag } : {}),
-      ...(head.LastModified
-        ? { sourceLastModified: head.LastModified.toUTCString() }
-        : {}),
-      ...(accept !== undefined ? { accept } : {}),
-      ...(ifNoneMatch !== undefined ? { ifNoneMatch } : {}),
-      transform,
-    };
-    const response = await this.renderer.render(payload, createSignal());
-    return { head, response };
+  renderImage({ bucket, name, accept, ifNoneMatch, readTransform }) {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.renderer.isConfigured()) {
+        return yield* Effect.fail(errors.renderDisabled());
+      }
+      const head = yield* this.store.headObject(bucket, name);
+      if (!head) return yield* Effect.fail(errors.noSuchKey());
+      // Report disabled rendering or a missing source before invalid transforms.
+      const transform = yield* attemptSync(readTransform);
+      const sourceUrl = yield* this.store.signRenderSourceUrl(bucket, name);
+      const response = yield* this.renderer.render({
+        sourceUrl,
+        ...(head.ETag ? { sourceETag: head.ETag } : {}),
+        ...(head.LastModified
+          ? { sourceLastModified: head.LastModified.toUTCString() }
+          : {}),
+        ...(accept !== undefined ? { accept } : {}),
+        ...(ifNoneMatch !== undefined ? { ifNoneMatch } : {}),
+        transform,
+      });
+      return { head, response };
+    });
   }
 }

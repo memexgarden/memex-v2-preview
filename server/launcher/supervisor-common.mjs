@@ -5,6 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import { withoutInstallationAccess } from "./service-access.mjs";
 import { readJson } from "./config.mjs";
+import { STOP_WINDOW_MS } from "./stop-windows.mjs";
 
 export function pidFilePath(config, serviceName) {
   return path.join(config.pidsDir, `${serviceName}.json`);
@@ -124,7 +125,7 @@ export function buildChildEnv(serviceEnv) {
 export const stopProcessTree = Effect.fnUntraced(function* (
   pid,
   signal = "SIGTERM",
-  graceMs = 15_000,
+  graceMs = STOP_WINDOW_MS.supervisor,
 ) {
   if (!isPidAlive(pid)) return;
   const tryKill = (target, sig) => {
