@@ -72,10 +72,15 @@ export const MOBILE_SIDEBAR_MAX_VIEWPORT_WIDTH = 640;
 export const PHONE_SHELL_TOP_BAR_INSET =
   "calc(3.75rem + env(safe-area-inset-top, 0px))";
 
+const BOTTOM_SAFE_AREA =
+  "var(--memex-native-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))";
+
 /**
- * Height the bottom bar covers over the document: an `icon-xl` button
- * (2.75rem on phones) with 0.5rem padding above and below, plus the safe
- * area. Content that floats over the document's bottom edge sits above it.
+ * Space that content over the document's bottom edge leaves for the bottom
+ * bar, plus the safe area. The bar is 0.75rem higher (a 3.5rem button with
+ * 0.5rem padding above and below), and the content's own margin covers that.
  */
-export const PHONE_SHELL_BOTTOM_BAR_INSET =
-  "calc(3.75rem + var(--memex-native-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))";
+export const PHONE_SHELL_BOTTOM_BAR_INSET = `calc(3.75rem + ${BOTTOM_SAFE_AREA})`;
+
+/** The same space inside a website, which can change the size of a rem. */
+export const IN_PAGE_BOTTOM_BAR_INSET = `calc(60px + ${BOTTOM_SAFE_AREA})`;

@@ -13,7 +13,7 @@ export function ResponsiveToastProvider({
   portalContainer,
   desktopPosition = "bottom-right",
   mobilePosition = "top-center",
-  mobileBottomInset = "env(safe-area-inset-bottom, 0px)",
+  bottomInset = "env(safe-area-inset-bottom, 0px)",
   isAboveOverlays = false,
   children,
 }: {
@@ -23,15 +23,15 @@ export function ResponsiveToastProvider({
   desktopPosition?: ToastPosition;
   /** Where toasts show on phones and in narrow windows. */
   mobilePosition?: ToastPosition;
-  /** What toasts at the bottom of a phone stay above, such as a bottom bar. */
-  mobileBottomInset?: string;
+  /** What toasts at the bottom stay above, such as the bottom bar of a phone. */
+  bottomInset?: string;
   /** For a page whose sheets would hide a toast while they are open. */
   isAboveOverlays?: boolean;
   children: ReactNode;
 }) {
   const isMobile = useIsMobile();
   const position = isMobile ? mobilePosition : desktopPosition;
-  const isAtMobileBottom = isMobile && position.startsWith("bottom");
+  const isAtBottom = position.startsWith("bottom");
   return (
     <StackedToastProvider
       position={position}
@@ -40,10 +40,10 @@ export function ResponsiveToastProvider({
         className: cn(
           "wrap-anywhere",
           isAboveOverlays && "relative z-2147483647",
-          isAtMobileBottom && "*:mb-(--toast-bottom-inset)",
+          isAtBottom && "*:mb-(--toast-bottom-inset)",
         ),
-        style: isAtMobileBottom
-          ? ({ "--toast-bottom-inset": mobileBottomInset } as CSSProperties)
+        style: isAtBottom
+          ? ({ "--toast-bottom-inset": bottomInset } as CSSProperties)
           : undefined,
       }}
     >

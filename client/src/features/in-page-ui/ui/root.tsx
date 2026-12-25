@@ -26,7 +26,7 @@ import { useLogicState } from "@app/common/features/core/logic/use-logic-state";
 import { FontLoader } from "@/features/ui-theme/ui/font-loader";
 import { ErrorBox } from "./error-box";
 import { HighlightingTooltip } from "./highlighting-tooltip";
-import { PHONE_SHELL_BOTTOM_BAR_INSET } from "./phone-shell/types";
+import { IN_PAGE_BOTTOM_BAR_INSET } from "./phone-shell/types";
 import { SaveNotification } from "./save-notification";
 import type { Props as SidebarProps } from "./sidebar";
 
@@ -354,8 +354,8 @@ export const InPageUiRoot = (props: Props) => {
                 desktopPosition={"bottom-left"}
                 // The save notification and the note editor sit at the top.
                 mobilePosition={"bottom-center"}
-                mobileBottomInset={
-                  props.renderMode ? PHONE_SHELL_BOTTOM_BAR_INSET : undefined
+                bottomInset={
+                  props.renderMode ? IN_PAGE_BOTTOM_BAR_INSET : undefined
                 }
                 isAboveOverlays
               >

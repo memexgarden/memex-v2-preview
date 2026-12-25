@@ -346,7 +346,7 @@ export const SaveNotification: FC<SaveNotificationProps> = ({
               )}
             </Card>
           ) : (
-            // The outline button is see-through in dark mode.
+            // The outline button is see-through in dark mode and on hover.
             <div className="pointer-events-auto max-w-full rounded-lg bg-popover">
               <Button
                 variant="outline"

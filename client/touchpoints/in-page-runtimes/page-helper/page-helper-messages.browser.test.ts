@@ -17,22 +17,24 @@ const PAGE = `
   import { FrontendAppProvider } from "@/features/core/ui/frontend-app-context";
   import { CallbackErrorHandlingService } from "@/features/error-handling/services/callback-error-handling-service";
   import { DirectRpcTransport } from "@/features/web-extension-rpc/utils/transports/direct";
+  import { createContainerInShadowRoot } from "@/features/in-page-ui/ui/shadow-dom-container";
+  import { createMount } from "@/features/in-page-ui/ui/shadow-dom-mount";
   import { SidebarRuntimeCoreShell } from "../sidebar-runtime/core-shell";
+  import { mobileMountCss } from "../sidebar-runtime/runtime-globals";
   import { mountPageHelperTools } from "./mount-page-tools";
 
-  function mountShadow() {
-    const host = document.body.appendChild(document.createElement("div"));
-    const shadow = host.attachShadow({ mode: "open" });
-    shadow.append(document.querySelector("#styles").cloneNode(true));
-    const container = shadow.appendChild(document.createElement("div"));
-    return { host, shadow, container };
-  }
+  const bars = createMount({
+    hostElementId: "bars-host",
+    containerElementId: "bars",
+    hostElementCss: mobileMountCss,
+    containerElementCss: mobileMountCss,
+  });
   const sidebar = { openSidebar() {} };
   const { app } = createPublicFrontendApp({
     runtimeConfig: createAppRuntimeConfig(),
     logger: new ConsoleLoggerService({ minLevel: "error" }),
   });
-  createRoot(mountShadow().container).render(
+  createRoot(bars.container).render(
     h(FrontendAppProvider, { app }, h(SidebarRuntimeCoreShell, { sidebar })));
   let mounted;
   void mountPageHelperTools({
@@ -47,8 +49,12 @@ const PAGE = `
     tabId: 1,
     renderMode: "mobile-browser",
     sidebar,
-    createMount: mountShadow,
-    removeMount: ({ host }) => host.remove(),
+    createMount: () => createContainerInShadowRoot({
+      mount: bars,
+      containerElementId: "page-tools",
+      containerElementCss: mobileMountCss,
+    }),
+    removeMount: ({ container }) => container.remove(),
     isCurrent: () => true,
     unmountContentScript() {},
     onMount: (tools) => { mounted = tools; },
@@ -64,13 +70,29 @@ const openPage = setupBrowserPage({
   resolveDir: import.meta.dirname,
 });
 
+const PHONE = { width: 390, height: 844, isPhone: true };
+const LONG_FAILURE = `${FAILURE}. `.repeat(6).trim();
 it.each([
-  { text: "a short error", message: FAILURE },
-  { text: "a long error", message: `${FAILURE}. `.repeat(6).trim() },
+  { name: "a short error on a phone", message: FAILURE, device: PHONE },
+  { name: "a long error on a phone", message: LONG_FAILURE, device: PHONE },
+  {
+    name: "an error on a website with small text",
+    message: FAILURE,
+    device: { ...PHONE, rootFontSize: "62.5%" },
+  },
+  {
+    name: "an error on a website with large text",
+    message: FAILURE,
+    device: { ...PHONE, rootFontSize: "125%" },
+  },
+  {
+    name: "an error on a tablet",
+    message: FAILURE,
+    device: { ...PHONE, width: 820, height: 1180 },
+  },
 ])(
-  "shows $text between the bars of a phone",
-  async ({ message }) => {
-    const device = { width: 390, height: 844, isPhone: true };
+  "shows $name between the bars",
+  async ({ message, device }) => {
     const page = await openPage(device);
     const topBar = page.getByRole("navigation", { name: "Page navigation" });
     const bottomBar = page.getByRole("navigation", { name: "Page actions" });
@@ -87,7 +109,7 @@ it.each([
     expect(box.y + box.height).toBeLessThanOrEqual(bottom.y);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(device.width);
-    // A trial click fails when something else is on top of the button.
+    // Playwright clicks only when nothing else is on top of the button.
     for (const button of [
       topBar.getByRole("button", { name: "Back" }),
       bottomBar.getByRole("button", { name: "Notes" }),
