@@ -3,9 +3,10 @@ import type { Locator, Screen } from "e2e";
 
 /** The "Add a display name to share" dialog that sharing opens first. */
 export class ShareDisplayNameGatePageObject {
-  readonly #screen: Screen;
+  readonly #screen: Pick<Screen, "getByRole">;
 
-  constructor(_app: WebApp, screen: Screen) {
+  /** `screen` is the whole page, or the in-page UI of the extension. */
+  constructor(_app: WebApp, screen: Pick<Screen, "getByRole">) {
     this.#screen = screen;
   }
 

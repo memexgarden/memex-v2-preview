@@ -2023,7 +2023,8 @@
         "verify-x-after-account-change": {
           "status": "covered",
           "scenarios": [
-            "testing/e2e/scenarios/user-profile/verify-x-after-account-change.e2e.ts"
+            "testing/e2e/scenarios/user-profile/verify-x-after-account-change.e2e.ts",
+            "testing/e2e/scenarios/extension/fresh-install/share-name-form-after-account-change.e2e.ts"
           ]
         }
       }
