@@ -390,11 +390,15 @@ export function holdCloudCalls<Input extends object>(
   cloud: SharedReadApp["cloud"],
   name: string,
 ) {
-  const calls: { input: Input; reply: PromiseWithResolvers<unknown> }[] = [];
-  cloud.setMockResponse(name, (input: Input) => {
+  const calls: {
+    input: Input;
+    reply: PromiseWithResolvers<unknown>;
+    signal?: AbortSignal;
+  }[] = [];
+  cloud.setMockResponse(name, (input: Input, options?: RequestInit) => {
     const reply = Promise.withResolvers<unknown>();
     onTestFinished(() => reply.resolve({}));
-    calls.push({ input, reply });
+    calls.push({ input, reply, signal: options?.signal ?? undefined });
     return reply.promise;
   });
   return {

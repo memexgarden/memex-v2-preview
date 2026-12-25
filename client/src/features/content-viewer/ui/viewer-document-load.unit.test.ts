@@ -128,6 +128,7 @@ async function setup({
   const files = await openTestContentViewerFilesStorage();
   const { cloud, connections, rpcClient } = setupBackground();
   const requests: string[] = [];
+  const signals = new Map<string, AbortSignal | undefined>();
   const answers = {
     content: async (): Promise<ContentEntity[]> => (entity ? [entity] : []),
     sourceUrl: async (): Promise<{ sourceUrl: string | null }> => ({
@@ -136,8 +137,9 @@ async function setup({
     download: async () => new Response(PDF_BYTES),
   };
   const reply = (name: string, answer: () => Promise<unknown>) =>
-    cloud.setMockResponse(name, () => {
+    cloud.setMockResponse(name, (_input: unknown, options?: RequestInit) => {
       requests.push(name);
+      signals.set(name, options?.signal ?? undefined);
       return answer();
     });
   reply("get-content-entities", () => answers.content());
@@ -169,6 +171,7 @@ async function setup({
     connections,
     files,
     logic,
+    signals,
     whenLoaded,
     whenRequested,
   };
@@ -212,6 +215,47 @@ describe("loading the document of the viewer", () => {
     await page.logic.cleanup();
 
     expect(read?.isClosed()).toBe(true);
+    expect(page.reports).toEqual([]);
+  });
+
+  it("stops the request for the PDF address when the viewer closes", async () => {
+    const page = await setup({ contentId: "pdf", entity: REMOTE_PDF });
+    page.answers.sourceUrl = () => new Promise(() => undefined);
+    await page.logic.initialize();
+    await page.whenRequested("get-pdf-viewer-source");
+    expect(page.signals.get("get-pdf-viewer-source")?.aborted).toBe(false);
+
+    await page.logic.cleanup();
+
+    await vi.waitFor(() =>
+      expect(page.signals.get("get-pdf-viewer-source")?.aborted).toBe(true),
+    );
+    expect(page.reports).toEqual([]);
+  });
+
+  it("stops the PDF data request when the viewer closes", async () => {
+    const page = await setup({
+      contentId: "pdf",
+      url: REMOTE_PDF.url,
+      viewerSharedResourceId: "shared",
+    });
+    const dataRead = Promise.withResolvers<void>();
+    // The first read finds nothing, so the viewer asks for the PDF data.
+    page.answers.content = async () => {
+      page.answers.content = () => {
+        dataRead.resolve();
+        return new Promise(() => undefined);
+      };
+      return [];
+    };
+    await page.logic.initialize();
+    await dataRead.promise;
+    const signal = page.signals.get("get-content-entities");
+    expect(signal?.aborted).toBe(false);
+
+    await page.logic.cleanup();
+
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
     expect(page.reports).toEqual([]);
   });
 
