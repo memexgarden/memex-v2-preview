@@ -42,6 +42,16 @@ it("reads all tags, matches and outcomes above the row limit of the database", a
      select $1, page, tag from unnest($2::uuid[]) page, unnest($3::uuid[]) tag`,
     [user.id, contentEntityIds, tagIds],
   );
+  const otherUser = await backend.createUser({ initialize: false });
+  await backend.db.query(
+    `with tag as (
+       insert into public.user_tags (id, user_id, type, name)
+       values (gen_random_uuid(), $1, 'tag', 'Tag of another user') returning id
+     )
+     insert into public.user_content_entity_tags (user_id, content_entity_id, tag_id)
+     select $1, $2, id from tag`,
+    [otherUser.id, contentEntityIds[0]],
+  );
   await backend.db.query(
     `insert into public.content_processing_requests
        (user_id, content_entity_id, original_payload, overall_status, source)

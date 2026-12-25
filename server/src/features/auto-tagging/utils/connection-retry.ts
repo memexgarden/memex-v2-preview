@@ -1,6 +1,5 @@
 import { Effect } from "effect";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { readEffect } from "../../core/utils/read-effect";
 import type {
   AutoTaggingFailedStageRow,
   AutoTaggingOutcomeRow,

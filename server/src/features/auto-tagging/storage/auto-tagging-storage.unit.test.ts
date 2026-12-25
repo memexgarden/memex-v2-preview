@@ -1,12 +1,7 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import { AutoTaggingStorage } from "./auto-tagging-storage";
-import {
-  callArgs,
-  createRecordingDatabase,
-  pages,
-  type RecordedQuery,
-} from "./test-recording-database";
+import { createRecordingDatabase, pages } from "./test-recording-database";
 
 const DB_ERROR = new Error("database down");
 
@@ -38,15 +33,6 @@ function storageWith(answers: Parameters<typeof createRecordingDatabase>[0]) {
   const { db, takeQueries } = createRecordingDatabase(answers);
   return { storage: new AutoTaggingStorage({ db }), takeQueries };
 }
-
-const ids = (count: number, prefix = "c") =>
-  Array.from({ length: count }, (_, index) => `${prefix}${index}`);
-
-/** The rows after the ID of the query, as the database pages them. */
-const rowsById =
-  (rows: Array<{ id: string; [column: string]: unknown }>) =>
-  (query: RecordedQuery) =>
-    rows.filter(({ id }) => id > String(callArgs(query, "gt")[1]));
 
 describe("AutoTaggingStorage rules", () => {
   it("reads the active rules with their tag names and relevance rubric", async () => {
@@ -144,69 +130,6 @@ describe("AutoTaggingStorage rules", () => {
 });
 
 describe("AutoTaggingStorage tags", () => {
-  it("groups tag IDs by content, in chunks of 200", async () => {
-    const { storage, takeQueries } = storageWith({
-      user_content_entity_tags: rowsById([
-        { id: "row-1", content_entity_id: "c0", tag_id: "t1" },
-        { id: "row-2", content_entity_id: "c0", tag_id: "t2" },
-        { id: "row-3", content_entity_id: "c1", tag_id: null },
-      ]),
-    });
-    expect(
-      await Effect.runPromise(
-        storage.getTagIdsByContentEntityIds({
-          userId: "u1",
-          contentEntityIds: ids(201),
-        }),
-      ),
-    ).toEqual(new Map([["c0", new Set(["t1", "t2"])]]));
-    const queries = takeQueries();
-    // Each chunk ends with an empty page.
-    expect(queries).toHaveLength(4);
-    expect(queries[2]).toBe(
-      'user_content_entity_tags | select(id, content_entity_id, tag_id) | eq(user_id, u1) | in(content_entity_id, ["c200"]) | gt(id, 00000000-0000-0000-0000-000000000000) | order(id) | limit(1000) | abortSignal({})',
-    );
-  });
-
-  it("reads the newest relevance of each content", async () => {
-    const { storage, takeQueries } = storageWith({
-      view_ai_filter_classifications: rowsById([
-        {
-          id: "row-1",
-          content_entity_id: "c1",
-          classification_revision: 1,
-          relevance_score: 5,
-        },
-        {
-          id: "row-2",
-          content_entity_id: "c1",
-          classification_revision: 3,
-          relevance_score: 2,
-        },
-        {
-          id: "row-3",
-          content_entity_id: "c1",
-          classification_revision: 2,
-          relevance_score: 4,
-        },
-      ]),
-    });
-    expect(
-      await Effect.runPromise(
-        storage.getRelevanceClassificationsByContentEntityIds({
-          ruleId: "r1",
-          contentEntityIds: ["c1"],
-        }),
-      ),
-    ).toEqual(new Map([["c1", { revision: 3, relevanceScore: 2 }]]));
-    expect(takeQueries()).toMatchInlineSnapshot(`
-      [
-        "view_ai_filter_classifications | select(id, content_entity_id, classification_revision, relevance_score) | eq(auto_tagging_rule_id, r1) | in(content_entity_id, ["c1"]) | gt(id, 00000000-0000-0000-0000-000000000000) | order(id) | limit(1000) | abortSignal({})",
-        "view_ai_filter_classifications | select(id, content_entity_id, classification_revision, relevance_score) | eq(auto_tagging_rule_id, r1) | in(content_entity_id, ["c1"]) | gt(id, row-3) | order(id) | limit(1000) | abortSignal({})",
-      ]
-    `);
-  });
-
   it("stores classifications and removes tags, and skips empty writes", async () => {
     const { storage, takeQueries } = storageWith({});
     const target = { userId: "u1", contentEntityId: "c1" };
