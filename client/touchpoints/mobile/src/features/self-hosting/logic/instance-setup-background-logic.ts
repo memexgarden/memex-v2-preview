@@ -49,12 +49,17 @@ export class InstanceSetupBackgroundLogic<
   }
 
   resolveStartupInstance(selected: string | null) {
-    return runBoundaryEffect(this.resolveMobileInstance(selected, true), {
-      signal: this.signal,
-    });
+    const signal = this.signal;
+    return runBoundaryEffect(
+      signal.aborted
+        ? Effect.interrupt
+        : this.resolveMobileInstance(selected, true),
+      { signal },
+    );
   }
 
   private resolveMobileInstance(selected: string | null, useCache: boolean) {
+    const signal = this.signal;
     return Effect.gen({ self: this }, function* () {
       const { runtime, defaultOrigin, origin, usesBundledConfig } =
         yield* Effect.try({
@@ -65,7 +70,7 @@ export class InstanceSetupBackgroundLogic<
         return { runtime, instance: { defaultOrigin, selectedOrigin: null } };
 
       const cached = useCache
-        ? yield* Effect.promise((signal) => {
+        ? yield* Effect.promise(() => {
             signal.throwIfAborted();
             return this.deps.storage.readMobileInstance(origin);
           })
