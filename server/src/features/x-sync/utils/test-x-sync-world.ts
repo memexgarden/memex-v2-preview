@@ -274,6 +274,7 @@ export async function createXSyncReader({
  */
 export async function createXSyncWorld({
   answers: givenAnswers = {},
+  crashBeforeRequest,
   isSelfHosted = false,
   balanceMicros,
   saveBatch,
@@ -281,6 +282,7 @@ export async function createXSyncWorld({
   ...readerOptions
 }: Parameters<typeof createXSyncReader>[0] & {
   answers?: Record<string, unknown>;
+  crashBeforeRequest?: string;
   isSelfHosted?: boolean;
   balanceMicros?: number;
   saveBatch?: SaveXSyncBatch;
@@ -298,9 +300,15 @@ export async function createXSyncWorld({
     );
   }
   const stopPoint = createStopPoint();
+  let crashed = false;
   const context = createContext({
     fetch: async (input, init) => {
-      await stopPoint.reach(describeRequest(input, init));
+      const request = describeRequest(input, init);
+      if (crashBeforeRequest && request.includes(crashBeforeRequest)) {
+        crashed = true;
+      }
+      if (crashed) throw new TypeError("The X sync process has ended");
+      await stopPoint.reach(request);
       return fetch(input, init);
     },
   });
