@@ -10,8 +10,10 @@ const LAST_SYNC = "2026-12-20T08:00:00.000Z";
 
 async function setupNotebookSyncButton(options?: { notice?: string | null }) {
   const app = await setupSharedReadApp();
-  app.webExtAPIs.runtime.id = "kindle-test-extension-id";
-  vi.stubGlobal("chrome", app.webExtAPIs);
+  vi.stubGlobal("chrome", {
+    ...app.webExtAPIs,
+    runtime: { ...app.webExtAPIs.runtime, id: "kindle-test-extension-id" },
+  });
   await Effect.runPromise(
     app.storage.user.setUserSettings(
       app.first.user.id,
