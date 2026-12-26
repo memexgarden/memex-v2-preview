@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { App } from "@/features/core/types";
@@ -58,37 +59,37 @@ export class KeyDisplayLogic extends Logic<
     let keys: string[];
     do {
       keys = this.currentInputs.keys;
-      await this.executeTask("formatKeys", async () => {
-        try {
-          const formattedKeys = await Promise.all(
-            keys.map((key) => getKeyDisplayString(key)),
-          );
-          if (signal.aborted) return;
-          if (sameKeys(keys, this.currentInputs.keys)) {
-            this.setState({ formattedKeys });
-          }
-        } catch (error) {
-          if (signal.aborted) return;
-          const { bgModules, logger } = this.deps;
-          if (bgModules === null) {
-            logger.error("key-display:format-keys", { error });
-          } else {
-            bgModules.errorHandling.events.emitDetached({
-              type: "captureError",
-              error,
-              options: {
-                context: "key-display:format-keys",
-                errorClass: "yellow",
-              },
-            });
-          }
-          if (sameKeys(keys, this.currentInputs.keys)) {
-            // Show the raw keys when formatting fails.
+      await this.executeTask("formatKeys", () =>
+        Effect.tryPromise({
+          try: () => Promise.all(keys.map((key) => getKeyDisplayString(key))),
+          catch: (error) => error,
+        }).pipe(
+          Effect.map((formattedKeys) => {
+            if (!signal.aborted && sameKeys(keys, this.currentInputs.keys)) {
+              this.setState({ formattedKeys });
+            }
+          }),
+          Effect.catch((error) => {
+            if (signal.aborted) return Effect.interrupt;
+            const { bgModules, logger } = this.deps;
+            if (bgModules === null) {
+              logger.error("key-display:format-keys", { error });
+            } else {
+              bgModules.errorHandling.events.emitDetached({
+                type: "captureError",
+                error,
+                options: {
+                  context: "key-display:format-keys",
+                  errorClass: "yellow",
+                },
+              });
+            }
+            if (!sameKeys(keys, this.currentInputs.keys)) return Effect.void;
             this.setState({ formattedKeys: keys });
-            throw error;
-          }
-        }
-      });
+            return Effect.fail(error);
+          }),
+        ),
+      );
       if (signal.aborted) return;
     } while (!sameKeys(keys, this.currentInputs.keys));
   }
