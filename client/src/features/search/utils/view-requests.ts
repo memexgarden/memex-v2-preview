@@ -4,7 +4,7 @@ import type {
   GetViewOutput,
   ListViewsOutput,
 } from "@app/common/features/views/types";
-import { runRpcRead } from "@/features/core/utils/rpc/run-rpc-read";
+import { waitForAbort } from "@/features/core/utils/cache-read";
 import { AccountChangedError } from "@/features/core/utils/require-current-account";
 import type { CommonAppDependencies } from "@/features/core/live/setup/types";
 import type { SearchBackgroundRemoteInterface } from "../logic/types";
@@ -18,8 +18,11 @@ type ViewRequests = Pick<
   | "shareView"
   | "deleteSharedViewLink"
 > & {
-  getView(params: GetViewInput, signal: AbortSignal): Promise<GetViewOutput>;
-  listViews(signal: AbortSignal): Promise<ListViewsOutput>;
+  getView(
+    params: GetViewInput,
+    signal: AbortSignal,
+  ): Effect.Effect<GetViewOutput, unknown>;
+  listViews(signal: AbortSignal): Effect.Effect<ListViewsOutput, unknown>;
 };
 
 function readView<A>({
@@ -29,14 +32,15 @@ function readView<A>({
 }: {
   auth: CommonAppDependencies["services"]["auth"];
   signal: AbortSignal;
-  read: (uid: string | undefined, driverSignal: AbortSignal) => Promise<A>;
+  read: (uid: string | undefined) => Effect.Effect<A, unknown>;
 }) {
   const currentUser = Effect.tryPromise({
     try: () => auth.getCurrentUser(),
     catch: (error) => error,
   });
 
-  return runRpcRead(
+  return Effect.raceFirst(
+    waitForAbort(signal).pipe(Effect.flatMap(() => Effect.fail(signal.reason))),
     Effect.gen(function* () {
       const uid = (yield* currentUser)?.uid;
       let unsubscribe: (() => void) | undefined;
@@ -49,10 +53,7 @@ function readView<A>({
         },
       );
       const request = Effect.gen(function* () {
-        const result = yield* Effect.tryPromise({
-          try: (driverSignal) => read(uid, driverSignal),
-          catch: (error) => error,
-        });
+        const result = yield* read(uid);
         if ((yield* currentUser)?.uid !== uid) {
           return yield* Effect.fail(new AccountChangedError());
         }
@@ -62,7 +63,6 @@ function readView<A>({
         Effect.ensuring(Effect.sync(() => unsubscribe?.())),
       );
     }),
-    signal,
   );
 }
 
@@ -96,10 +96,14 @@ export const createViewRequests = (deps: {
     readView({
       auth: deps.services.auth,
       signal,
-      read: (_uid, driverSignal) =>
-        deps.services.cloudFunctions.callFunction("get-view", params, {
-          skipJwtCheck: true,
-          signal: driverSignal,
+      read: () =>
+        Effect.tryPromise({
+          try: (driverSignal) =>
+            deps.services.cloudFunctions.callFunction("get-view", params, {
+              skipJwtCheck: true,
+              signal: driverSignal,
+            }),
+          catch: (error) => error,
         }),
     }),
   joinView: async (params) =>
@@ -108,10 +112,10 @@ export const createViewRequests = (deps: {
     readView({
       auth: deps.services.auth,
       signal,
-      read: (uid, driverSignal) =>
+      read: (uid) =>
         uid === undefined
-          ? Promise.resolve({ views: [], tagEntities: [] })
-          : deps.storage.views.listViews(uid, driverSignal),
+          ? Effect.succeed({ views: [], tagEntities: [] })
+          : deps.storage.views.listViews(uid),
     }),
   shareView: async (params) =>
     deps.services.cloudFunctions.callFunction("share-view", params),

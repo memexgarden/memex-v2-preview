@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readDatabase } from "@app/common/features/core/storage/storage-read";
 import type { TagEntity } from "@app/common/features/page-interactions/types";
 import {
   getSpecialTagTypeFromTag,
@@ -370,20 +372,15 @@ export class ViewsStorage {
     return { success: true };
   }
 
-  async listViews(
-    userId: string,
-    signal?: AbortSignal,
-  ): Promise<ListViewsOutput> {
-    assertAuthenticatedUserId(userId);
-
-    signal?.throwIfAborted();
-    const query = this.deps.storage.rpc("list_library_resources", {
-      p_scope: { type: "currentUser" },
+  listViews(userId: string): Effect.Effect<ListViewsOutput> {
+    return Effect.gen({ self: this }, function* () {
+      assertAuthenticatedUserId(userId);
+      const data = yield* readDatabase(() =>
+        this.deps.storage.rpc("list_library_resources", {
+          p_scope: { type: "currentUser" },
+        }),
+      );
+      return mapListViewsOutput(data, userId);
     });
-
-    const { data, error } = await (signal ? query.abortSignal(signal) : query);
-    signal?.throwIfAborted();
-    if (error) throw error;
-    return mapListViewsOutput(data, userId);
   }
 }

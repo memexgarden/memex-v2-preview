@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { RemoteClient } from "@/features/web-extension-rpc/utils/web-extension-rpc";
@@ -25,6 +26,15 @@ async function setupViewReads() {
     .search as RemoteClient<SearchBackgroundRemoteInterface>;
   return { ...app, search, cloudSignal, cloudStarted: started.promise };
 }
+
+it("starts the list query only when the storage Effect runs", async () => {
+  const { storage, first, db } = await setupViewReads();
+  const rpc = vi.spyOn(db, "rpc");
+  const read = storage.views.listViews(first.user.id);
+  expect(rpc).not.toHaveBeenCalled();
+  await Effect.runPromise(read);
+  expect(rpc).toHaveBeenCalledWith(LIST, { p_scope: { type: "currentUser" } });
+});
 
 it("lists the views of a new account", async () => {
   const { search } = await setupViewReads();
