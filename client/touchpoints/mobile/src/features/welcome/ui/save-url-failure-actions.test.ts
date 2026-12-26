@@ -299,6 +299,26 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
     expect(t.app.background.linkSaveQueue.getSnapshot().items).toEqual([]);
   });
 
+  it("reports an offer rejection after teardown", async () => {
+    await setupOutOfCreditsFailure();
+    const offer = Promise.withResolvers<MobileUpgradeBridgeResult>();
+    const present = vi
+      .spyOn(t.app.services.revenuecat, "presentUpgradeOffer")
+      .mockReturnValueOnce(offer.promise);
+    const capture = vi.spyOn(t.app.services.errorHandling, "captureError");
+    t.viewModel().handleSaveFeedbackTopUpCredits();
+    await settle(t);
+    expect(present).toHaveBeenCalledOnce();
+    await t.logic.cleanup();
+    const error = new Error("Store disconnected");
+    offer.reject(error);
+    await settle(t);
+    expect(capture).toHaveBeenCalledWith(
+      error,
+      expect.objectContaining({ errorClass: "yellow" }),
+    );
+  });
+
   it("preserves operational error reporting when the offer fails", async () => {
     await setupOutOfCreditsFailure("user-1");
     const captureError = vi.spyOn(t.app.services.errorHandling, "captureError");
