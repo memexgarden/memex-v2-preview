@@ -1,6 +1,6 @@
 id: 7d87abf4-b25f-4f31-a320-eb34d860c494
 name: pr-ship-remote
-description: Run draft CI and local review. Repeat after CI passes to publish.
+description: Run draft CI, local project checks and local review together. Repeat after exit code 2 once CI passes to publish.
 version: 1
 jobs:
   - name: run
