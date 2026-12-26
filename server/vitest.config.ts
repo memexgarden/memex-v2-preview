@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 import { loadEnv } from "vite";
 import path from "path";
 import { WeightedSequencer } from "../scripts/ci/weighted-sequencer";
+import { resolveLocalWorkers } from "../scripts/dev-slot.ts";
 
 // Integration files share one namespace stack, and each test makes its own
 // users, so files can run in parallel. These files must have the stack to
@@ -18,7 +19,9 @@ const SERIAL_FILES = [
   "src/features/self-hosting/runtime/core-idle-waker.test.ts",
 ];
 // MEMEX_BACKEND_TEST_WORKERS=1 restores the old one-file-at-a-time run.
-const PARALLEL_WORKERS = Number(process.env.MEMEX_BACKEND_TEST_WORKERS || 4);
+const PARALLEL_WORKERS = Number(
+  process.env.MEMEX_BACKEND_TEST_WORKERS || (resolveLocalWorkers() ?? 4),
+);
 const INCLUDE = ["src/**/*.test.ts"];
 const EXCLUDE = ["lib/**/*", "**/node_modules/**"];
 const INCLUDE_SOURCE = [

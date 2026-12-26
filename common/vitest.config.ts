@@ -1,5 +1,8 @@
 import { resolve } from "path";
 import { defineConfig } from "vitest/config";
+import { resolveLocalWorkers } from "../scripts/dev-slot.ts";
+
+const localWorkers = resolveLocalWorkers();
 
 export default defineConfig({
   root: __dirname,
@@ -18,5 +21,6 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     include: ["src/features/**/*.test.ts", "src/features/**/*.test.tsx"],
+    ...(localWorkers ? { maxWorkers: localWorkers } : {}),
   },
 });
