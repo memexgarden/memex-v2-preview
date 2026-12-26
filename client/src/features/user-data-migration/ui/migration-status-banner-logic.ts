@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { runTask } from "@app/common/features/core/logic/logic-task";
@@ -125,7 +126,11 @@ export class MigrationStatusBannerLogic extends Logic<
     return Effect.gen({ self: this }, function* () {
       this.setState({ refreshState: "running", refreshError: null });
       const result = yield* Effect.tryPromise({
-        try: () => this.deps.auth.getSelfServeMigrationStatus(),
+        try: (readSignal) =>
+          withRpcSignal(
+            this.deps.auth,
+            readSignal,
+          ).getSelfServeMigrationStatus(),
         catch: (error) => error,
       });
       if (signal.aborted || !this.connected) {

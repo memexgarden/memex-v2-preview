@@ -160,8 +160,10 @@ export class AuthBackgroundLogic extends LogicWithRPC<
   async startSelfServeMigration(params: { firebaseIdToken: string }) {
     return startSelfServeMigration(this.deps.services, params);
   }
-  async getSelfServeMigrationStatus() {
-    return getSelfServeMigrationStatus(this.deps.services);
+  getSelfServeMigrationStatus() {
+    return this.withRpcReadSignal((signal) =>
+      getSelfServeMigrationStatus(this.deps.services, signal),
+    );
   }
   async dismissSelfServeMigration() {
     return dismissSelfServeMigration(this.deps.services);

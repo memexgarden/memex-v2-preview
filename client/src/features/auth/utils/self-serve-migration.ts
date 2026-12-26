@@ -28,12 +28,15 @@ export async function startSelfServeMigration(
   });
 }
 
-export async function getSelfServeMigrationStatus({
-  cloudFunctions,
-}: MigrationContext) {
-  return cloudFunctions.callFunction("self-serve-user-data-migration", {
-    action: "status",
-  });
+export function getSelfServeMigrationStatus(
+  { cloudFunctions }: MigrationContext,
+  signal: AbortSignal,
+) {
+  return cloudFunctions.callFunction(
+    "self-serve-user-data-migration",
+    { action: "status" },
+    { signal },
+  );
 }
 
 export async function dismissSelfServeMigration({
