@@ -72,17 +72,27 @@ export const updateMobileActionSidebarVisibility = (
     deps.setState({ loadSidebarVisibilityState: "success" });
   }
   setMobileActionSidebarVisible(deps, isVisible);
+  // Restart resets the task state, but the pending writer still saves the next choice.
+  const saving = deps.sidebar.unsavedVisibility !== null;
   deps.sidebar.unsavedVisibility = { isVisible };
-  // A running save also stores this choice.
+  if (saving) return;
+  const reportFailure = (error: unknown) =>
+    Effect.sync(() =>
+      deps.services.errorHandling.captureError(error, {
+        context: "Failed to save mobile action sidebar visibility",
+        errorClass: "yellow",
+      }),
+    );
   void deps.runTask("saveSidebarVisibility", () =>
     // Rule W: the accepted write and its failure report finish after teardown.
-    Effect.uninterruptible(saveLatestVisibility(deps)),
+    Effect.uninterruptible(saveLatestVisibility(deps, reportFailure)),
   );
 };
 
 /** Saves one choice at a time, until the latest one is saved. */
 const saveLatestVisibility = (
-  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "sidebar">,
+  deps: Pick<WelcomeScreenContext, "getInputs" | "sidebar">,
+  reportFailure: (error: unknown) => Effect.Effect<void>,
 ): Effect.Effect<void, unknown> =>
   Effect.suspend(() => {
     const choice = deps.sidebar.unsavedVisibility;
@@ -96,18 +106,11 @@ const saveLatestVisibility = (
           ),
       catch: (error) => error,
     }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() =>
-          deps.services.errorHandling.captureError(error, {
-            context: "Failed to save mobile action sidebar visibility",
-            errorClass: "yellow",
-          }),
-        ),
-      ),
+      Effect.tapError(reportFailure),
       Effect.exit,
       Effect.flatMap((saved) => {
         if (deps.sidebar.unsavedVisibility !== choice) {
-          return saveLatestVisibility(deps);
+          return saveLatestVisibility(deps, reportFailure);
         }
         deps.sidebar.unsavedVisibility = null;
         return saved;
