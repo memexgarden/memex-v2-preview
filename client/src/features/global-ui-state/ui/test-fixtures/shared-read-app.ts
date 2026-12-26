@@ -306,7 +306,8 @@ async function setupSharedBackground(options?: {
   cloud.setMockResponse("get-current-user-settings", async () => ({
     settings: await storage.user.getCurrentUserSettings(session.user.id),
   }));
-  if (server) {
+  const answerOnServer = (name: string) => {
+    if (!server) throw new Error("The test file does not call runOnTestServer");
     const { origin } = server;
     const serverFunctions = new CloudFunctionsService({
       ...deps,
@@ -317,6 +318,17 @@ async function setupSharedBackground(options?: {
         refreshSession: async () => session as never,
       }),
     } as never);
+    cloud.setMockResponse(name, ((
+      input: never,
+      callOptions?: { accessToken?: string; signal?: AbortSignal },
+    ) =>
+      serverFunctions.callFunction(
+        name as never,
+        input,
+        callOptions,
+      )) as never);
+  };
+  if (server) {
     for (const name of [
       "save-content-entity",
       "upload-image",
@@ -329,16 +341,8 @@ async function setupSharedBackground(options?: {
       "upload-user-banner",
       "sync-x-profile",
       "claim-shared-resource-invite",
-    ] as const)
-      cloud.setMockResponse(name, ((
-        input: never,
-        callOptions?: { accessToken?: string; signal?: AbortSignal },
-      ) =>
-        serverFunctions.callFunction(
-          name as never,
-          input,
-          callOptions,
-        )) as never);
+    ])
+      answerOnServer(name);
   }
   const modules = setupCoreBackgroundModules({
     ...rpc,
@@ -376,6 +380,7 @@ async function setupSharedBackground(options?: {
   });
   return {
     cloud,
+    answerOnServer,
     first,
     second,
     firstUser,

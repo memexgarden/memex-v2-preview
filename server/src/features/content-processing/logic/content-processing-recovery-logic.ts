@@ -60,6 +60,10 @@ export interface ContentProcessingRecoveryDeps extends BackendLogicProps<
   isWaitingForPdf: (
     request: ContentProcessingRequestRow,
   ) => Effect.Effect<boolean, unknown>;
+  /** The content is stored and searchable, and only its tagging is open. */
+  isSavedWithoutTags: (
+    request: ContentProcessingRequestRow,
+  ) => Effect.Effect<boolean, unknown>;
   /** The user saved the item again, so the old save must not show as failed. */
   isReplaced: (
     request: ContentProcessingRequestRow,
@@ -148,6 +152,7 @@ export class ContentProcessingRecoveryLogic
       services,
       sources,
       isWaitingForPdf,
+      isSavedWithoutTags,
       isReplaced,
       recordFailure,
     } = this.deps;
@@ -170,6 +175,7 @@ export class ContentProcessingRecoveryLogic
             updatedBefore,
             error,
             isOwnedElsewhere: isWaitingForPdf,
+            isSavedWithoutTags,
             isReplaced,
             onEnded: (request) => recordFailure(request, error),
           }),

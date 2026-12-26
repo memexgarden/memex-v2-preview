@@ -57,7 +57,7 @@ describe("SettingsBackgroundLogic refresh", () => {
     ]);
     expect(settings.hideScrollbars.config.enabled).toBe(true);
     expect(context.updateCachedSettings.mock.calls).toEqual([
-      [{ userId: USER_ID, settings }],
+      [{ userId: USER_ID, settings, isSave: false }],
     ]);
     expect(context.emitted).toEqual([
       { type: "settingsChanged", userId: USER_ID, settings },

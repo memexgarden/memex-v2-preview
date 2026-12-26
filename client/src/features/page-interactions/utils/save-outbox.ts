@@ -42,6 +42,14 @@ export function getSaveErrorCode(error: unknown): string | undefined {
 
 type SaveContext = Pick<OperationContext, "deps" | "events">;
 
+interface SaveRequest {
+  payload: SaveContentFunctionInput;
+  source: "direct-save" | "batch-save";
+  userId: string;
+  /** The replay removes the drafts of the note up to this time. */
+  draftSavedAt?: number;
+}
+
 const tryAsync = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (error) => error });
 
@@ -57,36 +65,46 @@ export function reportFailure(
 }
 
 /**
+ * In the web app a component can pass an entity with tracked state (see
+ * `useLogicState`). IndexedDB refuses the proxies in it, and the server gets
+ * JSON anyway.
+ */
+const toStoredPayload = (payload: SaveContentFunctionInput) =>
+  Effect.try({
+    try: () => JSON.parse(JSON.stringify(payload)) as SaveContentFunctionInput,
+    catch: (error) => error,
+  });
+
+function queueSaveRequest(
+  deps: PageInteractionsBackgroundDeps,
+  { payload, source, userId, draftSavedAt }: SaveRequest,
+  retryDelayMs: number,
+) {
+  return Effect.gen(function* () {
+    const now = Date.now();
+    return yield* deps.storage.saveOutbox.enqueueSaveRequest({
+      functionName: "save-content-entity",
+      publicOrigin: deps.services.runtimeConfig.publicOrigin,
+      payload: yield* toStoredPayload(payload),
+      userId,
+      source,
+      now: draftSavedAt ?? now,
+      attemptCount: 0,
+      nextRetryAt: now + retryDelayMs,
+    });
+  });
+}
+
+/**
  * Queues a save before it is sent, so that it survives the end of this
  * background. For a note this replaces the queued revisions, and a cleanup that
  * fails later can only repeat the newest text. The delay keeps a replay away
  * until the sender holds the row.
  */
-export function stageSaveRequest(
+export const stageSaveRequest = (
   deps: PageInteractionsBackgroundDeps,
-  {
-    draftSavedAt,
-    ...params
-  }: {
-    payload: SaveContentFunctionInput;
-    source: "direct-save" | "batch-save";
-    userId: string;
-    /** The replay removes the drafts of the note up to this time. */
-    draftSavedAt?: number;
-  },
-) {
-  return Effect.suspend(() => {
-    const now = Date.now();
-    return deps.storage.saveOutbox.enqueueSaveRequest({
-      ...params,
-      functionName: "save-content-entity",
-      publicOrigin: deps.services.runtimeConfig.publicOrigin,
-      now: draftSavedAt ?? now,
-      attemptCount: 0,
-      nextRetryAt: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
-    });
-  });
-}
+  request: SaveRequest,
+) => queueSaveRequest(deps, request, SAVE_OUTBOX_RETRY_INTERVAL_MS);
 
 /**
  * Runs `work` while no other background can send the row. The browser frees the
@@ -184,39 +202,23 @@ export function publishSaveEvents({
   });
 }
 
+export function reportUnqueuedSave(
+  deps: PageInteractionsBackgroundDeps,
+  error: unknown,
+) {
+  reportFailure(deps, "page-interactions:save-outbox-enqueue", error);
+}
+
 export function enqueueFailedSaveRequest(
   deps: PageInteractionsBackgroundDeps,
-  params: {
-    payload: SaveContentFunctionInput;
-    source: "direct-save" | "batch-save";
-    userId: string;
-    errorCode?: string;
-    /** The replay removes the drafts of the note up to this time. */
-    draftSavedAt?: number;
-  },
+  { errorCode, ...request }: SaveRequest & { errorCode?: string },
 ) {
   // Replaying would fail the same way until the user adds credits.
-  if (isSaveCreditsErrorCode(params.errorCode)) return Effect.void;
+  if (isSaveCreditsErrorCode(errorCode)) return Effect.void;
 
-  return Effect.suspend(() => {
-    const now = Date.now();
-    return deps.storage.saveOutbox.enqueueSaveRequest({
-      functionName: "save-content-entity",
-      publicOrigin: deps.services.runtimeConfig.publicOrigin,
-      payload: params.payload,
-      userId: params.userId,
-      source: params.source,
-      now: params.draftSavedAt ?? now,
-      attemptCount: 0,
-      nextRetryAt: now,
-    });
-  }).pipe(
+  return queueSaveRequest(deps, request, 0).pipe(
     Effect.asVoid,
-    Effect.catch((error) =>
-      Effect.sync(() =>
-        reportFailure(deps, "page-interactions:save-outbox-enqueue", error),
-      ),
-    ),
+    Effect.catch((error) => Effect.sync(() => reportUnqueuedSave(deps, error))),
   );
 }
 

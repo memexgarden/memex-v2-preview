@@ -27,9 +27,17 @@ describe("AuthBackgroundLogic stored profile", () => {
     const settings = { theme: "dark" } as unknown as NonNullable<
       UserDoc["settings"]
     >;
-    await t.logic.updateCachedCurrentUserSettings({ userId: "b", settings });
+    await t.logic.updateCachedCurrentUserSettings({
+      userId: "b",
+      settings,
+      isSave: true,
+    });
     expect(t.trace).toEqual([]);
-    await t.logic.updateCachedCurrentUserSettings({ userId: "a", settings });
+    await t.logic.updateCachedCurrentUserSettings({
+      userId: "a",
+      settings,
+      isSave: true,
+    });
     expect(t.trace).toEqual(["cache.set a"]);
     expect(t.cachedUser()?.settings).toBe(settings);
     expect((await t.logic.getCachedCurrentUser())?.settings).toBe(settings);
