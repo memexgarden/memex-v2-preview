@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-const command = join(import.meta.dirname, "publication-performance.mjs");
+const command = join(import.meta.dirname, "dev/publication-performance.mjs");
 
 function checkout(t: TestContext) {
   const cwd = mkdtempSync(join(tmpdir(), "publication-performance-"));
@@ -41,7 +41,7 @@ function checkout(t: TestContext) {
   `,
   );
   const project = new URL(
-    "../../testing/performance/project.mjs",
+    "../testing/performance/project.mjs",
     import.meta.url,
   );
   write(

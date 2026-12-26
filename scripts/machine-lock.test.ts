@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { withMachineLock } from "./machine-lock.mjs";
+import { withMachineLock } from "./dev/machine-lock.mjs";
 
 function setup(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "machine-lock-"));
@@ -24,7 +24,7 @@ function setup(t: TestContext) {
   return { root, directory, file, owner };
 }
 
-const lock = new URL("./machine-lock.mjs", import.meta.url);
+const lock = new URL("./dev/machine-lock.mjs", import.meta.url);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   test(`a competing checkout waits for the holder and ${signal} releases it`, async (t) => {
@@ -128,7 +128,11 @@ test("a skipped mobile review never touches the machine lock root", (t) => {
   const { file, root } = setup(t);
   const result = spawnSync(
     process.execPath,
-    [join(import.meta.dirname, "local-mobile-review.mjs"), "--base", "HEAD"],
+    [
+      join(import.meta.dirname, "dev/local-mobile-review.mjs"),
+      "--base",
+      "HEAD",
+    ],
     {
       env: { ...process.env, MEMEX_MACHINE_LOCK_ROOT: file },
       encoding: "utf8",
