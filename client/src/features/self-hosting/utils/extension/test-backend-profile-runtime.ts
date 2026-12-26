@@ -95,7 +95,7 @@ export function createBackendProfileRuntime() {
   };
   const adminUpdate = {
     serverVersion: vi.fn<Runtime["adminUpdate"]["serverVersion"]>(),
-    status: vi.fn<Runtime["adminUpdate"]["status"]>(async () => ({})),
+    status: vi.fn<Runtime["adminUpdate"]["status"]>(() => Effect.succeed({})),
     requestUpdate: vi.fn<Runtime["adminUpdate"]["requestUpdate"]>(),
   };
   const captureError = vi.fn<Runtime["errorHandling"]["captureError"]>();

@@ -168,9 +168,9 @@ it("retries the failed pages of the requested content type", async () => {
       migration_error: null,
     }),
   );
-  const [tag] = backend.rows("user_tags");
+  const tag = backend.rows("user_tags").find(({ name }) => name === "Research");
   expect(backend.rows("user_content_entity_tags")).toMatchObject([
-    { content_entity_id: WEB_CONTENT_ID, tag_id: tag.id },
+    { content_entity_id: WEB_CONTENT_ID, tag_id: tag?.id },
   ]);
 });
 

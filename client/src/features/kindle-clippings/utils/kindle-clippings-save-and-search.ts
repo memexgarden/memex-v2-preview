@@ -36,11 +36,7 @@ export function saveAndSearchEffect(options: {
       );
     }
     const manualImportStartedAt = inputs.now().getTime();
-    const previousManualImportStartedAt = yield* Effect.tryPromise({
-      try: () => persistence.getLastManualImportStartedAt(),
-      catch: (error) => error,
-    });
-    yield* saveImport({ manualImportStartedAt, previousManualImportStartedAt });
+    yield* saveImport({ manualImportStartedAt });
     yield* Effect.try({
       try: () => {
         if (!signal.aborted) options.openDashboard();

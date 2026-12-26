@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InstanceStorageSettings } from "@app/common/features/self-hosting/utils/storage-settings";
 import { AdminUpdateService } from "../services/admin-update-service";
@@ -286,9 +287,7 @@ describe("StorageCardLogic", () => {
     const logic = new StorageCardLogic({
       adminUpdate: {
         getStorage: ({ publicOrigin }: { publicOrigin: string }) =>
-          publicOrigin === ORIGIN_A
-            ? Promise.resolve(settings)
-            : new Promise(() => undefined),
+          publicOrigin === ORIGIN_A ? Effect.succeed(settings) : Effect.never,
         saveStorage,
       },
       errorHandling: { events: { emitDetached: vi.fn() } },

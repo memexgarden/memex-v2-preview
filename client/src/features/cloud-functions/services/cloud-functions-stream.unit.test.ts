@@ -95,7 +95,7 @@ describe("CloudFunctionsService.streamCall", () => {
       .streamCall("chat" as never, {} as never)
       .catch((reason: unknown) => reason);
     expect(error).toMatchObject({
-      message: "Stream function failed: 402  No credits",
+      message: "Memex could not complete the request (402): No credits",
       errorCode: "EMPTY",
       provider: "codex",
     });
@@ -110,7 +110,7 @@ describe("CloudFunctionsService.streamCall", () => {
     });
     await expect(
       service.streamCall("chat" as never, {} as never),
-    ).rejects.toThrow("chat could not reach Memex");
+    ).rejects.toThrow("Could not reach Memex");
     expect(reports).toHaveLength(1);
   });
 

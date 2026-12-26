@@ -70,7 +70,7 @@ export async function saveCapturedPage(
 
 /**
  * Waits until text search can find the saved pages. A search that runs before
- * that keeps its empty result, and the app shows it again for the same words.
+ * that shows no results until the user searches again.
  */
 export async function waitUntilSearchable(
   pages: readonly CapturedPage[],

@@ -85,14 +85,14 @@ function createWorld(answers: Record<string, unknown> = {}) {
         assetPath,
       }: {
         assetPath: string;
-      }) => assetPath.endsWith("image-1"),
+      }) => Effect.succeed(assetPath.endsWith("image-1")),
       "socialProfileAssetsWorkflow.buildUnavatarUrl": ({
         handle,
       }: {
         handle: string;
       }) => `https://unavatar.io/facebook/${handle}`,
       "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-        undefined,
+        Effect.void,
       ...answers,
     },
   });
@@ -420,7 +420,7 @@ it("reports each failed step and still finishes the post", async () => {
     "services.facebook.fetchRemoteAsset": () =>
       Effect.fail(new Error("asset failed")),
     "socialProfileAssetsWorkflow.uploadRemoteProfileImageAssetFromSources":
-      refuse("avatar"),
+      Effect.fail(new Error("avatar failed")),
     enrichVideoMediaSummaries: async ({
       media,
       onError,

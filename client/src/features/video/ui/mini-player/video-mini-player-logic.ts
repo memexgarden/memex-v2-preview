@@ -172,8 +172,8 @@ export class VideoMiniPlayerLogic extends Logic<
       if (currentTime == null || Number.isNaN(currentTime)) {
         this.currentInputs.events.emitDetached({
           type: "showError",
-          errorCategory: "yellow",
-          message: "Could not read the current video timestamp.",
+          errorCategory: "red",
+          message: "Could not add the video timestamp. Try again.",
         });
         return;
       }
@@ -209,9 +209,15 @@ export class VideoMiniPlayerLogic extends Logic<
       });
     }).pipe(
       Effect.tapError((error) =>
-        Effect.sync(() =>
-          this.reportFailure(error, "video-mini-player:add-timestamp"),
-        ),
+        Effect.sync(() => {
+          this.reportFailure(error, "video-mini-player:add-timestamp");
+          if (signal.aborted) return;
+          this.currentInputs.events.emitDetached({
+            type: "showError",
+            errorCategory: "red",
+            message: "Could not add the video timestamp. Try again.",
+          });
+        }),
       ),
     );
   }

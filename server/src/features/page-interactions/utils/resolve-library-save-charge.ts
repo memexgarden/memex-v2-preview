@@ -8,6 +8,8 @@ import type { SaveContentInputInternal } from "../logic/types";
 
 type LibrarySave = {
   contentType: string;
+  /** The row that the save writes to, if the save already chose one. */
+  storedRowId: string | null;
   contentEntityId: string | null | undefined;
   externalId: SaveContentInputInternal["data"]["external_id"];
   authUserId: string;
@@ -31,6 +33,7 @@ function isInLibrary(
 /** Whether the user already has the content, so that saving it costs nothing. */
 function isAlreadySaved(save: LibrarySave): Effect.Effect<boolean, unknown> {
   return Effect.gen(function* () {
+    if (save.storedRowId) return yield* isInLibrary(save, save.storedRowId);
     if (yield* isInLibrary(save, save.contentEntityId)) return true;
     const { externalId } = save;
     if (!externalId) return false;

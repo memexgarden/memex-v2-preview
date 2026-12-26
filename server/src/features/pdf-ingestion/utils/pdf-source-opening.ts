@@ -97,9 +97,7 @@ function loadStoredPdfSource(
   const storagePath = sourceStorage.storagePath.trim();
   const processingRequestId = payload.processingRequestId?.trim();
   const download = (path: string) =>
-    attempt(() =>
-      downloadPdfSourceStorageBytes(deps, { bucket, storagePath: path }),
-    );
+    downloadPdfSourceStorageBytes(deps, { bucket, storagePath: path });
   return download(storagePath).pipe(
     Effect.map((sourceBytes): PdfLoadedSource => ({
       sourceKind: "storage",
@@ -204,13 +202,11 @@ function restorePdfSource(
       { jobId: jobRow.id },
     );
     const bytes = yield* fetchPdfSourceBytes(deps, sourceUrl);
-    yield* attemptWrite(() =>
-      uploadPdfSourceBytes(deps, {
-        userId: jobRow.user_id,
-        sourceStoragePath: jobRow.source_storage_path,
-        bytes,
-      }),
-    );
+    yield* uploadPdfSourceBytes(deps, {
+      userId: jobRow.user_id,
+      sourceStoragePath: jobRow.source_storage_path,
+      bytes,
+    });
     return bytes;
   });
 }
@@ -238,16 +234,14 @@ function takeUploadOfJob(
     const { data } = uploaded;
     if (!data) return uploaded;
     const bytes = new Uint8Array(yield* attempt(() => data.arrayBuffer()));
-    yield* attemptWrite(() =>
-      canonicalizePdfSourceObjectBestEffort(deps, {
-        userId: jobRow.user_id,
-        fromPath: storagePath,
-        toPath: jobRow.source_storage_path,
-        bytes,
-        bucket,
-        jobId: jobRow.id,
-      }),
-    );
+    yield* canonicalizePdfSourceObjectBestEffort(deps, {
+      userId: jobRow.user_id,
+      fromPath: storagePath,
+      toPath: jobRow.source_storage_path,
+      bytes,
+      bucket,
+      jobId: jobRow.id,
+    });
     return uploaded;
   });
 }

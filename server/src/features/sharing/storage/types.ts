@@ -1,5 +1,6 @@
 import type { Effect } from "effect";
 import type {
+  Tables,
   TablesInsert,
   TablesUpdate,
 } from "@app/common/features/core/database/database.types";
@@ -52,6 +53,7 @@ export interface SharingStorageInterface {
   listGrantedLibraryEntryResourcesForExternalId(params: {
     granteeUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   }): Effect.Effect<GrantedSharedResource[], unknown>;
   listOwnedLibraryEntryResourcesForContent(params: {
     ownerUserId: string;
@@ -60,6 +62,7 @@ export interface SharingStorageInterface {
   listOwnedLibraryEntryResourcesForExternalId(params: {
     ownerUserId: string;
     externalId: string;
+    contentTypes: SharedContentType[];
   }): Effect.Effect<SharedResourceRow[], unknown>;
   listOwnedViewResources(params: {
     ownerUserId: string;
@@ -67,9 +70,9 @@ export interface SharingStorageInterface {
   listGrantedViewResources(params: {
     granteeUserId: string;
   }): Effect.Effect<GrantedSharedResource[], unknown>;
-  getContentEntityExternalId(
+  getContentEntityIdentity(
     contentId: string,
-  ): Effect.Effect<string | null, unknown>;
+  ): Effect.Effect<SharedContentIdentity | null, unknown>;
   getSharedResourceGrant(params: {
     sharedResourceId: string;
     granteeUserId: string;
@@ -143,9 +146,6 @@ export interface SharingStorageInterface {
   listActiveWriterGrantsForResource(
     sharedResourceId: string,
   ): Effect.Effect<SharedResourceGrantRow[], unknown>;
-  listActiveWriterGrantsForResources(
-    sharedResourceIds: string[],
-  ): Promise<SharedResourceGrantRow[]>;
   listActiveGrantsForResources(
     sharedResourceIds: string[],
   ): Effect.Effect<SharedResourceGrantRow[], unknown>;
@@ -215,6 +215,13 @@ export interface SharingStorageInterface {
     tagIds: string[];
   }): Effect.Effect<TagEntity[], unknown>;
 }
+
+export type SharedContentType = Tables<"content_entities">["type"];
+
+export type SharedContentIdentity = {
+  type: SharedContentType;
+  externalId: string | null;
+};
 
 export type GrantedSharedResource = {
   grant: SharedResourceGrantRow;

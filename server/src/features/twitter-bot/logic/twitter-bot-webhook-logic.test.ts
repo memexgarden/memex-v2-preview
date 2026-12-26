@@ -61,7 +61,7 @@ async function receive(
       twitter: new TestTwitterService({
         fetchTweet: async (tweetId) => {
           if (tweetId === options.withoutAuthor) throw new Error("X is down");
-          return x.fetchTweet(TWEET_FIXTURE_ID);
+          return Effect.runPromise(x.fetchTweet(TWEET_FIXTURE_ID));
         },
       }),
       cloudFunctions: {

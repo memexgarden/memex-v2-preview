@@ -3,10 +3,12 @@ import { Logic } from "@app/common/features/core/logic/logic";
 import type { NavigateFunction } from "react-router-dom";
 import { runCacheRead } from "@/features/core/utils/cache-read";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
+import { classifySharedInviteError } from "../utils/shared-invite-error";
 
 interface SharedResourceInvitePageLogicDependencies {
   inviteId: string;
   searchString: string;
+  errorHandling: ExtUIContextType["bgModules"]["errorHandling"];
   search: ExtUIContextType["bgModules"]["search"];
   navigate: NavigateFunction;
 }
@@ -16,9 +18,14 @@ interface SharedResourceInvitePageLogicState {
   errorMessage: string | null;
 }
 
-export type SharedResourceInvitePageLogicDeps = Record<never, never>;
-export type SharedResourceInvitePageLogicProps =
-  SharedResourceInvitePageLogicDependencies;
+export type SharedResourceInvitePageLogicDeps = Pick<
+  SharedResourceInvitePageLogicDependencies,
+  "errorHandling"
+>;
+export type SharedResourceInvitePageLogicProps = Omit<
+  SharedResourceInvitePageLogicDependencies,
+  keyof SharedResourceInvitePageLogicDeps
+>;
 
 export class SharedResourceInvitePageLogic extends Logic<
   SharedResourceInvitePageLogicDeps & {
@@ -87,6 +94,8 @@ export class SharedResourceInvitePageLogic extends Logic<
         ),
         Effect.catch((error) =>
           Effect.sync(() => {
+            // A claim is a write, so its failure counts after the page closed.
+            this.captureClaimError(error);
             if (isObsolete()) return;
             this.setState({
               loadState: "error",
@@ -98,6 +107,15 @@ export class SharedResourceInvitePageLogic extends Logic<
           }),
         ),
       );
+    });
+  }
+
+  private captureClaimError(error: unknown): void {
+    if (classifySharedInviteError(error).isExpectedClientError) return;
+    this.deps.errorHandling.events.emitDetached({
+      type: "captureError",
+      error,
+      options: { context: "Shared invite claim failed", errorClass: "yellow" },
     });
   }
 

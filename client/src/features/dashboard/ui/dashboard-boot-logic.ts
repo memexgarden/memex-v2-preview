@@ -287,13 +287,21 @@ export class DashboardBootLogic extends Logic<
       const storedImport = yield* request(() =>
         importStateStorage.getLastImportState(),
       ).pipe(reportFailure("Failed to read the stored Kindle import"));
-      if (!storedImport || signal.aborted || !isSameAccount()) return;
+      if (!storedImport || !userId || signal.aborted || !isSameAccount())
+        return;
       const dashboardImport = yield* request(() =>
         kindleImport.loadDashboardImport(),
       ).pipe(reportFailure("Failed to load the Kindle import"));
       if (signal.aborted || !isSameAccount()) return;
+      const previousManualImport = yield* request(() =>
+        importStateStorage.getLastManualImport(userId),
+      ).pipe(reportFailure("Failed to prepare the Kindle import"));
+      if (signal.aborted || !isSameAccount()) return;
       const preparedImport = yield* request(() =>
-        dashboardImport.prepareDashboardImport(storedImport),
+        dashboardImport.prepareDashboardImport({
+          state: { ...storedImport, previousManualImport },
+          contentLookup: bgModules.pageInteractions,
+        }),
       ).pipe(reportFailure("Failed to prepare the Kindle import"));
       if (signal.aborted || !isSameAccount()) return;
 
@@ -338,18 +346,17 @@ export class DashboardBootLogic extends Logic<
                     expectedUserId: userId,
                   }),
               },
-              contentLookup: {
-                getContentEntities: ({ contentIds }) =>
-                  bgModules.pageInteractions.getContentEntities({ contentIds }),
-              },
             }),
           ),
         );
         yield* attempt(() => markImportEntities());
         yield* request(() =>
-          importStateStorage.saveLastManualImportStartedAt(
-            storedImport.manualImportStartedAt ?? storedImport.savedAt,
-          ),
+          importStateStorage.saveLastManualImport({
+            userId,
+            startedAt:
+              storedImport.manualImportStartedAt ?? storedImport.savedAt,
+            skippedBookKeys: preparedImport.skippedBookKeys,
+          }),
         );
       }).pipe(
         reportFailure("Failed to save the Kindle import"),

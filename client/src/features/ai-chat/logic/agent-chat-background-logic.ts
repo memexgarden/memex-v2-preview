@@ -8,13 +8,15 @@ import type {
 import type {
   AgentChatBackgroundEvent,
   AgentChatBackgroundRemoteInterface,
+  ProviderRuntimeChatStart,
+  ProviderRuntimeChatStarted,
 } from "./types";
 import type { AgentChatPreferencesStorage } from "../storage/agent-chat-preferences-storage";
+import { ProviderRuntimeChatStartPlugin } from "./provider-runtime-chat-start-plugin";
 import { ThreadPersistencePlugin } from "./thread-persistence-plugin";
 import {
   type AIChatThreadSaveInput,
   type ProviderOwnedChatSourcePreparationInput,
-  type ProviderOwnedChatSourcePreparationOutput,
   getChatMessageText,
 } from "@app/common/features/ai-chat/types";
 import type {
@@ -26,6 +28,10 @@ import type {
   ContentEntity,
 } from "@app/common/features/page-interactions/types";
 import { extractStoredReferenceIds } from "@app/common/features/core/utils/ai/reference-tokens";
+import {
+  isAccountChangedError,
+  requireCurrentAccount,
+} from "@/features/core/utils/require-current-account";
 import { prepareReferences } from "../utils/provider-runtime-references";
 
 type AgentChatBackgroundDeps = BackgroundModuleDeps & {
@@ -53,7 +59,10 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
   AgentChatBackgroundEvent,
   AgentChatBackgroundRemoteInterface &
     BackgroundModuleRemoteInterface<AgentChatBackgroundEvent>,
-  { threadPersistence: ThreadPersistencePlugin }
+  {
+    threadPersistence: ThreadPersistencePlugin;
+    chatStart: ProviderRuntimeChatStartPlugin;
+  }
 > {
   constructor(deps: AgentChatBackgroundDeps) {
     super({
@@ -73,6 +82,25 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
             cloudFunctions: deps.services.cloudFunctions,
             errorHandling: deps.services.errorHandling,
           }),
+        chatStart: () =>
+          new ProviderRuntimeChatStartPlugin({
+            requireAccount: (userId) =>
+              requireCurrentAccount(deps.services.auth, userId),
+            startExecution: (request) => {
+              const { aiRuntime } = deps.services;
+              if (!aiRuntime) {
+                throw new Error("Provider runtime service is not configured");
+              }
+              return aiRuntime.startExecution(request);
+            },
+            onFailure: (error) => {
+              if (isAccountChangedError(error)) return;
+              deps.services.errorHandling.captureError(error, {
+                context: "AgentChatBackground.startProviderRuntimeChat",
+                errorClass: "red",
+              });
+            },
+          }),
       },
     });
   }
@@ -84,7 +112,8 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     getThreads: this.getThreads,
     deleteThread: this.deleteThread,
     isDebugAskAIEnabled: this.isDebugAskAIEnabled,
-    prepareProviderRuntimeReferences: this.prepareProviderRuntimeReferences,
+    startProviderRuntimeChat: this.startProviderRuntimeChat,
+    stopProviderRuntimeChat: this.stopProviderRuntimeChat,
     events: this.events,
   });
 
@@ -163,9 +192,28 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     );
   }
 
-  async prepareProviderRuntimeReferences(
+  // Runs without the signal of the caller, which can close.
+  startProviderRuntimeChat({
+    references,
+    execution,
+  }: ProviderRuntimeChatStart): Promise<ProviderRuntimeChatStarted | null> {
+    return runRpcRead(
+      this.plugins.chatStart.start({
+        execution,
+        prepareReferences: this.prepareReferences(references, execution.userId),
+      }),
+      this.signal,
+    );
+  }
+
+  async stopProviderRuntimeChat(executionId: string): Promise<boolean> {
+    return this.plugins.chatStart.stop(executionId);
+  }
+
+  private prepareReferences(
     input: ProviderOwnedChatSourcePreparationInput,
-  ): Promise<ProviderOwnedChatSourcePreparationOutput> {
+    userId: string,
+  ) {
     let hasEmittedTranscribing = false;
     const onTranscribingPostVideo = () => {
       if (hasEmittedTranscribing) return;
@@ -175,17 +223,9 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
         preparationId: input.preparationId,
       });
     };
-    // The preparation saves content, so it does not stop with its caller.
-    return runRpcRead(
-      this.currentUserId().pipe(
-        Effect.flatMap((userId) =>
-          prepareReferences(
-            { deps: this.deps, userId, onTranscribingPostVideo },
-            input,
-          ),
-        ),
-      ),
-      this.signal,
+    return prepareReferences(
+      { deps: this.deps, userId, onTranscribingPostVideo },
+      input,
     );
   }
 
@@ -231,13 +271,10 @@ export class AgentChatBackgroundLogic extends LogicWithRPC<
     return Effect.gen({ self: this }, function* () {
       const userId = yield* this.currentUserId();
       const contentEntityIds = referenceContentEntityId
-        ? yield* Effect.tryPromise({
-            try: (signal) =>
-              aiChat.getReferencingThreadIds(userId, referenceContentEntityId, {
-                signal,
-              }),
-            catch: (error) => error,
-          })
+        ? yield* aiChat.getReferencingThreadIds(
+            userId,
+            referenceContentEntityId,
+          )
         : undefined;
       if (contentEntityIds?.length === 0) return [];
 

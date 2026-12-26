@@ -49,7 +49,7 @@ describe("ContentScriptGlobalUILogic remote interface", () => {
       url: "https://example.com/images",
       remote: {
         ...unsavedStatus,
-        imageSupport: { uploadImage: async () => undefined },
+        imageSupport: { uploadImage: async () => ({ userId: "test-user" }) },
       },
     });
     const statuses = trackSaveNotification(logic);

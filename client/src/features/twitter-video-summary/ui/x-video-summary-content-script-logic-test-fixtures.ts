@@ -82,6 +82,9 @@ export function createTestDeps({
         events: { emitDetached: (event: unknown) => reported.push(event) },
       },
     },
+    services: {
+      webExtension: { isRuntimeContextInvalidated: () => false },
+    },
     assetService: {
       fetchSvg: (url: string) =>
         Effect.tryPromise({

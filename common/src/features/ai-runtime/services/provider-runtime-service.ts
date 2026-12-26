@@ -340,28 +340,49 @@ export class ProviderRuntimeService implements ProviderRuntimeServiceInterface {
     return body.execution;
   }
 
-  async resolveTaskSelectionForUser(params: {
+  resolveTaskSelectionForUser(params: {
     userId: string;
     userJwt?: string;
     taskKind: AiRuntimeTaskKind;
     connectionId?: string;
     modelId?: string;
-  }): Promise<AiRuntimeTaskSelection> {
-    const url = new URL(
-      `${this.getServiceUrl()}/preferences/${encodeURIComponent(params.taskKind)}/selection`,
-    );
-    if (params.connectionId)
-      url.searchParams.set("connectionId", params.connectionId);
-    if (params.modelId) url.searchParams.set("modelId", params.modelId);
-    const response = await (this.deps.fetch ?? fetch)(url.toString(), {
-      method: "GET",
-      headers: this.getHeaders(params),
-    });
-    await assertOk(response);
-    const body = (await response.json()) as {
-      selection: AiRuntimeTaskSelection;
-    };
-    return body.selection;
+    waitForFirstFill?: boolean;
+  }): Effect.Effect<AiRuntimeTaskSelection, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      // A stop must also end an answer whose body is still on its way.
+      const signal = yield* Effect.abortSignal;
+      const url = yield* Effect.try({
+        try: () =>
+          new URL(
+            `${this.getServiceUrl()}/preferences/${encodeURIComponent(params.taskKind)}/selection`,
+          ),
+        catch: (error) => error,
+      });
+      if (params.connectionId)
+        url.searchParams.set("connectionId", params.connectionId);
+      if (params.modelId) url.searchParams.set("modelId", params.modelId);
+      if (params.waitForFirstFill === false)
+        url.searchParams.set("waitForFirstFill", "false");
+      const response = yield* Effect.tryPromise({
+        try: () =>
+          (this.deps.fetch ?? fetch)(url.toString(), {
+            method: "GET",
+            headers: this.getHeaders(params),
+            signal,
+          }),
+        catch: (error) => error,
+      });
+      yield* Effect.tryPromise({
+        try: () => assertOk(response),
+        catch: (error) => error,
+      });
+      const body = yield* Effect.tryPromise({
+        try: () =>
+          response.json() as Promise<{ selection: AiRuntimeTaskSelection }>,
+        catch: (error) => error,
+      });
+      return body.selection;
+    }).pipe(Effect.scoped);
   }
 
   async getTaskPreferenceForUser(params: {

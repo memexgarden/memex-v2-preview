@@ -5,7 +5,7 @@ import type { AppendOnlyEventPublisher } from "../../provider-state/types";
 
 export type ExecutionEventSink = Pick<
   AppendOnlyEventPublisher,
-  "append" | "appendLive" | "bufferMessageDelta" | "flush"
+  "append" | "appendLive" | "bufferMessageDelta" | "duringRun" | "flush"
 >;
 
 /**

@@ -12,6 +12,12 @@ export async function interruptSummaryReads(browser: Browser, videoId: string) {
   return { count: () => count, restore: () => browser.unroute(summaryRead) };
 }
 
+export async function interruptViewSharingChanges(browser: Browser) {
+  const changes =
+    /\/(?:share-view|delete-shared-view-link|set_view_public)(?:\?|$)/;
+  await browser.route(changes, (route) => route.abort());
+}
+
 /**
  * The server handles each request at once, and the app gets the answers after
  * `release`. A request that is held before the server would fail after a
@@ -50,3 +56,56 @@ export const holdContentLookups = (browser: Browser) =>
 
 export const holdPdfUploads = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/prepare-pdf-source-upload");
+
+/** Holds the content of the references that a chat message needs before its run. */
+export const holdReferenceContexts = (browser: Browser) =>
+  holdAnswers(browser, "**/api/v1/functions/get-agent-reference-context");
+
+/** Holds the pictures of MDN articles, which load from their own host. */
+export const holdMdnPictures = (browser: Browser) =>
+  holdAnswers(browser, "https://mdn.github.io/shared-assets/images/**");
+
+/** The first Stop of a reply reaches the server only after `release`. */
+export async function holdFirstStop(browser: Browser) {
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let sent = 0;
+  const answers: number[] = [];
+  await browser.route("**/executions/*/cancel", async (route) => {
+    sent++;
+    if (sent === 1) await released;
+    const { status, headers, body } = await route.fetch();
+    await route.fulfill({ status, headers, body: await body() });
+    answers.push(status);
+  });
+  return { sent: () => sent, answers: () => answers, release };
+}
+
+/**
+ * The connection drops for the reads that find out what a saved link opens.
+ * After `hold` they wait, and drop when its result is called.
+ */
+export async function interruptLinkReads(browser: Browser) {
+  const linkReads =
+    /\/api\/v1\/(?:functions\/get-content-entities|rest\/user_content_entities)(?:\?|$)/;
+  let released = Promise.resolve();
+  let sent = 0;
+  await browser.route(linkReads, async (route) => {
+    sent++;
+    await released;
+    await route.abort();
+  });
+  return {
+    sent: () => sent,
+    hold: () => {
+      let drop: () => void = () => {};
+      released = new Promise<void>((resolve) => {
+        drop = resolve;
+      });
+      return drop;
+    },
+    restore: () => browser.unroute(linkReads),
+  };
+}

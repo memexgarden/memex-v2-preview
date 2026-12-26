@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { loadFreshSettings } from "../utils/load-fresh-settings";
+import type { SettingsSave } from "@/features/core/utils/latest-settings-save";
 import {
   cacheRead,
   runCacheRead,
@@ -45,7 +46,10 @@ import {
   AccountWriteQueue,
   requireAccount,
 } from "../utils/account-write-queue";
-import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
+import {
+  AccountChangedError,
+  readAccountAccessToken,
+} from "@/features/core/utils/require-current-account";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
 import { summarizeRuntimeConnections } from "../utils/ai-provider-connection-summaries";
 import { OpenRouterModelCatalogPlugin } from "./open-router-model-catalog-plugin";
@@ -56,6 +60,7 @@ export interface Deps extends BackgroundModuleDeps {
   updateCachedCurrentUserSettings?: (params: {
     userId: string;
     settings: UserSettings;
+    isSave: boolean;
   }) => Promise<void>;
 }
 export class SettingsBackgroundLogic extends LogicWithRPC<
@@ -71,6 +76,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     detached: boolean;
     cancel(): void;
   } | null = null;
+  private latestSave: SettingsSave | undefined;
   private readonly openRouterKeyWrites = new AccountWriteQueue(
     this.deps.services.auth,
   );
@@ -194,7 +200,8 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
         userId,
         deps: this.deps,
         checkAccount: this.checkRefreshAccount(userId),
-        publish: (settings) => this.publishSettings(userId, settings),
+        getLatestSave: () => this.latestSave,
+        publish: (settings) => this.publishSettings({ userId, settings }),
       }),
       owner,
     );
@@ -313,14 +320,18 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
           }),
         catch: (error) => error,
       });
-      yield* this.publishSettings(userId, saved);
+      yield* this.publishSave({ userId, settings: saved });
       return saved;
     });
   }
-  private publishSettings(userId: string, settings: UserSettings) {
+  private publishSave(save: SettingsSave) {
+    this.latestSave = save;
+    return this.publishSettings(save, true);
+  }
+  private publishSettings({ userId, settings }: SettingsSave, isSave = false) {
     return Effect.gen({ self: this }, function* () {
       const update = this.deps.updateCachedCurrentUserSettings;
-      if (update) yield* cacheRead(() => update({ userId, settings }));
+      if (update) yield* cacheRead(() => update({ userId, settings, isSave }));
       const currentUser = yield* cacheRead(() =>
         this.deps.services.auth.getCurrentUser(),
       );
@@ -336,10 +347,16 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     return runCacheRead(this.persistSettings({ settings, ...options }));
   }
   /** The order goes into the settings of the account that moved the buttons. */
-  updateActionRibbonOrder(order: ActionRibbonItemId[]): Promise<UserSettings> {
+  updateActionRibbonOrder(
+    order: ActionRibbonItemId[],
+    options?: ExpectedAccount,
+  ): Promise<UserSettings> {
     return runCacheRead(
       Effect.gen({ self: this }, function* () {
-        const userId = yield* requireAccount(this.deps.services.auth);
+        const userId = yield* requireAccount(
+          this.deps.services.auth,
+          options?.expectedUserId,
+        );
         const settings = yield* cacheRead(() =>
           this.sharedRefresh(userId, false),
         );
@@ -402,7 +419,7 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
               }),
             catch: (error) => error,
           });
-          yield* this.publishSettings(userId, merged);
+          yield* this.publishSave({ userId, settings: merged });
           return merged;
         }),
       options?.expectedUserId,
@@ -505,13 +522,16 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       }),
     );
   }
-  markMobileAppSeen(): Promise<void> {
+  markMobileAppSeen(options?: ExpectedAccount): Promise<void> {
     return runCacheRead(
       Effect.gen({ self: this }, function* () {
         const user = yield* cacheRead(() =>
           this.deps.services.auth.getCurrentUser(),
         );
         if (!user) return;
+        const { expectedUserId = user.uid } = options ?? {};
+        if (user.uid !== expectedUserId)
+          return yield* Effect.fail(new AccountChangedError());
         const settings = yield* this.readRouteSettings(user.uid);
         if (!settings || settings.mobileApp.config.lastSeenAt != null) return;
         yield* this.persistSettings({

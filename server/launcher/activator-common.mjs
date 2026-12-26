@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { io, guarded } from "./io.mjs";
-import { readFile, rename } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import net from "node:net";
 import process from "node:process";
 import { LAUNCHER_ONLY_ENV_KEYS } from "./socket-sleep.mjs";
@@ -152,11 +152,8 @@ export function closeSocketAfterFlush(socket) {
   socket.end();
 }
 
-export const writeJsonAtomic = Effect.fnUntraced(function* (filePath, data) {
-  const tmpPath = `${filePath}.${process.pid}.tmp`;
-  yield* privateWrite(tmpPath, `${JSON.stringify(data, null, 2)}\n`);
-  yield* io(() => rename(tmpPath, filePath));
-});
+export const writeJsonAtomic = (filePath, data) =>
+  privateWrite(filePath, `${JSON.stringify(data, null, 2)}\n`);
 
 export function listenLoopback(port) {
   return Effect.callback((resume) => {

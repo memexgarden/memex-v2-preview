@@ -2,7 +2,7 @@
 import type { DetachedWindowAPI } from "happy-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CHAPTER_SUMMARIZE_CONTAINER_ID,
+  PLAYER_BUTTON_CONTAINER_ID,
   REACT_ROOTS,
   YOUTUBE_RUNTIME_VERSION_ATTRIBUTE,
 } from "./constants";
@@ -110,21 +110,21 @@ describe("YouTubeInjectionLogic page observer", () => {
     const checks = () =>
       injection.webExtension.getManifestVersion.mock.calls.length;
     const before = checks();
-    const chapterButton = document.createElement("div");
-    chapterButton.id = CHAPTER_SUMMARIZE_CONTAINER_ID;
+    const playerButton = document.createElement("div");
+    playerButton.id = PLAYER_BUTTON_CONTAINER_ID;
 
     observers.deliver({
       target: logic.state.mountPoint!,
       addedNodes: [document.createElement("section")],
     });
-    observers.deliver({ target: document.body, addedNodes: [chapterButton] });
-    observers.deliver({ target: document.body, removedNodes: [chapterButton] });
+    observers.deliver({ target: document.body, addedNodes: [playerButton] });
+    observers.deliver({ target: document.body, removedNodes: [playerButton] });
     await sleep(250);
     expect(checks()).toBe(before);
 
     observers.deliver({
       target: document.body,
-      addedNodes: [chapterButton, document.createElement("section")],
+      addedNodes: [playerButton, document.createElement("section")],
     });
     await waitUntil(() => checks() > before);
     await logic.cleanup();

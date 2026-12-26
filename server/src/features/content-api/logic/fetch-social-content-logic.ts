@@ -173,12 +173,10 @@ export class FetchSocialContentLogic extends Logic<
     userId: string,
     handle: string,
   ): Effect.Effect<Entity, unknown> {
-    return this.fromPromise(() =>
-      this.deps.providers.getTwitterProfileData({
-        username: handle,
-        userId,
-      }),
-    );
+    return this.deps.providers.getTwitterProfileData({
+      username: handle,
+      userId,
+    });
   }
 
   // A save saves each quoted post through the save flow, and enrichment
@@ -200,9 +198,10 @@ export class FetchSocialContentLogic extends Logic<
           handles.add(handle);
         }
       };
-      const main = yield* this.fromPromise(() =>
-        this.deps.providers.getTweetSaveData({ tweetId, userId }),
-      );
+      const main = yield* this.deps.providers.getTweetSaveData({
+        tweetId,
+        userId,
+      });
       addHandles(main.entity);
       const seen = new Set([tweetId]);
       let quotedId = main.quotedTweetExternalId ?? undefined;
@@ -212,12 +211,10 @@ export class FetchSocialContentLogic extends Logic<
         quotedId = undefined;
         yield* this.related(relatedEntities, "quoted-post", () =>
           Effect.gen({ self: this }, function* () {
-            const quoted = yield* this.fromPromise(() =>
-              this.deps.providers.getTweetSaveData({
-                tweetId: id,
-                userId,
-              }),
-            );
+            const quoted = yield* this.deps.providers.getTweetSaveData({
+              tweetId: id,
+              userId,
+            });
             addHandles(quoted.entity);
             quotedId = quoted.quotedTweetExternalId ?? undefined;
             return quoted.entity;

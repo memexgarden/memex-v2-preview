@@ -468,11 +468,15 @@ export class XSyncStorage {
   setPausedAt(params: {
     userId: string;
     pausedAt: string | null;
+    lastDailyCheckOn?: string;
   }): Effect.Effect<void, unknown> {
     return this.write("update X sync pause state", () =>
       this.db
         .from(TABLE)
-        .update({ paused_at: params.pausedAt })
+        .update({
+          paused_at: params.pausedAt,
+          last_daily_check_on: params.lastDailyCheckOn,
+        })
         .eq("user_id", params.userId),
     );
   }

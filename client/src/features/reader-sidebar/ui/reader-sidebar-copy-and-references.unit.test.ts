@@ -226,8 +226,9 @@ describe("ReaderSidebarLogic transcript references", () => {
     expect(sidebar.eventsOfType("showError")).toEqual([
       {
         type: "showError",
-        errorCategory: "yellow",
-        message: "Could not add this transcript reference.",
+        errorCategory: "red",
+        message:
+          "Could not add this transcript reference. Reload the page and try again.",
       },
     ]);
     expect(sidebar.eventsOfType("editorCommandRequested")).toEqual([]);

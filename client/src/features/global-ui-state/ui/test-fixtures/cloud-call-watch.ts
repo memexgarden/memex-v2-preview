@@ -46,6 +46,7 @@ export function watchCloudCalls({
   type HeldRequest = {
     input: CloudInput;
     accessToken?: string;
+    signal?: AbortSignal;
     release: () => void;
     fail: (error: Error) => void;
   };
@@ -73,6 +74,7 @@ export function watchCloudCalls({
       queue.push({
         input,
         accessToken,
+        signal: options?.signal,
         release: sent.resolve,
         fail: sent.reject,
       });
@@ -153,8 +155,26 @@ export function watchCloudCalls({
     );
   };
 
+  /**
+   * The database refuses content with this text, after the server took the
+   * request. The returned function ends that.
+   */
+  const refuseText = async (text: string) => {
+    await sql.exec(`
+      create or replace function public.refuse_text() returns trigger language plpgsql as $$
+      begin
+        if new.metadata::text like '%${text}%' then raise exception 'disk full'; end if;
+        return new;
+      end $$;
+      create or replace trigger refuse_text before insert or update on public.content_entities
+        for each row execute function public.refuse_text();`);
+    return () =>
+      sql.exec("drop trigger refuse_text on public.content_entities");
+  };
+
   return {
     calls,
+    refuseText,
     storedFiles,
     holdEach,
     /** Holds a request before the server handles it. */

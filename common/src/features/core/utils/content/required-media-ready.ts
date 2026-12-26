@@ -36,7 +36,7 @@ type RequiredMediaReadinessOptions = {
   allowUnavailableTranscripts?: boolean;
 };
 
-function hasTerminalTwitterTranscriptStatus(
+function hasEndedTranscription(
   entry: MediaEntry,
   options?: RequiredMediaReadinessOptions,
 ): boolean {
@@ -78,14 +78,20 @@ function isMediaEntryRequiredReady(
     return (
       (options?.skipTranscripts === true ||
         hasVideoTranscript(entry) ||
-        (contentType === "twitter" &&
-          hasTerminalTwitterTranscriptStatus(entry, options)) ||
+        ((contentType === "twitter" || contentType === "linkedin") &&
+          hasEndedTranscription(entry, options)) ||
         // A YouTube video without captions keeps an empty transcript
-        // until the user generates one from its audio.
-        ((contentType === "youtube" || contentType === "youtubeShorts") &&
+        // until the user generates one from its audio. A Rumble video has
+        // only its captions.
+        ((contentType === "youtube" ||
+          contentType === "youtubeShorts" ||
+          contentType === "rumble") &&
           entry.transcript_status === "unavailable")) &&
+      // The enrichment of these types does not describe the thumbnail.
       (contentType === "youtube" ||
         contentType === "youtubeShorts" ||
+        contentType === "linkedin" ||
+        contentType === "rumble" ||
         !entry.thumbnail ||
         hasDescription(entry.thumbnail.description))
     );
@@ -160,7 +166,7 @@ export function hasSocialPostVideoAwaitingTranscript(
       !hasVideoTranscript(entry) &&
       !(
         entity.type === "twitter" &&
-        hasTerminalTwitterTranscriptStatus(entry, {
+        hasEndedTranscription(entry, {
           allowUnavailableTranscripts: false,
         })
       ),

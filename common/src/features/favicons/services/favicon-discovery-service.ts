@@ -1,3 +1,4 @@
+import { Effect, Schedule } from "effect";
 import { arrayBufferToBase64 } from "@app/common/features/core/utils/blob-utils";
 import { combineSignals } from "../../core/utils/combine-signals";
 import type {
@@ -11,140 +12,142 @@ interface DuckDuckGoIconResult {
 
 const USER_AGENT = "Mozilla/5.0 (compatible; FaviconFetcher/1.0)";
 const REQUEST_TIMEOUT_MS = 3000;
+const RETRY_DELAY_MS = 1000;
 
 type FaviconFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+const read = <Value>(
+  run: () => Promise<Value>,
+): Effect.Effect<Value, unknown> =>
+  Effect.tryPromise({ try: run, catch: (error) => error });
+
+const hasImageType = (response: Response): boolean =>
+  response.headers.get("content-type")?.startsWith("image/") ?? false;
 
 export class FaviconDiscoveryService implements FaviconDiscoveryServiceInterface {
   constructor(private readonly deps: { fetchFn: FaviconFetch }) {}
 
-  async fetchDuckDuckGoIconUrl(
-    url: string,
-    signal?: AbortSignal,
-  ): Promise<string | null> {
-    const response = await this.deps.fetchFn(url, {
-      headers: { "User-Agent": USER_AGENT },
-      signal: signal || AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  fetchDuckDuckGoIconUrl(url: string): Effect.Effect<string | null, unknown> {
+    return this.request({
+      url,
+      answer: (response) =>
+        response.ok
+          ? Effect.map(
+              read(() => response.json() as Promise<DuckDuckGoIconResult>),
+              (data) => data.results?.[0]?.icon_url ?? null,
+            )
+          : Effect.succeed(null),
     });
-    if (!response.ok) return null;
-
-    const data = (await response.json()) as DuckDuckGoIconResult;
-    return data.results?.[0]?.icon_url ?? null;
   }
 
-  async fetchPageHtml(
-    url: string,
-    signal?: AbortSignal,
-  ): Promise<string | null> {
-    const response = await this.retry(
-      async (signal) =>
-        this.deps.fetchFn(url, {
-          method: "GET",
-          headers: { "User-Agent": USER_AGENT },
-          signal,
-        }),
-      { signal },
+  fetchPageHtml(url: string): Effect.Effect<string | null> {
+    return this.retry(
+      this.request({
+        url,
+        answer: (response) =>
+          response.ok
+            ? read(() => response.text()).pipe(
+                Effect.catch(() => Effect.succeed(null)),
+              )
+            : Effect.succeed(null),
+      }),
     );
-    if (!response?.ok) return null;
-
-    try {
-      return await response.text();
-    } catch {
-      return null;
-    }
   }
 
-  async fetchManifest(
-    url: string,
-    signal?: AbortSignal,
-  ): Promise<FaviconManifest | null> {
-    const response = await this.retry(
-      async (signal) =>
-        this.deps.fetchFn(url, {
-          headers: { "User-Agent": USER_AGENT },
-          signal,
-        }),
-      { signal },
+  fetchManifest(url: string): Effect.Effect<FaviconManifest | null> {
+    return this.retry(
+      this.request({
+        url,
+        answer: (response) =>
+          response.ok
+            ? read(() => response.json() as Promise<FaviconManifest>).pipe(
+                Effect.catch(() => Effect.succeed(null)),
+              )
+            : Effect.succeed(null),
+      }),
     );
-    if (!response?.ok) return null;
-
-    return (await response.json()) as FaviconManifest;
   }
 
-  async fetchFaviconData(
+  fetchFaviconData(
     url: string,
-    options: {
-      signal?: AbortSignal;
-      acceptKnownImageExtension: boolean;
-      logFailures?: boolean;
-    },
-  ): Promise<string | null> {
-    return this.retry(async (signal) => {
-      const response = await this.deps.fetchFn(url, {
-        method: "GET",
-        headers: { "User-Agent": USER_AGENT },
-        signal,
-      });
-
-      if (
-        response.ok &&
-        ((response.headers.get("content-type")?.startsWith("image/") ??
-          false) ||
-          options.acceptKnownImageExtension)
-      ) {
-        return arrayBufferToBase64(await response.arrayBuffer());
-      }
-      return null;
-    }, options);
+    options: { acceptKnownImageExtension: boolean; logFailures?: boolean },
+  ): Effect.Effect<string | null> {
+    return this.retry(
+      this.request({
+        url,
+        answer: (response) =>
+          response.ok &&
+          (hasImageType(response) || options.acceptKnownImageExtension)
+            ? Effect.map(
+                read(() => response.arrayBuffer()),
+                arrayBufferToBase64,
+              )
+            : Effect.succeed(null),
+      }),
+      options,
+    );
   }
 
-  async verifyFaviconUrl(url: string, signal?: AbortSignal): Promise<boolean> {
-    try {
-      const response = await this.retry(
-        async (signal) =>
-          this.deps.fetchFn(url, {
-            method: "HEAD",
+  verifyFaviconUrl(url: string): Effect.Effect<boolean> {
+    return this.retry(
+      this.request({
+        url,
+        method: "HEAD",
+        answer: (response) =>
+          Effect.succeed(response.ok && hasImageType(response)),
+      }),
+    ).pipe(Effect.map(Boolean));
+  }
+
+  /** One request with its answer. It ends at the time limit or with its caller. */
+  private request<Value>(params: {
+    url: string;
+    method?: "GET" | "HEAD";
+    answer: (response: Response) => Effect.Effect<Value, unknown>;
+  }): Effect.Effect<Value, unknown> {
+    return Effect.scoped(
+      Effect.gen({ self: this }, function* () {
+        const caller = yield* Effect.abortSignal;
+        const response = yield* read(() =>
+          this.deps.fetchFn(params.url, {
+            method: params.method ?? "GET",
             headers: { "User-Agent": USER_AGENT },
-            signal,
+            signal: combineSignals(
+              caller,
+              AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            ),
           }),
-        { signal },
-      );
-
-      return (
-        Boolean(response?.ok) &&
-        (response?.headers.get("content-type")?.startsWith("image/") ?? false)
-      );
-    } catch {
-      return false;
-    }
+        );
+        return yield* params.answer(response);
+      }),
+    );
   }
 
-  private async retry<T>(
-    fn: (signal: AbortSignal) => Promise<T>,
-    options: { signal?: AbortSignal; logFailures?: boolean },
-  ): Promise<T | null> {
-    const maxRetries = 1;
-    const baseDelay = 1000;
-    const { signal } = options;
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      if (signal?.aborted) return null;
-      const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-      try {
-        return await fn(signal ? combineSignals(signal, timeout) : timeout);
-      } catch (error: unknown) {
-        if (signal?.aborted) return null;
-        if (
-          attempt === maxRetries ||
-          (error instanceof Error && error.name === "AbortError")
-        ) {
-          if (options.logFailures !== false) {
-            console.warn(`Failed after ${attempt + 1} attempts:`, error);
-          }
-          return null;
-        }
-        const delay = baseDelay * Math.pow(2, attempt);
-        await new Promise((resolve) => setTimeout(resolve, delay));
-      }
-    }
-    return null;
+  private retry<Value>(
+    request: Effect.Effect<Value, unknown>,
+    options: { logFailures?: boolean } = {},
+  ): Effect.Effect<Value | null> {
+    return Effect.suspend(() => {
+      let attempts = 0;
+      return Effect.suspend(() => {
+        attempts += 1;
+        return request;
+      }).pipe(
+        Effect.retry({
+          while: (error) =>
+            !(error instanceof Error && error.name === "AbortError"),
+          times: 1,
+          schedule: Schedule.spaced(RETRY_DELAY_MS),
+        }),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (options.logFailures !== false) {
+              console.warn(`Failed after ${attempts} attempts:`, error);
+            }
+            return null;
+          }),
+        ),
+      );
+    });
   }
 }

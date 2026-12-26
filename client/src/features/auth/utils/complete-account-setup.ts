@@ -55,6 +55,7 @@ export function completeAccountSetup({
       const claimResult = yield* call(() =>
         auth.claimTwitterBotAccount({
           expectedTwitterHandle: previewTwitterHandle,
+          expectedUserId: params?.user?.id,
         }),
       );
       if (claimResult.reason === "handle-mismatch") {

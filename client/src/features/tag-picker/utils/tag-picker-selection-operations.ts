@@ -53,7 +53,7 @@ function saveShownTags(
           }).pipe(
             Effect.tapError(() =>
               isSameAccount()
-                ? reconcileContentEntityTags(ctx, contentIds)
+                ? reconcileContentEntityTags(ctx, { contentIds, tagIds })
                 : Effect.void,
             ),
           );

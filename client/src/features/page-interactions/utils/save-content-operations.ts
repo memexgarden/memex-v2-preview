@@ -1,6 +1,8 @@
+import { hasSlowReference } from "@app/common/features/page-interactions/handlers/types";
 import { isReadOnlyDemoAccountError } from "@app/common/features/core/utils/read-only-demo-error";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
-import { Effect, Result } from "effect";
+import { waitForStoredNote } from "@/features/core/utils/stored-note-wait";
+import { Deferred, Effect, Result } from "effect";
 import { readAccountAccessToken } from "@/features/core/utils/require-current-account";
 import type {
   SaveContentBatchInput,
@@ -30,6 +32,7 @@ import type {
 } from "../logic/types";
 import type { SupportedCurrentWindowTabImportPreview } from "../services/types";
 import { normalizeContentEntityForClient } from "./normalize-content-entity";
+import { getContentProcessingJobStatus } from "./content-processing-operations";
 import type { OperationContext } from "./operation-context";
 import { requireCurrentUserId } from "./require-current-user-id";
 import { normalizeSaveContentOutputForClient } from "./save-content-output";
@@ -40,6 +43,8 @@ import {
   holdSaveRequest,
   publishSaveEvents,
   releaseSaveRequest,
+  reportUnqueuedSave,
+  reportFailure,
   stageSaveRequest,
   withAnnotationWrite,
 } from "./save-outbox";
@@ -55,6 +60,10 @@ interface SubmitSaveOptions<Input extends SaveContentFunctionInput> {
   draftSavedAt?: number;
   /** Sends nothing when the save cannot be queued first. */
   requiresQueue?: boolean;
+  /** An error here counts as a failure of the save, so its outbox row stays. */
+  confirm?: (
+    result: SaveContentFunctionOutput<Input>,
+  ) => Effect.Effect<void, unknown>;
   /** Runs before the accepted save leaves the outbox. */
   onAccepted?: (
     result: SaveContentFunctionOutput<Input>,
@@ -85,9 +94,11 @@ function submitSave<Input extends SaveContentFunctionInput>(
       draftSavedAt: options.draftSavedAt,
     } as const;
     const stage = yield* Effect.result(stageSaveRequest(deps, queued));
-    if (Result.isFailure(stage) && options.requiresQueue)
-      return yield* Effect.fail(stage.failure);
-    // Without storage the save still goes out, as it has no other way.
+    if (Result.isFailure(stage)) {
+      if (options.requiresQueue) return yield* Effect.fail(stage.failure);
+      // Without storage the save still goes out, as it has no other way.
+      reportUnqueuedSave(deps, stage.failure);
+    }
     const rowId = Result.isSuccess(stage) ? stage.success.id : undefined;
     const send = Effect.gen(function* () {
       const reply = yield* Effect.result(
@@ -97,6 +108,8 @@ function submitSave<Input extends SaveContentFunctionInput>(
             payload,
             { accessToken },
           ),
+        ).pipe(
+          Effect.tap((result) => options.confirm?.(result) ?? Effect.void),
         ),
       );
       if (Result.isSuccess(reply)) {
@@ -380,6 +393,12 @@ export async function saveSelectors(
   return result.results;
 }
 
+/**
+ * Answers when the server has stored the note, or with a receipt when that can
+ * take minutes. After a receipt the save goes on here: the copies of the text
+ * stay on this device, and the next save of the note waits, until the server
+ * has stored it.
+ */
 export function saveAnnotationWithRelationships(
   ctx: OperationContext,
   params: {
@@ -395,11 +414,8 @@ export function saveAnnotationWithRelationships(
     sharedResourceId?: string;
     tag_ids: string[];
     isUpdate: boolean;
-    waitForPersistence?: boolean;
   },
 ): Promise<SaveContentOutput | SaveContentReceiptOutput | void> {
-  const shouldUseReceiptMode =
-    !params.waitForPersistence && Boolean(params.unsavedReferences?.length);
   const basePayload = {
     publicToken: params.publicToken,
     sharedResourceId: params.sharedResourceId,
@@ -416,11 +432,12 @@ export function saveAnnotationWithRelationships(
     sourceContentExternalId: params.sourceContentExternalId,
   } satisfies SaveContentInput;
 
-  const payload = shouldUseReceiptMode
+  const payload = hasSlowReference(params.unsavedReferences)
     ? { ...basePayload, responseMode: "receipt" as const }
     : basePayload;
   const { deps } = ctx;
-  return Effect.runPromise(
+  type Answer = SaveContentOutput | SaveContentReceiptOutput;
+  const save = (answer: Deferred.Deferred<Answer, unknown>) =>
     Effect.gen(function* () {
       const userId = yield* Effect.tryPromise({
         try: () => requireCurrentUserId(deps, params.expectedUserId),
@@ -449,6 +466,20 @@ export function saveAnnotationWithRelationships(
             draftSavedAt,
             // An older queued revision could replace the text of this one.
             requiresQueue: rows.length > 0,
+            confirm: (saved) =>
+              "processingRequestId" in saved
+                ? Deferred.succeed(answer, saved).pipe(
+                    Effect.andThen(
+                      waitForStoredNote(
+                        {
+                          getContentProcessingJobStatus: (job) =>
+                            getContentProcessingJobStatus(ctx, job),
+                        },
+                        saved.processingRequestId,
+                      ),
+                    ),
+                  )
+                : Effect.void,
           });
           if (draftSavedAt !== undefined) {
             const removed = yield* Effect.result(
@@ -471,6 +502,23 @@ export function saveAnnotationWithRelationships(
           return result;
         }),
       );
+    });
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const answer = yield* Deferred.make<Answer, unknown>();
+      // The save outlives its caller, which can have the receipt already.
+      yield* save(answer).pipe(
+        // The caller reports a failure that comes instead of an answer.
+        Effect.tapError((error) =>
+          Effect.map(Deferred.isDone(answer), (isAnswered) => {
+            if (isAnswered)
+              reportFailure(deps, "page-interactions:slow-note-save", error);
+          }),
+        ),
+        Effect.onExit((exit) => Deferred.done(answer, exit)),
+        Effect.forkDetach({ startImmediately: true, uninterruptible: true }),
+      );
+      return yield* Deferred.await(answer);
     }),
   );
 }
