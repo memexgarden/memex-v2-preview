@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { readDatabaseRow } from "../../core/storage/database-row-read";
 import type { CommonDatabaseClient } from "@app/common/features/core/database/database-client-types";
 import type {
   EncryptedProviderCredential,
@@ -13,32 +15,37 @@ interface ProviderCredentialStorageDeps {
 export class ProviderCredentialStorage implements ProviderCredentialStorageInterface {
   constructor(private readonly deps: ProviderCredentialStorageDeps) {}
 
-  async getCredential(
+  getCredential(
     userId: string,
-  ): Promise<StoredProviderCredential | null> {
-    const { data, error } = await this.deps.db
-      .from("model_provider_credentials")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("provider", this.deps.provider)
-      .maybeSingle();
-    if (error) throw error;
-    if (!data) return null;
+  ): Effect.Effect<StoredProviderCredential | null> {
+    return readDatabaseRow((signal) =>
+      this.deps.db
+        .from("model_provider_credentials")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("provider", this.deps.provider)
+        .abortSignal(signal)
+        .maybeSingle(),
+    ).pipe(
+      Effect.map((data) => {
+        if (!data) return null;
 
-    return {
-      encrypted: {
-        ciphertext: data.api_key_ciphertext,
-        iv: data.api_key_iv,
-      },
-      status: {
-        configured: true,
-        valid: data.status === "valid",
-        keyHint: data.key_hint,
-        validatedAt: data.validated_at,
-        invalidatedAt: data.invalidated_at,
-        errorMessage: data.last_error_message,
-      },
-    };
+        return {
+          encrypted: {
+            ciphertext: data.api_key_ciphertext,
+            iv: data.api_key_iv,
+          },
+          status: {
+            configured: true,
+            valid: data.status === "valid",
+            keyHint: data.key_hint,
+            validatedAt: data.validated_at,
+            invalidatedAt: data.invalidated_at,
+            errorMessage: data.last_error_message,
+          },
+        };
+      }),
+    );
   }
 
   async saveCredential(params: {

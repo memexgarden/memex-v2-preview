@@ -39,8 +39,8 @@ test("the hosted shards cover the local app suite once and start one backend", (
     export const repoRoot = process.cwd();
     export const namespaceTool = (...args) => console.log(JSON.stringify(["ns", ...args]));
     export const run = (_, args) => console.log(JSON.stringify(args));
-    export const withStack = use => {
-      console.log('["backend"]');
+    export const withStack = (use, options) => {
+      console.log(JSON.stringify(["backend", options]));
       return use({ namespace: "test" });
     };
   `,
@@ -91,14 +91,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
   const client = (args: string[]) => args[1] === "test:ext";
   assert.deepEqual(
     hosted.filter(client).map((args) => args.at(-1)),
-    [
-      "--shard=1/6",
-      "--shard=2/6",
-      "--shard=3/6",
-      "--shard=4/6",
-      "--shard=5/6",
-      "--shard=6/6",
-    ],
+    Array.from({ length: 8 }, (_, index) => `--shard=${index + 1}/8`),
   );
   assert.deepEqual(
     nonBackendGroups.map((group) =>
@@ -110,21 +103,27 @@ test("the hosted shards cover the local app suite once and start one backend", (
     backendGroups.map(
       (group) => group.filter((args) => args[0] === "backend").length,
     ),
-    [1, 1, 1, 1],
+    Array(5).fill(1),
   );
   const local = commands();
   assert.deepEqual(local.filter(client), [
     ["run", "test:ext", "--fileParallelism", "--maxWorkers=4"],
   ]);
+  const unit = local[1]!;
   assert.deepEqual(
     nonBackendGroups.flat().filter((args) => !client(args)),
-    local.filter(
-      (args) =>
-        !client(args) &&
-        args[0] !== "backend" &&
-        !args.includes("--testNamePattern"),
-    ),
+    [
+      ...["1/3", "2/3", "3/3"].map((shard) => [
+        ...unit.slice(0, 5),
+        `--shard=${shard}`,
+        ...unit.slice(5),
+      ]),
+      local[2],
+      local[3],
+      [...local[4]!, "--shard=1/1"],
+    ],
   );
+  assert.deepEqual(backendShards, ["1", "2", "3", "4", "5"]);
   assert.deepEqual(
     [...commands("--shard=1/2"), ...commands("--shard=2/2")],
     local,
@@ -175,8 +174,8 @@ function createRunTestsHarness(t: TestContext) {
     export const repoRoot = process.cwd();
     export const namespaceTool = (...args) => console.log(JSON.stringify(["ns", ...args]));
     export const run = (_, args) => console.log(JSON.stringify(args));
-    export const withStack = use => {
-      console.log('["backend"]');
+    export const withStack = (use, options) => {
+      console.log(JSON.stringify(["backend", options]));
       return use({ namespace: "test" });
     };
   `,
@@ -216,18 +215,18 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
     "--maxWorkers=4",
   ]);
   assert.deepEqual(localCommon, ["run", "test:common"]);
-  assert.deepEqual(localCmds[5], ["backend"]);
+  assert.deepEqual(localCmds[5], ["backend", { web: false, workers: true }]);
 
-  // Six client shards: client only, no service deps, no backend.
-  for (let n = 1; n <= 6; n++) {
-    const cmds = runApp(`--shard=client-${n}/6`);
+  // Eight client shards: client only, no service deps, no backend.
+  for (let n = 1; n <= 8; n++) {
+    const cmds = runApp(`--shard=client-${n}/8`);
     assert.deepEqual(cmds, [
       [
         "run",
         "test:ext",
         "--fileParallelism",
         "--maxWorkers=4",
-        `--shard=${n}/6`,
+        `--shard=${n}/8`,
       ],
     ]);
   }
@@ -239,24 +238,39 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
     localServerUnit,
   ]);
 
+  for (const n of [1, 2, 3]) {
+    assert.deepEqual(runApp(`--shard=server-unit-${n}/3`), [
+      ["install-service-dependencies"],
+      [
+        ...localServerUnit.slice(0, 5),
+        `--shard=${n}/3`,
+        ...localServerUnit.slice(5),
+      ],
+    ]);
+  }
+
   // Common + mobile + provider-runtime shard: no service deps, no backend.
   const mobileProvider = runApp("--shard=mobile-provider");
-  assert.deepEqual(mobileProvider, [localCommon, localMobile, localProvider]);
+  assert.deepEqual(mobileProvider, [
+    localCommon,
+    localMobile,
+    [...localProvider, "--shard=1/1"],
+  ]);
 
-  // Four backend shards: each installs service deps, starts one backend, and
-  // partitions --project=backend; shard 4 also runs --project=backend-serial.
+  // Five backend shards: each installs service deps, starts one backend, and
+  // partitions --project=backend; shard 5 also runs --project=backend-serial.
   const vitestPrefix = ["--filter", "server", "exec", "vitest", "run"];
   assert.deepEqual(localBackend.slice(0, vitestPrefix.length), vitestPrefix);
   const backendTail = localBackend.slice(vitestPrefix.length);
 
-  for (let n = 1; n <= 4; n++) {
-    const cmds = runApp(`--shard=backend-${n}/4`);
-    const expected: string[][] = [
+  for (let n = 1; n <= 5; n++) {
+    const cmds = runApp(`--shard=backend-${n}/5`);
+    const expected: unknown[][] = [
       ["install-service-dependencies"],
-      ["backend"],
-      [...vitestPrefix, "--project=backend", `--shard=${n}/4`, ...backendTail],
+      ["backend", { web: false, workers: true }],
+      [...vitestPrefix, "--project=backend", `--shard=${n}/5`, ...backendTail],
     ];
-    if (n === 4) {
+    if (n === 5) {
       expected.push([
         ...vitestPrefix,
         "--project=backend-serial",
@@ -278,10 +292,11 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
 
   // Invalid shard options fail fast.
   for (const bad of [
-    ["--shard=client-7/6"],
-    ["--shard=backend-5/4"],
+    ["--shard=client-9/8"],
+    ["--shard=backend-6/5"],
+    ["--shard=server-unit-4/3"],
     ["--shard=unknown"],
-    ["--shard=client-1/6", "--shard=client-2/6"],
+    ["--shard=client-1/8", "--shard=client-2/8"],
   ]) {
     assert.throws(() =>
       execFileSync(process.execPath, [entry, "app", ...bad], {
@@ -367,6 +382,7 @@ test("the browser job shards all scenarios once across the hosted workflow matri
     /pnpm run test:browser --forbid-only (--shard=[^\n]+)/,
   )![1]!;
 
+  assert.deepEqual(shards, ["1", "2", "3"]);
   const unsharded = runBrowser("--forbid-only");
   const sharded = shards.flatMap((shard) =>
     runBrowser(
@@ -377,7 +393,11 @@ test("the browser job shards all scenarios once across the hosted workflow matri
   assert.equal(new Set(sharded).size, sharded.length);
   assert.deepEqual([...sharded].sort(), [...unsharded].sort());
 
-  for (const bad of [["--shard=3/2"], ["--shard=1/2", "--shard=2/2"]]) {
+  for (const bad of [
+    ["--shard=4/3"],
+    ["--shard=3/2"],
+    ["--shard=1/2", "--shard=2/2"],
+  ]) {
     assert.throws(() =>
       execFileSync(process.execPath, [entry, "browser", ...bad], {
         encoding: "utf8",

@@ -89,11 +89,34 @@ function checkAnswers(logsDir) {
 }
 
 /**
+ * The first request starts the background workers. They answer 503 until each
+ * runner is ready.
+ */
+export async function startWorkers(origin) {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    const { status } = await fetch(`${origin}/ping`, {
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (status === 200) return;
+    if (status !== 503 || Date.now() > deadline) {
+      throw new Error(`The background workers answered ${status} to /ping.`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/**
  * Builds what changed, starts the backend, runs `use`, and deletes it. With
  * `providerKeys`, the lines of its provider-keys.env, it also gets the seeded
- * accounts and the optional programs, as in a full local run.
+ * accounts and the optional programs, as in a full local run. Without `web`,
+ * it neither builds nor serves the web app. With `workers`, the background
+ * workers run before `use` starts.
  */
-export async function withStack(use, { providerKeys } = {}) {
+export async function withStack(
+  use,
+  { providerKeys, web = true, workers = false } = {},
+) {
   takeLock();
   // Ctrl-C also reaches the running child, so the cleanup below still runs.
   const keepAlive = () => {};
@@ -104,7 +127,8 @@ export async function withStack(use, { providerKeys } = {}) {
     mkdirSync(path.join(repoRoot, ".cache/native-backend/programs"), {
       recursive: true,
     });
-    await namespaceTool("build");
+    const parts = web ? [] : ["--no-web"];
+    await namespaceTool("build", ...parts);
     // What an interrupted run left behind.
     if (existsSync(home)) await namespaceTool("destroy", namespace);
     if (providerKeys !== undefined) {
@@ -118,11 +142,15 @@ export async function withStack(use, { providerKeys } = {}) {
       namespace,
       "--port-offset",
       portOffset,
-      ...(providerKeys === undefined ? ["--no-seed", "--no-optional"] : []),
+      ...parts,
+      ...(providerKeys === undefined
+        ? ["--no-seed", "--no-demo-search", "--no-optional"]
+        : []),
     );
-    const { baseUrl, logsDir } = JSON.parse(
+    const { baseUrl, logsDir, ports } = JSON.parse(
       readFileSync(path.join(home, "namespace.json"), "utf8"),
     );
+    if (workers) await startWorkers(`http://127.0.0.1:${ports.workers}`);
     await use({ namespace, home, baseUrl, portOffset });
     checkAnswers(logsDir);
   } catch (error) {

@@ -2,6 +2,7 @@ import { defineConfig } from "vitest/config";
 import { resolve } from "path";
 import react from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
+import { WeightedSequencer } from "../scripts/ci/weighted-sequencer";
 import createUiTestIdBabelPlugin from "./vite-plugins/ui-test-id-babel-plugin.mjs";
 
 export default defineConfig({
@@ -71,6 +72,7 @@ export default defineConfig({
     globalSetup: ["../testing/e2e/pglite/test-server-pool.ts"],
     setupFiles: ["src/features/testing/utils/vitest-console-filter.setup.ts"],
     fileParallelism: false,
+    sequence: { sequencer: WeightedSequencer },
     // CI runs four files at a time, where the defaults are too short: 1 second
     // for a poll, 5 for the first test of a file, and 10 for beforeAll hooks
     // that bundle with esbuild and launch Chromium.

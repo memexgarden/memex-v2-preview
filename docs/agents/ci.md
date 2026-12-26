@@ -76,9 +76,10 @@ extension locations.
   `2 of 2`), starting the heaviest test file first.
 - **Build the test backend** builds stale `runtime` and `web` parts in parallel
   one time, and saves the build under a key of the hashes of both parts. The
-  backend test shards, browser tests and live start use that build. Non-backend
-  test shards do not wait for it. The job does not run when a build with that
-  key exists. One exception is a push to `main` without a cache of the
+  browser tests and live start wait for that build. The backend test shards use
+  it when it exists. Otherwise they build only the `runtime` part, which takes
+  seconds, and do not wait. The job does not run when a build with that key
+  exists, or when the browser tests and live start already passed. One exception is a push to `main` without a cache of the
   backend programs. The job then saves only those. On the
   first attempt of a run, the job first restores the newest build of the same
   runtime part, or else of the same platform, and builds only the parts whose
@@ -103,16 +104,18 @@ extension locations.
   The job does not run when nothing changed or when the same inputs passed
   before. The test build covers the web app and the backend, and the release
   workflows build the native iOS and Android apps.
-- **Tests** and **Backend tests** run `test:app`. Six client shards, one
-  `server-unit` shard and one `mobile-provider` shard start immediately after
-  `plan`. Four `Backend tests` shards wait for the test build and partition the
-  stack-backed server tests across four isolated backends (with serial files on
-  shard 4). A local `pnpm run test:app` still runs all suites.
+- **Tests** and **Backend tests** run `test:app`. Eight client shards, three
+  `server-unit` shards, one `mobile-provider` shard and five `Backend tests`
+  shards start immediately after `plan`. The `Backend tests` shards partition the
+  stack-backed server tests across five isolated backends without the web app
+  (with serial files on shard 5). `scripts/ci/test-weights.json` balances the
+  shards, and `record-test-weights.mjs` refreshes it. A local `pnpm run test:app`
+  still runs all suites.
 - **Browser tests**, **Live start**, and **Browser tests and live start** run
-  two parallel browser shards (`test:browser --shard=1/2` and `2/2`,
+  three parallel browser shards (`test:browser --shard=1/3` through `3/3`,
   `E2E_WORKERS=2`, cached Chromium via `.github/actions/playwright-cache`) and
   `test:live-start` in parallel against clean backends. The **Browser tests and
-  live start** gate job (`browser`) waits for all three, fails if any fails,
+  live start** gate job (`browser`) waits for all four, fails if any fails,
   saves pass markers only on full success, and keeps the head commit job name
   expected by `scripts/pr-ready-evidence.ts` and
   `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists
@@ -330,9 +333,9 @@ review is such a job, and [its document](agent-review.md) has the details.
 
 ## Differences from the template
 
-- Memex splits non-backend app tests across eight runners (six client shards,
-  `server-unit`, and `mobile-provider`) and runs stack-backed server tests
-  across four parallel runners against the cached build.
+- Memex splits non-backend app tests across twelve runners (eight client shards,
+  three server unit shards and `mobile-provider`) and runs stack-backed server tests
+  across five parallel runners that do not wait for the test build.
 - On pushes to `main`, `.github/actions/setup-ci-deps` saves two pnpm stores.
   `Checks` saves the full workspace. `Lint (ci-client)` omits provider CLIs
   for client lint and tests. Both use a frozen lockfile and share

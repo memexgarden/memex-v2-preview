@@ -25,7 +25,7 @@ import {
 const video = loadTweetVideoTranscriptFixture();
 const authorIds: string[] = [];
 const mentionIds: string[] = [];
-const postIds: string[] = [];
+const contentExternalIds: string[] = [];
 let backend: TestBackend;
 
 beforeAll(async () => {
@@ -40,7 +40,7 @@ afterAll(async () => {
   await deleteXBotAccounts(backend, authorIds);
   await backend.db.query(
     "delete from public.content_entities where external_id = any($1)",
-    [postIds],
+    [contentExternalIds],
   );
   await backend.close();
 });
@@ -62,11 +62,16 @@ async function readMention(tweetId: string) {
 /**
  * Stores the captured video post with its transcript, under its own ID. With
  * `videoCount` it has the video more than once, so its transcript is a thread.
+ * Its author is indexed, because the indexing of a post waits up to 15 seconds
+ * for an author that is not.
  */
 async function storeVideoPost(videoCount = 1) {
-  const { id: tweetId } = createXAccount();
-  postIds.push(tweetId);
-  const post = parseTweetPayload(video.tweetPayload, video.tweetId);
+  const { id: tweetId, handle: author_handle } = createXAccount();
+  contentExternalIds.push(tweetId, author_handle);
+  const post = {
+    ...parseTweetPayload(video.tweetPayload, video.tweetId),
+    author_handle,
+  };
   const transcript = mapTranscriptSegments(video.transcriptionResponse);
   const id = await mapSharedContentIdDeterministic({
     type: "twitter",
@@ -88,8 +93,19 @@ async function storeVideoPost(videoCount = 1) {
   await backend.db.query(
     `insert into public.content_entities
        (id, type, external_id, metadata, lifecycle_status)
-     values ($1, 'twitter', $2, $3, 'enrichment-done')`,
-    [id, tweetId, metadata],
+     values ($1, 'twitter', $2, $3, 'enrichment-done'),
+            ($4, 'twitterProfile', $5, $6, 'indexing-done')`,
+    [
+      id,
+      tweetId,
+      metadata,
+      await mapSharedContentIdDeterministic({
+        type: "twitterProfile",
+        externalId: author_handle,
+      }),
+      author_handle,
+      { author_handle, author_name: post.author_name },
+    ],
   );
   return tweetId;
 }

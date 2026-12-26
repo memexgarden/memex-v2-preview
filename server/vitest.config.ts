@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { loadEnv } from "vite";
 import path from "path";
+import { WeightedSequencer } from "../scripts/ci/weighted-sequencer";
 
 // Integration files share one namespace stack, and each test makes its own
 // users, so files can run in parallel. These files must have the stack to
@@ -58,6 +59,7 @@ export default defineConfig({
     ...shared,
     name: "backend",
     fileParallelism: false,
+    sequence: { sequencer: WeightedSequencer },
     include: INCLUDE,
     exclude: EXCLUDE,
     includeSource: INCLUDE_SOURCE,
