@@ -1,4 +1,5 @@
 import { Effect, Semaphore } from "effect";
+import { hashSecretToken } from "@app/common/features/core/utils/secret-token";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { ContentProcessingRequestRow } from "../../content-processing/types";
 import {
@@ -13,7 +14,15 @@ import {
   stopWithin,
 } from "../../core/utils/stop-within";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { BACKFILL_RECOVERY_WINDOW_MS } from "../utils/auto-tagging-storage-helpers";
+import type {
+  BackfillClassificationInput,
+  AutoTagClassificationResult,
+} from "../types";
+import {
+  BACKFILL_RECOVERY_WINDOW_MS,
+  toRecord,
+  toCommonJson,
+} from "../utils/auto-tagging-storage-helpers";
 import { getPayloadRuleId } from "../utils/backfill-row-mappers";
 import { runAutoTaggingForContentEntity } from "../utils/run-auto-tagging";
 
@@ -184,11 +193,76 @@ export class AutoTaggingBackfillLogic extends Logic<
           processingRequestId: requestId,
           ruleIds: [ruleId],
           stageAlreadyRunning: true,
+          classifyBackfill: (params) => this.classifyBackfill(row, params),
         }),
         () => this.giveRunBack(row),
       );
       return result.errorMessage ? "failed" : "completed";
     }).pipe(Effect.uninterruptible);
+  }
+
+  private classifyBackfill(
+    row: ContentProcessingRequestRow,
+    { input, rules, classify }: BackfillClassificationInput,
+  ): Effect.Effect<AutoTagClassificationResult, unknown> {
+    const { services, storage } = this.deps.functionDeps;
+    return Effect.gen(function* () {
+      const fingerprint = yield* attempt(() =>
+        hashSecretToken(
+          services.crypto,
+          JSON.stringify([
+            row.id,
+            row.user_id,
+            row.content_entity_id,
+            rules,
+            input,
+          ]),
+        ),
+      );
+      const saved = toRecord(
+        toRecord(row.result_payload).autoTaggingCheckpoint,
+      );
+      if (
+        saved.fingerprint === fingerprint &&
+        Array.isArray(saved.results) &&
+        saved.results.length === input.tags.length &&
+        saved.results.every(
+          (result, index) =>
+            result?.taskId === input.tags[index].taskId &&
+            result.ruleId === input.tags[index].ruleId &&
+            result.shouldApply === result.confidence > 0 &&
+            typeof result.reason === "string" &&
+            result.reason.trim().length > 0 &&
+            Number.isInteger(result.confidence) &&
+            result.confidence <= 5 &&
+            (input.tags[index].relevanceRubric
+              ? (result.confidence === -1 &&
+                  result.relevanceScore === undefined) ||
+                (result.confidence > 0 &&
+                  result.relevanceScore === result.confidence)
+              : result.confidence >= 0),
+        )
+      ) {
+        return saved.results;
+      }
+
+      const results = yield* classify;
+      // A worker can lose its connection after the tag commits but before completion.
+      const written = yield* databaseStep(() =>
+        storage.contentProcessing.updateLockedRequest({
+          requestId: row.id,
+          resultPatch: toCommonJson({
+            autoTaggingCheckpoint: { fingerprint, results },
+          }),
+        }),
+      );
+      if (!written) {
+        return yield* Effect.fail(
+          new Error("Auto-tagging backfill request disappeared"),
+        );
+      }
+      return results;
+    });
   }
 
   /** The limit on runs is for an item that ends the process, not for a stop. */

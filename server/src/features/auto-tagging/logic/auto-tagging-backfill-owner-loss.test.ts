@@ -13,7 +13,19 @@ import {
 } from "../testing/test-ai-prompt-rules";
 import { AutoTaggingBackfillLogic } from "./auto-tagging-backfill-logic";
 
-it("recovers a backfill whose owner left a committed tag but no completion record", async () => {
+it.each([
+  "unchanged inputs",
+  "changed content",
+  "changed rule",
+  "unfinished tag write",
+  "concurrent accounts",
+])(
+  "recovers a backfill after owner loss with %s",
+  recoverAfterOwnerLoss,
+  60_000,
+);
+
+async function recoverAfterOwnerLoss(scenario: string) {
   const backend = await createTestBackend();
   onTestFinished(() => backend.close());
   pointBackendCodeAtNamespace(backend);
@@ -72,8 +84,11 @@ it("recovers a backfill whose owner left a committed tag but no completion recor
   const first = worker("About bread.", async (input, init) => {
     const request = describeRequest(input, init);
     if (
-      request.includes("/rpc/memex_update_content_processing_request") &&
-      request.includes('"auto_tagging_status":"completed"')
+      scenario === "unfinished tag write"
+        ? request.startsWith("POST ") &&
+          request.includes("/user_content_entity_tags")
+        : request.includes("/rpc/memex_update_content_processing_request") &&
+          request.includes('"auto_tagging_status":"completed"')
     ) {
       // The lost owner cannot retry the ACK or mark the request failed.
       disconnected = true;
@@ -82,7 +97,7 @@ it("recovers a backfill whose owner left a committed tag but no completion recor
     return fetch(input, init);
   });
   const { tagId, ruleId, batchId } = await queue(user);
-  await queue(other);
+  const second = await queue(other);
   const otherRows = await kit.backfillRows(other);
   expect(otherRows).toMatchObject([{ overall_status: "queued" }]);
 
@@ -110,28 +125,55 @@ it("recovers a backfill whose owner left a committed tag but no completion recor
       auto_tagging_attempts: 1,
     },
   ]);
-  expect(await kit.contentTags(user, pageId)).toEqual([
-    { tag_id: tagId, confidence: 5, reason: "About bread." },
-  ]);
+  expect(await kit.contentTags(user, pageId)).toEqual(
+    scenario === "unfinished tag write"
+      ? []
+      : [{ tag_id: tagId, confidence: 5, reason: "About bread." }],
+  );
+  if (scenario === "changed content") {
+    await backend.db.query(
+      "update public.content_entities set metadata = metadata - 'description' where id = $1",
+      [pageId],
+    );
+  }
+  if (scenario === "changed rule") {
+    await backend.db.query(
+      "update public.user_auto_tagging_rules set ai_prompt = $2, condition_expression = null where id = $1",
+      [ruleId, "Pages about sourdough"],
+    );
+  }
   expect(first.providerRuntime.requests).toHaveLength(1);
 
   const next = worker("Sourdough is bread.");
   const recovery = new AutoTaggingBackfillLogic({
     functionDeps: next.deps,
-    concurrency: 1,
+    concurrency: 2,
   });
   expect(await Effect.runPromise(recovery.listUnfinishedBackfills())).toContain(
     batchId,
   );
   const recover = () =>
     Effect.runPromise(recovery.processBackfill({ batchId, recovery: true }));
-  expect(await recover()).toEqual({ completed: 1, failed: 0, skipped: 0 });
+  const concurrent = scenario === "concurrent accounts";
+  const [recovered] = await Promise.all([
+    recover(),
+    concurrent &&
+      Effect.runPromise(
+        recovery.processBackfill({ batchId: second.batchId, recovery: true }),
+      ),
+  ]);
+  expect(recovered).toEqual({ completed: 1, failed: 0, skipped: 0 });
   expect(await recover()).toEqual({ completed: 0, failed: 0, skipped: 0 });
-  expect(next.providerRuntime.requests).toHaveLength(1);
-  expect(next.providerRuntime.tasks()).toEqual(first.providerRuntime.tasks());
-  expect(next.providerRuntime.requests[0]!.executionId).not.toBe(
-    first.providerRuntime.requests[0]!.executionId,
+  const changed = scenario === "changed content" || scenario === "changed rule";
+  expect(next.providerRuntime.requests).toHaveLength(
+    changed || concurrent ? 1 : 0,
   );
+  if (changed) {
+    expect(next.providerRuntime.tasks()).not.toEqual(
+      first.providerRuntime.tasks(),
+    );
+  }
+  const reason = changed ? "Sourdough is bread." : "About bread.";
   expect(await kit.backfillRows(user)).toMatchObject([
     {
       id: rows[0]!.id,
@@ -142,7 +184,7 @@ it("recovers a backfill whose owner left a committed tag but no completion recor
     },
   ]);
   expect(await kit.contentTags(user, pageId)).toEqual([
-    { tag_id: tagId, confidence: 5, reason: "Sourdough is bread." },
+    { tag_id: tagId, confidence: 5, reason },
   ]);
   const result = await backend.db.query(
     `select result_payload->'autoTagging' as outcome
@@ -158,12 +200,22 @@ it("recovers a backfill whose owner left a committed tag but no completion recor
             ruleId,
             shouldApply: true,
             confidence: 5,
-            reason: "Sourdough is bread.",
+            reason,
           },
         ],
       },
     },
   ]);
+  if (concurrent) {
+    expect(next.providerRuntime.requests[0]!.userId).toBe(other.id);
+    expect(await kit.contentTags(other, pageId)).toEqual([
+      { tag_id: second.tagId, confidence: 5, reason: "Sourdough is bread." },
+    ]);
+    expect(await kit.backfillRows(other)).toMatchObject([
+      { overall_status: "completed" },
+    ]);
+    return;
+  }
   expect(await kit.contentTags(other, pageId)).toEqual([]);
   expect(await kit.backfillRows(other)).toEqual(otherRows);
-}, 60_000);
+}
