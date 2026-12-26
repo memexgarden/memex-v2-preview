@@ -37,6 +37,15 @@ function serializePageBridgeError(error: unknown): unknown {
   return serialized;
 }
 
+/** Tells a Memex page that the extension is there. */
+export function addInstalledMarker(): void {
+  if (document.getElementById("memex-installed")) return;
+  const element = document.createElement("div");
+  element.id = "memex-installed";
+  element.style.display = "none";
+  document.body?.appendChild(element);
+}
+
 /** Connects a Memex page to the extension. Returns the function that disconnects it. */
 export function mountMemexPageBridges(
   logger: LoggerServiceInterface,

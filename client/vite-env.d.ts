@@ -40,6 +40,12 @@ declare module "*?inline&memex-shadow-root" {
   ][][];
 }
 
+// Built by `build-config/plugins/theme-tokens.ts`.
+declare module "*?inline&memex-theme-tokens" {
+  const themeTokens: string;
+  export default themeTokens;
+}
+
 // Written by `touchpoints/extension/scripts/extension-static.mjs` during extension builds.
 declare module "*/generated-static-sync-token" {
   export const extensionStaticSyncToken: string;
