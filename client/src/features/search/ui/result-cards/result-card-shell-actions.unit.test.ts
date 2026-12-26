@@ -149,7 +149,9 @@ describe("notes, tags and saves of a card", () => {
     logic.runSaveAction({ ...params, isForeignAnnotationSaved: false });
     expect(actions.saveAnnotationToLibrary).toHaveBeenCalledWith("canonical");
     logic.runSaveAction({ ...params, shouldUseUnsavedActionMenu: true });
-    expect(actions.saveUnsavedResult).toHaveBeenCalledWith(annotation);
+    expect(actions.saveUnsavedResult).toHaveBeenCalledExactlyOnceWith(
+      annotation,
+    );
     await vi.waitFor(() =>
       expect(logic.state.saveUnsavedResultState).toBe("success"),
     );
@@ -164,6 +166,9 @@ describe("notes, tags and saves of a card", () => {
         addSearchResultToAi: actions.addSearchResultToAi as never,
       });
     await addToChat();
+    expect(actions.addSearchResultToAi).toHaveBeenCalledExactlyOnceWith(
+      video.id,
+    );
     expect(logic.state).toMatchObject({
       isMobileActionSheetOpen: false,
       addToAiChatState: "success",
@@ -174,6 +179,24 @@ describe("notes, tags and saves of a card", () => {
       addToAiChatState: "error",
       addToAiChatError: "offline",
     });
+  });
+
+  it("returns a submitted save failure even after the card closes", async () => {
+    const { logic } = await mountResultCard({ entity: annotation });
+    const save = Promise.withResolvers<typeof annotation>();
+    const submitted: string[] = [];
+    const result = logic.saveUnsavedResult({
+      entity: annotation,
+      saveUnsavedResult: (entity) => {
+        submitted.push(entity.id);
+        return save.promise;
+      },
+    });
+    await logic.cleanup();
+    const error = new Error("offline");
+    save.reject(error);
+    await expect(result).rejects.toBe(error);
+    expect(submitted).toEqual([annotation.id]);
   });
 
   it("saves the templates through the settings and refuses without them", async () => {

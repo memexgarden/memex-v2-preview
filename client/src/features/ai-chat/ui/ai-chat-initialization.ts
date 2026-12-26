@@ -8,7 +8,10 @@ import { deriveAIChatAuthGateState } from "../utils/ai-chat-initial-state";
 import type { AIChatOperationContext } from "./ai-chat-operation-context";
 import { clearAccountChat } from "./ai-chat-account-content";
 import { syncAgentActivityClock } from "./ai-chat-agent-activity";
-import { loadModelsForCurrentRuntime } from "./ai-chat-provider-models";
+import {
+  loadModelsForCurrentRuntime,
+  loadModelsForCurrentRuntimeEffect,
+} from "./ai-chat-provider-models";
 import { startThreadReads, trackAccount } from "./ai-chat-read-scope";
 import { handleSendMessageError } from "./ai-chat-send-errors";
 import { sendMessage } from "./ai-chat-send-message";
@@ -171,18 +174,30 @@ export async function startAIChatView(ctx: AIChatInitializationContext) {
   if (ctx.getInputs().disableThreadBootstrap) {
     return;
   }
-  ctx.fields.initializePromise = ctx.executeTask("initialize", async () => {
-    try {
-      await initializeAIChat(ctx);
-    } catch (error) {
-      ctx.setState({
-        loadState: "error",
-        threadLoadState: "error",
-        threadLoadError: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
-  });
+  ctx.fields.initializePromise = ctx.executeTask("initialize", () =>
+    Effect.try({
+      try: () => initializeAIChat(ctx),
+      catch: (error) => error,
+    }).pipe(
+      Effect.flatten,
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (signal.aborted) return;
+          ctx.setState({
+            loadState: "error",
+            threadLoadState: "error",
+            threadLoadError:
+              error instanceof Error ? error.message : String(error),
+          });
+          ctx.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: { context: "Initialize AI chat", errorClass: "red" },
+          });
+        }),
+      ),
+    ),
+  );
   await ctx.fields.initializePromise;
   if (
     !signal.aborted &&
@@ -256,7 +271,7 @@ function stopAccountReads(ctx: AIChatInitializationContext): StoppedReads {
   return { threadReads, loadingThreadId, targetMessageId };
 }
 
-async function initializeAIChat(
+function initializeAIChat(
   ctx: Pick<
     AIChatOperationContext,
     | "aiChatSettings"
@@ -384,26 +399,24 @@ async function initializeAIChat(
 
   const sharedThreadEntities = ctx.getInputs().sharedThreadEntities;
   if (sharedThreadEntities?.length) {
-    await runBoundaryEffect(
-      applyLoadedThreadEntities(ctx, {
-        entities: sharedThreadEntities,
-        readOnly: ctx.getInputs().readOnly === true,
-      }),
-    );
-    return;
+    return applyLoadedThreadEntities(ctx, {
+      entities: sharedThreadEntities,
+      readOnly: ctx.getInputs().readOnly === true,
+    });
   }
 
   if (ctx.getInputs().disableThreadBootstrap) {
-    await loadModelsForCurrentRuntime(ctx, { cachedOnly: true });
-    return;
+    return loadModelsForCurrentRuntimeEffect(ctx, { cachedOnly: true });
   }
 
   if (threadId) {
-    await loadThread(ctx, threadId);
-    return;
+    return Effect.tryPromise({
+      try: () => loadThread(ctx, threadId),
+      catch: (error) => error,
+    });
   }
 
-  await loadModelsForCurrentRuntime(ctx, {
+  return loadModelsForCurrentRuntimeEffect(ctx, {
     connectionsFromSettings: true,
   });
 }
