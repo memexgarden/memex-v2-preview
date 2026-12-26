@@ -1,6 +1,6 @@
 import { resolve } from "path";
 import { defineConfig } from "vitest/config";
-import { resolveLocalWorkers } from "../scripts/dev-slot.ts";
+import { resolveLocalWorkers } from "../client/build/local-workers.ts";
 
 const localWorkers = resolveLocalWorkers();
 

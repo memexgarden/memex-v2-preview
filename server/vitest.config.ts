@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 import { loadEnv } from "vite";
 import path from "path";
 import { WeightedSequencer } from "../scripts/ci/weighted-sequencer";
-import { resolveLocalWorkers } from "../scripts/dev-slot.ts";
+import { resolveLocalWorkers } from "../client/build/local-workers.ts";
 
 // Integration files share one namespace stack, and each test makes its own
 // users, so files can run in parallel. These files must have the stack to

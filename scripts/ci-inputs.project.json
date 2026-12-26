@@ -3,6 +3,7 @@
   "include": {
     "appTests": [
       ".github/actions/",
+      "client/build/local-workers.ts",
       "client/src/",
       "scripts/build-tools/",
       "scripts/checks/react-compiler-config.mjs",
