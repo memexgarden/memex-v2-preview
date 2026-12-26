@@ -194,6 +194,7 @@ function shareView(
       Effect.catchDefect((error) => Effect.fail(error)),
       Effect.catch((error) =>
         Effect.suspend(() => {
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: report a failed share link write even after the views page closes.
           bgModules.errorHandling.events.emitDetached({
             type: "captureError",
             error,
@@ -206,6 +207,7 @@ function shareView(
           if (isCurrentModal()) {
             return Effect.fail(new Error(LINK_FAILED));
           }
+          // oxlint-disable-next-line architecture/logic-signal -- Rule W: surface a failed share link write for the same account after the share modal or views page closes.
           events.emitDetached({
             type: "showError",
             errorCategory: "red",
