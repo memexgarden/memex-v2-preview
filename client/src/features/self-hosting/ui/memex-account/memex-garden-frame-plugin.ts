@@ -72,12 +72,15 @@ export class MemexGardenFramePlugin extends LogicPlugin<
       if (signal.aborted) return;
       const { connectUrl } =
         yield* this.deps.adminUpdate.requestMemexServices(credentials);
-      this.session = session;
+      // Each opening owns its confirmation even if the caller reuses the options.
+      this.session = { ...session };
       this.connection = null;
       this.setState({
         frameUrl: this.withTheme(connectUrl),
         frameHeight: 0,
         error: null,
+        leaveState: "pristine",
+        leaveError: null,
       });
     });
   }
@@ -137,7 +140,6 @@ export class MemexGardenFramePlugin extends LogicPlugin<
       }).pipe(
         Effect.tapError((error) =>
           Effect.sync(() => {
-            this.connection = null;
             // oxlint-disable-next-line architecture/logic-signal -- A failure is reported also when the page has closed.
             this.deps.errorHandling.events.emitDetached({
               type: "captureError",
@@ -147,6 +149,8 @@ export class MemexGardenFramePlugin extends LogicPlugin<
                 errorClass: "yellow",
               },
             });
+            if (this.session !== session) return;
+            this.connection = null;
             this.setState({
               error: error instanceof Error ? error.message : String(error),
             });
@@ -159,10 +163,10 @@ export class MemexGardenFramePlugin extends LogicPlugin<
   leave = (): Promise<void> =>
     this.executeTask("leave", () =>
       Effect.gen({ self: this }, function* () {
-        const signal = this.signal;
+        const { signal, session } = this;
         this.setState({ error: null });
         const saved = yield* Effect.promise(() => this.saveConnection());
-        if (!saved || signal.aborted) return;
+        if (!saved || signal.aborted || this.session !== session) return;
         this.close();
       }),
     );
