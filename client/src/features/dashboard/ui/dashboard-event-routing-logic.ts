@@ -80,11 +80,12 @@ export class DashboardEventRoutingLogic extends Logic<
     });
   }
 
-  /** A requested command runs to its end, also after the dashboard closes. */
   private routeEvent(
     event: Parameters<typeof withDefaultInstantExecutePrompt>[0],
   ): Promise<void> {
     const { promptTemplates, services } = this.deps;
+    const signal = this.signal;
+    const handlers = this.getHandlers();
     return runBoundaryEffect(
       Effect.gen({ self: this }, function* () {
         const eventWithDefaultPrompt = yield* Effect.tryPromise({
@@ -95,7 +96,15 @@ export class DashboardEventRoutingLogic extends Logic<
           event: eventWithDefaultPrompt,
           logger: services.logger,
         });
-        yield* routeDashboardEventCommands(commands, this.getHandlers()).pipe(
+        const pending = signal.aborted
+          ? commands.filter(
+              ({ type }) =>
+                type === "executeEditorCommand" ||
+                type === "addMention" ||
+                type === "deleteNotesForSelector",
+            )
+          : commands;
+        yield* routeDashboardEventCommands(pending, handlers).pipe(
           Effect.catch((error) =>
             Effect.sync(() =>
               // oxlint-disable-next-line architecture/logic-signal -- Rule W: log a failed dashboard event command even after the dashboard closes.
