@@ -304,7 +304,10 @@ export function createXSyncWorkflow(config: XSyncConfig) {
         manage: (
           input: Parameters<XSyncLogic["manage"]>[0]["input"],
           userId: string | null,
-        ) => runBoundaryEffect(logic.manage({ input, userId, saveBatch })),
+        ) =>
+          runBoundaryEffect(logic.manage({ input, userId, saveBatch }), {
+            signal: input.action === "status" ? deps.request.signal : undefined,
+          }),
         handleWebhookEvent: (
           event: Omit<
             Parameters<XSyncLogic["handleWebhookEvent"]>[0],
