@@ -22,7 +22,8 @@ const leaseRoot =
 
 /** Device IDs that a live agent-device session drives, such as T3 Code's. */
 export function claimedDevices(
-  claimsDir = path.join(os.homedir(), ".agent-device/device-claims"),
+  claimsDir = process.env.AGENT_DEVICE_CLAIMS_DIR?.trim() ||
+    path.join(os.homedir(), ".agent-device/device-claims"),
 ) {
   let files;
   try {

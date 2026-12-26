@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -110,5 +113,36 @@ test("an emulator that another session uses stops the run unchanged", () => {
 test("a physical phone is never changed", () => {
   const device = emulator({ [ime.packageName]: NEWER });
   replace(device, { serial: "R5CT10ABCDE" });
+  assert.deepEqual(device.changes, []);
+});
+
+test("a session in the claims folder of AGENT_DEVICE_CLAIMS_DIR stops the run", (t) => {
+  const claimsDir = mkdtempSync(path.join(os.tmpdir(), "device-claims-"));
+  const before = process.env.AGENT_DEVICE_CLAIMS_DIR;
+  t.after(() => {
+    if (before === undefined) delete process.env.AGENT_DEVICE_CLAIMS_DIR;
+    else process.env.AGENT_DEVICE_CLAIMS_DIR = before;
+    rmSync(claimsDir, { recursive: true });
+  });
+  process.env.AGENT_DEVICE_CLAIMS_DIR = claimsDir;
+  writeFileSync(
+    path.join(claimsDir, "claim.json"),
+    JSON.stringify({
+      ownerPid: process.pid,
+      deviceKey: "android:emulator-5554",
+    }),
+  );
+  const device = emulator({ [ime.packageName]: NEWER });
+
+  assert.throws(
+    () =>
+      replaceNewerHelpers({
+        serial: "emulator-5554",
+        projectRoot,
+        log: () => {},
+        adb: device.adb,
+      }),
+    /Another agent-device session uses this emulator/,
+  );
   assert.deepEqual(device.changes, []);
 });

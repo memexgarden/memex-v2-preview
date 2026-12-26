@@ -10,7 +10,6 @@ import { claimedDevices } from "../../../../scripts/dev/mobile-device-lease.mjs"
 
 const ADB_TIMEOUT_MS = 30_000;
 
-/** The helper apps in the agent-device package that the project installs. */
 export function projectHelpers(projectRoot) {
   const root = path.join(projectRoot, "node_modules/agent-device");
   const { version } = JSON.parse(
