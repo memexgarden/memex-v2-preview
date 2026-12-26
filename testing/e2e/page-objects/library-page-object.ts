@@ -227,12 +227,15 @@ export class LibraryPageObject {
     return this.#screen.getByRole("button", { name: /^Sort by / });
   }
 
+  sortChoice(order: "Newest" | "Oldest"): Locator {
+    return this.#screen
+      .getByRole("menu", { name: "Sort results", exact: true })
+      .getByRole("menuitemradio", { name: order, exact: true });
+  }
+
   async sortBy(order: "Newest" | "Oldest"): Promise<void> {
     await this.sortButton.click();
-    await this.#screen
-      .getByRole("menu", { name: "Sort results", exact: true })
-      .getByRole("menuitem", { name: order, exact: true })
-      .click();
+    await this.sortChoice(order).click();
   }
 
   /** The layout switch, named by the layout it switches to. */

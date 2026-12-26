@@ -6,6 +6,7 @@ const SSL_REQUEST = 80877103;
 const QUERY = "Q".charCodeAt(0);
 const SYNC = "S".charCodeAt(0);
 const TERMINATE = "X".charCodeAt(0);
+const IDLE = "I".charCodeAt(0);
 
 function message(type: string, body: Buffer): Buffer {
   const head = Buffer.alloc(5);
@@ -25,8 +26,8 @@ const STARTUP_ANSWER = Buffer.concat([
 /**
  * Gives PGlite a Postgres address, so that the server reads its database with
  * `pg` as in production. PGlite has one session. `runAlone` keeps a query out
- * of the transactions of other requests, and a transaction over more than one
- * query fails here.
+ * of the transactions of other requests, and a transaction keeps its turn until
+ * it ends.
  */
 export async function servePostgresAddress({
   getDatabase,
@@ -35,16 +36,42 @@ export async function servePostgresAddress({
   getDatabase: () => PGlite;
   runAlone: <A>(work: () => Promise<A>) => Promise<A>;
 }) {
-  const answer = (batch: Buffer) =>
-    runAlone(async () => {
-      const database = getDatabase();
-      const result = Buffer.from(await database.execProtocolRaw(batch));
-      if (result.at(-1) === "I".charCodeAt(0)) return result;
-      await database.exec("rollback");
-      throw new Error("The test database takes no transaction by address.");
-    });
+  const createSession = () => {
+    let database: PGlite;
+    let endTurn: (() => void) | undefined;
+    const startTurn = () =>
+      new Promise<void>((resolve, reject) => {
+        runAlone(() => {
+          database = getDatabase();
+          const { promise, resolve: end } = Promise.withResolvers<void>();
+          endTurn = end;
+          resolve();
+          return promise;
+        }).catch(reject);
+      });
+    const finish = () => {
+      endTurn?.();
+      endTurn = undefined;
+    };
+    return {
+      answer: async (batch: Buffer) => {
+        if (!endTurn) await startTurn();
+        const result = Buffer.from(await database.execProtocolRaw(batch));
+        if (result.at(-1) === IDLE) finish();
+        return result;
+      },
+      /** A lost connection takes back its open transaction. */
+      close: async () => {
+        if (!endTurn) return;
+        await database.exec("rollback").finally(finish);
+      },
+    };
+  };
 
-  const serve = async (socket: Socket) => {
+  const serve = async (
+    socket: Socket,
+    { answer }: ReturnType<typeof createSession>,
+  ) => {
     let received = Buffer.alloc(0);
     let batch: Buffer[] = [];
     let isStarted = false;
@@ -81,7 +108,10 @@ export async function servePostgresAddress({
   };
 
   const server = createServer((socket) => {
-    serve(socket).catch((error: Error) => socket.destroy(error));
+    const session = createSession();
+    serve(socket, session)
+      .finally(session.close)
+      .catch((error: Error) => socket.destroy(error));
     socket.on("error", (error) => console.error(error));
   });
   server.listen(0, "127.0.0.1");

@@ -59,7 +59,7 @@ export interface SearchQuerySubmissionContext extends Pick<
     SearchResultNavigation,
     "getSelectedNavigableResult"
   >;
-  readonly keyboard: () => Pick<SearchResultKeyboard, "handleSelect">;
+  readonly keyboard: () => Pick<SearchResultKeyboard, "selectResultEntity">;
   readonly filterUpdates: () => Pick<
     SearchFilterUpdates,
     "applySearchFilterStateUpdates" | "runLatestFilterSidebarSearchAfterUiPaint"
@@ -158,7 +158,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
 
     const selectedEntity = ctx.nav().getSelectedNavigableResult();
     if (selectedEntity) {
-      ctx.keyboard().handleSelect(selectedEntity);
+      void ctx.keyboard().selectResultEntity(selectedEntity);
       return;
     }
 
@@ -171,7 +171,7 @@ export function createSearchQuerySubmission(ctx: SearchQuerySubmissionContext) {
     if (nextQuery.trim().length === 0) {
       const selectedEntity = ctx.nav().getSelectedNavigableResult();
       if (selectedEntity) {
-        ctx.keyboard().handleSelect(selectedEntity);
+        void ctx.keyboard().selectResultEntity(selectedEntity);
         return;
       }
     }
