@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { MOBILE_SHARE_RESULT_EVENT_TYPE } from "@/features/mobile-share/ui/mobile-share-bridge";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import xPostFixture from "@/features/testing/fixtures/content-types/x-post-image.json";
@@ -250,10 +251,51 @@ describe("share of a card", () => {
     return { ...card, requestShareFlow, emitDetached };
   };
 
+  it("releases a native share with no reply when the card closes", async () => {
+    const { logic, modules, connectNativeApp, nativeMessages, toasts } =
+      await mountResultCard();
+    modules.shareFlow.mockRestore();
+    connectNativeApp();
+    vi.stubGlobal("__memexHostEnvironment", {
+      presentation: "touch",
+      deviceType: "phone",
+      capabilities: {
+        nativeShell: true,
+        nativeOAuth: false,
+        nativePurchases: false,
+        nativeRestorePurchases: false,
+        nativeShare: true,
+        nativeBrowser: false,
+      },
+    });
+    const target: EventTarget = window;
+    const add = vi.spyOn(target, "addEventListener");
+    const remove = vi.spyOn(target, "removeEventListener");
+    const initial = logic.state.shareState;
+    logic.shareResult({ shareUrl: xPostFixture.url });
+    await vi.waitFor(() => expect(nativeMessages).toHaveLength(1));
+    const listener = add.mock.calls.find(
+      ([name]) => name === MOBILE_SHARE_RESULT_EVENT_TYPE,
+    )?.[1];
+    expect(listener).toBeDefined();
+    expect(logic.state.shareState).toBe("running");
+    await logic.cleanup();
+    await vi.waitFor(() =>
+      expect(remove).toHaveBeenCalledWith(
+        MOBILE_SHARE_RESULT_EVENT_TYPE,
+        listener,
+      ),
+    );
+    await logic.initialize();
+    expect(logic.state.shareState).toBe(initial);
+    expect(toasts).not.toHaveBeenCalled();
+  });
+
   it("opens the share sheet of the device", async () => {
     const { requestShareFlow, toasts } = await share({ status: "shared" });
     expect(requestShareFlow).toHaveBeenCalledWith({
       source: "mobile-search-result-menu",
+      signal: expect.any(AbortSignal),
       title: "Title",
       url: "https://example.com/share",
     });
