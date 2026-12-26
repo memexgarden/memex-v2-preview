@@ -8,9 +8,13 @@ import { text } from "node:stream/consumers";
 import { stripVTControlCharacters } from "node:util";
 
 const SLOW_SECONDS = 8;
-const FOLDERS = { app: "client", backend: "server" };
+const FOLDERS = {
+  app: "client",
+  backend: "server",
+  provider: "server/services/railway/provider-runtime",
+};
 const FILE_RESULT =
-  /✓\s+\|?(app|backend)\|?\s+(\S+\.test\.tsx?) \(\d+ tests?[^)]*\)\s*(\d+)\s*ms/g;
+  /✓\s+\|?(app|backend|provider)\|?\s+(\S+\.test\.tsx?) \(\d+ tests?[^)]*\)\s*(\d+)\s*ms/g;
 
 const weights = {};
 const log = stripVTControlCharacters(await text(process.stdin));
@@ -19,7 +23,7 @@ for (const [, project, file, ms] of log.matchAll(FILE_RESULT)) {
   if (seconds >= SLOW_SECONDS) weights[`${FOLDERS[project]}/${file}`] = seconds;
 }
 if (Object.keys(weights).length === 0) {
-  throw new Error("The log on stdin has no slow client or server test file.");
+  throw new Error("The log on stdin has no slow test file.");
 }
 const sorted = Object.fromEntries(
   Object.entries(weights).sort(([left], [right]) => (left < right ? -1 : 1)),
