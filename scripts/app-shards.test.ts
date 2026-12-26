@@ -91,14 +91,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
   const client = (args: string[]) => args[1] === "test:ext";
   assert.deepEqual(
     hosted.filter(client).map((args) => args.at(-1)),
-    [
-      "--shard=1/6",
-      "--shard=2/6",
-      "--shard=3/6",
-      "--shard=4/6",
-      "--shard=5/6",
-      "--shard=6/6",
-    ],
+    Array.from({ length: 8 }, (_, index) => `--shard=${index + 1}/8`),
   );
   assert.deepEqual(
     nonBackendGroups.map((group) =>
@@ -110,7 +103,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
     backendGroups.map(
       (group) => group.filter((args) => args[0] === "backend").length,
     ),
-    Array(8).fill(1),
+    Array(5).fill(1),
   );
   const local = commands();
   assert.deepEqual(local.filter(client), [
@@ -120,7 +113,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
   assert.deepEqual(
     nonBackendGroups.flat().filter((args) => !client(args)),
     [
-      ...["1/2", "2/2"].map((shard) => [
+      ...["1/3", "2/3", "3/3"].map((shard) => [
         ...unit.slice(0, 5),
         `--shard=${shard}`,
         ...unit.slice(5),
@@ -131,7 +124,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
       ),
     ],
   );
-  assert.deepEqual(backendShards, ["1", "2", "3", "4", "5", "6", "7", "8"]);
+  assert.deepEqual(backendShards, ["1", "2", "3", "4", "5"]);
   assert.deepEqual(
     [...commands("--shard=1/2"), ...commands("--shard=2/2")],
     local,
@@ -225,16 +218,16 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
   assert.deepEqual(localCommon, ["run", "test:common"]);
   assert.deepEqual(localCmds[5], ["backend", { web: false }]);
 
-  // Six client shards: client only, no service deps, no backend.
-  for (let n = 1; n <= 6; n++) {
-    const cmds = runApp(`--shard=client-${n}/6`);
+  // Eight client shards: client only, no service deps, no backend.
+  for (let n = 1; n <= 8; n++) {
+    const cmds = runApp(`--shard=client-${n}/8`);
     assert.deepEqual(cmds, [
       [
         "run",
         "test:ext",
         "--fileParallelism",
         "--maxWorkers=4",
-        `--shard=${n}/6`,
+        `--shard=${n}/8`,
       ],
     ]);
   }
@@ -246,12 +239,12 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
     localServerUnit,
   ]);
 
-  for (const n of [1, 2]) {
-    assert.deepEqual(runApp(`--shard=server-unit-${n}/2`), [
+  for (const n of [1, 2, 3]) {
+    assert.deepEqual(runApp(`--shard=server-unit-${n}/3`), [
       ["install-service-dependencies"],
       [
         ...localServerUnit.slice(0, 5),
-        `--shard=${n}/2`,
+        `--shard=${n}/3`,
         ...localServerUnit.slice(5),
       ],
     ]);
@@ -261,20 +254,20 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
   const mobileProvider = runApp("--shard=mobile-provider");
   assert.deepEqual(mobileProvider, [localCommon, localMobile, localProvider]);
 
-  // Eight backend shards: each installs service deps, starts one backend, and
-  // partitions --project=backend; shard 8 also runs --project=backend-serial.
+  // Five backend shards: each installs service deps, starts one backend, and
+  // partitions --project=backend; shard 5 also runs --project=backend-serial.
   const vitestPrefix = ["--filter", "server", "exec", "vitest", "run"];
   assert.deepEqual(localBackend.slice(0, vitestPrefix.length), vitestPrefix);
   const backendTail = localBackend.slice(vitestPrefix.length);
 
-  for (let n = 1; n <= 8; n++) {
-    const cmds = runApp(`--shard=backend-${n}/8`);
-    const expected: string[][] = [
+  for (let n = 1; n <= 5; n++) {
+    const cmds = runApp(`--shard=backend-${n}/5`);
+    const expected: unknown[][] = [
       ["install-service-dependencies"],
       ["backend", { web: false }],
-      [...vitestPrefix, "--project=backend", `--shard=${n}/8`, ...backendTail],
+      [...vitestPrefix, "--project=backend", `--shard=${n}/5`, ...backendTail],
     ];
-    if (n === 8) {
+    if (n === 5) {
       expected.push([
         ...vitestPrefix,
         "--project=backend-serial",
@@ -296,11 +289,11 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
 
   // Invalid shard options fail fast.
   for (const bad of [
-    ["--shard=client-7/6"],
-    ["--shard=backend-9/8"],
-    ["--shard=server-unit-3/2"],
+    ["--shard=client-9/8"],
+    ["--shard=backend-6/5"],
+    ["--shard=server-unit-4/3"],
     ["--shard=unknown"],
-    ["--shard=client-1/6", "--shard=client-2/6"],
+    ["--shard=client-1/8", "--shard=client-2/8"],
   ]) {
     assert.throws(() =>
       execFileSync(process.execPath, [entry, "app", ...bad], {

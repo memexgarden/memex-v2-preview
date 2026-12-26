@@ -5,14 +5,14 @@
 //   node scripts/ci/run-tests.mjs hooks
 //   node scripts/ci/run-tests.mjs browser [--forbid-only] --shard=N/4
 //   node scripts/ci/run-tests.mjs scripts [--shard=N/2]
-//   node scripts/ci/run-tests.mjs app [--shard=client-N/6|server-unit-N/2|mobile-provider|backend-N/8|N/2]
+//   node scripts/ci/run-tests.mjs app [--shard=client-N/8|server-unit-N/3|mobile-provider|backend-N/5|N/2]
 //   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/2]
 //   node scripts/ci/run-tests.mjs live-start
 //
-// Hosted jobs split client files across client-1/6..client-6/6, run server unit
-// tests in two shards, common + mobile + provider-runtime in mobile-provider,
-// and split backend stack tests across backend-1/8..backend-8/8 (with serial
-// stack files on backend-8/8). Local runs without --shard and the two-way split
+// Hosted jobs split client files across client-1/8..client-8/8, run server unit
+// tests in three shards, common + mobile + provider-runtime in mobile-provider,
+// and split backend stack tests across backend-1/5..backend-5/5 (with serial
+// stack files on backend-5/5). Local runs without --shard and the two-way split
 // still work.
 //
 // browser-scenarios.mjs lists the browser scenarios that run here, and why.
@@ -239,7 +239,7 @@ async function runAppTests(shard) {
     await runMobileAndProviderTests();
     return;
   }
-  const clientMatch = /^client-([1-6]\/6)$/.exec(shard);
+  const clientMatch = /^client-([1-8]\/8)$/.exec(shard);
   if (clientMatch) {
     await runClientTests(clientMatch[1]);
     return;
@@ -406,7 +406,7 @@ async function runLiveStart() {
 }
 
 const APP_SHARD =
-  /^(?:client-[1-6]\/6|server-unit(?:-[12]\/2)?|mobile-provider|backend-(?:[1-4]\/4|[1-8]\/8)|[12]\/2)$/;
+  /^(?:client-[1-8]\/8|server-unit(?:-[1-3]\/3)?|mobile-provider|backend-(?:[1-4]\/4|[1-5]\/5)|[12]\/2)$/;
 const SCRIPTS_SHARD = /^[12]\/2$/;
 // Hosted browser jobs use N/4. Keep the original N/2 split for local runs.
 const BROWSER_SHARD = /^(?:[12]\/2|[1-4]\/4)$/;

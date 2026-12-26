@@ -104,11 +104,13 @@ extension locations.
   The job does not run when nothing changed or when the same inputs passed
   before. The test build covers the web app and the backend, and the release
   workflows build the native iOS and Android apps.
-- **Tests** and **Backend tests** run `test:app`. Six client shards, two
-  `server-unit` shards, one `mobile-provider` shard and eight `Backend tests`
+- **Tests** and **Backend tests** run `test:app`. Eight client shards, three
+  `server-unit` shards, one `mobile-provider` shard and five `Backend tests`
   shards start immediately after `plan`. The `Backend tests` shards partition the
-  stack-backed server tests across eight isolated backends without the web app
-  (with serial files on shard 8). A local `pnpm run test:app` still runs all suites.
+  stack-backed server tests across five isolated backends without the web app
+  (with serial files on shard 5). `scripts/ci/test-weights.json` balances the
+  shards, and `record-test-weights.mjs` refreshes it. A local `pnpm run test:app`
+  still runs all suites.
 - **Browser tests**, **Live start**, and **Browser tests and live start** run
   four parallel browser shards (`test:browser --shard=1/4` through `4/4`,
   `E2E_WORKERS=2`, cached Chromium via `.github/actions/playwright-cache`) and
@@ -331,9 +333,9 @@ review is such a job, and [its document](agent-review.md) has the details.
 
 ## Differences from the template
 
-- Memex splits non-backend app tests across nine runners (six client shards,
-  two server unit shards and `mobile-provider`) and runs stack-backed server tests
-  across eight parallel runners that do not wait for the test build.
+- Memex splits non-backend app tests across twelve runners (eight client shards,
+  three server unit shards and `mobile-provider`) and runs stack-backed server tests
+  across five parallel runners that do not wait for the test build.
 - `.github/actions/setup-ci-deps` caches the pnpm store (saved only by `Checks`
   on pushes to `main`) and `lockfile-verified.jsonl` across workflows.
 - The build job restores an older build, builds stale `runtime` and `web` parts

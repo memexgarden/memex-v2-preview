@@ -51,6 +51,8 @@
         "scripts/install-vendor.ts",
         // `.agents/core/development/optional-feature.md` gives its commands.
         "scripts/optional-feature.ts",
+        // `scripts/weighted-sequencer.test.ts` runs this file.
+        "scripts/ci/record-test-weights.mjs",
         // `scripts/instructions.test.ts` copies this file and runs it.
         "scripts/instructions.mjs",
         // Other scripts start these by path.
