@@ -161,8 +161,8 @@ export function claude(): void {
 }
 
 // Newer Codex versions ignore `--disable multi_agent` for newer models and
-// take `--no-subagents` instead. Older versions, such as the version that CI
-// pins, refuse that flag. A subagent of an `--ephemeral` run cannot load the
+// take `--no-subagents` instead. Older versions, which a developer can still
+// have, refuse that flag. A subagent of an `--ephemeral` run cannot load the
 // context of its parent, so the review fails when a model starts one.
 function subagentArgs(environment: NodeJS.ProcessEnv): string[] {
   const help = spawnSync("codex", ["exec", "--help"], {

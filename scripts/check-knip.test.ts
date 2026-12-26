@@ -27,7 +27,13 @@ const checkArguments = (() => {
   const manifest = JSON.parse(
     readFileSync(path.join(repository, "package.json"), "utf8"),
   ) as { scripts: Record<string, string> };
-  const [command, ...args] = (manifest.scripts["check:knip"] ?? "").split(" ");
+  let parts = (manifest.scripts["check:knip"] ?? "").split(" ");
+  if (parts[0] === "node" && parts[1] === "scripts/dev-slot.ts") {
+    const separator = parts.indexOf("--");
+    assert.ok(separator > 0, "dev-slot wrapper must use `--` before knip");
+    parts = parts.slice(separator + 1);
+  }
+  const [command, ...args] = parts;
   assert.equal(command, "knip");
   return args;
 })();

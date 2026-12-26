@@ -19,6 +19,7 @@ import {
 import {
   getOpenRouterApiKeyStatusFor,
   getHasValidOpenRouterApiKeyFor,
+  getModelListErrorFor,
 } from "../utils/ai-chat-model-access";
 
 const EMPTY_MOBILE_DASHBOARD_COMPOSER_MIN_HEIGHT = "160px";
@@ -236,9 +237,8 @@ const AIChatMessageComposerInput = ({
           : state.availableModelsLoadState
       }
       availableModelsError={
-        usesProviderNativeModelSelector &&
-        !getHasValidOpenRouterApiKeyFor(viewSource)
-          ? state.providerRuntimeModelsLoadError
+        usesProviderNativeModelSelector
+          ? getModelListErrorFor(viewSource)
           : state.availableModelsLoadError
       }
       isRunning={isRunningComposer}

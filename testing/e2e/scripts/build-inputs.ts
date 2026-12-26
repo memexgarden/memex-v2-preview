@@ -59,6 +59,7 @@ export const buildParts = {
       "scripts/build-tools",
       "scripts/checks/react-compiler-config.mjs",
       "scripts/checks/run-shared-check.mjs",
+      "scripts/checks/shared-check-slot.mjs",
       "scripts/dev/local-web-origin.mjs",
       "config",
       "patches",

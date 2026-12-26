@@ -12,7 +12,7 @@ interface UpdateState {
 }
 
 describe("instance administration", () => {
-  test("shows the instance status to an instance admin", async ({
+  test("opens the Admin settings with the instance status for an instance admin", async ({
     app,
     browser,
     screen,
@@ -25,7 +25,10 @@ describe("instance administration", () => {
 
     await adminPage.goto();
 
-    await expect(adminPage.heading).toBeVisible({ timeout: 15_000 });
+    await expect(adminPage.currentPage).toHaveText("Admin", {
+      timeout: 15_000,
+    });
+    await expect(adminPage.heading).toBeVisible();
     await expect(adminPage.operationalStatus).toBeVisible();
   });
 

@@ -14,7 +14,10 @@ export class InstanceAdminPageObject {
 
   async goto(): Promise<void> {
     await this.#app.open("/admin");
-    await this.open();
+  }
+
+  get currentPage(): Locator {
+    return this.#settings.currentPage;
   }
 
   /** Opens the page from another page of the open settings. */

@@ -158,6 +158,17 @@ export async function takeTestServer(pool: string) {
       });
       if (!response.ok) throw new Error(`No answer is set for ${address}`);
     },
+    /** Lets the server use this provider runtime until the file ends. */
+    useProviderRuntime: async (runtime: {
+      serviceUrl: string;
+      internalToken: string;
+    }) => {
+      const response = await fetchFromServer(
+        `${origin}/__e2e/provider-runtime`,
+        { method: "POST", body: JSON.stringify(runtime) },
+      );
+      if (!response.ok) throw new Error("The provider runtime is not set");
+    },
     giveBack: async () => void (await ask(`/give-back${query}`)),
   };
 }

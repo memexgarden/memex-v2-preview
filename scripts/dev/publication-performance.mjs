@@ -19,6 +19,7 @@ import {
 import { compared } from "../../testing/performance/report.mjs";
 import { withMachineLock } from "./machine-lock.mjs";
 
+const devSlot = join(import.meta.dirname, "../dev-slot.ts");
 const cache = ".cache/render-benchmark";
 const passes = join(cache, "passes.json");
 const evidence = join(cache, "passed.json");
@@ -169,7 +170,7 @@ function draftPass(current) {
 async function measure() {
   const child = spawn(
     process.execPath,
-    ["testing/performance/check.mjs", "--fresh"],
+    [devSlot, "bench", "--", process.execPath, "testing/performance/check.mjs", "--fresh"],
     {
       stdio: "inherit",
     },
