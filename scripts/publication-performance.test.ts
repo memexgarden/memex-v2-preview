@@ -168,7 +168,7 @@ test("skip needs a reason and failures cannot produce or revive a pass", (t) => 
   assert.equal(existsSync(file("locks")), false);
   assert.equal(run().status, 0);
   assert.notEqual(run("fresh", { FAIL: "yes" }).status, 0);
-  assert.equal(existsSync(file("locks/render-benchmark")), false);
+  assert.equal(existsSync(file("locks/ci-local-project")), false);
   assert.equal(run().status, 0);
   assert.equal(count(), 3);
 });
