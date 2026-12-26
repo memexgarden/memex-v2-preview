@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import type { Tables } from "@app/common/features/core/database/database.types";
-import { mapCanonicalFieldSelectorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
+import { mapCanonicalChunkAnchorContentIdDeterministic } from "@app/common/features/core/utils/content/content-id-policy";
 import { attempt, attemptWrite } from "../../../core/utils/attempt";
 import { persistSelectorChunks } from "./selector-chunks";
 import type { IndexingContext } from "./types";
@@ -73,10 +73,13 @@ export function linkAuthorTitle(
       ?.trim();
     if (!row?.id || !title) return;
 
+    // The same selector as in the author's own indexing. Both writers then wait
+    // for each other at its row, and the chunk keeps one primary anchor.
     const selectorContentId = yield* attempt(() =>
-      mapCanonicalFieldSelectorContentIdDeterministic({
+      mapCanonicalChunkAnchorContentIdDeterministic({
         externalId,
         fieldKey: "title",
+        index: 0,
       }),
     );
     yield* persistSelectorChunks({
