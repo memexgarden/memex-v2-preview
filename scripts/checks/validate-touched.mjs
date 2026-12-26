@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { branchPoint, runShipGates } from "./pre-review-check.mjs";
-import { findBase } from "./publication-base.ts";
 
 const repoRoot = resolve(import.meta.dirname, "../..");
 const rawArgs = process.argv.slice(2);
@@ -24,11 +23,7 @@ const lintableFiles = files.filter((file) =>
 );
 
 function sizeBase() {
-  if (process.env.MEMEX_PUBLISH_BASE) {
-    return branchPoint(process.env.MEMEX_PUBLISH_BASE);
-  }
-  if (shipGates && !staged) return branchPoint("origin/main");
-  return findBase(process.cwd(), process.env).commit;
+  return branchPoint(process.env.MEMEX_PUBLISH_BASE || "origin/main");
 }
 
 function inMergeOrReplay() {

@@ -88,3 +88,24 @@ test("ship gates are opt-in by flag or environment, even for documentation", (co
   }
   assert.match(run(["--ship-gates"]).stderr, /Usage:/);
 });
+
+test("staged size check skips an in-progress merge while blocking normal oversized edits", (context) => {
+  const { run, git, write, content } = repository(context);
+  git("checkout", "-qb", "feature");
+  write("note.txt", "branch change\n");
+  git("add", "note.txt");
+  git("commit", "-qm", "branch commit");
+  git("checkout", "-q", "main");
+  write("large file.ts", content + "// upstream growth\n");
+  git("commit", "-qam", "main grows large file");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("checkout", "-q", "feature");
+  git("merge", "--no-commit", "--no-ff", "main");
+  const duringMerge = run(["--staged-size"]);
+  assert.equal(duringMerge.status, 0, duringMerge.stderr);
+  git("merge", "--abort");
+  write("large file.ts", content.replace("x", "y"));
+  git("add", "large file.ts");
+  const normalEdit = run(["--staged-size"]);
+  assert.equal(normalEdit.status, 1);
+});
