@@ -258,14 +258,16 @@ function toPublicStatus(row: MigrationRunRow): SelfServeMigrationStatus {
 async function readRunForDestination(
   deps: WrapperDeps,
   userId: string,
+  signal?: AbortSignal,
 ): Promise<MigrationRunRow | null> {
-  const { data, error } = await getMigrationDb(deps)
+  const query = getMigrationDb(deps)
     .from("user_data_migration_runs")
     .select(
       "id,legacy_firebase_uid,destination_user_id,status,stage,initial_cutoff_at,final_delta_cutoff_at,queued_at,started_at,completed_at,failed_at,dismissed_at,support_reference,created_at,updated_at",
     )
-    .eq("destination_user_id", userId)
-    .maybeSingle();
+    .eq("destination_user_id", userId);
+  if (signal) query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle();
 
   if (error) {
     throw new Error(`Failed to read migration status: ${error.message}`);
@@ -319,7 +321,13 @@ async function selfServeUserDataMigration(
   }
 
   if (input.action === "status") {
-    const run = await readRunForDestination(deps, userId);
+    const run = await runBoundaryEffect(
+      Effect.tryPromise({
+        try: (signal) => readRunForDestination(deps, userId, signal),
+        catch: (error) => error,
+      }),
+      { signal: deps.request.signal },
+    );
     return { status: run ? toPublicStatus(run) : null };
   }
 
