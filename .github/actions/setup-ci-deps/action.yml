@@ -59,11 +59,7 @@ runs:
       with:
         path: ${{ steps.pnpm-paths.outputs.store-path }}
         key: ${{ steps.pnpm-paths.outputs.prefix }}${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json') }}
-        # Readers can fall back to the full store until main warms the client cache.
-        # The writer must start clean so it never saves the provider binaries.
-        restore-keys: |
-          ${{ steps.pnpm-paths.outputs.prefix }}
-          ${{ inputs.client-only == 'true' && inputs.save-cache != 'true' && format('pnpm-store-v1-{0}-{1}-', runner.os, runner.arch) || '' }}
+        restore-keys: ${{ steps.pnpm-paths.outputs.prefix }}
 
     # pnpm minimumReleaseAge verifies every package against registry metadata on cold
     # installs unless lockfile-verified.jsonl already certifies the lockfile hash.

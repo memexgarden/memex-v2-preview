@@ -336,7 +336,7 @@ review is such a job, and [its document](agent-review.md) has the details.
 - `.github/actions/setup-ci-deps` caches the pnpm store (saved only by `Checks`
   for the full workspace) and `lockfile-verified.jsonl` across workflows.
   On pushes to `main`, `Lint (ci-client)` saves a separate store without
-  provider runtime CLIs. Client lint and client test shards prefer that store.
+  provider runtime CLIs. Client lint and client test shards use that store.
   Both installs use the frozen lockfile and share the verification cache.
 - The build job restores an older build, builds stale `runtime` and `web` parts
   in parallel, and checks the result against the key before the save. On `main`
