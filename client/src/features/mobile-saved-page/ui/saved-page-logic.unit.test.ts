@@ -3,6 +3,7 @@ import { SavedPageLogic } from "./saved-page-logic";
 
 async function createSavedPage() {
   const bridge = {
+    reportError: vi.fn(async () => {}),
     subscribeToBack: () => () => {},
     onBack: vi.fn(async () => {}),
     onAnnotate: vi.fn(async () => {}),
@@ -51,6 +52,29 @@ describe.each([
     await expect(logic[action]()).rejects.toThrow("App is not ready");
 
     expect(logic.state[`${action}Error`]).toBe("App is not ready");
+    expect(bridge.reportError).toHaveBeenCalledWith(
+      "App is not ready",
+      `mobile-saved-page:${action}`,
+    );
+  });
+
+  it("ignores a late navigation failure after restart", async () => {
+    const { logic, bridge } = await createSavedPage();
+    const reply = Promise.withResolvers<void>();
+    bridge[open].mockReturnValueOnce(reply.promise);
+
+    const leaving = logic[action]();
+    expect(bridge[open]).toHaveBeenCalledOnce();
+    await logic.cleanup();
+    await logic.initialize();
+    await logic[action]();
+    await expect(leaving).resolves.toBeUndefined();
+
+    reply.reject(new Error("Previous page closed"));
+    await expect(reply.promise).rejects.toThrow("Previous page closed");
+    expect(logic.state[`${action}State`]).toBe("success");
+    expect(logic.state[`${action}Error`]).toBeNull();
+    expect(bridge.reportError).not.toHaveBeenCalled();
   });
 
   it("does not leave a page that shows again after the answer", async () => {

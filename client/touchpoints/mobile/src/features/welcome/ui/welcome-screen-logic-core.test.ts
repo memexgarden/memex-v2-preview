@@ -300,11 +300,24 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
     async (outcome) => {
       const t = await start({ initialize: false });
       const welcome = t.app.background.welcome;
-      const previous = Promise.withResolvers<boolean | null>();
-      vi.spyOn(welcome, "getMobileActionSidebarVisibility").mockReturnValueOnce(
-        previous.promise,
-      );
+      const { asyncStorage } = t.app.storage;
+      const sidebarKey = "memex-mobile-action-sidebar-visible-v1";
+      await welcome.setMobileActionSidebarVisibility(true);
+      const reached = Promise.withResolvers<string | null>();
+      const release = Promise.withResolvers<void>();
+      const getItem = asyncStorage.getItem.bind(asyncStorage);
+      const read = vi
+        .spyOn(asyncStorage, "getItem")
+        .mockImplementation(async (key) => {
+          if (key !== sidebarKey) return getItem(key);
+          read.mockRestore();
+          const value = await getItem(key);
+          reached.resolve(value);
+          await release.promise;
+          return value;
+        });
       await t.logic.initialize();
+      expect(await reached.promise).toBe("true");
       await t.logic.cleanup();
       await welcome.setMobileActionSidebarVisibility(false);
       await t.logic.initialize();
@@ -312,10 +325,11 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
       expect(t.logic.state.mobileActionSidebarVisible).toBe(false);
       expect(t.logic.state.loadSidebarVisibilityState).toBe("success");
 
-      if (outcome === "success") previous.resolve(true);
-      else previous.reject(new Error("storage unavailable"));
+      if (outcome === "success") release.resolve();
+      else release.reject(new Error("storage unavailable"));
       await t.flush();
 
+      expect(await asyncStorage.getItem(sidebarKey)).toBe("false");
       expect(t.logic.state.mobileActionSidebarVisible).toBe(false);
       expect(t.logic.state.loadSidebarVisibilityState).toBe("success");
       expect(t.capturedErrors()).toEqual([]);
