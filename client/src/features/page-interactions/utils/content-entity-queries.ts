@@ -14,6 +14,28 @@ import type { OperationContext } from "./operation-context";
 import { getPublicTokenReadCallOptions } from "./public-token-read-call-options";
 import { requireCurrentUserId } from "./require-current-user-id";
 
+function readPageInfo(
+  ctx: OperationContext,
+  signal: AbortSignal,
+  { externalId, normalizedUrl }: { externalId: string; normalizedUrl?: string },
+) {
+  return Effect.gen(function* () {
+    const { pageInteractions } = ctx.deps.storage;
+    const userId = yield* cacheRead(() => requireCurrentUserId(ctx.deps));
+    if (signal.aborted) return yield* Effect.interrupt;
+    const libraryEntity =
+      yield* pageInteractions.findContentInUserLibraryByExternalIdEffect(
+        externalId,
+        { user_id: userId, includeFullText: false },
+      );
+    if (libraryEntity || !normalizedUrl) return libraryEntity;
+    if (signal.aborted) return yield* Effect.interrupt;
+    return yield* pageInteractions.getPageInfoEffect(normalizedUrl, {
+      user_id: userId,
+    });
+  });
+}
+
 export async function getContentInfoByExternalId(
   ctx: OperationContext,
   {
@@ -26,19 +48,12 @@ export async function getContentInfoByExternalId(
 ): Promise<
   { page: ContentEntity; unsaved: false } | { page: null; unsaved: true }
 > {
-  const userId = await requireCurrentUserId(ctx.deps);
-  let existingEntity =
-    await ctx.deps.storage.pageInteractions.findContentInUserLibraryByExternalId(
-      externalId,
-      { user_id: userId, includeFullText: false },
-    );
-
-  if (!existingEntity && normalizedUrl) {
-    existingEntity =
-      (await ctx.deps.storage.pageInteractions.getPageInfo(normalizedUrl, {
-        user_id: userId,
-      })) ?? undefined;
-  }
+  const existingEntity = await ctx.withRpcReadSignal((signal) =>
+    runRpcRead(
+      readPageInfo(ctx, signal, { externalId, normalizedUrl }),
+      signal,
+    ),
+  );
 
   if (existingEntity) {
     if (existingEntity.type === "web") {
