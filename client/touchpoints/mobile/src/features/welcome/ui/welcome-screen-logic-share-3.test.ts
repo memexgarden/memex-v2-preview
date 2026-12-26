@@ -172,6 +172,30 @@ describe("WelcomeScreenLogic shared files", () => {
     expect(t.webViewCalls.every((call) => call.surface === "main")).toBe(true);
   });
 
+  it.each([false, null] as const)(
+    "withholds local photos from preload and injection until sign-in (%s)",
+    async (user) => {
+      const t = await setup({ inputs: { searchParams: KEY }, user });
+      withReads(t);
+      await t.receive(fileShare([image("private.png")]));
+      const preload = () =>
+        t.viewModel().webViewInjectedJavaScriptBeforeContentLoaded;
+      expect(preload()).not.toContain("private.png");
+      loadMain(t);
+      await settle(t);
+      const scripts = () =>
+        t.scriptsFor("main").filter((script) => script.includes("private.png"));
+      expect(scripts()).toHaveLength(0);
+      await t.signIn("first");
+      expect(scripts()).toHaveLength(1);
+      expect(scripts()[0]).toContain('"recipientUserId":"first"');
+      expect(preload()).toContain('"recipientUserId":"first"');
+      await t.signIn("second");
+      expect(preload()).not.toContain("private.png");
+      expect(scripts()).toHaveLength(1);
+    },
+  );
+
   it("reads the images in order, skips other files and drops the URL of a mixed share", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
     const reads = withReads(t);
