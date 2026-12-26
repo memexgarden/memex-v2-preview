@@ -105,6 +105,7 @@ export function performStreamWithSessionEffect(
   },
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
+    const signal = ctx.getSignal();
     const isCurrentRequest = () => isActiveStreamSession(ctx, session);
     const currentMessages = [...(pendingMessages ?? ctx.getState().messages)];
     const streamingMessageIndex = currentMessages.length - 2;
@@ -410,10 +411,7 @@ export function performStreamWithSessionEffect(
           if (!isCurrentRequest()) return;
           return yield* Effect.fail(err);
         }
-        if (
-          (!isCurrentRequest() && !canFinalizeStoppedView) ||
-          ctx.getSignal().aborted
-        )
+        if ((!isCurrentRequest() && !canFinalizeStoppedView) || signal.aborted)
           return;
         if (!wasStoppedByUser)
           ctx.deps.services.logger.error("Failed to stream chat response", {
@@ -467,10 +465,7 @@ export function performStreamWithSessionEffect(
             isMemexCreditError,
           });
 
-        if (
-          (!isCurrentRequest() && !canFinalizeStoppedView) ||
-          ctx.getSignal().aborted
-        )
+        if ((!isCurrentRequest() && !canFinalizeStoppedView) || signal.aborted)
           return;
         const survivingDraft = currentMessages.at(-1);
         if (
