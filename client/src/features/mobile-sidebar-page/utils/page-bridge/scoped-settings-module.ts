@@ -3,6 +3,7 @@ import type { UserSettings } from "@app/common/features/users/types";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import type { BackgroundModuleRemoteInterfaces } from "@/features/core/live/background-worker/types";
 import { YOUTUBE_STORAGE_KEYS } from "@/features/in-page-ui/types";
+import { withRpcSignal } from "@/features/web-extension-rpc/utils/with-rpc-signal";
 import type { RegisteredModule } from "@/features/web-extension-rpc/utils/web-extension-rpc";
 import type { OptionsContextType } from "@/features/core/live/options-script/types";
 import { getSiteButtonSite, isSameSiteUrl } from "./page-scope";
@@ -28,7 +29,7 @@ export function createScopedSettingsModule(deps: {
   answer<T>(scope: ResolvedMobileSidebarPageScope, value: T): T;
 }): RegisteredModule {
   const { bgModules, globalLogic, requireScope, getPageUserId, answer } = deps;
-  const { pageCall } = createPageCalls({
+  const { pageCall, pageDeviceWrite } = createPageCalls({
     globalLogic,
     getPageUserId,
     scopeAccess: { requireScope },
@@ -69,11 +70,14 @@ export function createScopedSettingsModule(deps: {
         ) {
           reject("this local setting");
         }
-        return () => cacheRead(() => bgModules.settings.getLocalSetting(key));
+        return () =>
+          cacheRead((signal) =>
+            withRpcSignal(bgModules.settings, signal).getLocalSetting(key),
+          );
       },
       finish: (scope, sent) => answer(scope, sent),
     }),
-    setLocalSetting: pageCall({
+    setLocalSetting: pageDeviceWrite({
       check: (scope, key, value) => {
         if (
           getSiteButtonSite(scope.pageUrl) !== "youtube" ||
@@ -98,7 +102,12 @@ export function createScopedSettingsModule(deps: {
       check: (scope) =>
         getSaveButtonSetting(scope.pageUrl)
           ? () =>
-              cacheRead(() => bgModules.settings.getSettingsForSettingsRoute())
+              cacheRead((signal) =>
+                withRpcSignal(
+                  bgModules.settings,
+                  signal,
+                ).getSettingsForSettingsRoute(),
+              )
           : () => Effect.succeed(null),
       finish: (scope, settings) => {
         // Only the save button settings of the site the page is on.

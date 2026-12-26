@@ -91,6 +91,7 @@ class FakeApp {
     string,
     { resolve(value: unknown): void; reject(error: Error): void }
   >();
+  private lastPageCallId: string | null = null;
 
   receive = (serialized: string): void => {
     const message = JSON.parse(serialized) as Message;
@@ -154,6 +155,7 @@ class FakeApp {
     ...args: unknown[]
   ): Promise<unknown> {
     const id = generateUUID();
+    this.lastPageCallId = id;
     return new Promise((resolve, reject) => {
       this.pageCalls.set(id, { resolve, reject });
       this.sendFromPage("REQUEST", {
@@ -166,6 +168,11 @@ class FakeApp {
         },
       });
     });
+  }
+
+  /** The script of the website view no longer needs its last call. */
+  cancelLastCallFromPage(): void {
+    this.sendFromPage("CANCEL", { id: this.lastPageCallId });
   }
 
   emitFromPage(moduleName: string, event: string, payload: unknown): void {

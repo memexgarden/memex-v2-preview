@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { YOUTUBE_STORAGE_KEYS } from "@/features/in-page-ui/types";
 import { getContentIdForUrl } from "@app/common/features/core/utils/content/content-entity-utils";
 import { buildTestEntitlements } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
 import {
@@ -153,6 +154,55 @@ it("saves the page after another sign-in for the next account", async () => {
     .toEqual([PAGE_URL]);
   expect(await sidebar.savedUrls(sidebar.firstUser.id)).toEqual([]);
   await settle();
+}, 30_000);
+
+it("stops the library read of a cancelled page call", async () => {
+  const sidebar = await openSidebar();
+  const { app } = sidebar;
+  app.openPage({ url: PAGE_URL, documentKey: "document-1" });
+  await sidebar.waitForPageOf(sidebar.firstUser.id);
+  const lookup = sidebar.holdNext("content_entities");
+  const params = {
+    externalId: getContentIdForUrl(PAGE_URL),
+    normalizedUrl: PAGE_URL,
+  };
+  void app.callFromPage(
+    "pageInteractions",
+    "getContentInfoByExternalId",
+    params,
+  );
+  const request = await lookup.reached;
+  expect(request.signal.aborted).toBe(false);
+
+  app.cancelLastCallFromPage();
+
+  expect(request.signal.aborted).toBe(true);
+  lookup.release();
+  await expect(
+    app.callFromPage("pageInteractions", "getContentInfoByExternalId", params),
+  ).resolves.toEqual({ page: null, unsaved: true });
+}, 30_000);
+
+it("stores a player setting that the page sent before it left", async () => {
+  const sidebar = await openSidebar();
+  const { app, webExtAPIs } = sidebar;
+  const { playbackSpeed } = YOUTUBE_STORAGE_KEYS;
+  // The write waits for the page's own load, and the page leaves meanwhile.
+  const load = sidebar.holdNext("content_entities");
+  app.openPage({
+    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    documentKey: "document-1",
+  });
+  await load.reached;
+  void app.callFromPage("settings", "setLocalSetting", playbackSpeed, 1.5);
+  app.cancelLastCallFromPage();
+  load.release();
+
+  await expect
+    .poll(() => webExtAPIs.storage.local.get(playbackSpeed), {
+      timeout: 10_000,
+    })
+    .toEqual({ [playbackSpeed]: 1.5 });
 }, 30_000);
 
 /** The website view calls after the session changed and before the app shows it. */
