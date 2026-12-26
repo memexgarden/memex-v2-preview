@@ -40,14 +40,14 @@ export function createAgentReferenceContextRequestLogic(): FunctionHandlerDeps["
 export function createAuthRequestLogic(): FunctionHandlerDeps["authWorkflow"] {
   return {
     createLogic: async (deps) => {
-      const [{ AuthLogic }, { resolvePublicSharedInvite }] = await Promise.all([
+      const [{ AuthLogic }, { claimPublicSharedInvite }] = await Promise.all([
         import("~/features/auth/logic/auth-logic"),
         import("~/features/sharing/utils/sharing-utils"),
       ]);
       return new AuthLogic({
         requestDeps: deps,
-        resolvePublicSharedInvite: (params) =>
-          runBoundaryEffect(resolvePublicSharedInvite(params)),
+        claimPublicSharedInvite: (params) =>
+          runBoundaryEffect(claimPublicSharedInvite(params)),
       });
     },
   };

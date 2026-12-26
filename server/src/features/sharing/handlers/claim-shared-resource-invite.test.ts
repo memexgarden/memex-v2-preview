@@ -21,13 +21,28 @@ import {
   resolveSharedInviteOptions,
 } from "./resolve-shared-invite";
 import {
+  createGuest,
   createSharingCaller,
   meetAfter,
   statementTimeout,
   type QueryStep,
 } from "./test-sharing-caller";
 
-const ALREADY_CLAIMED = "This shared invite has already been claimed";
+const ALREADY_CLAIMED = {
+  httpStatus: 409,
+  errorCode: "SHARED_INVITE_ALREADY_CLAIMED",
+  message: "This shared invite has already been claimed",
+};
+const NOT_FOUND = {
+  httpStatus: 404,
+  errorCode: "SHARED_INVITE_NOT_FOUND",
+  message: "Shared invite not found",
+};
+const FOR_OTHER_EMAIL = {
+  httpStatus: 403,
+  errorCode: "SHARED_INVITE_FOR_OTHER_EMAIL",
+  message: "This shared invite does not match the authenticated email address",
+};
 
 let backend: TestBackend;
 
@@ -97,7 +112,7 @@ it("gives an invite to one of two accounts that claim it at the same time", asyn
   });
   expect(outcomes[1 - winner]).toMatchObject({
     status: "rejected",
-    reason: { message: ALREADY_CLAIMED },
+    reason: ALREADY_CLAIMED,
   });
   expect(granted).toEqual([claimedBy]);
 });
@@ -127,7 +142,7 @@ it("keeps the invite for its account when the access is not stored", async () =>
   ).rejects.toMatchObject({ code: "57014" });
   expect(await readAccess()).toEqual({ claimedBy: account.id, granted: [] });
 
-  await expect(claim(await backend.createUser())).rejects.toThrow(
+  await expect(claim(await backend.createUser())).rejects.toMatchObject(
     ALREADY_CLAIMED,
   );
   expect(await claim(account)).toEqual({ sharedResourceId });
@@ -154,7 +169,7 @@ it("refuses an invite that its owner revokes during the claim", async () => {
       }
       return answer;
     }),
-  ).rejects.toThrow("Shared invite not found");
+  ).rejects.toMatchObject(NOT_FOUND);
   expect(await readAccess()).toEqual({ claimedBy: null, granted: [] });
 });
 
@@ -163,8 +178,8 @@ it("leaves an invite open for the account with the invited address", async () =>
   const { sharedResourceId, readAccess, claim } = await createInvite({
     invitedEmail: invited.email,
   });
-  await expect(claim(await backend.createUser())).rejects.toThrow(
-    "This shared invite does not match the authenticated email address",
+  await expect(claim(await backend.createUser())).rejects.toMatchObject(
+    FOR_OTHER_EMAIL,
   );
   expect(await readAccess()).toEqual({ claimedBy: null, granted: [] });
 
@@ -172,6 +187,30 @@ it("leaves an invite open for the account with the invited address", async () =>
   expect(await readAccess()).toEqual({
     claimedBy: invited.id,
     granted: [invited.id],
+  });
+});
+
+it("refuses an invite for an address to a guest account", async () => {
+  const guest = await createGuest(backend);
+  const { claim, readAccess } = await createInvite({
+    invitedEmail: "invited@example.com",
+  });
+  await expect(claim(guest)).rejects.toMatchObject(FOR_OTHER_EMAIL);
+  expect(await readAccess()).toEqual({ claimedBy: null, granted: [] });
+});
+
+it("answers a refused claim with its status, code and reason", async () => {
+  const { inviteId, claim } = await createInvite();
+  await claim(await backend.createUser());
+  const { httpStatus, errorCode, message } = ALREADY_CLAIMED;
+  expect(
+    await backend.callFunction("claim-shared-resource-invite", {
+      as: await backend.createUser(),
+      body: { inviteId },
+    }),
+  ).toMatchObject({
+    status: httpStatus,
+    body: { error: message, message, errorCode },
   });
 });
 
