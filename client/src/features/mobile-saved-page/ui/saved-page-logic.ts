@@ -113,6 +113,8 @@ export class SavedPageLogic extends Logic<
       },
       { once: true },
     );
+    // This short-lived share WebView has no dashboard cache. Only its open
+    // picker needs the account tag list, even when the saved page changes.
     if (this.resumeTagRead && this.state.view === "tags") void this.loadTags();
     const { processingRequestId } = this.currentInputs;
     if (this.page && processingRequestId === this.processingRequestId) {
@@ -181,7 +183,6 @@ export class SavedPageLogic extends Logic<
         saveNoteError: null,
         saveTagsState: "pristine",
         saveTagsError: null,
-        tagsError: null,
       });
     }
     // A replacement read must start before the cancelled one settles.
