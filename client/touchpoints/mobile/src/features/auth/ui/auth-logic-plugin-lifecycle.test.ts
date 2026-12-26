@@ -32,6 +32,7 @@ async function setupTest() {
     auth,
     globalLogic,
     storage,
+    services,
     reads,
     readCount: () => readCount,
     capture: errors.errors,
@@ -171,6 +172,29 @@ describe("Mobile auth session lifecycle", () => {
     write.resolve();
     await persisted.promise;
     expect(await storage.nativeAuthSession.getAuthSession()).toEqual(session);
+  });
+
+  it("keeps sign-out and theme failures with the original reporter after restart", async () => {
+    const { auth, globalLogic, services, storage, capture } = await setupTest();
+    const removal = Promise.withResolvers<void>();
+    const theme = Promise.withResolvers<void>();
+    const save = storage.asyncStorage.setItem.bind(storage.asyncStorage);
+    storage.asyncStorage.setItem = (key, value) =>
+      key.includes("color-theme-preference") ? save(key, value) : theme.promise;
+    storage.asyncStorage.removeItem = () => removal.promise;
+    auth.setNativeAuthSession(null);
+    globalLogic.setColorTheme("dark");
+    await globalLogic.cleanup();
+    services.errorHandling = new TestErrorHandlingService();
+    await globalLogic.initialize();
+    const sessionError = new Error("Session removal failed");
+    const themeError = new Error("Theme write failed");
+    removal.reject(sessionError);
+    theme.reject(themeError);
+    await vi.waitFor(() => expect(capture).toHaveLength(2));
+    expect(capture).toContain(sessionError);
+    expect(capture).toContain(themeError);
+    expect(await storage.shellTheme.getColorThemePreference()).toBe("dark");
   });
 
   it("reports a late billing failure without changing the restarted session", async () => {

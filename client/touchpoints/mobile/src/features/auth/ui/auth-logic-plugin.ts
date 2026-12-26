@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Effect, Fiber, Result } from "effect";
 import { LogicPlugin } from "@app/common/features/core/logic/logic-plugin";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
@@ -102,16 +102,28 @@ export class AuthLogicPlugin extends LogicPlugin<
     });
   }
 
+  private reportWriteFailure(context: string) {
+    const { errorHandling } = this.deps.services;
+    return (error: unknown) =>
+      Effect.sync(() =>
+        errorHandling.captureError(error, { context, errorClass: "yellow" }),
+      );
+  }
+
   setNativeAuthSession = (session: AuthSessionPayload | null) => {
     this.nativeSessionRevision += 1;
     this.applyNativeAuthSession(session);
 
-    void this.deps.background.auth.setAuthSession(session).catch((error) => {
-      this.deps.services.errorHandling.captureError(error, {
-        context: "Failed to persist native auth session",
-        errorClass: "yellow",
-      });
-    });
+    Effect.runFork(
+      Effect.tryPromise({
+        try: () => this.deps.background.auth.setAuthSession(session),
+        catch: (error) => error,
+      }).pipe(
+        Effect.catch(
+          this.reportWriteFailure("Failed to persist native auth session"),
+        ),
+      ),
+    );
   };
 
   setWebAuthState = (params: {
@@ -142,22 +154,17 @@ export class AuthLogicPlugin extends LogicPlugin<
     return this.executeTask("syncWebAuth", () =>
       Effect.gen({ self: this }, function* () {
         if (params.hasAuthSession && currentUserId == null) return;
-        const result = yield* Effect.result(
-          Effect.tryPromise({
-            // Cleanup interrupts the wait, so report failures on the SDK promise.
-            try: () =>
-              this.deps.services.revenuecat
-                .syncUser(currentUserId)
-                .catch((error) => {
-                  this.deps.services.errorHandling.captureError(error, {
-                    context: "Failed to sync RevenueCat user",
-                    errorClass: "yellow",
-                  });
-                  throw error;
-                }),
-            catch: (error) => error,
-          }),
+        // The task can stop waiting, but billing must finish and report failures.
+        const sync = yield* Effect.tryPromise({
+          try: () => this.deps.services.revenuecat.syncUser(currentUserId),
+          catch: (error) => error,
+        }).pipe(
+          Effect.tapError(
+            this.reportWriteFailure("Failed to sync RevenueCat user"),
+          ),
+          Effect.forkDetach({ startImmediately: true, uninterruptible: true }),
         );
+        const result = yield* Effect.result(Fiber.join(sync));
         if (signal.aborted || revision !== this.webAuthRevision) return;
         if (
           !params.hasAuthSession &&

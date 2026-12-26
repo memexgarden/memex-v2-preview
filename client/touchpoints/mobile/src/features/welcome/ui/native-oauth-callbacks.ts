@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import { OAuthTwoFactorRequired } from "@app/common/features/core/utils/instance/oauth-callback";
 import {
@@ -45,7 +46,9 @@ export const subscribeIncomingOAuthCallbacks = (
     | "oauth"
   >,
 ): (() => void) => {
+  const signal = deps.getSignal();
   return deps.services.nativeLinking.subscribeToUrls((url) => {
+    if (signal.aborted) return;
     handleIncomingOAuthCallbackUrl(deps, url);
   });
 };
@@ -138,40 +141,52 @@ const handleOAuthOverlayCallback = (
   setOAuthOverlayState(deps, null);
   if (overlayState.mode === "bridge" && overlayState.requestId) {
     const signal = deps.getSignal();
-    void completeNativeOAuthSession(deps, callbackUrl)
-      .then((session) => {
-        if (signal.aborted) return;
-        dispatchOAuthResult(
-          deps,
-          {
-            requestId: overlayState.requestId!,
-            provider: overlayState.provider,
-            session,
-          },
-          overlayState.targetSurface,
-        );
-      })
-      .catch((error) => {
-        if (!(error instanceof OAuthTwoFactorRequired)) {
-          deps.services.errorHandling.captureError(error, {
-            context: "mobile-oauth:overlay-completion",
-            errorClass: "yellow",
-          });
-        }
-        if (signal.aborted) return;
-        dispatchOAuthResult(
-          deps,
-          {
-            requestId: overlayState.requestId!,
-            provider: overlayState.provider,
-            ...nativeOAuthFailure(error),
-          },
-          overlayState.targetSurface,
-        );
-      })
-      .finally(() => {
-        deps.oauth.nativeSignInInFlight = false;
-      });
+    const { requestId, provider, targetSurface } = overlayState;
+    const { errorHandling } = deps.services;
+    const reportFailure = (error: unknown) => {
+      if (!(error instanceof OAuthTwoFactorRequired)) {
+        errorHandling.captureError(error, {
+          context: "mobile-oauth:overlay-completion",
+          errorClass: "yellow",
+        });
+      }
+      return error;
+    };
+    Effect.runFork(
+      Effect.tryPromise({
+        try: () => completeNativeOAuthSession(deps, callbackUrl),
+        catch: reportFailure,
+      }).pipe(
+        Effect.flatMap((session) =>
+          Effect.try({
+            try: () => {
+              if (signal.aborted) return;
+              dispatchOAuthResult(
+                deps,
+                { requestId, provider, session },
+                targetSurface,
+              );
+            },
+            catch: reportFailure,
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (signal.aborted) return;
+            dispatchOAuthResult(
+              deps,
+              { requestId, provider, ...nativeOAuthFailure(error) },
+              targetSurface,
+            );
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            deps.oauth.nativeSignInInFlight = false;
+          }),
+        ),
+      ),
+    );
     return;
   }
   deps.oauth.nativeSignInInFlight = false;
