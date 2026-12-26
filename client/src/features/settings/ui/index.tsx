@@ -1,5 +1,6 @@
 import type { SettingsComponentHandle } from "../types";
 export type { SettingsComponentHandle } from "../types";
+import { cn } from "@/features/core/ui/coss/lib/utils";
 import { Spinner } from "@/features/core/ui/coss/spinner";
 import { ToastPrimitive } from "@/features/core/ui/coss/toast";
 import {
@@ -274,7 +275,13 @@ export const SettingsComponent = forwardRef<
   );
   if (!settings || !searchItems) {
     return (
-      <div className="relative flex h-full box-border items-center justify-center p-8">
+      <div
+        className={cn(
+          "relative flex h-full box-border items-center justify-center p-8",
+          // Narrow windows show a short sheet, where the button is over the alert.
+          onClose && "pt-16 sm:pt-8",
+        )}
+      >
         {onClose && (
           <Button
             variant="ghost"

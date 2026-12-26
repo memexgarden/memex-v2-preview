@@ -85,18 +85,18 @@ export const ContextSidebarShell = (props: ContextSidebarShellProps) => {
     mode === "locked" &&
     props.displayContext === "dashboard" &&
     props.onWidthChange != null;
-  const shouldCloseOnOutsideMouseDown =
+  const shouldCloseOnOutsidePress =
     props.isOpen &&
     !props.isDockedInline &&
     !props.isOverlaySelect &&
     (props.displayContext === "sidebar" || (isDashboard && mode === "overlay"));
-  // Effect: document "mousedown" listener that closes the sidebar on a press outside it while it is open as an overlay.
+  // Effect: document "pointerdown" listener that closes the sidebar on a press outside it while it is open as an overlay.
   useEffect(() => {
-    if (!shouldCloseOnOutsideMouseDown) {
+    if (!shouldCloseOnOutsidePress) {
       return;
     }
-    return logic.listenForOutsideMouseDown();
-  }, [logic, shouldCloseOnOutsideMouseDown]);
+    return logic.listenForOutsidePress();
+  }, [logic, shouldCloseOnOutsidePress]);
   const overlaySideKey = props.filterPosition === "right" ? "right" : "left";
   return (
     <div

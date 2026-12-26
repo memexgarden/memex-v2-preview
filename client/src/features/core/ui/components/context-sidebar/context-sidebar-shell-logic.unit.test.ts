@@ -2,14 +2,17 @@
 import { expect, it, onTestFinished } from "vitest";
 import { ContextSidebarShellLogic } from "./context-sidebar-shell-logic";
 
-/** An open sidebar in a sheet, which stops each press as overlays do. */
+/**
+ * An open sidebar in a sheet, which stops each press as overlays do. A press
+ * sends only its pointer event, like a tap on a text field in a sheet.
+ */
 function openSidebarInSheet() {
   document.body.innerHTML = `
     <div data-overlay-id="sheet"><aside></aside><p></p></div>
     <div data-overlay-id="menu"><button></button></div>`;
   const find = (selector: string) =>
     document.querySelector<HTMLElement>(selector)!;
-  find("[data-overlay-id=sheet]").addEventListener("mousedown", (event) =>
+  find("[data-overlay-id=sheet]").addEventListener("pointerdown", (event) =>
     event.stopPropagation(),
   );
   let isOpen = true;
@@ -28,12 +31,12 @@ function openSidebarInSheet() {
     },
   });
   logic.setContainerElement(find("aside"));
-  onTestFinished(logic.listenForOutsideMouseDown());
+  onTestFinished(logic.listenForOutsidePress());
   return {
     isOpen: () => isOpen,
     press: (selector: string) =>
       find(selector).dispatchEvent(
-        new MouseEvent("mousedown", { bubbles: true, composed: true }),
+        new MouseEvent("pointerdown", { bubbles: true, composed: true }),
       ),
   };
 }
