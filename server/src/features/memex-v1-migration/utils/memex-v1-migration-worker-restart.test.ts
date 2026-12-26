@@ -14,8 +14,11 @@ import {
 import { PostgresWorkOwnershipService } from "../../core/services/postgres-work-ownership-service";
 import { createTestBackend } from "../../core/tests/api";
 import { describeRequest } from "../../core/tests/stop-point";
-import type { MemexV1SourceCollection } from "./contracts";
-import { migrationRestartDocuments } from "./test-migration-restart-documents";
+import { answerEmbeddings } from "../../../../../testing/e2e/fake-openrouter/embeddings";
+import {
+  migrationRestartDocuments,
+  quote,
+} from "./test-migration-restart-documents";
 import {
   createTestMigration,
   stopTestMigrationWorker,
@@ -61,31 +64,8 @@ async function createRestartWorld() {
   });
 
   backend.documents.clear();
-  const vector = JSON.stringify({
-    data: [{ index: 0, embedding: Array.from({ length: 1536 }, () => 0.1) }],
-    model: "google/gemini-embedding-2",
-    usage: { prompt_tokens: 1, total_tokens: 1 },
-  });
-  const existingRoutes = [...backend.routes];
-  backend.routes.clear();
-  backend.routes.set(EMBEDDINGS_URL, () => ({ body: vector }));
-  for (const [prefix, route] of existingRoutes)
-    backend.routes.set(prefix, route);
-  for (const origin of ["https://example.com/", "https://www.example.com/"])
-    backend.routes.set(origin, () => ({ status: 404 }));
-
-  const { docsByUid, urlA0, urlA1, urlB0 } = migrationRestartDocuments(
-    legacyUidA,
-    legacyUidB,
-  );
-
-  onTestFinished(async () => {
-    await db.query(
-      "delete from public.content_entities where metadata->>'url' = any($1)",
-      [[urlA0, urlA1, urlB0]],
-    );
-  });
-
+  const source = migrationRestartDocuments({ backend, legacyUidA, legacyUidB });
+  const { urlsA } = source;
   const stackOrigins = [stack.apiUrl, stack.baseUrl, stack.qdrantUrl].filter(
     Boolean,
   );
@@ -126,7 +106,7 @@ async function createRestartWorld() {
 
     let disconnected = false;
     let checkpointCalls = 0;
-    const firestoreUids: string[] = [];
+    const sourceUids: string[] = [];
     const contentPosts: string[] = [];
 
     let lateRead: (() => Promise<Response>) | undefined;
@@ -151,15 +131,27 @@ async function createRestartWorld() {
         throw new TypeError("Database connection lost");
       }
       if (url.hostname === "firestore.googleapis.com") {
-        const parts = url.pathname.split("/").filter(Boolean);
-        const collection = parts.at(-3) as MemexV1SourceCollection;
-        const uid = parts.at(-2) ?? "";
-        firestoreUids.push(uid);
-        return new Response(
-          JSON.stringify({
-            documents: docsByUid.get(uid)?.get(collection) ?? [],
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
+        const uid = url.pathname.split("/").at(-2)!;
+        sourceUids.push(uid);
+        return source.account(uid).backend.fetch(input, init);
+      }
+      if (url.hostname === "firebasestorage.googleapis.com") {
+        const path = decodeURIComponent(url.pathname.split("/").at(-1)!);
+        const [owner, uid, folder, id] = path.split("/");
+        if (owner !== "u" || !uid || folder !== "docContent" || !id)
+          throw new Error("Unexpected V1 document path");
+        sourceUids.push(uid);
+        const page = source
+          .account(uid)
+          .pages.find((item) => new URL(item.url).hostname === id);
+        if (!page) throw new Error("Page does not belong to this account");
+        return new Response(page.html, {
+          headers: { "content-type": "text/html" },
+        });
+      }
+      if (url.href === EMBEDDINGS_URL) {
+        return Response.json(
+          answerEmbeddings(await new Request(input, init).json()),
         );
       }
       if (
@@ -179,7 +171,7 @@ async function createRestartWorld() {
       run: <T>(task: () => Promise<T>) => generation.run(transport, task),
       ownership,
       worker: createMemexV1MigrationWorker(workerOptions),
-      firestoreUids,
+      sourceUids,
       contentPosts,
       endSession: async () => {
         await client?.end().catch(() => undefined);
@@ -200,7 +192,8 @@ async function createRestartWorld() {
     legacyUidA,
     runA,
     runB,
-    urlsA: [urlA0, urlA1],
+    urlsA,
+    taggedUrl: source.taggedUrl,
     startProcess,
     crashAtCheckpoint: async (runId: string, checkpointNumber: number) => {
       const proc = startProcess({ crashOnCheckpoint: checkpointNumber });
@@ -306,6 +299,7 @@ it(
   "recovers durable content written before checkpoint and keeps accounts and credentials isolated across ownership restart",
   async () => {
     const world = await createRestartWorld();
+    expect(await world.queryUserLibrary(world.userA.id)).toEqual([]);
     const userBTagsBefore = await world.queryUserTags(world.userB.id);
 
     const first = await world.crashAtCheckpoint(world.runA, 1);
@@ -333,7 +327,7 @@ it(
     expect(pagesBeforeRestart.map((row) => row.url)).toEqual(world.urlsA);
     expect(
       (await world.queryUserTags(world.userA.id)).map((tag) => tag.name),
-    ).not.toContain("Research");
+    ).not.toContain("science");
     expect(await world.queryRun(world.runB)).toMatchObject({
       status: "running",
       stage: "paused",
@@ -374,7 +368,7 @@ it(
       pagesBeforeRestart,
     );
     const annotationA = libraryA.find((row) => row.type === "annotation");
-    expect(annotationA?.text).toBe("Note 0");
+    expect(annotationA?.text).toBe(quote);
     expect(await world.queryRequests(world.runA, "annotation")).toMatchObject([
       {
         overall_status: "completed",
@@ -385,20 +379,20 @@ it(
     ]);
     expect(
       (await world.queryUserTags(world.userA.id)).map((tag) => tag.name),
-    ).toContain("Research");
-    const page0Id = pagesBeforeRestart.find(
-      (row) => row.url === world.urlsA[0],
+    ).toContain("science");
+    const taggedPageId = pagesBeforeRestart.find(
+      (row) => row.url === world.taggedUrl,
     )?.content_id;
     expect(await world.queryUserTagLinks(world.userA.id)).toEqual(
       expect.arrayContaining([
-        { content_entity_id: page0Id, tag_name: "Research" },
-        { content_entity_id: annotationA?.content_id, tag_name: "Research" },
+        { content_entity_id: taggedPageId, tag_name: "science" },
+        { content_entity_id: annotationA?.content_id, tag_name: "science" },
       ]),
     );
 
-    const allUids = [...first.firestoreUids, ...second.firestoreUids];
-    expect(first.firestoreUids.length).toBeGreaterThan(0);
-    expect(second.firestoreUids.length).toBeGreaterThan(0);
+    const allUids = [...first.sourceUids, ...second.sourceUids];
+    expect(first.sourceUids.length).toBeGreaterThan(0);
+    expect(second.sourceUids.length).toBeGreaterThan(0);
     expect(allUids.every((uid) => uid === world.legacyUidA)).toBe(true);
     expect(await world.queryRun(world.runB)).toMatchObject({
       status: "running",
@@ -418,7 +412,7 @@ it(
       await world.userB.client
         .from("user_tags")
         .select("name")
-        .in("name", ["Research", "Private B"]),
+        .in("name", ["science", "research"]),
     ).toMatchObject({ data: [], error: null, status: 200 });
 
     const runner = createUserDataMigrationRunner({
@@ -487,6 +481,13 @@ it(
     ]);
     const annotationId = annotationsBeforeRestart[0]!.content_entity_id!;
 
+    expect(
+      (await world.queryUserLibrary(world.userA.id)).filter(
+        (row) => row.type === "annotation",
+      ),
+    ).toEqual([
+      { content_id: annotationId, type: "annotation", url: null, text: quote },
+    ]);
     const { result: recovered } = await world.recoverWithNewOwner(world.runA);
 
     expect(recovered).toEqual({ acquired: true, result: "completed" });
@@ -515,7 +516,7 @@ it(
         content_id: annotationId,
         type: "annotation",
         url: null,
-        text: "Note 0",
+        text: quote,
       },
     ]);
     expect(await world.queryUserLibrary(world.userB.id)).toEqual([]);

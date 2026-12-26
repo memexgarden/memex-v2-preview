@@ -1,129 +1,121 @@
-import type { MemexV1SourceCollection } from "./contracts";
-import type { TestRow } from "./test-migration-database-functions";
+import { readFileSync } from "node:fs";
+import { vi } from "vitest";
+import { MISSING_IMAGE_URL } from "./test-migration-worker";
+import capture from "../../../../../testing/e2e/captures/web-pages-two-domains.json";
+import { TestMigrationBackend } from "./test-migration-backend";
 
-const CREATED_AT = 1_700_000_000_000;
+const [echidna, meter] = capture.pages;
+export const quote = "Their young are called puggles.";
 
-function addFirestoreDoc(
-  store: Map<string, Map<MemexV1SourceCollection, TestRow[]>>,
-  uid: string,
-  collection: MemexV1SourceCollection,
-  id: string,
-  data: Record<string, string | number | boolean>,
-) {
-  let byCollection = store.get(uid);
-  if (!byCollection) {
-    byCollection = new Map();
-    store.set(uid, byCollection);
-  }
-  const list = byCollection.get(collection) ?? [];
-  byCollection.set(collection, list);
-  list.push({
-    name: `${collection}/objects/${id}`,
-    createTime: "2024-01-02T03:04:05.000Z",
-    updateTime: "2024-01-02T03:04:05.000Z",
-    fields: Object.fromEntries(
-      Object.entries(data).map(([key, value]) => [
-        key,
-        typeof value === "string"
-          ? { stringValue: value }
-          : typeof value === "number"
-            ? { integerValue: String(value) }
-            : { booleanValue: value },
-      ]),
+// Public row 305 of server/database/seed/landing-demo-diverse-library.sql.
+// The tag names come from that seed (science) and server/database/seed/seed.sql (research).
+const museum = {
+  url: "https://en.wikipedia.org/wiki/German_Museum_of_Technology",
+  title: "German Museum of Technology - Wikipedia",
+  html: readFileSync(
+    new URL(
+      "../../../../database/seed/object-storage/content-bodies/2f442037-aa3d-5eb8-a43f-91e452f387e4/html/abff67af90fae6f905f9211b521c3cff5ed577f1d7fdd89eecae1758fee7a4e4.html",
+      import.meta.url,
     ),
+    "utf8",
+  ),
+};
+
+// Load public page captures into the migration fixture's in-memory store.
+// Account membership and links are local. The note quotes the Echidna capture.
+function library(params: {
+  pages: typeof capture.pages;
+  capturedAt: string;
+  tag: string;
+  taggedPage: (typeof capture.pages)[number];
+  note?: string;
+}) {
+  const backend = new TestMigrationBackend();
+  const createdWhen = Date.parse(params.capturedAt);
+  for (const page of params.pages) {
+    const id = new URL(page.url).hostname;
+    backend.addDocument("personalContentMetadata", id, {
+      canonicalUrl: page.url,
+      title: page.title,
+      createdWhen,
+      updatedWhen: createdWhen,
+    });
+  }
+  backend.addDocument("personalTag", params.tag, {
+    name: params.tag,
+    createdWhen,
+    updatedWhen: createdWhen,
   });
+  const pageId = new URL(params.taggedPage.url).hostname;
+  backend.addDocument("personalTagConnection", pageId, {
+    personalTag: params.tag,
+    collection: "personalContentMetadata",
+    objectId: pageId,
+  });
+  if (params.note) {
+    if (!params.taggedPage.html.includes(params.note))
+      throw new Error("Missing quote in captured page");
+    backend.addDocument("personalAnnotation", "puggles", {
+      personalContentMetadata: pageId,
+      comment: params.note,
+      createdWhen,
+      updatedWhen: createdWhen,
+    });
+    backend.addDocument("personalTagConnection", "puggles", {
+      personalTag: params.tag,
+      collection: "personalAnnotation",
+      objectId: "puggles",
+    });
+  }
+  return { backend, pages: params.pages };
 }
 
-export function migrationRestartDocuments(
-  legacyUidA: string,
-  legacyUidB: string,
-) {
-  const docsByUid = new Map<string, Map<MemexV1SourceCollection, TestRow[]>>();
-  const urlA0 = `https://example.com/${legacyUidA}/0`;
-  const urlA1 = `https://example.com/${legacyUidA}/1`;
-  const urlB0 = `https://example.com/${legacyUidB}/0`;
-  for (const [uid, pageId, url, title, offset] of [
-    [legacyUidA, "page-0", urlA0, "Account A Page 0", 0],
-    [legacyUidA, "page-1", urlA1, "Account A Page 1", 1_000],
-    [legacyUidB, "page-b", urlB0, "Account B Page", 0],
-  ] as const) {
-    addFirestoreDoc(docsByUid, uid, "personalContentMetadata", pageId, {
-      canonicalUrl: url,
-      title,
-      createdWhen: CREATED_AT + offset,
-    });
-    addFirestoreDoc(
-      docsByUid,
-      uid,
-      "personalContentLocator",
-      `locator-${pageId}`,
-      {
-        personalContentMetadata: pageId,
-        location: url,
-        primary: true,
-        locationType: "remote",
-        locationScheme: "normalized-url-v1",
-      },
-    );
-  }
-  const extraDocs: Array<
-    [string, MemexV1SourceCollection, string, Record<string, string | number>]
-  > = [
-    [
-      legacyUidA,
-      "personalTag",
-      "tag-a",
-      { name: "Research", createdWhen: CREATED_AT },
-    ],
-    [
-      legacyUidA,
-      "personalAnnotation",
-      "note-a",
-      {
-        personalContentMetadata: "page-0",
-        comment: "<p>Note 0</p>",
-        createdWhen: CREATED_AT,
-      },
-    ],
-    [
-      legacyUidA,
-      "personalTagConnection",
-      "conn-page-a",
-      {
-        personalTag: "tag-a",
-        collection: "personalContentMetadata",
-        objectId: "page-0",
-      },
-    ],
-    [
-      legacyUidA,
-      "personalTagConnection",
-      "conn-note-a",
-      {
-        personalTag: "tag-a",
-        collection: "personalAnnotation",
-        objectId: "note-a",
-      },
-    ],
-    [
-      legacyUidB,
-      "personalTag",
-      "tag-b",
-      { name: "Private B", createdWhen: CREATED_AT },
-    ],
-    [
-      legacyUidB,
-      "personalTagConnection",
-      "conn-page-b",
-      {
-        personalTag: "tag-b",
-        collection: "personalContentMetadata",
-        objectId: "page-b",
-      },
-    ],
+export function migrationRestartDocuments({
+  backend,
+  legacyUidA,
+  legacyUidB,
+}: {
+  backend: TestMigrationBackend;
+  legacyUidA: string;
+  legacyUidB: string;
+}) {
+  const a = library({
+    pages: [meter!, echidna!],
+    capturedAt: capture.source.capturedAt,
+    tag: "science",
+    taggedPage: echidna!,
+    note: quote,
+  });
+  const b = library({
+    pages: [museum],
+    capturedAt: "2026-10-17T23:00:00.000Z",
+    tag: "research",
+    taggedPage: museum,
+  });
+  // Discovery checks DNS before fetch. Keep every icon lookup in the local fixture.
+  const iconHosts = [
+    "duckduckgo.com",
+    ...[...a.pages, ...b.pages].flatMap(({ url }) => {
+      const host = new URL(url).hostname;
+      return [host, `www.${host}`];
+    }),
   ];
-  for (const [uid, col, id, data] of extraDocs)
-    addFirestoreDoc(docsByUid, uid, col, id, data);
+  const hosts = [process.env.MEMEX_OUTBOUND_PRIVATE_HOSTS, ...iconHosts];
+  vi.stubEnv("MEMEX_OUTBOUND_PRIVATE_HOSTS", hosts.filter(Boolean).join(","));
+  for (const host of iconHosts)
+    backend.routes.set(
+      `https://${host}/`,
+      backend.routes.get(MISSING_IMAGE_URL)!,
+    );
 
-  return { docsByUid, urlA0, urlA1, urlB0 };
+  function account(uid: string) {
+    if (uid === legacyUidA) return a;
+    if (uid === legacyUidB) return b;
+    throw new Error("Unknown migration account");
+  }
+  return {
+    urlsA: a.pages.map((page) => page.url),
+    taggedUrl: echidna!.url,
+    account,
+  };
 }
