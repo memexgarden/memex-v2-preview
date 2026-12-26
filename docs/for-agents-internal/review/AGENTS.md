@@ -8,11 +8,11 @@ Start a new thread and worktree for each unrelated follow-up to keep reviews sep
 ## Gate
 
 Before `pnpm run review:local` or `pnpm run pr:ship`, run
-`pnpm run validate:pre-review`. If that script is absent, run
-`pnpm run validate:touched <changed-file> [...]`. Fix issues from
-`check:effect`, `check:touched-file-size`, `check:instructions` and
-`check:knip`. Check the diff for `comment-restates-code` (see step 8).
-Commit all these fixes together before Claude Code and Codex review the change.
+`pnpm run validate:touched <changed-file> [...]` and the affected static checks
+(`pnpm run check:effect`, `pnpm run check:touched-file-size`,
+`pnpm run check:instructions`, `pnpm run check:knip`), and check the diff for
+`comment-restates-code` (see step 8). Commit all these fixes together before
+Claude Code and Codex review the change.
 
 1. Review the diff against the gate of each
    [guide](../../../.agents/memex/AGENTS.md#guides-by-type-of-work) that the diff touches, plus [Writing code](../writing-code.mdx) and the
