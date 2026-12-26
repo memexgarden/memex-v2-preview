@@ -5,14 +5,14 @@
 //   node scripts/ci/run-tests.mjs hooks
 //   node scripts/ci/run-tests.mjs browser [--forbid-only] --shard=N/3
 //   node scripts/ci/run-tests.mjs scripts [--shard=N/2]
-//   node scripts/ci/run-tests.mjs app [--shard=client-N/6|server-unit-N/2|mobile-provider|backend-N/8|N/2]
+//   node scripts/ci/run-tests.mjs app [--shard=client-N/8|server-unit-N/3|mobile-provider|backend-N/5|N/2]
 //   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/2]
 //   node scripts/ci/run-tests.mjs live-start
 //
-// Hosted jobs split client files across client-1/6..client-6/6, run server unit
-// tests in two shards, common + mobile + provider-runtime in mobile-provider,
-// and split backend stack tests across backend-1/8..backend-8/8 (with serial
-// stack files on backend-8/8). Local runs without --shard and the two-way split
+// Hosted jobs split client files across client-1/8..client-8/8, run server unit
+// tests in three shards, common + mobile + provider-runtime in mobile-provider,
+// and split backend stack tests across backend-1/5..backend-5/5 (with serial
+// stack files on backend-5/5). Local runs without --shard and the two-way split
 // still work.
 //
 // browser-scenarios.mjs lists the browser scenarios that run here, and why.
@@ -159,10 +159,16 @@ async function runServerUnitTests(shard) {
   ]);
 }
 
-async function runMobileAndProviderTests() {
+async function runMobileAndProviderTests(providerOptions = []) {
   await run("pnpm", ["run", "test:common"]);
   await run("pnpm", ["run", "test:mobile"]);
-  await run("pnpm", ["--filter", "memex-provider-runtime", "run", "test"]);
+  await run("pnpm", [
+    "--filter",
+    "memex-provider-runtime",
+    "run",
+    "test",
+    ...providerOptions,
+  ]);
 }
 
 async function runBackendTests(backendShard) {
@@ -210,7 +216,9 @@ async function runBackendTests(backendShard) {
     }
   };
   // These tests call only the API. The web app is most of the test build.
-  await withStack(useStack, { web: false });
+  // The workers take over the unfinished work of all users when they start, so
+  // a start during the tests would take the work of a test.
+  await withStack(useStack, { web: false, workers: true });
 }
 
 async function runAppTests(shard) {
@@ -236,10 +244,12 @@ async function runAppTests(shard) {
     return;
   }
   if (shard === "mobile-provider") {
-    await runMobileAndProviderTests();
+    // The sequencer orders the files only in a run with shards. Without it, the
+    // slowest file starts almost last, and the job waits for it alone.
+    await runMobileAndProviderTests(["--shard=1/1"]);
     return;
   }
-  const clientMatch = /^client-([1-6]\/6)$/.exec(shard);
+  const clientMatch = /^client-([1-8]\/8)$/.exec(shard);
   if (clientMatch) {
     await runClientTests(clientMatch[1]);
     return;
@@ -406,7 +416,7 @@ async function runLiveStart() {
 }
 
 const APP_SHARD =
-  /^(?:client-[1-6]\/6|server-unit(?:-[12]\/2)?|mobile-provider|backend-(?:[1-4]\/4|[1-8]\/8)|[12]\/2)$/;
+  /^(?:client-[1-8]\/8|server-unit(?:-[1-3]\/3)?|mobile-provider|backend-(?:[1-4]\/4|[1-5]\/5)|[12]\/2)$/;
 const SCRIPTS_SHARD = /^[12]\/2$/;
 // Hosted browser jobs use N/3. Keep the original N/2 split for local runs.
 const BROWSER_SHARD = /^(?:[12]\/2|[1-3]\/3)$/;
