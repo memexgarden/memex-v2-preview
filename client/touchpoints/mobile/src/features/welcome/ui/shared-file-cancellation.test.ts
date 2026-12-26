@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runTask } from "@app/common/features/core/logic/logic-task";
 import { NativeSharedFileService } from "../services/native-shared-file-service";
 import {
   emptyShareIntent,
@@ -54,6 +56,65 @@ async function setup() {
   };
   return { ...t, requests, readers, receive };
 }
+
+it("does not start a native read if the task was already cancelled", async () => {
+  const t = await setup();
+  try {
+    const read = t.app.services.nativeSharedFile.readAsDataUrl("a.png");
+    expect(t.requests).toHaveLength(0);
+    const outcome = await runTask({
+      name: "readSharedFiles",
+      deps: t.app,
+      signal: AbortSignal.abort(),
+      task: () => Effect.asVoid(read),
+    });
+    expect(outcome.kind).toBe("interrupted");
+    expect(t.requests).toHaveLength(0);
+  } finally {
+    await t.logic.cleanup();
+  }
+});
+
+it("reports request setup exceptions as read failures", async () => {
+  const error = new Error("Request unavailable");
+  const service = new NativeSharedFileService({
+    createRequest() {
+      throw error;
+    },
+    createReader: () => new FileReader(),
+  });
+  const read = service.readAsDataUrl("a.png");
+  expect(await Effect.runPromise(Effect.flip(read))).toBe(error);
+});
+
+it.each(["error", "abort"])(
+  "releases the reader on native %s without aborting it again",
+  async (event) => {
+    const t = await setup();
+    try {
+      const read = t.app.services.nativeSharedFile.readAsDataUrl("a.png");
+      const failure = Effect.runPromise(Effect.flip(read));
+      t.requests[0].dispatchEvent(new Event("load"));
+      const reader = t.readers[0];
+      reader.dispatchEvent(new Event(event));
+      expect(await failure).toEqual(
+        new Error(
+          event === "abort"
+            ? "Shared file read aborted"
+            : "Failed to read shared file",
+        ),
+      );
+      expect([reader.onloadend, reader.onerror, reader.onabort]).toEqual([
+        null,
+        null,
+        null,
+      ]);
+      expect(reader.abort).not.toHaveBeenCalled();
+    } finally {
+      await t.logic.cleanup();
+    }
+  },
+);
 
 it("stops both native stages and skips queued files when a new share replaces them", async () => {
   const t = await setup();

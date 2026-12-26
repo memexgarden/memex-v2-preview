@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type {
   MobileWebSocketData,
@@ -135,7 +136,7 @@ export interface NativeSharedFileServiceInterface {
   readAsDataUrl(
     path: string,
     options?: { timeoutMs?: number },
-  ): Promise<string> & { abort?(): void };
+  ): Effect.Effect<string, unknown>;
 }
 
 export interface NativeAppLinkServiceInterface {

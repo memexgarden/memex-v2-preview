@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { NativeSharedFileServiceInterface } from "./types";
 
 export class NativeSharedFileService implements NativeSharedFileServiceInterface {
@@ -11,10 +12,14 @@ export class NativeSharedFileService implements NativeSharedFileServiceInterface
   readAsDataUrl(
     path: string,
     options?: { timeoutMs?: number },
-  ): Promise<string> & { abort(): void } {
-    let abort = () => {};
-    const result = new Promise<string>((resolve, reject) => {
-      const request = this.deps.createRequest();
+  ): Effect.Effect<string, unknown> {
+    return Effect.callback<string, unknown>((resume) => {
+      let request: XMLHttpRequest;
+      try {
+        request = this.deps.createRequest();
+      } catch (error) {
+        return resume(Effect.fail(error));
+      }
       let reader: FileReader | undefined;
       const releaseRequest = () => {
         request.onload =
@@ -24,19 +29,14 @@ export class NativeSharedFileService implements NativeSharedFileServiceInterface
             null;
       };
       const release = () => {
-        abort = () => {};
         releaseRequest();
         if (reader) reader.onloadend = reader.onerror = reader.onabort = null;
       };
       const fail = (error: unknown) => {
         release();
-        reject(error);
+        resume(Effect.fail(error));
       };
       const cancelled = () => fail(new Error("Shared file read aborted"));
-      abort = () => {
-        cancelled();
-        (reader ?? request).abort();
-      };
       request.onabort = cancelled;
       request.onerror = () => fail(new Error("Failed to load shared file"));
       request.ontimeout = () =>
@@ -62,10 +62,12 @@ export class NativeSharedFileService implements NativeSharedFileServiceInterface
             const value = activeReader.result;
             release();
             if (typeof value !== "string") {
-              reject(new Error("Shared file read returned no data URL"));
+              resume(
+                Effect.fail(new Error("Shared file read returned no data URL")),
+              );
               return;
             }
-            resolve(value);
+            resume(Effect.succeed(value));
           };
           reader.readAsDataURL(blob);
         } catch (error) {
@@ -80,8 +82,11 @@ export class NativeSharedFileService implements NativeSharedFileServiceInterface
       } catch (error) {
         fail(error);
       }
+      return Effect.sync(() => {
+        release();
+        (reader ?? request).abort();
+      });
     });
-    return Object.assign(result, { abort: () => abort() });
   }
 }
 

@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { ShareIntentFile } from "expo-share-intent";
 import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
@@ -140,7 +141,7 @@ const forwarded = (name: string, mimeType = "image/png") => ({
 const withReads = (t: Test) =>
   vi
     .spyOn(t.app.services.nativeSharedFile, "readAsDataUrl")
-    .mockImplementation(async (path) => dataUrlOf(path));
+    .mockImplementation((path) => Effect.succeed(dataUrlOf(path)));
 
 describe("WelcomeScreenLogic shared files", () => {
   it("forwards a shared image to the dashboard once the dashboard loaded", async () => {
@@ -201,8 +202,8 @@ describe("WelcomeScreenLogic shared files", () => {
   it("drops an image whose read failed and forwards the others", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
     vi.spyOn(t.app.services.nativeSharedFile, "readAsDataUrl")
-      .mockRejectedValueOnce(new Error("gone"))
-      .mockResolvedValue("data:image/png;base64,OK");
+      .mockReturnValueOnce(Effect.fail(new Error("gone")))
+      .mockReturnValue(Effect.succeed("data:image/png;base64,OK"));
     await t.receive(fileShare([image("a.png"), image("b.png")]));
     expect(t.logic.state.forwardedShareItems).toEqual([
       { ...forwarded("b.png"), value: "data:image/png;base64,OK" },
@@ -228,7 +229,7 @@ describe("WelcomeScreenLogic shared files", () => {
     const read = deferred<string>();
     const reads = vi
       .spyOn(t.app.services.nativeSharedFile, "readAsDataUrl")
-      .mockReturnValue(read.promise);
+      .mockReturnValue(Effect.promise(() => read.promise));
     await t.receive(fileShare([image("a.png")]));
     await t.receive({
       shareIntent: {
@@ -276,7 +277,7 @@ describe("WelcomeScreenLogic shared files", () => {
     const t = await setup({ inputs: { searchParams: KEY } });
     const read = deferred<string>();
     vi.spyOn(t.app.services.nativeSharedFile, "readAsDataUrl").mockReturnValue(
-      read.promise,
+      Effect.promise(() => read.promise),
     );
     await t.receive(fileShare([image("a.png")]));
     await t.receive({ hasShareIntent: false, shareIntent: emptyShareIntent });
@@ -290,7 +291,7 @@ describe("WelcomeScreenLogic shared files", () => {
     const t = await setup({ inputs: { searchParams: KEY } });
     const read = deferred<string>();
     vi.spyOn(t.app.services.nativeSharedFile, "readAsDataUrl").mockReturnValue(
-      read.promise,
+      Effect.promise(() => read.promise),
     );
     await t.receive(fileShare([image("a.png")]));
     expect(t.logic.state.currentWebViewUrl).toBe(DASHBOARD);

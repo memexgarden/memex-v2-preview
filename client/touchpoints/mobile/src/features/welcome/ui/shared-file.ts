@@ -19,31 +19,18 @@ export function extractForwardableShareItems(
     if (intentUrl) items.push({ kind: "url", value: intentUrl });
     const images = yield* Effect.forEach(
       shareIntent.files ?? [],
-      (file) =>
-        Effect.callback<MobileSharedPayloadItem | null>((resume) => {
-          if (!isImageShareFile(file) || !file.path) {
-            resume(Effect.succeed(null));
-            return;
-          }
-          try {
-            const read = fileService.readAsDataUrl(file.path);
-            void read.then(
-              (value) =>
-                resume(
-                  Effect.succeed({
-                    kind: "image",
-                    value,
-                    fileName: file.fileName,
-                    mimeType: file.mimeType || undefined,
-                  }),
-                ),
-              () => resume(Effect.succeed(null)),
-            );
-            return Effect.sync(() => read.abort?.());
-          } catch {
-            resume(Effect.succeed(null));
-          }
-        }),
+      (file) => {
+        if (!isImageShareFile(file) || !file.path) return Effect.succeed(null);
+        return Effect.match(fileService.readAsDataUrl(file.path), {
+          onFailure: () => null,
+          onSuccess: (value): MobileSharedPayloadItem => ({
+            kind: "image",
+            value,
+            fileName: file.fileName,
+            mimeType: file.mimeType || undefined,
+          }),
+        });
+      },
       { concurrency: MAX_CONCURRENT_IMAGE_READS },
     );
     for (const image of images) if (image) items.push(image);

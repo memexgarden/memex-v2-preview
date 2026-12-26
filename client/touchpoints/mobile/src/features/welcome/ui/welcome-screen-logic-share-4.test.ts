@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import type { AuthSessionPayload } from "@app/common/features/auth/services/types";
 import type { WelcomeScreenLogicProps } from "./welcome-screen-state";
 import {
@@ -304,10 +305,9 @@ describe("WelcomeScreenLogic shared image URLs", () => {
 describe("WelcomeScreenLogic forwarded share payload", () => {
   it("injects each forwarded payload once into the Memex page of the main web view", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
-    vi.spyOn(
-      t.app.services.nativeSharedFile,
-      "readAsDataUrl",
-    ).mockResolvedValue("data:image/png;base64,AAA");
+    vi.spyOn(t.app.services.nativeSharedFile, "readAsDataUrl").mockReturnValue(
+      Effect.succeed("data:image/png;base64,AAA"),
+    );
     await t.receive(fileShare("a.png"));
     loadMain(t);
     await settle(t);
