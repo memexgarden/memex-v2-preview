@@ -4,7 +4,10 @@ import { AccountChangedError } from "@/features/core/utils/require-current-accou
 import { isCloudOutage } from "@/features/core/utils/is-cloud-outage";
 import { isRejectedCloudRequest } from "@/features/core/utils/is-rejected-cloud-request";
 import { isSaveCreditsErrorCode } from "@app/common/features/core/utils/billing/save-credits-error-code";
-import type { QueuedSaveRequest } from "@/features/save-outbox/storage/types";
+import type {
+  QueuedSaveRequest,
+  SaveRequestCounter,
+} from "@/features/save-outbox/storage/types";
 import type {
   SaveContentBatchInput,
   SaveContentFunctionInput,
@@ -270,6 +273,11 @@ function readSaveReply(
   }
 }
 
+/** The count that sets the pause of an outage. */
+const outageCounterOf = (row: QueuedSaveRequest): SaveRequestCounter =>
+  // Every failure of an image upload counts as an attempt.
+  row.functionName === "upload-image" ? "attemptCount" : "outageCount";
+
 /** An outage gets longer pauses without an end. Other failures stop soon. */
 function planRetry(
   request: QueuedSaveRequest,
@@ -283,16 +291,16 @@ function planRetry(
   if (request.functionName === "upload-image") {
     // Asset bytes exist only on this device, so an upload never stops.
     return {
-      counter: "attemptCount",
+      counter: outageCounterOf(request),
       nextRetryAt: after(2 ** attemptCount),
-    } as const;
+    };
   }
   if (isDown) {
     // The timer already waits one interval before the first repeat.
     return {
-      counter: "outageCount",
+      counter: outageCounterOf(request),
       nextRetryAt: after(2 ** outageCount - 1),
-    } as const;
+    };
   }
   return {
     counter: "attemptCount",
@@ -326,15 +334,27 @@ export function withAnnotationWrite<A>(
   );
 }
 
+/**
+ * True for a save that failed and waits for its next replay. Only the pause or
+ * the lease of a replay keeps it back, and the lock of the row stops a second
+ * sender. A save without a failure can still be on its way.
+ */
+const waitsAfterFailure = (row: QueuedSaveRequest) =>
+  row.nextRetryAt !== SAVE_OUTBOX_STOPPED_RETRYING_AT &&
+  row.lastErrorMessage !== undefined;
+
+/** Returns true when the next batch has to follow now. */
 function replayQueuedSaveRequests({
   ctx,
   signal,
   userId,
+  endsPauses,
 }: {
   ctx: SaveContext;
   signal: AbortSignal;
   userId: string;
-}) {
+  endsPauses: boolean;
+}): Effect.Effect<boolean, unknown> {
   return Effect.gen(function* () {
     const { services, storage } = ctx.deps;
 
@@ -344,10 +364,17 @@ function replayQueuedSaveRequests({
     const requests = yield* storage.saveOutbox.claimSaveRequests({
       userId,
       publicOrigin: services.runtimeConfig.publicOrigin,
-      isDue: (row) => row.nextRetryAt <= now || isStoppedByOutage(row),
+      isDue: (row) =>
+        row.nextRetryAt <= now ||
+        isStoppedByOutage(row) ||
+        (endsPauses && waitsAfterFailure(row)),
       leaseUntil: now + SAVE_OUTBOX_RETRY_INTERVAL_MS,
       limit: SAVE_OUTBOX_REPLAY_BATCH_LIMIT,
+      // The next pause of these saves is then short again.
+      resetsCounter: endsPauses ? outageCounterOf : undefined,
     });
+    let arrivedCount = 0;
+    let hasFailure = false;
 
     for (const claimed of requests) {
       const data =
@@ -417,6 +444,7 @@ function replayQueuedSaveRequests({
           }
 
           if (failure) {
+            hasFailure = true;
             const { error, remainingBatch } = failure;
             const failedAt = Date.now();
             const isDown = Result.isFailure(reply) && isCloudOutage(error);
@@ -431,7 +459,7 @@ function replayQueuedSaveRequests({
             // One outage can last for many repeats with the same error.
             if (
               !isDown ||
-              !request.outageCount ||
+              !claimed.outageCount ||
               request.lastErrorMessage !== errorMessage
             )
               reportFailure(ctx.deps, REPLAY_CONTEXT, error);
@@ -444,6 +472,7 @@ function replayQueuedSaveRequests({
               });
             }
             yield* storage.saveOutbox.deleteSaveRequest(request.id);
+            arrivedCount += 1;
           }
           yield* publishSaveEvents({ ctx, signal, userId, events });
           return true;
@@ -493,6 +522,12 @@ function replayQueuedSaveRequests({
         events: [{ type: "queuedSavesReplayed" }],
       });
     }
+    return (
+      endsPauses &&
+      requests.length === SAVE_OUTBOX_REPLAY_BATCH_LIMIT &&
+      arrivedCount > 0 &&
+      !hasFailure
+    );
   });
 }
 
@@ -503,6 +538,7 @@ export function replayQueuedSaveRequestsAndReport(
   ctx: SaveContext,
   signal: AbortSignal,
   replayed: ReplayedAccount,
+  { endsPauses = false } = {},
 ) {
   // A pending interruption can hide a failure when the claim finishes.
   // Keep reporting inside the mask and release only the account lookup.
@@ -514,7 +550,15 @@ export function replayQueuedSaveRequestsAndReport(
       if (signal.aborted) return yield* Effect.interrupt;
       if (!user?.uid || user.uid === replayed.userId) return;
       replayed.userId = user.uid;
-      yield* replayQueuedSaveRequests({ ctx, signal, userId: user.uid });
+      const replayBatch = () =>
+        replayQueuedSaveRequests({
+          ctx,
+          signal,
+          userId: user.uid,
+          endsPauses,
+        });
+      let mayHaveMore = yield* replayBatch();
+      while (mayHaveMore && !signal.aborted) mayHaveMore = yield* replayBatch();
     }).pipe(
       Effect.tapCause((cause) =>
         Effect.sync(() => {

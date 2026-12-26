@@ -48,6 +48,25 @@ async function holdAnswers(browser: Browser, pattern: string | RegExp) {
   };
 }
 
+/**
+ * Loses the connection of the open pages to the save function. The web engine
+ * has no offline switch, so `restore` also sends the event with which a
+ * browser tells its pages that the network is back.
+ */
+export async function loseSaveConnection(browser: Browser) {
+  const saves = "**/api/v1/functions/save-content-entity";
+  await browser.route(saves, (route) => route.abort());
+  return {
+    restore: async () => {
+      await browser.unroute(saves);
+      await browser.evaluate(() => {
+        window.dispatchEvent(new Event("online"));
+        return null;
+      });
+    },
+  };
+}
+
 export const holdContentSaves = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/save-content-entity");
 

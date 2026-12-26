@@ -124,7 +124,9 @@ function createFakeDeps({
       getRuntimeId: () => "runtime-id",
       onRepeatingAlarm: () => undefined,
       createRepeatingAlarm: vi.fn(),
+      onPageVisible: () => () => undefined,
     },
+    connection: { listenOnline: () => () => undefined },
     recentlyUsedTagsStorage: {
       getTagIds: vi.fn(async () => ["older-tag"]),
       setTagIds,

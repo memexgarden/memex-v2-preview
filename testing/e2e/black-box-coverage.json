@@ -1519,6 +1519,12 @@
             "testing/e2e/scenarios/save-outbox/failed-save-replays-later.e2e.ts"
           ]
         },
+        "failed-save-sends-after-reconnect": {
+          "status": "covered",
+          "scenarios": [
+            "testing/e2e/scenarios/save-outbox/failed-save-sends-after-reconnect.e2e.ts"
+          ]
+        },
         "processing-failure-is-visible": {
           "status": "covered",
           "scenarios": [

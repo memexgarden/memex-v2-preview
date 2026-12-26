@@ -99,8 +99,10 @@ export function makePageInteractionsRpc(
       },
       onRepeatingAlarm: () => () => undefined,
       createRepeatingAlarm: vi.fn(),
+      onPageVisible: on(),
       getRuntimeId: () => "r",
     },
+    connection: { listenOnline: on() },
     recentlyUsedTagsStorage: {
       getTagIds: async () => [],
       setTagIds: async () => undefined,
@@ -109,6 +111,7 @@ export function makePageInteractionsRpc(
   return {
     logic: new PageInteractionsBackgroundLogic(deps as never),
     browser: deps.browser,
+    connection: deps.connection,
     annotationBackups,
     localArea,
     callFunction,
