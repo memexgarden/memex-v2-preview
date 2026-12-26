@@ -111,6 +111,10 @@ export class SavedPageLogic extends Logic<
         loadPageState: "success",
         loadPageError: null,
         saveNoteState: pending === "saveNote" ? "running" : "pristine",
+        // A retry replaces the error of the save before it.
+        ...((pending === "saveNote" || saved.savedNote === this.state.note) && {
+          saveNoteError: null,
+        }),
         saveTagsState: pending === "saveTags" ? "running" : "pristine",
       });
       return;

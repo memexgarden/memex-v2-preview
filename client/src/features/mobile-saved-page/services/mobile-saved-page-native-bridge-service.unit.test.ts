@@ -276,6 +276,43 @@ it("reports a submitted note failure after restart without changing the new scre
   expect(logic.state.saveNoteError).toBeNull();
 });
 
+it.each(["closed", "restarted"])(
+  "clears the error of a failed note when its retry is saved while %s",
+  async (phase) => {
+    const { logic, target, reply, requestAt } = await loadedPage();
+    logic.setNote(crypto.randomUUID());
+    const failed = logic.saveNote();
+    target.dispatchEvent(
+      new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
+        detail: {
+          type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
+          response: {
+            type: "RPC_RESPONSE",
+            id: requestAt(1).id,
+            error: "Note save failed",
+          },
+        },
+      }),
+    );
+    await failed;
+    expect(logic.state.saveNoteError).toBe("Note save failed");
+
+    const retry = logic.saveNote();
+    await logic.cleanup();
+    if (phase === "restarted") {
+      await logic.initialize();
+      expect(logic.state.saveNoteState).toBe("running");
+      expect(logic.state.saveNoteError).toBeNull();
+    }
+    reply(requestAt(3).id, { type: "annotation", id: crypto.randomUUID() });
+    await retry;
+    if (phase === "closed") await logic.initialize();
+    expect(logic.state.saveNoteState).toBe("pristine");
+    expect(logic.state.saveNoteError).toBeNull();
+    expect(logic.hasNoteChanges(logic.state)).toBe(false);
+  },
+);
+
 it("keeps request IDs distinct across bridges created in the same tick", async () => {
   vi.useFakeTimers();
   onTestFinished(() => {

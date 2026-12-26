@@ -48,7 +48,6 @@ async function sharedPage(
   return entity!;
 }
 
-/** Notes linked to the shared page. */
 async function pageNotes(
   backend: BackendProbe,
   account: TestAccount,
