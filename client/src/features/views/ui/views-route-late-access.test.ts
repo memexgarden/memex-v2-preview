@@ -267,7 +267,7 @@ it.each(["same", "next"] as const)(
 
     await expect.poll(page.reports).toEqual(["View deletion failed"]);
     expect(page.messages).toEqual(
-      account === "same" ? ["Something went wrong"] : [],
+      account === "same" ? ["The View could not be deleted. Try again."] : [],
     );
     expect(await page.titles()).toEqual([view.title]);
     expect(logic.state).toMatchObject({

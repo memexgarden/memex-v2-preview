@@ -55,3 +55,27 @@ test("adding a server address that is not a web address is refused", async ({
   await expect(servers.error).not.toContainText(/failed to fetch/i);
   await expect(servers.server("not a server address")).toBeHidden();
 });
+
+for (const status of [401, 403]) {
+  test(`adding a server that answers with HTTP ${status} says that it did not allow access`, async ({
+    browser,
+    screen,
+    extension,
+    evidence,
+    refusingServer,
+  }) => {
+    refusingServer.status = status;
+    const address = `http://${refusingServer.host}`;
+    await extension.openOptions(browser, "instances");
+    const servers = new ExtensionServersPageObject(screen);
+    await expect(servers.heading).toBeVisible();
+    await servers.add(address);
+
+    await expect(servers.error).toBeVisible();
+    await evidence.capture(`server-refused-${status}`, servers.error);
+    await expect(servers.error).toContainText(
+      `${refusingServer.host} did not allow access.`,
+    );
+    await expect(servers.server(address)).toBeHidden();
+  });
+}

@@ -277,7 +277,7 @@ export class TwitterContentScriptLogic extends Logic<
           },
         });
       },
-      { capture: true, signal },
+      { capture: true, passive: true, signal },
     );
   }
 

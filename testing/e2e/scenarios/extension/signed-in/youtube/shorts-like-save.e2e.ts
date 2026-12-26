@@ -53,8 +53,11 @@ test("liking a YouTube Short saves it with the Like tag when enabled, and stops 
     extension.inPage(browser),
   );
   await shorts.declineCookiesIfAsked();
+  await expect(shorts.likeSignInPrompt).not.toBeVisible();
   await shorts.like.tap();
 
+  // The profile is signed into Memex only. YouTube handles a Like by asking for sign-in.
+  await expect(shorts.likeSignInPrompt).toBeVisible();
   await expect(shorts.anySaveNotification.first()).toBeVisible({
     timeout: 30_000,
   });

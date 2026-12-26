@@ -181,6 +181,10 @@ export const indexChatThreadContent: IndexingHandler = (context) =>
         userId: effectiveEmbeddingUserId,
         entityId: context.row.id,
         items: chunksToEmbed,
+        checkpointUserId:
+          context.row.user_id === effectiveEmbeddingUserId
+            ? effectiveEmbeddingUserId
+            : null,
         errorLabel: "Chat thread embedding error:",
         onEmbeddingError: (error) => embeddingErrors.push(error),
       });

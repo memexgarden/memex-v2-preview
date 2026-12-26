@@ -27,6 +27,8 @@ export interface AgentChatViewProps {
     mode: "locked" | "overlay";
     onPreviewOpen: () => void;
     onToggleOpen: () => void;
+    /** Closes a sidebar that covers the chat. */
+    onThreadSelected?: () => void;
     onMouseLeave?: () => void;
   };
   renderTopLevelComposerExternally?: boolean;

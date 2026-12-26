@@ -163,7 +163,9 @@ describe("the validation of a provider connection", () => {
     reply.reject(new Error("The sign-in expired"));
     await validation;
 
-    expect(page.logic.state.aiRuntimeError).toBe("The sign-in expired");
+    expect(page.logic.state.aiConnectionErrors).toEqual({
+      c1: "Could not check this account. Try again.",
+    });
     expect(page.logic.state.aiRuntimeValidatingConnections.c1).toBe(false);
     expect(page.failures).toEqual(["settings-ai-runtime-validation-failed"]);
   }, 15000);
@@ -177,7 +179,7 @@ describe("the validation of a provider connection", () => {
     reply.reject(new Error("The sign-in expired"));
     await validation;
 
-    expect(page.logic.state.aiRuntimeError).toBeNull();
+    expect(page.logic.state.aiConnectionErrors).toEqual({});
     expect(page.runtime.preferenceReads).toBe(preferenceReads);
     expect(page.failures).toEqual(["settings-ai-runtime-validation-failed"]);
   }, 15000);

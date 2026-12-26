@@ -149,7 +149,9 @@ describe("notes, tags and saves of a card", () => {
     logic.runSaveAction({ ...params, isForeignAnnotationSaved: false });
     expect(actions.saveAnnotationToLibrary).toHaveBeenCalledWith("canonical");
     logic.runSaveAction({ ...params, shouldUseUnsavedActionMenu: true });
-    expect(actions.saveUnsavedResult).toHaveBeenCalledWith(annotation);
+    expect(actions.saveUnsavedResult).toHaveBeenCalledExactlyOnceWith(
+      annotation,
+    );
     await vi.waitFor(() =>
       expect(logic.state.saveUnsavedResultState).toBe("success"),
     );
@@ -164,6 +166,9 @@ describe("notes, tags and saves of a card", () => {
         addSearchResultToAi: actions.addSearchResultToAi as never,
       });
     await addToChat();
+    expect(actions.addSearchResultToAi).toHaveBeenCalledExactlyOnceWith(
+      video.id,
+    );
     expect(logic.state).toMatchObject({
       isMobileActionSheetOpen: false,
       addToAiChatState: "success",

@@ -69,6 +69,7 @@ export class TikTokContentScriptLogic extends Logic<
     const { signal } = this;
     this.deps.document.addEventListener("click", this.handleFeedClick, {
       capture: true,
+      passive: true,
       signal,
     });
 

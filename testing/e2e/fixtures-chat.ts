@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   probe,
   requireOk,
+  serviceHeaders,
   serviceRows,
   type TestAccount,
   userHeaders,
@@ -445,6 +446,30 @@ export async function createCompletedChatThread(
     answer: capture.answer,
     runId,
   };
+}
+
+/**
+ * Prerequisite: the account has a linked AI account, so that Ask opens without
+ * the setup of one. Its stored credential cannot be read, so the app shows no
+ * models and sends nothing to a provider. The link itself is covered by
+ * scenarios/ai-runtime/connect-provider-with-api-key.e2e.ts.
+ */
+export async function storeLinkedAiAccount(
+  account: TestAccount,
+): Promise<void> {
+  await requireOk("/api/v1/rest/ai_runtime_connections", {
+    method: "POST",
+    headers: { ...serviceHeaders(), prefer: "return=minimal" },
+    body: JSON.stringify({
+      user_id: account.id,
+      provider: "codex",
+      auth_mode: "api_key",
+      status: "connected",
+      credential_ciphertext: "unreadable",
+      credential_iv: "unreadable",
+    }),
+    operation: "Store a linked AI account",
+  });
 }
 
 /**

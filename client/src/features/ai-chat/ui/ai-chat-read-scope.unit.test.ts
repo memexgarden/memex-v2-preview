@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/types";
 import { createStoredReferenceToken } from "@app/common/features/core/utils/ai/reference-tokens";
 import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
@@ -7,6 +8,7 @@ import {
   setupChatAccounts,
 } from "./test-fixtures/ai-chat-accounts-app";
 import {
+  PROVIDER_CONNECTION,
   PROVIDER_CONNECTION_ID,
   PROVIDER_MODEL_ID,
 } from "./test-fixtures/ai-chat-stream-lifecycle-fixtures";
@@ -182,6 +184,32 @@ describe(
   "AIChatLogic reads when the account changes",
   { timeout: 30_000 },
   () => {
+    it("ignores the old thread failure after closing and reopening during initialization", async () => {
+      const app = await setupChatAccounts();
+      const threadId = await app.saveThread();
+      const logic = await app.openChat();
+      await logic.loadThread(threadId);
+      await logic.cleanup();
+
+      const read = app.holdNext(THREAD_READ);
+      const opening = expect(logic.initialize()).rejects.toBeInstanceOf(
+        InitializationCancelledError,
+      );
+      await read.reached;
+      await logic.cleanup();
+      await opening;
+      await logic.initialize();
+      read.fail(new Error("Previous thread read failed"));
+      await settled();
+      expect(logic.state).toMatchObject({
+        threadId,
+        initializeState: "success",
+        threadLoadState: "success",
+        threadLoadError: null,
+      });
+      expect(app.capturedErrors).toEqual([]);
+    });
+
     it("reads the thread again for the next account", async () => {
       const app = await setupChatAccounts();
       const threadId = await app.saveThread(app.second);
@@ -289,6 +317,71 @@ describe(
 
       expect(app.paths).not.toContain(CATALOG_READ);
       expect(logic.state.availableModelsLoadState).toBe("pristine");
+    });
+
+    it("stores the models and replaces the old source with the provider default when chat closes during initialization", async () => {
+      const app = await setupChatAccounts();
+      const logic = await app.openChat();
+      await logic.cleanup();
+      await app.globalLogic.plugins.settings.updateSettingConfig("aiChat", {
+        selectedModelSource: { type: "openrouter" },
+        selectedModelId: null,
+        providerRuntime: { connectionId: null, connections: {} },
+      });
+      const before = await app.storedChatConfig(app.first.user.id);
+      expect(before?.selectedModelSource).toEqual({ type: "openrouter" });
+      const discovery = app.server.holdNext("models");
+      const opening = expect(logic.initialize()).rejects.toBeInstanceOf(
+        InitializationCancelledError,
+      );
+      await discovery.reached;
+      const closing = logic.cleanup();
+      discovery.release();
+      await Promise.all([opening, closing]);
+
+      expect(await storedModelIds(app)).toEqual([
+        PROVIDER_MODEL_ID,
+        OTHER_MODEL.id,
+      ]);
+      const saved = await app.storedChatConfig(app.first.user.id);
+      // The stored default has no device-specific connection or pinned model.
+      expect(saved?.selectedModelSource).toBeNull();
+      expect(saved?.selectedModelId).toBeNull();
+      const reopened = await app.openChat();
+      expect(reopened.state.providerRuntimeConnectionId).toBe(
+        PROVIDER_CONNECTION_ID,
+      );
+      expect(reopened.state.providerRuntimeModelId).toBe(PROVIDER_MODEL_ID);
+    });
+
+    it("keeps the reopened chat's source when an older refresh finishes", async () => {
+      const app = await setupChatAccounts();
+      const logic = await app.openChat();
+      const previous = { ...PROVIDER_CONNECTION, id: crypto.randomUUID() };
+      app.server.answers.connections = { connections: [previous] };
+      const discovery = app.server.holdNext("models");
+      const loading = logic.modelSelection.refreshProviderRuntimeConnection();
+      await discovery.reached;
+      await logic.cleanup();
+      app.server.answers.connections = { connections: [PROVIDER_CONNECTION] };
+      await app.globalLogic.plugins.settings.updateSettingConfig("aiChat", {
+        selectedModelId: null,
+      });
+      await logic.initialize();
+      await app.globalLogic.plugins.settings.updateSettingConfig("aiChat", {
+        selectedModelSource: { type: "openrouter" },
+        selectedModelId: null,
+      });
+      discovery.release();
+      await loading;
+
+      const saved = await app.storedChatConfig(app.first.user.id);
+      expect(
+        saved?.providerRuntime?.connections[previous.id].availableModels.map(
+          (model) => model.id,
+        ),
+      ).toEqual([PROVIDER_MODEL_ID, OTHER_MODEL.id]);
+      expect(saved?.selectedModelSource).toEqual({ type: "openrouter" });
     });
 
     it("saves no models of the account that signed out", async () => {

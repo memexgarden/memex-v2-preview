@@ -27,25 +27,33 @@ export class ContextSidebarShellLogic extends Logic<
   };
 
   /**
-   * Listens for mouse presses outside the sidebar on the document that
-   * holds it, and returns the function that stops listening.
+   * Listens for presses outside the sidebar on the document that holds it,
+   * and returns the function that stops listening. A tap on a text field in a
+   * bottom sheet sends no mouse events, so this listens for the pointer.
    */
-  listenForOutsideMouseDown = (): (() => void) => {
+  listenForOutsidePress = (): (() => void) => {
     const rootNode = this.container?.getRootNode();
     const documentToUse =
       rootNode instanceof ShadowRoot
         ? (rootNode.host?.ownerDocument ?? document)
         : document;
-    documentToUse.addEventListener("mousedown", this.handleMouseDownOutside);
+    // An overlay stops the event on its way up, also a press beside a sidebar
+    // that is in the same overlay.
+    documentToUse.addEventListener(
+      "pointerdown",
+      this.handlePressOutside,
+      true,
+    );
     return () => {
       documentToUse.removeEventListener(
-        "mousedown",
-        this.handleMouseDownOutside,
+        "pointerdown",
+        this.handlePressOutside,
+        true,
       );
     };
   };
 
-  private handleMouseDownOutside = (event: MouseEvent): void => {
+  private handlePressOutside = (event: PointerEvent): void => {
     const container = this.container;
     if (container == null) {
       return;
@@ -57,6 +65,15 @@ export class ContextSidebarShellLogic extends Logic<
       (node) => node instanceof Node && container.contains(node),
     );
     if (isInsideSidebar) {
+      return;
+    }
+    const isInOtherOverlay = path.some(
+      (node) =>
+        node instanceof Element &&
+        node.hasAttribute("data-overlay-id") &&
+        !node.contains(container),
+    );
+    if (isInOtherOverlay) {
       return;
     }
     const isInsideChildPopout = path.some(inputs.containsHoverBoundaryTarget);

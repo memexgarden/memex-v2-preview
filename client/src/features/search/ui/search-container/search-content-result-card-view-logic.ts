@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Logic, type TaskState } from "@app/common/features/core/logic/logic";
 import type { JSONContent } from "@app/common/features/core/types/tiptap-json-content";
 import type { EditorConfirmEditOptions } from "@/features/dashboard/types";
@@ -98,28 +99,36 @@ export class SearchContentResultCardViewLogic extends Logic<
 
     this.shouldFocusAnnotationEditorAtEnd = false;
     const signal = this.signal;
-    void this.executeTask("focusAnnotationEditor", async () => {
-      try {
-        await editor.waitUntilReady();
-        if (signal.aborted || editorRef.current !== editor) {
-          return;
-        }
-        editor.focusEndWithoutHostScroll(true);
-      } catch (error) {
-        if (signal.aborted || editorRef.current !== editor) {
-          return;
-        }
-        this.deps.bgModules.errorHandling.events.emitDetached({
-          type: "captureError",
-          error,
-          options: {
-            context: "search-results:focus-annotation-editor",
-            errorClass: "yellow",
-          },
-        });
-        throw error;
-      }
-    });
+    void this.executeTask("focusAnnotationEditor", () =>
+      Effect.tryPromise({
+        try: () => editor.waitUntilReady(),
+        catch: (error) => error,
+      }).pipe(
+        Effect.flatMap(() =>
+          Effect.try({
+            try: () => {
+              if (!signal.aborted && editorRef.current === editor) {
+                editor.focusEndWithoutHostScroll(true);
+              }
+            },
+            catch: (error) => error,
+          }),
+        ),
+        Effect.catch((error) => {
+          if (signal.aborted) return Effect.interrupt;
+          if (editorRef.current !== editor) return Effect.void;
+          this.deps.bgModules.errorHandling.events.emitDetached({
+            type: "captureError",
+            error,
+            options: {
+              context: "search-results:focus-annotation-editor",
+              errorClass: "yellow",
+            },
+          });
+          return Effect.fail(error);
+        }),
+      ),
+    );
   };
 
   setShouldKeepSavedAnnotationExpanded = (
