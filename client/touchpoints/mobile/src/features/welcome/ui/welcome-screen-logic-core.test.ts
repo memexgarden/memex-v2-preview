@@ -295,6 +295,33 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
     });
   });
 
+  it.each(["success", "failure"])(
+    "ignores a previous sidebar read's %s after restart",
+    async (outcome) => {
+      const t = await start({ initialize: false });
+      const welcome = t.app.background.welcome;
+      const previous = Promise.withResolvers<boolean | null>();
+      vi.spyOn(welcome, "getMobileActionSidebarVisibility").mockReturnValueOnce(
+        previous.promise,
+      );
+      await t.logic.initialize();
+      await t.logic.cleanup();
+      await welcome.setMobileActionSidebarVisibility(false);
+      await t.logic.initialize();
+      await t.flush();
+      expect(t.logic.state.mobileActionSidebarVisible).toBe(false);
+      expect(t.logic.state.loadSidebarVisibilityState).toBe("success");
+
+      if (outcome === "success") previous.resolve(true);
+      else previous.reject(new Error("storage unavailable"));
+      await t.flush();
+
+      expect(t.logic.state.mobileActionSidebarVisible).toBe(false);
+      expect(t.logic.state.loadSidebarVisibilityState).toBe("success");
+      expect(t.capturedErrors()).toEqual([]);
+    },
+  );
+
   it("saves the user preference sent by the main web view", async () => {
     const t = await start();
     const write = vi.spyOn(
