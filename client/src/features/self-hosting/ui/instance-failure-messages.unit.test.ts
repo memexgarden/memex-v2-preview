@@ -18,7 +18,6 @@ const NOT_DONE = "The Memex server could not do this.";
 const NOT_MEMEX =
   "The answer did not come from a Memex server. Try again later.";
 
-/** Starts a server that gives one answer to each request of its own page. */
 async function startAnsweringServer({
   status,
   body = "<h1>Gateway</h1>",
