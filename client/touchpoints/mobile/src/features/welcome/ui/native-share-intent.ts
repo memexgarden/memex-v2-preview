@@ -142,13 +142,17 @@ export function syncShareAccount(
 ): void {
   const accountId = getImageShareAccountId(deps);
   const previous = deps.share.shareAccountId;
-  if (accountId === previous) return;
-  deps.share.shareAccountId = accountId;
   const items = deps.getState().forwardedShareItems;
+  // A closed screen can learn the account, but not store it with the photo.
+  const isUnassigned = items.some(
+    (item) => item.kind === "image" && !item.recipientUserId,
+  );
+  if (accountId === previous && !isUnassigned) return;
+  deps.share.shareAccountId = accountId;
   const localPhotos =
     !deps.share.forwardedImageShare &&
     items.some((item) => item.kind === "image");
-  if (previous === null) {
+  if (previous === null || accountId === previous) {
     // A photo can finish loading before the stored session is restored.
     if (localPhotos && accountId) {
       deps.setState({

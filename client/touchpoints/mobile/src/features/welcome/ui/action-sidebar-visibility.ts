@@ -62,10 +62,18 @@ export const loadMobileActionSidebarVisibility = (
 export const updateMobileActionSidebarVisibility = (
   deps: Pick<
     WelcomeScreenContext,
-    "services" | "getInputs" | "getState" | "setState" | "runTask" | "sidebar"
+    | "services"
+    | "getInputs"
+    | "getState"
+    | "setState"
+    | "getSignal"
+    | "runTask"
+    | "sidebar"
   >,
   isVisible: boolean,
 ) => {
+  // A closed screen starts no save, so a late message must not wait for one.
+  if (deps.getSignal().aborted) return;
   if (deps.getState().loadSidebarVisibilityState === "running") {
     // A read that ends later must not replace this choice.
     deps.sidebar.sidebarVisibilityRequest.cancel();

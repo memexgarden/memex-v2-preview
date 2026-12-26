@@ -253,6 +253,22 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
     ).toBe(false);
   });
 
+  it("saves a choice after a message reached the closed screen", async () => {
+    const t = await start();
+    await t.logic.cleanup();
+    t.viewModel().handleWebViewMessage(
+      sidebarMessage(false, "user-preference"),
+    );
+    await t.logic.initialize();
+    await t.flush();
+
+    t.viewModel().handleWebViewMessage(
+      sidebarMessage(false, "user-preference"),
+    );
+    await t.flush();
+    expect(await t.app.storage.asyncStorage.getItem(SIDEBAR_KEY)).toBe("false");
+  });
+
   it("ignores a visibility message without the user-preference reason", async () => {
     const t = await start();
     const write = vi.spyOn(

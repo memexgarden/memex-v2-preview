@@ -250,6 +250,30 @@ it("does not read a failed share again for the next account", async () => {
   }
 });
 
+it("keeps a photo when the session is restored while the screen closes", async () => {
+  const t = await setup();
+  try {
+    vi.spyOn(t.app.services.nativeSharedFile, "readAsDataUrl").mockReturnValue(
+      Effect.succeed("data:image/png;base64,YQ=="),
+    );
+    await t.receive("a.png");
+    expect(t.logic.state.forwardedShareItems).toMatchObject([
+      { fileName: "a.png" },
+    ]);
+    const closed = t.logic.cleanup();
+    t.app.globalLogic.plugins.auth.setNativeAuthSession(sessionFor("first"));
+    await closed;
+
+    await t.logic.initialize();
+    await t.flush();
+    expect(t.logic.state.forwardedShareItems).toMatchObject([
+      { fileName: "a.png", recipientUserId: "first" },
+    ]);
+  } finally {
+    await t.logic.cleanup();
+  }
+});
+
 it.each(["before", "after"])(
   "keeps a photo read %s session restoration with the restored account",
   async (timing) => {

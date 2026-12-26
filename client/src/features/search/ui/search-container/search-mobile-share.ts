@@ -84,11 +84,14 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
     );
   };
 
-  /** The account of a share that names its recipient, while the profile loads. */
+  /**
+   * The account of a share that names its recipient, while the profile loads.
+   * Null when the read failed, so the share stays for the next run.
+   */
   const readRecipientBeforeProfileLoad = (
     items: MobileSharedPayloadItem[],
     signal: AbortSignal,
-  ): Effect.Effect<string | undefined> =>
+  ): Effect.Effect<string | undefined | null> =>
     Effect.suspend(() => {
       const { user, hasAuthSession } = ctx.deps.globalLogic.state;
       if (
@@ -105,7 +108,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
         Effect.map((authUser) => authUser?.uid),
         Effect.catch((error) =>
           Effect.sync(() => {
-            if (signal.aborted) return undefined;
+            if (signal.aborted) return null;
             ctx.deps.bgModules.errorHandling.events.emitDetached({
               type: "captureError",
               error,
@@ -114,7 +117,7 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
                 errorClass: "yellow",
               },
             });
-            return undefined;
+            return null;
           }),
         ),
       );
@@ -274,7 +277,11 @@ export function createSearchMobileShare(ctx: SearchMobileShareContext) {
       );
       // A closed page leaves the share for the next run. A second event for the
       // same share can also arrive during the read above.
-      if (signal.aborted || lastProcessedSharedImportKey === importKey) {
+      if (
+        recipientBeforeProfileLoad === null ||
+        signal.aborted ||
+        lastProcessedSharedImportKey === importKey
+      ) {
         return;
       }
       lastProcessedSharedImportKey = importKey;
