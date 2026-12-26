@@ -66,6 +66,51 @@ describe("InstanceRecoveryLogic", () => {
     expect(logic.state.returnToDefaultInstanceState).toBe("success");
   });
 
+  it("reports a pending splash failure after recovery restarts", async () => {
+    const { logic, hideSplash, captureError } = setupTest();
+    const splash = Promise.withResolvers<void>();
+    hideSplash.mockReturnValueOnce(splash.promise);
+    await logic.initialize();
+    await logic.cleanup();
+    await logic.initialize();
+    const restarted = logic.state;
+
+    const error = new Error(
+      "Failed to hide the splash screen for instance recovery",
+    );
+    splash.reject(error);
+    await vi.waitFor(() =>
+      expect(captureError).toHaveBeenCalledWith(
+        error,
+        expect.objectContaining({ errorClass: "yellow" }),
+      ),
+    );
+    expect(logic.state).toBe(restarted);
+  });
+
+  it("keeps a submitted default selection alive across a new retry", async () => {
+    const { logic, selectInstance, captureError } = setupTest();
+    await logic.initialize();
+    const selection = Promise.withResolvers<void>();
+    selectInstance.mockReturnValueOnce(selection.promise);
+    const pending = logic.returnToDefaultInstance();
+    expect(selectInstance).toHaveBeenCalledWith(null);
+    await logic.cleanup();
+    await logic.initialize();
+    await logic.retry();
+    expect(logic.state.retryState).toBe("success");
+    const restarted = logic.state;
+
+    const error = new Error("Reload failed");
+    selection.reject(error);
+    await pending;
+    expect(captureError).toHaveBeenCalledExactlyOnceWith(
+      error,
+      expect.objectContaining({ errorClass: "red" }),
+    );
+    expect(logic.state).toBe(restarted);
+  });
+
   it("reports a late retry failure without changing the closed screen", async () => {
     const { logic, selectInstance, captureError } = setupTest();
     await logic.initialize();
