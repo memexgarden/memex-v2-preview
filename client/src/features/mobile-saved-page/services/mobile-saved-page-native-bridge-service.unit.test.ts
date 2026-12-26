@@ -42,7 +42,17 @@ function setup() {
       }),
     );
   }
-  return { bridge, messages, reply, target, requestAt, logger };
+  function fail(id: string, error: string) {
+    target.dispatchEvent(
+      new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
+        detail: {
+          type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
+          response: { type: "RPC_RESPONSE", id, error },
+        },
+      }),
+    );
+  }
+  return { bridge, messages, reply, fail, target, requestAt, logger };
 }
 
 it("cancels the page and tag reads on cleanup and ignores late replies after restart", async () => {
@@ -243,57 +253,73 @@ it("does not publish a late save on a replacement page", async () => {
   expect(logic.state.savedTagIds).toEqual([otherTag]);
 });
 
-it("reports a submitted note failure after restart without changing the new screen", async () => {
-  const { logic, target, reply, requestAt } = await loadedPage();
-  logic.setNote(crypto.randomUUID());
-  const save = logic.saveNote();
-  const write = requestAt(1);
-  expect(write.methodName).toBe("savePageNote");
-  await logic.cleanup();
-  await logic.initialize();
-  const restarted = logic.state;
-  target.dispatchEvent(
-    new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
-      detail: {
-        type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
-        response: {
-          type: "RPC_RESPONSE",
-          id: write.id,
-          error: "Note save failed",
-        },
-      },
-    }),
-  );
-  await save;
-  const report = requestAt(2);
-  expect(report.methodName).toBe("reportError");
-  expect(report.args).toEqual([
-    "Note save failed",
-    "mobile-saved-page:note-save",
-  ]);
-  reply(report.id, undefined);
-  expect(logic.state).toEqual({ ...restarted, saveNoteState: "pristine" });
-  expect(logic.state.saveNoteError).toBeNull();
-});
+it.each(["unchanged", "edited"])(
+  "shows a failed note save only for its original draft after restart (%s)",
+  async (draft) => {
+    const { logic, fail, reply, requestAt } = await loadedPage();
+    logic.setNote(crypto.randomUUID());
+    const save = logic.saveNote();
+    const write = requestAt(1);
+    expect(write.methodName).toBe("savePageNote");
+    await logic.cleanup();
+    await logic.initialize();
+    if (draft === "edited") logic.setNote(crypto.randomUUID());
+    const restarted = logic.state;
+    fail(write.id, "Note save failed");
+    await save;
+    const report = requestAt(2);
+    expect(report.methodName).toBe("reportError");
+    expect(report.args).toEqual([
+      "Note save failed",
+      "mobile-saved-page:note-save",
+    ]);
+    reply(report.id, undefined);
+    expect(logic.state).toEqual({
+      ...restarted,
+      saveNoteState: "pristine",
+      saveNoteError: draft === "unchanged" ? "Note save failed" : null,
+    });
+  },
+);
+
+it.each(["same", "replacement"])(
+  "shows a failed tag save only on its original page after restart (%s)",
+  async (page) => {
+    const { logic, tagId, fail, reply, requestAt } = await loadedPage();
+    logic.openTags();
+    reply(requestAt(1).id, []);
+    logic.toggleTag(tagId);
+    const save = logic.saveTags();
+    await logic.cleanup();
+    await logic.initialize();
+    if (page === "replacement") {
+      const load = logic.loadPage(crypto.randomUUID());
+      reply(requestAt(3).id, { contentId: crypto.randomUUID(), tagIds: [] });
+      await load;
+    }
+    fail(requestAt(2).id, "Tag save failed");
+    await save;
+    reply(requestAt(page === "same" ? 3 : 4).id, undefined);
+    expect(logic.state.saveTagsError).toBe(
+      page === "same" ? "Tag save failed" : null,
+    );
+    if (page === "replacement") return;
+    const retry = logic.retryTags();
+    expect(logic.state.saveTagsError).toBeNull();
+    expect(requestAt(4).args).toEqual(requestAt(2).args);
+    reply(requestAt(4).id, undefined);
+    await retry;
+    expect(logic.state.savedTagIds).toEqual([]);
+  },
+);
 
 it.each(["closed", "restarted"])(
   "clears the error of a failed note when its retry is saved while %s",
   async (phase) => {
-    const { logic, target, reply, requestAt } = await loadedPage();
+    const { logic, fail, reply, requestAt } = await loadedPage();
     logic.setNote(crypto.randomUUID());
     const failed = logic.saveNote();
-    target.dispatchEvent(
-      new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
-        detail: {
-          type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
-          response: {
-            type: "RPC_RESPONSE",
-            id: requestAt(1).id,
-            error: "Note save failed",
-          },
-        },
-      }),
-    );
+    fail(requestAt(1).id, "Note save failed");
     await failed;
     expect(logic.state.saveNoteError).toBe("Note save failed");
 

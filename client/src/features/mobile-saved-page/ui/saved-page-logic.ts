@@ -262,10 +262,14 @@ export class SavedPageLogic extends Logic<
     );
   };
 
+  retryTags = () =>
+    this.state.saveTagsError ? this.saveTags() : this.loadTags();
+
   openTags = () => {
     if (this.page?.pending) return;
     this.setState({
       view: "tags",
+      saveTagsError: null,
       search: "",
       selectedTagIds: this.state.savedTagIds,
     });
@@ -287,6 +291,7 @@ export class SavedPageLogic extends Logic<
   toggleTag = (id: string) => {
     if (this.state.saveTagsState === "running" || !this.state.contentId) return;
     this.setState({
+      saveTagsError: null,
       selectedTagIds: this.state.selectedTagIds.includes(id)
         ? this.state.selectedTagIds.filter((tagId) => tagId !== id)
         : [...this.state.selectedTagIds, id],
@@ -335,7 +340,7 @@ export class SavedPageLogic extends Logic<
 
   saveNote = async () => {
     const { contentId, note } = this.state;
-    const { page } = this;
+    const { page, signal } = this;
     if (!page || !contentId || !this.hasNoteChanges(this.state)) return;
     await this.submit(
       "saveNote",
@@ -347,10 +352,17 @@ export class SavedPageLogic extends Logic<
             annotation: page.saved.annotation,
             annotationId: page.annotationId,
           }),
-        catch: (error) =>
-          new Error(this.report(error, "mobile-saved-page:note-save"), {
-            cause: error,
-          }),
+        catch: (error) => {
+          const message = this.report(error, "mobile-saved-page:note-save");
+          if (
+            signal.aborted &&
+            this.page === page &&
+            this.state.note === note
+          ) {
+            this.setState({ saveNoteError: message });
+          }
+          return new Error(message, { cause: error });
+        },
       }).pipe(
         Effect.map((annotation) => {
           page.saved.savedNote = note;
@@ -387,8 +399,12 @@ export class SavedPageLogic extends Logic<
         },
         catch: (error) => {
           const message = this.report(error, "mobile-saved-page:tags-save");
-          if (!signal.aborted && this.page === page) {
-            this.setState({ tagsError: message });
+          if (
+            signal.aborted &&
+            this.page === page &&
+            this.state.selectedTagIds === selectedTagIds
+          ) {
+            this.setState({ saveTagsError: message });
           }
           return new Error(message, { cause: error });
         },

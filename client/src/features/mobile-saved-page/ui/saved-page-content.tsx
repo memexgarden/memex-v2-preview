@@ -39,6 +39,7 @@ export function SavedPageContent({
   });
   const searchRef = useRef<HTMLInputElement>(null);
   const isTags = state.view === "tags";
+  const tagsError = state.saveTagsError ?? state.tagsError;
   // Effect: DOM focus of the tag search input, retried on a timer while the WebView settles.
   useEffect(() => {
     if (!isTags) return;
@@ -211,16 +212,16 @@ export function SavedPageContent({
               }}
               placeholder="Search tags"
             />
-            {state.tagsError ? (
+            {tagsError ? (
               <Alert variant="error" className="mt-4">
                 <AlertDescription className="wrap-anywhere">
-                  {state.tagsError}
+                  {tagsError}
                 </AlertDescription>
                 <AlertAction>
                   <Button
                     variant="outline"
                     size="lg"
-                    onClick={() => void logic.loadTags()}
+                    onClick={() => void logic.retryTags()}
                   >
                     {"Try again"}
                   </Button>
@@ -253,7 +254,7 @@ export function SavedPageContent({
                     </MobileSheetButton>
                   ))}
                 </div>
-                {!logic.filteredTags(state).length && !state.tagsError ? (
+                {!logic.filteredTags(state).length && !tagsError ? (
                   <Empty>
                     <EmptyHeader>
                       <EmptyTitle>
