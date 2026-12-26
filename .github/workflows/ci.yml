@@ -79,7 +79,7 @@ jobs:
         uses: ./.github/actions/ci-plan
 
   # Runs every fast check except oxlint (parallel `lint` job).
-  # Only this job saves the pnpm store on `push` to `main`.
+  # Only this job saves the full pnpm store on `push` to `main`.
   checks:
     name: Checks
     needs: plan
@@ -126,6 +126,9 @@ jobs:
 
       - name: Set up dependencies
         uses: ./.github/actions/setup-ci-deps
+        with:
+          client-only: ${{ matrix.shard == 'ci-client' }}
+          save-cache: ${{ github.event_name == 'push' && matrix.shard == 'ci-client' }}
 
       - name: Run lint on ${{ github.sha }}
         run: bash scripts/checks/lint.sh ${{ matrix.shard }}
@@ -210,6 +213,8 @@ jobs:
 
       - name: Set up dependencies
         uses: ./.github/actions/setup-ci-deps
+        with:
+          client-only: ${{ startsWith(matrix.shard, 'client-') }}
 
       - name: Run tests
         run: pnpm run test:app --shard=${{ matrix.shard }}
