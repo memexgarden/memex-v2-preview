@@ -117,7 +117,7 @@ it("does not run a shortcut on the page that opened after it", async () => {
   ).toEqual([]);
 });
 
-it("shows the tooltip of the first selection once, also when it grew", async () => {
+it("loads the UI once for a selection that grew, and leaves the text to the tooltip", async () => {
   const { logic, received, showUi, starts } = await setupStandby();
   await isUnsavedShown(logic);
   selectText("Hypertext is text displayed on a computer display");
@@ -126,7 +126,7 @@ it("shows the tooltip of the first selection once, also when it grew", async () 
   await vi.waitFor(() => expect(starts).toHaveLength(1));
   expect(logic.state.noticePlace).toBeInstanceOf(DOMRect);
   showUi();
-  expect(received).toEqual([{ type: "standbyInputReplayed", key: null }]);
+  expect(received).toEqual([]);
 });
 
 it("ignores a selection when the tooltip is off", async () => {

@@ -44,6 +44,7 @@ import {
   toggleHighlightTooltipSettingEffect,
   turnOnHighlightTooltip,
 } from "./tooltip-settings-actions";
+import { watchWaitingSelection } from "./tooltip-waiting-selection";
 import {
   selectHighlightColor,
   selectHighlightColorByIndex,
@@ -109,6 +110,8 @@ export class HighlightingTooltipLogic extends Logic<
   private connectionRequest = new LatestRequest(this.signal);
   private connectionSignal = this.signal;
   private removeOwnerDocumentListeners: (() => void) | null = null;
+  private waitingSelection: ReturnType<typeof watchWaitingSelection> | null =
+    null;
 
   private getOwnerDocument(): Document {
     return this.currentInputs.ownerDocument ?? document;
@@ -185,6 +188,9 @@ export class HighlightingTooltipLogic extends Logic<
 
     this.bindOwnerDocumentListeners();
     this.restartPositioning();
+    this.waitingSelection = watchWaitingSelection(this.core, () =>
+      this.handleSelection(),
+    );
   };
 
   protected async onCleanup() {
@@ -207,6 +213,8 @@ export class HighlightingTooltipLogic extends Logic<
 
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.waitingSelection?.stop();
+    this.waitingSelection = null;
     unregisterHighlightingTooltipShortcutConsumer(
       this.currentInputs.events,
       this,
@@ -253,7 +261,12 @@ export class HighlightingTooltipLogic extends Logic<
     this.removeOwnerDocumentListeners?.();
     this.removeOwnerDocumentListeners = bindTooltipDocumentListeners({
       ownerDocument: this.getOwnerDocument(),
-      handleSelection: this.handleSelection,
+      handleSelection: (event) => {
+        if (event.type === "selectionchange") {
+          this.waitingSelection?.handleSelectionChange();
+        }
+        this.handleSelection(event);
+      },
       handleKeyboardShortcut: (event) =>
         this.shortcuts.handleKeyboardShortcut(event),
       handleModifierKeyUp: (event) => this.shortcuts.handleModifierKeyUp(event),
@@ -341,8 +354,7 @@ export class HighlightingTooltipLogic extends Logic<
     }
     if (event.type === "standbyInputReplayed") {
       const { key } = event;
-      if (!key) this.handleSelection();
-      else if (key.type === "keyup") this.shortcuts.handleModifierKeyUp(key);
+      if (key.type === "keyup") this.shortcuts.handleModifierKeyUp(key);
       else this.shortcuts.handleKeyboardShortcut(key);
     }
     if (event.type === "autoHighlightModeToggleRequested") {

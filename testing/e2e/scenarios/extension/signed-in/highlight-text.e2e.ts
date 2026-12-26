@@ -30,6 +30,7 @@ test("a person highlights a passage from the selection toolbar and it is shown a
   extension,
   signedInExtension,
   extensionDb,
+  evidence,
 }) => {
   // Real MDN reference page; the selected words are read from the live page.
   const pageUrl =
@@ -45,6 +46,7 @@ test("a person highlights a passage from the selection toolbar and it is shown a
   const selected = await host.dragSelectFirstLine(host.firstParagraph);
   expect(selected.trim().length).toBeGreaterThan(10);
   await expect(tooltip.toolbar).toBeVisible();
+  await evidence.capture("selection-toolbar", tooltip.toolbar);
   await tooltip.highlight.tap();
 
   // Visible: the selected words are painted as a highlight.
