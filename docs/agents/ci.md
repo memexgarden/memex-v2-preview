@@ -28,17 +28,18 @@ checks on public forks without hosted CI.
 
 ## Local review locks and rendering passes
 
-Active `local-mobile-review` and rendering benchmark runs share one
-`ci-local-project` lock across worktrees under `/tmp/memex-machine-locks`
-(`%TEMP%\memex-machine-locks` on Windows, or `MEMEX_MACHINE_LOCK_ROOT`). Skips
-take no lock; wait messages name the owner; stale locks reclaim after owner
-exit or 30 s without an owner file.
+Active `local-mobile-review` and `publication-performance.mjs` benchmark runs
+share one `ci-local-project` lock across worktrees under
+`/tmp/memex-machine-locks` (`%TEMP%\memex-machine-locks` on Windows, or
+`MEMEX_MACHINE_LOCK_ROOT`); manual `benchmark` commands use `dev-slot` only.
+Skips take no lock; wait messages name the owner; stale locks reclaim after
+owner exit or 30 s without an owner file.
 
-[Automatic measurements](testing.md#rendering-benchmark) are off. When enabled,
-matching base, head and inputs reuse `.cache/render-benchmark/passes.json`
-summaries and `REVIEW` lines. Use `RENDER_BENCHMARK=fresh` to measure now,
-`skip` with `RENDER_SKIP_REASON` to skip, or `ci` to require and reuse matching
-Draft CI Linux evidence.
+Automatic [rendering measurements](testing.md#rendering-benchmark) reuse
+`.cache/render-benchmark/passes.json` summaries and `REVIEW` lines when base,
+head and inputs match. Use `RENDER_BENCHMARK=fresh` to measure now, `skip` with
+`RENDER_SKIP_REASON` to skip, or `ci` to require and reuse matching Draft CI
+Linux evidence.
 
 ## Instruction checks
 
