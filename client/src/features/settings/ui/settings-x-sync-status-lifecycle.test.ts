@@ -26,6 +26,19 @@ const CONNECTED_STATUS: XSyncStatus = {
   canImport: true,
 };
 
+async function returnFromX(
+  { bgModules }: Awaited<ReturnType<typeof setupSharedReadApp>>,
+  userId: string,
+) {
+  const connectId = await bgModules.auth.startXSyncConnect({ userId });
+  const providerToken = ["x", "tok"].join("-");
+  const providerRefreshToken = ["x", "ref"].join("-");
+  await bgModules.auth.storeXSyncConnectProviderTokenFromUrl({
+    search: `?xSyncConnect=1&xSyncConnectId=${connectId}`,
+    hash: `#provider_token=${providerToken}&provider_refresh_token=${providerRefreshToken}`,
+  });
+}
+
 async function createSettingsPage(options?: { returnedFromX?: boolean }) {
   const app = await setupSharedReadApp();
   const { bgModules, globalLogic } = app;
@@ -33,17 +46,7 @@ async function createSettingsPage(options?: { returnedFromX?: boolean }) {
   bgModules.errorHandling.events.listen((event) => {
     if (event.type === "captureError") failures.push(event.options?.context);
   });
-  if (options?.returnedFromX) {
-    const connectId = await bgModules.auth.startXSyncConnect({
-      userId: app.first.user.id,
-    });
-    const providerToken = ["x", "tok"].join("-");
-    const providerRefreshToken = ["x", "ref"].join("-");
-    await bgModules.auth.storeXSyncConnectProviderTokenFromUrl({
-      search: `?xSyncConnect=1&xSyncConnectId=${connectId}`,
-      hash: `#provider_token=${providerToken}&provider_refresh_token=${providerRefreshToken}`,
-    });
-  }
+  if (options?.returnedFromX) await returnFromX(app, app.first.user.id);
   const createInstance = () =>
     new SettingsLogic({
       services: app.uiServices,
@@ -184,4 +187,63 @@ it("does not cancel a returning X connect write when Settings closes", async () 
     "connect",
   ]);
   expect(page.failures).toEqual([]);
+}, 30000);
+
+async function queueRefreshBehindImport() {
+  const page = await openSettings();
+  const calls = holdCloudCalls<ManageXSyncInput>(page.cloud, "manage-x-sync");
+  const started = page.logic.startXSyncImport(["bookmark"]);
+  const pending = await calls.next();
+  expect(pending.input.action).toBe("start-import");
+  const actions: ManageXSyncInput["action"][] = [];
+  page.cloud.setMockResponse(
+    "manage-x-sync",
+    async (input: ManageXSyncInput) => {
+      actions.push(input.action);
+      return { status: CONNECTED_STATUS };
+    },
+  );
+  return {
+    ...page,
+    actions,
+    release() {
+      pending.reply.resolve({ status: CONNECTED_STATUS });
+      return started;
+    },
+  };
+}
+
+it("finishes a queued X return exactly once after close", async () => {
+  const page = await queueRefreshBehindImport();
+  await returnFromX(page, page.first.user.id);
+  const refresh = page.logic.refreshXSync();
+  await page.logic.cleanup();
+  await Promise.all([page.release(), refresh]);
+  expect(page.actions).toEqual(["connect"]);
+  await page.logic.initialize();
+  expect(page.actions).toEqual(["connect", "status"]);
+  expect(page.failures).toEqual([]);
+}, 30000);
+
+it("only reads status for the restarted page when the old refresh was queued", async () => {
+  const page = await queueRefreshBehindImport();
+  const refresh = page.logic.refreshXSync();
+  await page.logic.cleanup();
+  const restarted = page.logic.initialize();
+  await Promise.all([page.release(), refresh, restarted]);
+  expect(page.actions).toEqual(["status"]);
+  expect(page.failures).toEqual([]);
+}, 30000);
+
+it("leaves the next account's X return for its own refresh after restart", async () => {
+  const page = await queueRefreshBehindImport();
+  const refresh = page.logic.refreshXSync();
+  await page.logic.cleanup();
+  await page.switchTo(page.second);
+  page.globalLogic.acceptAuthenticatedUser(page.secondUser);
+  await returnFromX(page, page.second.user.id);
+  const restarted = page.logic.initialize();
+  await Promise.all([page.release(), refresh, restarted]);
+  expect(page.actions).toEqual(["connect"]);
+  expect(page.failures).toEqual(["settings-earlier-account-failed"]);
 }, 30000);
