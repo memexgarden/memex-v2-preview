@@ -61,6 +61,7 @@ export class SavedPageLogic extends Logic<
   private processingRequestId: string | null = null;
   private pageLoadRequest = new LatestRequest(this.signal);
   private pageLoadSignal?: AbortSignal;
+  private resumeTagRead = false;
 
   constructor(
     deps: SavedPageLogicDeps & { initialInputs: SavedPageLogicInputs },
@@ -104,6 +105,10 @@ export class SavedPageLogic extends Logic<
     this.registerCleanup(
       this.deps.bridge.subscribeToBack(() => void this.back()),
     );
+    this.registerCleanup(() => {
+      this.resumeTagRead = this.state.loadTagsState === "running";
+    });
+    if (this.resumeTagRead && this.state.view === "tags") void this.loadTags();
     const { processingRequestId } = this.currentInputs;
     if (this.page && processingRequestId === this.processingRequestId) {
       const { pending, saved } = this.page;
@@ -376,7 +381,6 @@ export class SavedPageLogic extends Logic<
     );
   };
 
-  /** The confirm button saves tags in the tags view and the note otherwise. */
   saveCurrentView = () =>
     this.state.view === "tags" ? this.saveTags() : this.saveNote();
 

@@ -107,10 +107,29 @@ async function loadedPage() {
   return { ...rpc, logic, contentId, tagId };
 }
 
+it("restarts an interrupted tag read without resetting the picker", async () => {
+  const { logic, tagId, reply, requestAt, messages } = await loadedPage();
+  logic.openTags();
+  logic.setSearch("Read");
+  await logic.cleanup();
+  await logic.initialize();
+  expect(logic.state.loadTagsState).toBe("running");
+  reply(requestAt(1).id, []);
+  reply(requestAt(3).id, [{ id: tagId, name: "Reading" }]);
+  await vi.waitFor(() => expect(logic.state.loadTagsState).toBe("success"));
+  expect(logic.state.search).toBe("Read");
+  expect(logic.state.selectedTagIds).toEqual([tagId]);
+  expect(logic.filteredTags(logic.state)).toMatchObject([{ id: tagId }]);
+  await logic.cleanup();
+  await logic.initialize();
+  expect(messages).toHaveLength(4);
+});
+
 it("remembers the saved tags after restart without closing the new view", async () => {
   const { logic, contentId, tagId, reply, requestAt } = await loadedPage();
   logic.openTags();
   reply(requestAt(1).id, []);
+  await vi.waitFor(() => expect(logic.state.loadTagsState).toBe("success"));
   logic.toggleTag(tagId);
   const save = logic.saveTags();
   const write = requestAt(2);
@@ -141,6 +160,7 @@ it("keeps the tag picker busy across restarts until native acknowledges the remo
   const { logic, tagId, reply, requestAt, messages } = await loadedPage();
   logic.openTags();
   reply(requestAt(1).id, []);
+  await vi.waitFor(() => expect(logic.state.loadTagsState).toBe("success"));
   logic.toggleTag(tagId);
   const save = logic.saveTags();
   await logic.cleanup();
@@ -294,6 +314,7 @@ it.each(["same", "replacement", "hidden"])(
     const { logic, tagId, fail, reply, requestAt } = await loadedPage();
     logic.openTags();
     reply(requestAt(1).id, []);
+    await vi.waitFor(() => expect(logic.state.loadTagsState).toBe("success"));
     logic.toggleTag(tagId);
     const save = logic.saveTags();
     await logic.cleanup();
