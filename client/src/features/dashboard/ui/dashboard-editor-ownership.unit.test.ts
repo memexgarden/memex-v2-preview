@@ -1,79 +1,147 @@
 // @vitest-environment happy-dom
+import { Editor } from "@tiptap/react";
 import { expect, it, onTestFinished } from "vitest";
-import { EventEmitter } from "@app/common/features/core/events/event-emitter";
-import { MemoryLoggerService } from "@app/common/features/core/services/memory-logger-service";
-import type { ExtUIEvent } from "@/features/core/live/ui/types";
-import type { EditorCommandRequest } from "../types";
-import { DashboardEditorCommandsLogic } from "./dashboard-editor-commands-logic";
+import { setupLogicTest } from "@/features/core/tests/full-application";
+import { DEFAULT_AGENT_CHAT_EDITOR_ID as editorId } from "@/features/core/ui/components/shared-composer/types";
+import { MemexEditorLogic } from "@/features/editor/ui/memex-editor-logic";
+import video from "@/features/testing/fixtures/content-types/youtube-video-steve-jobs-boCM-3W6-Sk.json";
+import { setupDashboardLogicTest } from "./test-dashboard-logic";
+import { setupCommandRouting } from "./test-dashboard-command-routing";
 
-it.each(["a restart", "an account switch"])(
-  "finishes a send in the original editor without opening a route after %s",
-  async (change) => {
-    const original: string[] = [];
-    const replacement: string[] = [];
-    const { promise, resolve } = Promise.withResolvers<void>();
-    function editor(operations: string[]) {
-      return {
-        async executeEditorCommand(request: EditorCommandRequest) {
-          for (const operation of request.operations) {
-            operations.push(operation.type);
-            if (operation.type === "setDocumentContent") {
-              await promise;
-            }
-          }
-          return true;
-        },
-      };
-    }
-    let current = editor(original);
-    let opened = false;
-    const logic = new DashboardEditorCommandsLogic({
-      services: { logger: new MemoryLoggerService() },
-      initialInputs: {
-        resolveEditorId: () => "agent-chat-1",
-        getEditor: () => current,
-        getPendingEditorCommands: () => [],
-        enqueuePendingEditorCommand: () => {},
-        getCurrentContentEntityId: () => undefined,
-        hasActiveAgentSession: () => false,
-        isInitialRouteResolved: () => true,
-        openAgentChatRoute: () => {
-          opened = true;
-        },
-        openSearchRoute: () => {},
-        shouldBlockAgentChat: () => false,
-        openNotesRoute: () => {},
-        events: new EventEmitter<ExtUIEvent>(),
-        initialEventBatch: undefined,
-        dashboardContext: "dashboard",
-        initialFocusedColumn: "search",
-        initialRouteThreadRequest: undefined,
-        shouldStartActionBarOnly: false,
-        hasResolvedInitialRoute: true,
-      },
+async function setup() {
+  const {
+    logic: dashboard,
+    deps,
+    globalLogic,
+  } = await setupDashboardLogicTest();
+  const { commands, routing, events } = await setupCommandRouting(
+    dashboard,
+    deps,
+  );
+  async function createEditor() {
+    const ready = Promise.withResolvers<Editor>();
+    let submitted: string | undefined;
+    const { logic } = await setupLogicTest(
+      {},
+      () =>
+        new MemexEditorLogic({
+          ...deps,
+          initialInputs: {
+            editorId,
+            events,
+            context: "agent-chat",
+            editable: true,
+            commandActions: {
+              addContentEntitiesToCache: (entities) =>
+                globalLogic.addContentEntitiesToCache(entities),
+              setActiveEditorId: (id) => globalLogic.setActiveEditorId(id),
+            },
+            onEditorReady: ready.resolve,
+            onConfirm: (options) => {
+              if (options?.instantExecute) submitted = logic.editor?.getText();
+            },
+            onCancel: () => {},
+          },
+        }),
+    );
+    return { logic, ready, submitted: () => submitted };
+  }
+  async function mount() {
+    const { logic, ready, submitted } = await createEditor();
+    const wrapper = document.createElement("div");
+    document.body.append(wrapper);
+    logic.setEditorWrapper(wrapper);
+    const editor = new Editor({
+      ...logic.getEditorOptions(),
+      element: wrapper,
     });
-    await logic.initialize();
-    onTestFinished(() => logic.cleanup());
-    const command = logic.executeDashboardEditorCommand({
+    onTestFinished(() => {
+      editor.destroy();
+      wrapper.remove();
+    });
+    await ready.promise;
+    return { editor, ref: logic.getEditorRef(), submitted };
+  }
+  return {
+    dashboard,
+    globalLogic,
+    commands,
+    routing,
+    events,
+    mount,
+    createEditor,
+    logger: deps.services.logger,
+  };
+}
+
+it.each(["restart", "replacement"])(
+  "submits only the original document after editor %s",
+  async (change) => {
+    const { dashboard, commands, globalLogic, mount } = await setup();
+    const replacement = await mount();
+    const original = await mount();
+    const text = video.videoInfo.title;
+    const command = commands.executeDashboardEditorCommand({
       target: "agent-chat",
       operations: [
-        { type: "setDocumentContent", content: { type: "doc", content: [] } },
+        {
+          type: "setDocumentContent",
+          content: {
+            type: "doc",
+            content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+          },
+        },
         { type: "confirmEdit", options: { instantExecute: true } },
       ],
     });
-    expect(original).toEqual(["setDocumentContent"]);
-    if (change === "a restart") {
-      await logic.cleanup();
-      await logic.initialize();
+    expect(original.editor.getText()).toBe(text);
+    if (change === "restart") {
+      await commands.cleanup();
+      await commands.initialize();
     } else {
-      current = editor(replacement);
+      globalLogic.registerEditor(editorId, replacement.ref);
     }
-    resolve();
     await command;
-    expect({ original, replacement, opened }).toEqual({
-      original: ["setDocumentContent", "confirmEdit"],
-      replacement: [],
-      opened: false,
-    });
+    expect(original.submitted()).toBe(text);
+    expect(replacement.editor.isEmpty).toBe(true);
+    expect(replacement.submitted()).toBeUndefined();
+    expect(dashboard.state.activeRoute).toBe("search");
   },
 );
+
+it("ignores old navigation and handles new requests after a restart", async () => {
+  const { dashboard, routing, events } = await setup();
+  const pending = events.emit({
+    type: "dashboardRouteRequested",
+    route: "settings",
+  });
+  const closing = routing.cleanup();
+  await routing.initialize();
+  await Promise.all([closing, pending]);
+  expect(dashboard.state.activeRoute).toBe("search");
+  await events.emit({ type: "dashboardRouteRequested", route: "settings" });
+  expect(dashboard.state.activeRoute).toBe("settings");
+});
+
+it("reports a command that times out after the router closes", async () => {
+  const { createEditor, globalLogic, events, routing, logger } = await setup();
+  const { logic } = await createEditor();
+  globalLogic.registerEditor(editorId, logic.getEditorRef());
+  const pending = events.emit({
+    type: "editorCommandRequested",
+    request: {
+      target: "agent-chat",
+      requireReady: true,
+      timeoutMs: 1,
+      operations: [{ type: "clearContent" }],
+    },
+  });
+  await routing.cleanup();
+  await pending;
+  expect(logger.entries).toContainEqual(
+    expect.objectContaining({
+      level: "error",
+      message: "Error routing dashboard event",
+    }),
+  );
+});
