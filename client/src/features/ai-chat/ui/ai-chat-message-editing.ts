@@ -283,7 +283,11 @@ export function quoteAssistantMessage(
 export function copyMessage(
   ctx: Pick<
     AIChatOperationContext,
-    "deps" | "getEditorCacheId" | "getState" | "resolveContentEntityByAnyId"
+    | "deps"
+    | "getEditorCacheId"
+    | "getState"
+    | "resolveContentEntityByAnyId"
+    | "getSignal"
   >,
   messageId: number,
   format: EditorCopyFormat,
@@ -293,6 +297,7 @@ export function copyMessage(
       const message = ctx.getState().messages.find((m) => m.id === messageId);
       if (!message) return Effect.void;
       return copyEditorContentEffect({
+        signal: ctx.getSignal(),
         content: getMessageContentForCopy(ctx, message),
         format,
         resolveReference: (attrs) => resolveReference(ctx, attrs),
