@@ -9,41 +9,36 @@ replace "CI passed".
 
 ## Draft CI or local checks
 
-Run `pnpm run pr:ship` for a draft or `pnpm run pr:push` for a new commit on a
-ready pull request. The latter returns it to draft before pushing. Both add
-the label. On exit code 2, wait for Draft CI to pass on that commit, then
-repeat the command. It runs project checks and agent review locally and
-rechecks Draft CI before sign-off and marking ready. Wait for ready checks
-before merging.
+Run `pnpm run pr:ship` on a draft or `pnpm run pr:push` for a new commit on a
+ready PR (returns it to draft before pushing). Both add `remote-babysit`, run
+local project checks and agent review in parallel with Draft CI, and recheck
+Draft CI before sign-off and marking ready. On exit code 2, wait for Draft CI
+to pass, then repeat. Wait for ready checks before merging.
 
-Public repositories with labelled drafts use Draft CI. Otherwise, or with
-`--local`, checks and review run locally in parallel. `pnpm run pr:ready mode` prints `remote` or `local`.
-`scripts/ci-inputs.project.json` reserves `appTests`, `browser` and `liveStart`
-for GitHub (`hostedOnly`). Fast checks include `check:effect`. Only unlabelled
-drafts need the separate `effect-check.yml` workflow.
+Public repos with labelled drafts use Draft CI; otherwise, or with `--local`,
+checks and review run locally (`pnpm run pr:ready mode` prints `remote` or
+`local`). `scripts/ci-inputs.project.json` marks `appTests`, `browser` and
+`liveStart` `hostedOnly`. Fast checks include `check:effect`; unlabelled drafts
+use `effect-check.yml`.
 
-On customized instances, `pnpm run memex:sync check-publish` checks the change
-log and runs affected black-box checks after integration. The
+Customized instances run `pnpm run memex:sync check-publish` after integration
+for the change log and affected black-box checks. The
 [change guide](../../.agents/core/development/memex-change.md) uses local
 checks on public forks without hosted CI.
 
 ## Local review locks and rendering passes
 
-Worktrees share one `ci-local-project` lock across active `local-mobile-review`
-and rendering benchmark runs so neither competes for CPU or pollutes benchmark
-timings. Skips take no lock. Wait messages name the owner. Locks live in
-`/tmp/memex-machine-locks` on POSIX (`%TEMP%\memex-machine-locks` on Windows)
-or `MEMEX_MACHINE_LOCK_ROOT`. Waiters reclaim locks after the owner dies or the
-owner file is missing for 30 s.
+Active `local-mobile-review` and rendering benchmark runs share one
+`ci-local-project` lock across worktrees under `/tmp/memex-machine-locks`
+(`%TEMP%\memex-machine-locks` on Windows, or `MEMEX_MACHINE_LOCK_ROOT`). Skips
+take no lock; wait messages name the owner; stale locks reclaim after owner
+exit or 30 s without an owner file.
 
 [Automatic measurements](testing.md#rendering-benchmark) are off. When enabled,
-the same base, head and rendering inputs reuse the summary and `REVIEW` lines
-in `.cache/render-benchmark/passes.json`. Set `RENDER_BENCHMARK=fresh` to measure
-now. An operator skip needs `RENDER_BENCHMARK=skip` and `RENDER_SKIP_REASON`.
-
-Set `RENDER_BENCHMARK=ci` to require and reuse the latest Draft CI Linux job
-for this PR and head. It prints the run URL when the artifact matches local
-inputs, and fails when verified evidence is missing.
+matching base, head and inputs reuse `.cache/render-benchmark/passes.json`
+summaries and `REVIEW` lines. Use `RENDER_BENCHMARK=fresh` to measure now,
+`skip` with `RENDER_SKIP_REASON` to skip, or `ci` to require and reuse matching
+Draft CI Linux evidence.
 
 ## Instruction checks
 
