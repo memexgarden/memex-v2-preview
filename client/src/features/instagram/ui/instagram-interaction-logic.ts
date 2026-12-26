@@ -56,7 +56,7 @@ export class InstagramInteractionLogic extends Logic<
       saveInstagramInteractionEffect({
         ...params,
         deps: this.deps,
-        notificationEvents: this.notificationEvents,
+        getNotificationEvents: () => this.notificationEvents,
       }),
     );
   }
@@ -83,12 +83,12 @@ function saveInstagramInteractionEffect({
   url,
   saveType,
   deps,
-  notificationEvents,
+  getNotificationEvents,
 }: {
   url: string;
   saveType: InstagramSaveType;
   deps: InstagramInteractionLogicDependencies;
-  notificationEvents: EventEmitter<ExtUIEvent> | undefined;
+  getNotificationEvents: () => EventEmitter<ExtUIEvent> | undefined;
 }): Effect.Effect<void, unknown> {
   const { bgModules, readUser } = deps;
   const userId = readUser()?.id;
@@ -108,7 +108,7 @@ function saveInstagramInteractionEffect({
 
       const pendingRequest = { id: generateUUID(), url };
       saveRequest = pendingRequest;
-      notificationEvents?.emitDetached({
+      getNotificationEvents()?.emitDetached({
         type: "showSaveNotification",
         notificationType: "instagram",
         status: "saving",
@@ -122,7 +122,7 @@ function saveInstagramInteractionEffect({
           }),
         catch: (error) => error,
       });
-      notificationEvents?.emitDetached({
+      getNotificationEvents()?.emitDetached({
         type: "showSaveNotification",
         notificationType: "instagram",
         status: "success",
@@ -140,7 +140,7 @@ function saveInstagramInteractionEffect({
             },
           });
           if (saveRequest) {
-            notificationEvents?.emitDetached({
+            getNotificationEvents()?.emitDetached({
               type: "showSaveNotification",
               notificationType: "instagram",
               status: "error",
@@ -151,7 +151,7 @@ function saveInstagramInteractionEffect({
           if (isAccountChangedError(error) || !isSameAccount()) return;
           // A database failure is a plain object without a text for the user.
           const reason = error instanceof Error ? `: ${error.message}` : "";
-          notificationEvents?.emitDetached({
+          getNotificationEvents()?.emitDetached({
             type: "showError",
             errorCategory: "red",
             message: `Error saving Instagram post (${saveType})${reason}`,

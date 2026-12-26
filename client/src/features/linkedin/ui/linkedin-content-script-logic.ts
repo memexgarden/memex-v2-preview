@@ -511,7 +511,7 @@ export class LinkedInContentScriptLogic extends Logic<
         menuItem,
         postUrl,
         deps: this.deps,
-        uiEvents: this.uiEvents,
+        getUiEvents: () => this.uiEvents,
         pendingSaves: this.pendingSaves,
       }),
     );
@@ -523,13 +523,13 @@ function saveLinkedInPostEffect({
   menuItem,
   postUrl,
   deps,
-  uiEvents,
+  getUiEvents,
   pendingSaves,
 }: {
   menuItem: HTMLElement;
   postUrl: string;
   deps: LinkedInContentScriptLogicDeps;
-  uiEvents: EventEmitter<ExtUIEvent> | undefined;
+  getUiEvents: () => EventEmitter<ExtUIEvent> | undefined;
   pendingSaves: WeakMap<HTMLElement, string>;
 }): Effect.Effect<void> {
   const { bgModules, services } = deps;
@@ -541,7 +541,7 @@ function saveLinkedInPostEffect({
     Effect.gen(function* () {
       pendingSaves.set(menuItem, saveRequest.id);
       const { userId } = yield* deps.readSaveAccount();
-      uiEvents?.emitDetached({
+      getUiEvents()?.emitDetached({
         type: "showSaveNotification",
         notificationType: "linkedin",
         status: "saving",
@@ -566,13 +566,13 @@ function saveLinkedInPostEffect({
       if (isCurrentSave()) {
         setMenuItemState(deps, menuItem, "success");
       }
-      uiEvents?.emitDetached({
+      getUiEvents()?.emitDetached({
         type: "showSaveNotification",
         notificationType: "linkedin",
         status: "success",
         saveRequest: { ...saveRequest, entity },
       });
-      uiEvents?.emitDetached({
+      getUiEvents()?.emitDetached({
         type: "onboarding_completeSubsteps",
         substepIds: ["save-content-linkedin"],
       });
@@ -590,7 +590,7 @@ function saveLinkedInPostEffect({
               errorClass: "red",
             },
           });
-          uiEvents?.emitDetached({
+          getUiEvents()?.emitDetached({
             type: "showSaveNotification",
             notificationType: "linkedin",
             status: "error",

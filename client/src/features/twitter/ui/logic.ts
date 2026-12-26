@@ -62,7 +62,7 @@ export class TwitterInteractionLogic extends Logic<
       saveTweetInteractionEffect({
         params,
         deps: this.deps,
-        notificationEvents: this.notificationEvents,
+        getNotificationEvents: () => this.notificationEvents,
       }),
     );
   }
@@ -72,16 +72,16 @@ function completeOnboardingSubstep({
   url,
   saveType,
   deps,
-  notificationEvents,
+  getNotificationEvents,
 }: {
   url: string;
   saveType: TwitterSaveType;
   deps: Pick<TwitterInteractionLogicDependencies, "isOnboardingTwitterUrl">;
-  notificationEvents: EventEmitter<ExtUIEvent> | undefined;
+  getNotificationEvents: () => EventEmitter<ExtUIEvent> | undefined;
 }): void {
   const substepId = ONBOARDING_SUBSTEP_BY_SAVE_TYPE[saveType];
   if (substepId && deps.isOnboardingTwitterUrl(url)) {
-    notificationEvents?.emitDetached({
+    getNotificationEvents()?.emitDetached({
       type: "onboarding_completeSubsteps",
       substepIds: [substepId],
     });
@@ -92,11 +92,11 @@ function completeOnboardingSubstep({
 function saveTweetInteractionEffect({
   params,
   deps,
-  notificationEvents,
+  getNotificationEvents,
 }: {
   params: TweetInteraction;
   deps: TwitterInteractionLogicDependencies;
-  notificationEvents: EventEmitter<ExtUIEvent> | undefined;
+  getNotificationEvents: () => EventEmitter<ExtUIEvent> | undefined;
 }): Effect.Effect<void, unknown> {
   const { saveType } = params;
   if (
@@ -133,7 +133,7 @@ function saveTweetInteractionEffect({
           syncStatus.state === "error" ||
           (user && user.id !== syncStatus.userId)
         ) {
-          notificationEvents?.emitDetached({
+          getNotificationEvents()?.emitDetached({
             type: "showError",
             errorCategory: "red",
             message:
@@ -146,13 +146,13 @@ function saveTweetInteractionEffect({
             url: params.url,
             saveType,
             deps,
-            notificationEvents,
+            getNotificationEvents,
           });
           return;
         }
       }
 
-      notificationEvents?.emitDetached({
+      getNotificationEvents()?.emitDetached({
         type: "showSaveNotification",
         notificationType: "tweet",
         status: "saving",
@@ -167,7 +167,7 @@ function saveTweetInteractionEffect({
           }),
         catch: (error) => error,
       });
-      notificationEvents?.emitDetached({
+      getNotificationEvents()?.emitDetached({
         type: "showSaveNotification",
         notificationType: "tweet",
         status: "success",
@@ -180,7 +180,7 @@ function saveTweetInteractionEffect({
         url: params.url,
         saveType,
         deps,
-        notificationEvents,
+        getNotificationEvents,
       });
     }).pipe(
       Effect.tapError((error) =>
@@ -195,7 +195,7 @@ function saveTweetInteractionEffect({
           });
           const message =
             error instanceof Error ? error.message : String(error);
-          notificationEvents?.emitDetached({
+          getNotificationEvents()?.emitDetached({
             type: "showSaveNotification",
             notificationType: "tweet",
             status: "error",
@@ -203,7 +203,7 @@ function saveTweetInteractionEffect({
           });
           // The next account does not see a failure of this one.
           if (isAccountChangedError(error) || !isSameAccount()) return;
-          notificationEvents?.emitDetached({
+          getNotificationEvents()?.emitDetached({
             type: "showError",
             errorCategory: "red",
             message: `Error saving tweet (${params.saveType}): ${message}`,

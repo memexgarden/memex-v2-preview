@@ -601,31 +601,35 @@ it("discards an early logo failure when the session stops", async () => {
 });
 
 it("reports a failed onboarding summary progress write once even after cleanup", async () => {
-  let rejectTrack: (error: unknown) => void = () => {};
+  const started = Promise.withResolvers<void>();
+  const track = Promise.withResolvers<void>();
   const error = new Error("onboarding failed");
   const { logic, events, reported } = await start({
-    trackStart: () =>
-      new Promise<void>((_, reject) => {
-        rejectTrack = reject;
-      }),
+    trackStart: () => {
+      started.resolve();
+      return track.promise;
+    },
   });
   post(11);
-  await settle();
+  await vi.waitFor(() => {
+    expect(buttons(document)).toHaveLength(1);
+  });
 
   events.emit(request("ask"));
-  await settle();
+  await started.promise;
   await logic.cleanup();
-  rejectTrack(error);
-  await settle();
+  track.reject(error);
 
-  expect(reported).toEqual([
-    {
-      type: "captureError",
-      error,
-      options: {
-        context: "onboarding X summary progress",
-        errorClass: "red",
+  await vi.waitFor(() => {
+    expect(reported).toEqual([
+      {
+        type: "captureError",
+        error,
+        options: {
+          context: "onboarding X summary progress",
+          errorClass: "red",
+        },
       },
-    },
-  ]);
+    ]);
+  });
 });
