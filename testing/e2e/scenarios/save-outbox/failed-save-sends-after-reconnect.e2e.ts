@@ -23,6 +23,7 @@ describe("a save that failed because the connection was lost", () => {
     screen,
     accounts,
     backend,
+    evidence,
   }) => {
     const account = await accounts.create();
     const [page] = await saveCapturedPagesFromTwoDomains(account);
@@ -40,10 +41,12 @@ describe("a save that failed because the connection was lost", () => {
     await notes.saveNote();
     await expect(notes.retrySaveButton(NOTE)).toBeVisible();
     expect(await storedNotes()).toHaveLength(0);
+    await evidence.capture("note-not-saved", notes.noteCard(NOTE));
 
     await connection.restore();
 
     await expect(notes.retrySaveButton(NOTE)).toBeHidden();
+    await evidence.capture("note-after-reconnect", notes.noteCard(NOTE));
     await notes.noteCard(NOTE).hover();
     await expect(notes.noteSavedAge(NOTE)).toBeVisible();
     await expect.poll(async () => (await storedNotes()).length).toBe(1);
@@ -61,6 +64,7 @@ describe("a save that failed because the connection was lost", () => {
     screen,
     accounts,
     backend,
+    evidence,
   }) => {
     const account = await accounts.create();
     await signIn(app, browser, account);
@@ -71,6 +75,10 @@ describe("a save that failed because the connection was lost", () => {
     await addContent.importUrls(ARTICLE_URL);
     await expect(addContent.failedImportCard(ARTICLE_URL)).toBeVisible();
     expect(await savedEntities(backend, account)).toHaveLength(0);
+    await evidence.capture(
+      "link-not-saved",
+      addContent.failedImportCard(ARTICLE_URL),
+    );
 
     await connection.restore();
 
@@ -85,10 +93,13 @@ describe("a save that failed because the connection was lost", () => {
     );
     await expect(addContent.cardTitles(entity!.metadata.title!)).toHaveCount(1);
     await expect(addContent.failedImportCard(ARTICLE_URL)).toBeHidden();
+    await evidence.capture(
+      "link-after-reconnect",
+      addContent.card(entity!.metadata.title!),
+    );
   });
 });
 
-/** What the library of the account has. */
 async function savedEntities(backend: BackendProbe, account: TestAccount) {
   const entries = await backend.rows<{ content_id: string }>(
     account,
