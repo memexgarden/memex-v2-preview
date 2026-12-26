@@ -227,8 +227,6 @@ export async function findContentInUserLibraryByExternalId(
   externalId: string,
   options: {
     user_id: string;
-    /** The copy to return when the user has more than one of this page. */
-    preferredContentId?: string;
     includeHtml?: boolean;
     includeFullText?: boolean;
   },
@@ -293,7 +291,6 @@ export async function findContentInUserLibraryByExternalId(
           externalId,
           candidateEntities,
           candidateEntityIds,
-          preferredContentId: options.preferredContentId,
         })
       : await findLatestLibraryContentRowByContentIds(db, {
           userId,
@@ -378,14 +375,9 @@ async function findWebLibraryContentRowByExternalId(
     externalId: string;
     candidateEntities: Array<{ id: string; user_id: string | null }>;
     candidateEntityIds: string[];
-    preferredContentId?: string;
   },
 ): Promise<UserLibraryContentLookupRow | null> {
-  const { preferredContentId, candidateEntityIds } = params;
-  const lookupContentIds = new Set([
-    ...candidateEntityIds.filter((id) => id === preferredContentId),
-    ...(await getOrderedWebLookupIds(params)),
-  ]);
+  const lookupContentIds = await getOrderedWebLookupIds(params);
   for (const contentId of lookupContentIds) {
     const libraryRow = await findLibraryContentRowByContentId(db, {
       userId: params.userId,

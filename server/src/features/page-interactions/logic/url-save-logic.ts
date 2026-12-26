@@ -116,9 +116,7 @@ export class UrlSaveLogic extends Logic<
         : detectContentType(absoluteResolvedPayload.data.url);
       const isInitialPageLike =
         initialInferredType === "web" || initialInferredType === "substack";
-      const canUseSavedPage =
-        isInitialPageLike && !isForcedRetryProcessingPayload(payload);
-      const savedPage = canUseSavedPage
+      const savedPage = isInitialPageLike
         ? yield* operations.findReusableSavedPage({
             payload,
             externalId: getContentIdForUrl(absoluteResolvedPayload.data.url),

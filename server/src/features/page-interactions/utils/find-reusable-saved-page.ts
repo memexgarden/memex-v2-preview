@@ -6,7 +6,11 @@ import {
   compareBrowserAndFetchedHtml,
   CONTENT_MATCH_MIN_SCORE,
 } from "./compare-browser-and-fetched-html";
+import { belongsToAnotherAccount } from "./belongs-to-another-account";
+import { getContentEntityById } from "./get-content-entity-by-id";
+import { getUserLibraryEntryForContentId } from "./get-user-library-entry-for-content-id";
 import type {
+  ContentEntity,
   FunctionHandlerDeps,
   PageEntity,
   SaveContentItemInput,
@@ -52,20 +56,28 @@ export function findReusableSavedPage(params: {
     const sharedPageId = yield* attempt(() =>
       mapPublicWebContentIdDeterministic({ externalId }),
     );
-    const savedPage = yield* attempt(() =>
+    const foundPage = yield* attempt(() =>
       storage.pageInteractions.findContentInUserLibraryByExternalId(
         externalId,
-        {
-          user_id: userId,
-          preferredContentId: payload.requireSharedWebPage
-            ? sharedPageId
-            : "id" in payload.data
-              ? payload.data.id
-              : undefined,
-        },
+        { user_id: userId },
       ),
     );
-    if (savedPage?.type !== "web" && savedPage?.type !== "substack") {
+    if (!foundPage) return null;
+    const requestedId = payload.requireSharedWebPage
+      ? sharedPageId
+      : "id" in payload.data
+        ? payload.data.id
+        : undefined;
+    const savedPage =
+      requestedId && requestedId !== foundPage.id
+        ? ((yield* findOtherCopy({
+            contentEntityId: requestedId,
+            externalId,
+            userId,
+            storage,
+          })) ?? foundPage)
+        : foundPage;
+    if (savedPage.type !== "web" && savedPage.type !== "substack") {
       return null;
     }
     if (
@@ -95,5 +107,37 @@ export function findReusableSavedPage(params: {
       if (score !== null && score < CONTENT_MATCH_MIN_SCORE) return null;
     }
     return savedPage;
+  });
+}
+
+/** The library can have a personal and a shared copy of one address. */
+function findOtherCopy(params: {
+  contentEntityId: string;
+  externalId: string;
+  userId: string;
+  storage: Pick<FunctionHandlerDeps["storage"], "pageInteractions">;
+}): Effect.Effect<ContentEntity | null, unknown> {
+  return Effect.gen(function* () {
+    const { contentEntityId, externalId, userId, storage } = params;
+    const entry = yield* attempt(() =>
+      getUserLibraryEntryForContentId({
+        deps: { storage },
+        userId,
+        contentEntityId,
+      }),
+    );
+    if (!entry) return null;
+    const stored = yield* attempt(() =>
+      storage.pageInteractions.getStoredContentEntity({ contentEntityId }),
+    );
+    if (
+      stored?.external_id !== externalId ||
+      belongsToAnotherAccount(stored, userId)
+    ) {
+      return null;
+    }
+    return yield* attempt(() =>
+      getContentEntityById({ deps: { storage }, userId, contentEntityId }),
+    );
   });
 }

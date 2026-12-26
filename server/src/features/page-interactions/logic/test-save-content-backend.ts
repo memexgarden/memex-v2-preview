@@ -124,7 +124,6 @@ const defaultResponses: Record<string, Responder> = {
 
 /** The operations that return an Effect. Their answers are plain functions too. */
 const EFFECT_OPERATIONS = [
-  "storage.contentBodies.readBodyEffect",
   "social.getFacebookPostData",
   "social.getInstagram",
   "social.getLinkedIn",

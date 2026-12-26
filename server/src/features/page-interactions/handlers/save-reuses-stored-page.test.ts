@@ -57,7 +57,13 @@ async function setup() {
   pointBackendCodeAtNamespace(backend);
   // Each test has its own address, because public copies belong to everyone.
   const url = `https://en.wikipedia.org/wiki/Romanesque_art?test=${randomUUID()}`;
-  const web = { site: "online" as Site, downloads: 0, scrapes: 0, checks: 0 };
+  const web = {
+    site: "online" as Site,
+    html: SITE_HTML,
+    downloads: 0,
+    scrapes: 0,
+    checks: 0,
+  };
   const services = createTestBackendServices();
   const context = setupDatabaseDeps({
     services: {
@@ -77,14 +83,14 @@ async function setup() {
                   }),
                 );
               }
-              const response = new Response(SITE_HTML, {
+              const response = new Response(web.html, {
                 status: web.site === "forbidden" ? 403 : 200,
                 headers: { "content-type": "text/html; charset=utf-8" },
               });
               Object.defineProperty(response, "url", { value: url });
               return Effect.succeed({
                 response,
-                bytes: new TextEncoder().encode(SITE_HTML),
+                bytes: new TextEncoder().encode(web.html),
               });
             }),
           fetchFirecrawlWebContentEffect: () =>
@@ -129,7 +135,10 @@ async function setup() {
     expect(granted.error).toBeNull();
     return user;
   };
-  const save = (user: TestUser, input: object) =>
+  const run = <T>(
+    user: TestUser,
+    work: (deps: FunctionHandlerDeps) => Promise<unknown>,
+  ) =>
     withExpectedConsoleCalls({
       // The follow-up work has no AI provider here.
       expectations: [
@@ -138,25 +147,37 @@ async function setup() {
       ],
       run: async () => {
         const tasks: Promise<unknown>[] = [];
-        const answer = await runFunctionHandler({
-          handler: saveContentEntityFunction as never,
-          options: saveContentEntityOptions,
-          input: input as never,
-          deps: {
-            ...context,
-            userId: user.id,
-            backgroundTaskTracker: {
-              track: ({ promise }) => void tasks.push(promise),
-            },
-            request: new Request("https://memex.test/function", {
-              method: "POST",
-            }),
-          } as FunctionHandlerDeps,
-        });
+        const answer = await work({
+          ...context,
+          userId: user.id,
+          backgroundTaskTracker: {
+            track: ({ promise }) => void tasks.push(promise),
+          },
+          request: new Request("https://memex.test/function", {
+            method: "POST",
+          }),
+        } as FunctionHandlerDeps);
         while (tasks.length) await Promise.allSettled(tasks.splice(0));
-        return answer as { entity: SavedEntity; isNew: boolean };
+        return answer as T;
       },
     });
+  const save = (user: TestUser, input: object) =>
+    run<{ entity: SavedEntity; isNew: boolean }>(user, (deps) =>
+      runFunctionHandler({
+        handler: saveContentEntityFunction as never,
+        options: saveContentEntityOptions,
+        input: input as never,
+        deps,
+      }),
+    );
+  /** The save of an article that a post links to. It accepts a shared page. */
+  const saveLinkedArticle = (user: TestUser) =>
+    run<{ entity: SavedEntity }>(user, (deps) =>
+      deps.pageInteractionsRuntimeWorkflow.saveContentEntity(
+        { data: { type: "web", url }, requireSharedWebPage: true },
+        deps,
+      ),
+    );
   const savePage = (user: TestUser, data: object = {}) =>
     save(user, { data: { type: "web", url, ...data } });
   /** A note as the app sends it, with the page that it belongs to. */
@@ -207,7 +228,8 @@ async function setup() {
               content.user_id as owner,
               content.metadata->>'public_web_scope' as scope,
               content.metadata->'public_web_detection_evidence' as evidence,
-              content.metadata->'html_ref' as html
+              content.metadata->'html_ref' as html,
+              content.metadata->'published_at' as published_at
          from public.user_content_entities entry
          join public.content_entities content on content.id = entry.content_id
         where entry.user_id = $1 and content.type = 'web'
@@ -241,11 +263,31 @@ async function setup() {
     web.site = site;
     return saved;
   };
+  /** The save on the server of the test stack, which is self-hosted. */
+  const savePageSelfHosted = async (user: TestUser, html: string) => {
+    const saved = await backend.callFunction("save-content-entity", {
+      as: user,
+      body: { data: { type: "web", url, title: TITLE, html } },
+    });
+    expect(saved.status).toBe(200);
+  };
+  /** Loses the stored text of a page, as a lost object in the storage does. */
+  const loseStoredText = async (contentEntityId: string) => {
+    const changed = await rows(
+      `update public.content_entities
+          set metadata = jsonb_set(metadata, '{html_ref,path}', '"lost.html"')
+        where id = $1 returning id`,
+      [contentEntityId],
+    );
+    expect(changed).toHaveLength(1);
+  };
   return {
     web,
-    url,
     newUser,
     savePage,
+    savePageSelfHosted,
+    saveLinkedArticle,
+    loseStoredText,
     savePersonalPage,
     saveNote,
     callsOf,
@@ -363,6 +405,136 @@ it(
   TIMEOUT_MS,
 );
 
+describe("a save that failed because the site did not answer", () => {
+  it(
+    "uses the stored copy when the client sends it again",
+    async () => {
+      const test = await setup();
+      const user = await test.newUser();
+      test.web.site = "offline";
+      const pageId = randomUUID();
+      await expect(test.saveNote(user, pageId)).rejects.toThrow("fetch failed");
+      expect(await test.library(user)).toEqual([]);
+      test.web.site = "online";
+      const { entity } = await test.savePage(user);
+
+      test.web.site = "offline";
+      const note = await test.callsOf(() => test.saveNote(user, pageId));
+
+      expect(note.calls).toEqual(NONE);
+      expect(await test.pagesOfNote(note.result.entity.id)).toEqual([
+        entity.id,
+      ]);
+      expect(await test.library(user)).toHaveLength(1);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("the page is retrieved again", () => {
+  it(
+    "when its stored text is lost",
+    async () => {
+      const test = await setup();
+      const user = await test.newUser();
+      const { entity } = await test.savePersonalPage(user);
+      const before = await test.library(user);
+      await test.loseStoredText(entity.id);
+
+      const second = await test.callsOf(() => test.savePersonalPage(user));
+
+      expect(second.calls[0]).toBe(1);
+      expect(await test.library(user)).toEqual(before);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "when the stored copy has almost no text",
+    async () => {
+      const test = await setup();
+      const user = await test.newUser();
+      test.web.html = SITE_HTML.replace(
+        /<article>[\s\S]*<\/article>/,
+        `<article><h1>${TITLE}</h1></article>`,
+      );
+      await test.savePage(user);
+      expect(await test.library(user)).toHaveLength(1);
+
+      test.web.html = SITE_HTML;
+      const second = await test.callsOf(() => test.savePage(user));
+
+      expect(second.calls).toEqual([1, 0, 1]);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "when the person reads another text now",
+    async () => {
+      const test = await setup();
+      const user = await test.newUser();
+      await test.savePage(user);
+
+      const second = await test.callsOf(() =>
+        test.savePage(user, { html: OTHER_HTML }),
+      );
+
+      expect(second.calls[0]).toBe(1);
+    },
+    TIMEOUT_MS,
+  );
+});
+
+it(
+  "a linked article uses only a shared copy",
+  async () => {
+    const test = await setup();
+    const user = await test.newUser();
+    const personal = await test.savePersonalPage(user);
+
+    const first = await test.callsOf(() => test.saveLinkedArticle(user));
+    expect(first.calls).toEqual([1, 0, 1]);
+    const shared = first.result.entity;
+    expect(shared.id).not.toBe(personal.entity.id);
+    const both = await test.library(user);
+    expect(
+      Object.fromEntries(both.map((page) => [page.content_id, page.scope])),
+    ).toEqual({
+      [personal.entity.id]: "user-scoped-web",
+      [shared.id]: "shared-public-web",
+    });
+
+    test.web.site = "offline";
+    const second = await test.callsOf(() => test.saveLinkedArticle(user));
+    expect(second.calls).toEqual(NONE);
+    expect(second.result.entity.id).toBe(shared.id);
+    expect(await test.library(user)).toEqual(both);
+  },
+  TIMEOUT_MS,
+);
+
+it(
+  "a self-hosted instance stores the text that the browser sends again",
+  async () => {
+    const test = await setup();
+    const user = await test.newUser();
+    await test.savePageSelfHosted(user, PAGE_HTML);
+    const [before] = await test.library(user);
+
+    await test.savePageSelfHosted(
+      user,
+      PAGE_HTML.replace("</article>", `<p>${NOTE_TEXT}</p></article>`),
+    );
+
+    const [after, ...others] = await test.library(user);
+    expect(others).toEqual([]);
+    expect(after.content_id).toBe(before.content_id);
+    expect(after.html).not.toEqual(before.html);
+  },
+  TIMEOUT_MS,
+);
+
 describe("a second save of a page", () => {
   it(
     "uses the stored copy without a charge",
@@ -386,6 +558,28 @@ describe("a second save of a page", () => {
       expect(
         await Promise.all([test.library(user), test.credits(user)]),
       ).toEqual(before);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "adds only a publish date that the stored copy does not have",
+    async () => {
+      const test = await setup();
+      const user = await test.newUser();
+      const { entity } = await test.savePage(user);
+      const [before] = await test.library(user);
+      expect(before.published_at).toBeNull();
+
+      const publishedAt = Date.UTC(2026, 9, 16);
+      await test.saveNote(user, entity.id, {
+        title: "Romanesque art",
+        published_at: publishedAt,
+      });
+
+      expect(await test.library(user)).toEqual([
+        { ...before, published_at: publishedAt },
+      ]);
     },
     TIMEOUT_MS,
   );

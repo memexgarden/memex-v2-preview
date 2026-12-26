@@ -10,7 +10,6 @@ import { getBookAliasKeys } from "./get-book-alias-keys";
 import { getIncomingTiktokSourceUrl } from "./get-incoming-tiktok-source-url";
 import type { InitializedPdfSave } from "./initialize-pdf-save";
 import { initializePdfSave } from "./initialize-pdf-save";
-import { isForcedRetryProcessingPayload } from "./is-forced-retry-processing-payload";
 import { normalizeBookEntityForSave } from "./normalize-book-entity-for-save";
 import { normalizeGeneratedUuidContentEntityId } from "./normalize-generated-uuid-content-entity-id";
 import { normalizeTypedWebEntityContentTypeFromUrl } from "./normalize-typed-web-entity-content-type-from-url";
@@ -28,7 +27,6 @@ import {
   getTikTokVideoIdFromUrl,
   isSharedContentType,
   normalizeUrl,
-  WebFetchFailedError,
 } from "./save-content-entity-shared";
 import { updateTiktokPrimaryVideoOriginalUrl } from "./update-tiktok-primary-video-original-url";
 import type { SaveContentInputInternal } from "../logic/types";
@@ -135,63 +133,16 @@ export function prepareSaveContentData(params: {
       (data.type === "web" || data.type === "substack") &&
       !pageContentValidated
     ) {
-      const isRetry = isForcedRetryProcessingPayload(payload);
-      const findSavedPage = findReusableSavedPage({
+      savedPage = yield* findReusableSavedPage({
         payload,
         externalId: externalId as string | undefined,
         browserHtml: data.html,
         deps,
       });
-      savedPage = isRetry ? null : yield* findSavedPage;
-      if (!savedPage) {
-        const billingContext = getContentProcessingBillingContext({
-          processingJobId: processingRequestId ?? crypto.randomUUID(),
-          userId: deps.userId,
-        });
-        const { pageRetrieval, preparation } =
-          deps.pageInteractionsRuntimeWorkflow;
-        data = yield* preparation
-          .applyPublicWebDetectionForTypedSave(
-            entityData as Partial<PageEntity | SubstackPostEntity>,
-            (params) =>
-              pageRetrieval.retrieve(
-                {
-                  ...params,
-                  userId: deps.userId,
-                  processingRequestId,
-                  billingContext,
-                },
-                payload.requireSharedWebPage
-                  ? (fetchParams) =>
-                      fetchPublicUrlContent({
-                        ...fetchParams,
-                        ignoreConfiguredPrivateHosts: true,
-                      })
-                  : undefined,
-              ),
-            payload.requireSharedWebPage,
-          )
-          .pipe(
-            // Without this, a note that failed once would fail again for each
-            // retry while the site is down, also when the user has the page.
-            Effect.catch((error) =>
-              Effect.gen(function* () {
-                if (isRetry && error instanceof WebFetchFailedError) {
-                  savedPage = yield* findSavedPage;
-                }
-                return savedPage ?? (yield* Effect.fail(error));
-              }),
-            ),
-          );
-        entityData = data;
-      }
-      payload = { ...payload, data };
-      contentType = data.type ?? contentType;
-      pageContentValidated = true;
+      pageContentValidated = savedPage != null;
     }
     if (savedPage) {
-      const { published_at: requestedPublishedAt } = params.payload
-        .data as Partial<SavedPage>;
+      const { published_at: requestedPublishedAt } = data as Partial<SavedPage>;
       entityData = {
         ...savedPage,
         published_at: savedPage.published_at ?? requestedPublishedAt,
@@ -200,6 +151,42 @@ export function prepareSaveContentData(params: {
       payload = { ...payload, data };
       contentType = savedPage.type;
       externalId = savedPage.external_id;
+    }
+    if (
+      (contentType === "web" || contentType === "substack") &&
+      (data.type === "web" || data.type === "substack") &&
+      !pageContentValidated
+    ) {
+      const billingContext = getContentProcessingBillingContext({
+        processingJobId: processingRequestId ?? crypto.randomUUID(),
+        userId: deps.userId,
+      });
+      const { pageRetrieval } = deps.pageInteractionsRuntimeWorkflow;
+      entityData =
+        yield* deps.pageInteractionsRuntimeWorkflow.preparation.applyPublicWebDetectionForTypedSave(
+          entityData as Partial<PageEntity | SubstackPostEntity>,
+          (params) =>
+            pageRetrieval.retrieve(
+              {
+                ...params,
+                userId: deps.userId,
+                processingRequestId,
+                billingContext,
+              },
+              payload.requireSharedWebPage
+                ? (fetchParams) =>
+                    fetchPublicUrlContent({
+                      ...fetchParams,
+                      ignoreConfiguredPrivateHosts: true,
+                    })
+                : undefined,
+            ),
+          payload.requireSharedWebPage,
+        );
+      data = entityData;
+      payload = { ...payload, data };
+      contentType = data.type ?? contentType;
+      pageContentValidated = true;
     }
     let initializedPdfSave: InitializedPdfSave | undefined;
     if (contentType === "pdf" && data.type === "pdf") {
