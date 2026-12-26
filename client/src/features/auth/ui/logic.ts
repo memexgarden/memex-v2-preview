@@ -130,22 +130,20 @@ export class AuthPageLogic extends Logic<
   }
 
   handleHelpClick = (event: { currentTarget: Element }) => {
-    if (!this.currentInputs.onHelpClick) {
-      return;
-    }
+    const { onHelpClick } = this.currentInputs;
+    if (!onHelpClick) return;
     const anchor = event.currentTarget;
-
-    void this.executeTask("help", async () => {
-      try {
-        await this.currentInputs.onHelpClick?.(anchor);
-      } catch (error) {
-        // oxlint-disable-next-line architecture/logic-signal -- diagnostic log: a failed support chat is logged also when the page has closed.
-        this.deps.services.logger.error("Failed to open support chat", {
-          error,
-        });
-        throw error;
-      }
-    });
+    void this.executeTask("help", () =>
+      Effect.tryPromise({
+        try: () => Promise.resolve(onHelpClick(anchor)),
+        catch: (error) => {
+          this.deps.services.logger.error("Failed to open support chat", {
+            error,
+          });
+          return error;
+        },
+      }).pipe(Effect.uninterruptible),
+    );
   };
 
   protected async onInitialize() {
