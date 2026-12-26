@@ -619,6 +619,9 @@ importers:
       '@supabase/supabase-js':
         specifier: 2.93.2
         version: 2.93.2
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       expo:
         specifier: 58.1.0
         version: 58.1.0(@babel/core@7.29.7(supports-color@10.2.2))(@typescript/typescript6@6.0.2)(react-dom@19.3.0(react@19.3.0))(react-native-webview@14.0.1(patch_hash=de6761dfa76a5491a23e49f1262566a8831cab26736a336fdffc5d4e7d05ff27)(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native-community/cli@21.1.2(@typescript/typescript6@6.0.2)(supports-color@5.5.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native-community/cli@21.1.2(@typescript/typescript6@6.0.2)(supports-color@5.5.0))(@types/react@19.3.3)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)(supports-color@10.2.2)
