@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { leftOutTests } from "./ci/left-out-tests.mjs";
 
 test("the hosted shards cover the local app suite once and start one backend", (t) => {
   // Run the real dispatcher and file selection. Record each command in place
@@ -29,6 +30,10 @@ test("the hosted shards cover the local app suite once and start one backend", (
   ]) {
     copyFileSync(new URL(`./ci/${file}`, import.meta.url), join(ci, file));
   }
+  copyFileSync(
+    new URL("./dev-slot.ts", import.meta.url),
+    join(dir, "scripts/dev-slot.ts"),
+  );
   writeFileSync(
     join(e2eScripts, "service-dependencies.mjs"),
     "export const installServiceDependencies = async () => {};",
@@ -45,11 +50,12 @@ test("the hosted shards cover the local app suite once and start one backend", (
     };
   `,
   );
+  const ciEnv = { ...process.env, CI: "true" };
   const commands = (...args: string[]) =>
     execFileSync(
       process.execPath,
       [join(ci, "run-tests.mjs"), "app", ...args],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: ciEnv },
     )
       .split("\n")
       .filter((line) => line.startsWith("["))
@@ -132,7 +138,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
     execFileSync(
       process.execPath,
       [join(ci, "run-tests.mjs"), "scripts", ...args],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: ciEnv },
     )
       .split("\n")
       .filter((line) => line.startsWith("["))
@@ -164,6 +170,10 @@ function createRunTestsHarness(t: TestContext) {
   ]) {
     copyFileSync(new URL(`./ci/${file}`, import.meta.url), join(ci, file));
   }
+  copyFileSync(
+    new URL("./dev-slot.ts", import.meta.url),
+    join(dir, "scripts/dev-slot.ts"),
+  );
   writeFileSync(
     join(e2eScripts, "service-dependencies.mjs"),
     `export const installServiceDependencies = async () => { console.log('["install-service-dependencies"]'); };`,
@@ -181,12 +191,28 @@ function createRunTestsHarness(t: TestContext) {
   `,
   );
   const entry = join(ci, "run-tests.mjs");
+  const ciEnv = { ...process.env, CI: "true" };
   const dispatch = (job: string, ...args: string[]) =>
-    execFileSync(process.execPath, [entry, job, ...args], { encoding: "utf8" })
+    execFileSync(process.execPath, [entry, job, ...args], {
+      encoding: "utf8",
+      env: ciEnv,
+    })
       .split("\n")
       .filter((line) => line.startsWith("["))
       .map((line) => JSON.parse(line) as string[]);
-  return { entry, dispatch };
+  const dispatchWithEnv = (
+    env: NodeJS.ProcessEnv,
+    job: string,
+    ...args: string[]
+  ) =>
+    execFileSync(process.execPath, [entry, job, ...args], {
+      encoding: "utf8",
+      env,
+    })
+      .split("\n")
+      .filter((line) => line.startsWith("["))
+      .map((line) => JSON.parse(line) as string[]);
+  return { entry, dispatch, dispatchWithEnv };
 }
 
 test("the rebalanced app shards partition client, unit, mobile-provider and backend tests", (t) => {
@@ -329,7 +355,12 @@ test("the scripts job shards all tracked top-level script tests once and starts 
   assert.equal(new Set(combined).size, combined.length);
   assert.deepEqual([...combined].sort(), [...allFiles].sort());
 
-  // Matches tracked top-level scripts/*.test.ts files.
+  // Matches tracked top-level scripts/*.test.ts files (excluding left-out files).
+  const leftOutScriptFiles = new Set(
+    leftOutTests.scripts
+      .filter((entry) => !("tests" in entry))
+      .map((entry) => entry.file),
+  );
   const trackedSet = new Set(
     execFileSync("git", ["ls-files", "--", "scripts"], { encoding: "utf8" })
       .split("\n")
@@ -338,7 +369,7 @@ test("the scripts job shards all tracked top-level script tests once and starts 
   const trackedOnDisk = readdirSync(new URL(".", import.meta.url))
     .filter((name) => name.endsWith(".test.ts"))
     .map((name) => `scripts/${name}`)
-    .filter((file) => trackedSet.has(file))
+    .filter((file) => trackedSet.has(file) && !leftOutScriptFiles.has(file))
     .sort();
   assert.deepEqual([...allFiles].sort(), trackedOnDisk);
 
@@ -422,4 +453,25 @@ test("the browser job shards all scenarios once across the hosted workflow matri
   assert.match(browserGate, /if: \$\{\{ always\(\) && !cancelled\(\)/);
   assert.match(browserGate, /needs\.browser-tests\.result == 'failure'/);
   assert.match(browserGate, /needs\.live-start\.result == 'failure'/);
+});
+
+test("local runs cap client and script worker concurrency via dev-slot defaults", (t) => {
+  const { dispatchWithEnv } = createRunTestsHarness(t);
+  const slotRoot = mkdtempSync(join(tmpdir(), "app-shards-slots-"));
+  t.after(() => rmSync(slotRoot, { recursive: true, force: true }));
+  const localEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    CI: "",
+    DEV_SLOT_BYPASS: "",
+    DEV_SLOT_HELD_POOLS: "",
+    DEV_SLOT_ROOT: slotRoot,
+    DEV_LOCAL_WORKERS: "2",
+  };
+  const clientCmds = dispatchWithEnv(localEnv, "app", "--shard=client-1/8");
+  assert.deepEqual(clientCmds, [
+    ["run", "test:ext", "--fileParallelism", "--maxWorkers=2", "--shard=1/8"],
+  ]);
+  const scriptCmds = dispatchWithEnv(localEnv, "scripts");
+  assert.equal(scriptCmds[0]?.[0], "--test");
+  assert.equal(scriptCmds[0]?.[1], "--test-concurrency=2");
 });

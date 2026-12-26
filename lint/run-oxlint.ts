@@ -4,14 +4,33 @@
 // keeps the same policy.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { resolveLocalWorkers, withDevSlot } from "../scripts/dev-slot.ts";
 
 const oxlint = path.join(import.meta.dirname, "../node_modules/.bin/oxlint");
-const result = spawnSync(
-  oxlint,
-  ["--deny-warnings", ...process.argv.slice(2)],
-  { stdio: "inherit" },
+const forwardedArgs = process.argv.slice(2);
+const hasExplicitThreads = forwardedArgs.some(
+  (arg) => arg === "--threads" || arg.startsWith("--threads="),
 );
-if (result.error) {
-  console.error(result.error.message);
-}
-process.exit(result.status ?? 1);
+const localWorkers = resolveLocalWorkers();
+const threadArgs =
+  !hasExplicitThreads && localWorkers !== undefined
+    ? [`--threads=${localWorkers}`]
+    : [];
+
+const exitCode = await withDevSlot(
+  "heavy",
+  () => {
+    const result = spawnSync(
+      oxlint,
+      ["--deny-warnings", ...threadArgs, ...forwardedArgs],
+      { stdio: "inherit" },
+    );
+    if (result.error) {
+      console.error(result.error.message);
+      return 1;
+    }
+    return result.status ?? 1;
+  },
+  { command: `oxlint ${forwardedArgs.join(" ")}` },
+);
+process.exit(exitCode);
