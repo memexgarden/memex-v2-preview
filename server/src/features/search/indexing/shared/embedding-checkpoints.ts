@@ -86,11 +86,45 @@ export function embeddingCheckpoints({
               yield* digest(preparedRevision, id, chunk.text, item.embedding),
             );
           }
-          yield* storage.search.saveEmbeddingDigests({
-            revision: preparedRevision,
-            contentId: entityId,
-            digests,
-          });
+          // Metadata can change while the provider computes the vectors.
+          const currentRows = yield* storage.search.readEmbeddingMetadata(
+            entityId,
+            digests.keys(),
+          );
+          if (
+            currentRows.some(
+              ({ metadata }) =>
+                metadata &&
+                typeof metadata === "object" &&
+                "embeddingDigest" in metadata,
+            )
+          ) {
+            const current = yield* attempt(() =>
+              storage.search.getQdrantContentRevision(entityId),
+            );
+            if (current !== preparedRevision)
+              return yield* Effect.fail(
+                new Error("Chat embedding revision changed"),
+              );
+          }
+          yield* Effect.forEach(
+            currentRows,
+            ({ id, metadata, updated_at }) => {
+              if (
+                !metadata ||
+                typeof metadata !== "object" ||
+                Array.isArray(metadata)
+              )
+                return Effect.fail(new Error("Invalid chat chunk metadata"));
+              return storage.search.saveEmbeddingMetadata({
+                id,
+                contentId: entityId,
+                updatedAt: updated_at,
+                metadata: { ...metadata, embeddingDigest: digests.get(id)! },
+              });
+            },
+            { concurrency: 4, discard: true },
+          );
         }),
     };
   });

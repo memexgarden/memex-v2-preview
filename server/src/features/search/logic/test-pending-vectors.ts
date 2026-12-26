@@ -166,7 +166,12 @@ export async function stopWithSlowWriter({
     ),
   );
   try {
-    await asked.promise;
+    await Promise.race([
+      asked.promise,
+      run.then(() => {
+        throw new Error("Indexing finished before the embedding request");
+      }),
+    ]);
     await backend.db.query("select public.enqueue_qdrant_search_content($1)", [
       chat.contentId,
     ]);

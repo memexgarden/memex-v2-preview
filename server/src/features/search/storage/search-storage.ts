@@ -1,4 +1,4 @@
-import { attempt } from "../../core/utils/attempt";
+import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import { Effect } from "effect";
 import { writePostgrestEffect } from "../../core/utils/postgrest-write";
 import { readByIdsEffect } from "../../core/storage/read-by-ids";
@@ -178,71 +178,35 @@ export class SearchStorage {
     if (error) throw error;
   }
 
-  saveEmbeddingDigests(params: {
-    revision: number;
+  readEmbeddingMetadata(contentId: string, ids: Iterable<string>) {
+    return readByIdsEffect(ids, (batch, signal) =>
+      this.deps.db
+        .from("content_search_chunks")
+        .select("id, metadata, updated_at")
+        .eq("content_entity_id", contentId)
+        .in("id", batch)
+        .is("model_version", null)
+        .abortSignal(signal),
+    );
+  }
+
+  saveEmbeddingMetadata(params: {
+    id: string;
     contentId: string;
-    digests: Map<string, string>;
+    updatedAt: string;
+    metadata: CommonJson;
   }) {
-    const { db } = this.deps;
-    return Effect.gen({ self: this }, function* () {
-      // Metadata can change while the provider computes the vectors.
-      const rows = yield* readByIdsEffect(
-        params.digests.keys(),
-        (ids, signal) =>
-          db
-            .from("content_search_chunks")
-            .select("id, metadata, updated_at")
-            .eq("content_entity_id", params.contentId)
-            .in("id", ids)
-            .is("model_version", null)
-            .abortSignal(signal),
-      );
-      // A slower worker must not replace evidence left by a newer revision.
-      if (
-        rows.some(
-          ({ metadata }) =>
-            metadata &&
-            typeof metadata === "object" &&
-            "embeddingDigest" in metadata,
-        )
-      ) {
-        const current = yield* attempt(() =>
-          this.getQdrantContentRevision(params.contentId),
-        );
-        if (current !== params.revision)
-          return yield* Effect.fail(
-            new Error("Chat embedding revision changed"),
-          );
-      }
-      yield* Effect.forEach(
-        rows,
-        ({ id, metadata, updated_at }) => {
-          if (
-            !metadata ||
-            typeof metadata !== "object" ||
-            Array.isArray(metadata)
-          )
-            return Effect.fail(new Error("Invalid chat chunk metadata"));
-          return writePostgrestEffect(() =>
-            db
-              .from("content_search_chunks")
-              .update({
-                metadata: {
-                  ...metadata,
-                  embeddingDigest: params.digests.get(id)!,
-                },
-              })
-              .eq("id", id)
-              .eq("content_entity_id", params.contentId)
-              .eq("updated_at", updated_at)
-              .is("model_version", null)
-              .select("id")
-              .single(),
-          );
-        },
-        { concurrency: 4, discard: true },
-      );
-    });
+    return writePostgrestEffect(() =>
+      this.deps.db
+        .from("content_search_chunks")
+        .update({ metadata: params.metadata })
+        .eq("id", params.id)
+        .eq("content_entity_id", params.contentId)
+        .eq("updated_at", params.updatedAt)
+        .is("model_version", null)
+        .select("id")
+        .single(),
+    ).pipe(Effect.asVoid);
   }
 
   getSearchChunks(...args: Args<typeof chunks.getSearchChunks>) {

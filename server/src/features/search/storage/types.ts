@@ -91,10 +91,18 @@ export interface SearchStorageInterface {
     contentId: string;
     revision: number;
   }): Promise<void>;
-  saveEmbeddingDigests(params: {
-    revision: number;
+  readEmbeddingMetadata(
+    contentId: string,
+    ids: Iterable<string>,
+  ): Effect.Effect<
+    Array<{ id: string; metadata: CommonJson; updated_at: string }>,
+    unknown
+  >;
+  saveEmbeddingMetadata(params: {
+    id: string;
     contentId: string;
-    digests: Map<string, string>;
+    updatedAt: string;
+    metadata: CommonJson;
   }): Effect.Effect<void, unknown>;
   getSearchChunks(params: {
     contentEntityId: string;
