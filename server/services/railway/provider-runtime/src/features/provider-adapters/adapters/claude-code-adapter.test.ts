@@ -54,7 +54,6 @@ function createSession(
   } as unknown as ProviderLaunchContext);
 }
 
-/** The values after each use of an option. */
 const valuesOf = (args: string[], option: string) =>
   args.flatMap((arg, index) => (arg === option ? [args[index + 1]] : []));
 
