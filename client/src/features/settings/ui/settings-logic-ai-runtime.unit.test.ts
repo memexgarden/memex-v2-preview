@@ -90,7 +90,7 @@ describe("SettingsLogic AI runtime", () => {
       lastRouteSave(bgModules).aiChat.config.providerRuntime.connections;
     expect(Object.keys(connections)).toEqual(["c1"]);
     expect(connections.c1.availableModels).toEqual([model("c1-model", "c1")]);
-    expect(logic.state.aiRuntimeError).toBe("c3 failed");
+    expect(logic.state.aiRuntimeError).toBe("Some models could not be loaded.");
     expect(logic.state.aiRuntimeState).toBe("success");
 
     bgModules.aiExecutions.listConnections.mockResolvedValueOnce([
@@ -98,7 +98,9 @@ describe("SettingsLogic AI runtime", () => {
     ]);
     const saves =
       bgModules.settings.updateSettingsForSettingsRoute.mock.calls.length;
-    await expect(logic.refreshAiRuntimeModels()).rejects.toThrow("c3 failed");
+    await expect(logic.refreshAiRuntimeModels()).rejects.toThrow(
+      "The models could not be loaded.",
+    );
     expect(
       bgModules.settings.updateSettingsForSettingsRoute,
     ).toHaveBeenCalledTimes(saves);
@@ -119,10 +121,13 @@ describe("SettingsLogic AI runtime", () => {
     bgModules.aiExecutions.getTaskPreference.mockRejectedValueOnce(
       new Error("preferences failed"),
     );
-    await expect(logic.refreshAiRuntimeSettings()).rejects.toThrow(
-      "preferences failed",
+    await expect(logic.refreshAiRuntimeSettings()).rejects.toMatchObject({
+      message: "Your model choices could not be loaded.",
+      cause: { message: "preferences failed" },
+    });
+    expect(logic.state.aiRuntimeError).toBe(
+      "Your model choices could not be loaded.",
     );
-    expect(logic.state.aiRuntimeError).toBe("preferences failed");
     expect(logic.state.aiRuntimeState).toBe("error");
   });
 
@@ -227,7 +232,10 @@ describe("SettingsLogic AI runtime", () => {
     expect(bgModules.aiExecutions.validateConnection).toHaveBeenCalledTimes(1);
     validation.reject(new Error("invalid key"));
     await first;
-    expect(logic.state.aiRuntimeError).toBe("invalid key");
+    expect(logic.state.aiConnectionErrors).toEqual({
+      c1: "Could not check this account. Try again.",
+    });
+    expect(logic.state.aiRuntimeError).toBeNull();
     expect(logic.state.aiRuntimeValidatingConnections.c1).toBe(false);
     expect(bgModules.aiExecutions.getTaskPreference).toHaveBeenCalledTimes(6);
   });
@@ -258,7 +266,8 @@ describe("SettingsLogic AI runtime", () => {
       new Error("save failed"),
     );
     await expect(logic.setAskButtonProvider("grok")).resolves.toBeUndefined();
-    expect(logic.state.aiRuntimeState).toBe("error");
+    expect(logic.state.settingsMutationState).toBe("error");
+    expect(logic.state.aiRuntimeError).toBeNull();
   });
 
   it("saves the master prompt", async () => {
@@ -292,16 +301,14 @@ describe("SettingsLogic AI runtime", () => {
       },
     );
     const refresh = logic.refreshAiRuntimeSettings();
-    const ask = logic.setAskButtonProvider("codex");
+    const models = logic.refreshAiRuntimeModels();
     await vi.waitFor(() => expect(order).toEqual(["preferences"]));
-    expect(
-      bgModules.settings.updateSettingsForSettingsRoute,
-    ).not.toHaveBeenCalled();
+    const reads = bgModules.aiExecutions.listConnections.mock.calls.length;
     preferences.resolve(null);
     await refresh;
-    await ask;
-    expect(
-      bgModules.settings.updateSettingsForSettingsRoute,
-    ).toHaveBeenCalledTimes(1);
+    await models;
+    expect(bgModules.aiExecutions.listConnections).toHaveBeenCalledTimes(
+      reads + 1,
+    );
   });
 });

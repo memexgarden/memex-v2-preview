@@ -29,7 +29,12 @@ import {
   SETTINGS_AI_RUNTIME_TASK_KINDS,
 } from "../constants";
 import { AI_RUNTIME_PROVIDER_LABELS } from "../../types";
-import { RotateCwIcon } from "@/features/icons/ui";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+} from "@/features/core/ui/coss/alert";
+import { CircleXIcon, RotateCwIcon } from "@/features/icons/ui";
 import { ProviderModelLabel } from "./provider-model-label";
 import type { SettingsPageProps } from "./types";
 
@@ -143,26 +148,19 @@ export function AiModelChoicesSection({
       <Card>
         <div className="flex flex-col">
           {state.aiRuntimeError && (
-            <Field
-              className={
-                "@container/setting-row mx-6 my-4 min-h-12 justify-center"
-              }
-              data-slot={"setting-row"}
-            >
-              <div className="flex w-full flex-wrap items-center justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-medium">
-                    {
-                      <span
-                        className={cn("text-destructive-foreground", undefined)}
-                      >
-                        {<>{state.aiRuntimeError}</>}
-                      </span>
-                    }
-                  </h3>
-                </div>
-              </div>
-            </Field>
+            <Alert variant="error" className="mx-6 my-4 w-auto">
+              <CircleXIcon aria-hidden="true" />
+              <AlertDescription>{state.aiRuntimeError}</AlertDescription>
+              <AlertAction>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={logic.retryAiRuntimeLoad}
+                >
+                  Try again
+                </Button>
+              </AlertAction>
+            </Alert>
           )}
           {state.aiRuntimeError && <Separator />}
           <Field
