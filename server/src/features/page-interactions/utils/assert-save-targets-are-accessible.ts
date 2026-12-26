@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { assertNoteTagsAreAccessible } from "./assert-note-tags-are-accessible";
 import { ContentEntityNotSavableError } from "./content-entity-not-savable-error";
 import { listClosedSegmentPages } from "./list-closed-segment-pages";
 import { listSaveTargetIds } from "./list-save-target-ids";
@@ -28,7 +29,14 @@ export function assertSaveTargetsAreAccessible(params: {
       ...new Set([...highlightTargetIds, ...noteReferenceIds]),
     ];
     // Only another backend service saves without a user.
-    if (!userId || targetIds.length === 0) return;
+    if (!userId) return;
+    yield* assertNoteTagsAreAccessible({
+      payload,
+      userId,
+      views: deps.storage.views,
+      sharing: deps.storage.sharing,
+    });
+    if (targetIds.length === 0) return;
     if (!targetIds.every(isUuidString)) {
       return yield* Effect.fail(new ContentEntityNotSavableError());
     }

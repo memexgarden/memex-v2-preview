@@ -4,6 +4,24 @@ import { readPostgrestEffect } from "~/features/core/storage/backend-read-query"
 import { readByIdsEffect } from "~/features/core/storage/read-by-ids";
 import type { SharedResourceGrantRow } from "../types";
 
+export function hasWriterGrantForViews(
+  db: BackendDatabaseClient,
+  params: { userId: string; viewIds: string[] },
+) {
+  return readByIdsEffect(params.viewIds, (ids, signal) =>
+    db
+      .from("shared_resource_grants")
+      .select("id,shared_resources!inner(view_id)")
+      .eq("grantee_user_id", params.userId)
+      .eq("role", "writer")
+      .is("revoked_at", null)
+      .eq("shared_resources.resource_type", "view")
+      .in("shared_resources.view_id", ids)
+      .limit(1)
+      .abortSignal(signal),
+  ).pipe(Effect.map((rows) => rows.length > 0));
+}
+
 export function listActiveWriterGrantsForResource(
   db: BackendDatabaseClient,
   sharedResourceId: string,

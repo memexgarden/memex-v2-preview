@@ -466,6 +466,13 @@ export class SharingStorage {
     return data;
   }
 
+  hasWriterGrantForViews(params: {
+    userId: string;
+    viewIds: string[];
+  }): Effect.Effect<boolean, unknown> {
+    return grants.hasWriterGrantForViews(this.deps.db, params);
+  }
+
   listActiveWriterGrantsForResource(
     sharedResourceId: string,
   ): Effect.Effect<SharedResourceGrantRow[], unknown> {
