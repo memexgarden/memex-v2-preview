@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Deferred, Effect, Result } from "effect";
 import { getFailureReason } from "@/features/core/utils/is-fetch-transport-error";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { isExpectedLoggedOutLoadError } from "@/features/core/utils/is-expected-logged-out-load-error";
@@ -61,6 +61,7 @@ export class TagsGlobalPlugin extends LogicPlugin<
   /** The failure of a shared load that no caller has reported yet. */
   private unreportedLoadError: unknown;
   private readonly pendingLibraryChanges = new Set<PendingLibraryChange>();
+  private savedLibraryChangeCount = 0;
 
   applyViewerBridgeSnapshot(update: Partial<TagsGlobalLogicPluginState>): void {
     this.setState(update);
@@ -144,12 +145,36 @@ export class TagsGlobalPlugin extends LogicPlugin<
         getState: () => this.state,
         pendingChanges: this.pendingLibraryChanges,
         show: (shown) => this.setState(shown),
+        countSave: () => this.savedLibraryChangeCount++,
         reload: () => this.loadAllTagsIntoCache({ force: true }),
         showError: (message, error) => this.showWriteError(message, error),
       },
       params,
     );
   }
+
+  private getRunningLibraryChanges(): PendingLibraryChange[] {
+    const userId = this.deps.getGlobalState().user?.id;
+    return [...this.pendingLibraryChanges].filter(
+      (change) => change.userId === userId,
+    );
+  }
+
+  trackLibraryChanges = (): (() => boolean) => {
+    const count = this.savedLibraryChangeCount;
+    return () =>
+      count !== this.savedLibraryChangeCount ||
+      this.getRunningLibraryChanges().length > 0;
+  };
+
+  waitForLibraryChanges = (): Effect.Effect<void> =>
+    Effect.suspend(() =>
+      Effect.forEach(
+        this.getRunningLibraryChanges(),
+        ({ ended }) => Deferred.await(ended),
+        { discard: true },
+      ),
+    );
 
   private saveTag<A>(context: string, save: TagSave<A>) {
     return saveTagOfAccount(this.deps, { context, save });
@@ -555,17 +580,9 @@ export class TagsGlobalPlugin extends LogicPlugin<
                 ),
             },
             item,
-          ).pipe(
-            // The library shows the ID that does not exist. The load reports
-            // its own failure.
-            Effect.tap((storedId) =>
-              storedId === item.id
-                ? Effect.void
-                : Effect.ignore(
-                    cacheRead(() => this.loadAllTagsIntoCache({ force: true })),
-                  ),
-            ),
           ),
+          // The library shows an ID that does not exist.
+          needsReload: (storedId) => storedId !== item.id,
         };
       },
     });
