@@ -8,6 +8,7 @@ import type {
   RelevanceScore,
 } from "@app/common/features/auto-tagging/types";
 import type {
+  AutoTagRuleRow,
   AutoTaggingBackfillQueueUpsertResult,
   AutoTaggingStorageInterface,
 } from "./storage/types";
@@ -67,7 +68,16 @@ export type AutoTagContentOutput = {
   message?: string;
 };
 
+export type BackfillClassificationInput = {
+  input: AutoTagClassificationInput;
+  rules: AutoTagRuleRow[];
+  classify: Effect.Effect<AutoTagClassificationResult, unknown>;
+};
+
 export type ApplyAutoTaggingInput = {
+  classifyBackfill?: (
+    params: BackfillClassificationInput,
+  ) => Effect.Effect<AutoTagClassificationResult, unknown>;
   userId: string | null | undefined;
   contentEntityId: string;
   ruleIds?: string[];
