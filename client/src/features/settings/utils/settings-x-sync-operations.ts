@@ -117,15 +117,15 @@ export function refreshXSync(
           return;
         }
         if (signal.aborted) return;
+        ctx.setState({ xSyncError: null });
+        yield* manageXSync(ctx, { action: "status" }, signal);
+        if (signal.aborted || globalLogic.state.user?.id !== userId) return;
         if (tokens?.providerToken) {
           ctx.setState({
             xSyncError:
               "X did not return a refresh token, so sync could not be connected.",
           });
         }
-        // The state of the sync replaces the message above.
-        ctx.setState({ xSyncError: null });
-        yield* manageXSync(ctx, { action: "status" }, signal);
       }).pipe(reportActionFailure(ctx, { context: "settings-x-sync", userId })),
     )
     .catch(() => {

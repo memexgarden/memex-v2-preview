@@ -1276,9 +1276,18 @@
       }
     },
     {
-      "files": ["lint/**", "scripts/{check-react-compiler,pr-ready}.ts"],
+      "files": [
+        "lint/**",
+        "scripts/{check-react-compiler,check-react-compiler-worker,pr-ready}.ts"
+      ],
       "rules": {
         "memex/naming-convention": "off"
+      }
+    },
+    {
+      "files": ["scripts/{check-react-compiler,dev-slot,dev-slot.test}.ts"],
+      "rules": {
+        "memex/return-await": "off"
       }
     },
     {

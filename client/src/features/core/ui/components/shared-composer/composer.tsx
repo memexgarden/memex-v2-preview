@@ -38,8 +38,7 @@ export interface UnifiedComposerProps {
   isInitialDisplayReady?: boolean;
 }
 // The editor renders the document, so only descendant selectors reach it.
-const CHAT_DOCUMENT_CLASS_NAME =
-  "[&_.memex-editor-wrapper]:min-h-12 [&_.ProseMirror]:min-h-12";
+const CHAT_DOCUMENT_CLASS_NAME = "[&_.memex-editor-wrapper]:min-h-12";
 // Blank lines keep their height while the editor has no focus.
 const BLANK_LINES_CLASS_NAME =
   "[&_.memex-editor-wrapper_.ProseMirror:not(.ProseMirror-focused)_.ProseMirror-trailingBreak]:inline";
@@ -90,7 +89,7 @@ export const UnifiedComposer: FC<UnifiedComposerProps> = (props) => {
           <div className="px-3 pb-3">{props.footerOverride}</div>
         ) : showFooter ? (
           <div className="flex min-w-0 items-center justify-between gap-2 px-3 pb-3">
-            <div className="flex min-w-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {orderedActions.map((action, index) => (
                 <Fragment key={index}>{action}</Fragment>
               ))}

@@ -74,11 +74,17 @@ export function joinRuntimeConnections(
   ];
 }
 
-/** Replaces the summary of the connection, or puts a new one first. */
+/**
+ * Replaces the summary of the connection, or puts a new one first. A revoked
+ * connection has no summary.
+ */
 export function upsertAiProviderConnectionSummary(
   currentConnections: AiProviderConnectionSummary[],
   connection: AiRuntimeConnection,
 ): AiProviderConnectionSummary[] {
+  if (connection.status === "revoked") {
+    return currentConnections.filter(({ id }) => id !== connection.id);
+  }
   const summary = summarizeAiProviderConnection(connection);
   const existingIndex = currentConnections.findIndex(
     (existing) => existing.id === connection.id,

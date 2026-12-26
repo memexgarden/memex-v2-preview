@@ -19,25 +19,15 @@ import { spawn } from "node:child_process";
 import { join, relative, resolve, sep } from "node:path";
 import { performance } from "node:perf_hooks";
 import { readTscWatchStatus, repoRoot } from "./tsc-watch-status.mjs";
+import {
+  buildSlotOwner,
+  resolveSharedCheckSlotConfig,
+} from "./shared-check-slot.mjs";
 
-// Shares heavy checks (type checks, lint, builds) between all callers.
-//
-// Per check name at most one run is in progress, and a run is never
-// cancelled. A caller accepts only a run that starts after its request; all
-// callers that wait when a run ends are served by one next run. The run is a
-// detached process that writes its output to files under build/check-runs/,
-// so a killed caller never kills it. Across all names at most
-// MEMEX_HEAVY_CHECK_CONCURRENCY (default 2) runs are in progress on this
-// machine. One heavy run (a Vite build target, a type check) uses about one
-// core and up to 2 GB of RAM, and a web build runs several targets at once
-// (about 3.5 GB peak); 2 keeps a 32 GB machine responsive. Set 1 to save RAM,
-// or more on a larger machine. With --watcher-tsconfig the check is answered from a live
-// `tsc-watch-reporter.mjs` watcher of that tsconfig instead.
-//
-// Usage: node scripts/checks/run-shared-check.mjs [--no-confirm]
-//   [--watcher-tsconfig <tsconfig>] [--merge-lint-files] <name> <command> [...args]
-// With --merge-lint-files, the args after the first `--` are the caller's
-// files: callers that wait together are linted in one run over all their files.
+// Shares heavy checks (type checks, lint, builds) between all callers using the
+// shared `/tmp/dev-slots/heavy` pool (or `MEMEX_HEAVY_CHECK_SLOT_ROOT`).
+// With `--watcher-tsconfig`, answers from a live `tsc-watch-reporter.mjs`.
+// With `--merge-lint-files`, callers waiting together are linted in one run.
 
 const now = () => performance.timeOrigin + performance.now();
 const requestedAt = now();
@@ -52,13 +42,8 @@ const confirmationText = "run full check";
 const runRoot = process.env.MEMEX_SHARED_CHECK_ROOT?.trim()
   ? resolve(process.env.MEMEX_SHARED_CHECK_ROOT)
   : resolve(repoRoot, "build/check-runs");
-const slotRoot = process.env.MEMEX_HEAVY_CHECK_SLOT_ROOT?.trim()
-  ? resolve(process.env.MEMEX_HEAVY_CHECK_SLOT_ROOT)
-  : join(os.tmpdir(), "memex-heavy-check-slots");
-const slotLimit = Math.max(
-  1,
-  Number.parseInt(process.env.MEMEX_HEAVY_CHECK_CONCURRENCY ?? "", 10) || 2,
-);
+const { slotRoot, slotLimit, isHeldByParent, workerHeldPools } =
+  resolveSharedCheckSlotConfig(process.env);
 
 // Environment that changes what a command does. Callers only share a run
 // when these match.
@@ -475,7 +460,14 @@ async function tryDispatch() {
         return;
       }
     }
-    const slotDir = await tryAcquireSlot({ pid: process.pid, name });
+    const slotDir = await tryAcquireSlot(
+      buildSlotOwner({
+        pid: process.pid,
+        name,
+        cwd: process.cwd(),
+        command: [command, ...directArgs].join(" "),
+      }),
+    );
     if (!slotDir) {
       announceOnce(
         "slot",
@@ -523,16 +515,24 @@ async function tryDispatch() {
             ...process.env,
             MEMEX_SHARED_CHECK_RUN: name,
             MEMEX_FULL_CHECK_CONFIRMED: "1",
+            ...(workerHeldPools
+              ? { DEV_SLOT_HELD_POOLS: workerHeldPools }
+              : {}),
           },
         },
       );
       worker.unref();
       started = true;
-      await writeJsonAtomic(join(slotDir, "owner.json"), {
-        pid: worker.pid,
-        name,
-        runId,
-      }).catch(() => {});
+      await writeJsonAtomic(
+        join(slotDir, "owner.json"),
+        buildSlotOwner({
+          pid: worker.pid,
+          name,
+          runId,
+          cwd: first.cwd,
+          command: [first.command, ...args].join(" "),
+        }),
+      ).catch(() => {});
       await writeJsonAtomic(join(runDir, "worker.json"), {
         pid: worker.pid,
       });
@@ -645,7 +645,7 @@ async function waitInQueue() {
   }
 }
 
-if (process.env.MEMEX_SHARED_CHECK_RUN) {
+if (isHeldByParent) {
   process.exitCode = await runDirectly();
 } else {
   if (!skipConfirmation) await confirmFullCheck();

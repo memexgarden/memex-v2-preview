@@ -193,6 +193,8 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
   }
 
   if (props.mode === "connection-failed") {
+    const canLinkSubscription = PROVIDERS[failedProvider].supportsSubscription;
+    const keyProvider = canLinkSubscription ? selectedProvider : failedProvider;
     return (
       <Empty
         data-testid={"provider-connection-gate"}
@@ -218,86 +220,90 @@ export const ProviderConnectionGate: FC<ProviderConnectionGateProps> = (
           <EmptyDescription>Reconnect to continue</EmptyDescription>
         </EmptyHeader>
         <div className={"flex w-full max-w-105 flex-col gap-3"}>
-          <Group className="w-full">
-            <Button
-              disabled={isRecoverySaving}
-              loading={isPreparingSubscription}
-              onClick={() => logic.chooseSubscription(selectedProvider)}
-              className="flex-1"
-            >
-              <Icon icon={selectedProviderConfig.icon} size={14} />
-              {`Link ${selectedProviderConfig.label} subscription`}
-            </Button>
-            <GroupSeparator />
-            <Button
-              disabled={isRecoverySaving}
-              aria-label="Choose another AI provider"
-              size="icon"
-              aria-expanded={state.providerMenuTarget != null}
-              onClick={(event) => {
-                event.stopPropagation();
-                logic.openProviderMenu(event.currentTarget);
-              }}
-            >
-              <ChevronDownIcon className="shrink-0" />
-            </Button>
-          </Group>
-          <Menu {...providerMenuOverlay.rootProps} modal={false}>
-            <MenuPopup
-              anchor={state.providerMenuTarget}
-              {...providerMenuOverlay.positionProps}
-              {...providerMenuOverlay.popupProps}
-              {...providerMenuOverlay.focusProps}
-              {...providerMenuOverlay.menuPopupProps}
-              portalProps={providerMenuOverlay.portalProps}
-            >
-              {AI_RUNTIME_SUBSCRIPTION_PROVIDERS.map((provider) => (
-                <MenuItem
-                  key={provider}
-                  closeOnClick={false}
-                  aria-current={
-                    provider === selectedProvider ? true : undefined
-                  }
-                  onClick={() => logic.selectSubscriptionProvider(provider)}
+          {canLinkSubscription && (
+            <>
+              <Group className="w-full">
+                <Button
+                  disabled={isRecoverySaving}
+                  loading={isPreparingSubscription}
+                  onClick={() => logic.chooseSubscription(selectedProvider)}
+                  className="flex-1"
                 >
-                  <Icon
-                    icon={PROVIDERS[provider].icon}
-                    size={16}
-                    originalImage
-                    invertInDark={PROVIDERS[provider].invertInDark}
-                  />
-                  {`Link ${PROVIDERS[provider].label} subscription`}
-                </MenuItem>
-              ))}
-            </MenuPopup>
-          </Menu>
-          <div className="flex items-center gap-2 text-muted-foreground text-xs">
-            <Separator className="flex-1 w-auto" />
-            OR
-            <Separator className="flex-1 w-auto" />
-          </div>
+                  <Icon icon={selectedProviderConfig.icon} size={14} />
+                  {`Link ${selectedProviderConfig.label} subscription`}
+                </Button>
+                <GroupSeparator />
+                <Button
+                  disabled={isRecoverySaving}
+                  aria-label="Choose another AI provider"
+                  size="icon"
+                  aria-expanded={state.providerMenuTarget != null}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    logic.openProviderMenu(event.currentTarget);
+                  }}
+                >
+                  <ChevronDownIcon className="shrink-0" />
+                </Button>
+              </Group>
+              <Menu {...providerMenuOverlay.rootProps} modal={false}>
+                <MenuPopup
+                  anchor={state.providerMenuTarget}
+                  {...providerMenuOverlay.positionProps}
+                  {...providerMenuOverlay.popupProps}
+                  {...providerMenuOverlay.focusProps}
+                  {...providerMenuOverlay.menuPopupProps}
+                  portalProps={providerMenuOverlay.portalProps}
+                >
+                  {AI_RUNTIME_SUBSCRIPTION_PROVIDERS.map((provider) => (
+                    <MenuItem
+                      key={provider}
+                      closeOnClick={false}
+                      aria-current={
+                        provider === selectedProvider ? true : undefined
+                      }
+                      onClick={() => logic.selectSubscriptionProvider(provider)}
+                    >
+                      <Icon
+                        icon={PROVIDERS[provider].icon}
+                        size={16}
+                        originalImage
+                        invertInDark={PROVIDERS[provider].invertInDark}
+                      />
+                      {`Link ${PROVIDERS[provider].label} subscription`}
+                    </MenuItem>
+                  ))}
+                </MenuPopup>
+              </Menu>
+              <div className="flex items-center gap-2 text-muted-foreground text-xs">
+                <Separator className="flex-1 w-auto" />
+                OR
+                <Separator className="flex-1 w-auto" />
+              </div>
+            </>
+          )}
           <div className={"flex min-w-0 items-center gap-2"}>
             <div className={"min-w-0 flex-1"}>
               <Input
-                value={state.apiKeyDrafts[selectedProvider]}
+                value={state.apiKeyDrafts[keyProvider]}
                 type={"password"}
                 placeholder={"Enter API key"}
-                aria-label={`${selectedProviderConfig.label} API key`}
+                aria-label={`${PROVIDERS[keyProvider].label} API key`}
                 disabled={isRecoverySaving}
                 onChange={(event) =>
-                  logic.setApiKeyDraft(selectedProvider, event.target.value)
+                  logic.setApiKeyDraft(keyProvider, event.target.value)
                 }
                 onKeyDown={(event) =>
-                  logic.handleApiKeyKeyDown(event, selectedProvider)
+                  logic.handleApiKeyKeyDown(event, keyProvider)
                 }
               />
             </div>
             <Button
               loading={isRecoverySaving && state.connectionMethod === "api_key"}
               disabled={
-                isRecoverySaving || !state.apiKeyDrafts[selectedProvider].trim()
+                isRecoverySaving || !state.apiKeyDrafts[keyProvider].trim()
               }
-              onClick={() => void logic.connectApiKey(selectedProvider)}
+              onClick={() => void logic.connectApiKey(keyProvider)}
             >
               {"Save"}
             </Button>

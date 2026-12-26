@@ -13,7 +13,16 @@ if (
   (project?.automatic.local && changedInputs(project, base).length)
 ) {
   const flags = base ? ["--fresh"] : [];
-  execFileSync(process.execPath, ["testing/performance/check.mjs", ...flags], {
-    stdio: "inherit",
-  });
+  execFileSync(
+    process.execPath,
+    [
+      "scripts/dev-slot.ts",
+      "bench",
+      "--",
+      process.execPath,
+      "testing/performance/check.mjs",
+      ...flags,
+    ],
+    { stdio: "inherit" },
+  );
 }

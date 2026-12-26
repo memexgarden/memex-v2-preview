@@ -21,6 +21,8 @@ type AiSearchSetupStep =
 export type AiSearchSetupState = {
   open: boolean;
   step: AiSearchSetupStep;
+  /** AI search is set up, but the Memex credits that pay for it are used up. */
+  noCreditsLeft: boolean;
   error: string | null;
   /** Validation failure for the entered OpenRouter key on the key step. */
   apiKeyError: string | null;

@@ -3,8 +3,10 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import type { SaveContentBatchInput } from "@app/common/features/page-interactions/handlers/types";
 import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import type { DashboardInnerProps } from "../types";
-import { DashboardBootLogic } from "./dashboard-boot-logic";
-import { setupKindleImportApp } from "./test-kindle-import-app";
+import {
+  KindleImportBootLogic,
+  setupKindleImportApp,
+} from "./test-kindle-import-app";
 
 /** The app after an auth redirect, with a Kindle import in the browser storage. */
 async function setup() {
@@ -35,7 +37,7 @@ async function setup() {
     bgModules,
     globalLogic,
   };
-  const logic = new DashboardBootLogic({
+  const logic = new KindleImportBootLogic({
     initialInputs: {
       props: props as DashboardInnerProps,
       userId: undefined,
@@ -63,7 +65,6 @@ async function setup() {
   };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 const savedRows = ({ first }: Awaited<ReturnType<typeof setup>>) => [
   {
     id: `last-manual-import-started-at:${first.user.id}`,
@@ -83,9 +84,8 @@ it("saves the stored Kindle import and clears it", async () => {
   await page.accept(0);
   await page.accept(1);
 
-  await vi.waitFor(async () =>
-    expect(await page.storedRows()).toEqual(savedRows(page)),
-  );
+  await page.logic.importFinished;
+  expect(await page.storedRows()).toEqual(savedRows(page));
   expect(page.importedEntities()).toEqual(entitiesIn(undefined));
   expect(page.reports()).toEqual([]);
 }, 30_000);
@@ -99,11 +99,9 @@ it("records a submitted import after the dashboard closes", async () => {
   await page.accept(0);
   await page.accept(1);
 
-  await vi.waitFor(async () =>
-    expect(await page.storedRows()).toEqual(savedRows(page)),
-  );
+  await page.logic.importFinished;
+  expect(await page.storedRows()).toEqual(savedRows(page));
   expect(page.importedEntities()).toEqual(entitiesIn(undefined));
-  await settle();
   expect(page.saves.calls).toHaveLength(2);
 }, 30_000);
 
@@ -115,8 +113,8 @@ it("reports a failed save one time after the dashboard closes and keeps the stor
   await page.logic.cleanup();
   reply.reject(new Error("Book import failed"));
 
-  await vi.waitFor(() => expect(page.reports()).toHaveLength(1));
-  await settle();
+  await page.logic.importFinished;
+  expect(page.reports()).toHaveLength(1);
   expect(page.reports()).toMatchObject([
     { options: { context: "Failed to save the Kindle import" } },
   ]);
@@ -134,7 +132,7 @@ it("does not submit an import when the dashboard closes before the save", async 
 
   await page.logic.cleanup();
   page.finishLoad();
-  await settle();
+  await page.logic.importFinished;
 
   expect(page.saves.calls).toEqual([]);
   expect(page.importedEntities()).toEqual([]);
@@ -167,7 +165,7 @@ it("prepares no import when the dashboard closes during the read of the last imp
 
   await page.logic.cleanup();
   answer.resolve();
-  await settle();
+  await page.logic.importFinished;
 
   expect(prepareDashboardImport).not.toHaveBeenCalled();
   expect(page.reports()).toEqual([]);
@@ -184,9 +182,8 @@ it("shows nothing of a submitted import to the next account", async () => {
   const cached = page.globalLogic.state.contentEntities;
   await page.accept(1);
 
-  await vi.waitFor(async () =>
-    expect(await page.storedRows()).toEqual(savedRows(page)),
-  );
+  await page.logic.importFinished;
+  expect(await page.storedRows()).toEqual(savedRows(page));
   expect(page.globalLogic.state.contentEntities).toEqual(cached);
   expect(page.messages).toEqual([]);
 }, 30_000);

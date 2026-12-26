@@ -120,10 +120,13 @@ extension locations.
   expected by `scripts/pr-ready-evidence.ts` and
   `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists
   the scenarios and why each runs without a provider key.
-- **Rendering benchmark** checks the project settings on pull requests.
-  With hosted measurements off, it skips dependency and browser installation
-  and does not measure the dashboard. The job still reports its result for
-  draft reuse. See [manual checks and settings](testing.md#rendering-benchmark).
+- **Rendering benchmark** measures the dashboard at 1280 and 390 px when
+  a pull request changes a rendering input. The job saves the results as
+  an artifact. A layout error, an invalid run or an incompatible baseline
+  fails the job. A `REVIEW` flag alone does not fail it. The baseline comes
+  from Linux. On a Mac, returning to the top of the dashboard can trigger
+  style recalculation flags at either width even on unchanged code.
+  See [benchmark settings](testing.md#rendering-benchmark).
 - **CI passed** fails unless each job passed, or was skipped for files that
   already passed.
 

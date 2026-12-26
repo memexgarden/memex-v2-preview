@@ -12,6 +12,13 @@ const SAVES_LIVE_PAGE =
   "saves a live public page by its URL, and no recording of the page exists";
 
 export const leftOutTests = {
+  scripts: [
+    {
+      file: "scripts/check-react-compiler.test.ts",
+      reason:
+        "symlinks only client/node_modules into its temporary directory, whereas Memex hoists @rolldown/plugin-babel to root node_modules (Memex uses scripts/checks/check-react-compiler-coverage.mjs)",
+    },
+  ],
   hooks: [
     {
       file: ".agents/hooks/check-branch-is-current.test.ts",
