@@ -327,14 +327,8 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
             .map((result) => result.id),
         ),
       ];
-      const hasHost = yield* Effect.tryPromise({
-        try: () => chatgptComposer.hasHostConnection(),
-        catch: (error) => error,
-      });
-      if (!hasHost || globalLogic.state.user?.id !== userId) return false;
-      yield* Effect.tryPromise({
+      const addReference = Effect.tryPromise({
         try: () =>
-          // oxlint-disable-next-line architecture/logic-signal -- Rule W: user-started host-chat handoff finishes after unmount for the same account.
           chatgptComposer.addReference({
             kind: "search",
             id: `search:${JSON.stringify(searchScope)}`,
@@ -348,6 +342,12 @@ export function createSearchExternalAgent(ctx: SearchExternalAgentContext) {
           }),
         catch: (error) => error,
       });
+      const hasHost = yield* Effect.tryPromise({
+        try: () => chatgptComposer.hasHostConnection(),
+        catch: (error) => error,
+      });
+      if (!hasHost || globalLogic.state.user?.id !== userId) return false;
+      yield* addReference;
       return true;
     });
 
