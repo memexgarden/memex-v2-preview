@@ -134,7 +134,7 @@ test("two simultaneous requests measure once and the waiter replays the pass", a
   const [message] = await once(second.child.stderr, "data", {
     signal: AbortSignal.timeout(30000),
   });
-  assert.match(String(message), /Waiting for ci-local-project/);
+  assert.match(String(message), /waiting for "bench" slot/i);
   write("peer-waiting", "");
   assert.equal((await first.done)[0], 0);
   assert.equal((await second.done)[0], 0);
@@ -244,18 +244,7 @@ test("CI reuse requires the latest same-PR Linux job and matching hosted evidenc
   ]) {
     assert.notEqual(ci(scenario).status, 0, scenario);
   }
-  if (process.platform === "darwin") {
-    rmSync(file(".cache/render-benchmark/passes.json"));
-    const automatic = ci("pass", "");
-    assert.equal(automatic.status, 0, automatic.stderr);
-    assert.ok(automatic.stdout.includes(url));
-  }
   write("client/page.ts", "export const page = 3;");
   assert.notEqual(ci("pass").status, 0);
   assert.equal(count(), 1);
-  if (process.platform === "darwin") {
-    const localAfterMiss = ci("pass", "");
-    assert.equal(localAfterMiss.status, 0, localAfterMiss.stderr);
-    assert.equal(count(), 2);
-  }
 });

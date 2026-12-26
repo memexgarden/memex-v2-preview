@@ -17,9 +17,9 @@ import {
   loadProject,
 } from "../../testing/performance/project.mjs";
 import { compared } from "../../testing/performance/report.mjs";
+import { withDevSlot } from "../dev-slot.ts";
 import { withMachineLock } from "./machine-lock.mjs";
 
-const devSlot = join(import.meta.dirname, "../dev-slot.ts");
 const cache = ".cache/render-benchmark";
 const passes = join(cache, "passes.json");
 const evidence = join(cache, "passed.json");
@@ -170,7 +170,7 @@ function draftPass(current) {
 async function measure() {
   const child = spawn(
     process.execPath,
-    [devSlot, "bench", "--", process.execPath, "testing/performance/check.mjs", "--fresh"],
+    ["testing/performance/check.mjs", "--fresh"],
     {
       stdio: "inherit",
     },
@@ -213,13 +213,7 @@ async function main() {
 
   const before = inputs(project, base);
   if (mode !== "ci" && reuseLocal(project, before, readPasses())) return;
-  if (
-    mode === "ci" ||
-    (automatic &&
-      project.automatic.hosted &&
-      process.platform === "darwin" &&
-      process.env.npm_lifecycle_event === "ci:local:project")
-  ) {
+  if (mode === "ci") {
     let result;
     try {
       result = draftPass(before);
@@ -233,38 +227,38 @@ async function main() {
         `Linux Draft CI rendering pass from ${result.url}`,
       );
     }
-    if (mode === "ci")
-      throw new Error(
-        "No verified Linux Draft CI rendering pass for these inputs.",
-      );
-    log("No verified Draft CI rendering pass. Measuring locally.");
+    throw new Error(
+      "No verified Linux Draft CI rendering pass for these inputs.",
+    );
   }
 
-  await withMachineLock("ci-local-project", async () => {
-    // Another caller may have finished, or inputs may have changed in the queue.
-    const current = inputs(project, base);
-    const entries = readPasses();
-    if (reuseLocal(project, current, entries)) return;
-    const remaining = entries.filter((entry) => !matches(entry, current));
-    if (remaining.length !== entries.length) save(remaining);
-    rmSync(evidence, { force: true });
-    await measure();
-    const pass = JSON.parse(readFileSync(evidence, "utf8"));
-    if (
-      !valid(pass, current, "local") ||
-      pass.head !== current.head ||
-      !matches(current, inputs(project, base))
-    ) {
-      throw new Error(
-        "Rendering evidence is missing or inputs changed during the run.",
-      );
-    }
-    const { runId, flags, summary } = pass;
-    save([
-      { ...current, passed: true, runner: "local", runId, flags, summary },
-      ...remaining,
-    ]);
-  });
+  await withDevSlot("bench", () =>
+    withMachineLock("ci-local-project", async () => {
+      // Another caller may have finished, or inputs may have changed in the queue.
+      const current = inputs(project, base);
+      const entries = readPasses();
+      if (reuseLocal(project, current, entries)) return;
+      const remaining = entries.filter((entry) => !matches(entry, current));
+      if (remaining.length !== entries.length) save(remaining);
+      rmSync(evidence, { force: true });
+      await measure();
+      const pass = JSON.parse(readFileSync(evidence, "utf8"));
+      if (
+        !valid(pass, current, "local") ||
+        pass.head !== current.head ||
+        !matches(current, inputs(project, base))
+      ) {
+        throw new Error(
+          "Rendering evidence is missing or inputs changed during the run.",
+        );
+      }
+      const { runId, flags, summary } = pass;
+      save([
+        { ...current, passed: true, runner: "local", runId, flags, summary },
+        ...remaining,
+      ]);
+    }),
+  );
 }
 
 await main();

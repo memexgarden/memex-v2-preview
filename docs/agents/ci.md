@@ -31,18 +31,19 @@ checks on public forks without hosted CI.
 
 Worktrees share one `ci-local-project` lock across active `local-mobile-review`
 and rendering benchmark runs so neither competes for CPU or pollutes benchmark
-timings. Skips take no lock. Wait messages name the owner. Locks
-live in `$TMPDIR/memex-machine-locks` or `MEMEX_MACHINE_LOCK_ROOT`. Waiters
-reclaim locks after the owner dies or the owner file is missing for 30 s.
+timings. Skips take no lock. Wait messages name the owner. Locks live in
+`/tmp/memex-machine-locks` on POSIX (`%TEMP%\memex-machine-locks` on Windows)
+or `MEMEX_MACHINE_LOCK_ROOT`. Waiters reclaim locks after the owner dies or the
+owner file is missing for 30 s.
 
 [Automatic measurements](testing.md#rendering-benchmark) are off. When enabled,
 the same base, head and rendering inputs reuse the summary and `REVIEW` lines
 in `.cache/render-benchmark/passes.json`. Set `RENDER_BENCHMARK=fresh` to measure
 now. An operator skip needs `RENDER_BENCHMARK=skip` and `RENDER_SKIP_REASON`.
 
-With both modes enabled, macOS can reuse the latest Draft CI Linux job for
-this PR and head. It prints the run URL if the artifact matches local inputs.
-Otherwise it measures locally. `RENDER_BENCHMARK=ci` requires proof on any OS.
+Set `RENDER_BENCHMARK=ci` to require and reuse the latest Draft CI Linux job
+for this PR and head. It prints the run URL when the artifact matches local
+inputs, and fails when verified evidence is missing.
 
 ## Instruction checks
 

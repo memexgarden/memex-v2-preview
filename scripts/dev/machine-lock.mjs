@@ -94,7 +94,9 @@ export async function withMachineLock(
   fn,
   {
     root = process.env.MEMEX_MACHINE_LOCK_ROOT ||
-      join(tmpdir(), "memex-machine-locks"),
+      (process.platform === "win32"
+        ? join(tmpdir(), "memex-machine-locks")
+        : "/tmp/memex-machine-locks"),
     label = name,
     pollMs = 500,
     log = (message) => {
