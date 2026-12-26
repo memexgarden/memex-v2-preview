@@ -30,7 +30,12 @@ export function assertSaveTargetsAreAccessible(params: {
     ];
     // Only another backend service saves without a user.
     if (!userId) return;
-    yield* assertNoteTagsAreAccessible({ payload, deps, userId });
+    yield* assertNoteTagsAreAccessible({
+      payload,
+      userId,
+      views: deps.storage.views,
+      sharing: deps.storage.sharing,
+    });
     if (targetIds.length === 0) return;
     if (!targetIds.every(isUuidString)) {
       return yield* Effect.fail(new ContentEntityNotSavableError());

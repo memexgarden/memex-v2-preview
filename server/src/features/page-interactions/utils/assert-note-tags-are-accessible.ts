@@ -4,6 +4,8 @@ import {
   type ViewScopeV1,
 } from "@app/common/features/views/types";
 import { isSaveContentUrlInput } from "../../core/utils/is-save-content-url-input";
+import type { SharingStorageInterface } from "../../sharing/storage/types";
+import type { ViewsStorageInterface } from "../../views/storage/types";
 import { ContentEntityNotSavableError } from "./content-entity-not-savable-error";
 import { getNonSelectorUnsavedReferences } from "./get-non-selector-unsaved-references";
 import { normalizeAnnotationTagIds } from "./normalize-annotation-tag-ids";
@@ -12,9 +14,16 @@ import type { AccessCheck } from "./save-target-access";
 
 export function assertNoteTagsAreAccessible({
   payload,
-  deps,
+  views,
+  sharing,
   userId,
-}: AccessCheck): Effect.Effect<void, unknown> {
+}: Pick<AccessCheck, "payload" | "userId"> & {
+  views?: Pick<
+    ViewsStorageInterface,
+    "listTagEntities" | "listAccessibleViewScopes"
+  >;
+  sharing: Pick<SharingStorageInterface, "hasWriterGrantForViews">;
+}): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     if (isSaveContentUrlInput(payload)) return;
     const notes = [
@@ -32,7 +41,6 @@ export function assertNoteTagsAreAccessible({
 
     // Missing tags still follow the draft recovery path. Only an existing
     // tag belonging to another person needs a view grant.
-    const { views } = deps.storage;
     if (!views) {
       return yield* Effect.fail(new Error("Views storage is not configured"));
     }
@@ -40,8 +48,7 @@ export function assertNoteTagsAreAccessible({
     const shared = tags.filter((tag) => tag.user_id && tag.user_id !== userId);
     if (!shared.length) return;
 
-    const { pageInteractions } = deps.storage;
-    const accessible = yield* pageInteractions.listNoteTagViews(userId);
+    const accessible = yield* views.listAccessibleViewScopes(userId);
     const scopes = accessible.map((view) => ({
       id: view.id,
       owner: view.user_id,
@@ -54,7 +61,7 @@ export function assertNoteTagsAreAccessible({
       if (matching.some((view) => view.owner === tag.user_id)) continue;
       if (
         !tag.user_id ||
-        !(yield* pageInteractions.hasNoteTagWriter({
+        !(yield* sharing.hasWriterGrantForViews({
           userId: tag.user_id,
           viewIds: matching.map((view) => view.id),
         }))
