@@ -165,14 +165,13 @@ export function syncShareAccount(
   if (localPhotos) forwardSharedItems(deps, []);
   const signature = readShareSignature(deps);
   if (
-    !shareLaunchState(deps).hasShareIntentFiles ||
-    signature === deps.share.lastHandledShareSignature
+    shareLaunchState(deps).hasShareIntentFiles &&
+    signature !== deps.share.lastHandledShareSignature
   ) {
-    return;
+    deps.share.shareIntentRequest.cancel();
+    deps.share.lastHandledShareSignature = signature;
+    deps.getInputs().resetShareIntent();
   }
-  deps.share.shareIntentRequest.cancel();
-  deps.share.lastHandledShareSignature = signature;
-  deps.getInputs().resetShareIntent();
 }
 const handleNativeShareIntentChange = (
   deps: Pick<

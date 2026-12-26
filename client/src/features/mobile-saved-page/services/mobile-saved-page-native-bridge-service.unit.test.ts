@@ -129,6 +129,23 @@ it.each(["sequential", "overlapping"])(
   },
 );
 
+it("keeps the tag retry when a different page starts loading", async () => {
+  const { logic, fail, reply, requestAt } = await loadedPage();
+  logic.openTags();
+  fail(requestAt(1).id, "Tags unavailable");
+  await vi.waitFor(() => expect(logic.state.loadTagsState).toBe("error"));
+  reply(requestAt(2).id, undefined);
+  const next = logic.loadPage(crypto.randomUUID());
+  reply(requestAt(3).id, { contentId: crypto.randomUUID(), tagIds: [] });
+  await next;
+  expect(logic.state.tagsError).toBe("Tags unavailable");
+  const retry = logic.retryTags();
+  reply(requestAt(4).id, [{ id: crypto.randomUUID(), name: "Reading" }]);
+  await retry;
+  expect(logic.state.tagsError).toBeNull();
+  expect(logic.state.tags).toMatchObject([{ name: "Reading" }]);
+});
+
 it("remembers the saved tags after restart without closing the new view", async () => {
   const { logic, contentId, tagId, reply, requestAt } = await loadedPage();
   logic.openTags();
