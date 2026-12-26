@@ -139,7 +139,11 @@ export async function startProviderRuntime({
   origin: apiOrigin,
   secretKey,
   sql,
-}: Pick<TestServerAccess, "origin" | "secretKey" | "sql">) {
+  useProviderRuntime,
+}: Pick<
+  TestServerAccess,
+  "origin" | "secretKey" | "sql" | "useProviderRuntime"
+>) {
   await sql.exec(
     `insert into storage.buckets (id, name, public)
      values ('ai-runtime-state', 'ai-runtime-state', false)
@@ -198,9 +202,9 @@ export async function startProviderRuntime({
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  await useProviderRuntime({ serviceUrl: origin, internalToken });
   return {
     origin,
-    internalToken,
     fetch: service.fetch,
     nextTurn: codex.nextTurn,
     readOutput: service.readOutput,

@@ -4,12 +4,10 @@ import type { AiExecution } from "@app/common/features/ai-runtime/services/types
 import type { AiRuntimeConnection } from "@app/common/features/ai-runtime/types";
 import { AiRuntimeClientService } from "@/features/ai-runtime/services/ai-runtime-client-service";
 import {
-  createServerClient,
   runOnTestServer,
   type setupSharedReadApp,
   takenTestServer,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
-import { createOpenRouterKeys } from "../../../../../../testing/e2e/pglite/openrouter-keys";
 import {
   startProviderRuntime,
   type ProviderTurn,
@@ -45,12 +43,12 @@ export function runOnProviderRuntime(): void {
  * `network.isOnline`.
  */
 export function connectOpenRouterKeys({
-  cloud,
+  answerOnServer,
   first,
   services,
 }: Pick<
   Awaited<ReturnType<typeof setupSharedReadApp>>,
-  "cloud" | "first" | "services"
+  "answerOnServer" | "first" | "services"
 >) {
   if (!runtime)
     throw new Error("The test file does not call runOnProviderRuntime");
@@ -64,13 +62,7 @@ export function connectOpenRouterKeys({
       return send(input, init);
     },
   });
-  const manageKey = createOpenRouterKeys({
-    db: createServerClient() as never,
-    runtime,
-  });
-  cloud.setMockResponse("manage-openrouter-key", ((
-    input: Parameters<typeof manageKey>[1],
-  ) => manageKey(first.user.id, input)) as never);
+  answerOnServer("manage-openrouter-key");
   return network;
 }
 
