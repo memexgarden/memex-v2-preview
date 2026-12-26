@@ -1,4 +1,9 @@
+import { getJwtSubject } from "~/features/core/utils/jwt";
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
+import {
+  getEffectiveNativeAuthSession,
+  getNativeApiUrl,
+} from "./native-session-values";
 import { requestFeaturebaseJwtToken } from "./save-url-requests";
 import { startNativeShareSaveRequest } from "./native-share-save";
 import {
@@ -6,6 +11,16 @@ import {
   createMobileSaveUrlTopUpRequestId,
   MOBILE_SAVE_URL_TOP_UP_SOURCE,
 } from "../utils/save-url-request-values";
+
+const getEffectiveTopUpAccount = (
+  deps: Pick<WelcomeScreenContext, "services" | "globalLogic">,
+) => {
+  const session = getEffectiveNativeAuthSession(deps);
+  return {
+    apiUrl: getNativeApiUrl(deps),
+    userId: session ? getJwtSubject(session.accessToken) : null,
+  };
+};
 
 export const retryFailedSaveUrlRequest = (
   deps: Pick<
@@ -50,20 +65,34 @@ export const createSaveUrlTopUpTask = (
     return null;
   }
   const requestId = createMobileSaveUrlTopUpRequestId();
-  const userId = deps.globalLogic.plugins.auth.state.currentUserId;
+  const initialAccount = getEffectiveTopUpAccount(deps);
   const url = failureState.url;
   const signal = deps.getSignal();
+  const isStillCurrent = () => {
+    if (signal.aborted) {
+      return false;
+    }
+    if (deps.getState().saveUrlRequestFailureState !== failureState) {
+      return false;
+    }
+    const currentAccount = getEffectiveTopUpAccount(deps);
+    return (
+      currentAccount.userId === initialAccount.userId &&
+      currentAccount.apiUrl === initialAccount.apiUrl
+    );
+  };
   return async () => {
     try {
-      if (userId) {
-        await deps.services.revenuecat.syncUser(userId);
+      if (initialAccount.userId) {
+        await deps.services.revenuecat.syncUser(initialAccount.userId);
       }
-      if (signal.aborted) return;
+      if (!isStillCurrent()) return;
       const result = await deps.services.revenuecat.presentUpgradeOffer({
         requestId,
         source: MOBILE_SAVE_URL_TOP_UP_SOURCE,
       });
       if (result.status === "purchased" || result.status === "restored") {
+        if (!isStillCurrent() || !initialAccount.userId) return;
         await startNativeShareSaveRequest(deps, url);
       } else if (result.status === "error") {
         throw new Error(result.error ?? "RevenueCat offer could not be opened");
