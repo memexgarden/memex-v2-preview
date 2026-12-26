@@ -23,7 +23,10 @@ export interface ProviderCredentialCryptoServiceInterface {
 }
 
 export interface ProviderCredentialStorageInterface {
-  getCredential(userId: string): Promise<StoredProviderCredential | null>;
+  getCredential(
+    userId: string,
+    signal?: AbortSignal,
+  ): Promise<StoredProviderCredential | null>;
   saveCredential(params: {
     userId: string;
     encrypted: EncryptedProviderCredential;

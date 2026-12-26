@@ -15,13 +15,16 @@ export class ProviderCredentialStorage implements ProviderCredentialStorageInter
 
   async getCredential(
     userId: string,
+    signal?: AbortSignal,
   ): Promise<StoredProviderCredential | null> {
-    const { data, error } = await this.deps.db
+    const query = this.deps.db
       .from("model_provider_credentials")
       .select("*")
       .eq("user_id", userId)
-      .eq("provider", this.deps.provider)
-      .maybeSingle();
+      .eq("provider", this.deps.provider);
+    const { data, error } = await (
+      signal ? query.abortSignal(signal) : query
+    ).maybeSingle();
     if (error) throw error;
     if (!data) return null;
 

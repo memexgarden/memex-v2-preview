@@ -8,6 +8,7 @@ import { ProviderCredentialLogic } from "./provider-credential-logic";
 test("cleanup finishes a submitted key save but stops reads from the old run", async () => {
   const userId = crypto.randomUUID();
   const credential = crypto.randomUUID();
+  const signals: Array<AbortSignal | null | undefined> = [];
   const started = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let row: Record<string, unknown> | undefined;
@@ -22,7 +23,8 @@ test("cleanup finishes a submitted key save but stops reads from the old run", a
             row = JSON.parse(String(init.body));
             return new Response(null, { status: 201 });
           }
-          started.resolve();
+          signals.push(init?.signal);
+          if (signals.length === 2) started.resolve();
           await release.promise;
           const id = new URL(String(input)).searchParams.get("user_id");
           return Response.json(id === "eq." + row?.user_id ? [row] : []);
@@ -50,14 +52,19 @@ test("cleanup finishes a submitted key save but stops reads from the old run", a
   const dispatch = logic.getCredentialForDispatch(userId);
   const reading = logic.getCredentialStatus(userId);
   const results = Promise.allSettled([dispatch, reading]);
-  await started.promise;
-  await logic.cleanup();
+  try {
+    await started.promise;
+    expect(signals.map((signal) => signal?.aborted)).toEqual([false, false]);
+    await logic.cleanup();
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
+    expect((await results).map((result) => result.status)).toEqual([
+      "rejected",
+      "rejected",
+    ]);
+  } finally {
+    release.resolve();
+  }
   await logic.initialize();
-  release.resolve();
-  expect((await results).map((result) => result.status)).toEqual([
-    "rejected",
-    "rejected",
-  ]);
   await expect(logic.getCredentialForDispatch(userId)).resolves.toMatchObject({
     credential,
     status,
