@@ -148,6 +148,10 @@ export interface SharingStorageInterface {
     ids: string[],
   ): Effect.Effect<SharedResourceRow[], unknown>;
   listSharedResourceGrants(): Promise<SharedResourceGrantRow[]>;
+  hasWriterGrantForViews(params: {
+    userId: string;
+    viewIds: string[];
+  }): Effect.Effect<boolean, unknown>;
   listActiveWriterGrantsForResource(
     sharedResourceId: string,
   ): Effect.Effect<SharedResourceGrantRow[], unknown>;
