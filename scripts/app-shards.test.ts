@@ -216,7 +216,7 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
     "--maxWorkers=4",
   ]);
   assert.deepEqual(localCommon, ["run", "test:common"]);
-  assert.deepEqual(localCmds[5], ["backend", { web: false }]);
+  assert.deepEqual(localCmds[5], ["backend", { web: false, workers: true }]);
 
   // Eight client shards: client only, no service deps, no backend.
   for (let n = 1; n <= 8; n++) {
@@ -264,7 +264,7 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
     const cmds = runApp(`--shard=backend-${n}/5`);
     const expected: unknown[][] = [
       ["install-service-dependencies"],
-      ["backend", { web: false }],
+      ["backend", { web: false, workers: true }],
       [...vitestPrefix, "--project=backend", `--shard=${n}/5`, ...backendTail],
     ];
     if (n === 5) {
