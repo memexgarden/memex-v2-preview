@@ -110,6 +110,9 @@ describe("SettingsLogic X sync", () => {
       estimate: { posts: 3 },
     } as never);
     await logic.initialize();
+    expect(
+      bgModules.auth.consumeXSyncConnectProviderToken,
+    ).toHaveBeenCalledWith({ userId: "user-1" });
     expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
       {
         action: "connect",
@@ -161,6 +164,9 @@ describe("SettingsLogic X sync", () => {
       expect.anything(),
     );
     await logic.connectXSync();
+    expect(bgModules.auth.startXSyncConnect).toHaveBeenCalledWith({
+      userId: "user-1",
+    });
     const [provider, options] = bgModules.auth.linkOAuthIdentity.mock
       .calls[0] as unknown as [string, { scopes: string; redirectTo: string }];
     expect(provider).toBe("twitter");

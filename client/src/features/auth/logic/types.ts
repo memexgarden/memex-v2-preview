@@ -199,8 +199,8 @@ export interface AuthBackgroundRemoteInterface extends BackgroundModuleRemoteInt
     search: string;
     hash: string;
   }): Promise<void>;
-  startXSyncConnect(): Promise<string>;
-  consumeXSyncConnectProviderToken(): Promise<{
+  startXSyncConnect(params: { userId: string }): Promise<string>;
+  consumeXSyncConnectProviderToken(params: { userId: string }): Promise<{
     providerToken: string;
     providerRefreshToken: string | null;
   } | null>;

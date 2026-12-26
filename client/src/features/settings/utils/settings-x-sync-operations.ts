@@ -84,6 +84,7 @@ function manageXSync(
 export function refreshXSync(
   ctx: Pick<SettingsOperationContext, "deps" | "setState" | "runSettingsWrite">,
 ): Promise<void> {
+  if (!ctx.deps.globalLogic.state.user?.id) return Promise.resolve();
   return ctx
     .runSettingsWrite("xSync", () => finishXSyncConnect(ctx))
     .catch(() => {
@@ -96,9 +97,10 @@ function finishXSyncConnect(
 ): Effect.Effect<void, unknown> {
   const { globalLogic, bgModules } = ctx.deps;
   const userId = globalLogic.state.user?.id;
+  if (!userId) return Effect.void;
   return Effect.gen(function* () {
     const tokens = yield* request(() =>
-      bgModules.auth.consumeXSyncConnectProviderToken(),
+      bgModules.auth.consumeXSyncConnectProviderToken({ userId }),
     );
     // The tokens connect X to the account that left for X.
     if (globalLogic.state.user?.id !== userId) return;
@@ -138,7 +140,9 @@ export function connectXSync(
     .runSettingsEffect("xSync", () =>
       Effect.gen(function* () {
         if (!userId || !isSameAccount()) return;
-        const connectId = yield* request(() => auth.startXSyncConnect());
+        const connectId = yield* request(() =>
+          auth.startXSyncConnect({ userId }),
+        );
         if (!isSameAccount()) return;
         const link = yield* Effect.tryPromise({
           try: () => {
