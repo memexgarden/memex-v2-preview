@@ -74,6 +74,8 @@ interface RefreshedModels {
 
 const toError = (error: unknown) => error;
 
+const CONNECTED_BUT_NOT_LOADED =
+  "Your account is connected, but Memex could not load its settings. Reload this page.";
 const MODEL_REFRESH_FAILED = "settings-ai-runtime-models-refresh-failed";
 
 /** Closing the page stops the reads. A started save of the lists finishes. */
@@ -279,24 +281,38 @@ export function closeAiProviderConnection(
   });
 }
 
-/** The connection dialog shows a failure, so it also reaches the caller. */
+/** The account is connected, so the page shows a failed read, not the dialog. */
 export function onAiProviderConnected(ctx: ModelRefreshContext): Promise<void> {
+  const userId = ctx.deps.globalLogic.state.user?.id;
   return ctx.runSettingsEffect("aiProviderConnected", () =>
     showToSameAccount(
       ctx,
       Effect.gen(function* () {
-        yield* request(() =>
-          ctx.deps.bgModules.settings.refreshSettings({ afterPending: true }),
+        const reads = yield* Effect.gen(function* () {
+          yield* request(() =>
+            ctx.deps.bgModules.settings.refreshSettings({ afterPending: true }),
+          );
+          yield* request(() => loadSettingsForSettingsRoute(ctx));
+          yield* request(() => refreshAiRuntimeSettings(ctx));
+        }).pipe(
+          reportActionFailure(ctx, {
+            context: "settings-ai-provider-connected-refresh-failed",
+            userId,
+          }),
+          Effect.result,
         );
-        yield* request(() => loadSettingsForSettingsRoute(ctx));
-        yield* request(() => refreshAiRuntimeSettings(ctx));
+        if (Result.isFailure(reads)) return CONNECTED_BUT_NOT_LOADED;
         // The model choices show this failure. The provider is connected.
         yield* Effect.ignore(
           request(() => refreshAiRuntimeModels(ctx, { onlyMissing: true })),
         );
+        return null;
       }),
-      () => {
-        ctx.setState({ aiConnectionErrors: {} });
+      (loadError) => {
+        ctx.setState({
+          aiConnectionErrors: {},
+          ...(loadError && { aiRuntimeError: loadError }),
+        });
         closeAiProviderConnection(ctx);
       },
     ),

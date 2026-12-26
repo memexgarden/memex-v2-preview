@@ -250,9 +250,9 @@ export const SettingsComponent = forwardRef<
       clearSearchLink: logic.clearSearchLink,
       searchLinkQuery: state.searchLinkQuery,
       searchItems:
+        // The link waits for the account and its admin check, or finds no page.
         initialSearchQuery === "Admin" &&
-        instanceAdminContext &&
-        state.instanceAdminAccess === null
+        (!user || (instanceAdminContext && state.instanceAdminAccess === null))
           ? null
           : searchItems,
       overlayRegistry: context.globalLogic,

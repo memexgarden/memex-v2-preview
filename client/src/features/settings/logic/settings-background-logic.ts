@@ -29,7 +29,6 @@ import type {
 } from "@app/common/features/twitter/types";
 import type { ExtensionManagementServiceInterface } from "../services/types";
 import type { SettingsLocalStorage } from "../storage/settings-local-storage";
-import type { AiProviderConnectionSummary } from "@app/common/features/ai-runtime/types";
 import type { BackgroundModuleDeps } from "@/features/core/live/background-worker/common";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
 import { LogicWithRPC } from "@/features/core/utils/rpc/logic-with-rpc";
@@ -40,7 +39,6 @@ import {
 } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import type { OpenRouterModelSummary } from "@app/common/features/ai-chat/types";
 import { setActionRibbonOrder } from "../utils/action-ribbon-settings";
-import { joinRemoteSettings } from "../utils/joined-settings";
 import { readBackSettings } from "../utils/persisted-settings";
 import {
   AccountWriteQueue,
@@ -51,7 +49,7 @@ import {
   readAccountAccessToken,
 } from "@/features/core/utils/require-current-account";
 import type { CloudFunctionMap } from "@app/common/features/cloud-functions/services/types";
-import { summarizeRuntimeConnections } from "../utils/ai-provider-connection-summaries";
+import { changeOpenRouterKeyEffect } from "../utils/openrouter-key-change";
 import { manageXSyncEffect } from "../utils/manage-x-sync";
 import { OpenRouterModelCatalogPlugin } from "./open-router-model-catalog-plugin";
 export interface Deps extends BackgroundModuleDeps {
@@ -222,18 +220,6 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     return refresh;
   }
 
-  private runtimeConnectionSummaries(): Effect.Effect<
-    AiProviderConnectionSummary[],
-    unknown
-  > {
-    return cacheRead(async () => {
-      const { aiRuntime } = this.deps.services;
-      if (!aiRuntime) {
-        throw new Error("Provider runtime service is not configured");
-      }
-      return summarizeRuntimeConnections(await aiRuntime.listConnections());
-    });
-  }
   /** Reads for the signed-in user. The caller or a cleanup can stop it. */
   private readForCurrentUser<A>(
     read: (userId: string) => Effect.Effect<A, unknown>,
@@ -325,11 +311,15 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
       return saved;
     });
   }
-  private publishSave(save: SettingsSave) {
+  private publishSave(save: SettingsSave, hasOldConnections = false) {
     this.latestSave = save;
-    return this.publishSettings(save, true);
+    return this.publishSettings(save, true, hasOldConnections);
   }
-  private publishSettings({ userId, settings }: SettingsSave, isSave = false) {
+  private publishSettings(
+    { userId, settings }: SettingsSave,
+    isSave = false,
+    hasOldConnections = false,
+  ) {
     return Effect.gen({ self: this }, function* () {
       const update = this.deps.updateCachedCurrentUserSettings;
       if (update) yield* cacheRead(() => update({ userId, settings, isSave }));
@@ -337,7 +327,12 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
         this.deps.services.auth.getCurrentUser(),
       );
       if (currentUser?.uid === userId) {
-        this.events.emitDetached({ type: "settingsChanged", userId, settings });
+        this.events.emitDetached({
+          type: "settingsChanged",
+          userId,
+          settings,
+          ...(hasOldConnections && { hasOldConnections }),
+        });
       }
     });
   }
@@ -393,35 +388,16 @@ export class SettingsBackgroundLogic extends LogicWithRPC<
     options?: ExpectedAccount,
   ): Promise<UserSettings> {
     return this.openRouterKeyWrites.run(
-      ({ userId, accessToken }) =>
-        Effect.gen({ self: this }, function* () {
-          const { settings } = yield* cacheRead(() =>
-            this.deps.services.cloudFunctions.callFunction(
-              "manage-openrouter-key",
-              input,
-              { accessToken },
+      (account) =>
+        changeOpenRouterKeyEffect({
+          deps: this.deps,
+          account,
+          input,
+          publish: (settings, hasOldConnections) =>
+            this.publishSave(
+              { userId: account.userId, settings },
+              hasOldConnections,
             ),
-          );
-          // The server creates or updates the chat connection with the key.
-          const runtimeConnections = yield* this.runtimeConnectionSummaries();
-          const [cachedUser, currentUser] = yield* Effect.all([
-            this.cachedUser(),
-            cacheRead(() => this.deps.services.auth.getCurrentUser()),
-          ]);
-          const merged = yield* Effect.try({
-            try: () =>
-              joinRemoteSettings({
-                settings,
-                cachedSettings:
-                  cachedUser?.id === userId ? cachedUser.settings : undefined,
-                // The list belongs to the account that is signed in now.
-                runtimeConnections:
-                  currentUser?.uid === userId ? runtimeConnections : undefined,
-              }),
-            catch: (error) => error,
-          });
-          yield* this.publishSave({ userId, settings: merged });
-          return merged;
         }),
       options?.expectedUserId,
     );

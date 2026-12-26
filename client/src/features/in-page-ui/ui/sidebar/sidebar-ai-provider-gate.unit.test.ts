@@ -485,7 +485,7 @@ describe("SidebarLogic Ask AI provider gate", () => {
         {
           type: "showError",
           errorCategory: "red",
-          message: "Could not check your AI connection. Try again.",
+          message: "Could not check your AI connection. Try again in a moment.",
         },
       ],
     );
@@ -493,6 +493,7 @@ describe("SidebarLogic Ask AI provider gate", () => {
     expect(capturedErrors).toHaveLength(1);
     expect(capturedErrors[0]).toMatchObject({
       type: "captureError",
+      error: { message: "Provider runtime unavailable" },
       options: {
         context: "refresh-user-settings-ai-provider-connections",
       },

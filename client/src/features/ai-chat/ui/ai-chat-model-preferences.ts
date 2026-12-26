@@ -488,6 +488,12 @@ export function connectModelAccess(
   return runBoundaryEffect(
     Effect.gen(function* () {
       const pendingSelectionId = ctx.getState().pendingModelAccessSelectionId;
+      // A saved key can have an unread connection, which the page reads again.
+      yield* Effect.tryPromise({
+        try: () =>
+          ctx.deps.globalLogic.plugins.settings.refreshDeferredSettings(),
+        catch: (error) => error,
+      });
       yield* refreshProviderRuntimeConnection(ctx, openRouterKeyStatus);
       setModelAccessSetupOpen(ctx, false);
       if (pendingSelectionId) {

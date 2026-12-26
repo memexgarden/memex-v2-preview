@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { hydrateUserSettingsFromStorage } from "@app/common/features/core/utils/settings/user-settings-serialization";
 import {
   DEFAULT_ACTION_RIBBON_ORDER,
@@ -16,7 +16,7 @@ const ACCOUNT_CHANGED = { errorCode: "ACCOUNT_CHANGED" };
 /** The real background of two accounts. The first one is signed in. */
 async function openBackground() {
   const app = await setupSharedReadApp();
-  const { bgModules, services, sql, storage, cloud, holdNext } = app;
+  const { bgModules, modules, services, sql, storage, cloud, holdNext } = app;
   const { settings } = bgModules;
   const tokens: (string | undefined)[] = [];
   const { callFunction } = cloud;
@@ -42,6 +42,10 @@ async function openBackground() {
     services,
     firstToken: app.first.access_token,
     first: { expectedUserId: app.firstUser.id },
+    loadProfile: async () => {
+      await modules.auth.initialize();
+      await bgModules.auth.getCurrentUser();
+    },
     signInSecond: () => app.switchTo(app.second),
     holdCalls: (name: string) =>
       holdCloudCalls<{ action: string }>(cloud, name),
@@ -115,31 +119,53 @@ it("does not store waiting X credentials for the next account", async () => {
   expect(app.tokens).toEqual([app.firstToken]);
 }, 30000);
 
-it("fails a key change when the connections cannot be read, and a second save works", async () => {
+it("keeps a key change when only the connections cannot be read", async () => {
   const app = await openBackground();
+  await app.loadProfile();
   const calls = app.holdCalls("manage-openrouter-key");
   const aiRuntime = app.services.aiRuntime!;
+  const openRouter = {
+    ...connectionSummary("openrouter-connection"),
+    provider: "openrouter",
+  };
+  const claude = {
+    ...connectionSummary("claude-connection"),
+    provider: "claude",
+  };
+  const reports = vi.spyOn(app.services.errorHandling, "captureError");
+  const listChanges: unknown[] = [];
+  app.settings.events.listen((event) => {
+    if (event.type === "settingsChanged")
+      listChanges.push(event.hasOldConnections);
+  });
+  const settings = await app.firstSettings();
+  aiRuntime.listConnections = async () => [openRouter, claude] as never;
+  const first = app.settings.saveOpenRouterApiKey("sk-or-first");
+  (await calls.next()).reply.resolve({ settings });
+  await first;
   aiRuntime.listConnections = async () => {
     throw new Error("offline");
   };
-  const settings = await app.firstSettings();
-  const save = app.settings.saveOpenRouterApiKey("sk-or-first");
-  const saveFails = expect(save).rejects.toThrow("offline");
-  (await calls.next()).reply.resolve({ settings });
-  await saveFails;
-  const remove = app.settings.removeOpenRouterApiKey();
-  const removeFails = expect(remove).rejects.toThrow("offline");
+
+  const save = app.settings.saveOpenRouterApiKey("sk-or-second");
   (await calls.next(1)).reply.resolve({ settings });
-  await removeFails;
-
-  aiRuntime.listConnections = async () =>
-    [connectionSummary("first-connection")] as never;
-  const second = app.settings.saveOpenRouterApiKey("sk-or-first");
+  const saved = await save;
+  const remove = app.settings.removeOpenRouterApiKey();
   (await calls.next(2)).reply.resolve({ settings });
+  const removed = await remove;
 
-  const { aiChat } = await second;
-  expect(aiChat.config.aiProviderConnections).toMatchObject([
-    { id: "first-connection" },
+  expect(saved.aiChat.config.aiProviderConnections).toMatchObject([
+    { id: "openrouter-connection" },
+    { id: "claude-connection" },
+  ]);
+  expect(removed.aiChat.config.aiProviderConnections).toMatchObject([
+    { id: "claude-connection" },
+  ]);
+  await expect.poll(() => listChanges).toEqual([undefined, true, true]);
+  const context = "refresh-connections-after-openrouter-key-change";
+  expect(reports.mock.calls.map(([, options]) => options?.context)).toEqual([
+    context,
+    context,
   ]);
 }, 30000);
 
