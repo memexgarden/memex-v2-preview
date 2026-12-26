@@ -1,3 +1,6 @@
+import { Cause, Effect } from "effect";
+import { isOpenThroughShare } from "../utils/save-target-access";
+import { ContentEntityNotSavableError } from "../utils/content-entity-not-savable-error";
 import { SaveInsufficientCreditsError } from "@app/common/features/entitlements/types";
 import type {
   SaveUserLibraryEntryInput,
@@ -10,15 +13,17 @@ import type {
 import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { captureBackendSentryException } from "../../core/errors/process-error-handler";
 
-export async function saveUserLibraryEntry(
+export function saveUserLibraryEntry(
   input: SaveUserLibraryEntryInput,
   deps: FunctionHandlerDeps,
 ): Promise<SaveUserLibraryEntryOutput> {
-  try {
-    return await runBoundaryEffect(
-      deps.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
+  return runBoundaryEffect(
+    deps.pageInteractionsRuntimeWorkflow
+      .saveUserLibraryEntry({
         input,
         userId: deps.userId,
+        isOpenThroughShare: (userId, contentId) =>
+          isOpenThroughShare({ deps, userId }, contentId),
         syncSocialTargets: (postId, libraryId, tweet) =>
           deps.socialSaveWorkflow.syncSavedSocialPostTargets({
             deps,
@@ -31,20 +36,28 @@ export async function saveUserLibraryEntry(
             deps,
             contentId,
           }),
-      }),
-    );
-  } catch (error: unknown) {
-    if (!(error instanceof SaveInsufficientCreditsError)) {
-      await captureBackendSentryException(error, {
-        context: "page-interactions:save-user-library-entry",
-        extras: {
-          contentEntityId: input?.contentEntityId,
-          userId: deps.userId ?? undefined,
-        },
-      });
-    }
-    throw error;
-  }
+      })
+      .pipe(
+        Effect.tapCause((cause) => {
+          const error = Cause.squash(cause);
+          if (
+            error instanceof SaveInsufficientCreditsError ||
+            error instanceof ContentEntityNotSavableError
+          ) {
+            return Effect.void;
+          }
+          return Effect.promise(() =>
+            captureBackendSentryException(error, {
+              context: "page-interactions:save-user-library-entry",
+              extras: {
+                contentEntityId: input?.contentEntityId,
+                userId: deps.userId ?? undefined,
+              },
+            }),
+          );
+        }),
+      ),
+  );
 }
 
 export const saveUserLibraryEntryOptions: FunctionHandlerOptions = {

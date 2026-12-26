@@ -127,6 +127,7 @@ describe("content save workflow", () => {
       workflows.pageInteractionsRuntimeWorkflow.saveUserLibraryEntry({
         input: { contentEntityId: contentId },
         userId: "user-1",
+        isOpenThroughShare: () => Effect.succeed(false),
         syncSearchContentUserIds: () => Effect.void,
         syncSocialTargets: async () => {},
       }),

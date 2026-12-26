@@ -496,6 +496,10 @@ export interface SaveTagsLogicInterface {
 export interface SaveUserLibraryEntryLogicInterface {
   execute(params: {
     input: SaveUserLibraryEntryInput;
+    isOpenThroughShare: (
+      userId: string,
+      contentId: string,
+    ) => Effect.Effect<boolean, unknown>;
     userId: string | null;
     syncSearchContentUserIds: (
       contentId: string,

@@ -1,10 +1,9 @@
+import { ContentEntityNotSavableError } from "../utils/content-entity-not-savable-error";
+import type { SaveUserLibraryEntryLogicInterface } from "./types";
 import { Effect } from "effect";
 import { attempt, attemptWrite } from "../../core/utils/attempt";
 import { Logic } from "@app/common/features/core/logic/logic";
-import type {
-  SaveUserLibraryEntryInput,
-  SaveUserLibraryEntryOutput,
-} from "@app/common/features/page-interactions/handlers/types";
+import type { SaveUserLibraryEntryOutput } from "@app/common/features/page-interactions/handlers/types";
 import { isUuidString } from "@app/common/features/core/utils/content/content-id-policy";
 import type { BackendStorageModules } from "~/features/core/types";
 
@@ -81,18 +80,9 @@ export class SaveUserLibraryEntryLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
-  execute(params: {
-    input: SaveUserLibraryEntryInput;
-    userId: string | null;
-    syncSearchContentUserIds: (
-      contentId: string,
-    ) => Effect.Effect<void, unknown>;
-    syncSocialTargets: (
-      postId: string,
-      libraryId: string,
-      tweet?: Record<string, unknown>,
-    ) => Promise<void>;
-  }): Effect.Effect<SaveUserLibraryEntryOutput, unknown> {
+  execute(
+    params: Parameters<SaveUserLibraryEntryLogicInterface["execute"]>[0],
+  ): Effect.Effect<SaveUserLibraryEntryOutput, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { input, userId } = params;
       if (!userId) {
@@ -116,9 +106,21 @@ export class SaveUserLibraryEntryLogic extends Logic<
         }),
       );
       if (!entity || !isEntityAccessibleForLibrarySave({ entity, userId })) {
-        return yield* Effect.fail(
-          new Error(`Content entity not found for id ${contentEntityId}`),
-        );
+        return yield* Effect.fail(new ContentEntityNotSavableError());
+      }
+
+      // Legacy web pages without a personal scope can be saved before a share exists.
+      if (entity.user_id !== userId && entity.type !== "web") {
+        const accessible = yield* storage.listAccessibleContentIds({
+          userId,
+          contentIds: [contentEntityId],
+        });
+        if (
+          accessible.length === 0 &&
+          !(yield* params.isOpenThroughShare(userId, contentEntityId))
+        ) {
+          return yield* Effect.fail(new ContentEntityNotSavableError());
+        }
       }
 
       const metadata = isPlainRecord(entity.metadata) ? entity.metadata : null;

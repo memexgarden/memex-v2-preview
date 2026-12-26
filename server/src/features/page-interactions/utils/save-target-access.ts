@@ -9,10 +9,13 @@ import {
   type FunctionHandlerDeps,
 } from "./save-content-entity-shared";
 
-export type AccessCheck = {
-  payload: SaveContentItemInput | SaveContentInputInternal;
+type ShareCheck = {
   deps: FunctionHandlerDeps;
   userId: string;
+};
+
+export type AccessCheck = ShareCheck & {
+  payload: SaveContentItemInput | SaveContentInputInternal;
 };
 
 /** The items that the access rule of the database or the stored note opens. */
@@ -36,12 +39,12 @@ export function listOpenIds(
 
 /** The ways to open an item that the access rule of the database leaves out. */
 export function isOpenThroughShare(
-  check: AccessCheck,
+  check: AccessCheck | ShareCheck,
   contentId: string,
 ): Effect.Effect<boolean, unknown> {
   return Effect.gen(function* () {
     const { deps, userId } = check;
-    const share = yield* loadNamedShare(check);
+    const share = "payload" in check ? yield* loadNamedShare(check) : null;
     return (
       (share != null &&
         (yield* deps.sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope(
@@ -126,7 +129,7 @@ function isHighlightOfSharePartner({
   deps,
   userId,
   highlightId,
-}: AccessCheck & { highlightId: string }): Effect.Effect<boolean, unknown> {
+}: ShareCheck & { highlightId: string }): Effect.Effect<boolean, unknown> {
   return Effect.gen(function* () {
     const { pageInteractions } = deps.storage;
     const highlight = yield* attempt(() =>
