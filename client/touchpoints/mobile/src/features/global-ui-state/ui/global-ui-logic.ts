@@ -83,22 +83,27 @@ export class GlobalUILogic extends Logic<
       this.storedColorThemePreference != null;
   }
 
-  protected async onInitialize() {
-    await this.executeTask("load", async () => {
-      await Promise.all([
-        this.deps.preloadedTheme ? undefined : this.loadStoredColorTheme(),
-        this.plugins.auth.loadNativeAuthSession(),
-      ]);
-      if (this.signal.aborted) return;
-
-      const errors = [
-        this.state.storedColorThemeError,
-        this.plugins.auth.state.nativeAuthSessionError,
-      ].filter((error) => error != null);
-      if (errors.length > 0) {
-        throw new Error(errors.join("\n"));
-      }
-    });
+  protected onInitialize() {
+    return this.executeTask("load", () =>
+      Effect.gen({ self: this }, function* () {
+        yield* Effect.all(
+          [
+            this.deps.preloadedTheme
+              ? Effect.void
+              : Effect.promise(() => this.loadStoredColorTheme()),
+            Effect.promise(() => this.plugins.auth.loadNativeAuthSession()),
+          ],
+          { concurrency: "unbounded" },
+        );
+        const errors = [
+          this.state.storedColorThemeError,
+          this.plugins.auth.state.nativeAuthSessionError,
+        ].filter((error) => error != null);
+        if (errors.length > 0) {
+          return yield* Effect.fail(new Error(errors.join("\n")));
+        }
+      }),
+    );
   }
 
   toggleColorTheme = () => {
@@ -177,36 +182,52 @@ export class GlobalUILogic extends Logic<
     this.setState({ colorTheme });
   };
 
-  private async loadStoredColorTheme() {
+  private loadStoredColorTheme() {
     const { signal } = this;
-    await this.executeTask("storedColorTheme", async () => {
-      try {
-        const [colorTheme, colorThemePreference] = await Promise.all([
-          this.deps.background.globalUI.getColorTheme(),
-          this.deps.background.globalUI.getColorThemePreference(),
-        ]);
-        if (signal.aborted) return;
-        const stored = { colorTheme, colorThemePreference };
-        this.rememberStoredTheme(stored);
-        if (colorTheme || colorThemePreference) {
-          this.setState(
-            resolveStoredTheme(stored, this.deps.services.appLifecycle),
-          );
-        }
-      } catch (error) {
-        if (!signal.aborted) {
-          this.deps.services.errorHandling.captureError(error, {
-            context: "Failed to load mobile shell color theme",
-            errorClass: "yellow",
-          });
-        }
-        throw error;
-      } finally {
-        if (!signal.aborted) {
-          this.setState({ hasLoadedStoredColorTheme: true });
-        }
-      }
-    });
+    const { globalUI } = this.deps.background;
+    return this.executeTask("storedColorTheme", () =>
+      Effect.all(
+        [
+          Effect.tryPromise({
+            try: () => globalUI.getColorTheme(),
+            catch: (error) => error,
+          }),
+          Effect.tryPromise({
+            try: () => globalUI.getColorThemePreference(),
+            catch: (error) => error,
+          }),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.map(([colorTheme, colorThemePreference]) => {
+          if (signal.aborted) return;
+          const stored = { colorTheme, colorThemePreference };
+          this.rememberStoredTheme(stored);
+          if (colorTheme || colorThemePreference) {
+            this.setState(
+              resolveStoredTheme(stored, this.deps.services.appLifecycle),
+            );
+          }
+        }),
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (!signal.aborted) {
+              this.deps.services.errorHandling.captureError(error, {
+                context: "Failed to load mobile shell color theme",
+                errorClass: "yellow",
+              });
+            }
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!signal.aborted) {
+              this.setState({ hasLoadedStoredColorTheme: true });
+            }
+          }),
+        ),
+      ),
+    );
   }
 
   private persistColorTheme(

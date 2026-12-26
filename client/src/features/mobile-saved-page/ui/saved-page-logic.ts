@@ -256,21 +256,29 @@ export class SavedPageLogic extends Logic<
   saveNote = async () => {
     const { contentId, note, annotation } = this.state;
     if (!contentId || !this.hasNoteChanges(this.state)) return;
-    await this.executeTask("saveNote", async () => {
-      try {
-        const saved = await this.deps.bridge.savePageNote({
-          contentId,
-          note,
-          annotation,
-          annotationId: this.annotationId,
-        });
-        this.setState({ savedNote: note, annotation: saved });
-      } catch (error) {
-        throw new Error(this.report(error, "mobile-saved-page:note-save"), {
-          cause: error,
-        });
-      }
-    });
+    const { signal } = this;
+    await this.executeTask("saveNote", () =>
+      Effect.tryPromise({
+        try: () =>
+          this.deps.bridge.savePageNote({
+            contentId,
+            note,
+            annotation,
+            annotationId: this.annotationId,
+          }),
+        catch: (error) =>
+          new Error(this.report(error, "mobile-saved-page:note-save"), {
+            cause: error,
+          }),
+      }).pipe(
+        Effect.map((saved) => {
+          if (!signal.aborted && this.state.contentId === contentId) {
+            this.setState({ savedNote: note, annotation: saved });
+          }
+        }),
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   /** The confirm button saves tags in the tags view and the note otherwise. */
@@ -280,25 +288,37 @@ export class SavedPageLogic extends Logic<
   saveTags = async () => {
     const { contentId, selectedTagIds, savedTagIds } = this.state;
     if (!contentId) return;
-    await this.executeTask("saveTags", async () => {
-      this.setState({ tagsError: null });
-      try {
-        await this.deps.bridge.savePageTags({
-          contentId,
-          addedTagIds: selectedTagIds.filter((id) => !savedTagIds.includes(id)),
-          removedTagIds: savedTagIds.filter(
-            (id) => !selectedTagIds.includes(id),
-          ),
-        });
-        this.setState({ savedTagIds: selectedTagIds, view: "saved" });
-      } catch (error) {
-        const message = this.report(error, "mobile-saved-page:tags-save");
-        this.setState({ tagsError: message });
-        throw new Error(message, {
-          cause: error,
-        });
-      }
-    });
+    const { signal } = this;
+    await this.executeTask("saveTags", () =>
+      Effect.tryPromise({
+        try: () => {
+          this.setState({ tagsError: null });
+          return this.deps.bridge.savePageTags({
+            contentId,
+            addedTagIds: selectedTagIds.filter(
+              (id) => !savedTagIds.includes(id),
+            ),
+            removedTagIds: savedTagIds.filter(
+              (id) => !selectedTagIds.includes(id),
+            ),
+          });
+        },
+        catch: (error) => {
+          const message = this.report(error, "mobile-saved-page:tags-save");
+          if (!signal.aborted && this.state.contentId === contentId) {
+            this.setState({ tagsError: message });
+          }
+          return new Error(message, { cause: error });
+        },
+      }).pipe(
+        Effect.map(() => {
+          if (!signal.aborted && this.state.contentId === contentId) {
+            this.setState({ savedTagIds: selectedTagIds, view: "saved" });
+          }
+        }),
+        Effect.uninterruptible,
+      ),
+    );
   };
 
   /** Each press runs, also while an earlier one still waits for its answer. */

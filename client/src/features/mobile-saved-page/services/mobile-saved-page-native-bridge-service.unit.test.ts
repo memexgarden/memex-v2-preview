@@ -76,6 +76,78 @@ it("cancels the page and tag reads on cleanup and ignores late replies after res
   expect(messages).toHaveLength(5);
 });
 
+it("keeps a submitted tag save out of the restarted screen", async () => {
+  const { bridge, messages, reply, requestAt } = setup();
+  const logic = new SavedPageLogic({
+    bridge,
+    initialInputs: { processingRequestId: crypto.randomUUID() },
+  });
+  onTestFinished(() => logic.cleanup());
+  await logic.initialize();
+  const contentId = crypto.randomUUID();
+  const tagId = crypto.randomUUID();
+  reply(requestAt(0).id, { contentId, tagIds: [tagId] });
+  await vi.waitFor(() => expect(logic.state.contentId).toBe(contentId));
+
+  logic.toggleTag(tagId);
+  const save = logic.saveTags();
+  const write = requestAt(1);
+  expect(write.args).toEqual([
+    { contentId, addedTagIds: [], removedTagIds: [tagId] },
+  ]);
+  await logic.cleanup();
+  await logic.initialize();
+  const restarted = logic.state;
+  reply(write.id, undefined);
+  await save;
+  expect(messages).toHaveLength(2);
+  expect(logic.state).toBe(restarted);
+  expect(logic.state.saveTagsState).toBe("pristine");
+});
+
+it("reports a submitted note failure after restart without changing the new screen", async () => {
+  const { bridge, target, reply, requestAt } = setup();
+  const logic = new SavedPageLogic({
+    bridge,
+    initialInputs: { processingRequestId: crypto.randomUUID() },
+  });
+  onTestFinished(() => logic.cleanup());
+  await logic.initialize();
+  const contentId = crypto.randomUUID();
+  reply(requestAt(0).id, { contentId, tagIds: [] });
+  await vi.waitFor(() => expect(logic.state.contentId).toBe(contentId));
+
+  logic.setNote(crypto.randomUUID());
+  const save = logic.saveNote();
+  const write = requestAt(1);
+  expect(write.methodName).toBe("savePageNote");
+  await logic.cleanup();
+  await logic.initialize();
+  const restarted = logic.state;
+  target.dispatchEvent(
+    new CustomEvent(MOBILE_SAVED_PAGE_NATIVE_MESSAGE_EVENT, {
+      detail: {
+        type: MOBILE_SAVED_PAGE_RPC_RESPONSE_MESSAGE_TYPE,
+        response: {
+          type: "RPC_RESPONSE",
+          id: write.id,
+          error: "Note save failed",
+        },
+      },
+    }),
+  );
+  await save;
+  const report = requestAt(2);
+  expect(report.methodName).toBe("reportError");
+  expect(report.args).toEqual([
+    "Note save failed",
+    "mobile-saved-page:note-save",
+  ]);
+  reply(report.id, undefined);
+  expect(logic.state).toBe(restarted);
+  expect(logic.state.saveNoteError).toBeNull();
+});
+
 it("keeps request IDs distinct across bridges created in the same tick", async () => {
   vi.useFakeTimers();
   onTestFinished(() => {
