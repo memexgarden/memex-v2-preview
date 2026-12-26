@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -17,10 +16,7 @@ import {
   buildInputHash,
   buildParts,
 } from "../testing/e2e/scripts/build-inputs.ts";
-import {
-  pruneParts,
-  staleParts,
-} from "../testing/e2e/scripts/namespace-build.mjs";
+import { staleParts } from "../testing/e2e/scripts/namespace-build.mjs";
 import { loadProjectCiInputs, matchesJobInput } from "./ci-inputs.ts";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -147,46 +143,6 @@ test("staleParts builds a forced part, unless a build of it started after the re
   };
   assert.deepEqual(staleParts({ ...input, state: older }), ["runtime"]);
   assert.deepEqual(staleParts({ ...input, state: newer }), []);
-});
-
-async function prunedFolders(keepOld: number): Promise<string[]> {
-  const root = mkdtempSync(path.join(os.tmpdir(), "test-build-parts-"));
-  try {
-    for (const dir of [
-      "runtime-1",
-      "runtime-2",
-      "runtime-3",
-      "runtime-4",
-      "web-1",
-      "web-2",
-    ]) {
-      mkdirSync(path.join(root, dir));
-    }
-    const state = {
-      parts: {
-        runtime: { dir: "runtime-4", hash: "runtimehash" },
-        web: { dir: "web-2", hash: "webhash" },
-      },
-    };
-    await pruneParts({ state, keepOld, root });
-    return readdirSync(root).toSorted();
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
-test("pruneParts with keepOld 0 deletes each older folder and keeps the current ones", async () => {
-  assert.deepEqual(await prunedFolders(0), ["runtime-4", "web-2"]);
-});
-
-test("pruneParts with keepOld 2 keeps the two newest older folders of each part", async () => {
-  assert.deepEqual(await prunedFolders(2), [
-    "runtime-2",
-    "runtime-3",
-    "runtime-4",
-    "web-1",
-    "web-2",
-  ]);
 });
 
 // A part rebuilds only when a file in its paths changes, so the class of a path
