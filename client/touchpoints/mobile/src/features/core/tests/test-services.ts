@@ -63,12 +63,19 @@ export function setupTestServices(): Services {
   };
   const unsubscribe = () => () => undefined;
   const publicOrigin = "http://127.0.0.1:54321";
+  const updateSnapshot = {
+    isStartupProcedureRunning: false,
+    isUpdateAvailable: false,
+    isUpdatePending: false,
+    isChecking: false,
+    isDownloading: false,
+  };
   return {
     appLifecycle: {
       isActive: () => true,
       subscribe: unsubscribe,
       getSystemColorScheme: () => "light",
-      useSystemColorScheme: () => "light",
+      subscribeToSystemColorScheme: unsubscribe,
       subscribeWhenActive: unsubscribe,
       runAfterInteractions: (listener) => listener(),
       runAfterPaint: (listener) => listener(),
@@ -76,13 +83,8 @@ export function setupTestServices(): Services {
     errorHandling: new TestErrorHandlingService(),
     expoUpdates: {
       isAvailable: () => false,
-      useSnapshot: () => ({
-        isStartupProcedureRunning: false,
-        isUpdateAvailable: false,
-        isUpdatePending: false,
-        isChecking: false,
-        isDownloading: false,
-      }),
+      getSnapshot: () => updateSnapshot,
+      subscribeToSnapshot: unsubscribe,
       checkForUpdate: unmocked,
       fetchUpdate: unmocked,
       reload: unmocked,

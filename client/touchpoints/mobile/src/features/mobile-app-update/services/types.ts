@@ -13,8 +13,9 @@ export interface ExpoUpdatesSnapshot {
 
 export interface ExpoUpdatesServiceInterface {
   isAvailable(): boolean;
-  /** Renders again when the state of an update changes. */
-  useSnapshot(): ExpoUpdatesSnapshot;
+  /** Returns the same object until the state of an update changes. */
+  getSnapshot(): ExpoUpdatesSnapshot;
+  subscribeToSnapshot(listener: () => void): () => void;
   checkForUpdate(): Promise<{ isAvailable: boolean }>;
   fetchUpdate(): Promise<{ isNew: boolean }>;
   reload(params: {
@@ -27,8 +28,7 @@ export interface AppLifecycleServiceInterface {
   isActive(): boolean;
   subscribe(listener: (isActive: boolean) => void): () => void;
   getSystemColorScheme(): "light" | "dark" | null | undefined;
-  /** Renders again when the person changes the theme of the phone. */
-  useSystemColorScheme(): "light" | "dark" | null | undefined;
+  subscribeToSystemColorScheme(listener: () => void): () => void;
   subscribeWhenActive(listener: () => void): () => void;
   runAfterInteractions(listener: () => void): void;
   runAfterPaint(listener: () => void): void;

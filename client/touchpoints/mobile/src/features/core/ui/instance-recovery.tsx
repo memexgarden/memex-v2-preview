@@ -16,6 +16,7 @@ import {
 } from "~/features/core/ui/tokens";
 import type { LoggerServiceInterface } from "@app/common/features/core/services/types";
 import type { MobileInstanceBootFailure } from "~/features/core/types";
+import { useSystemColorScheme } from "./use-system-color-scheme";
 import {
   InstanceRecoveryLogic,
   formatMobileInstanceHost,
@@ -31,7 +32,7 @@ export function MobileInstanceRecovery({
 }) {
   const colorTheme = resolveMobileInstanceRecoveryColorTheme(
     failure,
-    failure.services.appLifecycle.useSystemColorScheme(),
+    useSystemColorScheme(failure.services.appLifecycle),
   );
   return (
     <NativeLogicProvider logger={logger}>

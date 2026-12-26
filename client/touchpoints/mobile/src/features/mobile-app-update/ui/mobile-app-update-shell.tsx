@@ -25,6 +25,8 @@ import {
   type MobileAppUpdateLogicDependencies,
 } from "./mobile-app-update-logic";
 import { MobileUpdateIntroLogic } from "./mobile-update-intro-logic";
+import { useSystemColorScheme } from "~/features/core/ui/use-system-color-scheme";
+import { useExpoUpdatesSnapshot } from "./use-expo-updates-snapshot";
 import { deriveMobileAppUpdateViewState } from "./view-state";
 import memexLogoImage from "../../../../assets/images/memex_logo.png";
 
@@ -42,8 +44,8 @@ export function MobileAppUpdateShell({
   const tokens = useNativeTokens();
 
   const { background, services, globalLogic, globalState } = useAppContext();
-  const systemColorScheme = services.appLifecycle.useSystemColorScheme();
-  const updates = services.expoUpdates.useSnapshot();
+  const systemColorScheme = useSystemColorScheme(services.appLifecycle);
+  const updates = useExpoUpdatesSnapshot(services.expoUpdates);
   const { logic: updateIntroLogic } = useNativeLogic({
     LogicClass: MobileUpdateIntroLogic,
     deps: {},

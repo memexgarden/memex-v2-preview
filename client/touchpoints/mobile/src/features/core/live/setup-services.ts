@@ -19,7 +19,6 @@ import {
   Platform,
   Share,
   Vibration,
-  useColorScheme,
 } from "react-native";
 import { MobileContentScriptService } from "~/features/mobile-content-script-cache/services/mobile-content-script-service";
 import { NativeAppUpdateService } from "~/features/native-app-update/services/native-app-update-service";
@@ -96,7 +95,6 @@ export function setupServices(
     platform: mobilePlatform,
     appState: AppState,
     appearance: Appearance,
-    useColorScheme,
     scheduleAfterPaint: (listener) => setImmediate(listener),
   });
   const sentry = new SentryErrorReportService({
