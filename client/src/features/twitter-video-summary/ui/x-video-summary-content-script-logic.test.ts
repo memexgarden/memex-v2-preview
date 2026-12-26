@@ -599,3 +599,33 @@ it("discards an early logo failure when the session stops", async () => {
   await settle();
   expect(emitted).toEqual([]);
 });
+
+it("reports a failed onboarding summary progress write once even after cleanup", async () => {
+  let rejectTrack: (error: unknown) => void = () => {};
+  const error = new Error("onboarding failed");
+  const { logic, events, reported } = await start({
+    trackStart: () =>
+      new Promise<void>((_, reject) => {
+        rejectTrack = reject;
+      }),
+  });
+  post(11);
+  await settle();
+
+  events.emit(request("ask"));
+  await settle();
+  await logic.cleanup();
+  rejectTrack(error);
+  await settle();
+
+  expect(reported).toEqual([
+    {
+      type: "captureError",
+      error,
+      options: {
+        context: "onboarding X summary progress",
+        errorClass: "red",
+      },
+    },
+  ]);
+});
