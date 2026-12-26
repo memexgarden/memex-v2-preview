@@ -365,7 +365,7 @@ export class DashboardEditorCommandsLogic extends Logic<
         documentContentOperations,
         skipProviderCheck,
       } = params;
-      const { getEditor } = this.currentInputs;
+      const signal = this.signal;
       const contentResult = yield* call(() =>
         editor.executeEditorCommand({
           ...request,
@@ -375,17 +375,21 @@ export class DashboardEditorCommandsLogic extends Logic<
       if (!contentResult) {
         return false;
       }
-      this.prepareEditorCommandSurface(request, skipProviderCheck);
+      if (
+        !signal.aborted &&
+        this.currentInputs.getEditor(editorId) === editor
+      ) {
+        this.prepareEditorCommandSurface(request, skipProviderCheck);
+      }
       const followUpOperations = request.operations.filter(
         (operation) => operation.type !== "setDocumentContent",
       );
       if (followUpOperations.length === 0) {
         return true;
       }
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's command runs its remaining operations also after the dashboard closes, so the composer does not keep the content without its send.
-      const preparedEditor = getEditor(editorId) ?? editor;
+      // Only the editor that accepted the content can send it.
       const result = yield* call(() =>
-        preparedEditor.executeEditorCommand({
+        editor.executeEditorCommand({
           ...request,
           requireEmpty: false,
           operations: followUpOperations,
