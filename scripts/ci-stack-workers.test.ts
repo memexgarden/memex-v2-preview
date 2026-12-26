@@ -4,7 +4,6 @@ import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { startWorkers } from "./ci/stack.mjs";
 
-/** Answers each request with the next status, and then repeats the last one. */
 async function workersThatAnswer(t: TestContext, statuses: number[]) {
   const paths: string[] = [];
   const server = createServer((request, response) => {
