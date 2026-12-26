@@ -36,6 +36,7 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   includeSocialBacklinks,
   compactCards,
   deferChunkContexts,
+  deferredSignal,
   projection,
   executedSearch,
   candidates,
@@ -60,6 +61,7 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
   compactCards: boolean;
   /** The caller can take chunk texts after the page, so do not wait for them. */
   deferChunkContexts: boolean;
+  deferredSignal?: AbortSignal;
   projection: PreparedSearchRequest["projection"];
   executedSearch: ExecutedPreparedSearchOutput;
   candidates: Effect.Success<ReturnType<typeof selectSearchPageCandidates>>;
@@ -127,9 +129,11 @@ export const rankAndHydrateSearchPage = Effect.fnUntraced(function* ({
       ),
     );
     if (deferChunkContexts) {
-      // The stored session page shares these texts, so no request ends the load.
       const tracked =
-        page.preload && trackPromiseSettlement(runBoundaryEffect(page.preload));
+        page.preload &&
+        trackPromiseSettlement(
+          runBoundaryEffect(page.preload, { signal: deferredSignal }),
+        );
       hydratedPageSearch = yield* hydrate;
       preloadedChunkMatchContextsTracked = tracked;
     } else {

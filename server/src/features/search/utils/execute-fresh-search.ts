@@ -107,7 +107,10 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
   const { baseResults, basePagedResults, savedLibraryPage } = candidates;
   const pageOffsetInBlock = requestedOffset - candidateBlockStart;
   const followsBlock = candidateBlockStart > 0;
+  // A retained page can still need its texts after the first reader leaves.
+  const deferredSignal = writer ? undefined : effectiveDeps.request?.signal;
   const page = yield* rankAndHydrateSearchPage({
+    deferredSignal,
     context,
     deps: effectiveDeps,
     includeSocialBacklinks,
@@ -198,6 +201,7 @@ export const executeFreshSearch = Effect.fnUntraced(function* (
     ? Effect.succeed(
         streamSearchPageChunkContexts({
           ...pageChunkInput,
+          deferredSignal,
           flowStartedAt,
           preloadedChunkMatchContextsTracked:
             page.preloadedChunkMatchContextsTracked,
