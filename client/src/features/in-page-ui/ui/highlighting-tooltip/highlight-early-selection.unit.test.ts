@@ -28,13 +28,20 @@ it("opens for text that was selected before the page was ready", async () => {
   expect(tooltip.state.selectionRange?.toString()).toBe(PAGE_TEXT);
 });
 
-it("stays closed after the reader hides it and the page state changes", async () => {
+it("stays closed for a selection that the reader dismissed", async () => {
   const { tooltip, globalLogic } = await setupTooltipApp();
   selectText(PAGE_TEXT);
   document.dispatchEvent(new window.Event("selectionchange"));
   expect(tooltip.state.isOpen).toBe(true);
-
   tooltip.closeTooltipByEscape();
+
+  globalLogic.setViewerStorageReady(false);
   globalLogic.setViewerStorageReady(true);
   expect(tooltip.state.isOpen).toBe(false);
+
+  // Another selection on the blocked page is new to the reader.
+  globalLogic.setViewerStorageReady(false);
+  selectText(PAGE_TEXT);
+  globalLogic.setViewerStorageReady(true);
+  expect(tooltip.state.isOpen).toBe(true);
 });

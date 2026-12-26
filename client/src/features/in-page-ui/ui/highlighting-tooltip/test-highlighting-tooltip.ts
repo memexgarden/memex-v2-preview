@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { vi } from "vitest";
 import { EventEmitter } from "@app/common/features/core/events/event-emitter";
+import { Logic } from "@app/common/features/core/logic/logic";
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import { KeyedSavesPlugin } from "@/features/core/logic/keyed-saves-plugin";
 import type { ExtUIEvent } from "@/features/core/live/ui/types";
@@ -12,10 +13,15 @@ export const PAGE_URL = "https://example.com/article";
 
 type Entity = { id: string; [key: string]: unknown };
 
+/** The state and the change notices of a real Logic, which the fakes write. */
+class SharedState<State extends object> extends Logic<object, State> {
+  update = (updates: Partial<State>) => this.setState(updates);
+}
+
 /**
  * A tooltip Logic with the real event emitter and fakes for the global UI
- * Logic and the background modules. The global state is a plain object that
- * the fakes change, as the real cache does.
+ * Logic and the background modules. A real Logic holds the global state and
+ * the settings.
  */
 export function createTooltip(
   options: {
@@ -36,7 +42,7 @@ export function createTooltip(
     }[];
     highlightColors: { localConfig: { defaultColor: number } };
   };
-  const globalState = {
+  const initialGlobalState = {
     currentContentEntity: PAGE_ID as string | undefined,
     contentEntities: {
       [PAGE_ID]: {
@@ -54,6 +60,14 @@ export function createTooltip(
     user: { id: USER_ID } as { id: string } | null,
     activeEditorId: null as string | null,
   };
+  const shared = new SharedState<typeof initialGlobalState>({
+    deps: {},
+    initialState: initialGlobalState,
+  });
+  const sharedSettings = new SharedState({
+    deps: {},
+    initialState: { settings },
+  });
   let selectorCount = 0;
   const highlightAnchoring = {
     state: { renderedHighlights: new Map<string, unknown[]>() },
@@ -84,20 +98,25 @@ export function createTooltip(
     setRenderedHighlights: vi.fn(),
   };
   const settingsPlugin = {
-    state: { settings },
-    subscribe: () => () => undefined,
+    get state() {
+      return sharedSettings.state;
+    },
+    subscribe: (listener: () => void) => sharedSettings.subscribe(listener),
     updateSettingConfig: vi.fn(
       async (id: string, config: Record<string, unknown>) => {
         const item = settings.inpageUi.find((entry) => entry.id === id);
         if (item) item.config = { ...item.config, ...config };
+        sharedSettings.update({ settings: { ...settings } });
       },
     ),
     updateHighlightColorsConfig: vi.fn(async () => undefined),
   };
   let noteCount = 0;
   const globalLogic = {
-    state: globalState,
-    subscribe: () => () => undefined,
+    get state() {
+      return shared.state;
+    },
+    subscribe: (listener: () => void) => shared.subscribe(listener),
     plugins: {
       settings: settingsPlugin,
       highlightAnchoring,
@@ -108,16 +127,21 @@ export function createTooltip(
     replaceContentEntityCache: vi.fn(
       (
         contentEntities: Record<string, Entity>,
-        references?: typeof globalState.referencesByContentEntityId,
+        references?: typeof initialGlobalState.referencesByContentEntityId,
       ) => {
-        globalState.contentEntities = contentEntities;
-        if (references) globalState.referencesByContentEntityId = references;
+        shared.update({
+          contentEntities,
+          ...(references && { referencesByContentEntityId: references }),
+        });
       },
     ),
     addContentEntitiesToCache: vi.fn((entities: Entity[]) => {
-      for (const entity of entities) {
-        globalState.contentEntities[entity.id] = entity;
-      }
+      const added = Object.fromEntries(
+        entities.map((entity) => [entity.id, entity]),
+      );
+      shared.update({
+        contentEntities: { ...shared.state.contentEntities, ...added },
+      });
     }),
     addTempImageContentToCache: vi.fn(),
     isActionAllowed: vi.fn(() => true),
@@ -172,7 +196,9 @@ export function createTooltip(
     deps,
     events,
     emitted,
-    globalState,
+    get globalState() {
+      return shared.state as typeof initialGlobalState;
+    },
     globalLogic,
     highlightAnchoring,
     settings,
