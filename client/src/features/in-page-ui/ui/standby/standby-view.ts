@@ -301,7 +301,9 @@ export class StandbyView {
     const { width, height } = notice.getBoundingClientRect();
     if (typeof place === "string") {
       const isAtTop = this.trigger.dataset.position === "top";
-      const isBesideButton = !this.trigger.hidden;
+      // A narrow window hides the button with a media query.
+      const isBesideButton =
+        pageWindow.getComputedStyle(this.trigger).display !== "none";
       notice.style.left = "auto";
       notice.style.right = isBesideButton ? "56px" : "8px";
       notice.style.top = isAtTop ? "8px" : "auto";

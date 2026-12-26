@@ -129,3 +129,21 @@ it("does not open the actions when the pointer left the window", async () => {
   showUi();
   expect(received).toEqual([]);
 });
+
+it.each([
+  ["next to the button", "block", "56px"],
+  // As the styles do in a narrow window. The test page has no styles.
+  ["at the edge when the styles hide the button", "none", "8px"],
+])("shows a failed load %s", async (_place, display, right) => {
+  const { button, starts } = await setupButton();
+  const root = button.getRootNode() as ShadowRoot;
+  root.querySelector<HTMLElement>(".trigger")!.style.display = display;
+  button.click();
+  starts[0]?.fail(new Error("The script did not load"));
+  const notice = await vi.waitFor(() => {
+    const shown = root.querySelector<HTMLElement>(".notice:not([hidden])");
+    expect(shown?.textContent).toContain("Memex could not load.");
+    return shown!;
+  });
+  expect(notice.style.right).toBe(right);
+});
