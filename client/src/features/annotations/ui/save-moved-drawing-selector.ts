@@ -87,6 +87,7 @@ export function saveMovedDrawingSelectorEffect({
           try: () =>
             deps.pageInteractions.updateSelector({
               selector: movedSelector,
+              changedFields: ["drawing", "position"],
               expectedUserId: userId,
             }),
           catch: (error) => error,

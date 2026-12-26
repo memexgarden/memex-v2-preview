@@ -267,7 +267,11 @@ export async function getCurrentUserContentIdForLibraryEntryId(
 
 export function updateSelector(
   ctx: OperationContext,
-  params: { selector: SelectorEntity; expectedUserId?: string },
+  params: {
+    selector: SelectorEntity;
+    changedFields?: readonly string[];
+    expectedUserId?: string;
+  },
 ): Promise<void> {
   const request = <A>(run: () => Promise<A>) =>
     Effect.tryPromise({ try: run, catch: (error) => error });
@@ -280,6 +284,7 @@ export function updateSelector(
         ctx.deps.storage.pageInteractions.updateSelector({
           userId,
           selector: params.selector,
+          changedFields: params.changedFields,
         }),
       );
     }),

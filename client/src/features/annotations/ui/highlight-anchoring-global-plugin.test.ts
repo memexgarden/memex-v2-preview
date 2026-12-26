@@ -256,6 +256,7 @@ describe("the handlers of a rendered highlight", () => {
     error?: Error;
   }) {
     const updated: ContentEntity[] = [];
+    let fields: readonly string[] | undefined;
     let finishSave: () => void = () => undefined;
     const result = await setup({
       entities: [drawing],
@@ -265,8 +266,9 @@ describe("the handlers of a rendered highlight", () => {
         pageInteractions: {
           getContentEntities: async () => [],
           openPageAndScrollToSelector: async () => undefined as never,
-          updateSelector: () =>
+          updateSelector: (input) =>
             new Promise<never>((resolve, reject) => {
+              fields = input.changedFields;
               finishSave = () =>
                 params.error
                   ? reject(params.error)
@@ -286,13 +288,14 @@ describe("the handlers of a rendered highlight", () => {
     );
     if (params.closeDuringSave) await result.logic.cleanup();
     finishSave();
-    return { ...result, outcome: await moving, updated };
+    return { ...result, outcome: await moving, updated, fields };
   }
 
   it("keeps a moved drawing after the save, but not after the plugin closes", async () => {
     const saved = await moveDrawing({});
     expect(saved.outcome).toBe("saved");
     expect(saved.updated).toEqual([drawing]);
+    expect(saved.fields).toEqual(["drawing", "position"]);
 
     const closed = await moveDrawing({ closeDuringSave: true });
     expect(closed.outcome).toBe("saved");

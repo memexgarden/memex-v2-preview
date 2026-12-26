@@ -256,7 +256,11 @@ async function openHighlightedPage() {
     { timeout: 10_000 },
   );
   const libraries = async () => {
-    const stored = await sql.query(
+    const stored = await sql.query<{
+      user_id: string;
+      content_id: string;
+      highlight_color: number | null;
+    }>(
       "select user_id, content_id, highlight_color from public.user_content_entities where content_id = any($1::uuid[]) order by user_id, content_id",
       [[selector.id, note]],
     );
@@ -264,6 +268,42 @@ async function openHighlightedPage() {
   };
   return { ...sidebar, selector, note, libraries };
 }
+
+it("limits a page to changing its own highlight color", async () => {
+  const page = await openHighlightedPage();
+  const writes = vi.spyOn(page.storage.pageInteractions, "updateSelector");
+  const update = (changedFields: unknown) =>
+    page.app.callFromPage("pageInteractions", "updateSelector", {
+      selector: { ...page.selector, color: 2 },
+      changedFields,
+    });
+  const before = await page.libraries();
+  for (const fields of [
+    ["target_id"],
+    ["image_id"],
+    ["color", "quote"],
+    ["position"],
+    [],
+    "color",
+  ]) {
+    await expect(update(fields)).rejects.toThrow("Not allowed for this page");
+  }
+  expect(await page.libraries()).toEqual(before);
+  expect(writes).not.toHaveBeenCalled();
+  await update(["color"]);
+  expect(writes).toHaveBeenCalledExactlyOnceWith({
+    userId: page.firstUser.id,
+    selector: { ...page.selector, color: 2 },
+    changedFields: ["color"],
+  });
+  expect(await page.libraries()).toEqual(
+    before.map((row) =>
+      row.user_id === page.firstUser.id && row.content_id === page.selector.id
+        ? { ...row, highlight_color: 2 }
+        : row,
+    ),
+  );
+}, 30_000);
 
 type HighlightedPage = Awaited<ReturnType<typeof openHighlightedPage>>;
 
@@ -275,7 +315,10 @@ const HIGHLIGHT_CHANGES: [
   [
     "the color of a highlight",
     "updateSelector",
-    ({ selector }) => ({ selector: { ...selector, color: 2 } }),
+    ({ selector }) => ({
+      selector: { ...selector, color: 2 },
+      changedFields: ["color"],
+    }),
   ],
   [
     "the delete of a highlight",

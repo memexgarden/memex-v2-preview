@@ -54,6 +54,27 @@ it("stores a new color and markup style on the saved selector", async () => {
   expect(pending.size).toBe(0);
 });
 
+it.each([
+  { patch: { color: "#A7E8FF" }, fields: ["color"] },
+  { patch: { textMarkupStyle: "underline" as const }, fields: ["position"] },
+  {
+    patch: { color: "#A7E8FF", textMarkupStyle: "underline" as const },
+    fields: ["color", "position"],
+  },
+])("limits a PDF appearance save to $fields", async ({ patch, fields }) => {
+  const updates: unknown[] = [];
+  const { context } = createReaderContext({
+    contentEntities: [textSelector()],
+    pageInteractions: {
+      updateSelector: async (params: unknown) => {
+        updates.push(params);
+      },
+    },
+  });
+  await persist({ context, patch }).done;
+  expect(updates).toMatchObject([{ changedFields: fields }]);
+});
+
 it("keeps the change for an annotation whose selector is not saved yet", async () => {
   const { context } = createReaderContext();
   const { done, pending } = persist({ context, patch: { color: "#A7E8FF" } });

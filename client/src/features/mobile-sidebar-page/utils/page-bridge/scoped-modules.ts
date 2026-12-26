@@ -45,6 +45,7 @@ import {
   requireObject,
   requireString,
   requireStringList,
+  requireSelectorChanges,
   sanitizeSaveData,
   toModule,
   withoutFields,
@@ -191,10 +192,8 @@ export function createPageHelperScopedModules(deps: {
       ),
     updateSelector: pageWrite({
       check: (scope, params) => {
-        const selector = requireObject(
-          requireObject(params, "params").selector,
-          "selector",
-        );
+        const request = requireObject(params, "params");
+        const selector = requireObject(request.selector, "selector");
         const state = globalLogic.state;
         const existing =
           typeof selector.id === "string"
@@ -211,6 +210,10 @@ export function createPageHelperScopedModules(deps: {
         ) {
           reject("this highlight");
         }
+        const changedFields = requireSelectorChanges(
+          request.changedFields,
+          existing,
+        );
         // The image a highlight shows is set when it is made, never by an
         // update from the page.
         if (
@@ -224,6 +227,7 @@ export function createPageHelperScopedModules(deps: {
           cacheRead(() =>
             pageInteractions.updateSelector({
               expectedUserId,
+              changedFields,
               selector: withoutFields(selector, [
                 "user_id",
                 "tag_ids",

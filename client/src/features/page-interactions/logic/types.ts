@@ -475,6 +475,7 @@ export interface PageInteractionsBackgroundRemoteInterface extends BackgroundMod
   }): Promise<SaveContentBatchResult[]>;
   updateSelector(params: {
     selector: SelectorEntity;
+    changedFields?: readonly string[];
     expectedUserId?: string;
   }): Promise<void>;
   saveContentEntity(entity: ContentEntity): Promise<SavedContentEntityWithJob>;

@@ -339,6 +339,7 @@ describe("HighlightingTooltipLogic undo, delete and colour", () => {
     ).toHaveBeenCalled();
     expect(tooltip.pageInteractions.updateSelector).toHaveBeenCalledWith({
       selector: updatedSelector,
+      changedFields: ["color"],
       expectedUserId: USER_ID,
     });
     expect(tooltip.logic.state.isColorPickerOpen).toBe(false);
