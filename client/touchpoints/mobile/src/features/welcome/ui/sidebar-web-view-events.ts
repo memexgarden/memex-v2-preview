@@ -100,6 +100,7 @@ export const handleSidebarWebViewMessage = (
     | "save"
     | "sidebar"
     | "auth"
+    | "runTask"
   >,
   event: WebViewMessageEvent,
 ) => {
@@ -254,6 +255,8 @@ export const handleSidebarShouldStartLoad = (
     | "main"
     | "runtime"
     | "save"
+    | "runTask"
+    | "sidebar"
   >,
   request: ShouldStartLoadRequest,
 ) => {
@@ -286,6 +289,8 @@ export const handleSidebarOpenWindow = (
     | "main"
     | "runtime"
     | "save"
+    | "runTask"
+    | "sidebar"
   >,
   event: WebViewOpenWindowEvent,
 ) => {

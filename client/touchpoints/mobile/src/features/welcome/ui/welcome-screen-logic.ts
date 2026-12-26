@@ -73,6 +73,7 @@ export class WelcomeScreenLogic extends Logic<
     getState: () => this.state,
     setState: (updates) => this.setState(updates),
     getSignal: () => this.signal,
+    runTask: (name, task) => this.executeTask(name, task),
     registerCleanup: (cleanup) => this.registerCleanup(cleanup),
     ...createWelcomeScreenSessions(() => this.signal),
   };
@@ -83,7 +84,6 @@ export class WelcomeScreenLogic extends Logic<
   private readonly operations: WelcomeScreenOperations =
     createWelcomeScreenOperations({
       ctx: this.ctx,
-      runTask: (name, task) => this.executeTask(name, task),
     });
   // The saved page screen in index.tsx takes these from the Logic.
   ensureDashboardInMainWebView = this.operations.ensureDashboardInMainWebView;

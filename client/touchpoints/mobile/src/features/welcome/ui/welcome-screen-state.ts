@@ -1,3 +1,4 @@
+import type { Effect } from "effect";
 import type { RefObject } from "react";
 import type { ScaledSize } from "react-native";
 import { WebView } from "react-native-webview";
@@ -71,11 +72,22 @@ export interface WelcomeScreenStateAccess {
  * What every operation that `WelcomeScreenLogic` calls may read. The Logic
  * gives accessors: inputs and the signal change while it runs.
  */
+/** The task runner of the Logic, for the operations that record their progress in state. */
+type WelcomeScreenTaskRunner = (
+  name:
+    | "openSaveUrlTopUp"
+    | "openSaveUrlSupport"
+    | "returnToDefaultInstance"
+    | "saveSidebarVisibility",
+  task: () => Promise<void> | Effect.Effect<void, unknown>,
+) => Promise<void>;
+
 export interface WelcomeScreenOperationBase extends WelcomeScreenStateAccess {
   services: WelcomeScreenLogicDeps["services"];
   globalLogic: WelcomeScreenLogicDeps["globalLogic"];
   getInputs: () => WelcomeScreenLogicProps;
   getSignal: () => AbortSignal;
+  runTask: WelcomeScreenTaskRunner;
   /** Runs the cleanup when the Logic cleans up (see `Logic.registerCleanup`). */
   registerCleanup: (cleanup: () => void) => () => void;
 }
@@ -102,6 +114,8 @@ export interface WelcomeScreenState {
   loadContentScriptError: string | null;
   loadSidebarVisibilityState: TaskState;
   loadSidebarVisibilityError: string | null;
+  saveSidebarVisibilityState: TaskState;
+  saveSidebarVisibilityError: string | null;
   openSaveUrlTopUpState: TaskState;
   openSaveUrlTopUpError: string | null;
   openSaveUrlSupportState: TaskState;

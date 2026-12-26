@@ -1,5 +1,4 @@
 import { Effect } from "effect";
-import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import type { WelcomeScreenContext } from "./welcome-screen-sessions";
 import { setMobileActionSidebarVisible } from "./welcome-screen-state-updates";
@@ -56,36 +55,50 @@ export const loadMobileActionSidebarVisibility = (
   };
 };
 
-// The save can fail after its screen closes.
-function reportSaveFailure(
-  errorHandling: WelcomeScreenContext["services"]["errorHandling"],
-  error: unknown,
-) {
-  errorHandling.captureError(error, {
-    context: "Failed to save mobile action sidebar visibility",
-    errorClass: "yellow",
-  });
-}
-
 export const updateMobileActionSidebarVisibility = (
   deps: Pick<
     WelcomeScreenContext,
-    "services" | "getInputs" | "getState" | "setState"
+    "services" | "getInputs" | "getState" | "setState" | "runTask" | "sidebar"
   >,
   isVisible: boolean,
 ) => {
   setMobileActionSidebarVisible(deps, isVisible);
-  const { welcome } = deps.getInputs().background;
-  const { errorHandling } = deps.services;
-  // Rule W: the accepted write and its failure report finish after teardown.
-  void runBoundaryEffect(
-    Effect.tryPromise({
-      try: () => welcome.setMobileActionSidebarVisibility(isVisible),
-      catch: (error) => error,
-    }).pipe(
-      Effect.catch((error) =>
-        Effect.sync(() => reportSaveFailure(errorHandling, error)),
-      ),
-    ),
+  deps.sidebar.unsavedVisibility = isVisible;
+  // A running save also stores this choice.
+  void deps.runTask("saveSidebarVisibility", () =>
+    // Rule W: the accepted write and its failure report finish after teardown.
+    Effect.uninterruptible(saveLatestVisibility(deps)),
   );
 };
+
+/** Saves one choice at a time, until the latest one is saved. */
+const saveLatestVisibility = (
+  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "sidebar">,
+): Effect.Effect<void, unknown> =>
+  Effect.suspend(() => {
+    const isVisible = deps.sidebar.unsavedVisibility;
+    if (isVisible === null) return Effect.void;
+    deps.sidebar.unsavedVisibility = null;
+    return Effect.tryPromise({
+      try: () =>
+        deps
+          .getInputs()
+          .background.welcome.setMobileActionSidebarVisibility(isVisible),
+      catch: (error) => error,
+    }).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() =>
+          deps.services.errorHandling.captureError(error, {
+            context: "Failed to save mobile action sidebar visibility",
+            errorClass: "yellow",
+          }),
+        ),
+      ),
+      Effect.exit,
+      Effect.flatMap((saved) =>
+        deps.sidebar.unsavedVisibility === null
+          ? saved
+          : saveLatestVisibility(deps),
+      ),
+    );
+  });

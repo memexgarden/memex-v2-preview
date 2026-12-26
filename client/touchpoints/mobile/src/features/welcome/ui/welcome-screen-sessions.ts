@@ -87,6 +87,8 @@ export interface WelcomeScreenSessions {
   /** The sidebar view: its page, readiness and held messages. */
   sidebar: {
     sidebarVisibilityRequest: LatestRequest;
+    /** The latest choice that no save has taken yet. */
+    unsavedVisibility: boolean | null;
     /** The sidebar view's top-level URL, from native events only. */
     sidebarViewNavigationUrl: string | null;
     isSidebarViewReady: boolean;
@@ -197,6 +199,7 @@ export const createWelcomeScreenSessions = (
   },
   sidebar: {
     sidebarVisibilityRequest: new LatestRequest(getSignal),
+    unsavedVisibility: null,
     sidebarViewNavigationUrl: null,
     isSidebarViewReady: false,
     sidebarViewHasOpenOverlay: false,

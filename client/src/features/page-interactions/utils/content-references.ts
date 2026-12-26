@@ -214,15 +214,21 @@ export function getReferencedContentForContentId(
   );
 }
 
-export async function getUserProfilesByIds(
+export function getUserProfilesByIds(
   ctx: OperationContext,
-  params: { userIds: string[] },
+  { userIds }: { userIds: string[] },
 ) {
-  return ctx.deps.services.cloudFunctions.callFunction(
-    "get-user-profiles-by-ids",
-    {
-      userIds: params.userIds,
-    },
+  return ctx.withRpcReadSignal((callSignal) =>
+    runRpcRead(
+      cacheRead((signal) =>
+        ctx.deps.services.cloudFunctions.callFunction(
+          "get-user-profiles-by-ids",
+          { userIds },
+          { signal },
+        ),
+      ),
+      callSignal,
+    ),
   );
 }
 

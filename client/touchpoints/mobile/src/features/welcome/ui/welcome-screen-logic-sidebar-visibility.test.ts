@@ -218,6 +218,7 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
     expect(t.logic.state).toEqual({
       ...initialState,
       mobileActionSidebarVisible: false,
+      saveSidebarVisibilityState: "success",
     });
     expect(write.mock.calls).toEqual([[false]]);
     expect(
@@ -280,9 +281,44 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
     expect(t.logic.state).toEqual({
       ...initialState,
       mobileActionSidebarVisible: false,
+      saveSidebarVisibilityState: "error",
+      saveSidebarVisibilityError: "disk full",
     });
     expect(t.capturedErrors()).toEqual([failure]);
   });
+
+  it.each(["success", "failure"])(
+    "stores the latest preference made during a save that ends in %s",
+    async (outcome) => {
+      const t = await start();
+      const { welcome } = t.app.background;
+      const first = Promise.withResolvers<void>();
+      const write = vi
+        .spyOn(welcome, "setMobileActionSidebarVisibility")
+        .mockReturnValueOnce(first.promise);
+      for (const isVisible of [false, true, false]) {
+        t.sendFromDashboard({
+          type: MOBILE_BROWSER_ACTION_SIDEBAR_VISIBILITY_MESSAGE_TYPE,
+          isVisible,
+          reason: "user-preference",
+        });
+      }
+      await t.flush();
+      expect(write.mock.calls).toEqual([[false]]);
+      expect(t.logic.state.saveSidebarVisibilityState).toBe("running");
+
+      const failure = new Error("disk full");
+      if (outcome === "success") first.resolve();
+      else first.reject(failure);
+      await t.flush();
+      expect(await welcome.getMobileActionSidebarVisibility()).toBe(false);
+      expect(write).toHaveBeenCalledTimes(2);
+      expect(t.logic.state.saveSidebarVisibilityState).toBe("success");
+      expect(t.capturedErrors()).toEqual(
+        outcome === "success" ? [] : [failure],
+      );
+    },
+  );
 
   it.each(["success", "failure"])(
     "finishes an accepted sidebar preference save's %s after teardown and restart",

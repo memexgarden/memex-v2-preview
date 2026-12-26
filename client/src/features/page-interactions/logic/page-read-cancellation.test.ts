@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import {
+  holdCloudCalls,
   seedOwnNote,
   setupSharedReadApp,
 } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
@@ -150,6 +151,17 @@ it.each(reads)(
     expect(request.signal.aborted).toBe(true);
   },
 );
+
+it("stops the profile request of note authors with the caller", async () => {
+  const { caller, cloud, firstUser, pages } = await setup();
+  const requests = holdCloudCalls(cloud, "get-user-profiles-by-ids");
+  const result = pages.getUserProfilesByIds({ userIds: [firstUser.id] });
+  const request = await requests.next();
+  caller.abort();
+
+  await expect(result).rejects.toBe(caller.signal.reason);
+  expect(request.signal?.aborted).toBe(true);
+});
 
 it("stops the author request of loaded notes with the caller", async () => {
   const app = await setup();

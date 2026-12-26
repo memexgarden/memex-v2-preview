@@ -72,12 +72,6 @@ import { closeAuthWebView } from "./auth-prompt";
 import { openFailedPageInBrowser } from "./child-web-view-page";
 import { ensureDashboardInMainWebView } from "./main-web-view-navigation";
 
-/** The task runner of the Logic, for the operations that record their progress in state. */
-export type WelcomeScreenTaskRunner = (
-  name: "openSaveUrlTopUp" | "openSaveUrlSupport" | "returnToDefaultInstance",
-  task: () => Promise<void> | Effect.Effect<void, unknown>,
-) => Promise<void>;
-
 /**
  * The operations that the view model and the saved page screen use.
  * Made once for each Logic, so every entry keeps its identity. Each entry
@@ -85,20 +79,18 @@ export type WelcomeScreenTaskRunner = (
  */
 export const createWelcomeScreenOperations = ({
   ctx,
-  runTask,
 }: {
   ctx: WelcomeScreenContext;
-  runTask: WelcomeScreenTaskRunner;
 }) => {
   const openSaveUrlTopUp = async () => {
     const task = createSaveUrlTopUpTask(ctx);
     if (!task) {
       return;
     }
-    return runTask("openSaveUrlTopUp", task);
+    return ctx.runTask("openSaveUrlTopUp", task);
   };
   const openSaveUrlFailureSupport = () =>
-    runTask("openSaveUrlSupport", () => runSaveUrlSupportTask(ctx));
+    ctx.runTask("openSaveUrlSupport", () => runSaveUrlSupportTask(ctx));
   return Object.freeze({
     handleSidebarWebViewMessage: (event: WebViewMessageEvent) =>
       handleSidebarWebViewMessage(ctx, event),
@@ -179,7 +171,9 @@ export const createWelcomeScreenOperations = ({
     ensureDashboardInMainWebView: () => ensureDashboardInMainWebView(ctx),
     /** Return to the default deployment from the main web view failure screen. */
     returnToDefaultInstance: () =>
-      runTask("returnToDefaultInstance", () => switchToDefaultInstance(ctx)),
+      ctx.runTask("returnToDefaultInstance", () =>
+        switchToDefaultInstance(ctx),
+      ),
     handleSaveFeedbackTopUpCredits: () => {
       void openSaveUrlTopUp();
     },

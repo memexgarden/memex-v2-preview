@@ -129,6 +129,8 @@ export const handleWebViewMessage = (
     | "save"
     | "auth"
     | "oauth"
+    | "sidebar"
+    | "runTask"
   >,
   event: WebViewMessageEvent,
 ) => {
