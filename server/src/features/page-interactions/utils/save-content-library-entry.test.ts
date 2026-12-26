@@ -4,6 +4,10 @@
  */
 import { randomUUID } from "node:crypto";
 import { expect, onTestFinished, test } from "vitest";
+import {
+  mapSharedContentIdDeterministic,
+  mapUserLibraryIdDeterministic,
+} from "@app/common/features/core/utils/content/content-id-policy";
 import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
@@ -170,4 +174,109 @@ test("a retry completes an entry that lost any of its writes, indexes it and cha
       credits: CREDITS - CHARGE,
     })),
   );
+}, 120_000);
+
+test("two accounts can save the same book with distinct library rows and idempotent re-imports", async () => {
+  const backend = await createTestBackend();
+  onTestFinished(() => backend.close());
+  pointBackendCodeAtNamespace(backend);
+  process.env.MEMEX_DIRECT_DATABASE_URL = backend.stack.databaseUrl;
+
+  const firstUser = await backend.createUser();
+  const secondUser = await backend.createUser();
+  const bookExternalId = "isbn:9780142437247";
+  const bookId = await mapSharedContentIdDeterministic({
+    type: "book",
+    externalId: bookExternalId,
+  });
+  const bookEntityData = {
+    type: "book" as const,
+    title: "Moby-Dick",
+    isbn_13: ["9780142437247"],
+  };
+
+  await backend.db.query(
+    `insert into public.content_entities (id, type, external_id, user_id, metadata)
+     values ($1, 'book', $2, null, $3)`,
+    [bookId, bookExternalId, JSON.stringify(bookEntityData)],
+  );
+
+  const saveBookForUser = (userId: string) => {
+    const deps = {
+      ...setupDatabaseDeps({
+        services: createTestBackendServices(),
+      }),
+      userId,
+    } as unknown as FunctionHandlerDeps;
+
+    return runBoundaryEffect(
+      saveContentLibraryEntry({
+        payload: {
+          data: bookEntityData,
+        } as never,
+        contentType: "book",
+        contentEntityId: bookId,
+        entityData: bookEntityData as never,
+        externalId: bookExternalId,
+        requestedCreatedAt: undefined,
+        librarySaveChargeMicros: 0,
+        deterministicSharedSelectorLibraryId: undefined,
+        authUserId: userId,
+        deps,
+      }),
+    );
+  };
+
+  const firstSave = await saveBookForUser(firstUser.id);
+  const secondSave = await saveBookForUser(secondUser.id);
+  const repeatFirstSave = await saveBookForUser(firstUser.id);
+
+  const expectedFirstLibraryId = await mapUserLibraryIdDeterministic({
+    userId: firstUser.id,
+    contentId: bookId,
+  });
+  const expectedSecondLibraryId = await mapUserLibraryIdDeterministic({
+    userId: secondUser.id,
+    contentId: bookId,
+  });
+
+  expect(firstSave).toMatchObject({
+    isNewLibraryEntry: true,
+    savedLibraryId: expectedFirstLibraryId,
+  });
+  expect(secondSave).toMatchObject({
+    isNewLibraryEntry: true,
+    savedLibraryId: expectedSecondLibraryId,
+  });
+  expect(secondSave.savedLibraryId).not.toBe(firstSave.savedLibraryId);
+  expect(repeatFirstSave).toMatchObject({
+    isNewLibraryEntry: false,
+    savedLibraryId: expectedFirstLibraryId,
+  });
+
+  const storedRows = await backend.db.query<{
+    id: string;
+    user_id: string;
+    content_id: string;
+  }>(
+    `select id, user_id, content_id
+       from public.user_content_entities
+      where content_id = $1
+      order by user_id`,
+    [bookId],
+  );
+  const expectedRows = [
+    {
+      id: expectedFirstLibraryId,
+      user_id: firstUser.id,
+      content_id: bookId,
+    },
+    {
+      id: expectedSecondLibraryId,
+      user_id: secondUser.id,
+      content_id: bookId,
+    },
+  ].sort((left, right) => left.user_id.localeCompare(right.user_id));
+
+  expect(storedRows.rows).toEqual(expectedRows);
 }, 120_000);
