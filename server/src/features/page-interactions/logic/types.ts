@@ -180,6 +180,8 @@ export type SaveContentOperations = {
 
 export type SaveContentEntityOptions = {
   source?: string;
+  /** The save that contains this one checked its share and its targets. */
+  isAuthorized?: boolean;
 };
 
 export interface AnnotationSaveLogicInterface {
@@ -196,6 +198,11 @@ export interface AnnotationSaveLogicInterface {
 
 export type AnnotationSaveOperations = {
   resolveReferences: PageInteractionsRuntimeWorkflow["resolveUnsavedReferencesForSave"];
+  listClosedSegmentPages: (params: {
+    payload: SaveContentInputInternal;
+    userId: string;
+    noteReferenceIds: string[];
+  }) => Effect.Effect<string[], unknown>;
   completeStage: WithoutHandlerDeps<
     ContentProcessingWorkflow["markContentProcessingStageCompleted"]
   >;
