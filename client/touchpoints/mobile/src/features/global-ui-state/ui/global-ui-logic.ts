@@ -1,5 +1,5 @@
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { AppDependencies } from "~/features/core/types";
 import type { TaskState } from "@app/common/features/core/logic/logic";
@@ -209,14 +209,13 @@ export class GlobalUILogic extends Logic<
             );
           }
         }),
-        Effect.tapError((error) =>
+        Effect.tapCause((cause) =>
           Effect.sync(() => {
-            if (!signal.aborted) {
-              this.deps.services.errorHandling.captureError(error, {
-                context: "Failed to load mobile shell color theme",
-                errorClass: "yellow",
-              });
-            }
+            if (signal.aborted || Cause.hasInterruptsOnly(cause)) return;
+            this.deps.services.errorHandling.captureError(Cause.squash(cause), {
+              context: "Failed to load mobile shell color theme",
+              errorClass: "yellow",
+            });
           }),
         ),
         Effect.ensuring(

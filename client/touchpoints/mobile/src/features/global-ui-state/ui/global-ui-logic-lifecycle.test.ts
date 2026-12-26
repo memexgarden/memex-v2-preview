@@ -9,14 +9,16 @@ async function holdThemeRead() {
   onTestFinished(() => globalLogic.cleanup());
   const errors = new TestErrorHandlingService();
   services.errorHandling = errors;
-  const read = Promise.withResolvers<string | null>();
+  const read = Promise.withResolvers<void>();
   const started = Promise.withResolvers<void>();
   const get = storage.asyncStorage.getItem.bind(storage.asyncStorage);
-  storage.asyncStorage.getItem = (key) => {
+  storage.asyncStorage.getItem = async (key) => {
     if (key !== SHELL_COLOR_THEME_STORAGE_KEY) return get(key);
     storage.asyncStorage.getItem = get;
+    const value = await get(key);
     started.resolve();
-    return read.promise;
+    await read.promise;
+    return value;
   };
   const loading = globalLogic.initialize();
   await started.promise;
@@ -51,4 +53,23 @@ it("reports a current theme failure and lets startup finish", async () => {
   expect(globalLogic.state.storedColorThemeError).toBe(error.message);
   expect(globalLogic.state.loadError).toBe(error.message);
   expect(errors).toEqual([error]);
+});
+
+it("reports a native color scheme defect during startup", async () => {
+  const { globalLogic, services, storage } = await setupMobileAppTest({});
+  onTestFinished(() => globalLogic.cleanup());
+  const errors = new TestErrorHandlingService();
+  services.errorHandling = errors;
+  await storage.shellTheme.setColorThemePreference("system");
+  const error = new Error("Native color scheme unavailable");
+  services.appLifecycle.getSystemColorScheme = () => {
+    throw error;
+  };
+
+  await globalLogic.initialize();
+
+  expect(errors.errors).toEqual([error]);
+  expect(globalLogic.state.hasLoadedStoredColorTheme).toBe(true);
+  expect(globalLogic.state.storedColorThemeState).toBe("error");
+  expect(globalLogic.state.loadState).toBe("error");
 });

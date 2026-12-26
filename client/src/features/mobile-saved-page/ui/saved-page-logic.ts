@@ -1,4 +1,4 @@
-import { Cause, Effect } from "effect";
+import { Cause, Effect, Semaphore } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import { generateUUID } from "@app/common/features/core/utils/generate-uuid";
@@ -51,7 +51,13 @@ export class SavedPageLogic extends Logic<
   never,
   { confirmation: ConfirmationDialogPlugin }
 > {
-  private readonly annotationId = generateUUID();
+  // A submitted save can finish while setState ignores updates during cleanup.
+  private page?: {
+    saved: Pick<State, "savedNote" | "annotation" | "savedTagIds">;
+    annotationId: string;
+    noteWrites: Semaphore.Semaphore;
+    tagWrites: Semaphore.Semaphore;
+  };
   private processingRequestId: string | null = null;
   private pageLoadRequest = new LatestRequest(this.signal);
   private pageLoadSignal?: AbortSignal;
@@ -99,6 +105,9 @@ export class SavedPageLogic extends Logic<
       this.deps.bridge.subscribeToBack(() => void this.back()),
     );
     const { processingRequestId } = this.currentInputs;
+    if (this.page && processingRequestId === this.processingRequestId) {
+      this.setState(this.page.saved);
+    }
     if (processingRequestId) void this.loadPage(processingRequestId);
   }
 
@@ -140,17 +149,28 @@ export class SavedPageLogic extends Logic<
     const signal = this.pageLoadRequest.start();
     this.pageLoadSignal = signal;
     this.processingRequestId = processingRequestId;
-    this.setState({ loadPageState: "running", loadPageError: null });
+    this.page = undefined;
+    this.setState({
+      loadPageState: "running",
+      loadPageError: null,
+      contentId: null,
+    });
     try {
       const page = await this.deps.bridge.loadSavedPage(
         processingRequestId,
         signal,
       );
       if (signal.aborted) return;
+      this.page = {
+        saved: { savedNote: "", annotation: null, savedTagIds: page.tagIds },
+        annotationId: generateUUID(),
+        noteWrites: Semaphore.makeUnsafe(1),
+        tagWrites: Semaphore.makeUnsafe(1),
+      };
       this.setState({
         loadPageState: "success",
         contentId: page.contentId,
-        savedTagIds: page.tagIds,
+        ...this.page.saved,
         selectedTagIds: [
           ...new Set([...page.tagIds, ...this.state.selectedTagIds]),
         ],
@@ -254,28 +274,29 @@ export class SavedPageLogic extends Logic<
   }
 
   saveNote = async () => {
-    const { contentId, note, annotation } = this.state;
-    if (!contentId || !this.hasNoteChanges(this.state)) return;
-    const { signal } = this;
+    const { contentId, note } = this.state;
+    const { page } = this;
+    if (!page || !contentId || !this.hasNoteChanges(this.state)) return;
     await this.executeTask("saveNote", () =>
       Effect.tryPromise({
         try: () =>
           this.deps.bridge.savePageNote({
             contentId,
             note,
-            annotation,
-            annotationId: this.annotationId,
+            annotation: page.saved.annotation,
+            annotationId: page.annotationId,
           }),
         catch: (error) =>
           new Error(this.report(error, "mobile-saved-page:note-save"), {
             cause: error,
           }),
       }).pipe(
-        Effect.map((saved) => {
-          if (!signal.aborted && this.state.contentId === contentId) {
-            this.setState({ savedNote: note, annotation: saved });
-          }
+        Effect.map((annotation) => {
+          page.saved.savedNote = note;
+          page.saved.annotation = annotation;
+          if (this.page === page) this.setState(page.saved);
         }),
+        page.noteWrites.withPermit,
         Effect.uninterruptible,
       ),
     );
@@ -286,13 +307,14 @@ export class SavedPageLogic extends Logic<
     this.state.view === "tags" ? this.saveTags() : this.saveNote();
 
   saveTags = async () => {
-    const { contentId, selectedTagIds, savedTagIds } = this.state;
-    if (!contentId) return;
-    const { signal } = this;
+    const { contentId, selectedTagIds } = this.state;
+    const { page, signal } = this;
+    if (!page || !contentId) return;
+    this.setState({ tagsError: null });
     await this.executeTask("saveTags", () =>
       Effect.tryPromise({
         try: () => {
-          this.setState({ tagsError: null });
+          const { savedTagIds } = page.saved;
           return this.deps.bridge.savePageTags({
             contentId,
             addedTagIds: selectedTagIds.filter(
@@ -305,17 +327,21 @@ export class SavedPageLogic extends Logic<
         },
         catch: (error) => {
           const message = this.report(error, "mobile-saved-page:tags-save");
-          if (!signal.aborted && this.state.contentId === contentId) {
+          if (!signal.aborted && this.page === page) {
             this.setState({ tagsError: message });
           }
           return new Error(message, { cause: error });
         },
       }).pipe(
         Effect.map(() => {
-          if (!signal.aborted && this.state.contentId === contentId) {
-            this.setState({ savedTagIds: selectedTagIds, view: "saved" });
-          }
+          page.saved.savedTagIds = selectedTagIds;
+          if (this.page !== page) return;
+          this.setState({
+            savedTagIds: selectedTagIds,
+            ...(!signal.aborted && { view: "saved" as const }),
+          });
         }),
+        page.tagWrites.withPermit,
         Effect.uninterruptible,
       ),
     );
