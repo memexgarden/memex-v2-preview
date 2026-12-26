@@ -150,7 +150,7 @@ test("a local failure stops before the draft CI lookup and keeps the other pass"
         .calls()
         .match(/^run .*$/gm)
         ?.toSorted(),
-      ["run ci:local:project", "run review:local", step].sort(),
+      ["run ci:local:project", "run review:local", step].toSorted(),
     );
   }
 });

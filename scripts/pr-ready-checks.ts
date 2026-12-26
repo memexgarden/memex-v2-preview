@@ -166,6 +166,9 @@ export function hasProjectLocalCiScript(root: string): boolean {
   return typeof parsed.scripts?.["ci:local:project"] === "string";
 }
 
+const interrupt = () => process.exit(130);
+const terminate = () => process.exit(143);
+
 // A remote ship exits on the first failure. Stop the other pnpm process
 // and its script together, including when the caller interrupts the command.
 export function runLocalStep(
@@ -195,8 +198,6 @@ export function runLocalStep(
       }
     }
   }
-  const interrupt = () => process.exit(130);
-  const terminate = () => process.exit(143);
   process.once("exit", stop);
   process.once("SIGINT", interrupt);
   process.once("SIGTERM", terminate);
