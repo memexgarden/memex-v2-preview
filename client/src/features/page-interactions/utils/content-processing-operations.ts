@@ -145,7 +145,7 @@ export function getContentProcessingJobStatus(
   });
 }
 
-function readJobStatus(
+export function readJobStatus(
   { deps: { storage } }: OperationContext,
   { jobId, userId }: { jobId: string; userId: string },
 ) {
