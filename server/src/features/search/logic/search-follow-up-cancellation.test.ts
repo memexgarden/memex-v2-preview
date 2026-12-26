@@ -169,3 +169,44 @@ test.each([
 
   expect(await world.search()).toMatchObject({ results: [], error });
 });
+
+test.each(["chunk text", "selector fallback"])(
+  "closing a sessionless stream stops the read of %s after the anchors",
+  async (nextRead) => {
+    const backend = await createTestBackend();
+    const world = await createRecordedSearch(backend);
+    if (nextRead === "selector fallback") {
+      world.control.beforeHeldRead = async () => {
+        await backend.db.query(
+          `delete from public.content_search_chunk_anchors
+           where search_chunk_id in (
+             select id from public.content_search_chunks where content_entity_id = any($1)
+           )`,
+          [world.library],
+        );
+      };
+    }
+    world.control.holdResponse = "content_search_chunk_anchors";
+    const response = await world.stream({
+      persistSearchSession: false,
+      includeChunkContext: true,
+      limit: 3,
+    });
+    const reader = response.body!.getReader();
+    const { value } = await reader.read();
+    const [page] = parseEvents(new TextDecoder().decode(value));
+    expect(page.results.map(({ id }) => id).sort()).toEqual(
+      world.library.toSorted(),
+    );
+    await world.responseReady;
+    const before = world.requests.length;
+
+    await reader.cancel();
+    world.release();
+    await world.chunkReadOrAbort;
+
+    expect(world.requests.slice(before)).toEqual([]);
+    expect(world.held[0]?.aborted).toBe(true);
+    expect(world.reported).toEqual([]);
+  },
+);

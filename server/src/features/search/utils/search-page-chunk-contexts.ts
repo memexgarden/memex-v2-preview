@@ -5,7 +5,10 @@ import type {
 } from "@app/common/features/cloud-functions/services/types";
 import type { SearchFlowOptions } from "./prepare-search-flow";
 import type { FunctionHandlerDeps } from "../../core/handlers/types";
-import { runBoundaryEffect } from "../../core/utils/boundary-effect";
+import {
+  RequestCancelledError,
+  runBoundaryEffect,
+} from "../../core/utils/boundary-effect";
 import { readEffect } from "../../core/utils/read-effect";
 import type { TrackedPromise } from "./promise-tracking";
 import type { ExecutedPreparedSearchOutput } from "./execute-prepared-search";
@@ -155,8 +158,9 @@ const loadDeferredChunkContexts = Effect.fnUntraced(
     }
     const merged = mergePreloadedChunkContexts(resolvedPreloaded);
     if (merged.missingPagedChunkMatches.length > 0) {
-      const loadedMissingChunkMatchContexts = yield* readEffect(() =>
+      const loadedMissingChunkMatchContexts = yield* readEffect((signal) =>
         deps.storage.pageInteractions.getSearchChunkMatchContexts({
+          signal,
           matches: merged.missingPagedChunkMatches,
           neighborRadius: 0,
         }),
@@ -224,11 +228,13 @@ export function streamSearchPageChunkContexts({
   executedSearch,
   preloadedChunkMatchContextsTracked,
   onDeferredChunkContexts,
+  deferredSignal,
   ...input
 }: SearchPageChunkContextInput & {
   flowStartedAt: number;
   preloadedChunkMatchContextsTracked:
     TrackedPromise<PreloadedChunkMatchContexts | undefined> | undefined;
+  deferredSignal?: AbortSignal;
   onDeferredChunkContexts: NonNullable<
     SearchFlowOptions["onDeferredChunkContexts"]
   >;
@@ -258,7 +264,6 @@ export function streamSearchPageChunkContexts({
       }
     }
     if (!resolvedInline) {
-      // The stored session page shares these texts, so no request ends the load.
       deferredPageChunks = runBoundaryEffect(
         loadDeferredChunkContexts({
           deps,
@@ -267,7 +272,16 @@ export function streamSearchPageChunkContexts({
           preloadedChunkMatchContextsTracked,
           mergePreloadedChunkContexts,
         }),
-      );
+        { signal: deferredSignal },
+      ).catch((error: unknown) => {
+        if (deferredSignal?.aborted && error instanceof RequestCancelledError) {
+          return {
+            chunkContextsByResultId: {},
+            chunkMatchContextsByResultId: {},
+          };
+        }
+        throw error;
+      });
       onDeferredChunkContexts(deferredPageChunks);
     }
   }

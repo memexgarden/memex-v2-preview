@@ -1,3 +1,5 @@
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { readDatabase } from "@app/common/features/core/storage/storage-read";
 import type {
   CommonDataClient,
   CommonJson,
@@ -149,6 +151,7 @@ export async function resolveSearchChunkContextsFromSearchChunks(
       contributionScore?: number;
     }>;
     neighborRadius: number;
+    signal?: AbortSignal;
   },
 ): Promise<
   Array<{
@@ -167,14 +170,18 @@ export async function resolveSearchChunkContextsFromSearchChunks(
     ids: sourceContentEntityIds,
     batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
     fetchByIds: async (batchIds) => {
-      const { data, error } = await db
-        .from("content_search_chunk_anchors")
-        .select("search_chunk_id, selector_content_entity_id, role, ordinal")
-        .in("selector_content_entity_id", batchIds);
-
-      if (error) {
-        throw error;
-      }
+      params.signal?.throwIfAborted();
+      const data = await runBoundaryEffect(
+        readDatabase(() =>
+          db
+            .from("content_search_chunk_anchors")
+            .select(
+              "search_chunk_id, selector_content_entity_id, role, ordinal",
+            )
+            .in("selector_content_entity_id", batchIds),
+        ),
+        { signal: params.signal },
+      );
 
       return (data ?? []) as SearchChunkAnchorRow[];
     },
@@ -192,16 +199,18 @@ export async function resolveSearchChunkContextsFromSearchChunks(
     ids: matchedChunkIds,
     batchSize: DEFAULT_IN_FILTER_BATCH_SIZE,
     fetchByIds: async (batchIds) => {
-      const { data, error } = await db
-        .from("content_search_chunks")
-        .select(
-          "id, content_entity_id, chunk_type, ordinal, text:chunk_text, metadata",
-        )
-        .in("id", batchIds);
-
-      if (error) {
-        throw error;
-      }
+      params.signal?.throwIfAborted();
+      const data = await runBoundaryEffect(
+        readDatabase(() =>
+          db
+            .from("content_search_chunks")
+            .select(
+              "id, content_entity_id, chunk_type, ordinal, text:chunk_text, metadata",
+            )
+            .in("id", batchIds),
+        ),
+        { signal: params.signal },
+      );
 
       return (data ?? []).map((row) => ({
         ...row,

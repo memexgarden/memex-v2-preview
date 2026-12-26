@@ -71,13 +71,36 @@ export async function createRecordedSearch(
   const requests: string[] = [];
   const held: Array<AbortSignal | null | undefined> = [];
   const released = Promise.withResolvers<void>();
-  const control: { hold?: string; answer?: [string, () => Response] } = {};
+  const chunkReadOrAbort = Promise.withResolvers<void>();
+  const responseReady = Promise.withResolvers<void>();
+  const control: {
+    hold?: string;
+    holdResponse?: string;
+    beforeHeldRead?: () => Promise<void>;
+    answer?: [string, () => Response];
+  } = {};
   const gatedFetch: typeof fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     const target = url.pathname.includes("/transcript/")
       ? "transcript"
       : url.pathname.split("/").at(-1)!;
     requests.push(target);
+    if (
+      control.holdResponse &&
+      held.length &&
+      (target === "content_search_chunks" || target === "content_entities")
+    ) {
+      chunkReadOrAbort.resolve();
+    }
+    if (target === control.holdResponse) {
+      await control.beforeHeldRead?.();
+      const response = await fetch(input, { ...init, signal: null });
+      held.push(init?.signal);
+      init?.signal?.addEventListener("abort", () => chunkReadOrAbort.resolve());
+      responseReady.resolve();
+      await released.promise;
+      return response;
+    }
     if (target === control.hold) {
       held.push(init?.signal);
       await new Promise<void>((resolve, reject) => {
@@ -179,6 +202,8 @@ export async function createRecordedSearch(
     indexItem,
     library,
     saveCopy: () => saveItem(recordedItems[0]),
+    responseReady: responseReady.promise,
+    chunkReadOrAbort: chunkReadOrAbort.promise,
     release: released.resolve,
     reported,
     requests,
