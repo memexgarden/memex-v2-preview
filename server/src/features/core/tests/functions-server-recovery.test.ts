@@ -79,6 +79,7 @@ describe("the start of a functions process", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await start([{ slug: SLUG }]);
 
+    expect(log.mock.calls[0]?.[0]).toContain(SLUG);
     expect(String(log.mock.calls[0]?.[1])).toContain("status 401");
     log.mockRestore();
   });

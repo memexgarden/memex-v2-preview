@@ -220,6 +220,46 @@ describe("hosted Railway functions runtime (server.mjs) + wrapper Effect boundar
     expect(consoleError).not.toHaveBeenCalled();
   });
 
+  it("names the function in the report of a failed request", async () => {
+    const errorResponseUrl = pathToFileURL(
+      path.resolve(process.cwd(), "functions/_shared/error-response.ts"),
+    ).href;
+    // Each function waits, so that both requests run at the same time.
+    const code = `
+      import { createErrorResponse } from ${JSON.stringify(errorResponseUrl)};
+      export default async function (request) {
+        const { message } = await request.json();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return createErrorResponse(new Error(message), {});
+      }
+    `;
+    const hosted = await startHostedRuntimeServer({
+      prices: code,
+      "emoji-data": code,
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const slugs = ["prices", "emoji-data"];
+      await Promise.all(
+        slugs.map((slug) =>
+          fetch(`${hosted.baseUrl}/api/v1/functions/${slug}`, {
+            method: "POST",
+            body: JSON.stringify({ message: `from ${slug}` }),
+          }),
+        ),
+      );
+      for (const slug of slugs) {
+        expect(logged).toHaveBeenCalledWith(
+          `Function ${slug} error:`,
+          `from ${slug}`,
+          expect.any(Error),
+        );
+      }
+    } finally {
+      await hosted.close();
+    }
+  });
+
   it("handles JWT protection, body limits, read disconnects, streaming cleanup, and Rule W mutation + waitUntil survival", async () => {
     const handlerEffectUrl = pathToFileURL(
       path.resolve(

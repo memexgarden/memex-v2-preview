@@ -44,6 +44,8 @@
         "scripts/build-tools/finalize-self-hosted-web.mjs",
         "scripts/build-tools/run-pnpm-scripts-parallel.mjs",
         "scripts/dev/watch-prepare-functions.mjs",
+        // `scripts/build-tools/build-edge-functions.mjs` runs this file.
+        "scripts/edge-functions/check-functions-load.mjs",
         // `check-coss.ts` and `check-vendor.ts` tell the person to run these.
         "scripts/install-coss.ts",
         "scripts/install-vendor.ts",
