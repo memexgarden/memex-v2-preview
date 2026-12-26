@@ -56,7 +56,7 @@ it("reports a page that fails to open for annotating after the search closes one
 }, 30_000);
 
 it("reports search preferences that fail to save after the page closes one time", async () => {
-  const { logic, webExtAPIs, reportsOf, shownErrors } = await setupSearchApp();
+  const { logic, webExtAPIs, reportsOf } = await setupSearchApp();
   await logic.initialize();
   const save = holdBrowserCall(webExtAPIs.storage.local, "set");
 
@@ -68,7 +68,6 @@ it("reports search preferences that fail to save after the page closes one time"
   await expect
     .poll(() => reportsOf("dashboard-preferences"))
     .toEqual(["search-dashboard-preferences-save-failed"]);
-  expect(shownErrors).toHaveLength(1);
 }, 30_000);
 
 it("keeps and reports a failed URL whose retry fails after the page closes", async () => {

@@ -1,23 +1,8 @@
 import { RESULT_CARD_COLLAPSED_CONTENT_HEIGHT_PX } from "../result-cards/constants";
 import { SearchResultEntity } from "./logic";
 import { type SearchLogicState } from "./search-logic-types";
-import {
-  computeLoadedGridResultCardHeight,
-  estimatePrepaintTextHeightPx,
-  type GridCardHeightModelContext,
-} from "./prepaint-text-height";
-import { getEffectiveSearchResultEntity } from "./search-result-scoped-cache";
-import type {
-  MeasuredGridItemHeight,
-  SearchResultsListItem,
-  SearchResultsVirtualItem,
-  SelectedSearchResultEntity,
-} from "./search-result-types";
-import {
-  SEARCH_RESULTS_GRID_ESTIMATED_ITEM_HEIGHT_PX,
-  getSearchResultsGridLoadingSkeletonEstimatedHeightPx,
-} from "./search-results-loading-specs";
-import { isSearchResultsPromoItem } from "./search-results-promos";
+import { estimatePrepaintTextHeightPx } from "./prepaint-text-height";
+import { SEARCH_RESULTS_GRID_ESTIMATED_ITEM_HEIGHT_PX } from "./search-results-loading-specs";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import { isEmulator } from "@/features/core/utils/env";
 import type {
@@ -26,7 +11,7 @@ import type {
   InstagramProfileContentEntity,
 } from "@app/common/features/page-interactions/types";
 
-const SEARCH_RESULTS_LIST_ESTIMATED_ITEM_HEIGHT_PX =
+export const SEARCH_RESULTS_LIST_ESTIMATED_ITEM_HEIGHT_PX =
   RESULT_CARD_COLLAPSED_CONTENT_HEIGHT_PX;
 const INSTAGRAM_PROFILE_GRID_BASE_ESTIMATED_HEIGHT_PX = 116;
 const INSTAGRAM_PROFILE_GRID_FOOTER_ESTIMATED_HEIGHT_PX = 41;
@@ -95,13 +80,10 @@ const getSearchResultContentEstimatedHeightPx = ({
   viewMode,
   cardWidthPx,
 }: {
-  item: SearchResultsListItem;
+  item: SearchResultEntity;
   viewMode: SearchLogicState["viewMode"];
   cardWidthPx: number;
 }): number | undefined => {
-  if (isSearchResultsPromoItem(item)) {
-    return undefined;
-  }
   if (item.type === "instagramProfile") {
     return estimateInstagramProfileResultHeightPx({
       entity: item as InstagramProfileContentEntity,
@@ -148,140 +130,52 @@ const getSearchResultHeightMeasurementSignature = (
   }
   return baseSignature.join("|");
 };
-export const getEffectiveSearchResultEntityForHeight = ({
-  item,
-  contentEntitiesById,
-}: {
-  item: SearchResultsListItem;
-  contentEntitiesById: Record<string, ContentEntity>;
-}): SearchResultEntity | undefined => {
-  if (isSearchResultsPromoItem(item)) {
-    return undefined;
-  }
-  const selectionContentId = (item as SelectedSearchResultEntity)
-    .selectedResultContentId;
-  const hydratedEntity =
-    contentEntitiesById[item.id] ??
-    (selectionContentId ? contentEntitiesById[selectionContentId] : undefined);
-  return getEffectiveSearchResultEntity({
-    entity: item,
-    hydratedEntity: hydratedEntity,
-  });
-};
 export const buildGridItemHeightMeasurementKey = ({
-  item,
   itemKey,
   effectiveEntity,
 }: {
-  item: SearchResultsListItem;
   itemKey: string;
-  effectiveEntity: SearchResultEntity | undefined;
-}): string => {
-  if (isSearchResultsPromoItem(item)) {
-    return itemKey;
-  }
-  return `${itemKey}:${getSearchResultHeightMeasurementSignature(effectiveEntity ?? item)}`;
-};
-export const estimateSearchResultsVirtualItemSize = ({
-  virtualListItem,
-  resultsViewMode,
+  effectiveEntity: SearchResultEntity;
+}): string =>
+  `${itemKey}:${getSearchResultHeightMeasurementSignature(effectiveEntity)}`;
+/** The height of a card that the grid card height model gave no height for. */
+export const estimateSearchResultHeightWithoutModel = ({
+  entity,
+  viewMode,
   cardWidthPx,
-  measuredGridItemHeightsByKey,
-  gridItemHeightMeasurementLayoutKey,
   runtimeConfig,
   logger,
-  getGridItemHeightMeasurementKey,
-  getEffectiveSearchResultEntityForMeasurement,
-  getGridCardHeightModelContext,
 }: {
-  virtualListItem: SearchResultsVirtualItem | undefined;
-  resultsViewMode: "list" | "grid";
+  entity: SearchResultEntity;
+  viewMode: "list" | "grid";
   cardWidthPx: number;
-  measuredGridItemHeightsByKey: Record<string, MeasuredGridItemHeight>;
-  gridItemHeightMeasurementLayoutKey: string;
   runtimeConfig: ExtUIContextType["services"]["runtimeConfig"];
   logger: ExtUIContextType["services"]["logger"];
-  getGridItemHeightMeasurementKey: (item: SearchResultsListItem) => string;
-  getEffectiveSearchResultEntityForMeasurement: (
-    item: SearchResultsListItem,
-  ) => SearchResultEntity | undefined;
-  getGridCardHeightModelContext: (
-    entity: SearchResultEntity,
-  ) => GridCardHeightModelContext;
 }): number => {
-  if (virtualListItem?.kind === "grid-pagination-skeleton") {
-    return getSearchResultsGridLoadingSkeletonEstimatedHeightPx(
-      virtualListItem.skeletonIndex,
-      cardWidthPx,
+  const contentEstimate = getSearchResultContentEstimatedHeightPx({
+    item: entity,
+    viewMode,
+    cardWidthPx,
+  });
+  if (
+    contentEstimate != null &&
+    Number.isFinite(contentEstimate) &&
+    contentEstimate > 0
+  ) {
+    return contentEstimate;
+  }
+  if (
+    viewMode === "grid" &&
+    isEmulator(runtimeConfig) &&
+    !warnedMissingSearchResultHeightEstimateContentTypes.has(entity.type)
+  ) {
+    warnedMissingSearchResultHeightEstimateContentTypes.add(entity.type);
+    logger.warn(
+      "Search result uses the generic grid height estimate. Add a pre-paint height estimator before shipping new card layouts.",
+      { contentType: entity.type },
     );
   }
-  const item =
-    virtualListItem?.kind === "result" ? virtualListItem.item : undefined;
-  if (item != null && isSearchResultsPromoItem(item)) {
-    return SEARCH_RESULTS_LIST_ESTIMATED_ITEM_HEIGHT_PX;
-  }
-  if (resultsViewMode === "grid" && item != null) {
-    const effectiveEstimateEntity =
-      getEffectiveSearchResultEntityForMeasurement(item) ?? item;
-    const modelHeight = computeLoadedGridResultCardHeight(
-      effectiveEstimateEntity,
-      getGridCardHeightModelContext(effectiveEstimateEntity),
-    );
-    const hasModelHeight =
-      modelHeight != null &&
-      Number.isFinite(modelHeight.heightPx) &&
-      modelHeight.heightPx > 0;
-    if (hasModelHeight && modelHeight.kind === "exact") {
-      return modelHeight.heightPx;
-    }
-    const measurement =
-      measuredGridItemHeightsByKey[getGridItemHeightMeasurementKey(item)];
-    if (
-      measurement != null &&
-      measurement.layoutKey === gridItemHeightMeasurementLayoutKey &&
-      Number.isFinite(measurement.height) &&
-      measurement.height > 0
-    ) {
-      return measurement.height;
-    }
-    if (hasModelHeight) {
-      return modelHeight.heightPx;
-    }
-  }
-  if (virtualListItem?.kind === "result") {
-    const effectiveEstimateEntity =
-      getEffectiveSearchResultEntityForMeasurement(virtualListItem.item) ??
-      virtualListItem.item;
-    const contentEstimate = getSearchResultContentEstimatedHeightPx({
-      item: effectiveEstimateEntity,
-      viewMode: resultsViewMode,
-      cardWidthPx,
-    });
-    if (
-      contentEstimate != null &&
-      Number.isFinite(contentEstimate) &&
-      contentEstimate > 0
-    ) {
-      return contentEstimate;
-    }
-    if (
-      resultsViewMode === "grid" &&
-      !isSearchResultsPromoItem(effectiveEstimateEntity) &&
-      isEmulator(runtimeConfig) &&
-      !warnedMissingSearchResultHeightEstimateContentTypes.has(
-        effectiveEstimateEntity.type,
-      )
-    ) {
-      warnedMissingSearchResultHeightEstimateContentTypes.add(
-        effectiveEstimateEntity.type,
-      );
-      logger.warn(
-        "Search result uses the generic grid height estimate. Add a pre-paint height estimator before shipping new card layouts.",
-        { contentType: effectiveEstimateEntity.type },
-      );
-    }
-  }
-  return resultsViewMode === "grid"
+  return viewMode === "grid"
     ? SEARCH_RESULTS_GRID_ESTIMATED_ITEM_HEIGHT_PX
     : SEARCH_RESULTS_LIST_ESTIMATED_ITEM_HEIGHT_PX;
 };

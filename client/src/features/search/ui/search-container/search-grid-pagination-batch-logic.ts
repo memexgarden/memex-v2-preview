@@ -14,12 +14,7 @@ type SearchGridPaginationBatchInputs = {
   activeBatch: SearchResultsGridPaginationBatch | null;
   shouldHoldActiveBatch: boolean;
   resultVirtualListItemKeys: string[];
-  isGrid: boolean;
-  layoutKey: string;
-  warmUpcomingGridHeights: () => void;
 };
-
-const IDLE_WARM_TIMEOUT_MS = 300;
 
 interface SearchGridPaginationBatchDependencies {
   /** The batch that the pane holds back now. */
@@ -37,8 +32,7 @@ interface SearchGridPaginationBatchDependencies {
 /**
  * Remembers the batch of grid results that a load-more appended, so the pane
  * can hold it back only when items still require DOM measurement. Also
- * preloads the lightweight card height model chunk on boot and warms pretext
- * caches for upcoming items while the main thread is idle.
+ * preloads the lightweight card height model chunk on boot.
  */
 export class SearchGridPaginationBatchLogic extends Logic<
   SearchGridPaginationBatchDependencies,
@@ -46,8 +40,6 @@ export class SearchGridPaginationBatchLogic extends Logic<
     isHeightModelReady: boolean;
   }
 > {
-  private cancelPendingIdleWarm: (() => void) | null = null;
-
   constructor(deps: SearchGridPaginationBatchDependencies) {
     super({
       deps,
@@ -61,7 +53,6 @@ export class SearchGridPaginationBatchLogic extends Logic<
     this.trackDetectedBatch();
     this.releaseActiveBatch();
     if (this.state.isHeightModelReady) {
-      this.scheduleIdleHeightWarm();
       return;
     }
     const { signal } = this;
@@ -78,7 +69,6 @@ export class SearchGridPaginationBatchLogic extends Logic<
           try: () => {
             if (signal.aborted) return;
             this.setState({ isHeightModelReady: true });
-            this.scheduleIdleHeightWarm();
           },
           catch: (error) => error,
         }),
@@ -101,13 +91,7 @@ export class SearchGridPaginationBatchLogic extends Logic<
 
   protected onInputsChange(previous: SearchGridPaginationBatchInputs): void {
     this.trackDetectedBatch();
-    const {
-      activeBatch,
-      shouldHoldActiveBatch,
-      isGrid,
-      layoutKey,
-      resultVirtualListItemKeys,
-    } = this.currentInputs;
+    const { activeBatch, shouldHoldActiveBatch } = this.currentInputs;
     if (
       previous.activeBatch?.batchKey !== activeBatch?.batchKey ||
       previous.activeBatch?.startIndex !== activeBatch?.startIndex ||
@@ -115,48 +99,6 @@ export class SearchGridPaginationBatchLogic extends Logic<
     ) {
       this.releaseActiveBatch();
     }
-    if (
-      this.state.isHeightModelReady &&
-      isGrid &&
-      (previous.layoutKey !== layoutKey ||
-        previous.isGrid !== isGrid ||
-        previous.resultVirtualListItemKeys.length !==
-          resultVirtualListItemKeys.length)
-    ) {
-      this.scheduleIdleHeightWarm();
-    }
-  }
-
-  protected async onCleanup(): Promise<void> {
-    this.clearPendingIdleWarm();
-  }
-
-  private clearPendingIdleWarm(): void {
-    this.cancelPendingIdleWarm?.();
-    this.cancelPendingIdleWarm = null;
-  }
-
-  private scheduleIdleHeightWarm(): void {
-    this.clearPendingIdleWarm();
-    if (!this.currentInputs.isGrid || typeof window === "undefined") {
-      return;
-    }
-    const run = () => {
-      this.cancelPendingIdleWarm = null;
-      if (this.signal.aborted || !this.currentInputs.isGrid) {
-        return;
-      }
-      this.currentInputs.warmUpcomingGridHeights();
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const handle = window.requestIdleCallback(run, {
-        timeout: IDLE_WARM_TIMEOUT_MS,
-      });
-      this.cancelPendingIdleWarm = () => window.cancelIdleCallback(handle);
-      return;
-    }
-    const timeoutId = window.setTimeout(run, 100);
-    this.cancelPendingIdleWarm = () => window.clearTimeout(timeoutId);
   }
 
   private get pendingBatch(): SearchResultsGridPaginationBatch | null {

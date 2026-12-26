@@ -21,7 +21,9 @@ import {
   mapMergedXaiWordsToTranscriptionSegments,
   mergeChunkedDiarizedResponses,
 } from "./diarized-segments.mjs";
+import { isLikelyHlsUrl } from "./hls-media-playlist.mjs";
 import { attempt, withTempDir } from "./worker-effects.mjs";
+import { splitMp4UrlForXaiChunks } from "./xai-media-chunks.mjs";
 
 function transcribeDiarizedAudioFileWithProvider({
   audioPath,
@@ -230,13 +232,47 @@ function reconcileChunkSpeakersWithProvider({
   });
 }
 
-export function transcribeMediaUrlsWithSpeakerReconciliation({
+function splitRecording({
+  audioBitrate,
+  chunkDurationSeconds,
+  mediaUrl,
+  requestId,
+  tempDir,
+}) {
+  return Effect.gen(function* () {
+    if (isLikelyHlsUrl(mediaUrl)) {
+      return yield* splitMp4UrlForXaiChunks({
+        chunkDurationSeconds,
+        mediaUrl,
+        requestId,
+        tempDir,
+      });
+    }
+
+    const assembledAudio = yield* assembleRemoteAudioFiles({
+      audioBitrate,
+      mediaUrls: [mediaUrl],
+      requestId,
+      tempDir,
+    });
+    return yield* splitAudioFileForXaiChunks({
+      audioPath: assembledAudio.assembledAudioPath,
+      contentType: assembledAudio.contentType,
+      chunkDurationSeconds,
+      extension: assembledAudio.extension,
+      requestId,
+      tempDir,
+    });
+  });
+}
+
+export function transcribeMediaUrlWithSpeakerReconciliation({
   audioBitrate = "64k",
   chunkConcurrency = XAI_FILE_STT_DEFAULT_CHUNK_CONCURRENCY,
   chunkDurationSeconds = XAI_FILE_STT_DEFAULT_CHUNK_DURATION_SECONDS,
   language = null,
   elevenLabsApiKey,
-  mediaUrls,
+  mediaUrl,
   onChunkPlan = null,
   onChunkTranscription = null,
   onSpeakerReconciliationStart = null,
@@ -247,17 +283,10 @@ export function transcribeMediaUrlsWithSpeakerReconciliation({
 }) {
   return withTempDir("speaker-id-recording-", (tempDir) =>
     Effect.gen(function* () {
-      const assembledAudio = yield* assembleRemoteAudioFiles({
+      const mediaChunks = yield* splitRecording({
         audioBitrate,
-        mediaUrls,
-        requestId,
-        tempDir,
-      });
-      const mediaChunks = yield* splitAudioFileForXaiChunks({
-        audioPath: assembledAudio.assembledAudioPath,
-        contentType: assembledAudio.contentType,
         chunkDurationSeconds,
-        extension: assembledAudio.extension,
+        mediaUrl,
         requestId,
         tempDir,
       });
