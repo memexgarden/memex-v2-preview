@@ -5,6 +5,7 @@ import type { FunctionHandlerDeps } from "../../core/handlers/types";
 import { bindSearchWorkflow } from "../../core/live/bind-search-workflow";
 import { createTestBackend } from "../../core/tests/api";
 import { createTestBackendServices } from "../../core/tests/test-services";
+import { runBoundaryEffect } from "../../core/utils/boundary-effect";
 import { SearchStorage } from "../storage/search-storage";
 import { createDirectSearchQueries } from "../utils/pg-direct";
 import { StreamSearchLogic } from "./stream-search-logic";
@@ -66,9 +67,11 @@ async function setup() {
         } as unknown as FunctionHandlerDeps["searchWorkflow"],
       }),
     } as unknown as FunctionHandlerDeps;
-    return new StreamSearchLogic(deps).execute(
-      { query: "", limit: 10, streamLibraryBrowse: true },
-      deps,
+    return runBoundaryEffect(
+      new StreamSearchLogic(deps).execute(
+        { query: "", limit: 10, streamLibraryBrowse: true },
+        deps,
+      ),
     );
   };
   /** The last statement that PostgreSQL received on a connection. */
