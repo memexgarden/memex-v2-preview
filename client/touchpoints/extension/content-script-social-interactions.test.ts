@@ -1,16 +1,20 @@
 import { expect, it, onTestFinished, vi } from "vitest";
-import type { SaveContentInput } from "@app/common/features/page-interactions/handlers/types";
 import type { XSyncStatus } from "@app/common/features/x-sync/types";
 import {
   buildTestEntitlements,
   setupContentScriptLogicTest,
 } from "@/features/global-ui-state/ui/test-fixtures/content-script-harness";
-import { setupSharedReadApp } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
+import {
+  runOnTestServer,
+  setupSharedReadApp,
+} from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 import { setupTwitterInteractions } from "./content-script-social-interactions";
 
-const TWEET_URL = "https://x.com/memex/status/11";
+runOnTestServer();
 
-/** The X page with the real background. Only the server functions are doubles. */
+// Recorded X post from server/src/features/twitter/testing/fixtures.ts.
+const TWEET_URL = "https://x.com/lennysan/status/2038284524535316686";
+
 async function openXPage() {
   const app = await setupSharedReadApp({
     entitlements: buildTestEntitlements(),
@@ -30,16 +34,6 @@ async function openXPage() {
     asked.resolve();
     return answer.promise;
   });
-  const savedUrls: string[] = [];
-  let saveFailure: Error | undefined;
-  app.cloud.setMockResponse(
-    "save-content-entity",
-    async ({ data }: SaveContentInput) => {
-      if (saveFailure) throw saveFailure;
-      savedUrls.push("url" in data ? String(data.url) : "");
-      return { processingRequestId: crypto.randomUUID() };
-    },
-  );
   const closed = new AbortController();
   const cleanups: (() => void | Promise<void>)[] = [];
   await setupTwitterInteractions({
@@ -53,9 +47,26 @@ async function openXPage() {
   await asked.promise;
   return {
     twitter: services.twitter,
-    savedUrls,
+    owner: app.first.user.id,
+    savedPosts: async () => {
+      const { rows } = await app.sql.query<{
+        owner: string;
+        type: string;
+        post: string;
+      }>(
+        `select entry.user_id as owner, content.type, content.external_id as post
+           from public.user_content_entities entry
+           join public.content_entities content on content.id = entry.content_id
+          where entry.user_id in ($1, $2)`,
+        [app.first.user.id, app.second.user.id],
+      );
+      return rows;
+    },
+    sentSaves: () => app.paths.filter((path) => path === "save-content-entity"),
     failNextSave: (error: Error) => {
-      saveFailure = error;
+      app.cloud.setMockResponse("save-content-entity", async () => {
+        throw error;
+      });
     },
     failAccountReads: (error: Error) => {
       app.services.auth.getCurrentUser = () => Promise.reject(error);
@@ -90,15 +101,29 @@ async function openXPage() {
   };
 }
 
+async function expectOnlySave(
+  page: Awaited<ReturnType<typeof openXPage>>,
+  url: string,
+) {
+  await vi.waitFor(
+    async () =>
+      expect(await page.savedPosts()).toEqual([
+        { owner: page.owner, type: "twitter", post: url.split("/").at(-1) },
+      ]),
+    { timeout: 10_000 },
+  );
+  expect(page.sentSaves()).toHaveLength(1);
+}
+
 it("saves a liked post when the page UI closes before the X sync status arrives", async () => {
   const page = await openXPage();
   page.like();
   await page.close();
-  expect(page.savedUrls).toEqual([]);
+  expect(await page.savedPosts()).toEqual([]);
 
   page.answerSyncStatus({ connected: false, enabled: false });
 
-  await vi.waitFor(() => expect(page.savedUrls).toEqual([TWEET_URL]));
+  await expectOnlySave(page, TWEET_URL);
 }, 30_000);
 
 it("leaves the post to X sync, also when the page UI closed before", async () => {
@@ -109,7 +134,7 @@ it("leaves the post to X sync, also when the page UI closed before", async () =>
   page.answerSyncStatus({ connected: true, enabled: true });
 
   await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(page.savedUrls).toEqual([]);
+  expect(await page.savedPosts()).toEqual([]);
 }, 30_000);
 
 it("reports a save one time that fails after the page UI closed", async () => {
@@ -123,7 +148,7 @@ it("reports a save one time that fails after the page UI closed", async () => {
   await vi.waitFor(() => expect(page.getReports()).toHaveLength(1));
   await new Promise((resolve) => setTimeout(resolve, 100));
   expect(page.getReports()).toEqual(["save-tweet-via-interaction: offline"]);
-  expect(page.savedUrls).toEqual([]);
+  expect(await page.savedPosts()).toEqual([]);
 }, 30_000);
 
 it("shows and reports a save that cannot confirm its account", async () => {
@@ -137,7 +162,7 @@ it("shows and reports a save that cannot confirm its account", async () => {
   expect(page.getReports()).toEqual([
     "save-tweet-via-interaction: no connection",
   ]);
-  expect(page.savedUrls).toEqual([]);
+  expect(await page.savedPosts()).toEqual([]);
 }, 30_000);
 
 it.each([
@@ -158,7 +183,7 @@ it.each([
         "save-tweet-via-interaction: Your account changed. Check which account is signed in, then try again.",
       ]),
     );
-    expect(page.savedUrls).toEqual([]);
+    expect(await page.savedPosts()).toEqual([]);
     expect(page.getShownErrors()).toBe(0);
   },
   30_000,
@@ -167,18 +192,23 @@ it.each([
 // Recorded X post from site-script-saves.unit.test.ts.
 const POST = "https://x.com/BecomingCritter/status/2042103586167955910";
 
-async function repostAndClose({ openMenu = false } = {}) {
+async function repostAndClose(menu?: "open" | "confirmed") {
   const page = await openXPage();
   await page.twitter.initialize();
   const article = document.createElement("article");
   article.innerHTML = `<a href="${POST}"><time></time></a><button data-testid="retweet"></button>`;
   document.body.append(article);
   article.querySelector("button")!.click();
-  if (openMenu) {
-    const menu = document.createElement("button");
-    menu.dataset.testid = "retweetConfirm";
-    article.append(menu);
-    page.like();
+  if (menu) {
+    const confirm = document.createElement("button");
+    confirm.dataset.testid = "retweetConfirm";
+    article.append(confirm);
+    if (menu === "confirmed") {
+      confirm.click();
+      confirm.remove();
+    } else {
+      page.like();
+    }
   }
   const closing = page.close();
   await page.twitter.cleanup();
@@ -187,16 +217,23 @@ async function repostAndClose({ openMenu = false } = {}) {
   return page;
 }
 
-it("saves a one-click repost even when its listener leaves before the menu check", async () => {
-  const page = await repostAndClose();
-  page.answerSyncStatus({ connected: false, enabled: false });
-  await vi.waitFor(() => expect(page.savedUrls).toEqual([POST]));
-}, 30_000);
+it.each([
+  { action: "a one-click repost", menu: undefined },
+  { action: "an early confirmation", menu: "confirmed" },
+] as const)(
+  "saves $action once when the listener leaves before the menu check",
+  async ({ menu }) => {
+    const page = await repostAndClose(menu);
+    page.answerSyncStatus({ connected: false, enabled: false });
+    await expectOnlySave(page, POST);
+  },
+  30_000,
+);
 
 it("saves only the like when the page closes with a repost menu open", async () => {
-  const page = await repostAndClose({ openMenu: true });
+  const page = await repostAndClose("open");
   page.answerSyncStatus({ connected: false, enabled: false });
-  await vi.waitFor(() => expect(page.savedUrls).toEqual([TWEET_URL]));
+  await expectOnlySave(page, TWEET_URL);
 }, 30_000);
 
 it("never saves a pending repost for the next account", async () => {
@@ -208,5 +245,5 @@ it("never saves a pending repost for the next account", async () => {
       "save-tweet-via-interaction: Your account changed. Check which account is signed in, then try again.",
     ]),
   );
-  expect(page.savedUrls).toEqual([]);
+  expect(await page.savedPosts()).toEqual([]);
 }, 30_000);

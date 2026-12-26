@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import type { ContentScriptServicesDeps } from "@/features/core/live/services/content-script/types";
 import { getTweetUrlFromElement } from "@/features/social-media/utils/extract-twitter-metadata";
 import { getTweetIdFromUrl } from "@app/common/features/social-media/utils/twitter-url";
@@ -253,7 +254,7 @@ export class TwitterContentScriptLogic extends Logic<
 
         const tweetUrl = interaction.tweetUrl;
         const isOneClickRepost = interaction.checkMenu
-          ? Effect.runPromise(this.checkRetweetMenu(tweetUrl))
+          ? runBoundaryEffect(this.checkRetweetMenu(tweetUrl))
           : undefined;
         if (!isOneClickRepost) {
           if (interaction.saveType === "retweet" && this.pendingRetweet) {
