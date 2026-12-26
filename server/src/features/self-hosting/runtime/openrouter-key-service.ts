@@ -45,12 +45,15 @@ export function assertOpenRouterKey(
       );
     }
     void captureBackendSentryException(
-      new Error(`OpenRouter key check returned HTTP ${response.status}`),
+      // The report keeps the status only as a field.
+      Object.assign(new Error("OpenRouter could not check a key"), {
+        status: response.status,
+      }),
       { context: "self-hosting:openrouter-key-check" },
     );
     return yield* Effect.fail(
       new RequestBodyError(
-        `OpenRouter could not check this key (HTTP ${response.status}). Try again.`,
+        "OpenRouter could not check this key. Try again.",
         502,
       ),
     );

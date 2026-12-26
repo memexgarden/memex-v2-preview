@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
 import type { SelfServeMigrationStatus } from "@app/common/features/user-data-migration/types";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
 import {
@@ -37,7 +38,7 @@ async function openAccount(options?: { signedOut?: boolean }) {
   const { getCurrentUser } = auth;
   let isSignedIn = !options?.signedOut;
   auth.getCurrentUser = async () => (isSignedIn ? getCurrentUser() : null);
-  const { calls, holdRequest } = watchCloudCalls(app);
+  const { calls, holdRequest, holdEach } = watchCloudCalls(app);
   app.cloud.setMockResponse(MIGRATION, { status: RUNNING });
   return {
     ...app,
@@ -45,6 +46,7 @@ async function openAccount(options?: { signedOut?: boolean }) {
       isSignedIn = true;
     },
     answerWithNothing: () => app.cloud.setMockResponse(MIGRATION, null),
+    holdStatuses: () => holdEach(MIGRATION),
     holdMigration: (index?: number) => holdRequest(MIGRATION, index),
     migrationCalls: () => calls.filter((name) => name === MIGRATION).length,
   };
@@ -94,6 +96,47 @@ async function createBanner() {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("cancels each viewer's status read independently on the same account", async () => {
+  const account = await openAccount();
+  const pending = account.holdStatuses();
+  const banner = new MigrationStatusBannerLogic({
+    auth: account.bgModules.auth,
+    initialInputs: { onVisibilityChange: vi.fn() },
+  });
+  const navigate = vi.fn();
+  const wizard = new MigrationWizardLogic({
+    bgModules: account.bgModules,
+    globalLogic: account.globalLogic,
+    services: account.uiServices,
+    storage: account.storage,
+    initialInputs: { navigate },
+  } as never);
+  onTestFinished(() => banner.cleanup());
+  onTestFinished(() => wizard.cleanup());
+
+  const refreshing = expect(banner.initialize()).rejects.toBeInstanceOf(
+    InitializationCancelledError,
+  );
+  const poll = await pending.next();
+  const loading = expect(wizard.initialize()).rejects.toBeInstanceOf(
+    InitializationCancelledError,
+  );
+  const bootstrap = await pending.next(1);
+  expect(poll.input).toEqual({ action: "status" });
+  expect(bootstrap.input).toEqual(poll.input);
+
+  await banner.cleanup();
+  expect(poll.signal?.aborted).toBe(true);
+  expect(bootstrap.signal?.aborted).toBe(false);
+  await wizard.cleanup();
+  expect(bootstrap.signal?.aborted).toBe(true);
+  poll.release();
+  bootstrap.release();
+  await Promise.all([refreshing, loading]);
+  expect(navigate).not.toHaveBeenCalled();
+  expect(window.localStorage.getItem(MARKER)).toBeNull();
 });
 
 describe("MigrationStatusBannerLogic", () => {

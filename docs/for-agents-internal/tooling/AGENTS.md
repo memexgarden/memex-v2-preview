@@ -13,6 +13,16 @@ Use this file for repo discovery, source searches, Browser plugin checks, and De
 4. Use the Browser plugin for routine local checks. Turn on Chrome DevTools
    MCP only for protocol-level inspection, and turn it off after.
 
+## Waiting and background work
+
+- Run long commands such as `pr:ship`, `review:local`, `e2e:ns`, tests and
+  builds as background tasks. Wait for completion notifications from tasks
+  and subagents.
+- Use `watch_pull_request` for GitHub CI and merge queue events.
+- Never poll with shell `sleep`. Do not use `uptime` or other load checks
+  to decide when to start a job. Machine locks queue heavy local jobs
+  automatically when all slots are in use.
+
 ## Search Scope
 
 - Use scoped `rg` commands before broad searches.

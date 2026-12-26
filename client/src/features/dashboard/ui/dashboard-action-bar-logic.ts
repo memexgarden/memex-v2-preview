@@ -1,3 +1,5 @@
+import { Effect } from "effect";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { DomHost } from "@/features/core/logic/dom-host";
 import { Logic } from "@app/common/features/core/logic/logic";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
@@ -446,22 +448,27 @@ export class DashboardActionBarLogic extends Logic<
       return;
     }
 
-    void this.deps.globalLogic
-      .importDashboardUrls({
-        urls,
-        source: "dashboard-manual",
-        trigger: "add-content",
-        tagIds:
-          this.state.addContentSelectedTagIds.length > 0
-            ? this.state.addContentSelectedTagIds
-            : undefined,
-      })
-      .catch((error) => {
-        // oxlint-disable-next-line architecture/logic-signal -- Rule W: the failure of the user's URL import is logged also after the action bar closes.
-        this.deps.services.logger.error("Failed to import dashboard URLs", {
-          error,
-        });
-      });
+    const tagIds =
+      this.state.addContentSelectedTagIds.length > 0
+        ? this.state.addContentSelectedTagIds
+        : undefined;
+    void runBoundaryEffect(
+      Effect.tryPromise({
+        try: () =>
+          this.deps.globalLogic.importDashboardUrls({
+            urls,
+            source: "dashboard-manual",
+            trigger: "add-content",
+            tagIds,
+          }),
+        catch: (error) => {
+          this.deps.services.logger.error("Failed to import dashboard URLs", {
+            error,
+          });
+          return error;
+        },
+      }).pipe(Effect.uninterruptible, Effect.ignore),
+    );
     this.setState({
       isAddContentOpen: false,
       addContentText: "",

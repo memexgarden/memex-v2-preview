@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The step "Look for markers of a passed pull request" of the action
-# .github/actions/find-markers. Its comment there gives the reason.
+# .github/actions/memex-find-markers. Its comment there gives the reason.
 set -eo pipefail
 
 lookup() {

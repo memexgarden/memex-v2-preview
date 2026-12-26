@@ -97,11 +97,6 @@
         "common/src/features/core/utils/change-envelope.ts": {}
       }
     },
-    "scripts/check-react-compiler.ts": {
-      "files": {
-        "scripts/check-react-compiler.ts": {}
-      }
-    },
     "scripts/dev/local-functions-env.mjs": {
       "unlisted": {
         "dotenv": {}

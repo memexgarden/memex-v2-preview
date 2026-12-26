@@ -2,6 +2,7 @@ import { MEMEX_SERVICES_AI_COVERAGE } from "@app/common/features/memex-services/
 import type { AiSearchSetupState } from "./logic";
 
 const NOT_SET_UP_TITLE = "AI search is not set up";
+const NO_CREDITS_TITLE = "No Memex credits left";
 
 const count = (amount: number, one: string, many: string): string =>
   `${amount.toLocaleString()} ${amount === 1 ? one : many}`;
@@ -31,11 +32,18 @@ export function getAiSearchSetupCopy({
   backfill,
   needsRestart,
   embeddingPrice,
+  noCreditsLeft,
 }: AiSearchSetupState): { title: string; description: string } {
   const items = formatItems(unindexedItems);
   const paysWithCredits = payment === "memex-credits";
   switch (step) {
     case "loading":
+      if (noCreditsLeft) {
+        return {
+          title: NO_CREDITS_TITLE,
+          description: "Until someone adds credits, searches match text only.",
+        };
+      }
       return {
         title: "Set up AI search",
         description: "AI search finds saved content by meaning.",
@@ -57,12 +65,26 @@ export function getAiSearchSetupCopy({
         description: "Sign in to memex.garden and choose your credits.",
       };
     case "open-instance":
+      if (noCreditsLeft) {
+        return {
+          title: NO_CREDITS_TITLE,
+          description:
+            "Open Memex on your server and run an AI search there to add credits. Until then, searches match text only.",
+        };
+      }
       return {
         title: NOT_SET_UP_TITLE,
         description:
           "Open Memex on your server and run an AI search there to set it up. Until then, searches match text only.",
       };
     case "ask-admin":
+      if (noCreditsLeft) {
+        return {
+          title: NO_CREDITS_TITLE,
+          description:
+            "Ask an admin of this Memex server to add credits. Until then, searches match text only.",
+        };
+      }
       return {
         title: NOT_SET_UP_TITLE,
         description:

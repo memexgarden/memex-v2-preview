@@ -317,22 +317,30 @@ export function stopStream(
   if (shouldPreservePartialResponse && session?.startedChat) {
     return runBoundaryEffect(stopSubmittedReply(ctx, session));
   }
-  return runBoundaryEffect(endStream(ctx, shouldPreservePartialResponse));
+  const executionId = endStreamInView(ctx, shouldPreservePartialResponse);
+  if (executionId) {
+    return runBoundaryEffect(
+      session
+        ? cancelExecutionForSession(ctx, session, executionId)
+        : Effect.asVoid(cancelExecutionDirect(ctx, executionId)),
+    );
+  }
+  return runBoundaryEffect(
+    session?.submittedExecutionId
+      ? Effect.asVoid(preventStart(ctx, session.submittedExecutionId))
+      : Effect.void,
+  );
 }
 
-/**
- * The server has stopped the reply, so no run is left to cancel: keeps what
- * came, and says so.
- */
+/** The server already stopped the run. Keep the partial reply. */
 export function endStoppedStream(ctx: AIChatStopContext): void {
-  endStream(ctx, true);
+  endStreamInView(ctx, true);
 }
 
-/** Ends the reply in the view. Returns the cancellation of its run. */
-function endStream(
+function endStreamInView(
   ctx: AIChatStopContext,
   shouldPreservePartialResponse: boolean,
-): Effect.Effect<void> {
+): string | undefined {
   const session = ctx.fields.activeStreamSession;
 
   if (session == null && ctx.fields.stoppingStreamSession != null) {
@@ -346,7 +354,7 @@ function endStream(
         streamingStage: null,
       });
     }
-    return Effect.void;
+    return undefined;
   }
 
   const activeRunId = ctx.getState().isStreaming
@@ -416,12 +424,5 @@ function endStream(
     closeProviderIteratorForSession(ctx, session);
   }
 
-  if (activeProviderExecutionId) {
-    return session
-      ? cancelExecutionForSession(ctx, session, activeProviderExecutionId)
-      : Effect.asVoid(cancelExecutionDirect(ctx, activeProviderExecutionId));
-  }
-  return session?.submittedExecutionId
-    ? Effect.asVoid(preventStart(ctx, session.submittedExecutionId))
-    : Effect.void;
+  return activeProviderExecutionId;
 }

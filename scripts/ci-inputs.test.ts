@@ -237,6 +237,27 @@ test("job input filters classify UI, server, docs, script, and shared files accu
       scriptTests: true,
     },
     {
+      file: ".github/actions/find-markers/action.yml",
+      appTests: true,
+      browser: true,
+      liveStart: true,
+      scriptTests: true,
+    },
+    {
+      file: "scripts/ci-browser-skip-blocked.sh",
+      appTests: true,
+      browser: true,
+      liveStart: true,
+      scriptTests: true,
+    },
+    {
+      file: "scripts/ci-main-markers.sh",
+      appTests: true,
+      browser: true,
+      liveStart: true,
+      scriptTests: true,
+    },
+    {
       file: "scripts/ci-inputs.ts",
       appTests: true,
       browser: true,

@@ -21,6 +21,8 @@ export type SettingsBackgroundEvent =
       type: "settingsChanged";
       userId: string;
       settings: UserSettings;
+      /** The list of AI connections could not be read, so it can be old. */
+      hasOldConnections?: boolean;
     };
 /**
  * The account that the caller shows. The session changes before the page does,
@@ -59,6 +61,7 @@ export interface SettingsBackgroundRemoteInterface extends BackgroundModuleRemot
   manageXSync(
     input: ManageXSyncInput,
     options?: ExpectedAccount,
+    rpcOptions?: RpcCallOptions,
   ): Promise<ManageXSyncOutput>;
   getXDeveloperCredentialStatus(): Promise<XDeveloperCredentialStatus>;
   saveXDeveloperCredentials(

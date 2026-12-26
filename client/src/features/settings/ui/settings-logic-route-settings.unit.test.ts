@@ -69,7 +69,7 @@ describe("SettingsLogic route settings", () => {
         .value,
     ).toBe("#111111");
     expect(logic.state.sensitiveSettingHints).toEqual({ mcpApiKey: "...abcd" });
-    expect(logic.state.instanceAdminAccess).toBe(false);
+    expect(logic.state.instanceAdminAccess).toBeNull();
     expect(logic.state.xDeveloperCredentialStatus).toEqual({
       configured: false,
     });
@@ -77,6 +77,7 @@ describe("SettingsLogic route settings", () => {
     expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
       { action: "status" },
       expect.anything(),
+      { signal: expect.any(AbortSignal) },
     );
     expect(globalLogic.refreshEntitlementsOnce).toHaveBeenCalled();
   });

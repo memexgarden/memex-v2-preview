@@ -4,6 +4,7 @@ import { expect, onTestFinished, test } from "vitest";
 import { createSaveContentBulkImportRunner } from "~/features/background-workers/workers/runners/save-content-bulk-import";
 import { attempt } from "~/features/core/utils/attempt";
 import { createTestBackend } from "~/features/core/tests/api";
+import { createTestTag } from "~/features/core/tests/test-app-paths";
 import { setUpOldRequests } from "~/features/core/tests/test-old-requests";
 import { saveContentEntityFunction } from "~/features/page-interactions/logic/save-content-entity-logic";
 import { SaveContentBulkImportStorage } from "../storage/save-content-bulk-import-storage";
@@ -14,6 +15,7 @@ test("a restart resumes a saved note whose import progress was lost", async () =
   onTestFinished(() => backend.close());
   const first = await setUpOldRequests(backend);
   const next = await setUpOldRequests(backend);
+  const tagId = await createTestTag(first.user, "arXiv");
   const id = randomUUID();
   const text = "https://arxiv.org/abs/2406.00693v2";
   const payload = {
@@ -25,7 +27,7 @@ test("a restart resumes a saved note whose import progress was lost", async () =
         type: "doc",
         content: [{ type: "paragraph", content: [{ type: "text", text }] }],
       },
-      tag_ids: [],
+      tag_ids: [tagId],
     },
     skipEnrichmentScheduling: true,
   };
@@ -46,9 +48,11 @@ test("a restart resumes a saved note whose import progress was lost", async () =
     (
       await backend.db.query(
         `select e.id, e.user_id, e.metadata->>'text' as text,
-              u.id as membership, u.user_id as reader
+              u.id as membership, u.user_id as reader,
+              t.tag_id, t.user_id as tag_owner
          from public.content_entities e
          left join public.user_content_entities u on u.content_id = e.id
+         left join public.user_content_entity_tags t on t.content_entity_id = e.id
         where e.id = $1 or (e.metadata->>'text' = $2 and e.user_id = any($3))`,
         [id, text, [first.user.id, next.user.id]],
       )
@@ -80,6 +84,8 @@ test("a restart resumes a saved note whose import progress was lost", async () =
       user_id: first.user.id,
       reader: first.user.id,
       membership: expect.any(String),
+      tag_id: tagId,
+      tag_owner: first.user.id,
     },
   ]);
   const interrupted = await first.read(item);

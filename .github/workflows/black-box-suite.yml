@@ -58,6 +58,8 @@ jobs:
         uses: pnpm/action-setup@v6
 
       - name: Install dependencies
+        env:
+          SKIP_INSTALL_SIMPLE_GIT_HOOKS: "1"
         run: pnpm install --frozen-lockfile
 
       - name: Install the pinned browsers
