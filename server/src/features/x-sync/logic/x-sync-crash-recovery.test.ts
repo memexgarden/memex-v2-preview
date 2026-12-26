@@ -122,3 +122,97 @@ it("replays a saved X page after a crash before its cursor write", async () => {
   expect(await restart.library()).toEqual([]);
   expect(await balance(restart.userId)).toBe(credits);
 });
+
+it("replays own posts on the next eligible sweep after losing the progress write", async () => {
+  const credits = 10 * X_OWN_KEY_SAVE_USAGE_MICROS;
+  const path = "services.xSync.listOwnPosts";
+  const page = postPage(post("p1"));
+  const first = await createXSyncWorld({
+    enabled: ["post"],
+    hasOwnKeys: true,
+    balanceMicros: credits,
+    connection: { auth_mode: "own_keys", refreshToken: null },
+    answers: { [path]: page },
+    crashBeforeRequest: '"posts_since_id":',
+  });
+  const read = {
+    auth: { kind: "oauth1", ...OWN_KEYS },
+    xUserId: first.xUserId,
+    sinceId: "100",
+  };
+
+  expect(await first.logic.sweep({}, first.save)).toMatchObject({
+    failedUserCount: 1,
+    processedUserCount: 0,
+  });
+  expect(first.inputs(path)).toMatchObject([read]);
+  expect(await first.connection()).toMatchObject({
+    status: "syncing",
+    posts_since_id: read.sinceId,
+    last_success_at: null,
+    lease_expires_at: expect.any(String),
+  });
+  const saved = await memberships(first.userId);
+  expect(saved).toMatchObject([{ external_id: xId("p1") }]);
+  expect(await balance(first.userId)).toBe(
+    credits - X_OWN_KEY_SAVE_USAGE_MICROS,
+  );
+
+  const restart = await createXSyncWorld({
+    enabled: ["post"],
+    balanceMicros: credits,
+    connection: { posts_since_id: "200" },
+    answers: {
+      [path]: ({ xUserId }: { xUserId: string }) =>
+        xUserId === first.xUserId ? page : postPage(),
+    },
+  });
+  // The claim records the UTC day before X returns the page.
+  await query(
+    "update public.x_sync_connections set lease_expires_at = now() - interval '1 minute' where user_id = $1",
+    [first.userId],
+  );
+  expect(await restart.logic.sweep({}, restart.save)).toMatchObject({
+    processedUserCount: 1,
+    failedUserCount: 0,
+  });
+  const otherRead = {
+    auth: { kind: "oauth2", accessToken: "access-2" },
+    xUserId: restart.xUserId,
+    sinceId: "200",
+  };
+  expect(restart.inputs(path)).toMatchObject([otherRead]);
+  const other = await restart.connection();
+  expect(other).toMatchObject({
+    status: "connected",
+    refreshToken: "refresh-2",
+  });
+
+  await query(
+    "update public.x_sync_connections set last_daily_check_on = (now() at time zone 'utc')::date - 1 where user_id = $1",
+    [first.userId],
+  );
+  expect(await restart.logic.sweep({}, restart.save)).toMatchObject({
+    processedUserCount: 1,
+    failedUserCount: 0,
+  });
+  expect(restart.inputs(path)).toMatchObject([otherRead, read]);
+  expect(restart.inputs("services.xSync.refreshAccessToken")).toEqual([
+    "refresh-1",
+  ]);
+  expect(restart.batchIds()).toEqual([["p1"]]);
+  expect(await first.connection()).toMatchObject({
+    status: "connected",
+    posts_since_id: xId("p1"),
+    lease_expires_at: null,
+    refreshToken: null,
+  });
+  expect(await memberships(first.userId)).toEqual(saved);
+  expect(await first.library()).toEqual(["p1 post"]);
+  expect(await balance(first.userId)).toBe(
+    credits - X_OWN_KEY_SAVE_USAGE_MICROS,
+  );
+  expect(await restart.connection()).toEqual(other);
+  expect(await restart.library()).toEqual([]);
+  expect(await balance(restart.userId)).toBe(credits);
+});
