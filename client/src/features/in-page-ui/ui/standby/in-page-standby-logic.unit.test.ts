@@ -181,6 +181,25 @@ it("keeps the first action through a failed load, and runs it after the retry", 
   expect(received).toEqual([{ type: "sidebarOpen", mode: "ribbon" }]);
 });
 
+it("opens the actions after the retry of a hover, which the pointer left for the notice", async () => {
+  const { logic, received, showUi, starts, trigger } = await setupStandby();
+  await isUnsavedShown(logic);
+  trigger.isPointerThere.mockReturnValue(false);
+  const hoverAndFail = async () => {
+    logic.openActions({ byPointer: true });
+    starts.at(-1)?.fail(new Error("Failed to fetch the module"));
+    await vi.waitFor(() => expect(logic.state.loadUiState).toBe("error"));
+  };
+  await hoverAndFail();
+  logic.closeNotice();
+  await hoverAndFail();
+  logic.retry();
+  // Not in the button, which hides without the pointer.
+  expect(logic.state.noticePlace).toBe("corner");
+  showUi();
+  expect(received).toEqual([{ type: "sidebarOpen", mode: "ribbon" }]);
+});
+
 it("shows the progress of a retry after a load that nobody waited for", async () => {
   const { logic, starts } = await setupStandby();
   await isUnsavedShown(logic);

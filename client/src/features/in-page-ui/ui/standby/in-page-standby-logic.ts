@@ -99,6 +99,7 @@ export class InPageStandbyLogic extends Logic<
   private areShortcutsAllowed = false;
   private hasSelectionAction = false;
   private wasOutdatedNoticeClosed = false;
+  private wasRetried = false;
 
   constructor(deps: InPageStandbyDeps) {
     super({
@@ -141,7 +142,9 @@ export class InPageStandbyLogic extends Logic<
   /** The person pressed the corner button, or rests the pointer on it. */
   openActions = ({ byPointer = false } = {}): void => {
     this.useMemex("trigger", (events) => {
-      if (byPointer && !this.deps.trigger.isPointerThere()) return;
+      // The pointer went to "Try again", so it cannot rest on the button.
+      const isWanted = this.wasRetried || this.deps.trigger.isPointerThere();
+      if (byPointer && !isWanted) return;
       events.emitDetached({ type: "sidebarOpen", mode: "ribbon" });
     });
   };
@@ -152,14 +155,21 @@ export class InPageStandbyLogic extends Logic<
   };
 
   retry = (): void => {
-    // The load that failed can be one that nobody waited for.
-    this.setState({ isPersonWaiting: true });
+    this.wasRetried = true;
+    const { noticePlace } = this.state;
+    this.setState({
+      // The load that failed can be one that nobody waited for.
+      isPersonWaiting: true,
+      // The button hides when the pointer leaves it for the notice.
+      noticePlace: noticePlace === "trigger" ? "corner" : noticePlace,
+    });
     this.loadUi();
   };
 
   closeNotice = (): void => {
     this.wasOutdatedNoticeClosed ||= this.state.isOutdated;
     this.actions.clear();
+    this.wasRetried = false;
     this.hasSelectionAction = false;
     this.setState({
       isOutdated: false,
