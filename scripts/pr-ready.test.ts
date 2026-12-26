@@ -73,6 +73,18 @@ test("draft runs the review during the checks and keeps its pass when a check fa
   assert.equal(x.record().checks.check, null);
   assert.equal(x.run("report-local").status, 1);
 });
+test("review-if-needed waits for review and records only a successful retry", (t) => {
+  const x = setup(t);
+  const failed = x.run("review-if-needed", { REVIEW_STATUS: "1" });
+  assert.equal(failed.status, 1, failed.output);
+  assert.match(failed.output, /open findings/);
+  assert.equal(x.record().checks.review, null);
+  const retry = x.run("review-if-needed");
+  assert.equal(retry.status, 0, retry.output);
+  assert.equal(x.record().checks.review.status, "passed");
+  assert.equal(x.record().head, x.git(x.root, "rev-parse", "HEAD"));
+});
+
 test("report-local needs a local review of the head", (t) => {
   const x = setup(t);
   assert.equal(x.run("check").status, 0);

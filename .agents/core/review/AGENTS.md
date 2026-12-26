@@ -1,5 +1,9 @@
 # Review
 
+- Before invoking `pnpm run review:local` or `pnpm run pr:ship`, run fast static
+  checks on changed files (lint, React Compiler, file size, Effect rules,
+  instructions and secrets) and fix mechanical findings such as
+  `comment-restates-code` in one commit so dual-model review runs once cleanly.
 - Report each `REVIEW` line of the [rendering benchmark](../../../docs/agents/testing.md#rendering-benchmark)
   in the task thread. The flags do not block.
 - Report each failed Agent review finding. Fix only valid findings.

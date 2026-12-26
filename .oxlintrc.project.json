@@ -135,13 +135,11 @@
     ]
   },
   "overrides": [
-    // `client/src` has the rule in `.oxlintrc.json`.
-    // Strict mode also rejects `this.signal` when code reads it after a wait.
-    // Add `client/src` when its remaining findings are resolved.
     {
-      "files": [
-        "common/**/*.{js,jsx,ts,tsx}",
-        "client/touchpoints/{extension,in-page-runtimes,mobile,obsidian,web}/**/*.{js,jsx,ts,tsx}"
+      "files": ["client/**", "common/**"],
+      // Remove this exception when the Obsidian sidebar captures its signal before waiting.
+      "excludeFiles": [
+        "client/src/features/obsidian/ui/obsidian-sidebar-surface-logic.ts"
       ],
       "rules": { "stack/logic-signal": ["error", { "strict": true }] }
     }

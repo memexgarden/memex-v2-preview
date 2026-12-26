@@ -93,6 +93,7 @@ export interface AIChatInputProps {
   onContentRendered?: () => void;
   onInitialDisplayReady?: () => void;
   focusWhenReady?: boolean;
+  keepTextInUse?: boolean;
   submitLabel?: string;
   content?: JSONContent;
   onContentChanged?: (content: JSONContent) => void;

@@ -1,41 +1,45 @@
 # CI
 
-How `.github/workflows/ci.yml` checks a pull request, and why. The workflow
-starts from the one of the template, and its comments say what each step does.
-
 ## When it runs
 
-Ready pull requests, groups of the [merge queue](#merge-queue) and pushes to
-`main` run `ci.yml`.
-A draft runs it only with the `remote-babysit` label. Adding the label starts
-"Draft CI" on the current commit. Later pushes run it again. Other labels
-cannot cancel the active run or replace the "CI passed" result.
+`.github/workflows/ci.yml` runs on ready pull requests, [merge groups](#merge-queue)
+and pushes to `main`. On drafts, the `remote-babysit` label starts "Draft CI"
+on the current head and later pushes. Other labels cannot cancel it or
+replace "CI passed".
 
 ## Draft CI or local checks
 
-For this public repository, use `pnpm run pr:ship` on a draft and
-`pnpm run pr:push` for a new commit on a ready pull request. The
-second command returns the pull request to draft before the push. Both apply
-the label. Exit code 2 means to wait for "Draft CI" on that commit and repeat
-the same command after it passes. The project check and agent review still
-run locally. The command checks the result again before it posts the sign-off
-and marks the pull request ready. Wait for the ready checks before merging.
+Run `pnpm run pr:ship` on a draft or `pnpm run pr:push` for a new commit on a
+ready PR (returns it to draft before pushing). Both add `remote-babysit`, run
+local project checks and agent review in parallel with Draft CI, and recheck
+Draft CI before sign-off and marking ready. On exit code 2, wait for Draft CI
+to pass, then repeat. Wait for ready checks before merging.
 
-Without a flag, `pr:ship` and `pr:push` use "Draft CI" when the repository is
-public and its CI workflow supports labeled drafts. In every other case, or
-with `--local`, they run local checks and review in parallel.
-`pnpm run pr:ready mode` prints the choice, `remote` or `local`.
-`scripts/ci-inputs.project.json` sets `hostedOnly` for `appTests`, `browser`
-and `liveStart`. GitHub runs these checks on the ready pull request.
-The fast checks include `check:effect`. Unlabelled drafts also have a separate
-`effect-check.yml` workflow; drafts with `remote-babysit` skip it because
-`ci.yml` already runs `check:effect` in `Checks`.
+Public repos with labelled drafts use Draft CI; otherwise, or with `--local`,
+checks and review run locally (`pnpm run pr:ready mode` prints `remote` or
+`local`). `scripts/ci-inputs.project.json` marks `appTests`, `browser` and
+`liveStart` `hostedOnly`. Fast checks include `check:effect`; unlabelled drafts
+use `effect-check.yml`.
 
-On a customized instance the local project check also runs
-`pnpm run memex:sync check-publish` after integration. It verifies that the
-customization log covers the changes and runs the black-box checks of
-affected entries. The [change guide](../../.agents/core/development/memex-change.md)
-uses local checks even on public forks without hosted CI.
+Customized instances run `pnpm run memex:sync check-publish` after integration
+for the change log and affected black-box checks. The
+[change guide](../../.agents/core/development/memex-change.md) uses local
+checks on public forks without hosted CI.
+
+## Local review locks and rendering passes
+
+Active `local-mobile-review` and `publication-performance.mjs` benchmark runs
+share one `ci-local-project` lock across worktrees under
+`/tmp/memex-machine-locks` (`%TEMP%\memex-machine-locks` on Windows, or
+`MEMEX_MACHINE_LOCK_ROOT`); manual `benchmark` commands use `dev-slot` only.
+Skips take no lock; wait messages name the owner; stale locks reclaim after
+owner exit or 30 s without an owner file.
+
+Automatic [rendering measurements](testing.md#rendering-benchmark) reuse
+`.cache/render-benchmark/passes.json` summaries and `REVIEW` lines when base,
+head and inputs match. Use `RENDER_BENCHMARK=fresh` to measure now, `skip` with
+`RENDER_SKIP_REASON` to skip, or `ci` to require and reuse matching Draft CI
+Linux evidence.
 
 ## Instruction checks
 
@@ -120,10 +124,13 @@ extension locations.
   expected by `scripts/pr-ready-evidence.ts` and
   `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists
   the scenarios and why each runs without a provider key.
-- **Rendering benchmark** checks the project settings on pull requests.
-  With hosted measurements off, it skips dependency and browser installation
-  and does not measure the dashboard. The job still reports its result for
-  draft reuse. See [manual checks and settings](testing.md#rendering-benchmark).
+- **Rendering benchmark** measures the dashboard at 1280 and 390 px when
+  a pull request changes a rendering input. The job saves the results as
+  an artifact. A layout error, an invalid run or an incompatible baseline
+  fails the job. A `REVIEW` flag alone does not fail it. The baseline comes
+  from Linux. On a Mac, returning to the top of the dashboard can trigger
+  style recalculation flags at either width even on unchanged code.
+  See [benchmark settings](testing.md#rendering-benchmark).
 - **CI passed** fails unless each job passed, or was skipped for files that
   already passed.
 

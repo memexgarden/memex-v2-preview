@@ -113,7 +113,11 @@ export default defineConfig(async ({ mode, command }) => {
     if (output == null || Array.isArray(output)) {
       throw new Error("Expected a single output for content-script-ui");
     }
-    output.codeSplitting = true;
+    // The entry and its static imports always load together, so they are one
+    // file: the browser needs far longer for hundreds of small ones.
+    output.codeSplitting = {
+      groups: [{ name: "content-script-ui", test: /content-script-ui\.tsx$/ }],
+    };
     // Chunks import each other by relative path, so they resolve against
     // the extension origin, not the host page.
     output.chunkFileNames = `${CONTENT_SCRIPT_UI_CHUNKS_DIR}/[name]-[hash].js`;

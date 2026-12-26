@@ -27,6 +27,14 @@ These rules apply to every task and every delegated brief.
   wait. Fix clear problems that are in scope without asking.
 - Changes that you did not make belong to someone else. Never revert them.
   Never rewrite `HEAD` of a shared branch. Correct your commit with a new one.
+- Never use shell `sleep` polling loops (such as `sleep 300; tail ...`) or manual
+  machine-load wait loops to monitor builds, tests, reviews, CI or subagents.
+  Run long commands as reactive background tasks and watch pull requests through
+  the forge/PR watch tool. Heavy local checks coordinate through the shared slot
+  mechanism automatically.
+- Keep one pull request or closely coupled change per thread and worktree.
+  Start a separate thread and worktree for unrelated follow-ups so review cycles
+  and context compactions do not compound.
 
 ## Decisions and handoff
 
