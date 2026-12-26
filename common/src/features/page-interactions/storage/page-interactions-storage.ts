@@ -174,18 +174,6 @@ export class PageInteractionsStorage {
     return selectors.setUserSelectorColor(this.client, ...args);
   }
 
-  deleteSelectorOutgoingRelationships(
-    ...args: Args<typeof selectors.deleteSelectorOutgoingRelationships>
-  ) {
-    return selectors.deleteSelectorOutgoingRelationships(this.client, ...args);
-  }
-
-  writeSelectorTargetRelationship(
-    ...args: Args<typeof selectors.writeSelectorTargetRelationship>
-  ) {
-    return selectors.writeSelectorTargetRelationship(this.client, ...args);
-  }
-
   updateContentEntity = (
     ...args: Args<typeof entityWrites.updateContentEntity>
   ) => this.writes.updateContentEntity(this.client, ...args);

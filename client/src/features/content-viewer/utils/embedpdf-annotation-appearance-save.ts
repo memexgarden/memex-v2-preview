@@ -262,9 +262,18 @@ function saveAppearanceOfAnnotation(
           writes.rebuilt && writes.stored
             ? change(writes.stored)
             : optimisticSelector;
+        const changedFields: string[] = [];
+        if (patch.color != null) changedFields.push("color");
+        if (
+          patch.textMarkupStyle &&
+          updatedSelector.selector_type === "text_selector"
+        ) {
+          changedFields.push("position");
+        }
         return attempt(() =>
           context.bgModules.pageInteractions.updateSelector({
             selector: updatedSelector,
+            changedFields,
             expectedUserId: userId,
           }),
         ).pipe(

@@ -77,6 +77,15 @@ async function setupDrawing() {
       },
     ],
   });
+  const positionAt = (x: number) => ({
+    selectors: [
+      { type: "PageSelector", index: 0 },
+      {
+        type: "ShapeSelector",
+        shape: { type: "rect", left: x, top: 10, right: x + 10, bottom: 20 },
+      },
+    ],
+  });
   const drawing = {
     id: crypto.randomUUID(),
     type: "selector",
@@ -87,15 +96,7 @@ async function setupDrawing() {
     pageStart: 1,
     pageEnd: 1,
     drawing: at(10),
-    position: {
-      selectors: [
-        { type: "PageSelector", index: 0 },
-        {
-          type: "ShapeSelector",
-          shape: { type: "rect", left: 10, top: 10, right: 20, bottom: 20 },
-        },
-      ],
-    },
+    position: positionAt(10),
   } as unknown as DrawingSelectorEntity;
   const { id, type: _type, ...metadata } = drawing;
   await sql.query(
@@ -116,7 +117,9 @@ async function setupDrawing() {
   const shownPlace = () => Number.parseFloat(mark().style.left) + 10;
   return {
     ...app,
+    id,
     at,
+    positionAt,
     clickDrawing,
     shownPlace,
     drag: (x: number) => {
@@ -316,7 +319,7 @@ it.each(["color first", "move first"])(
   "stores the color and the place of a drawing (%s)",
   async (order) => {
     const app = await setupDrawing();
-    const updates = app.holdUpdates();
+    const updates = app.holdRequests("POST", ["update_owned_selector"]);
     const changeColor = () => app.tooltip.selectColor(3);
     let coloring: Promise<void>;
     if (order === "color first") {
@@ -343,9 +346,29 @@ it.each(["color first", "move first"])(
   30_000,
 );
 
+it("stores the whole new place of a drawing and keeps a color from another device", async () => {
+  const app = await setupDrawing();
+  const before = await app.stored();
+  await app.sql.query(
+    "update public.content_entities set metadata = jsonb_set(metadata, '{color}', '2') where id = $1",
+    [app.id],
+  );
+  expect(await app.stored()).toEqual({ ...before, color: 2 });
+
+  app.drag(70);
+
+  await expect.poll(app.stored).toEqual({
+    ...before,
+    color: 2,
+    drawing: app.at(70),
+    position: app.positionAt(70),
+  });
+  expect(app.errors).toEqual([]);
+}, 30_000);
+
 it("reports a failed move of a drawing and keeps its stored place", async () => {
   const app = await setupDrawing();
-  const updates = app.holdUpdates();
+  const updates = app.holdRequests("POST", ["update_owned_selector"]);
 
   app.drag(70);
   app.drag(90);

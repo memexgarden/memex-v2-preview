@@ -86,8 +86,8 @@ function resolveSelectorTargetId(params: {
   deps: FunctionHandlerDeps;
   selectorId: string;
 }): Effect.Effect<string | null, unknown> {
-  return attempt(() =>
-    params.deps.storage.search.getFirstRelationshipTarget(params.selectorId),
+  return params.deps.storage.search.getFirstRelationshipTarget(
+    params.selectorId,
   );
 }
 

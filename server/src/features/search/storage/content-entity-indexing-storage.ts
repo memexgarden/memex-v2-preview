@@ -1,4 +1,4 @@
-import type { Effect } from "effect";
+import { Effect } from "effect";
 import type { Tables } from "@app/common/features/core/database/database.types";
 import type { CommonJson } from "@app/common/features/core/database/database-client-types";
 import type { BackendDatabaseClient } from "../../core/database/database";
@@ -207,18 +207,20 @@ export function getRelationshipsInvolvingContentEntity(
   );
 }
 
-export async function getFirstRelationshipTarget(
+/** The page of a selector. Its references to other content do not count. */
+export function getFirstRelationshipTarget(
   db: BackendDatabaseClient,
   sourceId: string,
-): Promise<string | null> {
-  const { data, error } = await db
-    .from("content_entities_relationships")
-    .select("target_id")
-    .eq("source_id", sourceId)
-    .limit(1)
-    .maybeSingle();
-  if (error) {
-    throw error;
-  }
-  return data?.target_id ?? null;
+): Effect.Effect<string | null, unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("content_entities_relationships")
+      .select("target_id")
+      .eq("source_id", sourceId)
+      // Older page links have no relationship type.
+      .or("relationship_type.in.(selector,chunks),relationship_type.is.null")
+      .order("created_at")
+      .limit(1)
+      .abortSignal(signal),
+  ).pipe(Effect.map((rows) => rows[0]?.target_id ?? null));
 }

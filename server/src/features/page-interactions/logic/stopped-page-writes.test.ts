@@ -16,7 +16,7 @@ import {
   readRows,
   type Pages,
   useDeleteBackend,
-} from "./test-delete-backend";
+} from "../../core/tests/test-page-interactions-backend";
 
 useDeleteBackend(createTestBackend);
 
@@ -78,7 +78,7 @@ describe("a delete that stops after one of its writes and runs again", () => {
       const results: unknown[] = [];
       for (let stopAfter = 1, stopped = true; stopped; stopAfter += 1) {
         const ids = await addNoteWithSharedHighlights();
-        stopped = await isStopped(remove(createPages(stopAfter), ids));
+        stopped = await isStopped(remove(createPages({ stopAfter }), ids));
         if (stopped) await remove(createPages(), ids);
         results.push({ stopAfter, stopped, ...(await readRows(ids)) });
       }

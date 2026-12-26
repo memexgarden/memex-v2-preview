@@ -234,7 +234,9 @@ export interface SearchStorageInterface {
     selectorIds: string[],
   ): Promise<Array<{ metadata: CommonJson | null }>>;
   getContentEntityId(contentEntityId: string): Promise<string | null>;
-  getFirstRelationshipTarget(sourceId: string): Promise<string | null>;
+  getFirstRelationshipTarget(
+    sourceId: string,
+  ): Effect.Effect<string | null, unknown>;
   getContentEntityTypeAndMetadata(
     contentEntityId: string,
   ): Promise<{ type: string; metadata: CommonJson | null } | null>;

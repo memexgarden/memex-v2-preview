@@ -186,9 +186,13 @@ export async function setupHighlightWrites(options?: {
     color: string,
     pendingSave?: ReturnType<typeof saveEmbedPdfPaintedAnnotationSelector>,
   ) => changeAppearance({ color }, pendingSave);
-  const saveAnnotation = (annotation = highlight()) =>
+  const saveAnnotation = (
+    annotation = highlight(),
+    appearancePatch?: PendingEmbedPdfAnnotationAppearancePatch,
+  ) =>
     saveEmbedPdfPaintedAnnotationSelector({
       annotation,
+      appearancePatch,
       render,
       documentId: DOCUMENT_ID,
       context,

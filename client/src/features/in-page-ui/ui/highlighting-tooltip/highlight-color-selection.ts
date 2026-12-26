@@ -95,6 +95,7 @@ function updateHighlightColorEffect(
             try: () =>
               ctx.deps.bgModules.pageInteractions.updateSelector({
                 selector: updatedSelector,
+                changedFields: ["color"],
                 expectedUserId: userId,
               }),
             catch: (error) => error,

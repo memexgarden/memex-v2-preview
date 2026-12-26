@@ -8,7 +8,7 @@ import {
 
 it("does not show a highlight again that was deleted during its save", async () => {
   const app = await setupHighlightWrites();
-  const held = app.holdColor();
+  const held = app.holdNext("user_content_entities");
   const move = app.saveAnnotation(app.moved());
   await held.reached;
   app.remove();

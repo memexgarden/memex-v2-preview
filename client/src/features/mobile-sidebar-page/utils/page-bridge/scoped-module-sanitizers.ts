@@ -102,6 +102,26 @@ export function requireStringList(value: unknown, name: string): string[] {
   return value as string[];
 }
 
+export function requireSelectorChanges(
+  value: unknown,
+  existing: ContentEntity,
+): string[] {
+  const fields = requireStringList(value, "changedFields");
+  const drawing =
+    existing.type === "selector" && existing.selector_type === "drawing";
+  if (
+    !fields.length ||
+    fields.some(
+      (field) =>
+        field !== "color" &&
+        !(drawing && (field === "drawing" || field === "position")),
+    )
+  ) {
+    reject("these highlight fields");
+  }
+  return fields;
+}
+
 export function withoutFields(
   value: Record<string, unknown>,
   fields: readonly string[],

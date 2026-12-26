@@ -148,6 +148,7 @@ type BuiltSelector = {
   selector: PersistedEmbedPdfSelector;
   imageEntity: ImageContentEntity | null;
   snapshot: EmbedPdfImageSnapshot | null;
+  changedFields: string[];
 };
 
 function buildSelectorOfAnnotation(
@@ -157,6 +158,7 @@ function buildSelectorOfAnnotation(
   return Effect.gen(function* () {
     const appearancePatch =
       params.getAppearancePatch?.() ?? params.appearancePatch;
+    const colorFields = appearancePatch?.color != null ? ["color"] : [];
     const annotation = applyEmbedPdfAnnotationAppearancePatch(
       params.annotation,
       appearancePatch,
@@ -173,7 +175,7 @@ function buildSelectorOfAnnotation(
           new Error("EmbedPDF render plugin is unavailable"),
         );
       }
-      return yield* buildImageSelectorFromEmbedPdfRectangle({
+      const image = yield* buildImageSelectorFromEmbedPdfRectangle({
         annotation,
         render: params.render,
         documentId: params.documentId,
@@ -182,9 +184,20 @@ function buildSelectorOfAnnotation(
         targetContentId,
         selectors,
       });
+      return {
+        ...image,
+        changedFields: [
+          "position",
+          "pageStart",
+          "pageEnd",
+          "image_id",
+          ...colorFields,
+        ],
+      };
     }
     if (isTextMarkupAnnotation(annotation)) {
       return {
+        changedFields: ["position", "page_number", ...colorFields],
         selector: buildTextSelectorFromEmbedPdfAnnotations({
           annotations,
           context: params.context,
@@ -197,6 +210,13 @@ function buildSelectorOfAnnotation(
       };
     }
     return {
+      changedFields: [
+        "position",
+        "pageStart",
+        "pageEnd",
+        "drawing",
+        ...colorFields,
+      ],
       selector: buildDrawingSelectorFromEmbedPdfAnnotation({
         annotation,
         context: params.context,
@@ -218,7 +238,7 @@ function sendSelector(
     isStored: boolean;
     isSameAccount: () => boolean;
   },
-  { selector, imageEntity, snapshot }: BuiltSelector,
+  { selector, imageEntity, snapshot, changedFields }: BuiltSelector,
 ): Effect.Effect<ContentEntity | undefined, unknown> {
   const { context, resolvedDocument } = params;
   const { pageInteractions } = context.bgModules;
@@ -248,6 +268,7 @@ function sendSelector(
       yield* attempt(() =>
         pageInteractions.updateSelector({
           selector,
+          changedFields,
           expectedUserId: params.userId,
         }),
       );

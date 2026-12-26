@@ -1,3 +1,6 @@
+import { readDatabase } from "@app/common/features/core/storage/storage-read";
+import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
+import { Effect } from "effect";
 import type { SelectorEntity } from "@app/common/features/page-interactions/types";
 import type { CommonDataClient } from "@app/common/features/core/database/database-client-types";
 import {
@@ -25,21 +28,26 @@ export async function upsertSelectorRecord(
   if (error) throw error;
 }
 
-export async function updateSelectorRecord(
+export function updateSelectorRecord(
   db: CommonDataClient,
   params: {
     selectorId: string;
     metadata: Record<string, unknown>;
+    move: boolean;
+    targetContentId?: string;
   },
-): Promise<void> {
-  const { error } = await db
-    .from("content_entities")
-    .update({
-      metadata: toCommonJson(params.metadata),
-      updated_at: getNowIso(),
-    })
-    .eq("id", params.selectorId);
-  if (error) throw error;
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const { error } = yield* Effect.promise(() =>
+      db.rpc("update_owned_selector", {
+        p_selector_id: params.selectorId,
+        p_metadata: toCommonJson(params.metadata),
+        p_move: params.move,
+        p_target_id: params.targetContentId,
+      }),
+    );
+    if (error) return yield* Effect.die(error);
+  });
 }
 
 /** Stores the colour a user gave a shared selector on their own library row. */
@@ -63,41 +71,6 @@ export async function setUserSelectorColor(
       `Selector ${params.selectorId} is not in the library of user ${params.userId}`,
     );
   }
-}
-
-export async function deleteSelectorOutgoingRelationships(
-  db: CommonDataClient,
-  selectorId: string,
-): Promise<void> {
-  const { error } = await db
-    .from("content_entities_relationships")
-    .delete()
-    .eq("source_id", selectorId);
-  if (error) throw error;
-}
-
-export async function writeSelectorTargetRelationship(
-  db: CommonDataClient,
-  params: {
-    selectorId: string;
-    targetContentId: string;
-    relationshipType: "chunks" | "selector";
-    mode: "upsert" | "insert";
-  },
-): Promise<void> {
-  const query = db.from("content_entities_relationships");
-  const row = {
-    source_id: params.selectorId,
-    target_id: params.targetContentId,
-    relationship_type: params.relationshipType,
-  };
-  const { error } =
-    params.mode === "upsert"
-      ? await query.upsert(row, {
-          onConflict: "source_id,target_id,relationship_type",
-        })
-      : await query.insert(row);
-  if (error) throw error;
 }
 
 export function selectorToMetadata(
@@ -177,132 +150,146 @@ function normalizeSelectorTypeForStorage(
 }
 
 /**
+ * The links of a selector to its page. A selector can also have references to
+ * other content. Older page links have no relationship type.
+ */
+const PAGE_LINKS =
+  "relationship_type.in.(selector,chunks),relationship_type.is.null";
+
+/**
  * Get selectors for a given external ID, including global canonical selectors and
  * any user-owned selectors for the current user.
  */
-export async function getGlobalSelectorsForExternalId(
+export function getGlobalSelectorsForExternalId(
   db: CommonDataClient,
   externalId: string,
   userId: string,
 ): Promise<SelectorEntity[]> {
-  assertAuthenticatedUserId(userId);
-  const { data: selectorRows, error: selectorError } = await db
-    .from("content_entities")
-    .select("id, user_id, external_id, metadata, created_at, updated_at")
-    .eq("type", "selector")
-    .eq("external_id", externalId)
-    .or(`user_id.is.null,user_id.eq.${userId}`);
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      assertAuthenticatedUserId(userId);
+      const selectorRows = yield* readDatabase(() =>
+        db
+          .from("content_entities")
+          .select("id, user_id, external_id, metadata, created_at, updated_at")
+          .eq("type", "selector")
+          .eq("external_id", externalId)
+          .or(`user_id.is.null,user_id.eq.${userId}`),
+      );
 
-  if (selectorError) throw selectorError;
-
-  const selectorIds = (selectorRows ?? []).map((selector) => selector.id);
-  if (selectorIds.length === 0) {
-    return [];
-  }
-
-  const { data: relationRows, error: relationError } = await db
-    .from("content_entities_relationships")
-    .select("source_id, target_id")
-    .in("source_id", selectorIds);
-
-  if (relationError) throw relationError;
-
-  const selectorToTarget = new Map(
-    (relationRows ?? []).flatMap((row) =>
-      typeof row.source_id === "string" && typeof row.target_id === "string"
-        ? [[row.source_id, row.target_id] as const]
-        : [],
-    ),
-  );
-
-  return (selectorRows ?? [])
-    .map((contentEntity) => {
-      if (!selectorToTarget.has(contentEntity.id)) {
-        return null;
+      const selectorIds = (selectorRows ?? []).map((selector) => selector.id);
+      if (selectorIds.length === 0) {
+        return [];
       }
-      const metadata =
-        (contentEntity.metadata as Record<string, unknown>) || {};
-      return {
-        id: contentEntity.id,
-        type: "selector",
-        selector_type: metadata.selector_type,
-        target_id: selectorToTarget.get(contentEntity.id),
-        user_id: contentEntity.user_id ?? undefined,
-        created_at: mapTimestamps(contentEntity).created_at,
-        updated_at: mapTimestamps(contentEntity).updated_at,
-        ...metadata,
-      } as SelectorEntity;
-    })
-    .filter(
-      (selector): selector is SelectorEntity =>
-        selector != null && typeof selector.target_id === "string",
-    );
+
+      const relationRows = yield* readDatabase(() =>
+        db
+          .from("content_entities_relationships")
+          .select("source_id, target_id")
+          .or(PAGE_LINKS)
+          .in("source_id", selectorIds),
+      );
+
+      const selectorToTarget = new Map(
+        (relationRows ?? []).map((row) => [row.source_id, row.target_id]),
+      );
+
+      return (selectorRows ?? [])
+        .map((contentEntity) => {
+          if (!selectorToTarget.has(contentEntity.id)) {
+            return null;
+          }
+          const metadata =
+            (contentEntity.metadata as Record<string, unknown>) || {};
+          return {
+            id: contentEntity.id,
+            type: "selector",
+            selector_type: metadata.selector_type,
+            target_id: selectorToTarget.get(contentEntity.id),
+            user_id: contentEntity.user_id ?? undefined,
+            created_at: mapTimestamps(contentEntity).created_at,
+            updated_at: mapTimestamps(contentEntity).updated_at,
+            ...metadata,
+          } as SelectorEntity;
+        })
+        .filter(
+          (selector): selector is SelectorEntity =>
+            selector != null && typeof selector.target_id === "string",
+        );
+    }),
+  );
 }
 
-export async function getSelectorsByEntityIds(
+export function getSelectorsByEntityIds(
   db: CommonDataClient,
   entityIds: string[],
   userId: string,
   options?: { includeGlobalSelectors?: boolean },
 ): Promise<Record<string, Record<string, SelectorEntity>>> {
-  if (entityIds.length === 0) return {};
+  return runBoundaryEffect(
+    Effect.gen(function* () {
+      if (entityIds.length === 0) return {};
 
-  const uid = assertAuthenticatedUserId(userId);
-  const includeGlobalSelectors = options?.includeGlobalSelectors ?? true;
+      const uid = assertAuthenticatedUserId(userId);
+      const includeGlobalSelectors = options?.includeGlobalSelectors ?? true;
 
-  const { data: refRows, error: refError } = await db
-    .from("content_entities_relationships")
-    .select("source_id, target_id")
-    .in("target_id", entityIds);
+      const refRows = yield* readDatabase(() =>
+        db
+          .from("content_entities_relationships")
+          .select("source_id, target_id")
+          .or(PAGE_LINKS)
+          .in("target_id", entityIds),
+      );
+      if (!refRows?.length) return {};
 
-  if (refError) throw refError;
-  if (!refRows?.length) return {};
+      const selectorLibraryIds = [...new Set(refRows.map((r) => r.source_id))];
+      const selectorQuery = db
+        .from("content_entities")
+        .select("id, user_id, external_id, metadata, created_at, updated_at")
+        .in("id", selectorLibraryIds)
+        .eq("type", "selector");
 
-  const selectorLibraryIds = [...new Set(refRows.map((r) => r.source_id))];
-  const selectorQuery = db
-    .from("content_entities")
-    .select("id, user_id, external_id, metadata, created_at, updated_at")
-    .in("id", selectorLibraryIds)
-    .eq("type", "selector");
+      if (includeGlobalSelectors) {
+        selectorQuery.or(`user_id.is.null,user_id.eq.${uid}`);
+      } else {
+        selectorQuery.eq("user_id", uid);
+      }
 
-  if (includeGlobalSelectors) {
-    selectorQuery.or(`user_id.is.null,user_id.eq.${uid}`);
-  } else {
-    selectorQuery.eq("user_id", uid);
-  }
+      const selectorData = yield* readDatabase(() => selectorQuery);
 
-  const { data: selectorData, error: selectorError } = await selectorQuery;
+      const selectorToTarget = new Map(
+        refRows.map((row) => [row.source_id, row.target_id]),
+      );
 
-  if (selectorError) throw selectorError;
+      const selectorsByEntity: Record<
+        string,
+        Record<string, SelectorEntity>
+      > = {};
 
-  const selectorToTarget = new Map<string, string>();
-  for (const ref of refRows) {
-    selectorToTarget.set(ref.source_id, ref.target_id);
-  }
+      for (const contentEntity of selectorData ?? []) {
+        const targetEntityId = selectorToTarget.get(contentEntity.id);
+        if (!targetEntityId) continue;
 
-  const selectorsByEntity: Record<string, Record<string, SelectorEntity>> = {};
+        const metadata =
+          (contentEntity.metadata as Record<string, unknown>) || {};
+        const entity: SelectorEntity = {
+          id: contentEntity.id,
+          type: "selector",
+          selector_type: metadata.selector_type,
+          target_id: targetEntityId,
+          user_id: contentEntity.user_id ?? undefined,
+          created_at: mapTimestamps(contentEntity).created_at,
+          updated_at: mapTimestamps(contentEntity).updated_at,
+          ...metadata,
+        } as SelectorEntity;
 
-  for (const contentEntity of selectorData ?? []) {
-    const targetEntityId = selectorToTarget.get(contentEntity.id);
-    if (!targetEntityId) continue;
+        if (!selectorsByEntity[targetEntityId]) {
+          selectorsByEntity[targetEntityId] = {};
+        }
+        selectorsByEntity[targetEntityId][contentEntity.id] = entity;
+      }
 
-    const metadata = (contentEntity.metadata as Record<string, unknown>) || {};
-    const entity: SelectorEntity = {
-      id: contentEntity.id,
-      type: "selector",
-      selector_type: metadata.selector_type,
-      target_id: targetEntityId,
-      user_id: contentEntity.user_id ?? undefined,
-      created_at: mapTimestamps(contentEntity).created_at,
-      updated_at: mapTimestamps(contentEntity).updated_at,
-      ...metadata,
-    } as SelectorEntity;
-
-    if (!selectorsByEntity[targetEntityId]) {
-      selectorsByEntity[targetEntityId] = {};
-    }
-    selectorsByEntity[targetEntityId][contentEntity.id] = entity;
-  }
-
-  return selectorsByEntity;
+      return selectorsByEntity;
+    }),
+  );
 }

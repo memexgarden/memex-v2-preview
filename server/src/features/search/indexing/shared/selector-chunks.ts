@@ -267,9 +267,7 @@ const resolveManualSelectorParentContentEntityId = Effect.fnUntraced(
   }) {
     const { search } = params.deps.storage;
     const candidateIds = [
-      yield* attempt(() =>
-        search.getFirstRelationshipTarget(params.selectorId),
-      ),
+      yield* search.getFirstRelationshipTarget(params.selectorId),
       params.contentRow.target_id,
     ];
     for (const candidateId of candidateIds) {

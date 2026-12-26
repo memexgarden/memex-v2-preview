@@ -51,9 +51,11 @@ it("shows the stored color again when both color changes fail", async () => {
 
 it("keeps a color that was chosen while the moved highlight was saved, and the new place", async () => {
   const app = await setupHighlightWrites();
-  const held = app.holdColor();
+  expect(await app.changeColor(BLUE)).toBe("saved");
+  const held = app.holdNext("user_content_entities");
   const move = app.saveAnnotation(app.moved());
   await held.reached;
+  expect(await app.storedColor()).toBe(COLOR_IDS.blue);
   const green = app.changeColor(GREEN);
   await vi.waitFor(() => expect(app.shown()?.color).toBe(COLOR_IDS.green));
 
@@ -253,7 +255,7 @@ it("does not color a rectangle in the place of a move that failed", async () => 
   const create = app.saveAnnotation();
   await app.finishSave();
   const storedPlace = place((await create) as unknown as TextSelectorEntity);
-  const held = app.holdNext("content_entities");
+  const held = app.holdNext("update_owned_selector");
   const move = app.saveAnnotation(app.moved()).catch(() => "failed");
   await held.reached;
   expect(place(app.shown())).not.toEqual(storedPlace);
@@ -271,7 +273,7 @@ it("does not color a rectangle in the place of a move that failed", async () => 
 it("skips a color after a failed move, and saves the next color", async () => {
   const app = await setupHighlightWrites();
   await app.removeFromLibrary();
-  const held = app.holdColor();
+  const held = app.holdNext("user_content_entities");
   const move = app.saveAnnotation(app.moved()).catch(() => "failed");
   await held.reached;
   const green = app.changeColor(GREEN);
