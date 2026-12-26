@@ -3,6 +3,7 @@ import { getRequestChunkStrategy } from "./chunk-strategy.mjs";
 import { inferUploadedMediaInputFormatHint } from "./direct-media-types.mjs";
 import { transcribeWithElevenLabs } from "./elevenlabs-transcription.mjs";
 import {
+  sendGroqRefusal,
   sendJson,
   sendRequestError,
   sendUpstreamError,
@@ -100,7 +101,7 @@ function transcribeUploadWithGroq({
       Effect.catch((error) =>
         Effect.gen(function* () {
           if (error instanceof GroqUpstreamError) {
-            sendUpstreamError({ error, requestId, response });
+            sendGroqRefusal({ error, requestId, response });
             return;
           }
 

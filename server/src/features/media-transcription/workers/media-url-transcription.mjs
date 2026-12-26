@@ -22,7 +22,7 @@ import {
   SILENCE_MIN_DURATION_SECONDS,
   SILENCE_THRESHOLD_DB,
 } from "./worker-config.mjs";
-import { startSessionProducer, withAudioSession } from "./session-producer.mjs";
+import { startSessionUpload, withAudioSession } from "./session-producer.mjs";
 import {
   transcribeSessionWithDeepInfra,
   transcribeSessionWithGroq,
@@ -417,7 +417,7 @@ export function transcribeUploadedMediaBytesWithGroq({
         },
         (session) =>
           Effect.gen(function* () {
-            yield* startSessionProducer(session, {
+            yield* startSessionUpload(session, {
               inputFormatHint,
               inputStream: Readable.from(bytes),
             });
