@@ -82,6 +82,12 @@ function checkout(t: TestContext) {
     cwd,
     env: {
       ...process.env,
+      CI: "",
+      DEV_SLOT_BYPASS: "",
+      DEV_SLOT_HELD_POOLS: "",
+      DEV_SLOT_BENCH_LIMIT: "1",
+      DEV_SLOT_BENCH_HOLDS_HEAVY: "1",
+      DEV_SLOT_HEAVY_LIMIT: "1",
       DEV_SLOT_ROOT: file("dev-slots"),
       MEMEX_MACHINE_LOCK_ROOT: file("locks"),
       MEMEX_PUBLISH_BASE: base,

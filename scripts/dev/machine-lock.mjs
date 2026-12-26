@@ -89,14 +89,24 @@ function protect(directory) {
   return release;
 }
 
+export function defaultMachineLockRoot(
+  env = process.env,
+  platform = process.platform,
+) {
+  const configured = env.MEMEX_MACHINE_LOCK_ROOT?.trim();
+  if (configured) return resolve(configured);
+  // Use `/tmp/memex-machine-locks` on POSIX because macOS gives GUI apps and
+  // login shells different `$TMPDIR` paths under `/var/folders`.
+  return platform === "win32"
+    ? join(tmpdir(), "memex-machine-locks")
+    : "/tmp/memex-machine-locks";
+}
+
 export async function withMachineLock(
   name,
   fn,
   {
-    root = process.env.MEMEX_MACHINE_LOCK_ROOT ||
-      (process.platform === "win32"
-        ? join(tmpdir(), "memex-machine-locks")
-        : "/tmp/memex-machine-locks"),
+    root = defaultMachineLockRoot(),
     label = name,
     pollMs = 500,
     log = (message) => {
