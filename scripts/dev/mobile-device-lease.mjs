@@ -21,7 +21,7 @@ const leaseRoot =
   path.join(os.homedir(), ".cache/memex-locks/mobile-devices");
 
 /** Device IDs that a live agent-device session drives, such as T3 Code's. */
-function claimedDevices(
+export function claimedDevices(
   claimsDir = path.join(os.homedir(), ".agent-device/device-claims"),
 ) {
   let files;
