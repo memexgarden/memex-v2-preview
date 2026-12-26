@@ -333,17 +333,14 @@ review is such a job, and [its document](agent-review.md) has the details.
 - Memex splits non-backend app tests across eight runners (six client shards,
   `server-unit`, and `mobile-provider`) and runs stack-backed server tests
   across four parallel runners against the cached build.
-- `.github/actions/setup-ci-deps` caches the pnpm store (saved only by `Checks`
-  for the full workspace) and `lockfile-verified.jsonl` across workflows.
-  On pushes to `main`, `Lint (ci-client)` saves a separate store without
-  provider runtime CLIs. Client lint and client test shards use that store.
-  Both installs use the frozen lockfile and share the verification cache.
-- The build job restores an older build, builds stale `runtime` and `web` parts
-  in parallel, and checks the result against the key before the save. On `main`
-  it also saves the build and the native programs for pull requests.
-- "Distribution builds" builds each changed distribution before the merge.
-- The marker lookups of the plan job are in the local action
-  `.github/actions/find-markers`.
+- On pushes to `main`, `.github/actions/setup-ci-deps` saves two pnpm stores.
+  `Checks` saves the full workspace. `Lint (ci-client)` omits provider CLIs
+  for client lint and tests. Both use a frozen lockfile and share
+  `lockfile-verified.jsonl`.
+- [Build jobs](#jobs) rebuild stale backend parts in parallel, verify the
+  cache key and save builds and native tools on `main`. They also check
+  changed distributions before merge.
+- The plan job finds markers with `.github/actions/find-markers`.
 - `check:secrets` runs the template's secret check on the commits of the
   branch through `scripts/checks/check-secrets.ts`. That script finds the base
   as the format check does, also from `master`, and fails without one. The
