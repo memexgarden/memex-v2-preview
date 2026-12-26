@@ -434,3 +434,22 @@ test("a ready fix returns to draft and completes in one call when draft CI passe
     git(x.root, "rev-parse", "HEAD"),
   );
 });
+
+test("an explicitly skipped render benchmark is not cached as a project pass", (t) => {
+  const x = setup(t);
+  addProjectCheck(x.root);
+  const input = draft(x.root);
+  const first = x.run("ship-all --remote", {
+    ...input,
+    JOBS: input.JOBS.replace("completed", "in_progress"),
+    RENDER_BENCHMARK: "skip",
+  });
+  assert.equal(first.status, 2, first.output);
+  assert.equal(x.record().checks.project, undefined);
+  assert.equal(x.calls().match(/^run ci:local:project$/gm)?.length, 1);
+  assert.equal(x.calls().match(/^run review:local$/gm)?.length, 1);
+  const second = x.run("ship-all --remote", input);
+  assert.equal(second.status, 0, second.output);
+  assert.equal(x.calls().match(/^run ci:local:project$/gm)?.length, 2);
+  assert.equal(x.calls().match(/^run review:local$/gm)?.length, 1);
+});
