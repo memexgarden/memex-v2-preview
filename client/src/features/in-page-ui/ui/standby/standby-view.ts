@@ -5,6 +5,7 @@ import {
 } from "@/features/ui-theme/utils/ui-theme-bootstrap";
 import { applyThemeModeToTarget } from "@/features/ui-theme/utils/mode";
 import { keepHostAttached } from "../../utils/keep-host-attached";
+import type { StandbyTriggerHandoff } from "../../types";
 import {
   followTriggerCorner,
   isTriggerAlwaysRevealed,
@@ -39,6 +40,7 @@ export class StandbyView {
   private progressTimer: ReturnType<typeof setTimeout> | undefined;
   private isProgressDue = false;
   private pointer: PointerPlace | null = null;
+  private isSpaceDown = false;
 
   constructor(
     private readonly pageWindow: Window,
@@ -86,6 +88,15 @@ export class StandbyView {
     // keyboard, which brings the button up.
     this.button.addEventListener("pointerdown", logic.prepareUi, { signal });
     this.button.addEventListener("focus", logic.prepareUi, { signal });
+    for (const type of ["keydown", "keyup"] as const) {
+      this.button.addEventListener(
+        type,
+        ({ key }) => {
+          if (key === " ") this.isSpaceDown = type === "keydown";
+        },
+        { signal },
+      );
+    }
     this.button.addEventListener(
       "mouseenter",
       (event) => {
@@ -124,13 +135,16 @@ export class StandbyView {
     this.pointer !== null &&
     isWhereActionsOpen(this.pointer, this.revealPosition);
 
-  /** The corner button of the in-page UI shows now. */
-  readonly release = (): boolean => {
-    const hadFocus = this.host.shadowRoot?.activeElement === this.button;
+  /**
+   * The corner button of the in-page UI shows now. A finger that is still down
+   * needs no handover: the browser clicks the button below it when it lifts.
+   */
+  readonly release: StandbyTriggerHandoff["release"] = () => {
+    const hasFocus = this.host.shadowRoot?.activeElement === this.button;
     this.trigger.remove();
     this.trigger.hidden = true;
     this.stopReveal?.abort();
-    return hadFocus;
+    return { hasFocus, isSpaceDown: hasFocus && this.isSpaceDown };
   };
 
   remove(): void {

@@ -69,8 +69,13 @@ it("loads the UI when the keyboard brings the button up", async () => {
   const { button, starts, view } = await setupButton();
   button.focus();
   expect(starts).toHaveLength(1);
-  // The button of the UI takes the keyboard over.
-  expect(view.release()).toBe(true);
+  const press = (type: string) =>
+    button.dispatchEvent(new KeyboardEvent(type, { key: " " }));
+  press("keydown");
+  press("keyup");
+  press("keydown");
+  // The button of the UI takes the keyboard over, with the key that is down.
+  expect(view.release()).toEqual({ hasFocus: true, isSpaceDown: true });
 });
 
 it("loads the UI of a button that always shows at the first touch, not before", async () => {

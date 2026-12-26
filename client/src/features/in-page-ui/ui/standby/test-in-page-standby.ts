@@ -85,7 +85,7 @@ export async function setupStandby({
   const trigger = {
     isRevealed: () => true,
     isPointerThere: vi.fn(() => true),
-    release: vi.fn(() => false),
+    release: vi.fn(() => ({ hasFocus: false, isSpaceDown: false })),
   };
   let isConnected = true;
   const logic = new InPageStandbyLogic({

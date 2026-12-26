@@ -135,6 +135,34 @@ test("the corner button shows that Memex loads, and then opens the actions", asy
   await expect(ribbon.savePage).toBeVisible();
 });
 
+test("a press of Space that lasts until the in-page UI replaces the corner button opens the actions", async ({
+  browser,
+  extension,
+  signedInExtension,
+}) => {
+  expect(signedInExtension.id).toBeTruthy();
+  const file = await extension.holdExtensionFile(
+    browser,
+    "content-script-ui.js",
+  );
+  const host = new ExtensionHostPageObject(browser);
+  const ribbon = new ExtensionRibbonPageObject(
+    extension.inPage(browser),
+    browser,
+  );
+  try {
+    await extension.openWebsite(browser, `${STATUS_PAGES}/510`);
+    await ribbon.trigger.focus();
+    await browser.keyboard.down("Space");
+  } finally {
+    file.release();
+  }
+  await expect.poll(() => host.hasOnlyInPageUi()).toBe(true);
+  await expect(ribbon.savePage).toBeHidden();
+  await browser.keyboard.up("Space");
+  await expect(ribbon.savePage).toBeVisible();
+});
+
 test("a first shortcut shows that Memex loads, and then saves the page once", async ({
   browser,
   extension,

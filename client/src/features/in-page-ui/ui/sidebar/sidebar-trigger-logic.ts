@@ -1,4 +1,5 @@
 import { Logic } from "@app/common/features/core/logic/logic";
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
 import type { StandbyTriggerHandoff } from "../../types";
 import {
   followTriggerCorner,
@@ -37,10 +38,31 @@ export class SidebarTriggerLogic extends Logic<
 
   /** Runs in the commit that shows this button, so the page never has none. */
   releaseStandby = (element: HTMLElement | null): void => {
-    if (element && this.currentInputs.standbyTrigger?.release()) {
-      element.querySelector("button")?.focus({ preventScroll: true });
-    }
+    const keyboard = element && this.currentInputs.standbyTrigger?.release();
+    const button = element?.querySelector("button");
+    if (!button || !keyboard?.hasFocus) return;
+    button.focus({ preventScroll: true });
+    if (keyboard.isSpaceDown) this.finishSpacePress(button);
   };
+
+  /** The browser clicks only a button on which Space went down and came up. */
+  private finishSpacePress(button: HTMLButtonElement): void {
+    const press = new AbortController();
+    const signal = combineSignals(press.signal, this.signal);
+    const stop = () => press.abort();
+    button.addEventListener(
+      "keyup",
+      ({ key }) => {
+        if (key !== " ") return;
+        stop();
+        button.click();
+      },
+      { signal },
+    );
+    button.addEventListener("blur", stop, { signal });
+    // The key repeats, so now it is down on this button for the browser too.
+    button.addEventListener("keydown", stop, { signal });
+  }
 
   protected async onInitialize(): Promise<void> {
     followTriggerCorner({

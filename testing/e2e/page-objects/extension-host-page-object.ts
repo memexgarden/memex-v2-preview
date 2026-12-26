@@ -210,13 +210,11 @@ export class ExtensionHostPageObject {
     );
   }
 
-  /** Whether only the standby is on the page, and not the in-page UI. */
   async hasOnlyStandby(): Promise<boolean> {
     const { standby, ui } = await this.memexHosts();
     return standby && !ui;
   }
 
-  /** Whether only the in-page UI is on the page, and no longer the standby. */
   async hasOnlyInPageUi(): Promise<boolean> {
     const { standby, ui } = await this.memexHosts();
     return ui && !standby;

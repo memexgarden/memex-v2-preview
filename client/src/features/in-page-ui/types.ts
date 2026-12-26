@@ -110,8 +110,14 @@ export interface InPageStandbyHandoff {
 
 export interface StandbyTriggerHandoff {
   isRevealed(): boolean;
-  /** Takes the button away. Returns whether the keyboard was on it. */
-  release(): boolean;
+  /** Takes the button away. Returns what the keyboard did on it. */
+  release(): StandbyTriggerKeyboard;
+}
+
+interface StandbyTriggerKeyboard {
+  hasFocus: boolean;
+  /** Space went down and did not come up yet. */
+  isSpaceDown: boolean;
 }
 
 export type InPageRpcErrorHandler = (

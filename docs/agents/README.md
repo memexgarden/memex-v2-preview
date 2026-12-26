@@ -16,7 +16,7 @@ documents in `project/` belong to Memex alone (`personOnly` in
 - [Reversals](project/reversals.md): the template decisions that Memex
   reverses everywhere (RX-01 to RX-03).
 - [Review exceptions](project/review-exceptions.md): the places in the code
-  that break a UI or React rule on purpose (RX-04 to RX-12).
+  that break a UI or React rule on purpose (RX-04 to RX-13).
 - [Server layout](project/server-layout.md): where server and provider runtime
   code lives, the entry points and the extra roles in `lint.project.json`.
 - [Client runtimes](project/client-runtimes.md): what a client touchpoint holds,
