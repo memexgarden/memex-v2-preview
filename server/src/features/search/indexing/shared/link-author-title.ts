@@ -45,8 +45,8 @@ function waitForIndexedAuthor(
 }
 
 /**
- * Links the title chunk of an author or community to the content, so that a
- * match on the name also shows the content.
+ * Links the title chunk of an author or community to the content. Search does
+ * not find the content through this link: a name matches in its own text.
  */
 export function linkAuthorTitle(
   context: IndexingContext,
