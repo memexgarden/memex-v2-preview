@@ -1,6 +1,8 @@
 import { Effect } from "effect";
 import { Client } from "pg";
 import { expect, it, onTestFinished } from "vitest";
+import { withExpectedConsoleCalls } from "@app/common/features/core/utils/expected-console";
+import { describeRequest } from "~/features/core/tests/stop-point";
 import { PostgresWorkOwnershipService } from "~/features/core/services/postgres-work-ownership-service";
 import { createTestBackend, type TestUser } from "~/features/core/tests/api";
 import { enqueueAutoTaggingBackfill } from "../handlers/enqueue-auto-tagging-backfill";
@@ -25,12 +27,16 @@ it("recovers a backfill whose owner left a committed tag but no completion recor
     [other.id, pageId],
   );
 
-  function worker(account: TestUser, reason: string) {
+  function worker(reason: string, transport?: typeof fetch) {
     const providerRuntime = new ScriptedProviderRuntimeService((tasks) => ({
       type: "results",
       results: tasks.map(() => ({ confidence: 90, reason })),
     }));
-    const { deps } = kit.inProcessDeps({ user: account, providerRuntime });
+    const { deps } = kit.inProcessDeps({
+      user,
+      providerRuntime,
+      fetch: transport,
+    });
     deps.services.workOwnership = new PostgresWorkOwnershipService({
       createClient: async () =>
         new Client({ connectionString: backend.stack.databaseUrl }),
@@ -48,34 +54,53 @@ it("recovers a backfill whose owner left a committed tag but no completion recor
       add_tag_ids: [tagId],
       ai_prompt: "Pages about baking bread",
     });
-    const first = worker(account, "About bread.");
+    const { deps } = kit.inProcessDeps({
+      user: account,
+      providerRuntime: first.providerRuntime,
+    });
     const { batchId } = await enqueueAutoTaggingBackfill(
       {
         rule_id: ruleId,
         target: { type: "content_entities", content_entity_ids: [pageId] },
       },
-      first.deps,
+      deps,
     );
-    return { first, tagId, ruleId, batchId };
+    return { tagId, ruleId, batchId };
   }
 
-  const { first, tagId, ruleId, batchId } = await queue(user);
+  let disconnected = false;
+  const first = worker("About bread.", async (input, init) => {
+    const request = describeRequest(input, init);
+    if (
+      request.includes("/rpc/memex_update_content_processing_request") &&
+      request.includes('"auto_tagging_status":"completed"')
+    ) {
+      // The lost owner cannot retry the ACK or mark the request failed.
+      disconnected = true;
+    }
+    if (disconnected) throw new TypeError("Database connection lost");
+    return fetch(input, init);
+  });
+  const { tagId, ruleId, batchId } = await queue(user);
   await queue(other);
   const otherRows = await kit.backfillRows(other);
   expect(otherRows).toMatchObject([{ overall_status: "queued" }]);
 
-  // Drop only the ACK to leave the durable state of a crash without a live owner.
-  first.deps.contentProcessingWorkflow = {
-    ...first.deps.contentProcessingWorkflow,
-    markContentProcessingStageCompleted: async () => {},
-  };
   const original = new AutoTaggingBackfillLogic({
     functionDeps: first.deps,
     concurrency: 1,
   });
-  await Effect.runPromise(
-    original.processBackfill({ batchId, recovery: false }),
-  );
+  const outcome = await withExpectedConsoleCalls({
+    expectations: [
+      {
+        method: "warn",
+        messageIncludes: "Auto-tagging failed without blocking save processing",
+      },
+    ],
+    run: () =>
+      Effect.runPromise(original.processBackfill({ batchId, recovery: false })),
+  });
+  expect(outcome).toEqual({ completed: 0, failed: 1, skipped: 0 });
   const rows = await kit.backfillRows(user);
   expect(rows).toMatchObject([
     {
@@ -90,7 +115,7 @@ it("recovers a backfill whose owner left a committed tag but no completion recor
   ]);
   expect(first.providerRuntime.requests).toHaveLength(1);
 
-  const next = worker(user, "Sourdough is bread.");
+  const next = worker("Sourdough is bread.");
   const recovery = new AutoTaggingBackfillLogic({
     functionDeps: next.deps,
     concurrency: 1,
