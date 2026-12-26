@@ -3,6 +3,7 @@
 // local ship step call the same package scripts, so both run the same tests.
 //
 //   node scripts/ci/run-tests.mjs hooks
+//   node scripts/ci/run-tests.mjs browser [--forbid-only] --shard=N/4
 //   node scripts/ci/run-tests.mjs scripts [--shard=N/2]
 //   node scripts/ci/run-tests.mjs app [--shard=client-N/6|server-unit|mobile-provider|backend-N/4|N/2]
 //   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/2]
