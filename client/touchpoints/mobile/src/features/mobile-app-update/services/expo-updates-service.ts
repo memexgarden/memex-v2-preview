@@ -1,5 +1,5 @@
 import * as ExpoUpdates from "expo-updates";
-import type { ExpoUpdatesServiceInterface, ExpoUpdatesSnapshot } from "./types";
+import type { ExpoUpdatesServiceInterface } from "./types";
 
 export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
   constructor(
@@ -43,8 +43,4 @@ export class ExpoUpdatesService implements ExpoUpdatesServiceInterface {
       },
     });
   }
-}
-
-export function useExpoUpdatesSnapshot(): ExpoUpdatesSnapshot {
-  return ExpoUpdates.useUpdates();
 }

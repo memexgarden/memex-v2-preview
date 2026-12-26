@@ -1,7 +1,7 @@
 import { Logic } from "@app/common/features/core/logic/logic";
 import { Animated, Easing } from "react-native";
 
-export class LayoutLogic extends Logic<
+export class MobileUpdateIntroLogic extends Logic<
   Record<string, never>,
   Record<string, never>
 > {
