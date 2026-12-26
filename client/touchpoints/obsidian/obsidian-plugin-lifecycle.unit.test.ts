@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_PULL_IMPORT_SETTINGS } from "./pull-import-definitions";
 import {
   connectPage,
   createDeferred,
@@ -8,6 +9,8 @@ import {
 import {
   createTestPlugin,
   IMPORT_DATA,
+  OLD_CURSOR,
+  PAGE_UPDATED_AT,
   seedImportPages,
 } from "./test-obsidian-plugin";
 
@@ -54,6 +57,50 @@ async function setupPlugin(data?: unknown) {
 }
 
 describe("MemexObsidianPlugin Effect resource ownership", () => {
+  async function setupManualImport() {
+    const host = await setupPlugin({
+      pullImport: { ...IMPORT_DATA.pullImport, enabled: false },
+    });
+    await seedImportPages(host.app);
+    await host.plugin.onload();
+    return host;
+  }
+
+  it("stops a manual import before its first note on unload", async () => {
+    const { app, plugin, vault, savedImport } = await setupManualImport();
+    const poll = app.holdNext("memex_poll_obsidian_imports");
+    const command = plugin.runPullImportNow();
+    await poll.reached;
+    const read = vault.holdNext(
+      "read",
+      DEFAULT_PULL_IMPORT_SETTINGS.templatesFolderPath,
+    );
+    poll.release();
+    await read.reached;
+    const unloaded = plugin.onunload();
+    read.release();
+    await Promise.all([unloaded, command]);
+
+    expect(vault.notes("Inbox")).toHaveLength(0);
+    expect(savedImport().lastFetchedUpdatedAt).toBe(OLD_CURSOR);
+  });
+
+  it("waits for an accepted manual import and its cursor on unload", async () => {
+    const { plugin, vault, savedImport } = await setupManualImport();
+    const write = vault.holdNext("create", "Inbox");
+    const command = plugin.runPullImportNow();
+    await write.reached;
+    const unloaded = plugin.onunload();
+    write.release();
+    await unloaded;
+
+    expect(vault.notes("Inbox")).toHaveLength(2);
+    expect(Date.parse(savedImport().lastFetchedUpdatedAt ?? "")).toBe(
+      Date.parse(PAGE_UPDATED_AT),
+    );
+    await command;
+  });
+
   it("interrupts startup when onunload runs before loadData finishes", async () => {
     const { plugin, vault, workspaceEvents } = await setupPlugin();
     const loadGate = createDeferred<unknown>();

@@ -357,12 +357,6 @@ export default class MemexObsidianPlugin extends Plugin {
     );
   }
 
-  private runPullImport(params: {
-    silent: boolean;
-  }): Promise<PullImportRunResult | null> {
-    return runObsidianEffect(this.runPullImportEffect(params));
-  }
-
   private handlePullImportVaultRename(
     file: TAbstractFile,
     oldPath: string,
@@ -483,7 +477,12 @@ export default class MemexObsidianPlugin extends Plugin {
 
   async runPullImportNow(): Promise<void> {
     try {
-      const result = await this.runPullImport({ silent: false });
+      const scope = this.pluginScope.current();
+      if (scope == null) return;
+      const result = await this.pluginScope.runScoped(
+        scope,
+        this.runPullImportEffect({ silent: false }),
+      );
       if (result == null) {
         return;
       }
