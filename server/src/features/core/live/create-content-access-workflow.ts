@@ -66,6 +66,12 @@ export function createContentAccessWorkflow({
   const preparePdfSourceUpload = new PreparePdfSourceUploadLogic({ storage });
   const saveUserLibraryEntry = new SaveUserLibraryEntryLogic({
     storage,
+    services,
+    isContentIdWithinSharedLibraryEntryReadScope: (params) =>
+      sharingAccessWorkflow.isContentIdWithinSharedLibraryEntryReadScope({
+        deps: { storage },
+        ...params,
+      }),
     resolveLibrarySaveChargeMicros:
       contentBilling.resolveLibrarySaveChargeMicros.bind(contentBilling),
   });
