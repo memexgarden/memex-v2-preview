@@ -48,7 +48,10 @@ import {
   shouldLoadInitialMainWebView,
 } from "./share-launch-values";
 import { startPendingSharedSaveRequest } from "./native-share-save";
-import { forwardSharedItems } from "./forwarded-share-payload";
+import {
+  forwardSharedItems,
+  getImageShareAccountId,
+} from "./forwarded-share-payload";
 import { completeSharedImageUrl } from "./image-share";
 
 export const ensureInitialShareDashboardReturnState = (
@@ -131,10 +134,35 @@ const readShareSignature = (deps: Pick<WelcomeScreenContext, "getInputs">) => {
       })
     : null;
 };
-/** Drops shared files that the previous account did not get yet, so no later event reads them for the next one. */
-export const retireSharedFiles = (
-  deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "share">,
-): void => {
+export function syncShareAccount(
+  deps: Pick<
+    WelcomeScreenContext,
+    "services" | "globalLogic" | "getInputs" | "getState" | "setState" | "share"
+  >,
+): void {
+  const accountId = getImageShareAccountId(deps);
+  const previous = deps.share.shareAccountId;
+  if (accountId === previous) return;
+  deps.share.shareAccountId = accountId;
+  const items = deps.getState().forwardedShareItems;
+  const localPhotos =
+    !deps.share.forwardedImageShare &&
+    items.some((item) => item.kind === "image");
+  if (previous === null) {
+    // A photo can finish loading before the stored session is restored.
+    if (localPhotos && accountId) {
+      deps.setState({
+        forwardedShareItems: items.map((item) =>
+          item.kind === "image"
+            ? { ...item, recipientUserId: accountId }
+            : item,
+        ),
+      });
+    }
+    return;
+  }
+  deps.share.shareAccountGeneration++;
+  if (localPhotos) forwardSharedItems(deps, []);
   const signature = readShareSignature(deps);
   if (
     !shareLaunchState(deps).hasShareIntentFiles ||
@@ -145,7 +173,7 @@ export const retireSharedFiles = (
   deps.share.shareIntentRequest.cancel();
   deps.share.lastHandledShareSignature = signature;
   deps.getInputs().resetShareIntent();
-};
+}
 const handleNativeShareIntentChange = (
   deps: Pick<
     WelcomeScreenContext,
@@ -306,7 +334,16 @@ const handleNativeShareIntentChange = (
         openDashboardInMainWebView(deps);
       }
       if (sharedDashboardFileItems.length > 0) {
-        forwardSharedItems(deps, sharedDashboardFileItems);
+        const recipientUserId = deps.share.shareAccountId;
+        forwardSharedItems(
+          deps,
+          recipientUserId
+            ? sharedDashboardFileItems.map((item) => ({
+                ...item,
+                recipientUserId,
+              }))
+            : sharedDashboardFileItems,
+        );
         deps.getInputs().resetShareIntent();
       }
       return;

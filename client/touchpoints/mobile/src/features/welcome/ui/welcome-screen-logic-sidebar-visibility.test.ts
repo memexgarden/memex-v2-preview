@@ -370,26 +370,31 @@ describe("WelcomeScreenLogic sidebar visibility load", () => {
     expect(t.logic.state.loadSidebarVisibilityState).toBe("success");
   });
 
-  it("shows the latest preference after a restart during its save", async () => {
-    const t = await start();
-    const { asyncStorage } = t.app.storage;
-    await asyncStorage.setItem(SIDEBAR_KEY, "false");
-    const { reached, release } = holdNextSave(t);
-    choose(t, false);
-    await reached;
-    choose(t, true);
-    await t.logic.cleanup();
-    await t.logic.initialize();
-    await t.flush();
-    expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("false");
-    expect(t.logic.state.mobileActionSidebarVisible).toBe(true);
+  it.each(["before", "after"])(
+    "stores the latest choice made %s a restart while a save is pending",
+    async (when) => {
+      const t = await start();
+      const { asyncStorage } = t.app.storage;
+      await asyncStorage.setItem(SIDEBAR_KEY, "false");
+      const { reached, release } = holdNextSave(t);
+      choose(t, false);
+      await reached;
+      if (when === "before") choose(t, true);
+      await t.logic.cleanup();
+      await t.logic.initialize();
+      if (when === "after") choose(t, true);
+      await t.flush();
+      const storedWhilePending = await asyncStorage.getItem(SIDEBAR_KEY);
+      expect(t.logic.state.mobileActionSidebarVisible).toBe(true);
 
-    release.resolve();
-    await vi.waitFor(async () =>
-      expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("true"),
-    );
-    expect(t.logic.state.mobileActionSidebarVisible).toBe(true);
-  });
+      release.resolve();
+      expect(storedWhilePending).toBe("false");
+      await vi.waitFor(async () =>
+        expect(await asyncStorage.getItem(SIDEBAR_KEY)).toBe("true"),
+      );
+      expect(t.logic.state.mobileActionSidebarVisible).toBe(true);
+    },
+  );
 
   it.each(["success", "failure"])(
     "finishes an accepted sidebar preference save's %s after teardown and restart",

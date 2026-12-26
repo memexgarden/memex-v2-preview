@@ -133,6 +133,7 @@ const fileShare = (files: ShareIntentFile[], webUrl: string | null = null) => ({
 });
 const dataUrlOf = (name: string) => `data:image/png;base64,${name}`;
 const forwarded = (name: string, mimeType = "image/png") => ({
+  recipientUserId: "u1",
   kind: "image",
   value: dataUrlOf(`file:///${name}`),
   fileName: name,

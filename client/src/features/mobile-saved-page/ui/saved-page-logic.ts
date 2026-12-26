@@ -53,13 +53,15 @@ export class SavedPageLogic extends Logic<
 > {
   // A submitted save can finish while setState ignores updates during cleanup.
   private page?: {
-    saved: Pick<State, "savedNote" | "annotation" | "savedTagIds">;
+    saved: Pick<State, "savedNote" | "annotation" | "savedTagIds"> &
+      Pick<State, "saveNoteError" | "saveTagsError">;
     annotationId: string;
     pending?: "saveNote" | "saveTags";
   };
   private processingRequestId: string | null = null;
   private pageLoadRequest = new LatestRequest(this.signal);
   private pageLoadSignal?: AbortSignal;
+  private resumeTagRead = false;
 
   constructor(
     deps: SavedPageLogicDeps & { initialInputs: SavedPageLogicInputs },
@@ -103,6 +105,15 @@ export class SavedPageLogic extends Logic<
     this.registerCleanup(
       this.deps.bridge.subscribeToBack(() => void this.back()),
     );
+    // A restart can restore the old task state before cleanup callbacks run.
+    this.signal.addEventListener(
+      "abort",
+      () => {
+        this.resumeTagRead = this.state.loadTagsState === "running";
+      },
+      { once: true },
+    );
+    if (this.resumeTagRead && this.state.view === "tags") void this.loadTags();
     const { processingRequestId } = this.currentInputs;
     if (this.page && processingRequestId === this.processingRequestId) {
       const { pending, saved } = this.page;
@@ -111,10 +122,6 @@ export class SavedPageLogic extends Logic<
         loadPageState: "success",
         loadPageError: null,
         saveNoteState: pending === "saveNote" ? "running" : "pristine",
-        // A retry replaces the error of the save before it.
-        ...((pending === "saveNote" || saved.savedNote === this.state.note) && {
-          saveNoteError: null,
-        }),
         saveTagsState: pending === "saveTags" ? "running" : "pristine",
       });
       return;
@@ -159,8 +166,9 @@ export class SavedPageLogic extends Logic<
       return;
     const signal = this.pageLoadRequest.start();
     this.pageLoadSignal = signal;
+    const previousId = this.processingRequestId;
     this.processingRequestId = processingRequestId;
-    if (this.page) {
+    if (previousId && previousId !== processingRequestId) {
       this.page = undefined;
       this.setState({
         contentId: null,
@@ -192,6 +200,8 @@ export class SavedPageLogic extends Logic<
               savedNote: "",
               annotation: null,
               savedTagIds: page.tagIds,
+              saveNoteError: null,
+              saveTagsError: null,
             },
             annotationId: generateUUID(),
           };
@@ -262,10 +272,15 @@ export class SavedPageLogic extends Logic<
     );
   };
 
+  retryTags = () =>
+    this.state.saveTagsError ? this.saveTags() : this.loadTags();
+
   openTags = () => {
     if (this.page?.pending) return;
+    if (this.page) this.page.saved.saveTagsError = null;
     this.setState({
       view: "tags",
+      saveTagsError: null,
       search: "",
       selectedTagIds: this.state.savedTagIds,
     });
@@ -282,11 +297,16 @@ export class SavedPageLogic extends Logic<
       });
     }
   };
-  setNote = (note: string) => this.setState({ note, saveNoteError: null });
+  setNote = (note: string) => {
+    if (this.page) this.page.saved.saveNoteError = null;
+    this.setState({ note, saveNoteError: null });
+  };
   setSearch = (search: string) => this.setState({ search });
   toggleTag = (id: string) => {
     if (this.state.saveTagsState === "running" || !this.state.contentId) return;
+    if (this.page) this.page.saved.saveTagsError = null;
     this.setState({
+      saveTagsError: null,
       selectedTagIds: this.state.selectedTagIds.includes(id)
         ? this.state.selectedTagIds.filter((tagId) => tagId !== id)
         : [...this.state.selectedTagIds, id],
@@ -315,6 +335,7 @@ export class SavedPageLogic extends Logic<
     if (!page || page.pending) return Promise.resolve();
     return this.executeTask(name, () => {
       page.pending = name;
+      page.saved[`${name}Error`] = null;
       return work.pipe(
         Effect.ensuring(
           Effect.sync(() => {
@@ -347,10 +368,14 @@ export class SavedPageLogic extends Logic<
             annotation: page.saved.annotation,
             annotationId: page.annotationId,
           }),
-        catch: (error) =>
-          new Error(this.report(error, "mobile-saved-page:note-save"), {
-            cause: error,
-          }),
+        catch: (error) => {
+          const message = this.report(error, "mobile-saved-page:note-save");
+          if (this.page === page && this.state.note === note) {
+            page.saved.saveNoteError = message;
+            this.setState({ saveNoteError: message });
+          }
+          return new Error(message, { cause: error });
+        },
       }).pipe(
         Effect.map((annotation) => {
           page.saved.savedNote = note;
@@ -361,7 +386,6 @@ export class SavedPageLogic extends Logic<
     );
   };
 
-  /** The confirm button saves tags in the tags view and the note otherwise. */
   saveCurrentView = () =>
     this.state.view === "tags" ? this.saveTags() : this.saveNote();
 
@@ -387,8 +411,12 @@ export class SavedPageLogic extends Logic<
         },
         catch: (error) => {
           const message = this.report(error, "mobile-saved-page:tags-save");
-          if (!signal.aborted && this.page === page) {
-            this.setState({ tagsError: message });
+          if (
+            this.page === page &&
+            this.state.selectedTagIds === selectedTagIds
+          ) {
+            page.saved.saveTagsError = message;
+            this.setState({ saveTagsError: message });
           }
           return new Error(message, { cause: error });
         },

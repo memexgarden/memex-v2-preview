@@ -250,41 +250,55 @@ it("does not read a failed share again for the next account", async () => {
   }
 });
 
-it("keeps a share that started before the stored session was restored", async () => {
-  const t = await setup();
-  const { globalLogic, storage } = t.app;
-  try {
-    await storage.nativeAuthSession.setAuthSession(sessionFor("first"));
-    const restore = Promise.withResolvers<void>();
-    const getItem = storage.asyncStorage.getItem.bind(storage.asyncStorage);
-    vi.spyOn(storage.asyncStorage, "getItem").mockImplementation(
-      async (key) => {
-        if (key.includes("native-auth-session")) await restore.promise;
-        return getItem(key);
-      },
-    );
-    const load = globalLogic.initialize();
-    await t.receive("a.png");
-    expect(t.requests).toHaveLength(1);
+it.each(["before", "after"])(
+  "keeps a photo read %s session restoration with the restored account",
+  async (timing) => {
+    const t = await setup();
+    const { globalLogic, storage } = t.app;
+    try {
+      await storage.nativeAuthSession.setAuthSession(sessionFor("first"));
+      const restore = Promise.withResolvers<void>();
+      const getItem = storage.asyncStorage.getItem.bind(storage.asyncStorage);
+      vi.spyOn(storage.asyncStorage, "getItem").mockImplementation(
+        async (key) => {
+          if (key.includes("native-auth-session")) await restore.promise;
+          return getItem(key);
+        },
+      );
+      const load = globalLogic.initialize();
+      await t.receive("a.png");
+      expect(t.requests).toHaveLength(1);
 
-    restore.resolve();
-    await load;
-    expect(globalLogic.plugins.auth.state.currentUserId).toBe("first");
-    expect(t.requests[0].abort).not.toHaveBeenCalled();
-    t.requests[0].dispatchEvent(new Event("load"));
-    Object.defineProperty(t.readers[0], "result", {
-      value: "data:image/png;base64,YQ==",
-    });
-    t.readers[0].dispatchEvent(new Event("loadend"));
-    for (let i = 0; i < 12; i++) await t.flush();
-    expect(t.logic.state.forwardedShareItems).toMatchObject([
-      { fileName: "a.png" },
-    ]);
-  } finally {
-    await t.logic.cleanup();
-    await globalLogic.cleanup();
-  }
-});
+      const finishRead = async () => {
+        t.requests[0].dispatchEvent(new Event("load"));
+        Object.defineProperty(t.readers[0], "result", {
+          value: "data:image/png;base64,YQ==",
+        });
+        t.readers[0].dispatchEvent(new Event("loadend"));
+        for (let i = 0; i < 12; i++) await t.flush();
+      };
+      if (timing === "before") await finishRead();
+      restore.resolve();
+      await load;
+      expect(globalLogic.plugins.auth.state.currentUserId).toBe("first");
+      expect(t.requests[0].abort).not.toHaveBeenCalled();
+      if (timing === "after") await finishRead();
+      const preload = () =>
+        t.viewModel().webViewInjectedJavaScriptBeforeContentLoaded;
+      expect(preload()).toContain("a.png");
+      expect(t.logic.state.forwardedShareItems).toMatchObject([
+        { fileName: "a.png", recipientUserId: "first" },
+      ]);
+      globalLogic.plugins.auth.setNativeAuthSession(sessionFor("second"));
+      await t.flush();
+      expect(preload()).not.toContain("a.png");
+      expect(t.logic.state.forwardedShareItems).toEqual([]);
+    } finally {
+      await t.logic.cleanup();
+      await globalLogic.cleanup();
+    }
+  },
+);
 
 it("keeps a shared image link when the stored session is restored", async () => {
   const t = await setup();
