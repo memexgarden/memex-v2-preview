@@ -17,6 +17,7 @@ import type {
   SidebarRuntimeRenderMode,
 } from "@/features/in-page-ui/ui/sidebar-runtime/types";
 import { SidebarLogicDependencies } from "./logic-state";
+import type { StandbyTriggerHandoff } from "../../types";
 
 // The sidebar subscribes to the global state it shows, so callers do not pass it.
 export interface Props extends Omit<SidebarLogicDependencies, "globalState"> {
@@ -33,6 +34,7 @@ export interface Props extends Omit<SidebarLogicDependencies, "globalState"> {
   showContentLoadingState?: boolean;
   onMobileUiReady?: () => void;
   onSidebarReady?: () => void;
+  standbyTrigger?: StandbyTriggerHandoff;
   onMobileActionSidebarHiddenChange?: (isHidden: boolean) => void;
   /**
    * For a host that shows the sidebar in a panel of its own (the mobile

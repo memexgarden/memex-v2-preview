@@ -29,3 +29,11 @@ export function isDefaultBlockedContentScriptUrl(url: string): boolean {
     return false;
   }
 }
+
+export function isTopWindow(): boolean {
+  try {
+    return window.top === window.self;
+  } catch {
+    return false;
+  }
+}

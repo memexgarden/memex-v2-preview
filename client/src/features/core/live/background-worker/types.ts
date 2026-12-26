@@ -54,6 +54,8 @@ import type { AiExecutionsBackgroundLogic } from "@/features/ai-runtime/logic/ai
 import type { AiExecutionsBackgroundRemoteInterface } from "@/features/ai-runtime/logic/types";
 import type { DashboardBackgroundLogic } from "@/features/dashboard/logic/dashboard-background-logic";
 import type { DashboardBackgroundRemoteInterface } from "@/features/dashboard/logic/types";
+import type { InPageStandbyBackgroundLogic } from "@/features/in-page-ui/logic/in-page-standby-background-logic";
+import type { InPageStandbyBackgroundRemoteInterface } from "@/features/in-page-ui/types";
 import type { InstagramBackgroundLogic } from "@/features/instagram/logic/instagram-background-logic";
 import type { InstagramBackgroundRemoteInterface } from "@/features/instagram/logic/types";
 import type { SearchPersistenceBackgroundLogic } from "@/features/search/logic/search-persistence-background-logic";
@@ -103,6 +105,7 @@ export interface BackgroundModuleRemoteInterfaces extends Record<
   /** @deprecated Legacy thread-storage RPC surface. */
   aiChat: AgentChatBackgroundRemoteInterface;
   dashboard: DashboardBackgroundRemoteInterface;
+  inPageStandby: InPageStandbyBackgroundRemoteInterface;
   instagram: InstagramBackgroundRemoteInterface;
   searchPersistence: SearchPersistenceBackgroundRemoteInterface;
   searchPerformance: SearchPerformanceBackgroundRemoteInterface;
@@ -123,6 +126,7 @@ type OnDemand<Implementation extends BackgroundModule> = Pick<
   Implementation["remoteInterface"];
 
 export interface BackgroundModules extends CoreBackgroundModules {
+  inPageStandby: InPageStandbyBackgroundLogic;
   substackImport: OnDemand<SubstackImportBackgroundLogic>;
 }
 

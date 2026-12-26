@@ -296,9 +296,9 @@ testing/e2e/extension.config.ts <file>`.
   in once through its sign-in screen. One worker per namespace.
 - Fixtures (`extension/fixtures.ts`): `signedInExtension`, `extensionUser`,
   `extensionDb.query()` (read-only transaction on the namespace database),
-  and `extension` helpers: `openWebsite()` (waits until the in-page UI is
-  ready and stable), `inPage()` (a locator on `#memex-in-page-ui-host`;
-  role, label and text queries on it search its open shadow root),
+  and `extension` helpers: `openWebsite()` (waits until the in-page UI,
+  or on an unsaved page its standby, is ready), `inPage()` (locator on
+  both hosts; role, label and text queries search their open roots),
   `openPage()` / `openOptions()` for `chrome-extension://` pages,
   `serviceWorker()`.
 - Use `clickToolbarButton()`, the in-page UI, the keyboard shortcuts (Alt+N

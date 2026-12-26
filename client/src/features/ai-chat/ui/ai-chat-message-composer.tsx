@@ -290,6 +290,8 @@ const AIChatMessageComposerInput = ({
         !msg.llmMessage &&
         resolvedEditMode === "edit"
       }
+      // It can appear after the person sent a message and moved on.
+      keepTextInUse={isActiveDraftMessage && index > 0}
       content={msg.content}
       onContentChanged={(content) => {
         if (debugAskAIEnabled) {

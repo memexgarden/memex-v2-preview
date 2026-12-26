@@ -36,6 +36,11 @@ export interface MemexEditorLogicProps extends Pick<
   focusWhenReady?: boolean;
   /** `focusWhenReady` only while nothing else on the page has focus. */
   keepOtherFocus?: boolean;
+  /**
+   * `focusWhenReady` only while the person has no text selected on the page and
+   * writes in no other field, for an editor that can appear after they moved on.
+   */
+  keepTextInUse?: boolean;
   placeholder?: string;
   showPlaceholderWhenReadOnly?: boolean;
   className?: string;

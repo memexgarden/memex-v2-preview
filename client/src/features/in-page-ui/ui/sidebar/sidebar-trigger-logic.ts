@@ -1,11 +1,17 @@
 import { Logic } from "@app/common/features/core/logic/logic";
-
-const CORNER_FRACTION = 0.15;
+import { combineSignals } from "@app/common/features/core/utils/combine-signals";
+import type { StandbyTriggerHandoff } from "../../types";
+import {
+  followTriggerCorner,
+  isTriggerAlwaysRevealed,
+} from "./sidebar-trigger-reveal";
 
 interface TriggerInputs {
   position: "top" | "bottom";
   isPageSaved: boolean;
   noteCount: number;
+  /** The button of the standby, which this one replaces when it shows. */
+  standbyTrigger?: StandbyTriggerHandoff;
 }
 
 const shouldStayVisible = ({ isPageSaved, noteCount }: TriggerInputs) =>
@@ -13,49 +19,65 @@ const shouldStayVisible = ({ isPageSaved, noteCount }: TriggerInputs) =>
 
 export class SidebarTriggerLogic extends Logic<
   { initialInputs: TriggerInputs },
-  { visible: boolean }
+  { visible: boolean; replacesStandby: boolean }
 > {
   private showBrain = false;
 
   constructor(deps: { initialInputs: TriggerInputs }) {
+    const replacesStandby =
+      deps.initialInputs.standbyTrigger?.isRevealed() === true;
     super({
       deps,
-      initialState: { visible: shouldStayVisible(deps.initialInputs) },
+      initialState: {
+        visible: replacesStandby || shouldStayVisible(deps.initialInputs),
+        replacesStandby,
+      },
     });
+    this.showBrain = replacesStandby;
+  }
+
+  /** Runs in the commit that shows this button, so the page never has none. */
+  releaseStandby = (element: HTMLElement | null): void => {
+    const keyboard = element && this.currentInputs.standbyTrigger?.release();
+    const button = element?.querySelector("button");
+    if (!button || !keyboard?.hasFocus) return;
+    button.focus({ preventScroll: true });
+    if (keyboard.isSpaceDown) this.finishSpacePress(button);
+  };
+
+  /** The browser clicks only a button on which Space went down and came up. */
+  private finishSpacePress(button: HTMLButtonElement): void {
+    const press = new AbortController();
+    const signal = combineSignals(press.signal, this.signal);
+    const stop = () => press.abort();
+    button.addEventListener(
+      "keyup",
+      ({ key }) => {
+        if (key !== " ") return;
+        stop();
+        button.click();
+      },
+      { signal },
+    );
+    button.addEventListener("blur", stop, { signal });
+    // The key repeats, so now it is down on this button for the browser too.
+    button.addEventListener("keydown", stop, { signal });
   }
 
   protected async onInitialize(): Promise<void> {
-    const hover = window.matchMedia("(hover: hover)");
-    const reset = () => this.updateVisibility(!hover.matches);
-    const move = (event: MouseEvent) => {
-      if (!hover.matches) return;
-      const distanceY =
-        this.currentInputs.position === "top"
-          ? event.clientY
-          : window.innerHeight - event.clientY;
-      // Keep the entire button reachable even in a narrow window.
-      this.updateVisibility(
-        window.innerWidth - event.clientX <=
-          Math.max(52, window.innerWidth * CORNER_FRACTION) &&
-          distanceY <= Math.max(52, window.innerHeight * CORNER_FRACTION),
-      );
-    };
-
-    const { signal } = this;
-    window.addEventListener("mousemove", move, { capture: true, signal });
-    document.documentElement.addEventListener("mouseleave", reset, {
-      signal,
+    followTriggerCorner({
+      getPosition: () => this.currentInputs.position,
+      onChange: (isRevealed) => this.updateVisibility(isRevealed),
+      isRevealed: this.state.replacesStandby,
+      signal: this.signal,
     });
-    window.addEventListener("blur", reset, { signal });
-    hover.addEventListener("change", reset, { signal });
-    reset();
   }
 
   protected onInputsChange(previous: TriggerInputs): void {
     this.updateVisibility(
       previous.position === this.currentInputs.position
         ? this.showBrain
-        : !window.matchMedia("(hover: hover)").matches,
+        : isTriggerAlwaysRevealed(),
     );
   }
 
