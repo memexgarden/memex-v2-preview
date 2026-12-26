@@ -54,6 +54,11 @@ begin
     link_kind := case when selector_kind in (
         'transcript_chunk', 'text_chunk', 'title', 'description', 'summary', 'image_description'
     ) then 'chunks' else 'selector' end;
+    -- Legacy anchors used the selector kind implicitly. The replacement
+    -- helper only removes typed links, so retire the old form here too.
+    delete from public.content_entities_relationships
+    where source_id = p_selector_id and relationship_type is null;
+
     if p_target_id is null then
         delete from public.content_entities_relationships
         where source_id = p_selector_id

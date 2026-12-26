@@ -19,7 +19,7 @@ async function readSource(id: string) {
     links: string[];
   }>(
     `select metadata,
-            array(select relationship_type::text || ':' || target_id
+            array(select coalesce(relationship_type::text, 'legacy') || ':' || target_id
                     from public.content_entities_relationships
                    where source_id = $1 order by 1) as links
        from public.content_entities where id = $1`,
@@ -84,6 +84,49 @@ it("moves and then clears only the page link of an owned highlight", async () =>
     await pages.getGlobalSelectorsForExternalId(ownHighlight, owner.id),
   ).toEqual([]);
 });
+
+it.each([
+  ["text_selector", "selector"],
+  ["text_chunk", "chunks"],
+])(
+  "moves and clears an untyped legacy %s anchor",
+  async (kind, relationship) => {
+    const { ownHighlight, page } = await addNoteWithSharedHighlights();
+    const destination = await addPage();
+    await backend.db.query(
+      `update public.content_entities set external_id = id::text,
+      metadata = jsonb_set(metadata, '{selector_type}', to_jsonb($2::text))
+      where id = $1`,
+      [ownHighlight, kind],
+    );
+    const restoreLegacyLink = () =>
+      backend.db.query(
+        "update public.content_entities_relationships set relationship_type = null where source_id = $1",
+        [ownHighlight],
+      );
+    await restoreLegacyLink();
+    const pages = createPages({ user: owner });
+    const original = await pages.getSelectorsByEntityIds([page], owner.id);
+    expect(original[page]?.[ownHighlight]?.target_id).toBe(page);
+    expect(
+      await pages.getGlobalSelectorsForExternalId(ownHighlight, owner.id),
+    ).toMatchObject([{ id: ownHighlight, target_id: page }]);
+
+    const edit = { p_selector_id: ownHighlight, p_move: true, p_metadata: {} };
+    const move = await owner.client.rpc("update_owned_selector", {
+      ...edit,
+      p_target_id: destination,
+    });
+    expect(move.error).toBeNull();
+    expect((await readSource(ownHighlight)).links).toEqual([
+      `${relationship}:${destination}`,
+    ]);
+    await restoreLegacyLink();
+    const clear = await owner.client.rpc("update_owned_selector", edit);
+    expect(clear.error).toBeNull();
+    expect((await readSource(ownHighlight)).links).toEqual([]);
+  },
+);
 
 it("rolls back the edit when the new target is private to another user", async () => {
   const { ownHighlight, page } = await addNoteWithSharedHighlights();

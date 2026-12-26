@@ -173,7 +173,7 @@ function selectorTargets(
   for (const link of links) {
     const kind = chunks.has(link.source_id) ? "chunks" : "selector";
     // Older page anchors have no relationship type.
-    if ((link.relationship_type ?? "selector") === kind) {
+    if (link.relationship_type == null || link.relationship_type === kind) {
       targets.set(link.source_id, link.target_id);
     }
   }
