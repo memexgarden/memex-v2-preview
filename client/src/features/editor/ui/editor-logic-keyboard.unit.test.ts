@@ -451,6 +451,70 @@ describe("MemexEditorLogic focus", () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it.each([
+    [
+      "text is selected on the page",
+      () => {
+        const passage = document.createElement("p");
+        passage.textContent = video.description;
+        document.body.append(passage);
+        document.getSelection()?.selectAllChildren(passage);
+        return passage;
+      },
+    ],
+    [
+      "the person writes in another editor",
+      () => {
+        // The injected UI is in a shadow root.
+        const host = document.createElement("div");
+        const otherEditor = document.createElement("div");
+        otherEditor.contentEditable = "true";
+        otherEditor.tabIndex = 0;
+        host.attachShadow({ mode: "open" }).append(otherEditor);
+        document.body.append(host);
+        otherEditor.focus();
+        return host;
+      },
+    ],
+  ])(
+    "does not take the focus when it appears while %s",
+    async (_use, useText) => {
+      const { mount, logic } = setupEditor({
+        inputs: { focusWhenReady: true, keepTextInUse: true },
+      });
+      const used = useText();
+      onTestFinished(() => {
+        document.getSelection()?.removeAllRanges();
+        used.remove();
+      });
+      const selected = document.getSelection()?.toString();
+      const focused = document.activeElement;
+
+      const editor = await mount();
+      expect(editor.isFocused).toBe(false);
+      expect(document.activeElement).toBe(focused);
+      expect(document.getSelection()?.toString()).toBe(selected);
+
+      // Not later either, when the person is done with the text.
+      document.getSelection()?.removeAllRanges();
+      logic.refreshEditorFromInputs();
+      expect(editor.isFocused).toBe(false);
+    },
+  );
+
+  it("takes the focus when it appears after the press of a button", async () => {
+    const { mount } = setupEditor({
+      inputs: { focusWhenReady: true, keepTextInUse: true },
+    });
+    const send = document.createElement("button");
+    document.body.append(send);
+    onTestFinished(() => send.remove());
+    send.focus();
+
+    const editor = await mount();
+    expect(document.activeElement).toBe(editor.view.dom);
+  });
+
   it("opens the tag popup again after a restart", async () => {
     const { events, logic, mount } = setupEditor();
     await mount();

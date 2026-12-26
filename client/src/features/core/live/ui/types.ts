@@ -328,6 +328,14 @@ export type ExtUIEvent =
       type: "autoHighlightModeToggleRequested";
     }
   | {
+      /**
+       * Page input from the time when the in-page UI still loaded: a key, or
+       * null for a new text selection.
+       */
+      type: "standbyInputReplayed";
+      key: KeyboardEvent | null;
+    }
+  | {
       type: "annotationVisibilityModeChanged";
       showOnlyMyNotes: boolean;
     }

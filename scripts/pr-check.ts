@@ -175,7 +175,8 @@ async function benchmarkSkipReason(
     changedInputs: (project: unknown, base: string) => string[];
   };
   const project = await loadProject();
-  if (!project?.automatic.local) return "automatic local runs are off";
+  if (!project) return "no benchmark registered";
+  if (!project.automatic.local) return "automatic local runs are off";
   return changedInputs(project, base).length
     ? null
     : "no rendering input changed";

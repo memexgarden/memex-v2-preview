@@ -2,6 +2,11 @@ import type { Editor } from "@tiptap/react";
 import { TextSelection } from "prosemirror-state";
 import { scrollElementIntoLocalContainers } from "@/features/core/utils/focus-element-without-scroll";
 import {
+  hasFocusElsewhere,
+  isUsingOtherText,
+} from "@/features/core/utils/has-focus-elsewhere";
+import type { MemexEditorLogicProps } from "../types";
+import {
   type EditorSelectionRange,
   getDocumentEndCursorPosition,
   isValidSelectionRange,
@@ -156,6 +161,19 @@ function resolvePreferredFocusSelection(
 ): EditorSelectionRange | null {
   const selection = context.getLastKnownSelection();
   return isValidSelectionRange(editor, selection) ? selection : null;
+}
+
+/** Whether an editor that is ready takes the focus without being asked. */
+export function mayFocusWhenReady(
+  inputs: Pick<
+    MemexEditorLogicProps,
+    "focusWhenReady" | "keepOtherFocus" | "keepTextInUse"
+  >,
+  editor?: Editor,
+): boolean {
+  if (!inputs.focusWhenReady) return false;
+  if (inputs.keepOtherFocus && hasFocusElsewhere()) return false;
+  return !(inputs.keepTextInUse && isUsingOtherText(editor?.view.dom));
 }
 
 /** A document that starts with a reference takes the cursor below it. */

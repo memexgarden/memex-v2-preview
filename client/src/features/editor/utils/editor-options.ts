@@ -5,7 +5,6 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import type { Slice } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
-import { hasFocusElsewhere } from "@/features/core/utils/has-focus-elsewhere";
 import type { MemexContentEntityResolver } from "@/features/core/utils/content-entity-resolver";
 import { MEMEX_KATEX_OPTIONS, MemexImage } from "./document-extensions";
 import { InlineChipKeysExtension } from "./extensions/inline-chip-keys-extension";
@@ -27,6 +26,7 @@ import {
 import type { MemexEditorLogicProps } from "../types";
 import { BlockMention, InlineMention, InlineUser } from "../ui/nodes";
 import { handleEditorDrop } from "./editor-drop";
+import { mayFocusWhenReady } from "./editor-focus";
 import { handleEditorPaste } from "./editor-paste";
 import { type EditorContext, getCurrentLiveEditor } from "./live-editor";
 import { hydratePastedReferences } from "./pasted-reference-hydration";
@@ -111,9 +111,7 @@ export function createEditorOptions(
     ],
     content,
     editable: !!props.editable,
-    autofocus:
-      props.focusWhenReady === true &&
-      !(props.keepOtherFocus === true && hasFocusElsewhere()),
+    autofocus: mayFocusWhenReady(props),
     onCreate: ({ editor }: { editor: Editor }) => onCreate(editor),
     onUpdate: ({ editor }: { editor: Editor }) =>
       context.getInputs().onContentChanged?.(editor.getJSON()),

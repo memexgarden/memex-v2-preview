@@ -1,5 +1,6 @@
 import type { TaskState } from "@app/common/features/core/logic/logic";
 import type { ContentScriptServices } from "@/features/core/live/services/content-script/types";
+import type { InPageStandbyHandoff } from "@/features/in-page-ui/types";
 import type { ExtUICapabilities } from "@/features/core/live/ui/ui-capabilities";
 import type { ExtGlobalUIState } from "./base-global-ui-logic";
 import type {
@@ -49,4 +50,6 @@ export interface Props extends ExtUIProps {
   // TODO: Figure out better way to do this
   /** @deprecated */
   unmountContentScript: () => void;
+  /** The saved status that the standby read before this UI loaded. */
+  takePageStatus?: InPageStandbyHandoff["takePageStatus"];
 }
