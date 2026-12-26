@@ -95,6 +95,7 @@ describe("SettingsGlobalLogicPlugin settings load", () => {
       currentUrl: "https://blocked.example/page",
     });
     await plugin.initialize();
+    await plugin.loadSettings();
     await plugin.updateSettingConfig(SETTINGS_CONFIG.shortcuts.id, {
       blocklist: ["blocked.example"],
     });

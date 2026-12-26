@@ -75,7 +75,7 @@ export function createContentBodyCleanupRunner({
 } = {}) {
   const logger = createRunnerLogger(consoleLike);
   const { logic, sentry } = createDependencies();
-  let lifetime: AbortController | null = null;
+  const lifetime = new AbortController();
   let schedule: Promise<void> | null = null;
   let activeRun: Promise<ContentBodyCleanupPassResult> | null = null;
 
@@ -84,7 +84,7 @@ export function createContentBodyCleanupRunner({
     try {
       const result = await runBoundaryEffect(
         logic.removeDueBodies({ batchSize: getBatchSize(payload) }),
-        { signal: lifetime?.signal },
+        { signal: lifetime.signal },
       );
       if (result.removed > 0 || result.failed > 0)
         logger.info("[content-body-cleanup-runner] run completed", {
@@ -109,7 +109,7 @@ export function createContentBodyCleanupRunner({
   }).pipe(
     Effect.catch((error) =>
       Effect.sync(() => {
-        if (lifetime?.signal.aborted) return;
+        if (lifetime.signal.aborted) return;
         logger.error("[content-body-cleanup-runner] run failed", { error });
         sentry.captureException(error, {
           context: "background-workers.content-body-cleanup",
@@ -120,8 +120,7 @@ export function createContentBodyCleanupRunner({
 
   return {
     async start() {
-      if (lifetime) return;
-      lifetime = new AbortController();
+      if (schedule || lifetime.signal.aborted) return;
       schedule = runBoundaryEffect(
         scheduledRun.pipe(
           Effect.repeat(Schedule.spaced(RUN_INTERVAL)),
@@ -131,7 +130,7 @@ export function createContentBodyCleanupRunner({
       ).catch(() => {});
     },
     async stop() {
-      lifetime?.abort();
+      lifetime.abort();
       await Promise.allSettled([schedule, activeRun]);
     },
     run,

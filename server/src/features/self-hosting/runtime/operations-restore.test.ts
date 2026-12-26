@@ -151,9 +151,21 @@ it(
   "restores in its turn while the packages are missing",
   async () => {
     const app = await createInstallation();
-    const ops = path.join(app.root, "ops");
-    await cp(path.join(selfHosting, "ops"), ops, { recursive: true });
-    const runner = path.join(ops, "runner.mjs");
+    const repository = path.resolve(selfHosting, "../../..");
+    const release = path.join(app.root, "release");
+    for (const folder of [
+      "client/touchpoints/self-hosting/ops",
+      "server/launcher",
+    ]) {
+      await cp(path.join(repository, folder), path.join(release, folder), {
+        recursive: true,
+        filter: (file) => path.basename(file) !== "node_modules",
+      });
+    }
+    const runner = path.join(
+      release,
+      "client/touchpoints/self-hosting/ops/runner.mjs",
+    );
     await expect(app.run("backup", { runner })).rejects.toMatchObject({
       stderr: expect.stringContaining("Cannot find package 'effect'"),
     });

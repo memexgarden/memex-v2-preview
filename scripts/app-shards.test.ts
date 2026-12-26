@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { leftOutTests } from "./ci/left-out-tests.mjs";
 
 test("the hosted shards cover the local app suite once and start one backend", (t) => {
   // Run the real dispatcher and file selection. Record each command in place
@@ -29,6 +30,10 @@ test("the hosted shards cover the local app suite once and start one backend", (
   ]) {
     copyFileSync(new URL(`./ci/${file}`, import.meta.url), join(ci, file));
   }
+  copyFileSync(
+    new URL("./dev-slot.ts", import.meta.url),
+    join(dir, "scripts/dev-slot.ts"),
+  );
   writeFileSync(
     join(e2eScripts, "service-dependencies.mjs"),
     "export const installServiceDependencies = async () => {};",
@@ -39,17 +44,18 @@ test("the hosted shards cover the local app suite once and start one backend", (
     export const repoRoot = process.cwd();
     export const namespaceTool = (...args) => console.log(JSON.stringify(["ns", ...args]));
     export const run = (_, args) => console.log(JSON.stringify(args));
-    export const withStack = use => {
-      console.log('["backend"]');
+    export const withStack = (use, options) => {
+      console.log(JSON.stringify(["backend", options]));
       return use({ namespace: "test" });
     };
   `,
   );
+  const ciEnv = { ...process.env, CI: "true" };
   const commands = (...args: string[]) =>
     execFileSync(
       process.execPath,
       [join(ci, "run-tests.mjs"), "app", ...args],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: ciEnv },
     )
       .split("\n")
       .filter((line) => line.startsWith("["))
@@ -91,14 +97,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
   const client = (args: string[]) => args[1] === "test:ext";
   assert.deepEqual(
     hosted.filter(client).map((args) => args.at(-1)),
-    [
-      "--shard=1/6",
-      "--shard=2/6",
-      "--shard=3/6",
-      "--shard=4/6",
-      "--shard=5/6",
-      "--shard=6/6",
-    ],
+    Array.from({ length: 8 }, (_, index) => `--shard=${index + 1}/8`),
   );
   assert.deepEqual(
     nonBackendGroups.map((group) =>
@@ -110,21 +109,27 @@ test("the hosted shards cover the local app suite once and start one backend", (
     backendGroups.map(
       (group) => group.filter((args) => args[0] === "backend").length,
     ),
-    [1, 1, 1, 1],
+    Array(5).fill(1),
   );
   const local = commands();
   assert.deepEqual(local.filter(client), [
     ["run", "test:ext", "--fileParallelism", "--maxWorkers=4"],
   ]);
+  const unit = local[1]!;
   assert.deepEqual(
     nonBackendGroups.flat().filter((args) => !client(args)),
-    local.filter(
-      (args) =>
-        !client(args) &&
-        args[0] !== "backend" &&
-        !args.includes("--testNamePattern"),
-    ),
+    [
+      ...["1/3", "2/3", "3/3"].map((shard) => [
+        ...unit.slice(0, 5),
+        `--shard=${shard}`,
+        ...unit.slice(5),
+      ]),
+      local[2],
+      local[3],
+      [...local[4]!, "--shard=1/1"],
+    ],
   );
+  assert.deepEqual(backendShards, ["1", "2", "3", "4", "5"]);
   assert.deepEqual(
     [...commands("--shard=1/2"), ...commands("--shard=2/2")],
     local,
@@ -133,7 +138,7 @@ test("the hosted shards cover the local app suite once and start one backend", (
     execFileSync(
       process.execPath,
       [join(ci, "run-tests.mjs"), "scripts", ...args],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: ciEnv },
     )
       .split("\n")
       .filter((line) => line.startsWith("["))
@@ -165,6 +170,10 @@ function createRunTestsHarness(t: TestContext) {
   ]) {
     copyFileSync(new URL(`./ci/${file}`, import.meta.url), join(ci, file));
   }
+  copyFileSync(
+    new URL("./dev-slot.ts", import.meta.url),
+    join(dir, "scripts/dev-slot.ts"),
+  );
   writeFileSync(
     join(e2eScripts, "service-dependencies.mjs"),
     `export const installServiceDependencies = async () => { console.log('["install-service-dependencies"]'); };`,
@@ -175,19 +184,35 @@ function createRunTestsHarness(t: TestContext) {
     export const repoRoot = process.cwd();
     export const namespaceTool = (...args) => console.log(JSON.stringify(["ns", ...args]));
     export const run = (_, args) => console.log(JSON.stringify(args));
-    export const withStack = use => {
-      console.log('["backend"]');
+    export const withStack = (use, options) => {
+      console.log(JSON.stringify(["backend", options]));
       return use({ namespace: "test" });
     };
   `,
   );
   const entry = join(ci, "run-tests.mjs");
+  const ciEnv = { ...process.env, CI: "true" };
   const dispatch = (job: string, ...args: string[]) =>
-    execFileSync(process.execPath, [entry, job, ...args], { encoding: "utf8" })
+    execFileSync(process.execPath, [entry, job, ...args], {
+      encoding: "utf8",
+      env: ciEnv,
+    })
       .split("\n")
       .filter((line) => line.startsWith("["))
       .map((line) => JSON.parse(line) as string[]);
-  return { entry, dispatch };
+  const dispatchWithEnv = (
+    env: NodeJS.ProcessEnv,
+    job: string,
+    ...args: string[]
+  ) =>
+    execFileSync(process.execPath, [entry, job, ...args], {
+      encoding: "utf8",
+      env,
+    })
+      .split("\n")
+      .filter((line) => line.startsWith("["))
+      .map((line) => JSON.parse(line) as string[]);
+  return { entry, dispatch, dispatchWithEnv };
 }
 
 test("the rebalanced app shards partition client, unit, mobile-provider and backend tests", (t) => {
@@ -216,18 +241,18 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
     "--maxWorkers=4",
   ]);
   assert.deepEqual(localCommon, ["run", "test:common"]);
-  assert.deepEqual(localCmds[5], ["backend"]);
+  assert.deepEqual(localCmds[5], ["backend", { web: false, workers: true }]);
 
-  // Six client shards: client only, no service deps, no backend.
-  for (let n = 1; n <= 6; n++) {
-    const cmds = runApp(`--shard=client-${n}/6`);
+  // Eight client shards: client only, no service deps, no backend.
+  for (let n = 1; n <= 8; n++) {
+    const cmds = runApp(`--shard=client-${n}/8`);
     assert.deepEqual(cmds, [
       [
         "run",
         "test:ext",
         "--fileParallelism",
         "--maxWorkers=4",
-        `--shard=${n}/6`,
+        `--shard=${n}/8`,
       ],
     ]);
   }
@@ -239,24 +264,39 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
     localServerUnit,
   ]);
 
+  for (const n of [1, 2, 3]) {
+    assert.deepEqual(runApp(`--shard=server-unit-${n}/3`), [
+      ["install-service-dependencies"],
+      [
+        ...localServerUnit.slice(0, 5),
+        `--shard=${n}/3`,
+        ...localServerUnit.slice(5),
+      ],
+    ]);
+  }
+
   // Common + mobile + provider-runtime shard: no service deps, no backend.
   const mobileProvider = runApp("--shard=mobile-provider");
-  assert.deepEqual(mobileProvider, [localCommon, localMobile, localProvider]);
+  assert.deepEqual(mobileProvider, [
+    localCommon,
+    localMobile,
+    [...localProvider, "--shard=1/1"],
+  ]);
 
-  // Four backend shards: each installs service deps, starts one backend, and
-  // partitions --project=backend; shard 4 also runs --project=backend-serial.
+  // Five backend shards: each installs service deps, starts one backend, and
+  // partitions --project=backend; shard 5 also runs --project=backend-serial.
   const vitestPrefix = ["--filter", "server", "exec", "vitest", "run"];
   assert.deepEqual(localBackend.slice(0, vitestPrefix.length), vitestPrefix);
   const backendTail = localBackend.slice(vitestPrefix.length);
 
-  for (let n = 1; n <= 4; n++) {
-    const cmds = runApp(`--shard=backend-${n}/4`);
-    const expected: string[][] = [
+  for (let n = 1; n <= 5; n++) {
+    const cmds = runApp(`--shard=backend-${n}/5`);
+    const expected: unknown[][] = [
       ["install-service-dependencies"],
-      ["backend"],
-      [...vitestPrefix, "--project=backend", `--shard=${n}/4`, ...backendTail],
+      ["backend", { web: false, workers: true }],
+      [...vitestPrefix, "--project=backend", `--shard=${n}/5`, ...backendTail],
     ];
-    if (n === 4) {
+    if (n === 5) {
       expected.push([
         ...vitestPrefix,
         "--project=backend-serial",
@@ -278,10 +318,11 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
 
   // Invalid shard options fail fast.
   for (const bad of [
-    ["--shard=client-7/6"],
-    ["--shard=backend-5/4"],
+    ["--shard=client-9/8"],
+    ["--shard=backend-6/5"],
+    ["--shard=server-unit-4/3"],
     ["--shard=unknown"],
-    ["--shard=client-1/6", "--shard=client-2/6"],
+    ["--shard=client-1/8", "--shard=client-2/8"],
   ]) {
     assert.throws(() =>
       execFileSync(process.execPath, [entry, "app", ...bad], {
@@ -314,7 +355,12 @@ test("the scripts job shards all tracked top-level script tests once and starts 
   assert.equal(new Set(combined).size, combined.length);
   assert.deepEqual([...combined].sort(), [...allFiles].sort());
 
-  // Matches tracked top-level scripts/*.test.ts files.
+  // Matches tracked top-level scripts/*.test.ts files (excluding left-out files).
+  const leftOutScriptFiles = new Set(
+    leftOutTests.scripts
+      .filter((entry) => !("tests" in entry))
+      .map((entry) => entry.file),
+  );
   const trackedSet = new Set(
     execFileSync("git", ["ls-files", "--", "scripts"], { encoding: "utf8" })
       .split("\n")
@@ -323,7 +369,7 @@ test("the scripts job shards all tracked top-level script tests once and starts 
   const trackedOnDisk = readdirSync(new URL(".", import.meta.url))
     .filter((name) => name.endsWith(".test.ts"))
     .map((name) => `scripts/${name}`)
-    .filter((file) => trackedSet.has(file))
+    .filter((file) => trackedSet.has(file) && !leftOutScriptFiles.has(file))
     .sort();
   assert.deepEqual([...allFiles].sort(), trackedOnDisk);
 
@@ -367,6 +413,7 @@ test("the browser job shards all scenarios once across the hosted workflow matri
     /pnpm run test:browser --forbid-only (--shard=[^\n]+)/,
   )![1]!;
 
+  assert.deepEqual(shards, ["1", "2", "3"]);
   const unsharded = runBrowser("--forbid-only");
   const sharded = shards.flatMap((shard) =>
     runBrowser(
@@ -377,7 +424,11 @@ test("the browser job shards all scenarios once across the hosted workflow matri
   assert.equal(new Set(sharded).size, sharded.length);
   assert.deepEqual([...sharded].sort(), [...unsharded].sort());
 
-  for (const bad of [["--shard=3/2"], ["--shard=1/2", "--shard=2/2"]]) {
+  for (const bad of [
+    ["--shard=4/3"],
+    ["--shard=3/2"],
+    ["--shard=1/2", "--shard=2/2"],
+  ]) {
     assert.throws(() =>
       execFileSync(process.execPath, [entry, "browser", ...bad], {
         encoding: "utf8",
@@ -402,4 +453,25 @@ test("the browser job shards all scenarios once across the hosted workflow matri
   assert.match(browserGate, /if: \$\{\{ always\(\) && !cancelled\(\)/);
   assert.match(browserGate, /needs\.browser-tests\.result == 'failure'/);
   assert.match(browserGate, /needs\.live-start\.result == 'failure'/);
+});
+
+test("local runs cap client and script worker concurrency via dev-slot defaults", (t) => {
+  const { dispatchWithEnv } = createRunTestsHarness(t);
+  const slotRoot = mkdtempSync(join(tmpdir(), "app-shards-slots-"));
+  t.after(() => rmSync(slotRoot, { recursive: true, force: true }));
+  const localEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    CI: "",
+    DEV_SLOT_BYPASS: "",
+    DEV_SLOT_HELD_POOLS: "",
+    DEV_SLOT_ROOT: slotRoot,
+    DEV_LOCAL_WORKERS: "2",
+  };
+  const clientCmds = dispatchWithEnv(localEnv, "app", "--shard=client-1/8");
+  assert.deepEqual(clientCmds, [
+    ["run", "test:ext", "--fileParallelism", "--maxWorkers=2", "--shard=1/8"],
+  ]);
+  const scriptCmds = dispatchWithEnv(localEnv, "scripts");
+  assert.equal(scriptCmds[0]?.[0], "--test");
+  assert.equal(scriptCmds[0]?.[1], "--test-concurrency=2");
 });

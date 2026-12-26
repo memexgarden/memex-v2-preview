@@ -23,6 +23,11 @@ import {
 const call = <A>(work: () => Promise<A>) =>
   Effect.tryPromise({ try: work, catch: (error) => error });
 
+interface CommandOptions {
+  skipProviderCheck?: boolean;
+  navigationSignal?: AbortSignal;
+}
+
 interface CommandEditor {
   executeEditorCommand: (request: EditorCommandRequest) => Promise<boolean>;
 }
@@ -109,12 +114,12 @@ export class DashboardEditorCommandsLogic extends Logic<
   /** A command that started runs to its end, also after the dashboard closes. */
   executeDashboardEditorCommand = (
     request: EditorCommandRequest,
-    options?: { skipProviderCheck?: boolean },
+    options?: CommandOptions,
   ): Promise<void> => runBoundaryEffect(this.executeCommand(request, options));
 
   private executeCommand(
     request: EditorCommandRequest,
-    options?: { skipProviderCheck?: boolean },
+    options?: CommandOptions,
   ): Effect.Effect<void, unknown> {
     const { logger } = this.deps.services;
     return Effect.gen({ self: this }, function* () {
@@ -149,9 +154,11 @@ export class DashboardEditorCommandsLogic extends Logic<
               ),
             )))
       ) {
-        openAgentChatRoute(undefined, {
-          skipProviderCheck: options?.skipProviderCheck,
-        });
+        if (!this.signal.aborted && !options?.navigationSignal?.aborted) {
+          openAgentChatRoute(undefined, {
+            skipProviderCheck: options?.skipProviderCheck,
+          });
+        }
         return;
       }
       this.logAskAi("executeDashboardEditorCommand:resolvedTarget", {
@@ -162,26 +169,29 @@ export class DashboardEditorCommandsLogic extends Logic<
       if (!editorId) {
         return;
       }
-      const success = yield* this.deliverEditorCommand(
-        request,
-        editorId,
-        options?.skipProviderCheck === true,
-      );
-      if (!success) {
+      const reportTimeout = Effect.sync(() =>
         logger.error("Editor command timed out before execution", {
           requestId: request.id,
           target: request.target,
           editorId,
-        });
-      }
+        }),
+      );
+      const success = yield* this.deliverEditorCommand(
+        request,
+        editorId,
+        options ?? {},
+      );
+      if (!success) yield* reportTimeout;
     });
   }
 
   addMentionToDashboardEditor = (
     request: DashboardMentionRequest,
+    options?: { navigationSignal: AbortSignal },
   ): Promise<void> =>
     this.executeDashboardEditorCommand(
       buildEditorCommandFromMentionRequest(request),
+      options,
     );
 
   /** Opens the AI chat; a non-empty query fills its composer when the composer is empty. */
@@ -230,15 +240,16 @@ export class DashboardEditorCommandsLogic extends Logic<
 
   private prepareEditorCommandSurface(
     request: EditorCommandRequest,
-    skipProviderCheck: boolean,
+    options: CommandOptions,
   ): void {
+    if (this.signal.aborted || options.navigationSignal?.aborted) return;
     if (isAgentChatEditorCommandTarget(request.target)) {
       this.currentInputs.openAgentChatRoute(
         {
           threadId: request.threadId,
           messageId: request.messageId,
         },
-        { skipProviderCheck },
+        { skipProviderCheck: options.skipProviderCheck === true },
       );
       return;
     }
@@ -259,7 +270,7 @@ export class DashboardEditorCommandsLogic extends Logic<
   private deliverEditorCommand(
     request: EditorCommandRequest,
     editorId: string,
-    skipProviderCheck: boolean,
+    options: CommandOptions,
   ): Effect.Effect<boolean, unknown> {
     return Effect.gen({ self: this }, function* () {
       const { getEditor, enqueuePendingEditorCommand } = this.currentInputs;
@@ -279,7 +290,7 @@ export class DashboardEditorCommandsLogic extends Logic<
           request,
           editorId,
           hadEditor: editor != null,
-          skipProviderCheck,
+          options,
         });
       }
       if (!editor) {
@@ -289,7 +300,7 @@ export class DashboardEditorCommandsLogic extends Logic<
           target: request.target,
         });
         enqueuePendingEditorCommand(editorId, request);
-        this.prepareEditorCommandSurface(request, skipProviderCheck);
+        this.prepareEditorCommandSurface(request, options);
         return true;
       }
       const documentContentOperations = request.operations.filter(
@@ -301,10 +312,10 @@ export class DashboardEditorCommandsLogic extends Logic<
           editorId,
           editor: getEditor(editorId) ?? editor,
           documentContentOperations,
-          skipProviderCheck,
+          options,
         });
       }
-      this.prepareEditorCommandSurface(request, skipProviderCheck);
+      this.prepareEditorCommandSurface(request, options);
       const currentEditor = getEditor(editorId) ?? editor;
       const result = yield* call(() =>
         currentEditor.executeEditorCommand(request),
@@ -323,13 +334,13 @@ export class DashboardEditorCommandsLogic extends Logic<
     request: EditorCommandRequest;
     editorId: string;
     hadEditor: boolean;
-    skipProviderCheck: boolean;
+    options: CommandOptions;
   }): Effect.Effect<boolean, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const { request, editorId, hadEditor, skipProviderCheck } = params;
+      const { request, editorId, hadEditor, options } = params;
       const { enqueuePendingEditorCommand, events } = this.currentInputs;
       enqueuePendingEditorCommand(editorId, request);
-      this.prepareEditorCommandSurface(request, skipProviderCheck);
+      this.prepareEditorCommandSurface(request, options);
       if (hadEditor) {
         yield* call(() =>
           events.emit({
@@ -354,17 +365,12 @@ export class DashboardEditorCommandsLogic extends Logic<
     editorId: string;
     editor: CommandEditor;
     documentContentOperations: EditorCommandRequest["operations"];
-    skipProviderCheck: boolean;
+    options: CommandOptions;
   }): Effect.Effect<boolean, unknown> {
     return Effect.gen({ self: this }, function* () {
-      const {
-        request,
-        editorId,
-        editor,
-        documentContentOperations,
-        skipProviderCheck,
-      } = params;
-      const { getEditor } = this.currentInputs;
+      const { request, editorId, editor, documentContentOperations, options } =
+        params;
+      const signal = this.signal;
       const contentResult = yield* call(() =>
         editor.executeEditorCommand({
           ...request,
@@ -374,17 +380,21 @@ export class DashboardEditorCommandsLogic extends Logic<
       if (!contentResult) {
         return false;
       }
-      this.prepareEditorCommandSurface(request, skipProviderCheck);
+      if (
+        !signal.aborted &&
+        this.currentInputs.getEditor(editorId) === editor
+      ) {
+        this.prepareEditorCommandSurface(request, options);
+      }
       const followUpOperations = request.operations.filter(
         (operation) => operation.type !== "setDocumentContent",
       );
       if (followUpOperations.length === 0) {
         return true;
       }
-      // oxlint-disable-next-line architecture/logic-signal -- Rule W: the user's command runs its remaining operations also after the dashboard closes, so the composer does not keep the content without its send.
-      const preparedEditor = getEditor(editorId) ?? editor;
+      // Only the editor that accepted the content can send it.
       const result = yield* call(() =>
-        preparedEditor.executeEditorCommand({
+        editor.executeEditorCommand({
           ...request,
           requireEmpty: false,
           operations: followUpOperations,

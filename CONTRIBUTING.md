@@ -75,10 +75,11 @@ pnpm run pr:check
 
 It runs each check that applies to the files of your branch: the fast checks
 (types, lint, formatting, Effect usage and the secret check), the script tests,
-Gitleaks, the app tests, the browser tests, the live start, the dashboard
-rendering benchmark, and the builds of the extension, mobile JavaScript,
+Gitleaks, the app tests, the browser tests, the live start,
+and the builds of the extension, mobile JavaScript,
 Obsidian plugin, provider runtime, SDK and agent plugins. It stops at the first
-failure.
+failure. When a rendering input changes, it also measures dashboard rendering.
+Run `pnpm run benchmark` to repeat the measurement on demand.
 
 You need macOS or Linux on arm64 or x64, with Node.js 24, `pnpm` 12.29.0,
 `git`, `curl` and `tar`. You do not need an AI subscription, a provider key,

@@ -5,6 +5,7 @@
 import { execFile, spawn } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import {
+  cp,
   mkdir,
   readFile,
   readdir,
@@ -13,13 +14,15 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { buildInputHash, buildParts } from "./build-inputs.ts";
-import { processAlive, withFolderLock } from "./folder-lock.mjs";
+import { processAlive, tryFolderLock, withFolderLock } from "./folder-lock.mjs";
+import { primaryCheckoutBuildCache } from "./primary-checkout.mjs";
 
 const execFileAsync = promisify(execFile);
 export const repoRoot = path.resolve(
@@ -74,9 +77,9 @@ function withBuildLock(fn) {
   });
 }
 
-export async function readBuildState() {
-  if (!existsSync(buildStateFile)) return { parts: {} };
-  const state = JSON.parse(await readFile(buildStateFile, "utf8"));
+export async function readBuildState(file = buildStateFile) {
+  if (!existsSync(file)) return { parts: {} };
+  const state = JSON.parse(await readFile(file, "utf8"));
   return { ...state, parts: state.parts ?? {} };
 }
 
@@ -94,8 +97,8 @@ function partPresent(entry) {
   return Boolean(entry) && existsSync(partDirectory(entry));
 }
 
-export function buildComplete(state) {
-  return partNames.every((name) => partPresent(state.parts[name]));
+export function buildComplete(state, names = partNames) {
+  return names.every((name) => partPresent(state.parts[name]));
 }
 
 export function buildIdOf(state) {
@@ -207,14 +210,96 @@ export async function pruneParts({ state, keepOld, root = partsRoot }) {
 // started after `requestedAt`, because callers that wait for the lock share the
 // build that ran before them), and those that are missing or built from other
 // inputs than `hashes`.
-export function staleParts({ state, hashes, force, requestedAt, present }) {
-  return partNames.filter((name) => {
+export function staleParts({
+  state,
+  hashes,
+  force,
+  requestedAt,
+  present,
+  names = partNames,
+}) {
+  return names.filter((name) => {
     const current = state.parts[name];
     if (force[name]) {
       return !(present[name] && current.startedAt >= requestedAt);
     }
     return !(present[name] && current.hash === hashes[name]);
   });
+}
+
+async function reusePrimaryPart(primary, name, hash, staging) {
+  try {
+    const state = await readBuildState(path.join(primary, "state.json"));
+    const part = state.parts[name];
+    if (
+      part?.hash !== hash ||
+      !part.dir.startsWith(`${name}-`) ||
+      part.dir.includes(".building-") ||
+      path.basename(part.dir) !== part.dir
+    )
+      return false;
+    const source = path.join(primary, "parts", part.dir);
+    if (!lstatSync(source).isDirectory()) return false;
+    await cloneDirectory(source, staging);
+    // Check the copy in case the primary pruned the part during the clone.
+    const present = (file) => {
+      const info = lstatSync(path.join(staging, file));
+      return info.isFile() && info.size > 0;
+    };
+    if (name === "web") {
+      const index = await readFile(path.join(staging, "index.html"), "utf8");
+      const script = index.match(/src=["']\/(assets\/[\w.-]+\.js)["']/)?.[1];
+      return Boolean(script && present(script) && present("runtime-config.js"));
+    }
+    const manifest = JSON.parse(
+      await readFile(path.join(staging, "functions/manifest.json"), "utf8"),
+    );
+    return (
+      Array.isArray(manifest.functions) &&
+      [
+        "runtime/server.js",
+        "runtime/workers.js",
+        "runtime/provider-runtime.js",
+        "functions/server.mjs",
+        "auth/server.mjs",
+      ].every(present)
+    );
+  } catch {
+    // A missing, unreadable or damaged primary cache is a cache miss.
+    return false;
+  }
+}
+
+export async function stagePart({
+  name,
+  hash,
+  staging,
+  primary,
+  buildLocally,
+  slots = path.join(os.tmpdir(), "memex-e2e-build-slots"),
+}) {
+  const limit = Number(process.env.MEMEX_E2E_BUILD_CONCURRENCY);
+  const count = Number.isSafeInteger(limit) && limit > 0 ? limit : 2;
+  const reuse = () => primary && reusePrimaryPart(primary, name, hash, staging);
+  if (await reuse()) return true;
+  let waited = false;
+  for (;;) {
+    for (let i = 0; i < count; i++) {
+      const lock = await tryFolderLock(path.join(slots, String(i)));
+      if (!lock) continue;
+      try {
+        if (waited && (await reuse())) return true;
+        await rm(staging, { recursive: true, force: true });
+        await buildLocally();
+        return false;
+      } finally {
+        await lock.release();
+      }
+    }
+    if (!waited) log(`${name}: waiting for an E2E build slot...`);
+    waited = true;
+    await sleep(500);
+  }
 }
 
 // Runs every stale part concurrently while serializing state commits so
@@ -237,8 +322,12 @@ async function runStalePartBuilds({ parts, runPart, commitPart }) {
   if (firstFailure) throw firstFailure.reason;
 }
 
-// Builds the parts whose inputs changed (or that `force` names).
-export async function build({ force = {}, noOldParts = false } = {}) {
+// Builds the parts of `names` whose inputs changed (or that `force` names).
+export async function build({
+  force = {},
+  noOldParts = false,
+  names = partNames,
+} = {}) {
   const requestedAt = Date.now();
   return withBuildLock(async () => {
     await adoptLegacyBuild();
@@ -247,7 +336,7 @@ export async function build({ force = {}, noOldParts = false } = {}) {
     const hashes = {};
     const hashMs = {};
     await Promise.all(
-      partNames.map(async (name) => {
+      names.map(async (name) => {
         const hashStarted = Date.now();
         hashes[name] = await partInputHash(name);
         hashMs[name] = Date.now() - hashStarted;
@@ -259,11 +348,12 @@ export async function build({ force = {}, noOldParts = false } = {}) {
       force,
       requestedAt,
       present: Object.fromEntries(
-        partNames.map((name) => [name, partPresent(state.parts[name])]),
+        names.map((name) => [name, partPresent(state.parts[name])]),
       ),
+      names,
     });
     const initialParts = { ...state.parts };
-    for (const name of partNames) {
+    for (const name of names) {
       if (stale.includes(name)) continue;
       const current = initialParts[name];
       log(
@@ -272,6 +362,7 @@ export async function build({ force = {}, noOldParts = false } = {}) {
           : `${name}: unchanged (${current.dir}, hash ${hashMs[name]} ms)`,
       );
     }
+    const primary = stale.length ? primaryCheckoutBuildCache(repoRoot) : null;
     await runStalePartBuilds({
       parts: stale,
       runPart: async (name) => {
@@ -287,16 +378,25 @@ export async function build({ force = {}, noOldParts = false } = {}) {
           partsRoot,
           `${entry.dir}.building-${process.pid}`,
         );
-        log(
-          `${name}: building the ${buildParts[name].title} (${force[name] ? "forced" : current ? "inputs changed" : "no build yet"}) ...`,
-        );
-        await rm(staging, { recursive: true, force: true });
-        await runPartBuild(name, staging);
+        const reused = await stagePart({
+          name,
+          hash: entry.hash,
+          staging,
+          primary: force[name] ? null : primary,
+          buildLocally: () => {
+            log(
+              `${name}: building the ${buildParts[name].title} (${force[name] ? "forced" : current ? "inputs changed" : "no build yet"}) ...`,
+            );
+            return runPartBuild(name, staging);
+          },
+        });
         await rename(staging, partDirectory(entry));
+        // A copy must not satisfy a concurrent request for a forced rebuild.
+        if (reused) entry.startedAt = 0;
         entry.finishedAt = Date.now();
-        return { entry, partStarted };
+        return { entry, partStarted, reused };
       },
-      commitPart: async (name, { entry, partStarted }) => {
+      commitPart: async (name, { entry, partStarted, reused }) => {
         state = await readBuildState();
         state.parts[name] = entry;
         state.buildId = buildIdOf(state);
@@ -304,7 +404,9 @@ export async function build({ force = {}, noOldParts = false } = {}) {
         await linkCurrentPart(name, entry);
         await writeFile(path.join(buildRoot, "build-id"), `${state.buildId}\n`);
         log(
-          `${name}: built ${entry.dir} in ${Math.round((entry.finishedAt - partStarted) / 1000)} s`,
+          reused
+            ? `Reused ${name} build from primary checkout (${entry.hash})`
+            : `${name}: built ${entry.dir} in ${Math.round((entry.finishedAt - partStarted) / 1000)} s`,
         );
       },
     });
@@ -315,6 +417,10 @@ export async function build({ force = {}, noOldParts = false } = {}) {
     return state;
   });
 }
+
+/** The parts that a stack uses. Without the web app, it serves only its API. */
+export const usedParts = (flags) =>
+  partNames.filter((name) => name !== "web" || !flags["no-web"]);
 
 export function forcedParts(flags) {
   return {
@@ -327,9 +433,15 @@ export async function cloneDirectory(from, to) {
   await rm(to, { recursive: true, force: true });
   await mkdir(path.dirname(to), { recursive: true });
   // APFS clones cost no disk space and take well under a second.
-  const args =
-    process.platform === "darwin" ? ["-c", "-R", from, to] : ["-R", from, to];
-  await execFileAsync("cp", args);
+  if (process.platform === "darwin") {
+    try {
+      await execFileAsync("cp", ["-c", "-R", from, to]);
+      return;
+    } catch {
+      await rm(to, { recursive: true, force: true });
+    }
+  }
+  await cp(from, to, { recursive: true, verbatimSymlinks: true });
 }
 
 // Replaces <to> by <next> with two renames, so a running web server never
@@ -345,15 +457,22 @@ async function swapDirectory(next, to) {
 // Copies the parts the namespace does not have yet (all with `force`). Web
 // files are read per request, so a new web part needs no restart. A new
 // runtime part restarts only the services that run it, and only if they run.
-export async function copyParts({ home, cacheDir, have, state, force }) {
-  const changed = partNames.filter(
+export async function copyParts({
+  home,
+  cacheDir,
+  have,
+  state,
+  force,
+  names = partNames,
+}) {
+  const changed = names.filter(
     (name) =>
       force ||
       have?.[name] !== state.parts[name].dir ||
       !existsSync(path.join(home, name)),
   );
   const parts = Object.fromEntries(
-    partNames.map((name) => [name, state.parts[name].dir]),
+    names.map((name) => [name, state.parts[name].dir]),
   );
   if (changed.length === 0) {
     log(`${path.relative(repoRoot, home)} already has ${buildIdOf(state)}`);

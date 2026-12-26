@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { onTestFinished } from "vitest";
 import { withMemexApiRequests } from "@app/common/features/core/utils/instance/api-client-fetch";
 import { pointBackendCodeAtNamespace } from "../../auto-tagging/testing/test-ai-prompt-rules";
 import type {
@@ -11,6 +12,7 @@ import {
   createConfiguredBackendStorage,
 } from "../../core/live/workflows";
 import type { TestBackend } from "../../core/tests/api";
+import { createDataClient } from "../../core/tests/index";
 import { createCaller } from "../../core/tests/leaving-caller";
 import {
   createTestBackendServices,
@@ -43,6 +45,24 @@ function createSteppedDatabase(
       },
     },
   });
+}
+
+/** A real guest account, which has no email address. */
+export async function createGuest({
+  stack,
+  serviceClient,
+}: Pick<TestBackend, "stack" | "serviceClient">) {
+  const { data, error } = await createDataClient(stack, {
+    key: stack.publishableKey,
+  }).auth.signInAnonymously();
+  if (error || !data.user) {
+    throw new Error("The guest sign-in failed", { cause: error });
+  }
+  const { id } = data.user;
+  onTestFinished(async () => {
+    await serviceClient.auth.admin.deleteUser(id);
+  });
+  return { id };
 }
 
 /** Calls the real sharing handlers as one user over the real database. */

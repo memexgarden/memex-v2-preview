@@ -2,8 +2,6 @@ import { Effect, Exit } from "effect";
 import { cacheRead, runCacheRead } from "@/features/core/utils/cache-read";
 import { TaskQueue } from "@/features/core/utils/tasks";
 import { LatestRequest } from "@app/common/features/cancellation/utils/latest-request";
-import type { ShortcutActionId } from "@app/common/features/users/types";
-import type { KeyboardShortcut } from "@app/common/features/users/types";
 import type { ExtGlobalUIState } from "@/features/global-ui-state/types";
 import { createReader } from "@/features/core/logic/global-reader";
 import type {
@@ -19,6 +17,8 @@ import {
 import { SETTINGS_CONFIG } from "@app/common/features/users/types";
 import type {
   FeatureFlagsConfig,
+  KeyboardShortcut,
+  ShortcutActionId,
   SidebarModeLocalConfig,
   UserSettings,
 } from "@app/common/features/users/types";
@@ -139,7 +139,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
       if (user) {
         this.unsubscribeSettingsListener = listenToUserSettingsChanges({
           deps: this.deps,
-          onSettingsChanged: (eventSettings) => {
+          onSettingsChanged: (eventSettings, hasOldConnections) => {
             const { backfilledSettings, settings } =
               getSettingsFromChangedEvent(
                 eventSettings,
@@ -149,6 +149,7 @@ export class SettingsGlobalPlugin extends LogicPlugin<
             this.syncParentUserSettings(settings);
             this.settingsUserId = this.deps.getUser()?.id;
             this.setState({ settings });
+            if (hasOldConnections) this.readConnectionsAgain();
           },
         });
         this.unsubscribeAiExecutionsListener =
@@ -207,6 +208,12 @@ export class SettingsGlobalPlugin extends LogicPlugin<
    */
   refreshDeferredSettings(): Promise<void> {
     return runCacheRead(this.refreshDeferredSettingsEffect());
+  }
+  private readConnectionsAgain(): void {
+    const deferred = this.deferredSettingsRefresh;
+    if (deferred?.attempt !== this.settingsRefreshAttempt) return;
+    deferred.promise = undefined;
+    void this.refreshDeferredSettings();
   }
   private refreshDeferredSettingsEffect(): Effect.Effect<void, unknown> {
     return Effect.gen({ self: this }, function* () {
@@ -351,10 +358,6 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     }
   }
   private upsertAiProviderConnection(connection: AiRuntimeConnection): void {
-    if (connection.status === "revoked") {
-      this.removeAiProviderConnection(connection.id);
-      return;
-    }
     this.setAiRuntimeConnectionSummaries(
       upsertAiProviderConnectionSummary(
         getAiRuntimeConnectionSummaries(this.state.settings),
@@ -451,14 +454,22 @@ export class SettingsGlobalPlugin extends LogicPlugin<
     savedSettings: UserSettings,
     colorsChanged: boolean,
   ): void {
-    const nextState = backfillSettings(savedSettings);
+    // The connections can change during the save.
+    const shown = this.getSettingsOf(this.deps.getUser()?.id);
+    const settings = shown
+      ? applyAiProviderConnectionSummaries(
+          savedSettings,
+          getAiRuntimeConnectionSummaries(shown),
+        )
+      : savedSettings;
+    const nextState = backfillSettings(settings);
     this.rebindShortcutsForNextState(nextState);
     this.settingsUserId = this.deps.getUser()?.id;
     if (this.signal.aborted) this.savedAfterClose = nextState;
     this.setState({
       settings: nextState,
     });
-    this.syncParentUserSettings(savedSettings);
+    this.syncParentUserSettings(settings);
     // The page highlights must match the saved colors also when the plugin
     // has closed during the save.
     if (colorsChanged) this.announceHighlightColors();
@@ -530,26 +541,17 @@ export class SettingsGlobalPlugin extends LogicPlugin<
   updateSidebarModeLocalConfig(
     config: Partial<SidebarModeLocalConfig>,
   ): Promise<void> {
-    return this.saveStoredSettingConfig("sidebarMode", config);
+    return this.updateSettingConfig("sidebarMode", config);
   }
   updateSidebarTriggerPosition(position: "top" | "bottom"): Promise<void> {
-    return this.saveStoredSettingConfig("sidebarTrigger", { position });
+    return this.updateSettingConfig("sidebarTrigger", { position });
   }
   updateSidebarTriggerSize(size: "small" | "medium" | "large"): Promise<void> {
-    return this.saveStoredSettingConfig("sidebarTrigger", { size });
+    return this.updateSettingConfig("sidebarTrigger", { size });
   }
   updateHighlightDefaultColorLocal(defaultColor: number): Promise<void> {
-    return this.saveStoredSettingConfig(SETTINGS_CONFIG.highlightColors.id, {
+    return this.updateSettingConfig(SETTINGS_CONFIG.highlightColors.id, {
       defaultColor,
     });
-  }
-  private async saveStoredSettingConfig(
-    settingId: string,
-    config: Partial<Record<string, unknown>>,
-  ): Promise<void> {
-    await this.enqueueMutation(
-      (settings) =>
-        settings && mergeStoredSettingConfig(settings, settingId, config),
-    );
   }
 }

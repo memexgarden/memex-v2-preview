@@ -1,15 +1,5 @@
 import { Effect } from "effect";
 import { lazySearchResultCards } from "@/features/core/live/ui/lazy-ui-modules";
-import type {
-  GridCardHeightModelContext,
-  GridCardHeightResult,
-} from "./grid-card-height-types";
-import type { SearchResultEntity } from "./logic";
-
-export type {
-  GridCardHeightModelContext,
-  GridCardHeightResult,
-} from "./grid-card-height-types";
 
 type GridCardHeightModelModule = typeof import("./grid-card-height-model");
 
@@ -75,58 +65,6 @@ export const getLoadedGridCardHeightModel =
  */
 export const getLoadedSearchResultCardsModule = () =>
   loadedGridCardHeightModel == null ? null : lazySearchResultCards.getLoaded();
-
-export const computeLoadedGridResultCardHeight = (
-  entity: SearchResultEntity,
-  context: GridCardHeightModelContext,
-): GridCardHeightResult | null =>
-  loadedGridCardHeightModel?.computeGridResultCardHeight(entity, context) ??
-  null;
-
-const warmLoadedGridCardHeights = (
-  entities: ReadonlyArray<SearchResultEntity>,
-  getContext: (entity: SearchResultEntity) => GridCardHeightModelContext,
-): void => {
-  loadedGridCardHeightModel?.warmGridCardHeights(entities, getContext);
-};
-
-export function hasExactGridResultItemHeight<Item>(
-  item: Item,
-  isPromoItem: (item: Item) => item is Exclude<Item, SearchResultEntity>,
-  getEffectiveEntity: (item: Item) => SearchResultEntity | undefined,
-  getContext: (entity: SearchResultEntity) => GridCardHeightModelContext,
-): boolean {
-  if (isPromoItem(item)) {
-    return false;
-  }
-  const entity = item as Extract<Item, SearchResultEntity>;
-  const effectiveEntity = getEffectiveEntity(item) ?? entity;
-  const result = computeLoadedGridResultCardHeight(
-    effectiveEntity,
-    getContext(effectiveEntity),
-  );
-  return result?.kind === "exact";
-}
-
-export function warmUpcomingGridResultHeights<Item>(
-  resultsViewMode: string,
-  resultVirtualListItems: ReadonlyArray<{ item: Item }>,
-  isPromoItem: (item: Item) => item is Exclude<Item, SearchResultEntity>,
-  getEffectiveEntity: (item: Item) => SearchResultEntity | undefined,
-  getContext: (entity: SearchResultEntity) => GridCardHeightModelContext,
-): void {
-  if (resultsViewMode !== "grid") {
-    return;
-  }
-  const entities: SearchResultEntity[] = [];
-  for (const { item } of resultVirtualListItems) {
-    if (!isPromoItem(item)) {
-      const entity = item as Extract<Item, SearchResultEntity>;
-      entities.push(getEffectiveEntity(item) ?? entity);
-    }
-  }
-  warmLoadedGridCardHeights(entities, getContext);
-}
 
 export const estimatePrepaintTextHeightPx = ({
   text,

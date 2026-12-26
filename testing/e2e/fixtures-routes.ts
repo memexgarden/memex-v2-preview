@@ -23,7 +23,7 @@ export async function interruptViewSharingChanges(browser: Browser) {
  * `release`. A request that is held before the server would fail after a
  * sign-out, because the server refuses the ended session.
  */
-async function holdAnswers(browser: Browser, pattern: string) {
+async function holdAnswers(browser: Browser, pattern: string | RegExp) {
   let release: () => void = () => {};
   const released = new Promise<void>((resolve) => {
     release = resolve;
@@ -48,11 +48,34 @@ async function holdAnswers(browser: Browser, pattern: string) {
   };
 }
 
+/**
+ * Loses the connection of the open pages to the save function. The web engine
+ * has no offline switch, so `restore` also sends the event with which a
+ * browser tells its pages that the network is back.
+ */
+export async function loseSaveConnection(browser: Browser) {
+  const saves = "**/api/v1/functions/save-content-entity";
+  await browser.route(saves, (route) => route.abort());
+  return {
+    restore: async () => {
+      await browser.unroute(saves);
+      await browser.evaluate(() => {
+        window.dispatchEvent(new Event("online"));
+        return null;
+      });
+    },
+  };
+}
+
 export const holdContentSaves = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/save-content-entity");
 
 export const holdContentLookups = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/get-content-entities");
+
+/** Holds the read of a run that a chat connects to. */
+export const holdRunReads = (browser: Browser) =>
+  holdAnswers(browser, /\/executions\/[0-9a-f-]+$/);
 
 export const holdPdfUploads = (browser: Browser) =>
   holdAnswers(browser, "**/api/v1/functions/prepare-pdf-source-upload");

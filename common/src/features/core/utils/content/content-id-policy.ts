@@ -394,27 +394,6 @@ export async function mapCanonicalChunkSelectorContentIdDeterministic(params: {
   return uuidV5(buildDeterministicSelectorIdentityName(params));
 }
 
-export async function mapCanonicalFieldSelectorContentIdDeterministic(params: {
-  externalId: string;
-  fieldKey: string;
-}): Promise<string> {
-  const externalId = params.externalId?.trim();
-  if (!externalId) {
-    throw new Error(
-      "externalId is required for deterministic field selector ID mapping",
-    );
-  }
-
-  const fieldKey = params.fieldKey?.trim();
-  if (!fieldKey) {
-    throw new Error(
-      "fieldKey is required for deterministic field selector ID mapping",
-    );
-  }
-
-  return uuidV5(`${externalId}:${fieldKey}`);
-}
-
 export async function mapCanonicalChunkAnchorContentIdDeterministic(params: {
   externalId: string;
   fieldKey: string;

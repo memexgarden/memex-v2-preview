@@ -1,3 +1,5 @@
+import { getCurrentFunction } from "~/features/core/utils/current-function.ts";
+
 export function createErrorResponse(
   error: unknown,
   corsHeaders: Record<string, string>,
@@ -63,7 +65,13 @@ export function createErrorResponse(
         ? "Internal server error"
         : message;
   if (status >= 500) {
-    console.error("Function error:", message, error);
+    // The stack names a shared chunk, not the function.
+    const name = getCurrentFunction();
+    console.error(
+      name ? `Function ${name} error:` : "Function error:",
+      message,
+      error,
+    );
   }
   return new Response(
     JSON.stringify({

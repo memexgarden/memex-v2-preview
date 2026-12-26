@@ -22,7 +22,12 @@ import { fileURLToPath } from "node:url";
 // Each case runs the lint commands of package.json with the real rules, in a
 // small project. The files of this repository do not decide the result.
 const repository = fileURLToPath(new URL("..", import.meta.url));
-const COPIED = ["lint", "scripts/checks", ".oxlintrc.json"];
+const COPIED = [
+  "lint",
+  "scripts/checks",
+  "scripts/dev-slot.ts",
+  ".oxlintrc.json",
+];
 // `pnpm run lint` names these folders, and oxlint stops when one is missing.
 const LINTED = ["server", "client", "common", "testing", ".agents/hooks"];
 
@@ -105,8 +110,12 @@ function project(t: TestContext) {
   // The project has its own queue and slot, so a check of this checkout
   // neither blocks the case nor shares a run with it.
   const slots = path.join(root, "checks/slots");
-  const { GITHUB_EVENT_PATH, MEMEX_SHARED_CHECK_RUN, ...inherited } =
-    process.env;
+  const {
+    DEV_SLOT_HELD_POOLS,
+    GITHUB_EVENT_PATH,
+    MEMEX_SHARED_CHECK_RUN,
+    ...inherited
+  } = process.env;
   const env = {
     ...inherited,
     MEMEX_HEAVY_CHECK_CONCURRENCY: "1",

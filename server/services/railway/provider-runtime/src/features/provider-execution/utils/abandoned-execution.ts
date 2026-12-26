@@ -28,6 +28,7 @@ function readStoredAnswer(events: AiExecutionEvent[]) {
 export type AbandonedExecutionStorage = Pick<
   AiRuntimeStorageInterface,
   | "appendEvent"
+  | "cancelPendingApprovals"
   | "claimAbandonedExecution"
   | "listEvents"
   | "persistChatExecution"
@@ -103,6 +104,7 @@ export function endAbandonedExecution(
         ),
       });
     }
+    yield* storage.cancelPendingApprovals(userId, executionId);
     // The run still blocks new ones here, so none can meet this lease.
     yield* storage.releaseSessionLease({ sessionId: session.id, leaseToken });
     yield* storage

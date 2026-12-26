@@ -14,7 +14,8 @@ import type { MemexWebRuntimeConfig } from "@app/common/features/self-hosting/ty
 import { waitForAbort } from "@/features/core/utils/cache-read";
 import type { ErrorHandlingBackgroundRemoteInterface } from "@/features/error-handling/logic/types";
 import type { AdminActionMessage, FeatureSettingsReader } from "../types";
-import { readOptionalJson, requestInstance } from "../utils/request-instance";
+import { readAnswer } from "../utils/instance-answer";
+import { requestInstance } from "../utils/request-instance";
 import {
   cachedBackups,
   isBackupOperation,
@@ -325,17 +326,7 @@ export class SelfHostingAdminLogic extends Logic<
           },
         },
         read: (response) =>
-          readOptionalJson(response).pipe(
-            Effect.flatMap((answer) => {
-              if (response.ok) return Effect.succeed(answer as T);
-              const { message } = (answer ?? {}) as { message?: string };
-              return Effect.fail(
-                new Error(
-                  message ?? `The server returned HTTP ${response.status}`,
-                ),
-              );
-            }),
-          ),
+          readAnswer<T>(response, { isRead, hasSession: true }),
       });
     });
     return readSignal

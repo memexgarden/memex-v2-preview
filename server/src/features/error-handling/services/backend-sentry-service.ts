@@ -5,6 +5,7 @@ import {
   runDetachedReport,
 } from "@app/common/features/error-handling/utils/failure-report";
 import { RequestCancelledError } from "../../core/utils/boundary-effect";
+import { getCurrentFunction } from "../../core/utils/current-function";
 import { getEnv } from "../../core/utils/env";
 import { backendSentryEvent } from "../utils/backend-sentry-event";
 import type {
@@ -50,6 +51,7 @@ export class BackendSentryService implements BackendSentryServiceInterface {
     options: BackendSentryCaptureOptions;
     flush: boolean;
   }): Effect.Effect<boolean, unknown> {
+    const functionName = getCurrentFunction();
     return Effect.gen({ self: this }, function* () {
       const failure = reportableFailure(error);
       if (!failure || failure.error instanceof RequestCancelledError)
@@ -63,6 +65,7 @@ export class BackendSentryService implements BackendSentryServiceInterface {
             ...options.tags,
             context: options.context,
             "failure-kind": failure.kind,
+            ...(functionName ? { function: functionName } : {}),
           },
           extra: options.extras,
           fingerprint: options.fingerprint,

@@ -63,6 +63,7 @@ export type ViewerPageProps = {
   routeMode?: SharedLinkUrlMode;
   isRouteUrlImportManaged?: boolean;
   onSavedContentEntityId?: (contentId: string) => void;
+  takeOpenedEntity?: (contentId: string) => ContentEntity | null;
   sharedContentId?: string;
   publicNoteId?: string;
   sharedPublicToken?: string;
@@ -86,6 +87,7 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
   routeMode,
   isRouteUrlImportManaged,
   onSavedContentEntityId,
+  takeOpenedEntity,
   sharedContentId,
   publicNoteId,
   sharedPublicToken,
@@ -147,6 +149,7 @@ export const ContentViewerPage: FC<ViewerPageProps> = ({
       searchParams,
       setSearchParams,
       onSavedContentEntityId,
+      takeOpenedEntity,
       viewerPublicToken,
       viewerPublicNoteId,
       viewerSharedResourceId,

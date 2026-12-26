@@ -23,6 +23,7 @@ export type IndexContentPayload =
       preserve_stale_selector_rows?: boolean;
       skip_embeddings?: boolean;
       skipEmbeddings?: boolean;
+      summary_in_enrichment?: boolean;
     }
   | {
       table: "user_content_entities";
@@ -41,6 +42,7 @@ export type NormalizedIndexRequest = {
   processingRequestId?: string;
   preserveStaleSelectorRowsRequested: boolean;
   skipEmbeddingsRequested: boolean;
+  hasSummaryInEnrichment: boolean;
 };
 
 export type ContentEmbeddingType =

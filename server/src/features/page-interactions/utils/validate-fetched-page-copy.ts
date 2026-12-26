@@ -3,7 +3,10 @@ import { attempt, attemptSync } from "../../core/utils/attempt";
 import type { PageRetrievalRequest } from "../types";
 import type { PageCheckDeps } from "./assess-page-content";
 import { assessPageHtml, comparePageCopies } from "./assess-page-content";
-import { compareBrowserAndFetchedHtml } from "./compare-browser-and-fetched-html";
+import {
+  compareBrowserAndFetchedHtml,
+  CONTENT_MATCH_MIN_SCORE,
+} from "./compare-browser-and-fetched-html";
 import {
   checkFetchRedirect,
   inspectFetchedHtmlIntegrity,
@@ -15,7 +18,6 @@ import type { WebRetrievalSummary } from "./page-content-retrieval-types";
 import type { FetchedPublicUrlContent } from "./save-content-entity-shared";
 import { WebFetchFailedError } from "./save-content-entity-shared";
 
-const CONTENT_MATCH_MIN_SCORE = 0.7;
 const CONTENT_MISMATCH_MAX_SCORE = 0.4;
 const DECLARED_BODY_MIN_WORDS = 80;
 const DECLARED_BODY_MIN_CONTAINMENT = 0.25;

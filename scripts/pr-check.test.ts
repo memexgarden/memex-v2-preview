@@ -46,7 +46,7 @@ test("each job that does not run says why", (context) => {
     "- App tests: not needed, no app test input changed",
     "- Browser tests: not needed, no browser test input changed",
     "- Live start: not needed, no live start input changed",
-    "- Rendering benchmark: not needed, no rendering input changed",
+    "- Rendering benchmark: not needed, no benchmark runner",
     "- Distribution builds: not needed, no distribution input changed",
     "- Native mobile review: not needed, no mobile app input changed",
   ]) {
@@ -90,8 +90,10 @@ const REGISTRATION = `export default {
   journey() {},
 };
 `;
+const benchmarkRunner = () =>
+  Object.fromEntries(RUNNER.map((file) => [file, read(`../${file}`)]));
 const benchmark = () => ({
-  ...Object.fromEntries(RUNNER.map((file) => [file, read(`../${file}`)])),
+  ...benchmarkRunner(),
   "testing/performance.project.mjs": REGISTRATION,
   "client/src/app.ts": "export {};\n",
 });
@@ -116,6 +118,44 @@ function toolchainChange(context: TestContext) {
   assert.equal(result.status, 0, result.output);
   return { setup, result };
 }
+
+test("a runner without a registered benchmark explains why it skips", (context) => {
+  const setup = fixture(context, { files: benchmarkRunner() });
+  commit(setup.work, { "client/src/app.ts": "export {};\n" }, "change");
+  const result = check(setup);
+  assert.equal(result.status, 0, result.output);
+  assert.match(
+    result.output,
+    /Rendering benchmark: not needed, no benchmark registered/,
+  );
+  assert.ok(
+    !result.log.some((line) => line.includes("publication-performance.mjs")),
+  );
+});
+
+test("a disabled local benchmark reports why it skips a changed input", (context) => {
+  const setup = fixture(context, { files: benchmark() });
+  commit(
+    setup.work,
+    {
+      "testing/performance.project.mjs": REGISTRATION.replace(
+        "local: true",
+        "local: false",
+      ),
+      "client/src/app.ts": "export const changed = true;\n",
+    },
+    "change",
+  );
+  const result = check(setup);
+  assert.equal(result.status, 0, result.output);
+  assert.match(
+    result.output,
+    /Rendering benchmark: not needed, automatic local runs are off/,
+  );
+  assert.ok(
+    !result.log.some((line) => line.includes("publication-performance.mjs")),
+  );
+});
 
 test("a change outside the rendering inputs skips the benchmark", (context) => {
   const setup = fixture(context, { files: benchmark() });

@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
 import { VerifySignInLogic, providerCheck } from "./verify-sign-in";
 
 function createCheck({ accessToken = "token" as string | null } = {}) {
@@ -51,6 +52,22 @@ describe("VerifySignInLogic", () => {
     expect(captureError).toHaveBeenCalledExactlyOnceWith(
       new Error("Different provider"),
       { context: "self-hosted-setup-verify-sign-in", errorClass: "yellow" },
+    );
+  });
+
+  it("reports a failed check once even when the page closed", async () => {
+    const { logic, checks, captureError } = createCheck();
+    const started = logic.initialize();
+    await vi.waitFor(() => expect(checks).toHaveLength(1));
+    await logic.cleanup();
+    const failure = new Error("Different provider");
+    checks[0]?.reject(failure);
+    await expect(started).rejects.toBeInstanceOf(InitializationCancelledError);
+    await vi.waitFor(() =>
+      expect(captureError).toHaveBeenCalledExactlyOnceWith(failure, {
+        context: "self-hosted-setup-verify-sign-in",
+        errorClass: "yellow",
+      }),
     );
   });
 

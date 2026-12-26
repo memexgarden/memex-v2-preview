@@ -246,7 +246,6 @@ export function createSelfHostedFunctionRuntime({
 }) {
   let sharedDependencies: RuntimeDependencies | undefined;
   const backgroundTasks = createBackgroundTaskOwner(logger);
-  const backgroundTaskTracker = backgroundTasks.tracker;
   (
     globalThis as typeof globalThis & {
       EdgeRuntime?: { waitUntil: (promise: Promise<unknown>) => void };
@@ -267,6 +266,7 @@ export function createSelfHostedFunctionRuntime({
     isServiceRequest = false,
     authClaims = null,
     detachNestedSignals = false,
+    backgroundTaskTracker = backgroundTasks.tracker,
   }: {
     dependencies: RuntimeDependencies;
     request: Request;
@@ -274,6 +274,7 @@ export function createSelfHostedFunctionRuntime({
     isServiceRequest?: boolean;
     authClaims?: Record<string, unknown> | null;
     detachNestedSignals?: boolean;
+    backgroundTaskTracker?: BackgroundFunctionTaskTracker;
   }): FunctionHandlerDeps => {
     const handlerDependencies: FunctionHandlerDeps = {
       ...dependencies,
@@ -319,6 +320,8 @@ export function createSelfHostedFunctionRuntime({
           isServiceRequest: isBackgroundWorker || name === "execute-action",
           authClaims: nestedUserId === userId ? authClaims : null,
           detachNestedSignals: shouldDetachSignal,
+          backgroundTaskTracker:
+            invokeOptions?.backgroundTaskTracker ?? backgroundTaskTracker,
         });
         const invocationOptions = {
           ...nestedOptions,
@@ -550,6 +553,7 @@ export function createSelfHostedFunctionRuntime({
   };
 
   return {
+    buildHandlerDependencies,
     /**
      * The client that leaves does not stop this work: the handler decides
      * whether its read stops or its accepted write finishes.

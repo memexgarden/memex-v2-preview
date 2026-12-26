@@ -89,6 +89,19 @@ test("the release launcher installs a program before node_modules exists", async
     /server\/launcher\/exec\.sh core --mode self-hosted/,
   );
   assert.equal(existsSync(path.join(bundle, "node_modules")), false);
+  // The runner takes its lock from the launcher, also before a restore has
+  // installed the packages.
+  assert.match(
+    execFileSync(
+      process.execPath,
+      [path.join(current, "client/touchpoints/self-hosting/ops/runner.mjs")],
+      {
+        encoding: "utf8",
+        env: { HOME: root, MEMEX_ENABLE_SELF_HOSTED_OPS: "false" },
+      },
+    ),
+    /operations loop disabled/,
+  );
 
   // Install the release's own command offline through the real download and receipt path.
   const command = readFileSync(path.join(bundle, "bin/memex"));

@@ -94,15 +94,16 @@ export class SharedResourceInvitePageLogic extends Logic<
         ),
         Effect.catch((error) =>
           Effect.sync(() => {
+            const refusal = classifySharedInviteError(error);
             // A claim is a write, so its failure counts after the page closed.
-            this.captureClaimError(error);
+            if (!refusal.isExpectedClientError) this.captureClaimError(error);
             if (isObsolete()) return;
             this.setState({
               loadState: "error",
               errorMessage:
-                error instanceof Error
+                error instanceof Error && !refusal.isExpectedClientError
                   ? error.message
-                  : "Failed to claim shared invite",
+                  : refusal.message,
             });
           }),
         ),
@@ -111,7 +112,6 @@ export class SharedResourceInvitePageLogic extends Logic<
   }
 
   private captureClaimError(error: unknown): void {
-    if (classifySharedInviteError(error).isExpectedClientError) return;
     this.deps.errorHandling.events.emitDetached({
       type: "captureError",
       error,

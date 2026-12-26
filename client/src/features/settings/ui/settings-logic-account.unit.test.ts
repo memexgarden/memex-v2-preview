@@ -110,6 +110,9 @@ describe("SettingsLogic X sync", () => {
       estimate: { posts: 3 },
     } as never);
     await logic.initialize();
+    expect(
+      bgModules.auth.consumeXSyncConnectProviderToken,
+    ).toHaveBeenCalledWith({ userId: "user-1" });
     expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
       {
         action: "connect",
@@ -139,7 +142,7 @@ describe("SettingsLogic X sync", () => {
     expect(logic.state.xSyncState).toBe("error");
   });
 
-  it("clears the missing refresh token message with the status task and starts a new connect", async () => {
+  it("keeps the missing refresh token message after the status read and starts a new connect", async () => {
     vi.stubGlobal("window", {
       location: { href: "https://memex.example/settings?page=x" },
     });
@@ -147,20 +150,19 @@ describe("SettingsLogic X sync", () => {
     bgModules.auth.consumeXSyncConnectProviderToken.mockResolvedValueOnce({
       providerToken: "x-token",
     });
-    const errors: (string | null)[] = [];
-    logic.subscribe(() => errors.push(logic.state.xSyncError));
     await logic.initialize();
-    // The task clears the message before it reads the sync status, so the
-    // message about the missing refresh token shows only until that read starts.
-    expect(errors).toContain(
+    expect(logic.state.xSyncError).toBe(
       "X did not return a refresh token, so sync could not be connected.",
     );
-    expect(logic.state.xSyncError).toBeNull();
     expect(bgModules.settings.manageXSync).toHaveBeenCalledWith(
       { action: "status" },
       expect.anything(),
+      { signal: expect.any(AbortSignal) },
     );
     await logic.connectXSync();
+    expect(bgModules.auth.startXSyncConnect).toHaveBeenCalledWith({
+      userId: "user-1",
+    });
     const [provider, options] = bgModules.auth.linkOAuthIdentity.mock
       .calls[0] as unknown as [string, { scopes: string; redirectTo: string }];
     expect(provider).toBe("twitter");

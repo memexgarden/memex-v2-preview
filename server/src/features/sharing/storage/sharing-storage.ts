@@ -190,6 +190,13 @@ export class SharingStorage {
     );
   }
 
+  listGrantedChatsReferencing(params: {
+    granteeUserId: string;
+    contentId: string;
+  }) {
+    return access.listGrantedChatsReferencing(this.deps.db, params);
+  }
+
   listGrantedLibraryEntryResourcesForContent(params: {
     granteeUserId: string;
     contentId: string;
@@ -457,6 +464,13 @@ export class SharingStorage {
     }
 
     return data;
+  }
+
+  hasWriterGrantForViews(params: {
+    userId: string;
+    viewIds: string[];
+  }): Effect.Effect<boolean, unknown> {
+    return grants.hasWriterGrantForViews(this.deps.db, params);
   }
 
   listActiveWriterGrantsForResource(

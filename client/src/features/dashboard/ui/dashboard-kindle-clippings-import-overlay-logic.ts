@@ -1,7 +1,10 @@
 import { Effect } from "effect";
 import { Logic } from "@app/common/features/core/logic/logic";
 import type { TaskState } from "@app/common/features/core/logic/logic";
-import { isAccountChangedError } from "@/features/core/utils/require-current-account";
+import {
+  AccountChangedError,
+  isAccountChangedError,
+} from "@/features/core/utils/require-current-account";
 import type { ExtUIContextType } from "@/features/core/live/ui/types";
 import type {
   KindleClippingsToolModule,
@@ -94,11 +97,13 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
       Effect.try({ try: run, catch: (error) => error });
     await this.executeTask("save", () =>
       Effect.gen({ self: this }, function* () {
+        if (!userId) return yield* Effect.fail(new AccountChangedError());
         const dashboardImport = yield* request(() =>
           inputs.uiContext.uiCapabilities.kindleImport.loadDashboardImport(),
         );
         const preparedImport = yield* request(() =>
           dashboardImport.prepareDashboardImport({
+            userId,
             state: {
               savedAt: inputs.manualImportStartedAt,
               previousManualImport: inputs.previousManualImport,
@@ -148,16 +153,13 @@ export class DashboardKindleClippingsImportOverlayLogic extends Logic<
             }),
           );
         });
-        if (userId)
-          yield* request(() =>
-            inputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImport(
-              {
-                userId,
-                startedAt: inputs.manualImportStartedAt,
-                skippedBookKeys: preparedImport.skippedBookKeys,
-              },
-            ),
-          );
+        yield* request(() =>
+          inputs.uiContext.bgModules.kindleClippingsTool.saveLastManualImport({
+            userId,
+            startedAt: inputs.manualImportStartedAt,
+            skippedBookKeys: preparedImport.skippedBookKeys,
+          }),
+        );
         if (signal.aborted) return;
         if (isSameAccount())
           this.emitMessage("green", "Imported Kindle clippings into Memex.");

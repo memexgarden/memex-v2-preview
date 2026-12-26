@@ -105,17 +105,19 @@ export function createSearchResultSelection(ctx: SearchResultSelectionContext) {
   const loadSelectedEntities = (contentIds: string[]): Effect.Effect<void> =>
     Effect.gen(function* () {
       const { globalLogic, bgModules } = ctx.deps;
+      const signal = ctx.getSignal();
       const userId = globalLogic.state.user?.id;
       const searchId = ctx.runtime.latestSearchId;
       ctx.setState({ loadState: "running" });
       const loaded = yield* Effect.result(
-        cacheRead((signal) =>
+        cacheRead((requestSignal) =>
           bgModules.pageInteractions.getContentEntities(
             { contentIds },
-            { signal },
+            { signal: requestSignal },
           ),
         ),
       );
+      if (signal.aborted) return;
       const isSameAccount = globalLogic.state.user?.id === userId;
       if (Result.isSuccess(loaded) && isSameAccount) {
         globalLogic.addContentEntitiesToCache(loaded.success);

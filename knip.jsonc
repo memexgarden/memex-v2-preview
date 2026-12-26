@@ -31,11 +31,13 @@
         "testing/e2e/*.config.ts",
         "testing/e2e/scenarios/**/*.e2e.ts",
         "testing/e2e/mobile/**/*.e2e.ts",
-        // Package scripts run these through `run-shared-check.mjs`, `sh -c`
-        // or `tsx --tsconfig`, which Knip does not parse.
+        // Package scripts run these through `dev-slot.ts`, `run-shared-check.mjs`,
+        // `sh -c` or `tsx --tsconfig`, which Knip does not parse.
         "scripts/build-tools/audit-website-seo.ts",
         "scripts/build-tools/build-self-hosting-bundle.mjs",
         "scripts/build-tools/build-website-seo.ts",
+        "testing/e2e/extension/run.ts",
+        "testing/e2e/scripts/run-full.mjs",
         // `validate:release-version` in `package.json` and
         // `package-{claude,obsidian}-plugin-download.sh` import this in a
         // `node --eval` string.
@@ -44,13 +46,19 @@
         "scripts/build-tools/finalize-self-hosted-web.mjs",
         "scripts/build-tools/run-pnpm-scripts-parallel.mjs",
         "scripts/dev/watch-prepare-functions.mjs",
+        // `scripts/build-tools/build-edge-functions.mjs` runs this file.
+        "scripts/edge-functions/check-functions-load.mjs",
         // `check-coss.ts` and `check-vendor.ts` tell the person to run these.
         "scripts/install-coss.ts",
         "scripts/install-vendor.ts",
         // `.agents/core/development/optional-feature.md` gives its commands.
         "scripts/optional-feature.ts",
+        // `scripts/weighted-sequencer.test.ts` runs this file.
+        "scripts/ci/record-test-weights.mjs",
         // `scripts/instructions.test.ts` copies this file and runs it.
         "scripts/instructions.mjs",
+        // `scripts/passed-draft.test.ts` runs this template-owned file by path.
+        "scripts/passed-draft.ts",
         // Other scripts start these by path.
         "scripts/build-tools/sign-self-hosted-document.mjs",
         "scripts/checks/lint-changed.ts",

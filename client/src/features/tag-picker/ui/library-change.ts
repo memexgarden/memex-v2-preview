@@ -1,4 +1,4 @@
-import { Effect, Result } from "effect";
+import { Deferred, Effect, Result } from "effect";
 import { runBoundaryEffect } from "@app/common/features/core/utils/boundary-effect";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import type { TagsGlobalLogicPluginState } from "@/features/tag-picker/types";
@@ -9,7 +9,10 @@ import {
 } from "@/features/tag-picker/utils/tag-library-updates";
 
 /** A shown change whose save has not ended. */
-export type PendingLibraryChange = ShownChange<TagLibrary>;
+export interface PendingLibraryChange extends ShownChange<TagLibrary> {
+  userId: string | undefined;
+  ended: Deferred.Deferred<void>;
+}
 
 export interface LibraryChange<A> {
   /** Gives nothing when there is nothing to change. */
@@ -19,6 +22,8 @@ export interface LibraryChange<A> {
         shown?: Partial<TagsGlobalLogicPluginState>;
         /** Reports its own failure. */
         save: Effect.Effect<A, unknown>;
+        /** True when the views show something else than the server stored. */
+        needsReload?: (saved: A) => boolean;
       }
     | undefined;
   /** The start of the message. Without it only the caller shows the failure. */
@@ -41,6 +46,7 @@ export function saveLibraryChange<A>(
     /** The oldest is first. */
     pendingChanges: Set<PendingLibraryChange>;
     show(change: Partial<TagsGlobalLogicPluginState>): void;
+    countSave(): void;
     reload(): Promise<unknown>;
     showError(message: string, error: unknown): void;
   },
@@ -57,6 +63,8 @@ export function saveLibraryChange<A>(
         });
         if (!write) return undefined;
         const pending: PendingLibraryChange = {
+          userId,
+          ended: yield* Deferred.make<void>(),
           before,
           shown: { ...before, ...write.shown },
         };
@@ -65,8 +73,15 @@ export function saveLibraryChange<A>(
         const saved = yield* Effect.result(write.save);
         const changes = [...library.pendingChanges];
         library.pendingChanges.delete(pending);
+        yield* Deferred.succeed(pending.ended, undefined);
         if (library.getUserId() !== userId) return undefined;
-        if (Result.isSuccess(saved)) return saved.success;
+        if (Result.isSuccess(saved)) {
+          library.countSave();
+          // The load reports its own failure.
+          if (write.needsReload?.(saved.success))
+            yield* Effect.ignore(cacheRead(() => library.reload()));
+          return saved.success;
+        }
         // The new load can fail too, for example without a connection.
         if (write.shown) {
           library.show(undoInTagLibrary(library.getState(), pending));

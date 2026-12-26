@@ -491,7 +491,7 @@ async function review({
     ? {
         CLAUDE_MODEL: "opus",
         CLAUDE_EFFORT: "high",
-        CODEX_MODEL: "gpt-6.1-sol",
+        CODEX_MODEL: "gpt-6.3-astra",
         CODEX_EFFORT: "high",
       }
     : workflowSettings();

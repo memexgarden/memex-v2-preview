@@ -292,17 +292,18 @@ function removeStoredThread(
   threadId: string,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
+    const signal = ctx.getSignal();
     yield* Effect.tryPromise({
       try: () => ctx.deps.bgModules.aiChat.deleteThread(threadId),
       catch: (error) => error,
     });
-    if (ctx.getSignal().aborted) return;
+    if (signal.aborted) return;
     ctx.plugins.threadHistory.removeThread(threadId);
     if (ctx.getState().threadId !== threadId) return;
 
     yield* createNewThreadEffect(ctx).pipe(
       Effect.catch((error) => {
-        if (ctx.getSignal().aborted) return Effect.void;
+        if (signal.aborted) return Effect.void;
         ctx.deps.bgModules.errorHandling.events.emitDetached({
           type: "captureError",
           error,

@@ -7,10 +7,11 @@ export type SaveContentBulkImportItemOutcome = {
 };
 
 export interface SaveContentBulkImportWorkerServiceInterface {
+  /** Fails with `SaveFunctionUnavailableError` when a later try can work. */
   saveItem(input: {
     itemRequestId: string;
     resume: boolean;
-  }): Effect.Effect<SaveContentBulkImportItemOutcome, unknown>;
+  }): Effect.Effect<SaveContentBulkImportItemOutcome, Error>;
 }
 
 export class SaveFunctionUnavailableError extends Error {

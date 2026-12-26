@@ -3,15 +3,16 @@
 // local ship step call the same package scripts, so both run the same tests.
 //
 //   node scripts/ci/run-tests.mjs hooks
+//   node scripts/ci/run-tests.mjs browser [--forbid-only] --shard=N/3
 //   node scripts/ci/run-tests.mjs scripts [--shard=N/2]
-//   node scripts/ci/run-tests.mjs app [--shard=client-N/6|server-unit|mobile-provider|backend-N/4|N/2]
+//   node scripts/ci/run-tests.mjs app [--shard=client-N/8|server-unit-N/3|mobile-provider|backend-N/5|N/2]
 //   node scripts/ci/run-tests.mjs browser [--forbid-only] [--shard=N/2]
 //   node scripts/ci/run-tests.mjs live-start
 //
-// Hosted jobs split client files across client-1/6..client-6/6, run server unit
-// tests in server-unit, common + mobile + provider-runtime in mobile-provider,
-// and split backend stack tests across backend-1/4..backend-4/4 (with serial
-// stack files on backend-4/4). Local runs without --shard and the two-way split
+// Hosted jobs split client files across client-1/8..client-8/8, run server unit
+// tests in three shards, common + mobile + provider-runtime in mobile-provider,
+// and split backend stack tests across backend-1/5..backend-5/5 (with serial
+// stack files on backend-5/5). Local runs without --shard and the two-way split
 // still work.
 //
 // browser-scenarios.mjs lists the browser scenarios that run here, and why.
@@ -20,6 +21,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { installServiceDependencies } from "../../testing/e2e/scripts/service-dependencies.mjs";
+import { resolveLocalWorkers, withDevSlot } from "../dev-slot.ts";
 import { browserScenarios } from "./browser-scenarios.mjs";
 import { leftOutTests } from "./left-out-tests.mjs";
 import { namespaceTool, repoRoot, run, withStack } from "./stack.mjs";
@@ -125,9 +127,16 @@ function selectScriptTests(files, shard) {
 }
 
 async function runScriptTests(shard) {
-  const files = selectScriptTests(scriptTestFiles(), shard);
+  const { files: included, titles } = leaveOut("scripts", scriptTestFiles());
+  const files = selectScriptTests(included, shard);
   if (files.length === 0) return;
-  await run(process.execPath, ["--test", ...files]);
+  const localWorkers = resolveLocalWorkers();
+  await run(process.execPath, [
+    "--test",
+    ...(localWorkers ? [`--test-concurrency=${localWorkers}`] : []),
+    ...titles.map((title) => `--test-skip-pattern=/^${escapePattern(title)}$/`),
+    ...files,
+  ]);
 }
 
 const backendTestFiles = () => trackedFiles("server/src/**/*.test.ts");
@@ -135,13 +144,14 @@ const inServer = (files) => files.map((file) => path.relative("server", file));
 
 async function runClientTests(clientShard) {
   // Each client file has its own process and needs no shared service. A hosted
-  // runner has four cores.
-  const args = ["--fileParallelism", "--maxWorkers=4"];
+  // runner has four cores; local runs cap concurrency with resolveLocalWorkers.
+  const workers = resolveLocalWorkers() ?? 4;
+  const args = ["--fileParallelism", `--maxWorkers=${workers}`];
   if (clientShard) args.push(`--shard=${clientShard}`);
   await run("pnpm", ["run", "test:ext", ...args]);
 }
 
-async function runServerUnitTests() {
+async function runServerUnitTests(shard) {
   // Non-stack server tests import and spawn server/services/railway/{auth,storage-gateway}.
   await ensureServiceDependencies();
   const files = backendTestFiles().filter(
@@ -153,14 +163,21 @@ async function runServerUnitTests() {
     "exec",
     "vitest",
     "run",
+    ...(shard ? [`--shard=${shard}`] : []),
     ...inServer(files),
   ]);
 }
 
-async function runMobileAndProviderTests() {
+async function runMobileAndProviderTests(providerOptions = []) {
   await run("pnpm", ["run", "test:common"]);
   await run("pnpm", ["run", "test:mobile"]);
-  await run("pnpm", ["--filter", "memex-provider-runtime", "run", "test"]);
+  await run("pnpm", [
+    "--filter",
+    "memex-provider-runtime",
+    "run",
+    "test",
+    ...providerOptions,
+  ]);
 }
 
 async function runBackendTests(backendShard) {
@@ -177,7 +194,7 @@ async function runBackendTests(backendShard) {
         ]
       : [];
   await ensureServiceDependencies();
-  await withStack(async ({ namespace }) => {
+  const useStack = async ({ namespace }) => {
     const runVitest = (extraArgs) =>
       run(
         "pnpm",
@@ -206,7 +223,11 @@ async function runBackendTests(backendShard) {
     if (backendShard.index === backendShard.total) {
       await runVitest(["--project=backend-serial", "--passWithNoTests"]);
     }
-  });
+  };
+  // These tests call only the API. The web app is most of the test build.
+  // The workers take over the unfinished work of all users when they start, so
+  // a start during the tests would take the work of a test.
+  await withStack(useStack, { web: false, workers: true });
 }
 
 async function runAppTests(shard) {
@@ -227,46 +248,51 @@ async function runAppTests(shard) {
     await runBackendTests();
     return;
   }
-  if (shard === "server-unit") {
-    await runServerUnitTests();
+  if (shard.startsWith("server-unit")) {
+    await runServerUnitTests(shard.split("-")[2]);
     return;
   }
   if (shard === "mobile-provider") {
-    await runMobileAndProviderTests();
+    // The sequencer orders the files only in a run with shards. Without it, the
+    // slowest file starts almost last, and the job waits for it alone.
+    await runMobileAndProviderTests(["--shard=1/1"]);
     return;
   }
-  const clientMatch = /^client-([1-6]\/6)$/.exec(shard);
+  const clientMatch = /^client-([1-8]\/8)$/.exec(shard);
   if (clientMatch) {
     await runClientTests(clientMatch[1]);
     return;
   }
-  const backendMatch = /^backend-([1-4])\/4$/.exec(shard);
+  const backendMatch = /^backend-(\d)\/(\d)$/.exec(shard);
   if (backendMatch) {
-    await runBackendTests({ index: Number(backendMatch[1]), total: 4 });
+    await runBackendTests({
+      index: Number(backendMatch[1]),
+      total: Number(backendMatch[2]),
+    });
     return;
   }
   throw new Error(`Unsupported app test shard "${shard}".`);
 }
 
-// Relative durations (seconds at 2 workers) from CI runs so both browser shards
+// Relative durations (seconds at 2 workers) from CI runs so browser shards
 // finish together even though the e2e runner visits files alphabetically.
 const BROWSER_SCENARIO_WEIGHTS = {
-  "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 80,
-  "testing/e2e/scenarios/annotations/page-notes.e2e.ts": 65,
-  "testing/e2e/scenarios/content-viewer/save-local-pdf.e2e.ts": 60,
-  "testing/e2e/scenarios/sharing/keyless-view-access.e2e.ts": 46,
-  "testing/e2e/scenarios/settings/appearance.e2e.ts": 30,
-  "testing/e2e/scenarios/help/account-menu.e2e.ts": 24,
-  "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts": 22,
-  "testing/e2e/scenarios/auth/reject-unrequested-sign-in-callback.e2e.ts": 18,
+  "testing/e2e/scenarios/annotations/page-notes.e2e.ts": 41,
+  "testing/e2e/scenarios/content-viewer/save-local-pdf.e2e.ts": 36,
+  "testing/e2e/scenarios/sharing/share-view-link.e2e.ts": 31,
+  "testing/e2e/scenarios/settings/appearance.e2e.ts": 17,
   "testing/e2e/scenarios/annotations/edit-note-after-failed-save.e2e.ts": 16,
-  "testing/e2e/scenarios/save-outbox/import-urls-in-two-tabs.e2e.ts": 13,
-  "testing/e2e/scenarios/search/failed-delete.e2e.ts": 10,
-  "testing/e2e/scenarios/auth/sign-up.e2e.ts": 9,
-  "testing/e2e/scenarios/ui-theme/theme-switch.e2e.ts": 9,
-  "testing/e2e/scenarios/auth/signed-out-gate.e2e.ts": 8,
-  "testing/e2e/scenarios/search/cut-search-stream.e2e.ts": 8,
-  "testing/e2e/scenarios/sharing/claim-invite-link.e2e.ts": 5,
+  "testing/e2e/scenarios/sharing/keyless-view-access.e2e.ts": 15,
+  "testing/e2e/scenarios/auth/reject-unrequested-sign-in-callback.e2e.ts": 14,
+  "testing/e2e/scenarios/help/account-menu.e2e.ts": 13,
+  "testing/e2e/scenarios/save-outbox/import-urls-in-two-tabs.e2e.ts": 12,
+  "testing/e2e/scenarios/search/find-saved-page-by-text.e2e.ts": 11,
+  "testing/e2e/scenarios/auth/sign-up.e2e.ts": 10,
+  "testing/e2e/scenarios/ui-theme/theme-switch.e2e.ts": 6,
+  "testing/e2e/scenarios/search/failed-delete.e2e.ts": 6,
+  "testing/e2e/scenarios/search/cut-search-stream.e2e.ts": 6,
+  "testing/e2e/scenarios/auth/signed-out-gate.e2e.ts": 5,
+  "testing/e2e/scenarios/sharing/claim-invite-link.e2e.ts": 3,
 };
 
 function estimateAlphabeticalMakespan(items, workers = 2) {
@@ -399,9 +425,10 @@ async function runLiveStart() {
 }
 
 const APP_SHARD =
-  /^(?:client-[1-6]\/6|server-unit|mobile-provider|backend-[1-4]\/4|[12]\/2)$/;
+  /^(?:client-[1-8]\/8|server-unit(?:-[1-3]\/3)?|mobile-provider|backend-(?:[1-4]\/4|[1-5]\/5)|[12]\/2)$/;
 const SCRIPTS_SHARD = /^[12]\/2$/;
-const BROWSER_SHARD = /^[12]\/2$/;
+// Hosted browser jobs use N/3. Keep the original N/2 split for local runs.
+const BROWSER_SHARD = /^(?:[12]\/2|[1-3]\/3)$/;
 
 const [job, ...options] = process.argv.slice(2);
 const shardOptions = options.filter((option) => option.startsWith("--shard="));
@@ -447,4 +474,18 @@ if (!jobs[job]) {
     `Unknown test job "${job}". Use ${Object.keys(jobs).join(", ")}.`,
   );
 }
-await jobs[job]();
+const slotPool =
+  job === "browser" || job === "live-start"
+    ? "bench"
+    : job === "app" || job === "scripts"
+      ? "heavy"
+      : null;
+
+if (slotPool) {
+  await withDevSlot(slotPool, () => jobs[job](), {
+    command: `run-tests ${job}`,
+    cwd: repoRoot,
+  });
+} else {
+  await jobs[job]();
+}

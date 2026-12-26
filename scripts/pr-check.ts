@@ -13,7 +13,7 @@
 //   changed. They build the test backend that they use. Hosted CI: "Tests" and
 //   "Browser tests and live start".
 // - The parts of `ci:local:project` that run on any computer: the dashboard
-//   rendering benchmark when a rendering input changed (hosted CI: "Rendering
+//   rendering benchmark when enabled and its inputs changed (hosted CI: "Rendering
 //   benchmark"), the customization checks of an instance, and the import check
 //   of the mobile share receptor.
 // - The builds of the extension, the mobile JavaScript, the Obsidian plugin,
@@ -160,21 +160,26 @@ export function changedFiles(root: string, base: string): string[] {
     .filter(Boolean);
 }
 
-async function benchmarkRuns(root: string, base: string): Promise<boolean> {
+async function benchmarkSkipReason(
+  root: string,
+  base: string,
+): Promise<string | null> {
   const module = pathToFileURL(
     path.join(root, "testing/performance/project.mjs"),
   ).href;
   if (!existsSync(new URL(module))) {
-    return false;
+    return "no benchmark runner";
   }
   const { changedInputs, loadProject } = (await import(module)) as {
     loadProject: () => Promise<{ automatic: { local: boolean } } | null>;
     changedInputs: (project: unknown, base: string) => string[];
   };
   const project = await loadProject();
-  return Boolean(
-    project?.automatic.local && changedInputs(project, base).length,
-  );
+  if (!project) return "no benchmark registered";
+  if (!project.automatic.local) return "automatic local runs are off";
+  return changedInputs(project, base).length
+    ? null
+    : "no rendering input changed";
 }
 
 export async function planChecks({
@@ -226,10 +231,10 @@ export async function planChecks({
     ],
   });
   const appTests = needsAppTests(files, project);
-  const benchmark = await benchmarkRuns(root, base);
+  const skipBenchmark = await benchmarkSkipReason(root, base);
   // Hosted CI starts the Chrome of its runner for the app tests. Elsewhere they
   // start the Chromium of Playwright, which a new computer does not have.
-  if (appTests || benchmark) {
+  if (appTests || skipBenchmark === null) {
     steps.push({
       label: "Chromium of the app tests and the benchmark",
       command: [
@@ -258,11 +263,19 @@ export async function planChecks({
     [["pnpm", "run", "test:live-start"]],
     "live start",
   );
-  job(
-    benchmark,
-    "Rendering benchmark",
-    [["pnpm", "exec", "node", "scripts/dev/publication-performance.mjs"]],
-    "rendering",
+  const label = "Rendering benchmark";
+  steps.push(
+    skipBenchmark === null
+      ? {
+          label,
+          command: [
+            "pnpm",
+            "exec",
+            "node",
+            "scripts/dev/publication-performance.mjs",
+          ],
+        }
+      : { label, skipped: skipBenchmark },
   );
   if (existsSync(path.join(root, "memex-version.json"))) {
     steps.push({

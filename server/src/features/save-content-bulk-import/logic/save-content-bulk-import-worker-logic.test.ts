@@ -58,7 +58,7 @@ function setUp(params: {
               ? params.save(itemRequestId, resume)
               : { started: true, failed: false };
           },
-          catch: (error) => error,
+          catch: (error) => error as Error,
         }),
     },
   });

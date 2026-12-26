@@ -46,6 +46,9 @@ export function normalizeIndexContentPayload(
       skipEmbeddingsRequested:
         ("skip_embeddings" in payload && Boolean(payload.skip_embeddings)) ||
         ("skipEmbeddings" in payload && Boolean(payload.skipEmbeddings)),
+      hasSummaryInEnrichment:
+        "summary_in_enrichment" in payload &&
+        Boolean(payload.summary_in_enrichment),
     };
   }
 
@@ -61,6 +64,7 @@ export function normalizeIndexContentPayload(
       payloadUserId: payload.record.user_id,
       preserveStaleSelectorRowsRequested: false,
       skipEmbeddingsRequested: false,
+      hasSummaryInEnrichment: false,
     };
   }
 
@@ -68,6 +72,7 @@ export function normalizeIndexContentPayload(
     force: false,
     preserveStaleSelectorRowsRequested: false,
     skipEmbeddingsRequested: false,
+    hasSummaryInEnrichment: false,
   };
 }
 

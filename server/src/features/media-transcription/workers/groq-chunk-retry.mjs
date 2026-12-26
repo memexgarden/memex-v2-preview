@@ -93,6 +93,15 @@ export function transcribeChunkBufferWithGroqRetryEffect({
       yield* Effect.sleep(Duration.millis(Math.min(15_000, backoffMs)));
     }
 
+    // Memex sends the whole media again after a transient status, so only a
+    // final refusal keeps its own.
+    if (
+      isGroqUpstreamError(lastError) &&
+      !isTransientHttpStatus(lastError.status)
+    ) {
+      return yield* Effect.fail(lastError);
+    }
+
     return yield* Effect.fail(
       createStageError(
         "groq-chunk-transcription-retry-exhausted",

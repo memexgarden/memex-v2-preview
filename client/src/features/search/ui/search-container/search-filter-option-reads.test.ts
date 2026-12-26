@@ -6,6 +6,8 @@ import type {
 import { loadFacebookTomBilyeuPostFixture } from "@app/common/features/testing/utils/facebook-fixtures";
 import { createAppUICapabilities } from "@/features/core/live/ui/app-ui-capabilities";
 import { watchCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/cloud-call-watch";
+import type { SearchComponentInnerProps } from "./search-component-props";
+import { getSearchFilterAndShareFlags } from "./search-filter-and-share-flags";
 import { setupSearchApp } from "./test-search-app";
 import { runOnTestServer } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
 
@@ -131,6 +133,7 @@ async function startSearch() {
     ...app,
     entityReads,
     entityNames,
+    allEntityNames: postEntities.map(({ name }) => name),
     /** Holds the answer of the next entity read, or of a later one. */
     holdEntities: (next = 1) => holdAnswer(ENTITY_READ, entityReads() + next),
     /** Loads the first of the pages that have one entity each. */
@@ -282,6 +285,40 @@ describe("search filter option reads", () => {
     expect(entityNames()).toEqual([]);
   }, 30_000);
 
+  it.each(["website", "entity"])(
+    "offers to clear a filter on one %s, and then shows all options again",
+    async (kind) => {
+      const { logic, entityNames, allEntityNames } = await startSearch();
+      const readFlags = () =>
+        getSearchFilterAndShareFlags({
+          props: {} as SearchComponentInnerProps,
+          isSharedSearchMode: false,
+          state: logic.state,
+        });
+      logic.openFilters();
+      logic.toggleCollapsedFilterSection("namedEntities");
+      await expect.poll(entityNames).toEqual(allEntityNames);
+      expect(readFlags().shouldEnableClearFilters).toBe(false);
+
+      await (kind === "website"
+        ? logic.toggleDomainFilter("en.wikipedia.org")
+        : logic.toggleNamedEntityId(
+            logic.state.namedEntityFilterOptions[0]!.id,
+          ));
+      // A shared link cannot hold this filter, so there is nothing to share.
+      expect(readFlags()).toMatchObject({
+        shouldEnableClearFilters: true,
+        canShareCurrentSearch: false,
+      });
+
+      await logic.resetSearchFilters();
+      await expect.poll(entityNames).toEqual(allEntityNames);
+      await expect.poll(() => logic.state.domainFilterOptions).toHaveLength(3);
+      expect(readFlags().shouldEnableClearFilters).toBe(false);
+    },
+    30_000,
+  );
+
   it("keeps the options of the shown text when the search scope changes", async () => {
     const { logic, globalLogic, entityNames, paths } = await startSearch();
     logic.openFilters();
@@ -306,6 +343,36 @@ describe("search filter option reads", () => {
       "support.mozilla.org",
     ]);
     expect(entityNames()).toEqual(["Reddit"]);
+  }, 30_000);
+
+  it("fills an open entity filter again after a reset of the filters", async () => {
+    const { logic, entityNames, allEntityNames } = await startSearch();
+    logic.openFilters();
+    logic.toggleCollapsedFilterSection("namedEntities");
+    logic.setNamedEntityFilterQuery("reddit");
+    await expect.poll(entityNames).toEqual(["Reddit"]);
+
+    await logic.resetSearchFilters();
+
+    await expect.poll(entityNames).toEqual(allEntityNames);
+    expect(logic.state.namedEntityFilterQuery).toBe("");
+  }, 30_000);
+
+  it("reads the entities after a reset only when their filter opens", async () => {
+    const { logic, entityNames, entityReads, allEntityNames } =
+      await startSearch();
+    logic.openFilters();
+    logic.toggleCollapsedFilterSection("namedEntities");
+    await expect.poll(entityNames).toEqual(allEntityNames);
+    logic.toggleCollapsedFilterSection("namedEntities");
+    const before = entityReads();
+
+    await logic.resetSearchFilters();
+    await settle();
+    expect(entityReads()).toBe(before);
+
+    logic.toggleCollapsedFilterSection("namedEntities");
+    await expect.poll(entityNames).toEqual(allEntityNames);
   }, 30_000);
 
   it("stops the reads and reports nothing after the page closes", async () => {

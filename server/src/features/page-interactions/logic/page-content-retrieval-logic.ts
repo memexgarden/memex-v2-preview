@@ -45,6 +45,11 @@ export class PageContentRetrievalLogic extends Logic<
     super({ deps, initialState: {} });
   }
 
+  /** Self-hosted: the browser copy is saved without a fetch of the page. */
+  needsDownload(browserHtml: string | undefined): boolean {
+    return !(this.deps.isSelfHosted && browserHtml);
+  }
+
   /**
    * Retrieves the copy of a page to save. The server's own fetch is the
    * primary copy; fallbacks run only when it is found to have failed: a
@@ -178,9 +183,9 @@ export class PageContentRetrievalLogic extends Logic<
     return Effect.gen({ self: this }, function* () {
       // Self-hosted: the browser copy is what the user saw, so it is saved
       // as their private copy without fetching the page again.
-      if (this.deps.isSelfHosted && params.browserHtml) {
+      const { browserHtml } = params;
+      if (browserHtml && !this.needsDownload(browserHtml)) {
         yield* this.requirePersonalCopyOwner(userId);
-        const { browserHtml } = params;
         summary.originOutcome = "skipped";
         const html = yield* attempt(() => cleanHtmlForSave(browserHtml));
         return {

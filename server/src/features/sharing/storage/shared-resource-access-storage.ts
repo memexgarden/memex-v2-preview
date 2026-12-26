@@ -9,6 +9,28 @@ import type {
 import type { SharedResourceRow, SharedResourceGrantRow } from "../types";
 import type { GrantedSharedResource, SharedContentType } from "./types";
 
+export function listGrantedChatsReferencing(
+  db: BackendDatabaseClient,
+  params: { granteeUserId: string; contentId: string },
+): Effect.Effect<SharedResourceRow[], unknown> {
+  return readPostgrestEffect((signal) =>
+    db
+      .from("shared_resources")
+      .select(
+        "*, shared_resource_grants!inner(), content_entities!inner(content_entities_relationships!source_id!inner())",
+      )
+      .eq("resource_type", "library_entry")
+      .eq("shared_resource_grants.grantee_user_id", params.granteeUserId)
+      .is("shared_resource_grants.revoked_at", null)
+      .eq("content_entities.type", "chatThread")
+      .eq(
+        "content_entities.content_entities_relationships.target_id",
+        params.contentId,
+      )
+      .abortSignal(signal),
+  );
+}
+
 export function listGrantedLibraryEntryResourcesForContent(
   db: BackendDatabaseClient,
   params: {

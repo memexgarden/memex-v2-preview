@@ -109,6 +109,7 @@ import {
   appendEvent,
   createApproval,
   decideApproval,
+  cancelPendingApprovals,
   createArtifact,
 } from "./execution-event-storage";
 import {
@@ -397,6 +398,13 @@ export class AiRuntimeStorage implements AiRuntimeStorageInterface {
 
   decideApproval(params: DecideApprovalParams): Effect.Effect<void, unknown> {
     return decideApproval(this.deps.db, params);
+  }
+
+  cancelPendingApprovals(
+    userId: string,
+    executionId: string,
+  ): Effect.Effect<void, unknown> {
+    return cancelPendingApprovals(this.deps.db, userId, executionId);
   }
 
   createArtifact(params: CreateArtifactParams): Effect.Effect<void, unknown> {

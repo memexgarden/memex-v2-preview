@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { build, context } from "esbuild";
 import JavaScriptObfuscator from "javascript-obfuscator";
 import { stageCompiledFunctions } from "../deploy/stage-compiled-functions.mjs";
+import { syncDirectoryInPlace } from "./sync-directory.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -384,37 +385,6 @@ async function buildFunctionsRuntime(stageDir) {
     path.join(stageDir, "manifest.json"),
     serializeManifest("self-hosted", functions),
   );
-}
-
-async function syncDirectoryInPlace(sourceDir, targetDir) {
-  await mkdir(targetDir, { recursive: true });
-  const [sourceEntries, targetEntries] = await Promise.all([
-    readdir(sourceDir, { withFileTypes: true }),
-    readdir(targetDir, { withFileTypes: true }),
-  ]);
-  const sourceNames = new Set(sourceEntries.map((entry) => entry.name));
-  for (const entry of targetEntries) {
-    if (!sourceNames.has(entry.name)) {
-      await rm(path.join(targetDir, entry.name), {
-        recursive: true,
-        force: true,
-      });
-    }
-  }
-  // Write manifest.json last so nodemon restarts after all handlers are in place.
-  const ordered = [
-    ...sourceEntries.filter((entry) => entry.name !== "manifest.json"),
-    ...sourceEntries.filter((entry) => entry.name === "manifest.json"),
-  ];
-  for (const entry of ordered) {
-    const sourcePath = path.join(sourceDir, entry.name);
-    const targetPath = path.join(targetDir, entry.name);
-    if (entry.isDirectory()) {
-      await syncDirectoryInPlace(sourcePath, targetPath);
-    } else {
-      await copyFile(sourcePath, targetPath);
-    }
-  }
 }
 
 async function syncLocalAuthSources(targetDir) {

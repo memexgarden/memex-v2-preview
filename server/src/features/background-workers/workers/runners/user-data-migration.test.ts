@@ -112,7 +112,7 @@ it("resumes recent runs at start, ends old ones and leaves paused ones", async (
   const paused = { ...old, id: "paused", stage: "paused" };
   rows.push(old, paused);
 
-  await runner.start();
+  await Effect.runPromise(runner.start());
   await vi.waitFor(() => expect(releases).toHaveLength(1));
 
   expect(imported).toEqual([{ runId: TEST_RUN_ID, recovering: true }]);
@@ -141,13 +141,15 @@ it("starts requested runs next to each other and keeps repairs away from them", 
   ]);
 
   await expect(
-    runner.repairAnnotationImages({ runId: "first" }),
+    Effect.runPromise(runner.repairAnnotationImages({ runId: "first" })),
   ).rejects.toThrow("still being processed");
   expect(repaired).toEqual([]);
 
   for (const release of releases) release();
   await vi.waitFor(() =>
-    runner.repairAnnotationImages({ runId: "first" }).then(() => undefined),
+    Effect.runPromise(runner.repairAnnotationImages({ runId: "first" })).then(
+      () => undefined,
+    ),
   );
   expect(repaired).toEqual(["first"]);
 });

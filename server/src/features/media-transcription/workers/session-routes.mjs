@@ -166,6 +166,14 @@ export function handleNextChunk({ request, requestId, response }) {
       return;
     }
 
+    if (session.hlsDirectMode) {
+      sendJson(response, 409, {
+        error: "An HLS session gives no single chunks. Use /transcribe-session",
+        requestId,
+      });
+      return;
+    }
+
     session.transcriptionInProgress = true;
     yield* runInSession(session, readNextChunk(session)).pipe(
       Effect.map((nextChunk) => {

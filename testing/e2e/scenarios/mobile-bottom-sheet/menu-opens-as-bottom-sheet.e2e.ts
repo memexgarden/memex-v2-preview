@@ -178,7 +178,7 @@ describe("menus on a phone", () => {
 
     await expect(sheets.sheet("Sort results")).toBeVisible();
 
-    await sheets.menuItem("Sort results", "Newest").click();
+    await sheets.menuChoice("Sort results", "Newest").click();
 
     await expect(dashboard.sortButton).toHaveAccessibleName("Sort by Newest");
     await expect(sheets.sheet("Sort results")).toBeHidden();

@@ -7,6 +7,7 @@ import { trackAccount } from "@/features/core/utils/track-account";
 import { cacheRead } from "@/features/core/utils/cache-read";
 import { copyTextToClipboard } from "@/features/core/utils/clipboard";
 import { buildViewInviteUrl } from "../utils/views-route-format";
+import { handleViewTaskFailure } from "./views-route-view-saves";
 import type { ViewsRouteOperationCore } from "./views-route-operation-core";
 
 const LINK_FAILED = "Could not create the View link. Try again.";
@@ -150,7 +151,7 @@ function shareView(
   view: ViewListItem,
 ): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
-    const { bgModules, events, globalReader, services } = core.deps;
+    const { bgModules, globalReader, services } = core.deps;
     const signal = core.getSignal();
     const generation = core.getShareModalGeneration();
     const isSameAccount = trackAccount(() => globalReader.state);
@@ -193,25 +194,13 @@ function shareView(
       // A thrown error is a failed share too.
       Effect.catchDefect((error) => Effect.fail(error)),
       Effect.catch((error) =>
-        Effect.suspend(() => {
-          bgModules.errorHandling.events.emitDetached({
-            type: "captureError",
-            error,
-            options: {
-              context: "views:create-share-link",
-              errorClass: "red",
-            },
-          });
-          if (!isSameAccount()) return Effect.void;
-          if (isCurrentModal()) {
-            return Effect.fail(new Error(LINK_FAILED));
-          }
-          events.emitDetached({
-            type: "showError",
-            errorCategory: "red",
-            message: LINK_FAILED,
-          });
-          return Effect.void;
+        handleViewTaskFailure({
+          deps: core.deps,
+          error,
+          context: "views:create-share-link",
+          message: LINK_FAILED,
+          isSameAccount,
+          isCurrent: isCurrentModal,
         }),
       ),
     );

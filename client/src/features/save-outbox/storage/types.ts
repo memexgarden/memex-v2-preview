@@ -37,6 +37,8 @@ export type QueuedSaveRequest = SaveOutboxOperation & {
   source?: SaveOutboxSource;
 };
 
+export type SaveRequestCounter = "attemptCount" | "outageCount";
+
 export type EnqueueSaveRequestParams = SaveOutboxOperation & {
   userId: string;
   source?: SaveOutboxSource;
@@ -66,6 +68,8 @@ export interface SaveOutboxStorageInterface {
     isDue: (row: QueuedSaveRequest) => boolean;
     leaseUntil: number;
     limit?: number;
+    /** The count of each save that the claim sets back to zero. */
+    resetsCounter?: (row: QueuedSaveRequest) => SaveRequestCounter;
   }): Effect.Effect<QueuedSaveRequest[], unknown>;
   getSaveRequest(
     id: string,
@@ -73,7 +77,7 @@ export interface SaveOutboxStorageInterface {
   markSaveRequestFailed(params: {
     id: string;
     /** The count that the failure adds to. */
-    counter?: "attemptCount" | "outageCount";
+    counter?: SaveRequestCounter;
     errorMessage: string;
     throwOnError?: boolean;
     now: number;

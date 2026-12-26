@@ -54,6 +54,19 @@ export interface SearchStorageInterface {
       { contentEntityIds: ContentEntityReference[]; tagIds: TagEntity["id"][] }
     >;
   }>;
+  /** The library items with this external ID and one of these types, newest first. */
+  listLibraryCopies(params: {
+    userId: string;
+    types: Tables<"content_entities">["type"][];
+    externalId: string;
+  }): Effect.Effect<
+    {
+      id: string;
+      type: Tables<"content_entities">["type"];
+      ownerId: string | null;
+    }[],
+    unknown
+  >;
   getRankedPageEntities(
     userId: string,
     ids: string[],

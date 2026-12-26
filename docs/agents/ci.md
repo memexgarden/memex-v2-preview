@@ -76,9 +76,10 @@ extension locations.
   `2 of 2`), starting the heaviest test file first.
 - **Build the test backend** builds stale `runtime` and `web` parts in parallel
   one time, and saves the build under a key of the hashes of both parts. The
-  backend test shards, browser tests and live start use that build. Non-backend
-  test shards do not wait for it. The job does not run when a build with that
-  key exists. One exception is a push to `main` without a cache of the
+  browser tests and live start wait for that build. The backend test shards use
+  it when it exists. Otherwise they build only the `runtime` part, which takes
+  seconds, and do not wait. The job does not run when a build with that key
+  exists, or when the browser tests and live start already passed. One exception is a push to `main` without a cache of the
   backend programs. The job then saves only those. On the
   first attempt of a run, the job first restores the newest build of the same
   runtime part, or else of the same platform, and builds only the parts whose
@@ -89,7 +90,7 @@ extension locations.
   caches and those of `main`. The same job saves the native programs of the
   backend when `main` has no cache of them, and the React Compiler results of
   the web build. Pull requests, distribution builds, staging artifacts and the
-  rendering benchmark restore those results, so their web builds compile only
+  rendering benchmark (when enabled) restore those results, so they compile only
   changed files. When the build job failed, its re-run builds from clean. Before
   the save, the job fails when the hashes in the build are not the ones in the
   key. The steps are in the local action `.github/actions/test-build`, and a
@@ -103,27 +104,29 @@ extension locations.
   The job does not run when nothing changed or when the same inputs passed
   before. The test build covers the web app and the backend, and the release
   workflows build the native iOS and Android apps.
-- **Tests** and **Backend tests** run `test:app`. Six client shards, one
-  `server-unit` shard and one `mobile-provider` shard start immediately after
-  `plan`. Four `Backend tests` shards wait for the test build and partition the
-  stack-backed server tests across four isolated backends (with serial files on
-  shard 4). A local `pnpm run test:app` still runs all suites.
+- **Tests** and **Backend tests** run `test:app`. Eight client shards, three
+  `server-unit` shards, one `mobile-provider` shard and five `Backend tests`
+  shards start immediately after `plan`. The `Backend tests` shards partition the
+  stack-backed server tests across five isolated backends without the web app
+  (with serial files on shard 5). `scripts/ci/test-weights.json` balances the
+  shards, and `record-test-weights.mjs` refreshes it. A local `pnpm run test:app`
+  still runs all suites.
 - **Browser tests**, **Live start**, and **Browser tests and live start** run
-  two parallel browser shards (`test:browser --shard=1/2` and `2/2`,
+  three parallel browser shards (`test:browser --shard=1/3` through `3/3`,
   `E2E_WORKERS=2`, cached Chromium via `.github/actions/playwright-cache`) and
   `test:live-start` in parallel against clean backends. The **Browser tests and
-  live start** gate job (`browser`) waits for all three, fails if any fails,
+  live start** gate job (`browser`) waits for all four, fails if any fails,
   saves pass markers only on full success, and keeps the head commit job name
   expected by `scripts/pr-ready-evidence.ts` and
   `scripts/ci/browser-skip-blocked.sh`. `scripts/ci/browser-scenarios.mjs` lists
   the scenarios and why each runs without a provider key.
-- **Rendering benchmark** runs the dashboard benchmark on a pull request
-  that changes a rendering input. It runs on GitHub's Ubuntu 24.04, because the
-  Playwright of the benchmark cannot install its Chromium on newer images. An
-  invalid run, a layout error or an incompatible baseline fails it. Its
-  `REVIEW` flags are notes. The baseline comes from Linux, where unchanged
-  inputs give no flag. A Mac can give one or two flags for style
-  recalculations after the return to the dashboard. The job keeps the evidence as an artifact.
+- **Rendering benchmark** measures the dashboard at 1280 and 390 px when
+  a pull request changes a rendering input. The job saves the results as
+  an artifact. A layout error, an invalid run or an incompatible baseline
+  fails the job. A `REVIEW` flag alone does not fail it. The baseline comes
+  from Linux. On a Mac, returning to the top of the dashboard can trigger
+  style recalculation flags at either width even on unchanged code.
+  See [benchmark settings](testing.md#rendering-benchmark).
 - **CI passed** fails unless each job passed, or was skipped for files that
   already passed.
 
@@ -132,7 +135,7 @@ reuse **Checks**, **Lint** and **Rendering benchmark** together. The latest CI
 run for that PR and head must be a successful draft run. Those jobs and
 **CI passed** must have passed on the same merge commit. A change to the base or
 head, a missing result, a fork or a manual rerun makes them run again.
-The benchmark evidence stays with the draft run. The ready run still
+When the benchmark runs, its evidence stays with the draft run. The ready run
 reports **CI passed**.
 
 Each job except "Checks", "Lint" and "Rendering benchmark" has a hash of the
@@ -157,7 +160,7 @@ job that did not apply.
 
 The command runs on macOS and Linux, also for a change of the mobile app. The
 fast checks have the types and lint of the app, and `test:app` has its unit
-tests. From `ci:local:project` it runs the rendering benchmark, the
+tests. From `ci:local:project` it runs the rendering benchmark when enabled, the
 customization checks of an instance and the import check of the share receptor.
 After those it builds the affected distributions, as the hosted job does.
 It does not run the [local mobile review](release-pipeline-mobile.md#local-mobile-review),
@@ -330,17 +333,17 @@ review is such a job, and [its document](agent-review.md) has the details.
 
 ## Differences from the template
 
-- Memex splits non-backend app tests across eight runners (six client shards,
-  `server-unit`, and `mobile-provider`) and runs stack-backed server tests
-  across four parallel runners against the cached build.
-- `.github/actions/setup-ci-deps` caches the pnpm store (saved only by `Checks`
-  on pushes to `main`) and `lockfile-verified.jsonl` across workflows.
-- The build job restores an older build, builds stale `runtime` and `web` parts
-  in parallel, and checks the result against the key before the save. On `main`
-  it also saves the build and the native programs for pull requests.
-- "Distribution builds" builds each changed distribution before the merge.
-- The marker lookups of the plan job are in the local action
-  `.github/actions/find-markers`.
+- Memex splits non-backend app tests across twelve runners (eight client shards,
+  three server unit shards and `mobile-provider`) and runs stack-backed server tests
+  across five parallel runners that do not wait for the test build.
+- On pushes to `main`, `.github/actions/setup-ci-deps` saves two pnpm stores.
+  `Checks` saves the full workspace. `Lint (ci-client)` omits provider CLIs
+  for client lint and tests. Both use a frozen lockfile and share
+  `lockfile-verified.jsonl`.
+- [Build jobs](#jobs) rebuild stale backend parts in parallel, verify the
+  cache key and save builds and native tools on `main`. They also check
+  changed distributions before merge.
+- The plan job finds markers with `.github/actions/find-markers`.
 - `check:secrets` runs the template's secret check on the commits of the
   branch through `scripts/checks/check-secrets.ts`. That script finds the base
   as the format check does, also from `master`, and fails without one. The

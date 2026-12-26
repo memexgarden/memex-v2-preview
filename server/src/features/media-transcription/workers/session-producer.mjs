@@ -296,7 +296,7 @@ function finishSessionProducer(session, code) {
  * Starts the ffmpeg process that cuts the source into segments. The process
  * and the work around it belong to the session.
  */
-export function startSessionProducer(
+function startSessionProducer(
   session,
   { inputFormatHint: givenFormatHint = null, inputStream = null } = {},
 ) {

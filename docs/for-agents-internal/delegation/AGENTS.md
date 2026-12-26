@@ -19,6 +19,8 @@
 First open <change worktree>/AGENTS.md, load its instruction layers, then open <leaf document>.
 Read both before your first edit. Work in that same linked worktree throughout.
 Other agents edit this tree, so never revert, stage or commit their changes.
+Wait for completion notifications. Never poll with shell `sleep`.
+Never set `MEMEX_FULL_CHECK_CONFIRMED=1` for routine edits.
 
 Request (the person's words, verbatim):
 <request>

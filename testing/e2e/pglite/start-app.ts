@@ -18,15 +18,26 @@ import {
   toWebRequest,
   writeWebResponse,
 } from "../../../server/src/features/core/utils/node-http.ts";
+import { approvePage } from "./approve-page.ts";
 import { createAuthTokens } from "./auth-tokens.ts";
 import {
   createDatabaseTemplate,
   openTestDatabase,
   readDatabaseTemplate,
 } from "./database.ts";
+import {
+  leaveOutChunkTextAlias,
+  LITE_UNIQUE_INDEXES,
+  nameChunkText,
+  nameMissingObject,
+  nameUploadUrl,
+  readsChunkText,
+  uploadSigning,
+} from "./lite-adapters.ts";
 import { createTestObjectStorage } from "./object-storage.ts";
 import { servePostgresAddress } from "./postgres-address.ts";
 import { testPublishableKey as publishableKey } from "./project.ts";
+import { ServerProviderRuntime } from "./server-provider-runtime.ts";
 
 const port = Number(process.argv[2]);
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -63,6 +74,11 @@ Object.assign(process.env, {
   MEMEX_AUTH_PUBLIC_KEY: authTokens.publicKey,
   MEMEX_FUNCTIONS_TEST_MODE: "true",
   MEMEX_SOCIAL_PROVIDER_MODE: "disabled",
+  OPENROUTER_KEY_ENCRYPTION_KEY: randomUUID(),
+  X_SYNC_TOKEN_ENCRYPTION_KEY: randomUUID(),
+  X_OAUTH_CLIENT_ID: randomUUID(),
+  X_OAUTH_CLIENT_SECRET: randomUUID(),
+  X_SYNC_WEBHOOK_ID: randomUUID(),
 });
 const dataRoute = /^\/api\/v1\/(auth|rest|storage)(?=\/|$)/;
 const functionApp = new AsyncLocalStorage<
@@ -89,6 +105,7 @@ dns.lookup = (async () => [
   { address: "93.184.216.34", family: 4 },
 ]) as unknown as typeof dns.lookup;
 syncBuiltinESMExports();
+const providerRuntime = new ServerProviderRuntime(globalThis.fetch);
 globalThis.fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.origin !== origin) {
@@ -133,36 +150,6 @@ const config = loadSelfHostedServerConfig({
   MEMEX_TRANSCRIPTION_RUNTIME_URL: origin,
   MEMEX_MODEL_ORIGIN: origin,
 });
-/** The model that checks a saved page accepts each page. */
-const approvePage: typeof fetch = async (_input, init) => {
-  const { model, questions } = JSON.parse(String(init?.body)) as {
-    model: string;
-    questions: Record<string, { criteria: Record<string, string> }>;
-  };
-  const approved = ["usable", "same_page_complete"];
-  const answers = Object.entries(questions).map(([name, { criteria }]) => {
-    const choice = approved.find((answer) => answer in criteria);
-    if (!choice) throw new Error(`No test answer for the question ${name}`);
-    const probabilities = Object.keys(criteria).map((answer) => [
-      answer,
-      answer === choice ? 1 : 0,
-    ]);
-    return [
-      name,
-      {
-        type: "choice",
-        choice,
-        confidence: 1,
-        probabilities: Object.fromEntries(probabilities),
-      },
-    ];
-  });
-  return Response.json({
-    model,
-    answers: Object.fromEntries(answers),
-    usage: { input_tokens: 1, output_tokens: 1 },
-  });
-};
 /** The recorded TikTok video, under the ID that the save asks for. */
 const fetchRecordedTiktok = async (videoId: string): Promise<unknown> => {
   const { mockedPayload, videoId: recordedId } = loadTiktokFixture();
@@ -191,6 +178,7 @@ const functions = createSelfHostedFunctionRuntime({
       overrides: { tiktok: { fetchPostDetail: fetchRecordedTiktok } },
     }),
     faviconDiscovery: iconSites,
+    providerRuntime,
     typeSafe: new TypeSafeService({ apiKey: "test", fetch: approvePage }),
     pdfIngestionRunner: {
       initializePdfSource: async (input) =>
@@ -228,6 +216,7 @@ async function createApplication() {
          from unnest(array['images', 'media', 'pdf-assets', 'content-bodies']) as name
        on conflict do nothing`,
     );
+    await connection.driver.exec(LITE_UNIQUE_INDEXES);
     return { app, connection };
   } catch (error) {
     await connection.close();
@@ -300,31 +289,7 @@ async function readAuthAdminUser(
     : Response.json({ message: "User not found" }, { status: 404 });
 }
 
-const uploadSigning = /^\/storage\/v1(?=\/object\/upload\/sign\/)/;
 const isObjectRead = /^\/storage\/v1\/object\//;
-/** Lite answers `signedUrl` where the storage client reads `url`. */
-async function nameUploadUrl(response: Response): Promise<Response> {
-  if (!response.ok) return response;
-  const { signedUrl, ...answer } = (await response.json()) as {
-    signedUrl: string;
-  };
-  return Response.json({
-    ...answer,
-    url: signedUrl.replace(uploadSigning, ""),
-  });
-}
-
-/** Lite leaves out the code that the storage service gives for a missing file. */
-async function nameMissingObject(response: Response): Promise<Response> {
-  const answer = (await response.json()) as { message?: string };
-  return Response.json(
-    answer.message === "Object not found"
-      ? { ...answer, code: "NoSuchKey" }
-      : answer,
-    { status: response.status },
-  );
-}
-
 async function dispatchDataRequest(
   request: Request,
   { app, connection }: Awaited<ReturnType<typeof createApplication>>,
@@ -332,12 +297,14 @@ async function dispatchDataRequest(
   const userId = /^\/api\/v1\/auth\/admin\/users\/([0-9a-f-]{36})$/i.exec(
     new URL(request.url).pathname,
   )?.[1];
+  const isChunkTextRead = readsChunkText(new URL(request.url));
   const liteRequest = await toLiteRequest(request);
   return runAlone(async () => {
     if (request.method === "GET" && userId)
       return readAuthAdminUser(request, connection, userId);
     const response = await app.fetch(liteRequest);
     const { pathname } = new URL(liteRequest.url);
+    if (isChunkTextRead) return nameChunkText(response);
     if (pathname.startsWith("/auth/"))
       return issueSession(response, connection);
     if (request.method === "GET" && isObjectRead.test(pathname) && !response.ok)
@@ -352,6 +319,7 @@ async function dispatchDataRequest(
 async function toLiteRequest(request: Request): Promise<Request> {
   const url = new URL(request.url);
   url.pathname = url.pathname.replace(dataRoute, "/$1/v1");
+  leaveOutChunkTextAlias(url);
   const headers = new Headers(request.headers);
   const key = headers.get("x-memex-key");
   if (key !== null) {
@@ -407,6 +375,7 @@ const server = createServer((request, response) => {
       const reset = resetQueue.then(async () => {
         await Promise.allSettled(activeRequests);
         outsideAnswers.clear();
+        providerRuntime.use({});
         const next = await createApplication();
         const previous = application;
         application = next;
@@ -449,6 +418,20 @@ const server = createServer((request, response) => {
       releaseAddress(href);
       if (isHeld) heldAddresses.set(href, Promise.withResolvers());
       outsideAnswers.set(href, answer);
+      response.writeHead(204).end();
+      return;
+    }
+
+    if (
+      request.method === "POST" &&
+      url.pathname === "/__e2e/provider-runtime"
+    ) {
+      const webRequest = await toWebRequest({
+        request,
+        url,
+        maxBodyBytes: config.maxRequestBodyBytes,
+      });
+      providerRuntime.use(await webRequest.json());
       response.writeHead(204).end();
       return;
     }

@@ -7,6 +7,9 @@ import {
   type AISubscriptionSetupCheckResult,
 } from "../types";
 
+const CHECK_FAILED_MESSAGE =
+  "Could not check your AI connection. Try again in a moment.";
+
 type AISubscriptionSetupGlobalLogic = Pick<
   ExtUIContextType["globalLogic"],
   "plugins" | "showFullScreenOverlay"
@@ -89,7 +92,7 @@ function checkSubscriptionSetupEffect(
       if (options?.signal?.aborted || globalLogic.state?.user?.id !== userId) {
         return {
           status: "error",
-          message: "Could not check your AI connection.",
+          message: CHECK_FAILED_MESSAGE,
           error: new Error("AI connection check aborted"),
           alreadyCaptured: true,
         };
@@ -111,17 +114,14 @@ function checkSubscriptionSetupEffect(
         settingsLoadError ??
         globalLogic.state?.loadError ??
         null;
-      const message = `Could not check your AI connection${
-        detail ? `: ${detail}` : "."
-      }`;
       options?.emitErrorToast?.emitDetached({
         type: "showError",
         errorCategory: "red",
-        message,
+        message: CHECK_FAILED_MESSAGE,
       });
       return {
         status: "error",
-        message,
+        message: CHECK_FAILED_MESSAGE,
         error: new Error(
           detail ??
             `AI connection check incomplete (settingsLoadState=${settingsLoadState}, aiProviderConnectionsLoadState=${aiProviderConnectionsLoadState})`,

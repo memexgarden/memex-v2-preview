@@ -111,3 +111,70 @@ jobs:
   assert.match(result.stderr, /scripts\/comment\.ts -> effect$/m);
   assert.doesNotMatch(result.stderr, /after\.ts/);
 });
+
+test("follows local composite actions for both pre-install scripts and pnpm install", (t) => {
+  const setupAction = `name: Setup
+inputs:
+  install:
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Pre-install helper
+      shell: bash
+      run: node scripts/plan.ts
+    - name: Install dependencies
+      if: \${{ inputs.install == 'true' }}
+      shell: bash
+      run: pnpm install --frozen-lockfile
+`;
+  const passing = check(t, {
+    ".github/actions/setup/action.yml": setupAction,
+    ".github/workflows/ci.yml": `on: push
+jobs:
+  checks:
+    steps:
+      - uses: ./.github/actions/setup
+      - run: node scripts/after.ts
+`,
+  });
+  assert.equal(passing.status, 0, passing.stderr);
+
+  const installDisabled = check(t, {
+    ".github/actions/setup/action.yml": setupAction,
+    ".github/workflows/ci.yml": `on: push
+jobs:
+  plan:
+    steps:
+      - uses: ./.github/actions/setup
+        with:
+          install: "false"
+      - run: node scripts/after.ts
+`,
+  });
+  assert.equal(installDisabled.status, 1);
+  assert.match(
+    installDisabled.stderr,
+    /\.github\/workflows\/ci\.yml -> scripts\/after\.ts -> effect$/m,
+  );
+
+  const preinstallInsideAction = check(t, {
+    ".github/actions/setup/action.yml": setupAction.replace(
+      "scripts/plan.ts",
+      "scripts/comment.ts",
+    ),
+    ".github/workflows/ci.yml": `on: push
+jobs:
+  checks:
+    steps:
+      - uses: ./.github/actions/setup
+      - run: node scripts/after.ts
+`,
+  });
+  assert.equal(preinstallInsideAction.status, 1);
+  assert.match(
+    preinstallInsideAction.stderr,
+    /\.github\/workflows\/ci\.yml -> \.github\/actions\/setup\/action\.yml -> scripts\/comment\.ts -> effect$/m,
+  );
+  assert.doesNotMatch(preinstallInsideAction.stderr, /after\.ts/);
+});
