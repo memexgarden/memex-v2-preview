@@ -13,6 +13,17 @@ import {
   MOBILE_SAVE_URL_TOP_UP_SOURCE,
 } from "../utils/save-url-request-values";
 
+// The store and browser can reject an accepted request after the screen closes.
+const reportActionFailure =
+  (
+    errorHandling: WelcomeScreenContext["services"]["errorHandling"],
+    context: string,
+  ) =>
+  (error: unknown) =>
+    Effect.sync(() =>
+      errorHandling.captureError(error, { context, errorClass: "yellow" }),
+    );
+
 const getEffectiveTopUpAccount = (
   deps: Pick<WelcomeScreenContext, "services" | "globalLogic">,
 ) => {
@@ -114,38 +125,39 @@ export const createSaveUrlTopUpTask = (
         );
       }
     }).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() =>
-          deps.services.errorHandling.captureError(error, {
-            context:
-              "Failed to open RevenueCat offer from mobile save URL credit blocker",
-            errorClass: "yellow",
-          }),
+      Effect.tapError(
+        reportActionFailure(
+          deps.services.errorHandling,
+          "Failed to open RevenueCat offer from mobile save URL credit blocker",
         ),
       ),
       Effect.uninterruptible,
     );
 };
 /** Opens the support page of the failed save, signed in with a Featurebase JWT. */
-export const runSaveUrlSupportTask = async (
+export const runSaveUrlSupportTask = (
   deps: Pick<WelcomeScreenContext, "services" | "getInputs" | "getSignal">,
 ) => {
   const signal = deps.getSignal();
-  try {
-    const jwtToken = await requestFeaturebaseJwtToken();
+  const report = reportActionFailure(
+    deps.services.errorHandling,
+    "Failed to open mobile save URL support link",
+  );
+  return Effect.gen(function* () {
+    const jwtToken = yield* Effect.tryPromise({
+      try: requestFeaturebaseJwtToken,
+      catch: (error) => error,
+    }).pipe(Effect.tapError(report));
     if (signal.aborted) return;
-    await deps.services.nativeLinking.openUrl(
-      buildFeaturebaseHelpUrl({
-        jwtToken,
-        theme: deps.getInputs().globalState.colorTheme,
-      }),
-    );
-  } catch (error) {
-    if (signal.aborted) return;
-    deps.services.errorHandling.captureError(error, {
-      context: "Failed to open mobile save URL support link",
-      errorClass: "yellow",
-    });
-    throw error;
-  }
+    yield* Effect.tryPromise({
+      try: () =>
+        deps.services.nativeLinking.openUrl(
+          buildFeaturebaseHelpUrl({
+            jwtToken,
+            theme: deps.getInputs().globalState.colorTheme,
+          }),
+        ),
+      catch: (error) => error,
+    }).pipe(Effect.tapError(report), Effect.uninterruptible);
+  });
 };

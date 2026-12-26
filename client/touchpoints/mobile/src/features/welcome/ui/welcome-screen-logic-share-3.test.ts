@@ -287,6 +287,17 @@ describe("WelcomeScreenLogic shared files", () => {
     expect(t.resetShareIntent).not.toHaveBeenCalled();
   });
 
+  it("reports a file reader defect and releases the share for another attempt", async () => {
+    const t = await setup({ inputs: { searchParams: KEY } });
+    const error = new Error("Reader unavailable");
+    withReads(t).mockReturnValueOnce(Effect.die(error));
+    await t.receive(fileShare([image("a.png")]));
+    expect(t.capturedErrors()).toEqual([error]);
+    expect(t.resetShareIntent).not.toHaveBeenCalled();
+    await t.receive(fileShare([image("a.png")]));
+    expect(t.logic.state.forwardedShareItems).toEqual([forwarded("a.png")]);
+  });
+
   it("drops the read result after cleanup", async () => {
     const t = await setup({ inputs: { searchParams: KEY } });
     const read = deferred<string>();

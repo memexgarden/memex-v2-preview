@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { runTask } from "@app/common/features/core/logic/logic-task";
 import {
   extractFirstHttpUrl,
@@ -376,23 +376,33 @@ const handleNativeShareIntentChange = (
             )
           : [];
         finish(items);
-      }),
-  }).then((outcome) => {
+      }).pipe(Effect.onExit(reportReadFailure(deps.services.errorHandling))),
+  }).then(() => {
     unsubscribe?.();
     if (deps.share.inFlightFileShare?.signal === signal) {
       deps.share.inFlightFileShare = null;
-    }
-    if (outcome.kind === "error" || outcome.kind === "defect") {
-      deps.services.errorHandling.captureError(outcome.error, {
-        context: "mobile-share:read-files",
-        errorClass: "yellow",
-      });
     }
   });
   return () => {
     deps.share.shareIntentRequest.cancel();
   };
 };
+
+// Cancellation is normal. A reader defect still needs a report if the intent changed.
+function reportReadFailure(
+  errorHandling: WelcomeScreenContext["services"]["errorHandling"],
+) {
+  return (exit: Exit.Exit<void>) =>
+    Effect.sync(() => {
+      if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+        errorHandling.captureError(Cause.squash(exit.cause), {
+          context: "mobile-share:read-files",
+          errorClass: "yellow",
+        });
+      }
+    });
+}
+
 const openDashboardForForwardedShareFiles = (
   deps: Pick<
     WelcomeScreenContext,

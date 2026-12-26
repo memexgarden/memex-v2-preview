@@ -276,6 +276,19 @@ describe("WelcomeScreenLogic shared image URLs", () => {
     ]);
   });
 
+  it("reports a late upload failure without forwarding the URL after cleanup", async () => {
+    const { t, upload, placeholderId } = await sharedImage();
+    await t.logic.cleanup();
+    const error = new Error("upload failed");
+    upload.reject(error);
+    await settle(t);
+    expect(t.capturedErrors()).toEqual([error]);
+    expect(t.logic.state.forwardedShareItems).toEqual([
+      { kind: "image-placeholder", id: placeholderId },
+    ]);
+    expect(t.scriptsFor("main")).toEqual([]);
+  });
+
   it("does not forward the upload result after cleanup", async () => {
     const { t, upload, placeholderId } = await sharedImage();
     await t.logic.cleanup();
