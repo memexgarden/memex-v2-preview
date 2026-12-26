@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
 import { AI_CHAT_AUTO_MODEL_ID } from "@app/common/features/ai-chat/types";
 import { createStoredReferenceToken } from "@app/common/features/core/utils/ai/reference-tokens";
 import { holdCloudCalls } from "@/features/global-ui-state/ui/test-fixtures/shared-read-app";
@@ -182,6 +183,32 @@ describe(
   "AIChatLogic reads when the account changes",
   { timeout: 30_000 },
   () => {
+    it("ignores the old thread failure after closing and reopening during initialization", async () => {
+      const app = await setupChatAccounts();
+      const threadId = await app.saveThread();
+      const logic = await app.openChat();
+      await logic.loadThread(threadId);
+      await logic.cleanup();
+
+      const read = app.holdNext(THREAD_READ);
+      const opening = expect(logic.initialize()).rejects.toBeInstanceOf(
+        InitializationCancelledError,
+      );
+      await read.reached;
+      await logic.cleanup();
+      await opening;
+      await logic.initialize();
+      read.fail(new Error("Previous thread read failed"));
+      await settled();
+      expect(logic.state).toMatchObject({
+        threadId,
+        initializeState: "success",
+        threadLoadState: "success",
+        threadLoadError: null,
+      });
+      expect(app.capturedErrors).toEqual([]);
+    });
+
     it("reads the thread again for the next account", async () => {
       const app = await setupChatAccounts();
       const threadId = await app.saveThread(app.second);

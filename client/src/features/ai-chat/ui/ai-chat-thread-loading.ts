@@ -66,7 +66,7 @@ export function loadThread(
   return runBoundaryEffect(loadThreadEffect(ctx, threadId, options));
 }
 
-function loadThreadEffect(
+export function loadThreadEffect(
   ctx: OpenThreadContext,
   threadId: string,
   { targetMessageId }: LoadThreadOptions = {},

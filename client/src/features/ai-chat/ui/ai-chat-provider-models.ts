@@ -495,16 +495,23 @@ function loadProviderNativeModels(
       yield* settingsConnections;
     }
     if (signal.aborted) return;
-    yield* loadProviderRuntimeModels(
-      ctx,
-      ctx.getState().threadRuntime === "provider"
-        ? ctx.getState().providerRuntimeConnectionId
-        : undefined,
-      { ...options, signal },
+    // The read uses the thread signal. Once discovery starts, its lists
+    // and the selected source must both reach settings before interruption.
+    yield* Effect.uninterruptible(
+      loadProviderRuntimeModels(
+        ctx,
+        ctx.getState().threadRuntime === "provider"
+          ? ctx.getState().providerRuntimeConnectionId
+          : undefined,
+        { ...options, signal },
+      ).pipe(
+        Effect.andThen(() =>
+          signal.aborted && !logicSignal.aborted
+            ? Effect.void
+            : saveResolvedModelSource(ctx, options),
+        ),
+      ),
     );
-    // A closed chat still saves the source for the accounts that it read.
-    if (signal.aborted && !ctx.getSignal().aborted) return;
-    yield* saveResolvedModelSource(ctx, options);
   });
 }
 

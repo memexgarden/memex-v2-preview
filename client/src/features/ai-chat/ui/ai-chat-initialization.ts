@@ -24,6 +24,7 @@ import { fetchAllThreads } from "./ai-chat-thread-history-sidebar";
 import {
   applyLoadedThreadEntities,
   loadThread,
+  loadThreadEffect,
 } from "./ai-chat-thread-loading";
 import {
   getLiveGlobalState,
@@ -410,10 +411,7 @@ function initializeAIChat(
   }
 
   if (threadId) {
-    return Effect.tryPromise({
-      try: () => loadThread(ctx, threadId),
-      catch: (error) => error,
-    });
+    return loadThreadEffect(ctx, threadId);
   }
 
   return loadModelsForCurrentRuntimeEffect(ctx, {

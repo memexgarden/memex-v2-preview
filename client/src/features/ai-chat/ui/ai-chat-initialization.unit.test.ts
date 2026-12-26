@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { InitializationCancelledError } from "@app/common/features/core/logic/logic";
 import type { JSONContent } from "@tiptap/core";
 import type { MemexEditorRef } from "@/features/editor/types";
 import type { PromptTemplate } from "@app/common/features/prompt-templates/storage/types";
@@ -105,37 +104,6 @@ describe("AIChatLogic initialization", () => {
           options: { context: "Initialize AI chat", errorClass: "red" },
         }),
       );
-  });
-
-  it("closes during initialization and ignores the old thread failure on restart", async () => {
-    const started = Promise.withResolvers<void>();
-    const read = Promise.withResolvers<never>();
-    const test = await setup({
-      initialInputs: { disableThreadBootstrap: true },
-      getThread: async () => {
-        if (test.getThreadCalls.length > 1) return threadEntities();
-        started.resolve();
-        return read.promise;
-      },
-    });
-    const { logic } = test;
-    logic.receiveInputs(inputs(test, { agentSessionId: THREAD_ID }));
-    await logic.cleanup();
-    const opening = expect(logic.initialize()).rejects.toBeInstanceOf(
-      InitializationCancelledError,
-    );
-    await started.promise;
-    await logic.cleanup();
-    await opening;
-    await logic.initialize();
-    read.reject(new Error("Previous thread read failed"));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(logic.state).toMatchObject({
-      initializeState: "success",
-      threadLoadState: "success",
-      threadLoadError: null,
-    });
-    expect(test.capturedErrors).toEqual([]);
   });
 
   it("does not load a thread when the inputs disable the bootstrap", async () => {
