@@ -390,12 +390,20 @@ export class ViewsRouteLogic extends Logic<
 
   /** Asks over the editor whether to drop its unsaved edits. */
   private confirmDiscardCreateModal = async (): Promise<void> => {
+    const signal = this.signal;
+    const generation = this.createModalGeneration;
     const discard = await this.plugins.confirmation.request({
       title: "Discard unsaved edits?",
       description: "Your changes to this view will be lost.",
       confirmLabel: "Discard",
     });
-    if (discard) this.discardCreateModal();
+    if (
+      discard &&
+      !signal.aborted &&
+      generation === this.createModalGeneration
+    ) {
+      this.discardCreateModal();
+    }
   };
 
   setTitleDraft = (titleDraft: string) => this.setState({ titleDraft });

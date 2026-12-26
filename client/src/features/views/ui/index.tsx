@@ -368,10 +368,11 @@ export function ViewsRoute({
           <MobileBottomSheetPortal
             portalContainer={mobileSheetPortalContainer}
             ariaLabel={state.editingViewId ? "Edit View" : "Add View"}
-            panelHeight="74vh"
+            panelHeight="min(74vh, max(60vh, 100dvh - 10rem))"
             contentVariant="content"
             bodyPadding="none"
-            onClose={logic.closeCreateModal}
+            shouldClose={logic.requestCloseCreateModal}
+            onClose={logic.discardCreateModal}
           >
             <div className="relative flex flex-auto flex-col min-h-0">
               {renderCreateViewEditor()}

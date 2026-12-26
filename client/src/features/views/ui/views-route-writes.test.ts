@@ -454,3 +454,19 @@ it("reports a link removal that fails after the page closes", async () => {
       }),
     );
 });
+
+it("keeps the replacement draft when the previous discard prompt is confirmed", async () => {
+  const { logic } = await setupViewsPage();
+  logic.openCreateModal({ titleDraft: "First" });
+  logic.setTitleDraft("Edited");
+  expect(logic.requestCloseCreateModal()).toBe(false);
+  await expect
+    .poll(() => logic.plugins.confirmation.state.request)
+    .not.toBeNull();
+
+  logic.openCreateModal({ titleDraft: "Second" });
+  logic.plugins.confirmation.confirm();
+  await Promise.resolve();
+  expect(logic.state.isCreateModalOpen).toBe(true);
+  expect(logic.state.titleDraft).toBe("Second");
+});
