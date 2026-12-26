@@ -29,33 +29,40 @@ async function seedAccountData(params: {
   userId: string;
   pageTitle: string;
   threadTitle: string;
+  referencedOutsideViewTitle: string;
   otherThreadTitle: string;
 }) {
   const { rows } = await params.sql.query<{ id: string }>(
-    "insert into public.content_entities (user_id, type, external_id, metadata) values ($1, 'web', $2, $3), ($1, 'chatThread', null, $4), ($1, 'chatThread', null, $5) returning id",
+    "insert into public.content_entities (user_id, type, external_id, metadata) values ($1, 'web', $2, $3), ($1, 'chatThread', null, $4), ($1, 'chatThread', null, $5), ($1, 'chatThread', null, $6) returning id",
     [
       params.userId,
       `https://example.com/${crypto.randomUUID()}`,
       JSON.stringify({ title: params.pageTitle }),
       JSON.stringify({ title: params.threadTitle, messages: [] }),
+      JSON.stringify({
+        title: params.referencedOutsideViewTitle,
+        messages: [],
+      }),
       JSON.stringify({ title: params.otherThreadTitle, messages: [] }),
     ],
   );
-  const [pageId, threadId, otherThreadId] = rows.map(({ id }) => id);
+  const [pageId, threadId, referencedOnlyThreadId, otherThreadId] = rows.map(
+    ({ id }) => id,
+  );
   const { rows: libraryRows } = await params.sql.query<{
     id: string;
     content_id: string;
   }>(
-    "insert into public.user_content_entities (user_id, content_id) values ($1, $2), ($1, $3), ($1, $4) returning id, content_id",
-    [params.userId, pageId, threadId, otherThreadId],
+    "insert into public.user_content_entities (user_id, content_id) values ($1, $2), ($1, $3), ($1, $4), ($1, $5) returning id, content_id",
+    [params.userId, pageId, threadId, referencedOnlyThreadId, otherThreadId],
   );
   const threadLibraryId = libraryRows.find(
     (row) => row.content_id === threadId,
   )?.id;
   if (!threadLibraryId) throw new Error("Missing library row for chat thread");
   await params.sql.query(
-    "insert into public.content_entities_relationships (source_id, target_id, relationship_type) values ($1, $2, 'reference')",
-    [threadId, pageId],
+    "insert into public.content_entities_relationships (source_id, target_id, relationship_type) values ($1, $2, 'reference'), ($3, $2, 'reference')",
+    [threadId, pageId, referencedOnlyThreadId],
   );
   const tagName = `release-${crypto.randomUUID().slice(0, 8)}`;
   const { rows: tagRows } = await params.sql.query<{ id: string }>(
@@ -78,10 +85,12 @@ async function seedAccountData(params: {
   return {
     pageId,
     threadId,
+    referencedOnlyThreadId,
     otherThreadId,
     viewId: viewRows[0].id,
     pageTitle: params.pageTitle,
     threadTitle: params.threadTitle,
+    referencedOutsideViewTitle: params.referencedOutsideViewTitle,
   };
 }
 
@@ -146,6 +155,7 @@ async function setup() {
     userId: app.first.user.id,
     pageTitle: "First Account Reference Page",
     threadTitle: "First Account Release Notes",
+    referencedOutsideViewTitle: "First Account Outside View Thread",
     otherThreadTitle: "First Account Unrelated Thread",
   });
   const secondAccount = await seedAccountData({
@@ -153,6 +163,7 @@ async function setup() {
     userId: app.second.user.id,
     pageTitle: "Second Account Reference Page",
     threadTitle: "Second Account Release Notes",
+    referencedOutsideViewTitle: "Second Account Outside View Thread",
     otherThreadTitle: "Second Account Unrelated Thread",
   });
   const searchCalls = interceptRealSearch(app);
@@ -179,18 +190,17 @@ it("returns matching threads with their first reference title from the database"
   const app = await setup();
   const { aiChat } = app.createCaller();
 
-  const threads = await aiChat.getThreads("", {
+  const viewThreads = await aiChat.getThreads("", {
     viewIds: [app.firstAccount.viewId],
-    referenceContentEntityId: app.firstAccount.pageId,
   });
 
   expect(app.searchCalls.calls).toHaveLength(1);
   expect(app.searchCalls.calls[0].input).toMatchObject({
     contentTypes: ["chatThread"],
-    contentEntityIds: [app.firstAccount.threadId],
     viewIds: [app.firstAccount.viewId],
   });
-  expect(threads).toEqual([
+  expect(app.searchCalls.calls[0].input.contentEntityIds).toBeUndefined();
+  expect(viewThreads).toEqual([
     expect.objectContaining({
       id: app.firstAccount.threadId,
       user_id: app.first.user.id,
@@ -198,7 +208,42 @@ it("returns matching threads with their first reference title from the database"
       firstReferenceTitle: app.firstAccount.pageTitle,
     }),
   ]);
-  expect(app.firstRefReads()).toBe(1);
+
+  const scopedThreads = await aiChat.getThreads("", {
+    viewIds: [app.firstAccount.viewId],
+    referenceContentEntityId: app.firstAccount.pageId,
+  });
+
+  expect(app.searchCalls.calls).toHaveLength(2);
+  expect(app.searchCalls.calls[1].input).toMatchObject({
+    contentTypes: ["chatThread"],
+    viewIds: [app.firstAccount.viewId],
+  });
+  expect(app.searchCalls.calls[1].input.contentEntityIds).toHaveLength(2);
+  expect(app.searchCalls.calls[1].input.contentEntityIds).toEqual(
+    expect.arrayContaining([
+      app.firstAccount.threadId,
+      app.firstAccount.referencedOnlyThreadId,
+    ]),
+  );
+  expect(scopedThreads).toHaveLength(2);
+  expect(scopedThreads).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: app.firstAccount.threadId,
+        user_id: app.first.user.id,
+        title: app.firstAccount.threadTitle,
+        firstReferenceTitle: app.firstAccount.pageTitle,
+      }),
+      expect.objectContaining({
+        id: app.firstAccount.referencedOnlyThreadId,
+        user_id: app.first.user.id,
+        title: app.firstAccount.referencedOutsideViewTitle,
+        firstReferenceTitle: app.firstAccount.pageTitle,
+      }),
+    ]),
+  );
+  expect(app.firstRefReads()).toBe(2);
   expect(app.capturedErrors).toEqual([]);
 });
 
@@ -291,9 +336,13 @@ it("lets the second active account search and read reference titles when the fir
   });
   const firstSearch = await app.searchCalls.next(0);
   await firstSearch.answered;
-  expect(firstSearch.input.contentEntityIds).toEqual([
-    app.firstAccount.threadId,
-  ]);
+  expect(firstSearch.input.contentEntityIds).toHaveLength(2);
+  expect(firstSearch.input.contentEntityIds).toEqual(
+    expect.arrayContaining([
+      app.firstAccount.threadId,
+      app.firstAccount.referencedOnlyThreadId,
+    ]),
+  );
 
   await app.switchTo(app.second);
   const secondPending = secondCaller.aiChat.getThreads("", {
@@ -302,9 +351,13 @@ it("lets the second active account search and read reference titles when the fir
   });
   const secondSearch = await app.searchCalls.next(1);
   await secondSearch.answered;
-  expect(secondSearch.input.contentEntityIds).toEqual([
-    app.secondAccount.threadId,
-  ]);
+  expect(secondSearch.input.contentEntityIds).toHaveLength(2);
+  expect(secondSearch.input.contentEntityIds).toEqual(
+    expect.arrayContaining([
+      app.secondAccount.threadId,
+      app.secondAccount.referencedOnlyThreadId,
+    ]),
+  );
 
   firstCaller.controller.abort();
   firstSearch.release();
@@ -312,14 +365,24 @@ it("lets the second active account search and read reference titles when the fir
 
   await expect(firstPending).rejects.toBe(firstCaller.controller.signal.reason);
   expect(firstSearch.signal?.aborted).toBe(true);
-  expect(await secondPending).toEqual([
-    expect.objectContaining({
-      id: app.secondAccount.threadId,
-      user_id: app.second.user.id,
-      title: app.secondAccount.threadTitle,
-      firstReferenceTitle: app.secondAccount.pageTitle,
-    }),
-  ]);
+  const secondThreads = await secondPending;
+  expect(secondThreads).toHaveLength(2);
+  expect(secondThreads).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: app.secondAccount.threadId,
+        user_id: app.second.user.id,
+        title: app.secondAccount.threadTitle,
+        firstReferenceTitle: app.secondAccount.pageTitle,
+      }),
+      expect.objectContaining({
+        id: app.secondAccount.referencedOnlyThreadId,
+        user_id: app.second.user.id,
+        title: app.secondAccount.referencedOutsideViewTitle,
+        firstReferenceTitle: app.secondAccount.pageTitle,
+      }),
+    ]),
+  );
   expect(app.firstRefReads()).toBe(1);
   expect(app.capturedErrors).toEqual([]);
 });
@@ -339,7 +402,6 @@ it("lets the second active account reference-title read survive when the first a
   await app.switchTo(app.second);
   const secondPending = secondCaller.aiChat.getThreads("", {
     viewIds: [app.secondAccount.viewId],
-    referenceContentEntityId: app.secondAccount.pageId,
   });
 
   firstCaller.controller.abort();
