@@ -187,3 +187,51 @@ test("a stop gives up a write that hangs, before the worker is killed", async ()
     "completed",
   );
 }, 60_000);
+
+test.each(["read", "write"] as const)(
+  "a stop during the metadata %s gives back the attempt without leaving a late write",
+  async (phase) => {
+    const { backend, contentId, jobId, startProcess, readAttempts } =
+      await setup();
+    const controller = new AbortController();
+    let reads = 0;
+    let writePending = false;
+    let returnedDuringWrite = false;
+    let writes = 0;
+    const process = startProcess(async (input, init) => {
+      const request = new Request(input, init);
+      const { method, url } = request;
+      if (method === "PATCH" && url.includes("/named_entity_indexing_jobs")) {
+        if (writePending) returnedDuringWrite = true;
+      }
+      if (!url.includes("/content_entities")) return fetch(request);
+      if (method === "GET") {
+        const response = await fetch(request);
+        // The first read checks the generation before the patch loads metadata.
+        if (++reads === 2 && phase === "read") controller.abort();
+        return response;
+      }
+      if (method !== "PATCH") return fetch(request);
+      writes++;
+      writePending = true;
+      if (phase === "write") controller.abort();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const response = await fetch(request);
+      writePending = false;
+      return response;
+    });
+
+    await expect(
+      runBoundaryEffect(process.indexJob(jobId), { signal: controller.signal }),
+    ).rejects.toThrow("Request cancelled");
+    expect(writes).toBe(phase === "read" ? 0 : 1);
+    expect(returnedDuringWrite).toBe(false);
+    expect(await readAttempts()).toBe(0);
+    const { rows } = await backend.db.query(
+      "select metadata->>'named_entity_status' as status from public.content_entities where id = $1",
+      [contentId],
+    );
+    expect(rows[0]!.status).toBe(phase === "read" ? "queued" : "extracting");
+  },
+  15_000,
+);

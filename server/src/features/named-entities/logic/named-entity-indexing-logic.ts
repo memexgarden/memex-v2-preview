@@ -464,14 +464,12 @@ export class NamedEntityIndexingLogic extends Logic<
     job: NamedEntityIndexingJobRow,
     metadataPatch: Record<string, unknown>,
   ): Effect.Effect<void, unknown> {
-    return fromPromise(() =>
-      patchContentEntityMetadata({
-        storage: this.deps.storage.namedEntitiesIndexing,
-        contentBodies: this.deps.contentBodies,
-        entityId: job.entity_id,
-        indexingGenerationId: job.indexing_generation_id,
-        metadataPatch,
-      }),
-    );
+    return patchContentEntityMetadata({
+      storage: this.deps.storage.namedEntitiesIndexing,
+      contentBodies: this.deps.contentBodies,
+      entityId: job.entity_id,
+      indexingGenerationId: job.indexing_generation_id,
+      metadataPatch,
+    });
   }
 }
