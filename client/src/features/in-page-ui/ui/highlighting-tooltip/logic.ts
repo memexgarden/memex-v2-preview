@@ -185,10 +185,6 @@ export class HighlightingTooltipLogic extends Logic<
 
     this.bindOwnerDocumentListeners();
     this.restartPositioning();
-    // A reader can select text while the page still loads this tooltip.
-    if (getLiveTextSelectionRange(this.getOwnerWindow())) {
-      this.handleSelection();
-    }
   };
 
   protected async onCleanup() {

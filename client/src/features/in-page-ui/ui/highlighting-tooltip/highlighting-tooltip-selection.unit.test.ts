@@ -98,16 +98,6 @@ describe("HighlightingTooltipLogic selection", () => {
     expect(logic.state.isOpen).toBe(false);
   });
 
-  it("opens on text that was selected before it started", async () => {
-    const { logic } = createTooltip();
-    const { range } = selectText("Selected words");
-
-    await logic.initialize();
-    expect(logic.state.isOpen).toBe(true);
-    expect(logic.state.selectionRange?.toString()).toBe(range.toString());
-    await logic.cleanup();
-  });
-
   it("moves its listeners when the owner document changes", async () => {
     const trackedOld = trackDocumentListeners(document);
     const { logic, events } = createTooltip();
