@@ -256,6 +256,8 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
 
   it("preserves already accepted enqueue work across teardown", async () => {
     const { cloudSave, enqueue } = await setupOutOfCreditsFailure("user-1");
+    const readQueue = () =>
+      t.app.storage.asyncStorage.getItem("memex:mobile-link-save-queue:v2");
     const offer = Promise.withResolvers<MobileUpgradeBridgeResult>();
     let offerRequestId = "";
     let offerSource = "";
@@ -276,6 +278,7 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
 
     t.viewModel().handleSaveFeedbackTopUpCredits();
     await settle(t);
+    expect(await readQueue()).toBeNull();
 
     offer.resolve({
       requestId: offerRequestId,
@@ -284,12 +287,33 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
     });
     await settle(t);
     expect(enqueue).toHaveBeenCalledTimes(1);
+    const requestId = enqueue.mock.calls[0]?.[0].id;
+    expect(requestId).toEqual(expect.any(String));
     expect(cloudSave).toHaveBeenCalledTimes(2);
     expect(t.app.background.linkSaveQueue.getSnapshot().items).toEqual([
-      expect.objectContaining({ url: ARTICLE_URL, status: "sending" }),
+      expect.objectContaining({
+        id: requestId,
+        url: ARTICLE_URL,
+        status: "sending",
+      }),
+    ]);
+    const persisted = await readQueue();
+    if (persisted === null) {
+      throw new Error("Missing accepted top-up retry in storage");
+    }
+    expect(JSON.parse(persisted)).toEqual([
+      {
+        id: requestId,
+        url: ARTICLE_URL,
+        userId: "user-1",
+        apiUrl: t.app.services.nativeRuntime.getNativeMobileApiUrl(),
+        createdAt: expect.any(Number),
+        status: "sending",
+      },
     ]);
 
     await t.logic.cleanup();
+    expect(await readQueue()).toBe(persisted);
     acceptedSave.resolve({
       ok: true,
       processingRequestId: "proc-1",
@@ -297,6 +321,7 @@ describe("save-url-failure-actions stale top-up revalidation", () => {
     await settle(t);
 
     expect(t.app.background.linkSaveQueue.getSnapshot().items).toEqual([]);
+    expect(await readQueue()).toBe("[]");
   });
 
   it("reports an offer rejection after teardown", async () => {
