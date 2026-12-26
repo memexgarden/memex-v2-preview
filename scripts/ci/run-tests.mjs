@@ -159,17 +159,15 @@ async function runServerUnitTests(shard) {
   ]);
 }
 
-async function runMobileAndProviderTests() {
+async function runMobileAndProviderTests(providerOptions = []) {
   await run("pnpm", ["run", "test:common"]);
   await run("pnpm", ["run", "test:mobile"]);
-  // The sequencer orders the files only in a run with shards. Without it, the
-  // slowest file starts almost last, and the job waits for it alone.
   await run("pnpm", [
     "--filter",
     "memex-provider-runtime",
     "run",
     "test",
-    "--shard=1/1",
+    ...providerOptions,
   ]);
 }
 
@@ -246,7 +244,9 @@ async function runAppTests(shard) {
     return;
   }
   if (shard === "mobile-provider") {
-    await runMobileAndProviderTests();
+    // The sequencer orders the files only in a run with shards. Without it, the
+    // slowest file starts almost last, and the job waits for it alone.
+    await runMobileAndProviderTests(["--shard=1/1"]);
     return;
   }
   const clientMatch = /^client-([1-8]\/8)$/.exec(shard);

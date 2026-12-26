@@ -118,10 +118,9 @@ test("the hosted shards cover the local app suite once and start one backend", (
         `--shard=${shard}`,
         ...unit.slice(5),
       ]),
-      ...local.slice(
-        2,
-        local.findIndex((args) => args[0] === "backend"),
-      ),
+      local[2],
+      local[3],
+      [...local[4]!, "--shard=1/1"],
     ],
   );
   assert.deepEqual(backendShards, ["1", "2", "3", "4", "5"]);
@@ -252,7 +251,11 @@ test("the rebalanced app shards partition client, unit, mobile-provider and back
 
   // Common + mobile + provider-runtime shard: no service deps, no backend.
   const mobileProvider = runApp("--shard=mobile-provider");
-  assert.deepEqual(mobileProvider, [localCommon, localMobile, localProvider]);
+  assert.deepEqual(mobileProvider, [
+    localCommon,
+    localMobile,
+    [...localProvider, "--shard=1/1"],
+  ]);
 
   // Five backend shards: each installs service deps, starts one backend, and
   // partitions --project=backend; shard 5 also runs --project=backend-serial.
